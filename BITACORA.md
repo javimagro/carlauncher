@@ -1,5 +1,18 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-11-30 · Orden de precalentamiento del botón de BMWLauncher
+
+- El usuario podía activar la batería desde Carga, mientras BMWLauncher mostraba el aviso genérico de orden fallida. Por ENET se observó modo automático, indicador apagado y restricción cero. Al activar desde BMW, el modo pasó a manual más automático y el bit de actividad se encendió unos 5,9 s después. La restricción siguió en cero.
+- El esquema instalado define la orden como enumeración con nombre. El getter tipado devuelve nombres, el proxy de la app pasa el argumento al módulo SOME/IP y el manifiesto concede escritura. BMWLauncher enviaba el número 3. La revisión envía el nombre correspondiente y confirma el resultado con el feedback térmico del vehículo. Las pruebas rechazan órdenes numéricas y comprueban activación manual, conservación del automático, desactivación, restricciones y caducidad. [Contrato del botón](TELEMETRIA-MGU21.md#botón-de-preacondicionamiento-hv)
+- Pasaron las 535 pruebas del simulador, entre ellas las 13 de precalentamiento. El módulo cargó con Node 8.16.2 y `Verificar-Preacondicionamiento-MGU.js` validó el catálogo. Los 17 módulos propios de la app OAP instalada coincidieron con la fuente de la 0.2.26 antes de preparar el candidato.
+- El gestor omitió el primer paquete de prueba porque ya estaba instalada la 0.2.26. Se preparó el candidato OAP con la numeración 0.2.27 y SHA-256 `97f671ac9a8dc529c075d494cc00b253704f822e9ae092756a976a575c43fe66`. El gestor lo validó e instaló en vivo. Se verificó la orden simbólica en la aplicación instalada y se reinició solo el servicio BMWLauncher. Se conserva una copia de retorno de la 0.2.26.
+
+- En la prueba del i4 se observó el apagado. El siguiente encendido no recibió confirmación. La batería marcaba 23 °C, ambos tiempos térmicos estimados valían cero y el menú de Carga de BMW terminó mostrando «Activar» en gris. El estado térmico para carga siguió indicando limitación condicional por frío. Ese indicador y la disponibilidad del botón BMW son datos distintos. Queda comprobar la activación cuando el propio menú la permita.
+
+## 2026-11-30 · Márgenes de los avisos
+
+Los avisos generales pasan de 460 a 508 px de ancho y de 68 a 84 px de alto mínimo. El simulador verificó los tres colores y el texto multilínea en los perfiles de 520 y 572 px. El generador de capturas del botón de batería recibe correctamente la severidad y la hora del aviso. La comprobación visual en la unidad queda pendiente.
+
 ## 2026-11-30 · Android Auto agota la espera del fotograma clave
 
 - **Reproducción en la 0.2.26.** Con el teléfono ya conectado a iDrive, BMWLauncher llegó a `video-keyframe-timeout`. Dos intentos instrumentados recibieron 640 y 638 registros AAF1. En cada uno llegó un IDR con SPS y PPS antes del límite de SET. Se descartaron 27 y 28 registros iniciales respectivamente. Durante el plazo de espera llegaron 612 y 607 registros que dependían de un cuadro anterior. El capturador declaró cero pérdidas y el decodificador recibió cero cuadros.

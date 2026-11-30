@@ -11,7 +11,7 @@ const output = path.resolve('dist/preconditioning-preview');
 fs.mkdirSync(output, { recursive: true });
 for (const theme of ['day', 'night']) for (const state of ['off', 'active', 'pending', 'unavailable', 'restricted', 'diagnostics']) {
     let toast, sent;
-    const ui = createPreconditioningUI((command) => { sent = command; return true; }, () => {}, (message, now) => { toast = { message, until: now + 4000 }; });
+    const ui = createPreconditioningUI((command) => { sent = command; return true; }, () => {}, (message, severity, now) => { toast = { message, severity, until: now + 4000 }; });
     const feedback = { available: state !== 'unavailable', active: state === 'active', mode: state === 'active' ? 1 : 0,
         restriction: 0, pending: false, requestId: null, result: null };
     ui.receive(feedback, 1000);
