@@ -3,8 +3,10 @@
 const fs = require('fs');
 const { tripSummary, distanceReset } = require('./vehicle-readings');
 
-const sampleInterval = 60000;
-const maxSamples = 360;
+const sampleInterval = 10000;
+const maxSamples = 6000;
+// A finite JS number and its JSON separator take at most 27 characters.
+const maxSnapshotSize = maxSamples * 27 + 4096;
 const bootFile = '/proc/sys/kernel/random/boot_id';
 
 function read(file) {
@@ -17,7 +19,7 @@ function createTripHistory(file, boot = () => read(bootFile)) {
     let pending = false, writing, closed = false, restoring = !!file;
     const ready = file ? Promise.all([boot(), read(file)]).then(([id, raw]) => {
         bootId = id.trim();
-        if (!bootId || raw.length > 16 * 1024) return;
+        if (!bootId || raw.length > maxSnapshotSize) return;
         const state = JSON.parse(raw);
         if (state && state.boot === bootId && Number.isFinite(state.duration) && state.duration >= 0 &&
             Number.isFinite(state.at) && Array.isArray(state.values) && state.values.length <= maxSamples &&

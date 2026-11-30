@@ -20,6 +20,7 @@ const createSession = require('../../native/javi-carlab/drivehub-session');
 const fonts = require('../../native/javi-carlab/vendor/kit_fonts');
 const { Recorder, play } = require('../../native/javi-carlab/vendor/kit_record');
 const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+const { drawHome } = require('../../native/javi-carlab/drivehub-view');
 
 function panel() {
     let now = 0;
@@ -302,6 +303,8 @@ test('Back crosses the FrontCCU transport and returns from the TDT player to the
     labels = new Set();
     t.mock.timers.tick(40);
     assert.ok(labels.has('Canales'), 'starts in the TV player');
+    assert.ok(!labels.has('Volver'));
+    session.controller({ knob: 20, press: 0, tilt: 10 });
     const receive = backInput(consume(session.controller));
     receive({ frontOperationButton7: 0 }, true);
     receive({ frontOperationButton7: 1 });
@@ -309,6 +312,22 @@ test('Back crosses the FrontCCU transport and returns from the TDT player to the
     t.mock.timers.tick(40);
     assert.ok(labels.has('Configuración'), 'returns to the channel browser');
     assert.ok(!labels.has('Canales'));
+});
+
+test('the trip chart retains narrow peaks while bounding the drawing commands for 6000 points', () => {
+    const heights = Array(6000).fill(600);
+    heights[119] = 500;
+    heights[120] = 1100;
+    const cv = new Recorder(width, height);
+    let points;
+    cv.fillUnder = (value) => { points = value; };
+    drawHome(cv, { selected: 0 }, 0, { altitudeHistory: { values: heights }, energy: [] }, () => null, 0);
+    assert(points.length <= cards[0].w - 74);
+    assert(points[0][0] < points.at(-1)[0]);
+    const trough = points.indexOf(points.reduce((a, b) => a[1] > b[1] ? a : b));
+    const crest = points.indexOf(points.reduce((a, b) => a[1] < b[1] ? a : b));
+    assert.equal(crest, trough + 1);
+    assert(points[trough][1] - points[crest][1] > 60);
 });
 
 test('the elevation fill interpolates vertex opacity from the trace to the transparent baseline', () => {

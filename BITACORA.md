@@ -6,6 +6,12 @@
 - 523 pruebas correctas y sintaxis de 125 módulos bajo Node 8.16.2. El lector de MGU Store valida los cuatro componentes del ZIP de BMWLauncher y enlaza el OAP con un donante sintético. El ZIP separado del cuadro emplea el ejecutable ID8 y el cliente del ensayo físico. El lector empaqueta el componente y la verificación del artefacto lo reconoce como apto para ID8.
 - Descargados de nuevo los dos ZIP y `SHA256SUMS.txt`. Coinciden los bytes, el CRC de los archivos y los hashes de publicación. Android Auto y el mando físico de TDTWorld se probarán con la versión instalada. Los ensayos de cartografía y audio del otro checkout quedan fuera de la versión. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.26).
 
+## 2026-11-30 · Frecuencia de altura y controles del directo
+
+- `TripAltitudeSampleGate` de DriveHub (`39688a2`) y BMWLauncher coincidían en 60 segundos. El getter de posición de BMW ya se consulta cada 10 segundos. Por petición del usuario, el gráfico de BMWLauncher incorpora una altura válida cada 10 segundos y guarda el estado con esa cadencia. Conserva los 6.000 puntos más recientes en un archivo sobrescrito y reduce la geometría a la resolución del gráfico manteniendo los extremos.
+- En directo, girar sintoniza aunque esté abierta la lista. Inclinar a la izquierda la abre o la cierra e inclinar a la derecha la cierra. Con la lista abierta, las inclinaciones verticales desplazan la selección y OK sintoniza. El botón físico Atrás vuelve al catálogo y detiene el directo. Se retiró «Volver» del reproductor.
+- El estado de apertura, búfer o reconexión presenta un diálogo oscuro con una barra azul indeterminada sobre el área de vídeo y conserva el último fotograma cuando existe. Se mantienen los plazos de recuperación del reproductor. La comprobación física del mando y la recepción queda pendiente.
+
 ## 2026-11-26 · Gráfico de altura de Carlinkit y Back en TDTWorld
 
 - Comparado `TripAltitudeChartView` de DriveHub (`39688a2`). La versión anterior dibujaba un relleno de opacidad uniforme y una línea de 2 px. Ahora usa el cian de la referencia, degradado vertical hasta transparente y trazo de 3 px con uniones redondeadas. La primera lectura muestra el relleno centrado de la referencia. Se compararon perfil variable, una sola lectura y recorrido llano en 1960 × 520 y 1960 × 572.

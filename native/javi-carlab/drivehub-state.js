@@ -186,7 +186,9 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
             knob = event.knob;
             const deflected = direction && direction !== tilt;
             if (deflected && (direction === 'left' || direction === 'right')) {
-                if (!(direction === 'left' && radio && cards[state.selected].id === 'radio' && radio.back())) {
+                const card = cards[state.selected].id;
+                if (!(tdt && card === 'tdtworld' && tdt.horizontalTilt(direction)) &&
+                    !(direction === 'left' && radio && card === 'radio' && radio.back())) {
                     moveCard(direction === 'left' ? -1 : 1);
                 }
             } else if (radio && cards[state.selected].id === 'radio') {

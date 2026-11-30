@@ -16,6 +16,7 @@ const seconds = [0, 3, 5, 8, 12];
 const interval = 30 * 60000;
 const retry = 60000;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const waitingForVideo = (status) => status === 'loading' || status === 'buffering' || status === 'reconnecting';
 
 function layout(w, h) {
     const top = 45;
@@ -271,12 +272,14 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         state.playerChoice = undefined;
     }
 
-    async function play() {
+    async function play(keepChannels = false) {
         const item = selected();
         if (!item) return;
+        const channelsOpen = keepChannels && state.playerChoice !== undefined;
         stop();
         const request = tuning;
         state.mode = 'player';
+        if (channelsOpen) state.playerChoice = state.channel;
         state.programOffset = null;
         clearArt();
         state.playback = 'loading';
@@ -454,10 +457,9 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
                 change();
                 return;
             }
-            if (state.playerChoice !== undefined) { movePlayerChoice(delta); return; }
             const before = state.channel;
             setChannel(before + delta);
-            if (state.mode === 'player' && before !== state.channel) play();
+            if (state.mode === 'player' && before !== state.channel) play(true);
         },
         skip(delta) {
             if (state.mode === 'settings') return;
@@ -469,6 +471,11 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
             if (state.mode === 'browse') setChannel(state.channel + delta);
             else if (state.playerChoice !== undefined) movePlayerChoice(delta);
             else if (state.mode === 'settings') this.rotate(delta);
+        },
+        horizontalTilt(direction) {
+            if (state.mode !== 'player') return false;
+            if (direction === 'left' || state.playerChoice !== undefined) togglePlayerChannels();
+            return true;
         },
         press(long) {
             if (state.mode === 'player') {
@@ -485,10 +492,11 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
             const l = layout(w, h);
             if (scroll) {
                 if (state.mode === 'browse' && x >= l.detailX) moveProgram(scroll, now());
+                else if (state.playerChoice !== undefined) movePlayerChoice(scroll);
                 else this.rotate(scroll);
                 return;
             }
-            if (y >= 3 && y < 38 && x >= l.actionX && x < l.actionX + l.actionWidth) {
+            if (state.mode !== 'player' && y >= 3 && y < 38 && x >= l.actionX && x < l.actionX + l.actionWidth) {
                 if (state.mode === 'browse') setMode('settings');
                 else back();
                 return;
@@ -523,4 +531,4 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     };
 }
 
-module.exports = { createTdt, layout, playerOverlay, visibleChannels };
+module.exports = { createTdt, layout, playerOverlay, visibleChannels, waitingForVideo };

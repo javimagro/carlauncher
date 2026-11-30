@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { createTripHistory } = require('../../native/javi-carlab/trip-history');
 
 function sample(history, at, duration, altitude) {
@@ -14,18 +15,57 @@ function sample(history, at, duration, altitude) {
 test('an invalid GPS fix preserves height samples and a BMW trip reset starts a fresh history', () => {
     const history = createTripHistory();
     sample(history, 1000, 300, 440);
-    sample(history, 26000, 325, undefined);
-    sample(history, 46000, 345, 450);
+    sample(history, 10999, 309, 450);
     assert.deepEqual(history.values, [440]);
-    sample(history, 61000, 360, 460);
+    sample(history, 11000, 310, 460);
     assert.deepEqual(history.values, [440, 460]);
-    sample(history, 62000, 0, undefined);
+    sample(history, 21000, 320, undefined);
+    assert.deepEqual(history.values, [440, 460]);
+    sample(history, 22000, 0, undefined);
     assert.deepEqual(history.values, []);
-    sample(history, 66000, 4, 471);
+    sample(history, 26000, 4, 471);
     assert.deepEqual(history.values, [471]);
-    for (let i = 1; i <= 400; i++) sample(history, 66000 + i * 60000, 4 + i * 60, 471 + i);
-    assert.equal(history.values.length, 360);
-    assert.equal(history.values.at(-1), 871);
+});
+
+test('the most recent 6000 points fit in a snapshot and are restored on service restart', async t => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'trip-history-cap-'));
+    t.after(() => fs.rm(directory, { recursive: true, force: true }));
+    const file = path.join(directory, 'history.json');
+    const boot = async () => 'same-boot';
+    const original = createTripHistory(file, boot);
+    await original.ready;
+    for (let i = 0; i <= 6000; i++) sample(original, 1000 + i * 10000, i * 10, 5000 + i);
+    assert.equal(original.values.length, 6000);
+    assert.equal(original.values[0], 5001);
+    assert.equal(original.values.at(-1), 11000);
+    await original.close();
+    const restored = createTripHistory(file, boot);
+    await restored.ready;
+    sample(restored, 60002000, 60001, 200);
+    assert.deepEqual(restored.values, original.values);
+    await restored.close();
+});
+
+test('the new 10-second height sample reaches disk while the service is still running', async t => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'trip-history-checkpoint-'));
+    const file = path.join(directory, 'history.json');
+    const original = createTripHistory(file, async () => 'same-boot');
+    t.after(async () => {
+        await original.close();
+        await fs.rm(directory, { recursive: true, force: true });
+    });
+    await original.ready;
+    sample(original, 1000, 0, 440);
+    sample(original, 11000, 10, 450);
+    for (let i = 0; i < 100; i++) {
+        const saved = await fs.readFile(file, 'utf8').catch(() => '{}');
+        if (JSON.parse(saved).at === 11000) {
+            assert.deepEqual(JSON.parse(saved).values, [440, 450]);
+            return;
+        }
+        await delay(10);
+    }
+    assert.fail('the new height was not checkpointed');
 });
 
 test('height history resumes after a service restart only for the same boot and continuing native trip', async t => {
@@ -82,8 +122,8 @@ test('the elevation history keeps sampling valid fixes and clears when the dista
         altitude: 470, outside: 13, batteryTemperature: 26 };
     history.sample(later, 61000);
     assert.deepEqual(history.values, [450, 470]);
-    history.sample(later, 90000);
+    history.sample(later, 66000);
     assert.deepEqual(history.values, [450, 470]);
-    history.sample({ ...later, trip: { ...later.trip, distance: 0 } }, 92000);
+    history.sample({ ...later, trip: { ...later.trip, distance: 0 } }, 68000);
     assert.deepEqual(history.values, [470], 'a reset of BMW distance replaces the previous elevation series');
 });
