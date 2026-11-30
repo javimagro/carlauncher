@@ -35,8 +35,10 @@ function preconditioningIcon(cv, x, y, color = blue, scale = 1) {
     const bodyWidth = (preconditioningIconWidth - 4) * scale;
     cv.strokeRoundRect(x, y, bodyWidth, 24 * scale, 3 * scale, 2 * scale, color);
     cv.fillRect(x + bodyWidth, y + 8 * scale, 4 * scale, 8 * scale, color);
-    const cx = x + 18 * scale;
-    const cy = y + 12 * scale;
+    fanIcon(cv, x + 18 * scale, y + 12 * scale, color, scale);
+}
+
+function fanIcon(cv, cx, cy, color, scale) {
     const blade = [[-0.5, -2], [-3.7, -5.1], [-2.9, -8.1], [2.2, -7.2]];
     for (let i = 0; i < 3; i++) {
         const angle = i * 2 * Math.PI / 3;
@@ -54,15 +56,20 @@ function battery(cv, value, preconditioning) {
     const label = text(value) + ' °C';
     const fontSize = size(.072), labelWidth = cv.textWidth(label, fontSize, bold);
     const markerWidth = cv.textWidth('HV', 15), iconGap = 8;
-    const batteryWidth = 25;
-    const preconditioningSpace = preconditioning === true ? preconditioningIconWidth + iconGap : 0;
+    const batteryWidth = 36, fanWidth = 30, rowCenterY = 262;
+    const preconditioningSpace = preconditioning === true ? fanWidth + iconGap : 0;
     const rowWidth = preconditioningSpace + batteryWidth + 2 * iconGap + labelWidth + markerWidth;
     const left = batteryX - rowWidth / 2;
     const iconX = left + preconditioningSpace;
     const labelX = iconX + batteryWidth + iconGap;
-    if (preconditioning === true) preconditioningIcon(cv, left, 250);
-    cv.strokeRoundRect(iconX, 246, batteryWidth, 31, 3, 2, foreground);
-    cv.fillRect(iconX + 8, 241, 9, 4, foreground);
+    if (preconditioning === true) fanIcon(cv, left + fanWidth / 2, rowCenterY, blue, 1.8);
+    const batteryTop = rowCenterY - 9;
+    cv.strokeRoundRect(iconX, batteryTop, batteryWidth, 22, 3, 2, foreground);
+    for (const terminal of [8, batteryWidth - 8]) {
+        cv.fillRect(iconX + terminal - 3, batteryTop - 5, 6, 4, foreground);
+        cv.line(iconX + terminal - 4, rowCenterY + 2, iconX + terminal + 4, rowCenterY + 2, 2, foreground);
+    }
+    cv.line(iconX + 8, rowCenterY - 2, iconX + 8, rowCenterY + 6, 2, foreground);
     cv.text(label, labelX + labelWidth / 2, 277, fontSize, tint, bold);
     cv.text('HV', labelX + labelWidth + iconGap, 277, 15, '#a9c4dc');
 

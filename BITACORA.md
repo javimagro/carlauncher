@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-11-30 · Iconos de temperatura HV del cuadro
+
+- La fila usa una batería de coche horizontal con dos bornes y un ventilador azul independiente durante el precalentamiento. Centra el conjunto visible y alinea ambos iconos con la temperatura. Se reutilizan las aspas del botón HV de la pantalla central.
+- Revisadas capturas del renderizador de software a escala 1:1 con precalentamiento activo e inactivo y con temperatura negativa o sin lectura. La prueba física en el i4 queda pendiente. La investigación del mapa independiente y las fuentes de datos de AA queda registrada en [Android Auto MGU21](ANDROID-AUTO-MGU21.md#mapa-independiente-para-el-cuadro--30-11-2026).
+
 ## 2026-11-30 · Correcciones de la revisión de estabilidad
 
 - Se reunieron las ramas de listas de AA, audio de TDT, permiso de formato y precalentamiento. FrontCCU reintenta tras fallar al arrancar, retira las suscripciones pendientes al cerrar y acepta tramas agrupadas por el socket. El lector HV sustituye un proxy caducado al perder las lecturas e ignora sus avisos tardíos. Una reconexión no repite ninguna orden.
