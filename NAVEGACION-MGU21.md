@@ -160,6 +160,12 @@ node --test emulator/split/cockpit-free-map.test.js
 
 La siguiente prueba requiere una copia NHE íntegra del i4 o de una actualización BMW compatible. Con ella se comparará una ventana a poco zoom con el mapa original de la misma zona. Si se ensaya el renderizador original, primero hace falta un control positivo de la captura de una superficie BMW conocida con el mismo método. No se conectó el i4 en esta fase. [Cabecera y tabla de esquema de SQLite](https://www.sqlite.org/fileformat2.html) · [Actualización manual desde BMW](https://bmw-digital.my.site.com/bmwspain/s/article/Gu%C3%ADa-BMW-How-To-Actualizaci%C3%B3n-de-mapas-Actualizaci%C3%B3n-manual-de-mapas-Download-Manager-DLM20-Guardar-mapa-en-memoria-USB-PvKNz)
 
+### Teselas consultadas para el candidato de 0.2.28
+
+La página raíz 37 del fragmento `NHEA2EI9.NDS` llevó a 199 páginas hoja completas. Contienen 3.776 registros SQLite de siete campos con cuerpo BMD y claves de tesela coherentes. Entre ellos hay 662 teselas de nivel 11 y 3.009 de nivel 15. El identificador de nivel 15 `2208552272` da una esquina suroeste WGS84 de 25,29052734° E y 41,484375° N, con lado de 0,00549316°. La muestra cubre Bulgaria. Se contrastaron además las filas de patrones de la página 41 con los recuentos de estadísticas del índice en los siete miembros parciales.
+
+El análisis de la biblioteca original sigue la lectura de la tesela hasta el despachador BMD en `0x2e314c` y `0x25e36c`. También identifica conversiones de coordenadas de la salida de línea. La relación entre los campos binarios de la tesela, las clases de vía y sus polilíneas sigue pendiente de validar. La versión de prueba separa esta evidencia de la geometría sintética que usa para verificar solo la presentación en la unidad. [Empaquetado de identificadores NDS](https://nds.live/specs/tiling-and-coordinates)
+
 ## Qué falta para usar el mapa original
 
 BMW publica su cartografía mediante escenas RAMSES. `MapCoreContent` expone contenidos especializados, no un servidor general de teselas; `MapApiLinksSD` expone topología, no el mapa completo con geometría y etiquetas. Una escena RAMSES tampoco equivale a teselas que podamos recolorear: el cliente propietario construye la escena. [Modelo de RAMSES](https://ramses-sdk.readthedocs.io/en/latest/core.html).
