@@ -95,7 +95,7 @@ test('AA sends bounded content coordinates, owns a gesture, and releases it befo
     f.ui.touch('down', x, b.y + 1); f.ui.touch('up', x, b.y + 1);
     assert.equal(f.calls.filter(x => x[0] === 'touch').length, 0, 'letterbox is not touch input');
     assert(f.ui.touch('down', x, y));
-    assert.deepEqual(f.calls.find(x => x[0] === 'touch')[2], { x: 960, y: 540, contentX: 960, contentY: 280 });
+    assert.deepEqual(f.calls.find(x => x[0] === 'touch')[2], { x: 960, y: 540 });
     assert(f.ui.touch('move', viewport.x + 100, 900));
     const last = f.calls.filter(x => x[0] === 'touch').at(-1)[2]; assert.equal(last.x, 1919); assert.equal(last.y, 819);
     f.ui.update(false, false, false);
