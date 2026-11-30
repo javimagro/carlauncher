@@ -707,6 +707,7 @@ test('the installed SDK shutdown completes before a timed-out TASU connection is
 });
 
 test('the battery power probe reads only the SME voltage and signed current and displays their product', async (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
     const requests = [];
     const removed = [];
     let notify;
@@ -735,11 +736,15 @@ test('the battery power probe reads only the SME voltage and signed current and 
     }, { periodMs: 60 });
     t.after(() => probe.show(false));
     probe.show(true);
-    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    for (let i = 0; i < 40 && probe.snapshot().status !== 'sample'; i++) await delay(10);
+    await turn();
+    t.mock.timers.tick(25);
+    await turn();
     assert.deepEqual(probe.snapshot().fields, { kw: 20, volts: 400, amps: 50 });
     currentRaw = [0, 0, 0x13, 0x88];
-    for (let i = 0; i < 40 && probe.snapshot().fields.kw !== -20; i++) await delay(10);
+    t.mock.timers.tick(35);
+    await turn();
+    t.mock.timers.tick(25);
+    await turn();
     const record = probe.snapshot();
     assert.deepEqual(record.fields, { kw: -20, volts: 400, amps: -50 });
     assert.deepEqual(requests.map((request) => request.udsData.toString('hex')), ['e54d', 'e561', 'e54d', 'e561']);
