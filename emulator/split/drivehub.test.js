@@ -391,7 +391,7 @@ test('the cockpit starts without a centre display and refreshes weather, power a
     assert.equal(closed, 1);
 });
 
-test('cockpit focus is requested once per confirmed opening and is cancelled when covered', async (t) => {
+test('cockpit focus survives a phone interruption and ends on an actual departure', async (t) => {
     t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
     const gpu = new EventEmitter();
     Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, frame() {} });
@@ -426,14 +426,19 @@ test('cockpit focus is requested once per confirmed opening and is cancelled whe
     t.mock.timers.tick(1000);
     assert.deepEqual(calls, ['focus', 'renew']);
     gpu.emit('state', { onScreen: false });
-    gpu.emit('state', { onScreen: true });
+    session.show(false, false, true);
     t.mock.timers.tick(1000);
-    assert.deepEqual(calls, ['focus', 'renew', 'cancel']);
-
-    session.show(false);
+    assert.deepEqual(calls, ['focus', 'renew', 'renew']);
     session.show(true, false);
     gpu.emit('state', { onScreen: true });
-    assert.deepEqual(calls, ['focus', 'renew', 'cancel'], 'recovering the renderer for the same context is not a new opening');
+    t.mock.timers.tick(1000);
+    assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew']);
+
+    session.show(false);
+    assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew', 'cancel']);
+    session.show(true, false);
+    gpu.emit('state', { onScreen: true });
+    assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew', 'cancel'], 'recovering the renderer for the same context is not a new opening');
 
     session.show(false);
     focusReady = false;
@@ -442,7 +447,7 @@ test('cockpit focus is requested once per confirmed opening and is cancelled whe
     t.mock.timers.tick(5000);
     focusReady = true;
     t.mock.timers.tick(1000);
-    assert.deepEqual(calls, ['focus', 'renew', 'cancel']);
+    assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew', 'cancel']);
 
     session.show(false);
     session.show(true, true);
@@ -450,9 +455,52 @@ test('cockpit focus is requested once per confirmed opening and is cancelled whe
     focusEnded = true;
     t.mock.timers.tick(1000);
     t.mock.timers.tick(1000);
-    assert.deepEqual(calls, ['focus', 'renew', 'cancel', 'focus', 'renew'], 'a lost lease is neither renewed nor requested again');
+    assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew', 'cancel', 'focus', 'renew'], 'a lost lease is neither renewed nor requested again');
     session.show(false);
-    assert.deepEqual(calls, ['focus', 'renew', 'cancel', 'focus', 'renew']);
+    assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew', 'cancel', 'focus', 'renew']);
+});
+
+test('only the observed ringing and connected phone contexts preserve cockpit ownership', () => {
+    const { isPhoneOverlay } = require('../../native/javi-carlab/home-context');
+    for (const state of [3, 4]) assert(isPhoneOverlay({ state, applet: 33 }));
+    for (const context of [null, { state: 1, applet: 33 }, { state: 4, applet: 50 }, { state: 1, applet: 20005 }])
+        assert(!isPhoneOverlay(context));
+});
+
+test('iDrive parking a visible widget at call start allows one retry and one restoration after the call', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+    const gpu = new EventEmitter();
+    Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, frame() {} });
+    let requests = 0, lost = false, parked = false;
+    const session = createSession(gpu, {
+        area: () => ({ scale: 1 }), fixture: { news: [] },
+        loadCockpit: async () => ({
+            visible: () => false, status: () => '', update() {}, close() {}, cancelFocus() {},
+            requestFocus() {
+                if (lost && !parked) return 'waiting';
+                ++requests;
+                return 'sent';
+            },
+            renewFocus: () => !lost
+        })
+    });
+    t.after(() => session.close());
+    await new Promise(setImmediate);
+    gpu.emit('ready', {}, { touch: true }); session.show(true, true); gpu.emit('state', { onScreen: true });
+    assert.equal(requests, 1);
+    gpu.emit('state', { onScreen: false }); session.show(false, false, true);
+    lost = true;
+    t.mock.timers.tick(1000);
+    assert.equal(requests, 1);
+    parked = true;
+    t.mock.timers.tick(1000);
+    assert.equal(requests, 2);
+    t.mock.timers.tick(4000);
+    assert.equal(requests, 2);
+    session.show(true, false); gpu.emit('state', { onScreen: true });
+    assert.equal(requests, 3);
+    t.mock.timers.tick(2000);
+    assert.equal(requests, 3);
 });
 
 test('the whole content receives touch and the house exits only on a completed tap', (t) => {
@@ -463,10 +511,10 @@ test('the whole content receives touch and the house exits only on a completed t
     const session = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] }, onExit: () => ++exits });
     t.after(() => session.close());
     gpu.emit('ready', {}, { touch: true });
-    session.show(true);
+    session.show(true); gpu.emit('state', { onScreen: true });
+    session.setHome('ready');
     assert.deepEqual(claimed, [{ x: 0, y: 0, w: width, h: height }]);
-    const x = home.x + 12;
-    const y = home.y + 12;
+    const { x, y } = { x: home.x + 12, y: home.y + 12 };
     gpu.emit('touch', 'down', x - 80, y);
     gpu.emit('touch', 'up', x, y);
     gpu.emit('touch', 'down', x, y);

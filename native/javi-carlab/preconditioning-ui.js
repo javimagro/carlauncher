@@ -2,6 +2,7 @@
 
 const { preconditioningButton: box } = require('./drivehub-state');
 const { preconditioningIcon } = require('./cockpit-view');
+const { palettes } = require('./navigation-panels');
 const { valid } = require('./preconditioning-model');
 const reasons = ['Sin restricciones', 'Autonomía insuficiente', 'El coche está cargando',
     'Autonomía restante insuficiente', 'Autonomía crítica', 'Modo de máxima eficiencia activo'];
@@ -50,12 +51,12 @@ function createPreconditioningUI(send, changed, notify = () => {}) {
         reset() { request = null; frame = null; changed(); }
     };
 }
-function drawPreconditioning(cv, ui, now, night) {
+function drawPreconditioning(cv, ui, now) {
     const s = ui ? ui.state(now) : { available: false };
-    const surface = s.pending ? (night ? '#665021' : '#ffe6a3') : s.selected ? '#175c66' : night ? '#293747' : '#ffffff';
-    const ink = s.selected ? '#e4ffff' : !s.available ? (night ? '#a0adba' : '#667381') : night ? '#f0f4f8' : '#17212c';
-    cv.roundRect(box.x, box.y, box.w, box.h, 8, surface);
-    preconditioningIcon(cv, box.x + 6, box.y + 5, ink);
-    cv.text(s.pending ? '…' : 'HV', box.x + box.w / 2, box.y + 42, 12, ink, { align: 'center' });
+    const p = palettes.night;
+    const ink = s.pending ? p.warn : s.selected ? p.accent : s.available ? p.text : p.secondary;
+    cv.roundRect(box.x, box.y, box.w, box.h, 8, p.control);
+    preconditioningIcon(cv, box.x + 10, box.y + 14, ink, 0.68);
+    if (s.pending || s.selected) cv.roundRect(box.x + 20, box.y + 35, 8, 2, 1, ink);
 }
 module.exports = { createPreconditioningUI, drawPreconditioning };

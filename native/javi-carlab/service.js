@@ -12,7 +12,7 @@ const createSession = require('./drivehub-session.js');
 const { listen } = require('./controller-input.js');
 const { createLease, createGateProbe, captureReason, captureBlocker } = require('./controller-lease.js');
 const { createInstallation } = require('./installation.js');
-const { parseContext, isLauncher, openContext } = require('./home-context.js');
+const { parseContext, isLauncher, isPhoneOverlay, openContext } = require('./home-context.js');
 const { consume: consumeTelemetry } = require('./telemetry-input.js');
 const { consume: consumeRadio } = require('./radio-model.js');
 const { consume: consumeNavigation } = require('./navigation-model.js');
@@ -122,6 +122,7 @@ const session = createSession(gpu, {
     preconditioningCommand(command) { return launcherVisible && screenConfirmed && telemetry.send(JSON.stringify(command) + '\n'); },
     radioCommand(command) { return radio.send(JSON.stringify(command) + '\n'); },
     radioFile: path.join(dataDirectory, 'radio.json'),
+    screenFile: path.join(dataDirectory, 'screen-view'),
     navigationCommand(command) { return launcherVisible && screenConfirmed && navigation.send(JSON.stringify(command) + '\n'); },
     loadCockpit,
     onCockpitVisible(visible) { cockpitVisibleLease(visible); },
@@ -279,8 +280,9 @@ async function poll() {
         await underlay.poll(context, id);
         if (stopping) return;
         let visible = isLauncher(context, id) || underlay.owns(context);
+        const callOverlay = launcherContextVisible && isPhoneOverlay(context);
         if (visible) {
-            if (!launcherVisible) returnContext = lastContext && !isLauncher(lastContext, id) ? lastContext : null;
+            if (!launcherContextVisible) returnContext = lastContext && !isLauncher(lastContext, id) ? lastContext : null;
             try {
                 const uid = installed.uid;
                 if (uid) {
@@ -300,22 +302,25 @@ async function poll() {
             } else if (homeDeadline && Date.now() >= homeDeadline) failExit();
             session.setHome(exitFailed && !homeDeadline ? 'error' : homeDeadline ? 'pending' : returnContext ? 'ready' : 'unavailable');
         } else {
-            if (Number.isInteger(id)) lastContext = context;
-            returnContext = null;
+            if (!callOverlay) {
+                if (Number.isInteger(id) && !isPhoneOverlay(context)) lastContext = context;
+                returnContext = null;
+                exitFailed = false;
+            }
             homeRequest = false;
             homeDeadline = 0;
-            exitFailed = false;
             releaseController();
         }
         const enteringLauncher = visible && !launcherContextVisible;
-        launcherContextVisible = visible;
+        launcherContextVisible = visible || callOverlay;
         launcherVisible = visible;
-        session.show(visible, enteringLauncher);
+        session.show(visible, enteringLauncher, callOverlay);
         renewController();
     } catch (err) {
         if (stopping) return;
         console.warn(err.message);
         launcherVisible = false;
+        launcherContextVisible = false;
         underlay.abandon();
         lastContext = null;
         homeRequest = false;

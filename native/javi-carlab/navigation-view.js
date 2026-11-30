@@ -1,12 +1,11 @@
 'use strict';
 
-const { map, home, contains } = require('./drivehub-state.js');
+const { map, diagnosticsButton: toggle, contains } = require('./drivehub-state.js');
 const mapDrawing = require('./navigation-map');
 const panels = require('./navigation-panels');
 const scene = require('./navigation-scene');
 const layout = require('./navigation-layout');
 const { icon } = require('./navigation-icons');
-const toggle = { x: map.x + map.w - 186, y: home.y, w: 110, h: home.h };
 const controls = [
     { id: 'zoom-in', label: '+', x: map.x + map.w - 68, y: map.y + 156, w: 52, h: 48 },
     { id: 'zoom-out', label: '−', x: map.x + map.w - 68, y: map.y + 212, w: 52, h: 48 },

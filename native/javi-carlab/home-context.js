@@ -13,8 +13,11 @@ function isLauncher(context, applet) {
     return !!context && Number.isInteger(applet) && (context.applet === applet || context.applet === applet + 3000);
 }
 
+// Ringing and connected telephone screens observed on this MGU21.
+function isPhoneOverlay(context) { return !!context && context.applet === 33 && (context.state === 4 || context.state === 3); }
+
 function openContext(context) {
     return 'open ' + context.state + ' ' + context.applet;
 }
 
-module.exports = { parseContext, isLauncher, openContext };
+module.exports = { parseContext, isLauncher, isPhoneOverlay, openContext };

@@ -31,20 +31,20 @@ function centeredText(cv, label, x, y, fontSize, color, opts, maximumWidth) {
     cv.text(label, x, y, fitted, color, opts);
 }
 
-function preconditioningIcon(cv, x, y, color = blue) {
-    const bodyWidth = preconditioningIconWidth - 4;
-    cv.strokeRoundRect(x, y, bodyWidth, 24, 3, 2, color);
-    cv.fillRect(x + bodyWidth, y + 8, 4, 8, color);
-    const cx = x + 18;
-    const cy = y + 12;
+function preconditioningIcon(cv, x, y, color = blue, scale = 1) {
+    const bodyWidth = (preconditioningIconWidth - 4) * scale;
+    cv.strokeRoundRect(x, y, bodyWidth, 24 * scale, 3 * scale, 2 * scale, color);
+    cv.fillRect(x + bodyWidth, y + 8 * scale, 4 * scale, 8 * scale, color);
+    const cx = x + 18 * scale;
+    const cy = y + 12 * scale;
     const blade = [[-0.5, -2], [-3.7, -5.1], [-2.9, -8.1], [2.2, -7.2]];
     for (let i = 0; i < 3; i++) {
         const angle = i * 2 * Math.PI / 3;
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
-        cv.quad(blade.map(([dx, dy]) => [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos]), color);
+        cv.quad(blade.map(([dx, dy]) => [cx + (dx * cos - dy * sin) * scale, cy + (dx * sin + dy * cos) * scale]), color);
     }
-    cv.circle(cx, cy, 2.1, color);
+    cv.circle(cx, cy, 2.1 * scale, color);
 }
 
 function battery(cv, value, preconditioning) {

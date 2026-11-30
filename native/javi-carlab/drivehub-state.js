@@ -8,8 +8,10 @@ const split = 966 + formerSidebarWidth;
 const energyBarHeight = 44;
 const energyBar = { x: inset, y: height - inset - energyBarHeight, w: split - 3 * inset, h: energyBarHeight };
 const map = { x: energyBar.x, y: inset, w: energyBar.w, h: energyBar.y - 2 * inset };
-const home = { x: map.x + map.w - 66, y: map.y + 10, w: 56, h: 48 };
-const preconditioningButton = { x: map.x + map.w - 248, y: home.y, w: 52, h: home.h };
+const settingsButton = { x: energyBar.x + energyBar.w - 48, y: energyBar.y, w: 48, h: energyBar.h };
+const preconditioningButton = { x: settingsButton.x - 56, y: settingsButton.y, w: 48, h: settingsButton.h };
+const home = { x: preconditioningButton.x - 56, y: settingsButton.y, w: 48, h: settingsButton.h };
+const diagnosticsButton = { x: map.x + map.w - 186, y: map.y + 10, w: 110, h: 48 };
 const viewport = { x: split, y: inset, w: width - split - inset, h: height - 2 * inset };
 const gap = 9;
 const wide = Math.round((viewport.w - gap) * 0.57);
@@ -207,4 +209,5 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
     };
 }
 
-module.exports = { width, height, cards, map, home, preconditioningButton, energyBar, viewport, dailyChart, contains, createDriveHub };
+module.exports = { width, height, cards, map, home, settingsButton, preconditioningButton, diagnosticsButton,
+    energyBar, viewport, dailyChart, contains, createDriveHub };

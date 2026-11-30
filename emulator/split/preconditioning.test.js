@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const { createPreconditioning, consumeCommands, service } = require('../../apps/javi_carlauncher/preconditioning-bmw');
 const { createPreconditioningUI } = require('../../native/javi-carlab/preconditioning-ui');
 const { consume } = require('../../native/javi-carlab/telemetry-input');
-const { preconditioningButton: box, home, map, energyBar } = require('../../native/javi-carlab/drivehub-state');
+const { preconditioningButton: box, settingsButton, diagnosticsButton, home, map, energyBar } = require('../../native/javi-carlab/drivehub-state');
 const createSession = require('../../native/javi-carlab/drivehub-session');
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { controls } = require('../../native/javi-carlab/navigation-panels');
@@ -192,12 +192,14 @@ test('HV touch requires a completed tap, works beside Datos and never writes whi
         preconditioningCommand(c) { sent.push(c); return true; } }); t.after(() => session.close());
     gpu.emit('ready', {}, { touch: true }); session.show(true); session.telemetry([], status());
     const x = box.x + 20, y = box.y + 20;
-    assert(box.x + box.w < home.x - 120);
+    assert(home.x + home.w < box.x && box.x + box.w < settingsButton.x);
+    assert.equal(box.y, energyBar.y);
     gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'move', x - 90, y); gpu.emit('touch', 'up', x, y);
     gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'cancel', x, y); assert.equal(sent.length, 0);
     gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); assert.equal(sent[0].enabled, true);
     session.telemetry([], status({ mode: 1, active: true, result: 'confirmed', requestId: sent[0].id }));
-    gpu.emit('touch', 'down', home.x - 80, y); gpu.emit('touch', 'up', home.x - 80, y); // Datos
+    gpu.emit('touch', 'down', diagnosticsButton.x + 5, diagnosticsButton.y + 5);
+    gpu.emit('touch', 'up', diagnosticsButton.x + 5, diagnosticsButton.y + 5);
     gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); assert.equal(sent[1].enabled, false);
     session.show(false); gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); assert.equal(sent.length, 2);
 });
