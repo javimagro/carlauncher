@@ -123,12 +123,12 @@ function createLease(file, failed) {
         if (mode !== 'all' && mode !== 'aa') {
             update(false);
             failed(new Error('Modo de captura FrontCCU no válido'));
-            return;
+            return false;
         }
         if (!wanted) {
             if (active) remove();
             active = false;
-            return;
+            return false;
         }
         const pending = path.join(path.dirname(file), '.frontccu-' + process.pid);
         try {
@@ -136,10 +136,12 @@ function createLease(file, failed) {
             fs.writeFileSync(pending, mode === 'aa' ? 'aa' : '', { mode: 0o600, flag: 'wx' });
             fs.renameSync(pending, file);
             active = true;
+            return true;
         } catch (err) {
             try { fs.unlinkSync(pending); } catch (_) { /* It may not have been created. */ }
             failed(err);
             update(false);
+            return false;
         }
     }
     return update;

@@ -282,7 +282,8 @@ function createIntegration(gpu, options) {
                     update('playing');
                     // Input is enabled only by a verified transport, never by video alone.
                     if (active(job) && options.input) options.input.setVisible(true);
-                } else update(value, detail);
+                } else if (value === 'list') listeners.slice().forEach(fn => fn());
+                else update(value, detail);
             };
             const playback = { preserveFrame: job.retries > 0 };
             if (createFormat) player.arm(job.identity, changed, playback);
@@ -323,7 +324,7 @@ function createIntegration(gpu, options) {
         },
         status() {
             const ready = state.state === 'playing' && !!(options.input && options.input.ready());
-            return Object.assign({}, state, { inputReady: ready });
+            return Object.assign({}, state, { inputReady: ready, listOpen: ready && !!(player.listOpen && player.listOpen()) });
         },
         frame: () => player.frame(), stats: () => player.stats(),
         touch(phase, point) { if (options.input && this.status().inputReady) return options.input.touch(phase, point); return false; },

@@ -16,6 +16,11 @@
   },
   "files": [
     {
+      "path": "aa-lists.js",
+      "from": "aa-lists.js",
+      "mode": "0644"
+    },
+    {
       "path": "tdt-focus-session.js",
       "from": "tdt-focus-session.js",
       "mode": "0644"

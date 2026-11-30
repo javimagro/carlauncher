@@ -1,5 +1,13 @@
 # Vídeo de Android Auto en MGU21
 
+## Detección de listas de Maps · 30-11-2026
+
+El OAP de BMWLauncher observa `isVideoStreaming`; ese campo describe la proyección completa. El foco del DHU se organiza en vídeo, audio y navegación. Las notificaciones que abren y cierran un overlay integrado parten de la unidad hacia el teléfono. La notificación de interfaz crítica del teléfono solo contiene un estado nativo o proyectado en el esquema público de ingeniería inversa. Ninguno de esos contratos acredita un cambio interno a una lista de Maps. [Foco del DHU](https://developer.android.com/training/cars/testing/dhu#focus-management) · [Protocolo de overlays](https://github.com/mrmees/open-android-auto/blob/main/docs/channels/video.md#integrated-overlay-notifications) · [Interfaz crítica](https://github.com/mrmees/open-android-auto/blob/main/oaa/video/CriticalUiNotification.proto)
+
+En el i4 se leyeron cinco fotogramas autorizados de MAIN. En el perfil de 1168 × 580 con Maps en tema claro, la búsqueda de destinos presenta una flecha y separadores periódicos de ancho completo. Los resultados de cargadores presentan un panel lateral con dos controles y dos separadores fijos. La reproducción local diferencia ambos de las tres capturas de control, que incluyen mapa, aviso sobre el mapa y teclado. Las imágenes permanecen fuera del repositorio.
+
+El candidato prueba esas firmas sobre la luminancia en el trabajador de vídeo. Abre el permiso selectivo tras dos fotogramas coincidentes y lo retira al ver la salida, perder la sesión o cubrir el panel. FrontCCU entrega giro y pulsación central a Hmi8 por su ruta original. DriveHub conserva las inclinaciones y los botones físicos y sigue la posición acumulada para recuperar el giro sin un salto. El tema oscuro, otros tamaños y aplicaciones requieren muestras propias. Falta probar el giro y el cierre físicos con el candidato instalado.
+
 ## Arranque de vídeo con un solo IDR · 30-11-2026
 
 La 0.2.26 registró `video-keyframe-timeout` en dos aperturas instrumentadas del i4. Llegaron 640 y 638 registros AAF1, con un solo IDR en cada intento antes de SET y ninguno durante los 12 segundos posteriores de espera. La 0.2.26 descartó el GOP inicial y dejó sin referencias al decodificador. Se retiró el contador temporal y se verificó el hash del archivo original.

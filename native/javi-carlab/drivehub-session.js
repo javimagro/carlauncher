@@ -42,7 +42,7 @@ module.exports = function createSession(gpu, options) {
     const navigationUi = createNavigationUI(options, () => { dirty = true; });
     const preconditioning = createPreconditioningUI(options.preconditioningCommand, () => { dirty = true; }, notify);
     const aa = createAAUI(options.aa, () => { dirty = true; }, notify, mode => screenSelected(mode, true),
-        options.diagnostics ? 'diagnostics' : undefined);
+        options.diagnostics ? 'diagnostics' : undefined, options.onAAList);
     let lastMap = aa.state.source === 'diagnostics' ? 'bmw' : aa.state.source;
     let lastFrame = 0;
     let lastArticle;
@@ -223,7 +223,7 @@ module.exports = function createSession(gpu, options) {
             navigationUi.controller(event);
         } else {
             navigationUi.trackInput(event);
-            panel.controller(event);
+            panel.controller(event, !!(options.aaListOwnsRotary && options.aaListOwnsRotary()));
         }
     }
     gpu.on('ccu', (event) => { if (shown && onScreen && canGrab) controller(event); });

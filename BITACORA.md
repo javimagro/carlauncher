@@ -27,6 +27,7 @@
 - El aviso comparte un recuadro negro estrecho centrado verticalmente y admite varias líneas. Su icono usa el azul de carga para información, amarillo para avisos recuperables y rojo para fallos de la operación. Los emisores asignan el nivel al generar el aviso.
 - La captura de FrontCCU conserva el giro, la pulsación y los botones en DriveHub mientras se muestra BMWLauncher con Android Auto. La autorización táctil de la proyección es independiente. El selector se maneja por toque en AA y conserva el mando en BMW.
 - La integración MAIN recibe vídeo y estados de sesión, sin señal verificada de lista activa. En la documentación del simulador de Google el foco solo distingue vídeo, audio y navegación. La excepción de las listas de cargadores o destinos queda pendiente de identificar y comprobar. [Desktop Head Unit de Android Auto](https://developer.android.com/training/cars/testing/dhu#focus-management)
+- El ensayo posterior obtuvo cinco imágenes de MAIN en el i4. Un candidato reconoce las dos clases de lista del perfil claro medido y descarta las tres imágenes de control. Las pruebas incluyen retirada de la captura, pérdida de disponibilidad y devolución del giro sin reutilizar una pulsación de AA. Falta la validación física. [Evidencia y límites](ANDROID-AUTO-MGU21.md#detección-de-listas-de-maps--30-11-2026)
 
 ## 2026-11-30 · Cuadro durante llamadas y actualización de Cluster renderer
 

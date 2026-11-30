@@ -37,6 +37,8 @@ const clusterClient = '/var/opt/cluster-render/current/cluster_render_client.js'
 const lease = createLease('/run/javi-carlab/frontccu.lease', (err) => console.warn('BMWLauncher: captura del mando: ' + err.code));
 const aaVisibleLease = createLease('/run/javi-carlab/aa-visible.lease', (err) => console.warn('BMWLauncher: sesión AA: ' + err.code));
 const cockpitVisibleLease = createLease('/run/javi-carlab/cockpit-visible.lease', (err) => console.warn('BMWLauncher: cuadro: ' + err.code));
+let aaListRequested = false;
+let aaListOwnsRotary = false;
 let screenConfirmed = false;
 let ccuReady = false;
 let launcherVisible = false;
@@ -54,7 +56,7 @@ let stopping = false;
 const inspectGate = createGateProbe();
 const installation = createInstallation(directory, launcherId);
 
-function releaseController() { lease(false); aaVisibleLease(false); }
+function releaseController() { aaListOwnsRotary = false; lease(false); aaVisibleLease(false); }
 
 function controllerState() {
     return { visible: launcherVisible, contextAt, gate, returnContext, exitFailed, ccuReady, screenConfirmed };
@@ -78,9 +80,10 @@ function renewController() {
         });
     }
     const reason = controllerReason(now);
-    lease(reason === 'Captura activa');
+    const rotaryToAA = aaListRequested && inspectGate.aaReady() && underlay.inputReady() && !homeRequest;
+    aaListOwnsRotary = lease(reason === 'Captura activa', rotaryToAA ? 'aa' : 'all') && rotaryToAA;
     aaVisibleLease(underlay.holding() && launcherVisible && screenConfirmed && now - contextAt < 800);
-    session.setController(reason);
+    session.setController(aaListOwnsRotary ? 'Captura activa · lista de Android Auto' : reason);
 }
 
 function loadCockpit() {
@@ -122,6 +125,8 @@ const session = createSession(gpu, {
     screenFile: path.join(dataDirectory, 'screen-view'),
     navigationCommand(command) { return launcherVisible && screenConfirmed && navigation.send(JSON.stringify(command) + '\n'); },
     loadCockpit,
+    onAAList(open) { aaListRequested = open; renewController(); },
+    aaListOwnsRotary: () => aaListOwnsRotary,
     onCockpitVisible(visible) { cockpitVisibleLease(visible); },
     onCaptureScreen(confirmed) {
         screenConfirmed = confirmed;

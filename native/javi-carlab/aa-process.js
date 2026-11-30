@@ -119,10 +119,17 @@ function createAAPlayer(gpu, options) {
                         }
                     } else if (message.type === 'status') {
                         if (message.status === 'error') { const detail = message.detail; stop(); changed('error', detail); }
-                        else if (message.status === 'recovery-needed') { current.playing = false; changed('recovery-needed', message.detail); }
+                        else if (message.status === 'recovery-needed') {
+                            current.playing = current.listOpen = false;
+                            changed('recovery-needed', message.detail);
+                        }
                         else if (['armed', 'playing'].indexOf(message.status) >= 0) {
                             current.playing = message.status === 'playing'; changed(message.status, message.detail);
                         }
+                    } else if (message.type === 'list' && current.playing && typeof message.open === 'boolean' &&
+                        message.open !== current.listOpen) {
+                        current.listOpen = message.open;
+                        changed('list');
                     } else if (message.type === 'stats') counters = message.value;
                 });
                 const send = message => {
@@ -171,6 +178,7 @@ function createAAPlayer(gpu, options) {
     return {
         ready(info) { capable = !!(info && info.video && gpu && typeof gpu.video === 'function'); if (!capable) stop(); },
         arm, configure, start, stop, stopAsync: stop, frame: () => surface, stats: () => counters,
+        listOpen: () => !!(job && job.playing && job.listOpen),
         inputPoint: (rect, x, y, clamp) => surface && job && job.playing ? mapInputPoint(rect, x, y, clamp, surface.geometry) : null,
         geometry
     };
