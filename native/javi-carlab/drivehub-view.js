@@ -1,7 +1,7 @@
 'use strict';
 
 const { cards, map, home, energyBar, viewport, dailyChart } = require('./drivehub-state.js');
-const { layout: tdtLayout, playerOverlay, visibleChannels, waitingForVideo } = require('./tdtworld.js');
+const { layout: tdtLayout, playerOverlay, visibleChannels } = require('./tdtworld.js');
 const { vehicleReadings, journeyReading, staleSample, thermalStatus, tripSummary } = require('./vehicle-readings.js');
 const { drawNavigation, drawToggle } = require('./navigation-view.js');
 const { palettes: navigationPalettes } = require('./navigation-panels');
@@ -14,6 +14,7 @@ const secondary = '#a9b8c7';
 const amber = '#ffa327';
 const turquoise = '#36d5ca';
 const centered = { align: 'center' };
+const { waitingForVideo } = require('./tdtworld.js');
 const right = { align: 'right' };
 const bold = { font: 'bold' };
 const number = (value, decimals = 0) => Number.isFinite(value)
