@@ -79,7 +79,7 @@ function createNavigationUI(options, invalidate) {
             theme: state.theme, preferences: savedPreferences });
         function done(error) {
             saving = false;
-            if (error && !closed) notify('No se han podido guardar los ajustes y destinos');
+            if (error && !closed) notify('No se han podido guardar los ajustes y destinos', 'error');
             if (saveAgain) { saveAgain = false; save(); }
         }
         const temporary = options.navigationFile + '.tmp';
@@ -104,7 +104,7 @@ function createNavigationUI(options, invalidate) {
         request = Math.max(request + 1, Date.now());
         const command = Object.assign({ action, request }, extra);
         if (action === 'add-stop' && state.addingStop === 'active') command.activeRoute = true;
-        if (!options.navigationCommand || !options.navigationCommand(command)) { notify('Sin conexión con navegación BMW'); return; }
+        if (!options.navigationCommand || !options.navigationCommand(command)) { notify('Sin conexión con navegación BMW', 'warning'); return; }
         pending = request; state.pending = true; deadline = Date.now() + 90000;
         presentRequest = action === 'guidance-setting' ? 0 : request;
         if (action === 'guidance-setting') displayRequest = { request, setting: command.setting, enabled: command.enabled };
@@ -216,7 +216,7 @@ function createNavigationUI(options, invalidate) {
                 const encoded = JSON.stringify(selected.address), existing = state.favorites.findIndex((s) => JSON.stringify(s.address) === encoded);
                 if (existing >= 0) state.favorites.splice(existing, 1);
                 else if (state.favorites.length < 12) state.favorites.push({ name: selected.name, address: selected.address });
-                else notify('Ya tienes 12 destinos guardados');
+                else notify('Ya tienes 12 destinos guardados', 'warning');
                 save();
             }
         }
@@ -300,7 +300,7 @@ function createNavigationUI(options, invalidate) {
             if (c && (!pending || c.request >= pending)) {
                 if (displayRequest && c.request >= displayRequest.request && !c.busy) {
                     if (c.request === displayRequest.request) {
-                        if (c.error) notify(displayPanel.settingError(c.error));
+                        if (c.error) notify(displayPanel.settingError(c.error), 'warning');
                         else if (displayRequest.setting === 'voiceGuidanceEnabled') {
                             notify(displayRequest.enabled ? 'Indicaciones por voz activadas' : 'Indicaciones por voz silenciadas');
                         }
@@ -310,8 +310,11 @@ function createNavigationUI(options, invalidate) {
                 if (pending && c.request >= pending) pending = 0;
                 if (c !== state.controls && (!state.controls || c.request !== state.controls.request || c.status !== state.controls.status)) {
                     if (presentRequest && c.request === presentRequest) {
-                        if (c.status === 'error' && state.panel !== 'search') notify(c.error === 'BMW_ACTIVE_TRIP_UNAVAILABLE'
-                            ? 'BMW no ha facilitado el itinerario activo para añadir la parada' : 'BMW: ' + (c.error || 'No se ha podido completar la operación'));
+                        if (c.status === 'error' && state.panel !== 'search') {
+                            const noActiveTrip = c.error === 'BMW_ACTIVE_TRIP_UNAVAILABLE';
+                            notify(noActiveTrip ? 'BMW no ha facilitado el itinerario activo para añadir la parada'
+                                : 'BMW: ' + (c.error || 'No se ha podido completar la operación'), noActiveTrip ? 'warning' : 'error');
+                        }
                         if (c.status === 'detail' && c.request !== suggestionRequest) show('detail');
                         if (c.status === 'preview') { show('route'); state.routePage = 'summary'; state.addingStop = false;
                             if (c.plan && savedPreferences.arrival === undefined) state.preferences.arrival = c.plan.arrival; }
@@ -332,7 +335,7 @@ function createNavigationUI(options, invalidate) {
                     }
                 }
             } else if (!c) state.controls = null;
-            if (pending && Date.now() > deadline) { pending = 0; displayRequest = undefined; notify('BMW no ha respondido. Vuelve a intentarlo.'); }
+            if (pending && Date.now() > deadline) { pending = 0; displayRequest = undefined; notify('BMW no ha respondido. Vuelve a intentarlo.', 'warning'); }
             state.pending = !!pending;
             if (vehicle.location && (state.follow || !state.camera)) state.camera = Object.assign({}, vehicle.location, { zoom: state.camera ? state.camera.zoom : 16 });
             if (!state.camera && nav.points.length) state.camera = fit(nav.points);

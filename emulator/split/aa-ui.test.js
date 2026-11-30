@@ -67,7 +67,7 @@ test('AA shows the current phase on a black panel with a moving bar until it pla
 });
 test('AA uses the whole left panel and the same settings dialog opens from all three modes', () => {
     const f = fixture(); f.ui.update(true, false, true);
-    assert.equal(f.ui.state.source, 'aa'); assert.equal(f.ui.state.focus, 'drivehub');
+    assert.equal(f.ui.state.source, 'aa');
     assert.deepEqual(layout.content, map);
     assert(layout.settings.y >= map.y + map.h && layout.settings.y + layout.settings.h <= energyBar.y + energyBar.h);
     const boxes = menuActions.map(id => layout[id]);
@@ -94,7 +94,7 @@ test('AA sends bounded content coordinates, owns a gesture, and releases it befo
     const b = layout.content, x = b.x + b.w / 2, y = b.y + b.h / 2;
     f.ui.touch('down', x, b.y + 1); f.ui.touch('up', x, b.y + 1);
     assert.equal(f.calls.filter(x => x[0] === 'touch').length, 0, 'letterbox is not touch input');
-    assert(f.ui.touch('down', x, y)); assert.equal(f.ui.state.focus, 'aa');
+    assert(f.ui.touch('down', x, y));
     assert.deepEqual(f.calls.find(x => x[0] === 'touch')[2], { x: 960, y: 540, contentX: 960, contentY: 280 });
     assert(f.ui.touch('move', viewport.x + 100, 900));
     const last = f.calls.filter(x => x[0] === 'touch').at(-1)[2]; assert.equal(last.x, 1919); assert.equal(last.y, 819);
@@ -130,17 +130,19 @@ test('AA cancels with the old point when its displayed frame changes mid-gesture
     assert.equal(f.calls.filter(x => x[0] === 'touch').length, 2, 'a frame with no geometry never assumes the default crop');
     f.ui.close();
 });
-test('AA controller selection is explicit and unavailable input never falls through to DriveHub', () => {
+test('selecting Android Auto and tapping its picture or settings leaves the rotary input with DriveHub', () => {
     const f = fixture(); f.ui.update(true, false, true);
     assert.equal(f.ui.controller({ knob: 1 }), false);
-    choose(f.ui, 'aa'); assert.equal(f.ui.state.focus, 'aa');
-    assert(f.ui.controller({ knob: 2 })); assert.equal(f.calls.filter(x => x[0] === 'controller').length, 1);
+    choose(f.ui, 'aa'); tap(f.ui, layout.content);
+    assert.deepEqual(f.calls.filter(c => c[0] === 'touch').map(c => c[1]), ['down', 'up']);
+    assert.equal(f.ui.controller({ knob: 2, press: 1 }), false);
+    tap(f.ui, layout.settings);
+    assert.equal(f.ui.controller({ knob: 3, press: 0 }), false);
+    assert.equal(f.ui.state.menu, true);
+    choose(f.ui, 'aa');
     f.state.inputReady = false; f.refresh();
-    assert(f.ui.controller({ knob: 3 })); assert.equal(f.calls.filter(x => x[0] === 'controller').length, 1);
-    f.ui.touch('down', viewport.x + 5, viewport.y + 5); assert.equal(f.ui.state.focus, 'drivehub');
-    assert.equal(f.ui.controller({ knob: 4 }), false); choose(f.ui, 'aa');
-    assert.equal(f.ui.state.focus, 'aa');
-    assert.equal(f.calls.filter(x => x[0] === 'controller').length, 1);
+    assert.equal(f.ui.controller({ knob: 4 }), false);
+    assert.equal(f.calls.filter(x => x[0] === 'controller').length, 0);
     f.ui.close(); f.refresh(); assert.equal(f.calls.filter(x => x[0] === 'close').length, 1);
 });
 test('AA cancels ongoing input on lost readiness and diagnostics suspend capture without changing source', () => {
@@ -153,9 +155,8 @@ test('AA cancels ongoing input on lost readiness and diagnostics suspend capture
     f.state.state = 'playing'; f.ui.update(true, false, true); assert(f.ui.frame()); f.ui.close();
 });
 
-test('AA restores retained input focus after a delayed worker ACK without repeated focus writes', () => {
-    const f = fixture(); f.ui.update(true, false, true); choose(f.ui, 'aa');
-    assert.equal(f.ui.state.focus, 'aa');
+test('AA restores touch permission after a delayed worker ACK without repeated writes', () => {
+    const f = fixture(); f.ui.update(true, false, true);
     f.state.inputReady = false; f.refresh();
     f.state.inputReady = true;
     for (let n = 0; n < 20; n++) f.ui.update(true, false, true);
@@ -165,7 +166,7 @@ test('AA restores retained input focus after a delayed worker ACK without repeat
     f.ui.close();
 });
 
-test('the first AA tap after readiness returns refreshes an unchanged AA focus immediately', () => {
+test('the first AA tap after readiness returns refreshes touch permission immediately', () => {
     const f = fixture(); f.ui.update(true, false, true); choose(f.ui, 'aa');
     f.state.inputReady = false; f.refresh(); f.state.inputReady = true;
     const before = f.calls.length;
@@ -175,18 +176,22 @@ test('the first AA tap after readiness returns refreshes an unchanged AA focus i
     assert.equal(resumed[1][0], 'touch'); assert.equal(resumed[1][1], 'down');
     f.ui.close();
 });
-test('AA menu owns touch and knob temporarily, restores focus and never stops video', () => {
+test('the settings selector uses touch in AA, and keeps rotary navigation in BMW', () => {
     const f = fixture(); f.ui.update(true, false, true); tap(f.ui, layout.content);
-    assert.equal(f.ui.state.focus, 'aa'); tap(f.ui, layout.settings);
-    assert.equal(f.ui.ownsInput(), false); assert.deepEqual(f.calls.filter(x => x[0] === 'focus').at(-1), ['focus', false]);
+    tap(f.ui, layout.settings);
+    assert.deepEqual(f.calls.filter(x => x[0] === 'focus').at(-1), ['focus', false]);
     assert(f.ui.frame()); assert.equal(f.calls.filter(x => x[0] === 'visible').length, 1);
-    f.ui.controller({ knob: 10, press: 0 }); f.ui.controller({ knob: 12, press: 0 });
+    assert.equal(f.ui.controller({ knob: 10, press: 0 }), false);
+    assert.equal(menuActions[f.ui.state.menuIndex], 'aa');
+    tap(f.ui, layout.bmw);
+    tap(f.ui, layout.settings);
+    f.ui.controller({ knob: 10, press: 0 }); f.ui.controller({ knob: 11, press: 0 });
     assert.equal(menuActions[f.ui.state.menuIndex], 'diagnostics');
-    f.ui.controller({ knob: 12, press: 1 }); f.ui.controller({ knob: 12, press: 0 });
-    assert.deepEqual(f.calls.filter(x => x[0] === 'action'), [['action', 'diagnostics']]);
+    f.ui.controller({ knob: 11, press: 1 }); f.ui.controller({ knob: 11, press: 0 });
+    assert.deepEqual(f.calls.filter(x => x[0] === 'action'), [['action', 'bmw'], ['action', 'diagnostics']]);
     assert.equal(f.calls.filter(x => x[0] === 'controller').length, 0);
-    assert.equal(f.ui.state.menu, false); assert.equal(f.ui.ownsInput(), false);
-    choose(f.ui, 'aa'); assert.equal(f.ui.ownsInput(), true);
+    assert.equal(f.ui.state.menu, false);
+    choose(f.ui, 'aa');
     tap(f.ui, layout.settings); const before = f.calls.filter(x => x[0] === 'touch').length;
     tap(f.ui, viewport); assert.equal(f.ui.state.menu, false);
     assert.equal(f.calls.filter(x => x[0] === 'touch').length, before, 'closing outside must not tap the phone');

@@ -13,6 +13,12 @@
 - `node --test --test-concurrency=4 emulator/split/*.test.js` supera 527 pruebas. Los módulos instalados pasan sintaxis en Node 8.16.2.
 - La instalación ENET de la PR #30 sola reprodujo `video-keyframe-timeout` y luego un cierre de captura sin confirmar. La instalación conjunta con la PR #29 recuperó imagen y toque, confirmados en el i4. Ante fallos recuperables, la carga conserva el indicador y espera el cierre confirmado antes de reintentar con pausas de 1,5 a 12 segundos. El diagnóstico conserva los códigos en el registro. Los avisos breves usan el mismo fondo negro, borde y texto claro del selector.
 
+## 2026-11-30 · Avisos breves y mando con Android Auto
+
+- El aviso comparte un recuadro negro estrecho centrado verticalmente y admite varias líneas. Su icono usa el azul de carga para información, amarillo para avisos recuperables y rojo para fallos de la operación. Los emisores asignan el nivel al generar el aviso.
+- La captura de FrontCCU conserva el giro, la pulsación y los botones en DriveHub mientras se muestra BMWLauncher con Android Auto. La autorización táctil de la proyección es independiente. El selector se maneja por toque en AA y conserva el mando en BMW.
+- La integración MAIN recibe vídeo y estados de sesión, sin señal verificada de lista activa. En la documentación del simulador de Google el foco solo distingue vídeo, audio y navegación. La excepción de las listas de cargadores o destinos queda pendiente de identificar y comprobar. [Desktop Head Unit de Android Auto](https://developer.android.com/training/cars/testing/dhu#focus-management)
+
 ## 2026-11-30 · Cuadro durante llamadas y actualización de Cluster renderer
 
 - Tras actualizar Store y reiniciar, la unidad ejecutaba Cluster renderer 0.8.18. El cliente carecía de la extensión de selección del widget. Se activó la 0.8.13 del ZIP publicado, verificado por SHA-256, y se reiniciaron solo Cluster renderer y BMWLauncher. Se conservó en disco la 0.8.18 para revertir. El usuario confirmó que el widget volvió a seleccionarse al abrir BMWLauncher.

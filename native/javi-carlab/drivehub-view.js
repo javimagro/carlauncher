@@ -1,6 +1,6 @@
 'use strict';
 
-const { cards, map, energyBar, viewport, dailyChart } = require('./drivehub-state.js');
+const { cards, map, energyBar, viewport, dailyChart, height } = require('./drivehub-state.js');
 const { layout: tdtLayout, playerOverlay, visibleChannels } = require('./tdtworld.js');
 const { vehicleReadings, journeyReading, staleSample, thermalStatus, tripSummary } = require('./vehicle-readings.js');
 const { drawNavigation, drawToggle } = require('./navigation-view.js');
@@ -713,19 +713,29 @@ function energy(cv, readings, art, vehicle, navigation, reserved = 0) {
     });
 }
 
-function drawToast(cv, message) {
-    const maxWidth = map.w - 112, size = 22, leading = 28;
-    const type = { align: 'center', font: 'bold' }, p = navigationPalettes.night;
-    const lines = wrap(cv, message, size, () => maxWidth - 48, type);
-    const measure = Math.max(...lines.map(line => cv.textWidth(line, size, type)));
-    const boxWidth = Math.min(maxWidth, Math.max(240, Math.ceil(measure + 48)));
-    const boxHeight = 48 + (lines.length - 1) * leading;
-    const x = Math.round(map.x + (map.w - boxWidth) / 2);
-    const y = energyBar.y - 24 - boxHeight;
-    cv.roundRect(x, y, boxWidth, boxHeight, 12, '#000000');
-    cv.strokeRoundRect(x, y, boxWidth, boxHeight, 12, 1, p.line);
-    lines.forEach((line, index) => fit(cv, line, x + boxWidth / 2, y + 32 + leading * index,
-        size, boxWidth - 48, p.text, type));
+function drawToast(cv, { message, severity }) {
+    const p = navigationPalettes.night;
+    const ink = severity === 'error' ? '#FF717A' : severity === 'warning' ? '#FFD166' : p.accent;
+    const width = 460, size = 22, leading = 29, inset = 24, textOffset = 80;
+    const textWidth = width - textOffset - inset;
+    const maxLines = 5;
+    const lines = wrap(cv, message, size, () => textWidth, bold).slice(0, maxLines + 1);
+    if (lines.length > maxLines) {
+        lines.length = maxLines;
+        lines[maxLines - 1] += '…';
+    }
+    const boxHeight = 68 + (lines.length - 1) * leading;
+    const x = Math.round(map.x + (map.w - width) / 2);
+    const y = Math.round((height - boxHeight) / 2);
+    const iconX = x + 42, iconY = y + boxHeight / 2;
+    cv.roundRect(x, y, width, boxHeight, 12, '#000000');
+    cv.strokeRoundRect(x, y, width, boxHeight, 12, 1, p.line);
+    cv.circle(iconX, iconY, 17, ink);
+    cv.circle(iconX, iconY, 15, '#000000');
+    cv.circle(iconX, iconY - 6, 1.8, ink);
+    cv.roundRect(iconX - 1.5, iconY - 1, 3, 10, 1.5, ink);
+    lines.forEach((line, index) => fit(cv, line, x + textOffset, y + 41 + leading * index,
+        size, textWidth, p.text, bold));
 }
 
 function drawHome(cv, state, scroll, data, art, now) {
@@ -747,8 +757,8 @@ function drawHome(cv, state, scroll, data, art, now) {
     drawHomeButton(cv, data.home);
     if (data.aaUi || data.preconditioning) drawPreconditioning(cv, data.preconditioning, now);
     drawSettings(cv, data.aaUi);
-    if (data.toast && now < data.toast.until) drawToast(cv, data.toast.message);
     drawMenu(cv, data.aaUi);
+    if (data.toast && now < data.toast.until) drawToast(cv, data.toast);
     return vehicle;
 }
 

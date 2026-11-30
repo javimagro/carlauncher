@@ -19,7 +19,7 @@ function createPreconditioningUI(send, changed, notify = () => {}) {
         const available = frame && now - at < 5000 && frame.available && frame.active !== null && frame.mode !== null;
         if (request && now - request.at > 16000) {
             request = null;
-            notify('BMWLauncher no ha recibido respuesta del control de precalentamiento.', now);
+            notify('BMWLauncher no ha recibido respuesta del control de precalentamiento.', 'warning', now);
         }
         return { available: !!available, selected: !!(available && (frame.active || frame.mode === 1 || frame.mode === 3)),
             pending: !!request || !!(frame && now - at < 5000 && frame.pending) };
@@ -35,18 +35,19 @@ function createPreconditioningUI(send, changed, notify = () => {}) {
                     unavailable: 'BMW no ha enviado un estado válido de la batería para cambiar el precalentamiento.',
                     error: failures[frame.failure] || 'La orden de precalentamiento ha fallado y BMW no ha comunicado la causa.',
                     timeout: 'BMW no ha confirmado el precalentamiento. Comprueba su estado en el menú Carga.' };
-                notify(labels[outcome], now);
+                notify(labels[outcome], outcome === 'error' && frame.failure !== 'no-response' ? 'error' :
+                    outcome === 'confirmed' ? 'info' : 'warning', now);
             }
             changed();
         },
         toggle(now) {
             const current = state(now);
             if (current.pending) return;
-            if (!current.available) { notify('Esperando el estado de preacondicionamiento de BMW', now); return; }
+            if (!current.available) { notify('Esperando el estado de preacondicionamiento de BMW', 'info', now); return; }
             const command = { id: prefix + (++sequence), op: 'precondition', enabled: !current.selected };
-            if (!send || !send(command)) { notify('Sin conexión con el control de batería BMW', now); return; }
+            if (!send || !send(command)) { notify('Sin conexión con el control de batería BMW', 'warning', now); return; }
             request = { id: command.id, enabled: command.enabled, at: now };
-            notify(command.enabled ? 'Solicitando preacondicionamiento HV…' : 'Desactivando preacondicionamiento HV…', now);
+            notify(command.enabled ? 'Solicitando preacondicionamiento HV…' : 'Desactivando preacondicionamiento HV…', 'info', now);
         },
         reset() { request = null; frame = null; changed(); }
     };

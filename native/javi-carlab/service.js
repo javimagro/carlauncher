@@ -37,7 +37,6 @@ const clusterClient = '/var/opt/cluster-render/current/cluster_render_client.js'
 const lease = createLease('/run/javi-carlab/frontccu.lease', (err) => console.warn('BMWLauncher: captura del mando: ' + err.code));
 const aaVisibleLease = createLease('/run/javi-carlab/aa-visible.lease', (err) => console.warn('BMWLauncher: sesión AA: ' + err.code));
 const cockpitVisibleLease = createLease('/run/javi-carlab/cockpit-visible.lease', (err) => console.warn('BMWLauncher: cuadro: ' + err.code));
-let aaKnob = false;
 let screenConfirmed = false;
 let ccuReady = false;
 let launcherVisible = false;
@@ -79,7 +78,7 @@ function renewController() {
         });
     }
     const reason = controllerReason(now);
-    lease(reason === 'Captura activa', aaKnob && inspectGate.aaReady() && underlay.inputReady() ? 'aa' : 'all');
+    lease(reason === 'Captura activa');
     aaVisibleLease(underlay.holding() && launcherVisible && screenConfirmed && now - contextAt < 800);
     session.setController(reason);
 }
@@ -104,8 +103,6 @@ const underlay = createUnderlay({
 });
 const aaInput = createAAInput({ allowed: () => inspectGate.aaReady() && underlay.inputReady() && launcherVisible && screenConfirmed });
 aaInput.enable(true);
-const setAAFocus = aaInput.setFocus;
-aaInput.setFocus = (on) => { aaKnob = !!on; setAAFocus(on); renewController(); };
 const androidAuto = createAndroidAuto(gpu, {
     ffmpeg: path.join(__dirname, 'bin/ffmpeg'),
     capture: path.join(__dirname, 'bin/aa-capture'),

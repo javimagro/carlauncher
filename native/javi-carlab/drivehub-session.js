@@ -103,7 +103,7 @@ module.exports = function createSession(gpu, options) {
         const file = options.screenFile, staged = file + '.tmp';
         screenWrite = screenWrite.then(() => new Promise(resolve => {
             function done(error) {
-                if (error) notify('No se ha podido guardar la vista de la pantalla');
+                if (error) notify('No se ha podido guardar la vista de la pantalla', 'warning');
                 resolve();
             }
             fs.writeFile(staged, mode + '\n', { mode: 0o600 }, error => {
@@ -112,9 +112,9 @@ module.exports = function createSession(gpu, options) {
         }));
     }
 
-    function notify(message, now = Date.now()) {
+    function notify(message, severity = 'info', now = Date.now()) {
         if (!shown || !onScreen || !message) return;
-        data.toast = { message, until: now + 4000 };
+        data.toast = { message, severity, until: now + 4000 };
         dirty = true;
     }
 
@@ -208,7 +208,7 @@ module.exports = function createSession(gpu, options) {
     });
     function controller(event) {
         if (event.back) {
-            if (aa.state.menu) aa.dismiss();
+            if (aa.state.menu && aa.state.source !== 'aa') aa.dismiss();
             else if (cards[panel.state.selected].id === 'tdtworld') tdt.back();
             return;
         }
@@ -306,7 +306,7 @@ module.exports = function createSession(gpu, options) {
         setHome(status) {
             if (data.home === status) return;
             data.home = status;
-            if (status === 'error') notify('No se ha podido volver a iDrive');
+            if (status === 'error') notify('No se ha podido volver a iDrive', 'error');
             dirty = true;
         },
         telemetry(records, thermal) {
