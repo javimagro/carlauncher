@@ -145,6 +145,21 @@ REA identificó `libnav_ndslib.so` x86-64, SHA-256 `37d89e92fc3747efac69fa8d39d9
 
 El [inspector de páginas NDS](tools/map-runtime/Inspect-Nds.py) usa Python 3.14, abre una copia local en solo lectura y valida en memoria hasta 512 páginas. Imprime nombres y recuentos de tablas, sin exportar teselas ni copiar mapas. Comprobados dos catálogos, diez miembros regionales con CRC válido y el rechazo de un catálogo truncado. Para el siguiente ensayo hace falta una copia íntegra de un miembro que contenga `bmdTileTable` y su patrón asociado. Esta investigación solo utilizó archivos ya guardados en el PC.
 
+### Continuación · marcha libre y zoom por velocidad
+
+El perfil del cuadro original es `1200 / THEME_EGO_MAP_IC_EXT`, con archivos distintos `Bmd3_Guid_EGO_Map_IC_2D.xar` y `Bmd3_Guid_EGO_Map_IC_3D.xar`. En el `NavigationBasic` extraído de esta unidad (SHA-256 `6c58158c13a7d6fe641319a46550b29553209c03572b7c45a52c1be12c8490f5`), la referencia `0x180e03c` carga `map-speed-autozoom-mode` y llama al lector `0x180df88`. Esto identifica una opción de autozoom en el motor original. El perfil efectivo, la curva de velocidad y sus unidades siguen sin observarse en vivo. En el ensayo anterior se verificó que el binario que incluye el objeto 15 sí recibió `SHOW`. La captura de su superficie fue negra en los 485.784 píxeles. La variante posterior con INITIALIZATION y su confirmación por evento está pendiente de probar con imagen.
+
+El prototipo del simulador reproduce `CockpitFreeMapZoom` de CarLauncher `788be1ca`. Interpola entre 10, 35, 70, 100 y 130 km/h con zoom 16,5, 13,5, 12,6, 11,9 y 11,1. Limita la variación a 0,3 niveles/s, ignora cambios inferiores a 0,08 y exige cuatro segundos para acercarse. Una lectura de velocidad ausente conserva el zoom y cancela la espera de acercamiento. Centra el dibujo en la coordenada del coche y reduce las calles locales al alejarse. La captura de cámara, líneas y marcador usa geometría sintética del simulador. Este código no está en el paquete instalado.
+
+La copia parcial del ZIP de JOY conserva páginas completas de siete miembros NHE mayores que no pasaron el control integral. En el prefijo de `NHE86EI9.NDS`, con 3.766 páginas declaradas, se validó la página lógica 120 contra el índice. Contiene las referencias de estadísticas a `bmdTileTable`, `bmdTilePatternTable` y `routingTileTable`. Su SHA-256 descodificado es `4468494af3c886f79da235c79979fae18dec2dfa257ce8886d7adda1d01d2979`. La página 1, que contiene o enlaza el catálogo SQLite, está fuera del fragmento. Los otros seis prefijos con estas referencias también carecen de su página 1. Los nombres de las tablas permiten localizar el miembro adecuado. Sus recuentos no sustituyen una tesela con geometría verificable.
+
+```powershell
+python tools/map-runtime/Inspect-Nds.py RUTA_NHE_LOCAL --page 120
+node --test emulator/split/cockpit-free-map.test.js
+```
+
+La siguiente prueba requiere una copia NHE íntegra del i4 o de una actualización BMW compatible. Con ella se comparará una ventana a poco zoom con el mapa original de la misma zona. Si se ensaya el renderizador original, primero hace falta un control positivo de la captura de una superficie BMW conocida con el mismo método. No se conectó el i4 en esta fase. [Cabecera y tabla de esquema de SQLite](https://www.sqlite.org/fileformat2.html) · [Actualización manual desde BMW](https://bmw-digital.my.site.com/bmwspain/s/article/Gu%C3%ADa-BMW-How-To-Actualizaci%C3%B3n-de-mapas-Actualizaci%C3%B3n-manual-de-mapas-Download-Manager-DLM20-Guardar-mapa-en-memoria-USB-PvKNz)
+
 ## Qué falta para usar el mapa original
 
 BMW publica su cartografía mediante escenas RAMSES. `MapCoreContent` expone contenidos especializados, no un servidor general de teselas; `MapApiLinksSD` expone topología, no el mapa completo con geometría y etiquetas. Una escena RAMSES tampoco equivale a teselas que podamos recolorear: el cliente propietario construye la escena. [Modelo de RAMSES](https://ramses-sdk.readthedocs.io/en/latest/core.html).

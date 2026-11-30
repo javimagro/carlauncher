@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-11-30 · Cámara de marcha libre para el mapa del cuadro
+
+- El prototipo del simulador centra el coche y aplica los cinco niveles de zoom por velocidad de CarLauncher, su transición gradual y la espera de cuatro segundos antes de acercarse. Se comprobó a 10, 35 y 130 km/h con geometría sintética, fuera del paquete instalado.
+- Las extracciones locales confirman los recursos EGO IC de BMW y la lectura de la opción de autozoom en NavigationBasic. Se encontraron páginas indexadas de siete miembros NHE con estadísticas de las tablas de mapa y enrutamiento. El inspector puede validar esas páginas sin cargar todo el fichero. Falta una copia íntegra para descodificar una tesela real. [Detalles y reproducción](NAVEGACION-MGU21.md#continuación--marcha-libre-y-zoom-por-velocidad).
+
 ## 2026-11-30 · Lectura de la cartografía NDS para el cuadro
 
 - Se reconstruyeron en SQLite dos catálogos y diez bases regionales a partir de sus páginas ZV-zstd. Pasaron `quick_check`. El inspector local rechaza un fichero truncado y limita la reconstrucción a 512 páginas.

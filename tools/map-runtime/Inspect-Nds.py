@@ -30,36 +30,58 @@ def read_exact(source, offset, length, file_size):
     return data
 
 
-def decode_pages(source, file_size):
+def read_page_count(source, file_size):
     header = read_exact(source, 0, INDEX_START, file_size)
     if not header.startswith(SIGNATURE) or header[16:18] != b"\x00\x01":
         raise ValueError("Cabecera ZV-zstd o tamaño de página desconocidos")
     page_count = int.from_bytes(header[28:32], "big")
-    if not 0 < page_count <= MAX_PAGES:
-        raise ValueError(f"El ensayo admite entre 1 y {MAX_PAGES} páginas, el fichero declara {page_count}")
+    if not page_count or INDEX_START + page_count * INDEX_ENTRY_BYTES > file_size:
+        raise ValueError(f"Índice fuera de la copia local, {page_count} páginas declaradas")
+    return page_count
 
+
+def decode_page(source, file_size, page_count, page):
+    if not 1 <= page <= page_count:
+        raise ValueError(f"Página fuera del índice, el fichero declara {page_count}")
     index_size = page_count * INDEX_ENTRY_BYTES
-    packed_index = read_exact(source, INDEX_START, index_size, file_size)
-    for page in range(page_count):
-        start = page * INDEX_ENTRY_BYTES
-        entry = packed_index[start:start + INDEX_ENTRY_BYTES]
-        offset = int.from_bytes(entry[:5], "big")
-        frame_size = int.from_bytes(entry[5:], "big") >> 7
-        if entry == b"\0" * INDEX_ENTRY_BYTES and page:
-            yield bytes(PAGE_BYTES)
-            continue
-        if offset < INDEX_START + index_size or not frame_size:
-            raise ValueError(f"Índice inválido de la página {page + 1}")
-        block = read_exact(source, offset, FRAME_HEADER_BYTES + frame_size, file_size)
-        if int.from_bytes(block[:4], "big") >> 1 != page + 1:
-            raise ValueError(f"Bloque de la página {page + 1} con identificador distinto")
-        decoder = zstd.ZstdDecompressor()
-        data = decoder.decompress(block[FRAME_HEADER_BYTES:], max_length=PAGE_BYTES + 1)
-        if len(data) != PAGE_BYTES or not decoder.eof or decoder.unused_data:
-            raise ValueError(f"Página {page + 1} con un marco zstd inválido")
-        if not page and not data.startswith(SQLITE_SIGNATURE):
-            raise ValueError("La primera página no contiene una cabecera SQLite")
-        yield data
+    entry_at = INDEX_START + (page - 1) * INDEX_ENTRY_BYTES
+    entry = read_exact(source, entry_at, INDEX_ENTRY_BYTES, file_size)
+    offset = int.from_bytes(entry[:5], "big")
+    frame_size = int.from_bytes(entry[5:], "big") >> 7
+    if entry == b"\0" * INDEX_ENTRY_BYTES and page != 1:
+        return bytes(PAGE_BYTES)
+    if offset < INDEX_START + index_size or not frame_size:
+        raise ValueError(f"Índice inválido de la página {page}")
+    block = read_exact(source, offset, FRAME_HEADER_BYTES + frame_size, file_size)
+    if int.from_bytes(block[:4], "big") >> 1 != page:
+        raise ValueError(f"Bloque de la página {page} con identificador distinto")
+    decoder = zstd.ZstdDecompressor()
+    data = decoder.decompress(block[FRAME_HEADER_BYTES:], max_length=PAGE_BYTES + 1)
+    if len(data) != PAGE_BYTES or not decoder.eof or decoder.unused_data:
+        raise ValueError(f"Página {page} con un marco zstd inválido")
+    if page == 1 and not data.startswith(SQLITE_SIGNATURE):
+        raise ValueError("La primera página no contiene una cabecera SQLite")
+    return data
+
+
+def decode_pages(source, file_size):
+    page_count = read_page_count(source, file_size)
+    if page_count > MAX_PAGES:
+        raise ValueError(f"El ensayo integral admite hasta {MAX_PAGES} páginas, el fichero declara {page_count}")
+    for page in range(1, page_count + 1):
+        yield decode_page(source, file_size, page_count, page)
+
+
+def inspect_page(path, page):
+    with path.open("rb") as source:
+        size = source.seek(0, 2)
+        page_count = read_page_count(source, size)
+        data = decode_page(source, size, page_count, page)
+    terms = ("bmdTileTable", "bmdTilePatternTable", "routingTileTable", "sqlite_stat1")
+    return {"bytes_nds": size, "declared_pages": page_count, "page": page,
+            "sqlite_header": data.startswith(SQLITE_SIGNATURE),
+            "decoded_sha256": hashlib.sha256(data).hexdigest(),
+            "name_references": [term for term in terms if term.encode("ascii") in data]}
 
 
 def inspect(path):
@@ -90,9 +112,10 @@ def inspect(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("nds", type=Path, help="Fichero NDS local extraído previamente")
+    parser.add_argument("--page", type=int, help="Valida solo una página lógica, numerada desde 1")
     args = parser.parse_args()
     try:
-        result = inspect(args.nds)
+        result = inspect(args.nds) if args.page is None else inspect_page(args.nds, args.page)
     except (OSError, ValueError, sqlite3.Error, zstd.ZstdError) as error:
         parser.exit(1, f"No se pudo validar la copia NDS: {error}\n")
     print(json.dumps(result, indent=2, ensure_ascii=False))
