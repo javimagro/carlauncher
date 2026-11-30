@@ -16,6 +16,8 @@ test('el ensayo compone únicamente la capa nativa propia y añade solo esa capa
   const commands = runner.composeCommands(id, [0, 0, 1038, 468]);
   const screenCommands = commands.filter(function (c) { return c[0] === 'screen'; });
   assert.deepEqual(screenCommands, [['screen', '4', 'add', String(id)]]);
+  assert.deepEqual(commands.filter(function (c) { return c[0] === 'layer' && c[2] === 'opacity'; }),
+    [['layer', String(id), 'opacity', '0']]);
   commands.filter(function (c) { return c[0] !== 'screen'; }).forEach(function (c) {
     assert.equal(c[1], String(id));
     assert.notEqual(c[2], 'create');

@@ -51,7 +51,9 @@ function channel(name, epg, group, logo, sources) {
 
 function parseCatalog(text) {
     const entries = [];
-    for (const country of JSON.parse(text).countries) {
+    const countries = JSON.parse(text).countries;
+    const domestic = countries.filter((country) => /^(spain|espana)$/.test(key(country.name)));
+    for (const country of domestic) {
         for (const ambit of country.ambits) {
             for (const item of ambit.channels) {
                 const sources = (item.options || []).filter((option) =>
@@ -67,6 +69,7 @@ function parseMarkdown(text) {
     const entries = [];
     let group = '';
     for (const line of text.split(/\r?\n/)) {
+        if (/^## Int\./i.test(line)) break;
         if (/^##+ /.test(line)) group = line.replace(/^#+ /, '');
         if (!line.startsWith('| ')) continue;
         const [, name, links, , logo, epg] = line.split('|').map((part) => part.trim());

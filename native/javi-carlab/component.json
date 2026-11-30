@@ -15,6 +15,11 @@
   },
   "files": [
     {
+      "path": "tdt-dash-hls.js",
+      "from": "tdt-dash-hls.js",
+      "mode": "0644"
+    },
+    {
       "path": "preconditioning-model.js",
       "from": "preconditioning-model.js",
       "mode": "0644"
