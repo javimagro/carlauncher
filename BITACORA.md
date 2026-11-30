@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-11-26 · Publicación de BMWLauncher 0.2.26
+
+- GitHub confirma integradas las PR #25 a #28. Se conservan el foco validado del cuadro, la espera de controles de AA, la última lectura válida y el regreso a la lista de TDTWorld con Back. Se empaqueta desde `d43f6d91b30441035780d083d780ffbd758dff5f`, commit de `main` y de `v0.2.26`. La versión 0.2.25 se reservó para pruebas instaladas en el i4.
+- 523 pruebas correctas y sintaxis de 125 módulos bajo Node 8.16.2. El lector de MGU Store valida los cuatro componentes del ZIP de BMWLauncher y enlaza el OAP con un donante sintético. El ZIP separado del cuadro emplea el ejecutable ID8 y el cliente del ensayo físico. El lector empaqueta el componente y la verificación del artefacto lo reconoce como apto para ID8.
+- Descargados de nuevo los dos ZIP y `SHA256SUMS.txt`. Coinciden los bytes, el CRC de los archivos y los hashes de publicación. Android Auto y el mando físico de TDTWorld se probarán con la versión instalada. Los ensayos de cartografía y audio del otro checkout quedan fuera de la versión. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.26).
+
 ## 2026-11-30 · Pantalla de carga y selector de vista
 
 - Android Auto muestra el texto de la fase sobre negro y una barra indeterminada separada del texto. Los errores conservan su código. El selector negro reúne Android Auto, BMW y Datos del coche sobre el mapa. La barra inferior reúne Inicio, preacondicionamiento y Ajustes.
@@ -11,12 +17,6 @@
 - Tras actualizar Store y reiniciar, la unidad ejecutaba Cluster renderer 0.8.18. El cliente carecía de la extensión de selección del widget. Se activó la 0.8.13 del ZIP publicado, verificado por SHA-256, y se reiniciaron solo Cluster renderer y BMWLauncher. Se conservó en disco la 0.8.18 para revertir. El usuario confirmó que el widget volvió a seleccionarse al abrir BMWLauncher.
 - En la reproducción, iDrive presentó el aviso telefónico y la llamada activa bajo el applet 33, estados 4 y 3. La 0.2.26 liberó el foco del cuadro al ocultar la pantalla central. El renderer dejó el widget en espera. La variante mantiene el permiso durante esos dos estados, permite una recuperación acotada al comienzo y vuelve a solicitar el widget al regresar a BMWLauncher si ya estaba seleccionado.
 - En el i4, el foco se perdió con la pantalla de teléfono. La petición al comienzo volvió a mostrar el widget durante unos segundos, hasta que expiró al quedar sin confirmación de iDrive. Al colgar y regresar a BMWLauncher, el widget volvió a mostrarse y la nueva petición se confirmó. Sigue pendiente la continuidad visual durante la llamada. Se restauraron los módulos originales de BMWLauncher tras las pruebas y se verificaron sus hashes. El renderer compatible se mantuvo activo.
-
-## 2026-11-26 · Publicación de BMWLauncher 0.2.26
-
-- GitHub confirma integradas las PR #25 a #28. Se conservan el foco validado del cuadro, la espera de controles de AA, la última lectura válida y el regreso a la lista de TDTWorld con Back. Se empaqueta desde `d43f6d91b30441035780d083d780ffbd758dff5f`, commit de `main` y de `v0.2.26`. La versión 0.2.25 se reservó para pruebas instaladas en el i4.
-- 523 pruebas correctas y sintaxis de 125 módulos bajo Node 8.16.2. El lector de MGU Store valida los cuatro componentes del ZIP de BMWLauncher y enlaza el OAP con un donante sintético. El ZIP separado del cuadro emplea el ejecutable ID8 y el cliente del ensayo físico. El lector empaqueta el componente y la verificación del artefacto lo reconoce como apto para ID8.
-- Descargados de nuevo los dos ZIP y `SHA256SUMS.txt`. Coinciden los bytes, el CRC de los archivos y los hashes de publicación. Android Auto y el mando físico de TDTWorld se probarán con la versión instalada. Los ensayos de cartografía y audio del otro checkout quedan fuera de la versión. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.26).
 
 ## 2026-11-26 · Gráfico de altura de Carlinkit y Back en TDTWorld
 
