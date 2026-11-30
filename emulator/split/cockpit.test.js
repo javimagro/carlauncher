@@ -156,3 +156,55 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.equal(calls[7], 'closed');
     assert.equal(cockpit.visible(), false);
 });
+
+test('map trial shares one widget and keeps every telemetry pixel in its previous physical position', () => {
+    const { composition } = require('../../native/javi-carlab/cockpit-view.js');
+    function record(options) {
+        const operations = [];
+        class FixtureRenderer extends EventEmitter {
+            connect() {
+                this.ready = true;
+                this.backend = 'id8';
+                this.targets = 'widget:2240x896';
+                this.emit('ready');
+            }
+            image(bounds) { operations.push(bounds); return 1; }
+            pixels(id, rectangles, data) {
+                operations.push({ id, rectangles, data: Buffer.from(data) });
+                return true;
+            }
+            close() {}
+        }
+        return { operations, widget: createCockpit(FixtureRenderer, undefined, console, options) };
+    }
+    const original = record(), trial = record({ mapPreview: true });
+    const trace = { speed: 35, batteryTemperature: 28, preconditioning: true, power: 12, trip: { average: 16 },
+        location: { latitude: 40, longitude: -3 } };
+    const forecast = { cockpitIcon: 'clear_day', temp: 21, probability: 7 };
+    for (const { widget } of [original, trial]) widget.update(trace, 1000, forecast);
+
+    const offset = telemetry.x - composition.x;
+    const [bounds, initial] = trial.operations;
+    assert.equal(bounds.x, composition.x);
+    assert.equal(bounds.x + bounds.w, telemetry.x + telemetry.w);
+    assert.equal(bounds.y, telemetry.y);
+    assert.equal(bounds.h, telemetry.h);
+    assert.deepEqual(initial.rectangles.slice(0, 3), bands.map(([y, h]) => ({ x: offset, y, w: telemetry.w, h })));
+    const telemetryBytes = bands.reduce((sum, [, h]) => sum + h * width * 4, 0);
+    assert(initial.data.subarray(0, telemetryBytes).equals(original.operations[1].data.subarray(0, telemetryBytes)));
+    assert(original.operations[1].data.subarray(telemetryBytes).every(byte => byte === 0));
+    const map = initial.rectangles[3], previousMap = initial.data.subarray(telemetryBytes);
+    assert.equal(map.x, 0);
+    assert(map.w < offset && map.h === height);
+    assert.equal(initial.data.length, telemetryBytes + map.w * height * 4);
+
+    trial.widget.update(trace, 1500, forecast);
+    assert.equal(trial.operations.length, 2, 'identical pictures are not sent twice');
+    trial.widget.update({ ...trace, speed: 130 }, 2000, forecast);
+    const zoom = trial.operations[2];
+    assert.deepEqual(zoom.rectangles, [map], 'a speed change only updates the map');
+    assert(!zoom.data.equals(previousMap), 'the new map shows a different scale');
+    trial.widget.update({ ...trace, batteryTemperature: 29 }, 2500, forecast);
+    assert.deepEqual(trial.operations[3].rectangles, [{ x: offset, y: bands[1][0], w: width, h: bands[1][1] }]);
+    for (const { widget } of [original, trial]) widget.close();
+});

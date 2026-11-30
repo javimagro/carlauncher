@@ -1,6 +1,6 @@
 'use strict';
 
-const { project, clipSegment } = require('../../native/javi-carlab/navigation-map');
+const { project, clipSegment } = require('./navigation-map');
 
 // CarLauncher at 788be1ca. The units are km/h and Web Mercator zoom levels.
 const speedZoom = [[10, 16.5], [35, 13.5], [70, 12.6], [100, 11.9], [130, 11.1]];

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createFreeMapCamera, drawFreeMap } = require('./cockpit-free-map');
+const { createFreeMapCamera, drawFreeMap } = require('../../native/javi-carlab/cockpit-free-map');
 
 test('free cockpit map follows the five CarLauncher speed and zoom pairs', () => {
     for (const [speed, expected] of [[0, 16.5], [10, 16.5], [35, 13.5], [70, 12.6], [100, 11.9], [130, 11.1], [240, 11.1]]) {

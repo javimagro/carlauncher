@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.28 · Prueba visual del mapa del cuadro
+
+Versión de prueba para comprobar la composición en el i4. Cuando el widget de BMWLauncher está visible, el bloque izquierdo muestra un **mapa de prueba** de colores neutros con un marcador centrado. Las líneas son una maqueta. El zoom responde a la velocidad disponible del coche siguiendo la curva de CarLauncher. A la derecha se conservan el tiempo, la temperatura HV, el ventilador de precalentamiento, la potencia y el consumo.
+
+Para probar por USB, extrae el ZIP en la raíz e instala **BMWLauncher** y **Motor gráfico** 0.2.28. Conserva **Cluster renderer** y abre BMWLauncher con el coche estacionado. Comprueba el mapa a la izquierda y las lecturas a la derecha. Si necesitas volver atrás, reinstala la app y el motor 0.2.27. [Versiones de BMWLauncher](https://github.com/javimagro/carlauncher/releases)
+
 ## 0.2.27 · Android Auto, Trayecto y TDTWorld
 
 - **Android Auto.** Correcciones de arranque de vídeo y toque, barra de carga con reintentos controlados y mando asignado a DriveHub mientras se mantiene el toque en la proyección.

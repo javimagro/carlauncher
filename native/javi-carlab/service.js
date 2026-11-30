@@ -90,7 +90,8 @@ function loadCockpit() {
         if (!error) {
             try {
                 const { ClusterRender } = require(clusterClient);
-                if (typeof ClusterRender === 'function') return resolve(createCockpit(ClusterRender, downloadAsApp));
+                if (typeof ClusterRender === 'function')
+                    return resolve(createCockpit(ClusterRender, downloadAsApp, console, { mapPreview: true }));
             } catch (_) { console.warn('BMWLauncher: cliente de cockpit no disponible'); }
         }
         resolve(undefined);

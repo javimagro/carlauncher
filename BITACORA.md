@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-11-30 · Candidato de prueba del mapa del cuadro
+
+- El widget mantiene una sola capa. La imagen de 1010 × 510 añade el mapa de prueba a la izquierda de la telemetría y actualiza cada zona por separado. El simulador comprobó que la telemetría conserva sus píxeles y coordenadas anteriores y que variar la velocidad solo redibuja el mapa.
+- Se comprobó el tamaño y el envío de rectángulos con el cliente de Cluster renderer bajo Node 8.16.2. En la prueba local con 41 muestras, la preparación del cuadro tuvo p95 de 34,3 ms. Pendiente comprobar composición y rendimiento en el i4.
+- La maqueta de calles está identificada en la imagen. Se encontraron teselas y patrones en los fragmentos de BMW, con coordenadas de cobertura verificadas. La geometría de carreteras todavía no forma parte del candidato.
+
 ## 2026-11-30 · Cámara de marcha libre para el mapa del cuadro
 
 - El prototipo del simulador centra el coche y aplica los cinco niveles de zoom por velocidad de CarLauncher, su transición gradual y la espera de cuatro segundos antes de acercarse. Se comprobó a 10, 35 y 130 km/h con geometría sintética, fuera del paquete instalado.
