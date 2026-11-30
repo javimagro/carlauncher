@@ -303,7 +303,7 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
         let decoderEnded;
         let frame = Buffer.allocUnsafe(size);
         let pendingBytes;
-        let deadline = 0, previousFrame = 0;
+        let deadline, previousFrame = 0;
         const stats = current.stats;
         let lastDecoded = 0;
         stats.attempts++;
@@ -347,28 +347,30 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
                     if (decoderEnded && !frames.length) { failed(video, 'error', ready, decoderEnded.reason, decoderEnded.kind); return; }
                     if (!frames.length) {
                         if (playing) { playing = false; stats.underruns++; changed('buffering'); }
-                        deadline = 0;
+                        if (!pcmPlayout) deadline = undefined;
                         return;
                     }
-                    if (!playing && !decoderEnded && frames.length < prebuffer) return;
+                    if (deadline === undefined && !decoderEnded && frames.length < prebuffer) return;
                     if (pcmPlayout && !current.pcmTimer) {
                         current.pcmTimer = setInterval(feedAudio, 50);
                         feedAudio();
                         if (job !== current || current.video !== video) return;
                     }
                     const at = playoutTime();
-                    if (!deadline) deadline = at;
+                    if (deadline === undefined) deadline = at;
                     if (at < deadline) return;
-                    const due = Math.floor((at - deadline) * fps / 1000) + 1;
-                    // Only the picture queue follows late video deadlines.
-                    for (let skip = Math.min(due - 1, frames.length - 1); skip > 0; skip--) {
-                        spareFrames.push(frames.shift());
-                        stats.dropped++;
+                    const frameMs = 1000 / fps;
+                    const behind = Math.floor((at - deadline) / frameMs);
+                    const skip = Math.min(behind, pcmPlayout ? frames.length : frames.length - 1);
+                    for (let i = 0; i < skip; i++) spareFrames.push(frames.shift());
+                    stats.dropped += skip;
+                    deadline += skip * frameMs;
+                    if (frames.length) {
+                        const next = frames.shift();
+                        present(next);
+                        spareFrames.push(next);
+                        deadline = pcmPlayout ? deadline + frameMs : deadline + (behind - skip + 1) * frameMs;
                     }
-                    deadline += due * 1000 / fps;
-                    const next = frames.shift();
-                    present(next);
-                    spareFrames.push(next);
                     updatePcmFlow();
                     if (video.stdout.isPaused() && frames.length <= prebuffer) {
                         const pending = pendingBytes;
@@ -378,7 +380,8 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
                     }
                 } finally {
                     if (job === current && current.video === video) {
-                        current.playout = setTimeout(tick, Math.max(1, deadline ? deadline - playoutTime() : 1000 / fps));
+                        const next = frames.length && deadline !== undefined ? deadline - playoutTime() : 1000 / fps;
+                        current.playout = setTimeout(tick, Math.max(1, next));
                     }
                 }
             };

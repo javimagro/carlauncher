@@ -43,14 +43,11 @@ function createIntegration(gpu, options) {
     const now = options.now || monotonic;
     const log = options.log || console;
     const resolveProfile = options.resolveGeometryProfile;
-    const createFormat = options.createFormat;
-    const workerFormat = options.formatHeight !== undefined;
-    const ownsFormat = workerFormat || !!createFormat;
+    const ownsFormat = options.formatHeight !== undefined;
     if (resolveProfile !== undefined && typeof resolveProfile !== 'function') throw new Error('geometry-resolver');
     if (resolveProfile && options.geometryProfile !== undefined) throw new Error('geometry-resolver-conflict');
-    if (createFormat !== undefined && typeof createFormat !== 'function') throw new Error('format-owner');
-    if (workerFormat && options.formatHeight !== 520 && options.formatHeight !== 572) throw new Error('format-display-height');
-    if ((workerFormat && createFormat) || (ownsFormat && (resolveProfile || options.geometryProfile !== undefined)))
+    if (ownsFormat && options.formatHeight !== 520 && options.formatHeight !== 572) throw new Error('format-display-height');
+    if (ownsFormat && (resolveProfile || options.geometryProfile !== undefined))
         throw new Error('format-owner-conflict');
     const initialGeometry = resolveGeometry(options.geometryProfile, options.nativeCrop);
     const initialProfile = options.geometryProfile === undefined ? undefined :
@@ -106,9 +103,7 @@ function createIntegration(gpu, options) {
             if (error && error.message === 'format-restoration-unconfirmed') releaseFailure(error.message);
             else releaseFailure('capture-stop-unconfirmed', error);
         });
-        const format = old && old.format ? safely(() => old.format.close()).catch(() =>
-            releaseFailure('format-restoration-unconfirmed')) : Promise.resolve();
-        const finished = Promise.all([video, format, input]).then(() => old && old.focus ? old.focus.stop() : undefined)
+        const finished = Promise.all([video, input]).then(() => old && old.focus ? old.focus.stop() : undefined)
             .catch(() => releaseFailure('focus-restoration-unconfirmed'));
         serial = Promise.all([serial, finished]).then(() => {});
         return serial;
@@ -161,22 +156,6 @@ function createIntegration(gpu, options) {
         const selected = resolveGeometry(profile, options.nativeCrop);
         return profile === undefined ? undefined : Object.freeze(Object.assign({ display: 'MAIN', confirmed: true }, selected));
     }
-    async function acquireProfile(job) {
-        if (!active(job)) throw new Error('geometry-cancelled');
-        if (workerFormat) return player.acquireFormat(options.formatHeight);
-        job.format = createFormat({ onError: code => {
-            Promise.resolve().then(() => fail(job, code || 'format-lost'));
-        } });
-        if (!job.format || typeof job.format.acquire !== 'function' || typeof job.format.geometryProfile !== 'function' ||
-            typeof job.format.close !== 'function') throw new Error('format-owner');
-        // A supplied owner can report failure as soon as its factory runs.
-        await Promise.resolve();
-        if (!active(job)) throw new Error('geometry-cancelled');
-        const identity = Object.freeze(Object.assign({}, job.identity));
-        await job.format.acquire(identity);
-        if (!active(job)) throw new Error('geometry-cancelled');
-        return job.format.geometryProfile(identity);
-    }
     async function configureFormat(job) {
         if (!active(job) || job.configuring) return;
         job.configuring = true;
@@ -184,7 +163,10 @@ function createIntegration(gpu, options) {
         const expires = now() + 4000;
         try {
             const profile = await Promise.race([
-                Promise.resolve().then(() => acquireProfile(job)),
+                Promise.resolve().then(() => {
+                    if (!active(job)) throw new Error('geometry-cancelled');
+                    return player.acquireFormat(options.formatHeight);
+                }),
                 new Promise((resolve, reject) => {
                     job.cancelGeometry = () => reject(new Error('geometry-cancelled'));
                     deadline = setTimeout(() => reject(new Error('geometry-timeout')), 4000);

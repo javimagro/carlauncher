@@ -351,6 +351,16 @@
       "mode": "0644"
     },
     {
+      "path": "tdt-guide-loader.js",
+      "from": "tdt-guide-loader.js",
+      "mode": "0644"
+    },
+    {
+      "path": "tdt-guide-worker.js",
+      "from": "tdt-guide-worker.js",
+      "mode": "0644"
+    },
+    {
       "path": "tdt-worker.js",
       "from": "tdt-worker.js",
       "mode": "0644"

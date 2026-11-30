@@ -250,7 +250,26 @@ function altitudePoints(heights, width, point) {
     return points;
 }
 
-function trip(cv, x, y, w, h, current, heights) {
+const altitudeGeometry = new WeakMap();
+function graphPoints(history, left, top, width, bottom) {
+    const revision = history.revision;
+    const cached = revision !== undefined && altitudeGeometry.get(history);
+    if (cached && cached.revision === revision && cached.left === left && cached.top === top &&
+        cached.width === width && cached.bottom === bottom) return cached.points;
+
+    const heights = history.values;
+    const low = Math.min(...heights);
+    const high = Math.max(...heights);
+    const padding = Math.max(10, high - low) * 0.15;
+    const points = altitudePoints(heights, width, (value, index) => [
+        left + width * (heights.length === 1 ? 0.5 : index / (heights.length - 1)),
+        bottom - (value - low + padding) / (high - low + 2 * padding) * (bottom - top)
+    ]);
+    if (revision !== undefined) altitudeGeometry.set(history, { revision, left, top, width, bottom, points });
+    return points;
+}
+
+function trip(cv, x, y, w, h, current, history) {
     const metrics = [
         ['Consumo medio', liveValue(current.average, current.averageUnit, 1)],
         ['Consumo medio total', liveValue(current.historicalAverage, current.historicalUnit, 1)],
@@ -277,16 +296,12 @@ function trip(cv, x, y, w, h, current, heights) {
     box(left, y + 277, w - 60, h - 363, [21, 38, 52, 142]);
     cv.text('Altura', x + w / 2, y + 299, 16, secondary, centered);
     cv.text(liveValue(current.altitude, 'm'), x + w - 39, y + 299, 21, primary, right);
-    if (heights.length) {
-        const low = Math.min(...heights);
-        const high = Math.max(...heights);
-        const padding = Math.max(10, high - low) * 0.15;
+    if (history && history.values.length) {
         const graphTop = y + 315;
         const graphLeft = left + 8;
         const graphWidth = w - 76;
-        const points = altitudePoints(heights, graphWidth, (value, index) => [graphLeft + graphWidth * (heights.length === 1 ? 0.5 : index / (heights.length - 1)),
-            graphBottom - (value - low + padding) / (high - low + 2 * padding) * (graphBottom - graphTop)]);
-        const fill = heights.length === 1 ? [[graphLeft, graphBottom], points[0], [graphLeft + graphWidth, graphBottom]] : points;
+        const points = graphPoints(history, graphLeft, graphTop, graphWidth, graphBottom);
+        const fill = history.values.length === 1 ? [[graphLeft, graphBottom], points[0], [graphLeft + graphWidth, graphBottom]] : points;
         cv.fillUnder(fill, graphBottom, [85, 217, 255, 153], graphTop);
         cv.polyline(points, 3, '#55d9ff');
     }
@@ -684,7 +699,7 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
     fit(cv, title, x + w / 2, y + 25, 19, w - 35, primary, { align: 'center', spacing: 2 });
     cv.rampRect(x + 8, y + 35, w - 16, 2, 0, ['#17383e', '#239696', '#17383e']);
 
-    if (journey) trip(cv, x, y, w, h, journey, data.altitudeHistory ? data.altitudeHistory.values : []);
+    if (journey) trip(cv, x, y, w, h, journey, data.altitudeHistory);
     if (card.id === 'radio') drawRadio(cv, x, y, w, h, data.radio, now);
     if (card.id === 'weather') {
         if (!data.weather) empty(cv, x, y, w, h, data.weatherStatus,

@@ -7,6 +7,7 @@ const { loadPhoto } = require('./drivehub-data.js');
 const { dropImage } = require('./vendor/kit_record.js');
 const catalog = require('./tdt-catalog.js');
 const { createLogos } = require('./tdt-logos.js');
+const { createGuideLoader } = require('./tdt-guide-loader');
 const { previewChannels, visibleChannels } = require('./tdtworld-data.js');
 
 const playerOverlay = { height: 128, logoSize: 90, posterWidth: 96 };
@@ -69,7 +70,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     let fanart;
     let active = false;
     let closed = false;
-    let generation = 0;
+    let generation = 0, guideGeneration = 0;
     let update;
     let catalogDue = 0;
     let guideDue = 0;
@@ -82,6 +83,9 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     let startup = true;
     let overlayWasVisible = false;
     const logos = createLogos(change);
+    const guideLoader = createGuideLoader();
+    const hashes = {};
+    let guideWrites = Promise.resolve();
     const catalogWaiters = new Set();
 
     function savePrefs() { save(file('settings.json'), prefs); }
@@ -130,6 +134,8 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         const country = prefs.country;
         guide = undefined;
         fanart = undefined;
+        delete hashes.epg;
+        delete hashes.fanart;
         if (fixture) {
             entries = country === 'es' && fixture.tdtChannels || previewChannels(country);
             if (country === 'es') {
@@ -147,31 +153,53 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         setChannels(prefs.resume ? prefs.last[country] : undefined);
     }
 
+    function saveGuide(cache, bytes, current) {
+        const temporary = cache + '.tmp';
+        guideWrites = guideWrites.then(() => {
+            if (!current()) return;
+            return new Promise(resolve => {
+                const remove = () => fs.unlink(temporary, () => resolve());
+                fs.writeFile(temporary, bytes, { mode: 0o600 }, error => {
+                    if (error || !current()) return remove();
+                    fs.rename(temporary, cache, err => { if (err) remove(); else resolve(); });
+                });
+            });
+        });
+        return guideWrites;
+    }
+
     function loadGuide(country, current) {
         const slots = [
-            { name: 'epg', parse: catalog.parseGuide, set: (value) => { guide = value; state.guideStatus = 'ready'; } },
-            { name: 'fanart', parse: catalog.parseFanart, set: (value) => { fanart = value; } }
+            { name: 'epg', set: (value) => { guide = value; state.guideStatus = 'ready'; } },
+            { name: 'fanart', set: (value) => { fanart = value; } }
         ];
-        function install(slot, bytes) {
-            return catalog.inflate(bytes).then(slot.parse).then((value) => {
-                if (current()) { slot.set(value); change(); }
-            });
+        async function install(slot, source) {
+            if (!current()) return false;
+            const data = await guideLoader.load(slot.name, source);
+            if (!current()) return false;
+            hashes[slot.name] = data.hash;
+            slot.set(data.value); change();
+            return true;
         }
-        const cached = slots.map((slot) => load(file(country + '-' + slot.name + '.gz')));
-        const restore = slots.map((slot, i) => cached[i] && install(slot, cached[i]).catch(() => {}));
-        return catalog.version(country, get).then((version) => Promise.all(slots.map(async (slot, i) => {
-            await restore[i];
-            const hash = i === 0 ? version.version : version.fanartVersion;
-            if (!hash && i === 1) return true;
-            try {
-                const bytes = await catalog.dataset(country, slot.name, hash, cached[i], get);
-                if (current() && bytes !== cached[i]) {
-                    await install(slot, bytes);
-                    if (current()) save(file(country + '-' + slot.name + '.gz'), bytes);
-                }
-                return true;
-            } catch (_) { return false; }
-        }))).then((results) => results.every(Boolean), () => Promise.all(restore).then(() => false));
+        const cached = slots.map(slot => file(country + '-' + slot.name + '.gz'));
+        const restored = Promise.all(slots.map((slot, i) => cached[i] && !hashes[slot.name] &&
+            install(slot, cached[i]).catch(() => false)));
+        // If the server is unavailable we can still display the verified local parser output.
+        return catalog.version(country, get).then(async version => {
+            await restored;
+            if (!version || typeof version !== 'object') return false;
+            const results = await Promise.all(slots.map(async (slot, i) => {
+                if (!current()) return false;
+                const hash = i === 0 ? version.version : version.fanartVersion;
+                if ((!hash && i === 1) || (hash && hash === hashes[slot.name])) return true;
+                try {
+                    const bytes = await catalog.dataset(country, slot.name, hash, undefined, get);
+                    if (await install(slot, bytes) && cached[i]) await saveGuide(cached[i], bytes, current);
+                    return true;
+                } catch (_) { return false; }
+            }));
+            return results.every(Boolean);
+        }, () => restored.then(() => false));
     }
 
     function refresh(time, catalogOnly) {
@@ -198,13 +226,18 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
                 change();
             }));
         }
-        if (!catalogOnly && time >= guideDue) tasks.push(loadGuide(country, current).then((ok) => {
-            if (!current()) return;
-            if (!ok) state.guideStatus = guide ? 'cached' : 'offline';
-            guideDue = time + (ok ? interval : retry);
-            change();
-        }));
-        update = Promise.all(tasks).then(() => { if (current()) update = null; });
+        if (!catalogOnly && time >= guideDue) {
+            const guideJob = guideGeneration;
+            const guideCurrent = () => current() && guideJob === guideGeneration;
+            tasks.push(loadGuide(country, guideCurrent).then(ok => {
+                if (!guideCurrent()) return;
+                if (!ok) state.guideStatus = guide ? 'cached' : 'offline';
+                guideDue = time + (ok ? interval : retry);
+                change();
+            }));
+        }
+        const complete = () => { if (current()) update = null; };
+        update = Promise.all(tasks).then(complete, complete);
     }
 
     function releaseArt() {
@@ -387,6 +420,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         if (index === 0) {
             prefs.country = cycle(Object.keys(catalog.countries), prefs.country);
             generation++;
+            guideLoader.cancel();
             update = null;
             readCountry();
         }
@@ -436,6 +470,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
             if (!focused && (active || state.mode !== 'browse')) {
                 setMode('browse');
             }
+            if (active && !focused) { guideGeneration++; guideLoader.cancel(); }
             active = focused;
             if (!active) { logos.load(prefs.country, []); return; }
             if (!countryLoaded) { readCountry(); countryLoaded = true; }
@@ -521,12 +556,15 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         },
         video: () => tdtPlayer && tdtPlayer.frame(),
         close() {
+            if (closed) return guideWrites;
             closed = true;
             catalogWaiters.forEach((finish) => finish('cancelled'));
             generation++;
+            guideLoader.cancel();
             clearArt();
             logos.close();
             stop();
+            return guideWrites;
         }
     };
 }

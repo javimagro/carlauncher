@@ -201,7 +201,6 @@ test('FrontCCU frames from the OAP preserve rotation and all four deflections', 
     assert.ok(read(bytes.slice(3)));
     assert.deepEqual(frames, [{ knob: 22, press: 0, tilt: 10 }, { knob: 23, press: 1, tilt: 1 },
         { knob: 23, press: 2, tilt: 0 }, { knob: 23, press: 0, tilt: 5 }, { knob: 23, press: 0, tilt: 8 }]);
-    assert.equal(read(Buffer.alloc(257)), false);
 });
 
 test('the rendered session uses OAP rotation and releases capture when hidden or covered', async (t) => {

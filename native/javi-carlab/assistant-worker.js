@@ -60,7 +60,9 @@ function start(config, emit, dependencies) {
                 if (config.provider === 'openai') { responseEnded = true; complete(); }
                 else if (!pending.size) emit(event);
             } else if (event.type === 'cancel') {
-                event.ids.slice(0, 32).forEach((id) => pending.delete(id)); emit(event);
+                if (!Array.isArray(event.ids)) { fail('PROTOCOL'); break; }
+                const ids = event.ids.filter(id => pending.delete(id));
+                if (ids.length) emit({ type: 'cancel', ids });
             } else if (event.type === 'audio') {
                 if (config.audio && typeof event.data === 'string' && event.data.length <= 192000) emit(event);
             } else if (event.type === 'text' || event.type === 'input') {

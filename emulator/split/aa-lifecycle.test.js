@@ -220,12 +220,25 @@ function formatFixture(extra) {
     extra = extra || {};
     const calls = [], callbacks = [], focusCallbacks = [], profiles = [];
     const profile = { display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580, setStartedNs: '12345678901234567' };
-    let time = 100, formatError, inputVisible = false;
+    let time = 100, formatGeneration = 0, inputVisible = false;
     const player = {
         ready() {}, frame: () => null, stats: () => null,
         arm(identity, changed) { calls.push('arm'); callbacks.push(changed); assert(Object.isFrozen(identity)); },
         configure(value) { calls.push('configure'); profiles.push(value); return extra.configure !== false; },
-        stop() { calls.push('video-stop'); return extra.videoStop && extra.videoStop.promise; }
+        async acquireFormat(height) {
+            assert.equal(height, 572);
+            calls.push('format-owner', 'format-acquire');
+            const generation = formatGeneration;
+            if (extra.acquire) await extra.acquire.promise;
+            if (generation !== formatGeneration) throw new Error('format-cancelled');
+            calls.push('format-profile');
+            return extra.profile ? extra.profile.promise : profile;
+        },
+        async stop() {
+            calls.push('video-stop', 'format-close'); formatGeneration++;
+            const restore = extra.restore && extra.restore.promise.catch(() => { throw Error('format-restoration-unconfirmed'); });
+            await Promise.all([extra.videoStop && extra.videoStop.promise, restore]);
+        }
     };
     const api = createIntegration({}, {
         log: extra.log,
@@ -236,17 +249,7 @@ function formatFixture(extra) {
             if (extra.syncReady) changed({ state: 'ready' });
             return { stop() { calls.push('focus-stop'); return Promise.resolve(); } };
         },
-        createFormat(options) {
-            calls.push('format-owner'); formatError = options.onError;
-            return {
-                acquire(identity) {
-                    calls.push('format-acquire'); assert(Object.isFrozen(identity));
-                    return extra.acquire ? extra.acquire.promise : Promise.resolve();
-                },
-                geometryProfile() { calls.push('format-profile'); return extra.profile ? extra.profile.promise : Promise.resolve(profile); },
-                close() { calls.push('format-close'); return extra.restore ? extra.restore.promise : Promise.resolve(); }
-            };
-        },
+        formatHeight: 572,
         input: {
             setVisible(value) {
                 calls.push('input-' + value); inputVisible = value;
@@ -259,7 +262,7 @@ function formatFixture(extra) {
     async function armed() { api.setVisible(true); await tick(); callbacks[0]('armed'); }
     async function ready() { await armed(); if (!extra.syncReady) focusCallbacks[0]({ state: 'ready' }); await tick(); }
     return { api, calls, callbacks, focusCallbacks, profiles, profile, armed, ready,
-        clock: value => { time = value; }, lose: code => formatError(code) };
+        clock: value => { time = value; }, lose: code => callbacks[callbacks.length - 1]('error', { code }) };
 }
 
 test('format acquisition starts only after capture armed and underlay ready, then enables the matching decoder', async () => {
@@ -377,8 +380,8 @@ test('playing cannot enable input before format configuration, and a refused con
 });
 
 test('an owned format cannot be combined with detached geometry resolvers or confirmations', () => {
-    assert.throws(() => fixture({ createFormat: () => {}, resolveGeometryProfile: () => {} }), /format-owner-conflict/);
-    assert.throws(() => fixture({ createFormat: true }), /format-owner/);
+    assert.throws(() => fixture({ formatHeight: 572, resolveGeometryProfile: () => {} }), /format-owner-conflict/);
+    assert.throws(() => fixture({ formatHeight: 999 }), /format-display-height/);
 });
 
 test('owned geometry requires an exact positive uint64 setter boundary before configuring', async () => {

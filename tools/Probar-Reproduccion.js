@@ -28,7 +28,7 @@ if (process.argv[2] === '--server') {
     const mode = process.argv[4];
     function record(chunk) {
         bytes += chunk.length;
-        fs.appendFileSync(process.argv[3], chunk.length + '\n');
+        fs.appendFileSync(process.argv[3], chunk);
     }
     console.log('ready');
     if (mode === '--slow') {
@@ -67,7 +67,10 @@ if (process.argv[2] === '--server') {
         '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', slowAudio ? '40' : '16', '-c:v', 'libx264', '-g', '20',
         '-c:a', 'aac', '-hls_time', '1', '-hls_list_size', '0', '-f', 'hls', path.join(directory, 'sample.m3u8')]);
     const server = fork(__filename, ['--server', directory], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
-    const audioFile = path.join(directory, 'audio-count');
+    const audioFile = path.join(directory, 'audio.pcm');
+    const reference = noAudio || blockAudio ? null : execFileSync(ffmpeg, ['-nostdin', '-loglevel', 'error',
+        '-i', path.join(directory, 'sample.m3u8'), '-map', '0:a:0', '-vn', '-ac', '2', '-ar', '48000', '-f', 's16le', 'pipe:1'],
+        { maxBuffer: 16 * 1024 * 1024 });
     let ring, seq = 0, blocked = false, advancesWhileBlocked = 0, stats, faults = 0, firstFrameMs = null;
     const gaps = []; let previousFrameAt = 0;
     const statuses = [];
@@ -101,15 +104,22 @@ if (process.argv[2] === '--server') {
             if (seq < targetFrames && Date.now() - start < (slowAudio ? 60000 : 35000)) return;
             clearInterval(timer);
             if (player.stats) stats = player.stats();
-            const pcmBytes = fs.existsSync(audioFile) ? fs.readFileSync(audioFile, 'utf8').trim().split('\n')
-                .reduce((total, length) => total + Number(length), 0) : 0;
+            const pcm = fs.existsSync(audioFile) ? fs.readFileSync(audioFile) : Buffer.alloc(0);
+            const pcmBytes = pcm.length - pcm.length % 4;
+            const audioStats = stats && stats.audio;
+            // A sink may become ready after the first picture. Account for that
+            // initial prefix explicitly and reject any later loss or sink restart.
+            const initialLoss = audioStats && audioStats.notReadyBytes;
+            const pcmContinuous = reference ? !!audioStats && pcmBytes > 0 && !audioStats.failures &&
+                audioStats.droppedBytes === initialLoss &&
+                pcm.subarray(0, pcmBytes).equals(reference.subarray(initialLoss, initialLoss + pcmBytes)) : null;
             player.stop();
             if (server.connected) server.disconnect();
             gaps.sort((a, b) => a - b);
             console.log(JSON.stringify({ isolated, blockAudio, slowAudio, noAudio, faults, firstFrameMs,
                 ringObservedGapMs: { p50: gaps[Math.floor(gaps.length * .5)], p95: gaps[Math.floor(gaps.length * .95)], max: gaps[gaps.length - 1] },
-                frames: seq, pcmBytes, advancesWhileBlocked, stats, statuses }, null, 2));
-            if (seq < targetFrames || (!noAudio && !pcmBytes) || faults !== 1 || (isolated && advancesWhileBlocked < (slowAudio ? 5 : 8)) ||
+                frames: seq, pcmBytes, initialLoss, pcmContinuous, advancesWhileBlocked, stats, statuses }, null, 2));
+            if (seq < targetFrames || (!noAudio && !pcmBytes) || pcmContinuous === false || faults !== 1 || (isolated && advancesWhileBlocked < (slowAudio ? 5 : 8)) ||
                 (!noAudio && (!stats || !stats.pcmQueue || stats.pcmQueue.overflowBytes > 0 || stats.pcmQueue.skippedBytes > 0)) ||
                 (slowAudio && (!stats || !stats.audio || stats.audio.failures || !stats.audio.lastDeviceFrames)) ||
                 (blockAudio && !noAudio && (!stats || !stats.audio || !stats.audio.failures))) process.exitCode = 1;

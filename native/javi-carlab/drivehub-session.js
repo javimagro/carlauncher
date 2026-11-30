@@ -362,9 +362,7 @@ module.exports = function createSession(gpu, options) {
             photos.close();
             navigationUi.close();
             assistant.close();
-            radio.close();
-            tdt.close();
-            closing = Promise.all([aa.close(), tripHistory.close(), screenWrite]);
+            closing = Promise.all([aa.close(), radio.close(), tdt.close(), tripHistory.close(), screenWrite]);
             gpu.close();
             return closing;
         }

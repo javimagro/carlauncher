@@ -22,7 +22,7 @@ function createPreconditioning(builders, options) {
     options = options || {};
     const now = options.now || Date.now, every = options.every || setInterval, cancel = options.cancel || clearInterval;
     let proxy, subscription, stopped = false, connecting = false, reading = false, writing = false, writeStalled = false;
-    let nextConnect = 0, serial = 0, sampledAt = 0, state = null, pending = null, result = null, requestId = null, failure = null;
+    let nextConnect = 0, connectedAt = 0, readFailed = false, serial = 0, sampledAt = 0, state = null, pending = null, result = null, requestId = null, failure = null;
     const seen = new Set();
     function fresh() { return !stopped && !writeStalled && !!proxy && state && now() - sampledAt < 15000; }
     function receive(value) {
@@ -39,10 +39,25 @@ function createPreconditioning(builders, options) {
     }
     async function read() {
         if (stopped || !proxy || reading) return;
-        reading = true; const previous = serial;
-        try { const value = await proxy.statusPredictiveThermalManagement.getValue(); if (serial === previous) receive(value); }
-        catch (_) { /* A failed getter cannot replace a newer notifier or manufacture OFF. */ }
-        finally { reading = false; }
+        reading = true;
+        const owner = proxy, previous = serial;
+        try {
+            const value = await owner.statusPredictiveThermalManagement.getValue();
+            if (owner !== proxy || stopped) return;
+            readFailed = !value;
+            if (serial === previous) receive(value);
+        } catch (_) {
+            if (owner === proxy) readFailed = true;
+        } finally {
+            if (owner === proxy) reading = false;
+        }
+    }
+    function releaseProxy() {
+        const owner = proxy, watch = subscription;
+        proxy = subscription = undefined;
+        state = null; sampledAt = 0; reading = readFailed = false; serial++;
+        if (watch) safe(() => watch.attr.unsubscribe(watch.id));
+        if (owner) safe(() => owner.dispose());
     }
     async function connect() {
         if (stopped || connecting || proxy || now() < nextConnect) return;
@@ -51,12 +66,14 @@ function createPreconditioning(builders, options) {
             const p = await builders.buildAndInitTypedProxy(service, '1', { timeoutMs: 8000 });
             if (stopped) { safe(() => p.dispose()); return; }
             if (!p.operationMode || typeof p.operationMode.setValue !== 'function') { safe(() => p.dispose()); return; }
-            proxy = p;
+            proxy = p; connectedAt = now();
             const attr = p.statusPredictiveThermalManagement;
             if (attr && typeof attr.subscribe === 'function') {
                 safe(async () => {
-                    const id = await attr.subscribe((value) => { serial++; receive(value); });
-                    if (stopped) return safe(() => attr.unsubscribe(id));
+                    const id = await attr.subscribe((value) => {
+                        if (proxy === p && !stopped) { serial++; receive(value); }
+                    });
+                    if (stopped || proxy !== p) return safe(() => attr.unsubscribe(id));
                     subscription = { attr, id };
                 });
             }
@@ -67,6 +84,8 @@ function createPreconditioning(builders, options) {
     function tick() {
         if (stopped) return;
         if (pending && now() - pending.at >= 12000) { pending = null; result = 'timeout'; writeStalled = writing; }
+        if (proxy && !writing && !pending && (readFailed || reading) &&
+            now() - Math.max(connectedAt, sampledAt) >= 15000) releaseProxy();
         if (!proxy) connect(); else read();
     }
     const ready = connect(), timer = every(tick, 2000);
@@ -106,8 +125,7 @@ function createPreconditioning(builders, options) {
         },
         stop() {
             if (stopped) return; stopped = true; cancel(timer); pending = null;
-            if (subscription) safe(() => subscription.attr.unsubscribe(subscription.id));
-            if (proxy) safe(() => proxy.dispose());
+            releaseProxy();
             // Closing the launcher does not change the vehicle's thermal mode.
         }
     };

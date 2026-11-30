@@ -38,6 +38,30 @@ const command = (id, enabled) => ({ op: 'precondition', id, enabled });
 const status = (extra) => Object.assign({ available: true, pending: false, active: false, mode: 0,
     restriction: 0, requestId: null, result: null }, extra);
 
+test('a timed-out battery getter renews its proxy and ignores an old notification', async () => {
+    let now = 1000, tick, oldNotice, builds = 0, disposed = 0, writes = 0, hang = false;
+    const proxy = first => ({
+        operationMode: { setValue() { writes++; } },
+        dispose() { disposed++; },
+        statusPredictiveThermalManagement: {
+            getValue() { return first && hang ? new Promise(() => {}) : sample(first ? 0 : 1, !first); },
+            subscribe(callback) { if (first) oldNotice = callback; return 1; },
+            unsubscribe() {}
+        }
+    });
+    const control = createPreconditioning({ buildAndInitTypedProxy() { return proxy(++builds === 1); } },
+        { now: () => now, every(callback) { tick = callback; return 1; }, cancel() {} });
+    await control.ready; await flush();
+    assert.equal(control.snapshot().active, false);
+    hang = true; now += 2000; tick(); await flush();
+    now += 16000; tick(); await flush();
+    assert.equal(control.snapshot().active, true);
+    oldNotice(sample(0));
+    assert.equal(control.snapshot().active, true);
+    assert.deepEqual([builds, disposed, writes], [2, 1, 0]);
+    control.stop();
+});
+
 test('HV activates manually, waits for BMW feedback and explicitly deactivates on the next tap', async (t) => {
     const r = await rig(t), ui = createPreconditioningUI((c) => { r.control.command(c); return true; }, () => {});
     ui.receive(r.control.snapshot(), r.now()); ui.toggle(r.now()); ui.toggle(r.now()); await flush();

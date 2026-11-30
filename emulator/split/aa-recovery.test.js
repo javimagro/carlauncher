@@ -50,6 +50,15 @@ function fixture(t) {
         vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
             process: p, Buffer, setTimeout, clearTimeout, setInterval, clearInterval,
             require(name) {
+                if (name === './aa-format') return { createFormat() {
+                    const number = ++acquisitions;
+                    return {
+                        acquire: () => number === 1 ? Promise.resolve() : replacement,
+                        geometryProfile: async () => ({ display: 'MAIN', confirmed: true,
+                            x: 376, y: 250, w: 1168, h: 580, setStartedNs: '1000000000' }),
+                        close: async () => ({ restoration: 'observed' })
+                    };
+                } };
                 assert.equal(name, './aa-player');
                 return { createPlayer: (options, send) => createPlayer(Object.assign({}, options, { spawnProcess: native }), send) };
             }
@@ -63,15 +72,7 @@ function fixture(t) {
             Promise.resolve().then(() => changed({ state: 'ready' }));
             return { stop: async () => {} };
         },
-        createFormat() {
-            const number = ++acquisitions;
-            return {
-                acquire: () => number === 1 ? Promise.resolve() : replacement,
-                geometryProfile: async () => ({ display: 'MAIN', confirmed: true,
-                    x: 376, y: 250, w: 1168, h: 580, setStartedNs: '1000000000' }),
-                close: async () => {}
-            };
-        },
+        formatHeight: 572,
         input: { setVisible: value => { visible = value; }, ready: () => visible, close: async () => {}, setFocus() {} }
     });
     t.after(async () => { await api.close(); await settleFiles(); fs.rmSync(directory, { recursive: true, force: true }); });

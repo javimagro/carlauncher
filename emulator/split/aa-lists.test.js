@@ -40,7 +40,7 @@ test('recognizes the measured Maps list structure but rejects the keyboard, map 
     assert.equal(listInFrame(sideList, { ...geometry, width: 1296 }), false);
 });
 
-test('list focus requires two consecutive matches and is withdrawn on change or reset', () => {
+test('list focus confirms a second frame and is withdrawn on change or reset', () => {
     const states = [], detector = createListDetector(open => states.push(open));
     const list = searchResults(), map = screen();
     const frame = bytes => detector.frame(bytes, geometry);
@@ -51,6 +51,23 @@ test('list focus requires two consecutive matches and is withdrawn on change or 
     frame(list); frame(list);
     detector.reset(); detector.reset();
     assert.deepEqual(states, [true, false, true, false]);
+});
+
+test('a static dark list gets the knob while a superseded candidate cannot take it', () => {
+    const states = [];
+    let confirm;
+    const detector = createListDetector(open => states.push(open),
+        callback => { confirm = callback; return 1; }, () => { confirm = undefined; });
+    const dark = searchResults().map(value => 255 - value);
+    assert.equal(listInFrame(dark, geometry), true);
+    detector.frame(dark, geometry);
+    detector.frame(screen(), geometry);
+    assert.equal(confirm, undefined);
+    detector.frame(dark, geometry);
+    confirm();
+    assert.deepEqual(states, [true]);
+    detector.reset();
+    assert.deepEqual(states, [true, false]);
 });
 
 test('DriveHub consumes the deflections and resumes detents without replaying the AA central press', () => {

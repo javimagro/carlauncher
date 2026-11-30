@@ -1,5 +1,14 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-11-30 · Correcciones de la revisión de estabilidad
+
+- Se reunieron las ramas de listas de AA, audio de TDT, permiso de formato y precalentamiento. FrontCCU reintenta tras fallar al arrancar, retira las suscripciones pendientes al cerrar y acepta tramas agrupadas por el socket. El lector HV sustituye un proxy caducado al perder las lecturas e ignora sus avisos tardíos. Una reconexión no repite ninguna orden.
+- TDT descarta las imágenes que vencieron mientras el PCM siguió avanzando. Un ensayo interrumpe solo el vídeo y verifica la imagen recuperada y la secuencia exacta de muestras. El ensayo HLS con FFmpeg, pérdida HTTP simulada y sumidero a 36.000 tramas/s entregó 4.991.200 bytes PCM consecutivos a partir de la apertura del sumidero, sin reiniciarlo. Antes de abrirlo descartó 78.448 bytes. Quedan pendientes el audio audible y la sincronía en el i4 con AA visible.
+- El análisis de la guía y del índice de imágenes se ejecuta en auxiliares cancelables. En tres comparaciones de un índice de 20.000 entradas con Node 8.16.2 en Windows, la pausa máxima observada en el hilo de interfaz pasó de 300–1.175 ms a 35–91 ms. El resultado completo tardó 0,31–1,19 s antes y 1,09–3,02 s con el auxiliar. Con 6.000 alturas, el p95 local de preparación del dibujo bajó de 3,23 a 2,58 ms al reutilizar la geometría hasta la siguiente muestra.
+- El cierre espera la escritura de favoritos y la caché de la guía. El historial limita la lectura a su tamaño admitido y avisa si falla el guardado, conservando el archivo anterior. El asistente solo guarda cancelaciones de solicitudes activas.
+- Una lista estática de Maps toma el mando tras 180 ms si el fotograma sigue vigente. La prueba cubre la polaridad oscura sintética, el mapa y el teclado. Queda por contrastar el tema nocturno real. El permiso de formato de AA se adquiere y restaura exclusivamente desde el auxiliar en producción.
+- Pasaron 562 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Los 108 JavaScript propios de las apps y el motor pasaron la comprobación de sintaxis con Node 8.16.2. Se verificaron los auxiliares del manifiesto y la huella del binario PCM.
+
 ## 2026-11-30 · Cortes del sonido de TDT y cierre del auxiliar
 
 - En cuatro intentos en el i4, ALSA aceptó entre 35.855 y 36.238 tramas/s frente a las 48.000 previstas. El auxiliar pasó más del 99 % del intervalo medido esperando tras escrituras. El foco BMW siguió concedido hasta que la app agotó sus reintentos y lo liberó. El vídeo continuó a unos 20 fps.

@@ -73,6 +73,25 @@ test('catalogues accept direct HLS and DASH, preserving programme aliases and ti
     assert.equal(images.get(first.id + ':' + programme.end), undefined);
 });
 
+test('the isolated guide loader round-trips schedules with shared aliases and cancels outdated work', async t => {
+    const { gzipSync } = require('node:zlib');
+    const { createGuideLoader } = require('../../native/javi-carlab/tdt-guide-loader');
+    const loader = createGuideLoader();
+    t.after(() => loader.cancel());
+    const bytes = gzipSync(Buffer.concat([
+        int(0x54444744), int(2), time(10), time(10), time(20), int(1), int(1),
+        string('Número uno'), string('Descripción'), string('Noticias'), string(''), time(10), time(20),
+        int(2), string(first.epg), int(0), string(second.epg), int(0)
+    ]));
+    const { value, hash } = await loader.load('epg', bytes);
+    assert.equal(hash.length, 64);
+    assert.equal(value.aliases.get(first.epg)[0].title, 'Número uno');
+    assert.equal(value.aliases.get(first.epg), value.aliases.get(second.epg));
+    const obsolete = loader.load('epg', bytes);
+    loader.cancel();
+    await assert.rejects(obsolete, /no disponible/);
+});
+
 test('switching channel and programme discards fanart that arrives after the focus moved', async (t) => {
     const current = { title: 'Actual', start: 0, end: 100 };
     const next = { title: 'Siguiente', start: 100, end: 200 };
@@ -647,6 +666,55 @@ test('playout starts with buffered video, preserves the last frame on depletion 
     assert.ok(fs.readFileSync(file).readUInt32LE(16) > 3);
 });
 
+
+test('after video starvation, playout skips stale pictures and PCM keeps its exact sample sequence', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1000 });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdt-sync-'));
+    const decoder = new EventEmitter(), sink = new EventEmitter(), chunks = [], states = [];
+    for (const child of [decoder, sink]) {
+        child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.kill = () => {};
+    }
+    decoder.stdio = [null, decoder.stdout, decoder.stderr, new PassThrough()];
+    sink.stdin = new EventEmitter();
+    sink.stdin.write = bytes => { chunks.push(Buffer.from(bytes)); return true; };
+    let ring;
+    const player = createPlayer({ video(id, file) { ring = file; } }, {
+        directory: dir, bufferSeconds: 0.15, clock: Date.now,
+        audio: { command: 'sink', handshake: true }, spawnProcess: command => command === 'sink' ? sink : decoder
+    });
+    t.after(() => { player.stop(); fs.rmdirSync(dir); });
+    player.ready({ video: true });
+    player.start(first.sources, status => states.push(status));
+    await new Promise(resolve => setImmediate(resolve));
+    const frameBytes = 640 * 360 * 3 / 2;
+    const frame = value => decoder.stdout.write(Buffer.alloc(frameBytes, value));
+    function picture() {
+        const bytes = fs.readFileSync(ring);
+        return bytes[64 + bytes.readUInt32LE(20) * frameBytes];
+    }
+    const source = [];
+    function step() {
+        const audio = Buffer.alloc(9600, source.length + 1);
+        source.push(audio);
+        decoder.stdio[3].write(audio);
+        t.mock.timers.tick(50);
+    }
+    [1, 2, 3].forEach(frame);
+    const firstAudio = Buffer.alloc(9600, 1);
+    source.push(firstAudio);
+    decoder.stdio[3].write(firstAudio);
+    sink.stdout.write('ready\n');
+    t.mock.timers.tick(50);
+    for (let i = 1; i < 8; i++) step();
+    assert.equal(picture(), 3);
+    assert(states.includes('buffering'));
+    for (let i = 4; i <= 11; i++) frame(i);
+    step();
+    assert(picture() >= 8, 'video catches up to the PCM clock');
+    const output = Buffer.concat(chunks);
+    assert(output.length >= 7 * 9600, 'received ' + output.length + ' PCM bytes');
+    assert.deepEqual(output, Buffer.concat(source).subarray(0, output.length));
+});
 
 test('a segment burst applies video backpressure and plays every queued frame', async (t) => {
     t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1000 });
