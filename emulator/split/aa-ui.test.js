@@ -22,7 +22,7 @@ function fixture() {
 }
 const tap = (ui, box) => { ui.touch('down', box.x + box.w / 2, box.y + box.h / 2); ui.touch('up', box.x + box.w / 2, box.y + box.h / 2); };
 const choose = (ui, action) => { if (!ui.state.menu) tap(ui, layout.settings); tap(ui, layout[action]); };
-test('AA shows which control is missing and preserves the first error when cleanup also fails', () => {
+test('AA shows which control is missing and retains a paused loading indicator on uncertain cleanup', () => {
     const f = fixture(); f.frame(undefined);
     const labels = [], cv = { roundRect() {}, card() {}, text(label) { labels.push(label); } };
     f.state.state = 'waiting'; f.state.detail = 'return-context-unavailable';
@@ -31,8 +31,7 @@ test('AA shows which control is missing and preserves the first error when clean
     labels.length = 0;
     f.state.state = 'error'; f.state.detail = 'capture-stop-unconfirmed'; f.state.failure = 'capture-prepare';
     drawAA(cv, f.ui, true);
-    assert(labels.includes('Código: capture-prepare'));
-    assert(labels.includes('Cierre: capture-stop-unconfirmed'));
+    assert.deepEqual(labels, ['iDrive aún no ha liberado Android Auto']);
 });
 test('AA shows the current phase on a black panel with a moving bar until it plays or fails', () => {
     const f = fixture(), draws = [];
@@ -47,9 +46,10 @@ test('AA shows the current phase on a black panel with a moving bar until it pla
     }
     const connecting = render('starting', 0, false);
     const preparing = render('armed', 850, true);
-    const reconnecting = render('recovery-needed', 1100, false);
+    const reconnecting = render('recovery-needed', 1050, false), retrying = render('retrying', 1100, false);
     for (const [calls, title] of [[connecting, 'Conectando Android Auto…'],
-        [preparing, 'Preparando la imagen de Android Auto…'], [reconnecting, 'Reconectando Android Auto…']]) {
+        [preparing, 'Preparando la imagen de Android Auto…'], [reconnecting, 'Reconectando Android Auto…'],
+        [retrying, 'Reintentando la conexión de Android Auto…']]) {
         assert.deepEqual(calls[0], ['roundRect', map.x, map.y, map.w, map.h, 10, '#000000']);
         const text = calls.find(call => call[0] === 'text'), rail = calls[2], segment = calls[3];
         assert.equal(text[1], title);
@@ -61,9 +61,8 @@ test('AA shows the current phase on a black panel with a moving bar until it pla
     const playing = render('playing', 1500, false);
     assert(playing.some(call => call[0] === 'video'));
     assert(!playing.some(call => call[0] === 'card'));
-    for (const phase of ['error', 'unavailable']) {
-        assert(!render(phase, 1800, false).some(call => call[0] === 'card'));
-    }
+    assert.deepEqual(render('error', 1400, false), render('error', 1800, true));
+    assert(!render('unavailable', 1800, false).some(call => call[0] === 'card'));
     f.ui.close();
 });
 test('AA uses the whole left panel and the same settings dialog opens from all three modes', () => {

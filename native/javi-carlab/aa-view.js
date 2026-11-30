@@ -23,7 +23,8 @@ const loadingBar = { width: 280, height: 8, segment: 84, cycleMs: 2200 };
 const loadingLabels = {
     starting: 'Conectando Android Auto…',
     armed: 'Preparando la imagen de Android Auto…',
-    'recovery-needed': 'Reconectando Android Auto…'
+    'recovery-needed': 'Reconectando Android Auto…',
+    retrying: 'Reintentando la conexión de Android Auto…'
 };
 const waitingFor = {
     'aa-gate-restart-required': 'Filtro del mando de iDrive no disponible',
@@ -90,30 +91,26 @@ function drawAA(cv, ui, night, now = Date.now()) {
     const frame = ui.frame();
     const picture = frame && fitGeometry(box, frame.geometry);
     const p = palettes[night || !picture ? 'night' : 'day'];
-    cv.roundRect(box.x, box.y, box.w, box.h, 10, loading || !picture ? '#000000' : p.ground);
+    const paused = status.state === 'error';
+    cv.roundRect(box.x, box.y, box.w, box.h, 10, loading || paused || !picture ? '#000000' : p.ground);
     if (loading) {
         drawLoading(cv, box, loading, now);
+        return;
+    }
+    if (paused) {
+        const label = /-unconfirmed$/.test(status.detail) ?
+            'iDrive aún no ha liberado Android Auto' : 'Esperando una nueva sesión de Android Auto';
+        drawLoading(cv, box, label, 0);
         return;
     }
     if (picture) {
         if (frame.image) cv.image(frame.image, picture.x, picture.y, picture.w, picture.h);
         else cv.video(frame.id, picture.x, picture.y, picture.w, picture.h);
     }
-    const message = {
-        unavailable: 'Conecta el teléfono a Android Auto',
-        error: 'No se ha podido abrir Android Auto'
-    }[status.state];
-    if (message) {
+    if (status.state === 'unavailable') {
         const y = frame ? box.y + box.h - 28 : box.y + box.h / 2;
         if (frame) cv.roundRect(box.x + 20, y - 24, box.w - 40, 36, 8, p.surface);
-        cv.text(message, box.x + box.w / 2, y, 21, p.text, centered);
-        if (!frame) {
-            const detail = status.state === 'error' && (status.failure || status.detail);
-            if (status.state === 'error') cv.text(detail ? 'Código: ' + detail : 'Selecciona BMW y vuelve a Android Auto para reintentar',
-                box.x + box.w / 2, y + 30, 17, p.secondary, centered);
-            if (status.state === 'error' && status.failure && status.detail !== status.failure)
-                cv.text('Cierre: ' + status.detail, box.x + box.w / 2, y + 54, 15, p.secondary, centered);
-        }
+        cv.text('Conecta el teléfono a Android Auto', box.x + box.w / 2, y, 21, p.text, centered);
     } else if (status.state === 'playing' && !status.inputReady) {
         cv.text('Controles de Android Auto no disponibles', box.x + box.w / 2, box.y + box.h - 9, 16, p.secondary, centered);
     }

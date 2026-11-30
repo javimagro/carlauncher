@@ -11,6 +11,7 @@
 - Android Auto muestra el texto de la fase sobre negro y una barra indeterminada separada del texto. Los errores conservan su código. El selector negro reúne Android Auto, BMW y Datos del coche sobre el mapa. La barra inferior reúne Inicio, preacondicionamiento y Ajustes.
 - La última vista se guarda en `/var/opt/javi-carlab/screen-view` con renombrado atómico. La lectura inicial precede al armado de AA. Se verificaron el cambio de vista y la restauración de Datos en el simulador junto con capturas en 1960 × 520 y 1960 × 572. En el i4 se comprobó la disposición del selector sobre el mapa y la barra inferior con una variante temporal. Los ajustes visuales finales se verificaron en el simulador.
 - `node --test --test-concurrency=4 emulator/split/*.test.js` supera 527 pruebas. Los módulos instalados pasan sintaxis en Node 8.16.2.
+- La instalación ENET de la PR #30 sola reprodujo `video-keyframe-timeout` y luego un cierre de captura sin confirmar. La instalación conjunta con la PR #29 recuperó imagen y toque, confirmados en el i4. Ante fallos recuperables, la carga conserva el indicador y espera el cierre confirmado antes de reintentar con pausas de 1,5 a 12 segundos. El diagnóstico conserva los códigos en el registro. Los avisos breves usan el mismo fondo negro, borde y texto claro del selector.
 
 ## 2026-11-30 · Cuadro durante llamadas y actualización de Cluster renderer
 

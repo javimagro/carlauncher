@@ -11,6 +11,8 @@ const diagnosticCode = value => typeof value === 'string' && /^[a-z0-9-]{1,48}$/
 // starting window repeatedly interrupted acquisition; 120 KiB was exercised
 // by the bounded recovery trial without incomplete or lost capture records.
 const initialCapacity = 122880;
+const initialRetryMs = 1500;
+const maxRetryMs = 12000;
 
 function inspect(capture) {
     return new Promise((resolve, reject) => {
@@ -53,6 +55,7 @@ function createIntegration(gpu, options) {
     let listeners = [], shown = false, capable = false, closed = false;
     let epoch = 0, initialProfileUsed = false;
     let current, context, applet, contextAt = -Infinity, serial = Promise.resolve(), blocked, firstFailure, waiting = false, closing;
+    let retry, retryDelay = initialRetryMs;
     let state = { state: 'unavailable', inputReady: false };
     function update(next, detail, failure) {
         state = { state: next, inputReady: false, detail: diagnosticCode(detail && detail.code) };
@@ -69,10 +72,15 @@ function createIntegration(gpu, options) {
         return requirement() || (age >= 0 && age < 1600 && isLauncher(context, applet) ? null : 'context-unavailable');
     }
     function active(job) { return !closed && shown && capable && current === job && !job.cancelled; }
+    function cancelRetry() {
+        if (retry) clearTimeout(retry.timer);
+        retry = undefined;
+    }
     function releaseFailure(code, error) {
         const cause = diagnosticCode(error && error.message);
         if (blocked !== code) log.warn('BMWLauncher AA: cierre ' + code + (cause ? ' · ' + cause : ''));
         blocked = code;
+        cancelRetry();
         // Failed restoration ends recovery: do not retain an unusable surface.
         safely(() => player.stop()).catch(() => {});
         reportBlocked();
@@ -105,7 +113,19 @@ function createIntegration(gpu, options) {
         firstFailure = code;
         const nativeError = Number.isInteger(errno) && errno > 0 && errno <= 4095 ? ' · errno ' + errno : '';
         log.warn('BMWLauncher AA: fallo ' + code + nativeError);
-        stopJob(); update('error', { code });
+        const drained = stopJob();
+        if (code === 'geometry-confirmation-required') { update('error', { code }); return; }
+        const pending = {};
+        retry = pending;
+        update('retrying', { code });
+        drained.then(() => {
+            if (retry !== pending || blocked || closed || !shown || !capable) return;
+            pending.timer = setTimeout(() => {
+                retry = undefined;
+                start();
+            }, retryDelay);
+            retryDelay = Math.min(maxRetryMs, retryDelay * 2);
+        });
     }
     async function geometryProfile(job, identity) {
         let profile;
@@ -258,6 +278,7 @@ function createIntegration(gpu, options) {
                 } else if (value === 'error' || value === 'unavailable') fail(job, detail && detail.code, detail && detail.errno);
                 else if (value === 'playing') {
                     if (createFormat && (!job.focusReady || !job.configured)) return fail(job, 'geometry-not-configured');
+                    retryDelay = initialRetryMs;
                     update('playing');
                     // Input is enabled only by a verified transport, never by video alone.
                     if (active(job) && options.input) options.input.setVisible(true);
@@ -269,7 +290,7 @@ function createIntegration(gpu, options) {
         } catch (error) { fail(job, error.message || 'capture'); }
     }
     function start() {
-        if (closed || !shown || !capable || current) return;
+        if (closed || !shown || !capable || current || retry) return;
         if (blocked) { reportBlocked(); return; }
         const missing = missingReadiness();
         waiting = !!missing;
@@ -281,7 +302,11 @@ function createIntegration(gpu, options) {
         update('starting'); launch(job);
     }
     return {
-        ready(info) { capable = !!(info && info.video); player.ready(info); if (!capable) stopJob(); else start(); },
+        ready(info) {
+            capable = !!(info && info.video); player.ready(info);
+            if (!capable) { cancelRetry(); stopJob(); update('unavailable'); }
+            else start();
+        },
         context(value, id) {
             context = value; applet = id; contextAt = now();
             if (current && current.resumeReadiness) current.resumeReadiness();
@@ -290,7 +315,11 @@ function createIntegration(gpu, options) {
         setVisible(value) {
             if (shown === !!value || closed) return;
             shown = !!value;
-            if (shown) start(); else { stopJob(); update('unavailable'); }
+            if (shown) start(); else {
+                cancelRetry();
+                retryDelay = initialRetryMs;
+                stopJob(); update('unavailable');
+            }
         },
         status() {
             const ready = state.state === 'playing' && !!(options.input && options.input.ready());
@@ -309,6 +338,7 @@ function createIntegration(gpu, options) {
         close() {
             if (closing) return closing;
             closed = true; shown = false; listeners = [];
+            cancelRetry();
             const release = stopJob();
             const input = options.input ? safely(() => options.input.close()).catch(() => releaseFailure('input-stop-unconfirmed')) : undefined;
             closing = Promise.all([release, input]).then(() => { if (blocked) throw new Error(blocked); });

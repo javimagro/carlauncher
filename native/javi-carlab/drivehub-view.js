@@ -4,6 +4,7 @@ const { cards, map, energyBar, viewport, dailyChart } = require('./drivehub-stat
 const { layout: tdtLayout, playerOverlay, visibleChannels } = require('./tdtworld.js');
 const { vehicleReadings, journeyReading, staleSample, thermalStatus, tripSummary } = require('./vehicle-readings.js');
 const { drawNavigation, drawToggle } = require('./navigation-view.js');
+const { palettes: navigationPalettes } = require('./navigation-panels');
 const { drawPreconditioning } = require('./preconditioning-ui');
 const { drawRadio } = require('./radio-view.js');
 const { drawAA, drawHomeButton, drawSettings, drawMenu, layout: aaLayout } = require('./aa-view');
@@ -712,18 +713,19 @@ function energy(cv, readings, art, vehicle, navigation, reserved = 0) {
     });
 }
 
-function drawToast(cv, message, night) {
-    const maxWidth = map.w - 112;
-    const lines = wrap(cv, message, 17, () => maxWidth - 48);
-    const boxWidth = Math.min(maxWidth, Math.max(240, Math.ceil(Math.max(...lines.map((line) => cv.textWidth(line, 17))) + 48)));
-    const boxHeight = 38 + (lines.length - 1) * 22;
+function drawToast(cv, message) {
+    const maxWidth = map.w - 112, size = 22, leading = 28;
+    const type = { align: 'center', font: 'bold' }, p = navigationPalettes.night;
+    const lines = wrap(cv, message, size, () => maxWidth - 48, type);
+    const measure = Math.max(...lines.map(line => cv.textWidth(line, size, type)));
+    const boxWidth = Math.min(maxWidth, Math.max(240, Math.ceil(measure + 48)));
+    const boxHeight = 48 + (lines.length - 1) * leading;
     const x = Math.round(map.x + (map.w - boxWidth) / 2);
     const y = energyBar.y - 24 - boxHeight;
-    cv.roundRect(x, y + 3, boxWidth, boxHeight, 7, [0, 0, 0, 56]);
-    cv.roundRect(x, y, boxWidth, boxHeight, 7, night ? '#293747' : '#ffffff');
-    cv.strokeRoundRect(x, y, boxWidth, boxHeight, 7, 1, night ? '#466079' : '#c8d5e1');
-    lines.forEach((line, index) => fit(cv, line, x + boxWidth / 2, y + 25 + 22 * index, 17, boxWidth - 32,
-        night ? '#f0f4f8' : '#17212c', centered));
+    cv.roundRect(x, y, boxWidth, boxHeight, 12, '#000000');
+    cv.strokeRoundRect(x, y, boxWidth, boxHeight, 12, 1, p.line);
+    lines.forEach((line, index) => fit(cv, line, x + boxWidth / 2, y + 32 + leading * index,
+        size, boxWidth - 48, p.text, type));
 }
 
 function drawHome(cv, state, scroll, data, art, now) {
@@ -745,7 +747,7 @@ function drawHome(cv, state, scroll, data, art, now) {
     drawHomeButton(cv, data.home);
     if (data.aaUi || data.preconditioning) drawPreconditioning(cv, data.preconditioning, now);
     drawSettings(cv, data.aaUi);
-    if (data.toast && now < data.toast.until) drawToast(cv, data.toast.message, night);
+    if (data.toast && now < data.toast.until) drawToast(cv, data.toast.message);
     drawMenu(cv, data.aaUi);
     return vehicle;
 }
