@@ -451,6 +451,47 @@ test('a sole pre-SET IDR supplies decoder references without publishing pre-SET 
     assert(!f.messages.some(m => m.type === 'video' || m.status === 'playing'));
 });
 
+test('a supervised quiet projection keeps its last picture and expires when native capture stops reporting', async t => {
+    let clock = 1000;
+    const f = armedFixture(t, { now: () => clock });
+    f.player.configure(Object.assign(tallProfile(), { setStartedNs: '1000000000' }));
+    const decoder = f.children[1], pixels = Buffer.alloc(1168 * 580 * 3 / 2);
+    f.capture.stdout.write(record(keyframe(), 1050));
+    clock = 1100; await delay(30); decoder.stdout.write(pixels);
+    assert.equal(f.player.stats().decoded, 1);
+
+    clock = 6000;
+    f.capture.stderr.write('{"type":"stats","frames":1}\n');
+    await delay(270);
+    assert.equal(f.player.stats().decoded, 1);
+    assert(!f.ring.closed);
+
+    f.capture.stdout.write(record(pframe, 6200));
+    clock = 6300; await delay(270);
+    assert(!f.ring.closed, 'the first new frame after a pause is not a decoder stall');
+    decoder.stdout.write(pixels);
+    assert.equal(f.player.stats().decoded, 2);
+
+    clock = 10301; await delay(270);
+    assert(f.messages.some(m => m.status === 'error' && m.detail.code === 'video-lost'));
+    assert(f.ring.closed);
+});
+
+test('an active stream stops if captures continue without decoded output', async t => {
+    let clock = 1000;
+    const f = armedFixture(t, { now: () => clock });
+    f.player.configure(Object.assign(tallProfile(), { setStartedNs: '1000000000' }));
+    f.capture.stdout.write(record(keyframe(), 1050));
+    clock = 1100; await delay(30);
+    f.children[1].stdout.write(Buffer.alloc(1168 * 580 * 3 / 2));
+    assert.equal(f.player.stats().decoded, 1);
+    clock = 3100; f.capture.stdout.write(record(pframe, 3100));
+    clock = 5300; f.capture.stdout.write(record(pframe, 5300));
+    await delay(270);
+    assert(f.messages.some(m => m.status === 'error' && m.detail.code === 'video-decode-stalled'));
+    assert(f.ring.closed);
+});
+
 test('SET boundary is an exact uint64 and rejects an older GOP even above Number safe precision', async t => {
     let clock = 0;
     const f = armedFixture(t, { now: () => clock });

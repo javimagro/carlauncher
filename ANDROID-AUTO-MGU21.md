@@ -6,6 +6,8 @@ La 0.2.26 registró `video-keyframe-timeout` en dos aperturas instrumentadas del
 
 El candidato conserva el GOP inicial como referencia si la sesión acredita el tiempo de inicio de SET. FFmpeg conserva los PTS del MPEG-TS y aplica `trim` antes de cambiar la frecuencia o recortar. Así solo llegan al anillo los cuadros posteriores a SET. La prueba del PC combina 40 imágenes con un solo IDR y un cambio de color al cruzar el límite. Los 10 cuadros publicados pertenecen al tramo posterior. La MGU instalada anuncia `trim`. [Registro de la prueba y del estado del candidato](BITACORA.md#2026-11-30--android-auto-agota-la-espera-del-fotograma-clave).
 
+Dentro de BMWLauncher, el usuario confirmó el mapa y la rueda con la variante temporal que conserva la última imagen mientras el capturador informa y el puente mantiene la sesión. El toque integrado sigue fallando aunque el auxiliar confirma el envío local. El toque y la rueda responden al abrir Android Auto original a pantalla completa.
+
 ## Candidato de integración local · 15-11-2026
 
 El servicio ya integra captura, ajuste de formato, vídeo y entrada. `javi-aa-format` se prepara mediante Store para el siguiente arranque completo; no reinicia `aapd` durante la instalación. El cliente solo acepta el protocolo 3, identidad y socket privados verificados. Otra adquisición en la misma sesión requiere cierre/restauración limpia y REARM con la observación exacta. [Contrato y análisis de reentrada](tools/aa-format-runtime/REENTRY.md).

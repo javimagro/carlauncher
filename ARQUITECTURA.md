@@ -28,6 +28,8 @@ El protocolo 3 permite reabrir dentro de la misma sesión nativa con conexión n
 
 El ensayo del 15-11-2026 mostró el mapa de MAIN en una capa propia del panel izquierdo, manteniendo DriveHub y cockpit. MAIN es `GetDisplay(0)`; el puente AVB del segundo display no sustituye esa fuente. El capturador de la integración deriva de la sonda uprobes/perf, con comprobación de identidad, lease, guardián y límites de memoria. Sus pruebas temporales no acreditan por sí solas la instalación de toda la integración. [Evidencia y pendientes](ANDROID-AUTO-MGU21.md).
 
+Tras publicar la primera imagen, el vídeo con formato acreditado puede quedar quieto mientras el puente mantenga la sesión y el capturador nativo envíe sus informes periódicos. El trabajador distingue una pausa de una interrupción de la captura o de un decodificador que deja de producir imágenes mientras sigue entrando vídeo.
+
 Para FFmpeg enlazado estáticamente con musl, el build declara `-Wl,-z,stack-size=8388608`: la prueba A/B en MGU resolvió un SIGSEGV de decodificación AA al ampliar la pila de hilos. Se mantiene pila RW, no ejecutable. El cambio en el script no sustituye el ELF: antes de publicar hay que reconstruir, comprobar GNU_STACK/dependencias y repetir AA/TDT. No trasladar la capacidad de 8 MiB por hilo a una afirmación de memoria física consumida.
 
 ## Qué se programa en cada lenguaje
