@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-11-30 · Android Auto agota la espera del fotograma clave
+
+- **Reproducción en la 0.2.26.** Con el teléfono ya conectado a iDrive, BMWLauncher llegó a `video-keyframe-timeout`. Dos intentos instrumentados recibieron 640 y 638 registros AAF1. En cada uno llegó un IDR con SPS y PPS antes del límite de SET. Se descartaron 27 y 28 registros iniciales respectivamente. Durante el plazo de espera llegaron 612 y 607 registros que dependían de un cuadro anterior. El capturador declaró cero pérdidas y el decodificador recibió cero cuadros.
+- **Corrección.** El último GOP válido, acotado a 128 cuadros y 2 MiB, puede aportar referencias anteriores a SET si la sesión proporciona su tiempo exacto. El filtro `trim` de FFmpeg usa el PTS del mismo multiplexor MPEG-TS para impedir que el prerrodaje se publique. La primera imagen publicada sigue siendo requisito para habilitar los controles.
+- **Verificación.** `node --test --test-concurrency=4 emulator/split/*.test.js` supera 524 pruebas. Sintaxis y carga correctas de ambos módulos en Node 8.16.2. FFmpeg 9.0.2 en Windows decodificó una muestra sintética de 40 cuadros con un solo IDR. Con el filtro solo publicó 10 cuadros blancos posteriores a SET. Sin el filtro salió también el tramo negro anterior. Sin el IDR no salió ningún cuadro. El FFmpeg instalado en el i4 anuncia el filtro.
+- **Prueba en el i4.** Con el candidato temporal, el usuario confirmó que el mapa aparece dentro de BMWLauncher. El anillo de 1168 × 580 avanzó de 670 a 689 cuadros entre dos lecturas con un segundo de separación. La rueda respondió al repetir la prueba integrada. El toque todavía falló. Ambos controles funcionaron en Android Auto original a pantalla completa.
+
 ## 2026-11-26 · Publicación de BMWLauncher 0.2.26
 
 - GitHub confirma integradas las PR #25 a #28. Se conservan el foco validado del cuadro, la espera de controles de AA, la última lectura válida y el regreso a la lista de TDTWorld con Back. Se empaqueta desde `d43f6d91b30441035780d083d780ffbd758dff5f`, commit de `main` y de `v0.2.26`. La versión 0.2.25 se reservó para pruebas instaladas en el i4.
