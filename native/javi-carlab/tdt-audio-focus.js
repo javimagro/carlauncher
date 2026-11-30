@@ -37,7 +37,7 @@ function createFocus(lost, options) {
                 child.on('message', (m) => {
                     if (closed || !m) return;
                     if (m.state === 'ready' && !settled) { settled = true; resolve(); }
-                    else if (m.state === 'error') fail(['busy', 'lost', 'lease'].includes(m.code) ? m.code : 'unavailable');
+                    else if (m.state === 'error') fail(['busy', 'lost', 'lease', 'read'].includes(m.code) ? m.code : 'unavailable');
                 });
                 child.on('error', () => { finish(); fail('unavailable'); });
                 child.on('exit', () => { finish(); fail('unavailable'); });

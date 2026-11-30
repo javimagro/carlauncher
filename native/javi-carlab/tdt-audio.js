@@ -57,7 +57,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log) {
                 focusFailed = true; focusReady = false;
                 clearTimeout(retry); retry = null; release();
                 if (focus) focus.close();
-                changed(reason === 'lost' ? 'audio-focus-lost' : 'audio-focus-error');
+                changed(reason === 'lost' ? 'audio-focus-lost' : reason === 'read' ? 'audio-focus-read' : 'audio-focus-error');
             };
             focus = (audio.createFocus || createFocus)(lost);
             focus.start().then(() => {

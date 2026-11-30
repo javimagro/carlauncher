@@ -1,5 +1,13 @@
 # Audio nativo de TDT · MGU21
 
+## TDT junto a Android Auto · 30-11-2026
+
+El usuario oye cortes intermitentes, con mayor frecuencia al tener AA visible. Cuando ocurre, iDrive llega a indicar que no hay fuente de audio. El texto del aviso no se encontró entre los rótulos del reproductor. El caso de prueba local distingue dos vías del código. Una pérdida de foco confirmada cierra el PCM y deja que el vídeo siga. Una excepción aislada al leer el estado de BMW también cerraba el PCM durante toda la sintonización, aunque una lectura posterior hubiera confirmado el mismo propietario.
+
+El candidato tolera una lectura fallida y comprueba el mismo permiso en el siguiente sondeo. Con dos fallos seguidos, muestra «BMW no responde» y retira el PCM. Una lectura válida con foco perdido sigue retirándolo inmediatamente. En estas vías el auxiliar no solicita otro foco ni modifica las fuentes BMW. Se verifica con estado SOME/IP simulado y se reserva el contraste audible para el i4.
+
+Para distinguir el fallo observado, correlacionar `MediaSource.activeSourceId` con el propietario/estado de `DynamicMediaPlayerMedia` y con los bytes descartados, la contrapresión y los estados de ALSA de la misma emisión. Un cambio real de propietario apuntaría al arbitraje de fuentes; contadores PCM crecientes con el propietario estable apuntarían a la entrega de audio. Se desconoce cuál ocurrió con AA en el i4.
+
 ## Foco del directo validado en el i4 · 15-11-2026
 
 El usuario ha confirmado **sonido continuo y limpio del canal** en dos pruebas temporales: primero manteniendo únicamente el foco `DynamicMediaPlayerMedia`, y después con el nuevo controlador de foco. Se mantiene FFmpeg → PCM → SmartX; no se reproduce un segundo archivo BMW. La segunda prueba estaba programada para 90 s, pero el usuario reinició iDrive durante ella: no se atribuyen 90 s completos ni una medición de sincronía a esa confirmación.

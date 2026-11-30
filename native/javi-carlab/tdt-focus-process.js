@@ -62,11 +62,14 @@ async function run(id, owner) {
             await pending;
             if (stopping) return;
             send({ state: 'ready' });
+            const checkFocus = session.watch(id);
             timer = setInterval(async () => {
                 if (polling || stopping) return;
                 polling = true;
-                try { if (!(await session.state(id)).ready) finish('lost'); }
-                catch (_) { finish('read'); }
+                try {
+                    const reason = await checkFocus();
+                    if (reason) finish(reason);
+                }
                 finally { polling = false; }
             }, 750);
         } else {

@@ -76,6 +76,33 @@ test('BMW focus rejects incomplete state and does not reacquire stale lost focus
     assert.equal(await session.release(id), true);
     assert.equal(calls.length, 0);
 });
+
+test('TDT survives one failed focus read and stops after two without acquiring again', async () => {
+    const { session, proxy, calls } = fixture();
+    await session.connect(); await session.acquire(id);
+    const check = session.watch(id), read = proxy.getValue;
+    const timeout = async () => { throw new Error('timeout'); };
+    proxy.getValue = timeout;
+    assert.equal(await check(), undefined);
+    proxy.getValue = read;
+    assert.equal(await check(), undefined);
+    proxy.getValue = timeout;
+    assert.equal(await check(), undefined);
+    assert.equal(await check(), 'read');
+    assert.deepEqual(calls.map(call => call.name), ['acquire']);
+});
+
+test('confirmed focus loss stops immediately even after one missed read', async () => {
+    const { session, proxy, state, calls } = fixture();
+    await session.connect(); await session.acquire(id);
+    const check = session.watch(id), read = proxy.getValue;
+    proxy.getValue = async () => { throw new Error('timeout'); };
+    assert.equal(await check(), undefined);
+    proxy.getValue = read;
+    state.focus = { token: 'another', clientId: 'another', clientName: 'another', status: 0 };
+    assert.equal(await check(), 'lost');
+    assert.deepEqual(calls.map(call => call.name), ['acquire']);
+});
 test('audio focus supervisor keeps a lease and receives stop on cancellation', async () => {
     const peer = new EventEmitter(); peer.connected = true; const commands = [];
     peer.send = (m) => commands.push(m.op);

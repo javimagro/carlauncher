@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-11-30 · Cortes de audio de TDT junto a Android Auto
+
+- Ante el aviso de falta de fuente al reproducir TDT con AA visible, se siguieron por separado SmartX/PCM y el foco de BMW. En simulación, la lectura fallida aislada de `DynamicMediaPlayerMedia` se distingue de una pérdida confirmada de foco. El candidato conserva el permiso durante un fallo de lectura, comprueba el siguiente sondeo y se retira ante pérdida confirmada o dos lecturas fallidas.
+- Las pruebas de foco ejercitan la recuperación de la lectura, la retirada y el rechazo a readquirir un foco ocupado. La prueba de sonido simultáneo sigue pendiente en el i4. [Resultados y señales de diagnóstico](TDT-AUDIO-MGU21.md#tdt-junto-a-android-auto--30-11-2026)
+
 ## 2026-11-30 · Android Auto agota la espera del fotograma clave
 
 - **Reproducción en la 0.2.26.** Con el teléfono ya conectado a iDrive, BMWLauncher llegó a `video-keyframe-timeout`. Dos intentos instrumentados recibieron 640 y 638 registros AAF1. En cada uno llegó un IDR con SPS y PPS antes del límite de SET. Se descartaron 27 y 28 registros iniciales respectivamente. Durante el plazo de espera llegaron 612 y 607 registros que dependían de un cuadro anterior. El capturador declaró cero pérdidas y el decodificador recibió cero cuadros.
