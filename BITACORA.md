@@ -4,6 +4,7 @@
 
 - Ante el aviso de falta de fuente al reproducir TDT con AA visible, se siguieron por separado SmartX/PCM y el foco de BMW. En simulación, la lectura fallida aislada de `DynamicMediaPlayerMedia` se distingue de una pérdida confirmada de foco. El candidato conserva el permiso durante un fallo de lectura, comprueba el siguiente sondeo y se retira ante pérdida confirmada o dos lecturas fallidas.
 - Las pruebas de foco ejercitan la recuperación de la lectura, la retirada y el rechazo a readquirir un foco ocupado. La prueba de sonido simultáneo sigue pendiente en el i4. [Resultados y señales de diagnóstico](TDT-AUDIO-MGU21.md#tdt-junto-a-android-auto--30-11-2026)
+- Tras activar la revisión ENET, Android Auto registró `bridge-lease-expired` en el i4. El cliente del puente está en el bucle principal y envía una renovación cada 250 ms. Al faltar una durante un segundo solicita restaurar el formato y la integración vuelve a intentar tras confirmar el cierre. Una pausa simulada de 1.050 ms después de la última renovación reprodujo el mismo código y la restauración. En el PC con Node 8.16.2, los máximos de 25 análisis de la guía española y su catálogo de imágenes fueron 23,4 ms y 62,5 ms. El registro disponible no permite atribuir el retraso a la guía, al arranque de FFmpeg o a otra carga del motor en el i4.
 
 ## 2026-11-30 · Android Auto agota la espera del fotograma clave
 
