@@ -62,7 +62,7 @@ test('AA sends bounded content coordinates, owns a gesture, and releases it befo
     f.ui.touch('down', x, b.y + 1); f.ui.touch('up', x, b.y + 1);
     assert.equal(f.calls.filter(x => x[0] === 'touch').length, 0, 'letterbox is not touch input');
     assert(f.ui.touch('down', x, y)); assert.equal(f.ui.state.focus, 'aa');
-    assert.deepEqual(f.calls.find(x => x[0] === 'touch')[2], { x: 960, y: 540, contentX: 960, contentY: 280 });
+    assert.deepEqual(f.calls.find(x => x[0] === 'touch')[2], { x: 960, y: 540 });
     assert(f.ui.touch('move', viewport.x + 100, 900));
     const last = f.calls.filter(x => x[0] === 'touch').at(-1)[2]; assert.equal(last.x, 1919); assert.equal(last.y, 819);
     f.ui.update(false, false, false);
@@ -71,19 +71,22 @@ test('AA sends bounded content coordinates, owns a gesture, and releases it befo
     assert.equal(f.ui.controller({ knob: 100 }), false); f.ui.close();
 });
 
-test('AA draws and touches the same negotiated frame geometry without changing the HMI coordinate contract', () => {
-    const f = fixture(), selected = resolveGeometry({ display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580 });
-    f.frame({ id: 7, geometry: selected }); f.ui.update(true, false, true);
-    const draws = [], cv = { roundRect() {}, text() {}, video(...args) { draws.push(args); } };
-    drawAA(cv, f.ui, true);
-    const box = fitGeometry(layout.content, selected);
-    assert.deepEqual(draws, [[7, box.x, box.y, box.w, box.h]]);
-    f.ui.touch('down', box.x + box.scale / 4, box.y + box.scale / 4);
-    f.ui.touch('up', box.x + box.scale / 4, box.y + box.scale / 4);
-    assert.deepEqual(f.calls.filter(x => x[0] === 'touch').map(x => x[2]), [
-        { x: 376, y: 250, contentX: 0, contentY: 0 }, { x: 376, y: 250, contentX: 0, contentY: 0 }
-    ]);
-    f.ui.close();
+test('AA removes the left video margin from touch coordinates on both negotiated MAIN profiles', () => {
+    for (const [left, width] of [[376, 1168], [312, 1296]]) {
+        const f = fixture(), selected = resolveGeometry({ display: 'MAIN', confirmed: true, x: left, y: 250, w: width, h: 580 });
+        f.frame({ id: 7, geometry: selected }); f.ui.update(true, false, true);
+        const draws = [], cv = { roundRect() {}, text() {}, video(...args) { draws.push(args); } };
+        drawAA(cv, f.ui, true);
+        const box = fitGeometry(layout.content, selected), y = box.y + box.scale / 4;
+        assert.deepEqual(draws, [[7, box.x, box.y, box.w, box.h]]);
+        f.ui.touch('down', box.x + box.scale / 4, y);
+        f.ui.touch('move', box.x + box.w + 20, y);
+        f.ui.touch('up', box.x + box.w - box.scale / 4, y);
+        assert.deepEqual(f.calls.filter(x => x[0] === 'touch').map(x => x.slice(1)), [
+            ['down', { x: 0, y: 250 }], ['move', { x: width - 1, y: 250 }], ['up', { x: width - 1, y: 250 }]
+        ]);
+        f.ui.close();
+    }
 });
 
 test('AA cancels with the old point when its displayed frame changes mid-gesture', () => {

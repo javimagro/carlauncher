@@ -2,10 +2,11 @@
 
 const { spawn } = require('child_process');
 const { createRing } = require('./tdt-player');
-const { createMux, maxFrame } = require('./aa-ts-mux');
+const { createMux, maxFrame, timestamp } = require('./aa-ts-mux');
 const { resolveGeometry, createReader, cropFrame, nals, spsSize } = require('./aa-frame');
 const monotonic = () => { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1000000; };
 const queueLimit = 2 * 1024 * 1024;
+const videoWatchMs = 4000;
 
 function boundaryParts(value) {
     if (typeof value !== 'string' || !/^[1-9]\d{0,19}$/.test(value) ||
@@ -21,6 +22,9 @@ function boundaryParts(value) {
 function beforeBoundary(record, boundary) {
     return record.high < boundary.high || (record.high === boundary.high && record.low < boundary.low);
 }
+function sinceMs(record, origin) {
+    return ((record.high - origin.high) * 4294967296 + record.low - origin.low) / 1000000;
+}
 
 // Runs only in aa-worker. The main UI receives paths/counters, never pixels.
 function createPlayer(options, send) {
@@ -31,10 +35,11 @@ function createPlayer(options, send) {
     resolveGeometry(options.geometryProfile, nativeCrop);
     let geometry;
     let stopped = false, started = false, capture, captureItem, decoder, ring, reader, timers = [], generation = 0, captureEnded = false;
-    let armed = false, configured = false, playing = false, firstAt, configuredAt, lastPicture = 0, lastCapture = 0, blockedAt = 0;
+    let armed = false, configured = false, playing = false, firstAt, configuredAt, lastPicture = 0, blockedAt = 0;
+    let lastCapture = -Infinity, captureRunAt = -Infinity, captureStatsAt = -Infinity, hasFormatOwner = false;
     let outputAt = 0, output, cropped, queue = [], queued = 0, blocked = false;
     let pending = [], pendingBytes = 0, firstClock, lastClock = -Infinity, sps, pps, needsKey = true, nativeLines = '';
-    let warm = [], warmBytes = 0, freshAfter, closing = Promise.resolve(), owned = [];
+    let warm = [], warmBytes = 0, freshAfter, prerollEndPts, closing = Promise.resolve(), owned = [];
     const counters = { encoded: 0, decoded: 0, waitingKey: 0, preconfigureDropped: 0, reordered: 0, maxGapMs: 0, capture: {} };
     function emit(message) { if (!stopped) send(message); }
     function timer(fn, ms, repeat) { const t = repeat ? setInterval(fn, ms) : setTimeout(fn, ms); timers.push({ t, repeat }); return t; }
@@ -172,13 +177,17 @@ function createPlayer(options, send) {
         } catch (error) { fail(error.message === 'video-profile' ? 'video-profile' : 'invalid-video'); }
     }
     function receive(record) {
-        const at = now(); lastCapture = at;
         // AAF1 frame_id and process.hrtime both use CLOCK_MONOTONIC on the MGU.
-        // Ignore old frames even if they were still buffered in the native pipe
-        // when configure arrived after the format acknowledgement.
-        if (freshAfter !== undefined && beforeBoundary(record, freshAfter)) { counters.preconfigureDropped++; return; }
+        // Preserve pending references only when the decoder is filtering the
+        // continuous GOP by timestamp. Otherwise ignore old native pipe records.
+        if (freshAfter !== undefined && prerollEndPts === undefined && beforeBoundary(record, freshAfter)) {
+            counters.preconfigureDropped++; return;
+        }
+        const at = now();
+        if (at - lastCapture > videoWatchMs) captureRunAt = at;
+        lastCapture = at;
         if (!firstClock) firstClock = { high: record.high, low: record.low };
-        record.clock = ((record.high - firstClock.high) * 4294967296 + record.low - firstClock.low) / 1000000;
+        record.clock = sinceMs(record, firstClock);
         record.received = at;
         if (pending.length && record.clock < pending[pending.length - 1].clock) counters.reordered++;
         pending.push(record); pendingBytes += record.data.length;
@@ -215,6 +224,7 @@ function createPlayer(options, send) {
                 requiredBytes: Number.isInteger(required) && required > 0 && required <= maxFrame ? required : undefined, maxFrame });
         } else if (message.type === 'error') fail(typeof message.code === 'string' ? message.code.slice(0, 80) : 'capture', message.errno);
         else if (message.type === 'stats') {
+            if (Number.isSafeInteger(message.frames) && message.frames >= 0) captureStatsAt = now();
             const value = {};
             Object.keys(message).slice(0, 32).forEach(key => { if (/^[a-zA-Z0-9_]{1,40}$/.test(key) && Number.isFinite(message[key])) value[key] = message[key]; });
             counters.capture = value;
@@ -224,24 +234,30 @@ function createPlayer(options, send) {
         if (stopped || !started || configured || !capture || captureEnded) return false;
         const selected = resolveGeometry(profile, nativeCrop);
         const setBoundary = profile && profile.setStartedNs !== undefined ? boundaryParts(profile.setStartedNs) : undefined;
+        hasFormatOwner = setBoundary !== undefined;
         geometry = selected; configured = true; configuredAt = now(); mux = createMux();
         if (profile !== undefined) {
-            // v3 attests the native SET boundary, before its ACK. Keep an IDR
-            // produced during that negotiation; another may not arrive soon.
-            // Older attestations without that boundary conservatively require
-            // a new IDR after configure. H264 has no margin metadata: this proves
-            // temporal order, not visual completion of the phone's recomposition.
+            // v3 attests the start of native SET, before its ACK. Pictures
+            // captured before SET may be needed as H.264 references.
             if (setBoundary) freshAfter = setBoundary;
             else {
                 const ns = Math.floor(configuredAt * 1000000) + 1;
                 freshAfter = { high: Math.floor(ns / 4294967296), low: ns % 4294967296 };
             }
             if (warm.length && beforeBoundary(warm[0], freshAfter)) {
-                counters.preconfigureDropped += warm.length; warm = []; warmBytes = 0;
+                if (setBoundary) {
+                    // The mux starts at the first retained IDR. Skip the PTS
+                    // bucket containing SET as it may also round a pre-SET frame.
+                    prerollEndPts = timestamp(sinceMs(setBoundary, firstClock) - warm[0].clock) + 1;
+                } else {
+                    counters.preconfigureDropped += warm.length; warm = []; warmBytes = 0;
+                }
             }
-            const retained = pending.filter(record => !beforeBoundary(record, freshAfter));
-            counters.preconfigureDropped += pending.length - retained.length;
-            pending = retained; pendingBytes = pending.reduce((total, record) => total + record.data.length, 0);
+            if (prerollEndPts === undefined) {
+                const retained = pending.filter(record => !beforeBoundary(record, freshAfter));
+                counters.preconfigureDropped += pending.length - retained.length;
+                pending = retained; pendingBytes = pending.reduce((total, record) => total + record.data.length, 0);
+            }
             needsKey = warm.length === 0;
         }
         const frameBytes = geometry.width * geometry.height * 3 / 2;
@@ -251,11 +267,13 @@ function createPlayer(options, send) {
         try {
             ring = (options.createRing || createRing)(options.directory || '/dev/shm', geometry.width, geometry.height);
             emit({ type: 'ring', file: ring.file });
-            decoder = track(launch(options.ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '1', '-f', 'mpegts',
+            const geometryFilter = nativeCrop ? 'crop=' + [geometry.w, geometry.h, geometry.x, geometry.y].join(':') +
+                ',scale=' + geometry.width + ':' + geometry.height : 'scale=' + geometry.decodedWidth + ':' + geometry.decodedHeight;
+            const filters = (prerollEndPts === undefined ? '' : 'trim=start_pts=' + prerollEndPts + ',') + 'fps=20,' + geometryFilter;
+            const timestampArgs = prerollEndPts === undefined ? [] : ['-copyts'];
+            decoder = track(launch(options.ffmpeg, timestampArgs.concat(['-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '1', '-f', 'mpegts',
                 '-probesize', '65536', '-analyzeduration', '0', '-i', 'pipe:0', '-an', '-fps_mode', 'passthrough',
-                '-vf', nativeCrop ? 'fps=20,crop=' + [geometry.w, geometry.h, geometry.x, geometry.y].join(':') +
-                    ',scale=' + geometry.width + ':' + geometry.height : 'fps=20,scale=' + geometry.decodedWidth + ':' + geometry.decodedHeight,
-                '-pix_fmt', 'yuv420p', '-f', 'rawvideo', 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'] }));
+                '-vf', filters, '-pix_fmt', 'yuv420p', '-f', 'rawvideo', 'pipe:1']), { stdio: ['pipe', 'pipe', 'pipe'] }));
             decoder.on('error', () => { if (active()) fail('decoder-start'); });
             decoder.on('close', () => { if (active()) fail('decoder-exit'); });
             decoder.stdout.on('data', data => pixels(data, token));
@@ -326,7 +344,13 @@ function createPlayer(options, send) {
                 if (armed && !configured && at - firstAt > 20000) return fail('configure-timeout');
                 if (configured && !playing && at - configuredAt > 12000)
                     return fail(freshAfter !== undefined && needsKey ? 'video-keyframe-timeout' : 'video-timeout');
-                if (playing && at - lastCapture > 4000) return fail('video-lost');
+                if (playing) {
+                    // The parent watches the format owner's lease and session.
+                    // A quiet but responsive capturer can retain the last picture.
+                    const captureAliveAt = hasFormatOwner ? Math.max(lastCapture, captureStatsAt) : lastCapture;
+                    if (at - captureAliveAt > videoWatchMs) return fail('video-lost');
+                    if (lastCapture - Math.max(captureRunAt, lastPicture) > videoWatchMs) return fail('video-decode-stalled');
+                }
                 if (blocked && at - blockedAt > 1500) return recovery({ code: 'decoder-stalled' });
             }, 250, true);
             timer(() => emit({ type: 'stats', value: stats() }), 1000, true);

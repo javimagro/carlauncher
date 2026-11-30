@@ -2,6 +2,7 @@
 
 // AA delivers Annex B. The installed FFmpeg demuxes MPEG-TS, not raw H.264.
 const maxFrame = 256 * 1024;
+function timestamp(elapsedMs) { return 90000 + Math.max(0, Math.round(elapsedMs * 90)); }
 function crc(bytes) {
     let value = 0xffffffff;
     for (let i = 0; i < bytes.length; i++) {
@@ -32,7 +33,7 @@ function createMux() {
             throw new Error('AA_MUX_INPUT');
         if (firstTime === undefined) firstTime = timeMs;
         lastTime = timeMs;
-        const stamp = 90000 + Math.max(0, Math.round((timeMs - firstTime) * 90));
+        const stamp = timestamp(timeMs - firstTime);
         const parts = [];
         if (count++ % 25 === 0) {
             parts.push(table(0, Buffer.from([0, 0xb0, 13, 0, 1, 0xc1, 0, 0, 0, 1, 0xf0, 0]), patCounter++));
@@ -63,4 +64,4 @@ function createMux() {
     };
 }
 
-module.exports = { createMux, crc, maxFrame };
+module.exports = { createMux, crc, maxFrame, timestamp };
