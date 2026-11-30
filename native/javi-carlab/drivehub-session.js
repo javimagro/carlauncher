@@ -5,7 +5,7 @@ const { Recorder } = require('./vendor/kit_record.js');
 const { createDriveHub, width, height, viewport, cards, home, preconditioningButton, contains } = require('./drivehub-state.js');
 const { createData, loadArtwork } = require('./drivehub-data.js');
 const { drawHome } = require('./drivehub-view.js');
-const { createTdt } = require('./tdtworld.js');
+const { createTdt, waitingForVideo } = require('./tdtworld.js');
 const { createPlayer } = require('./tdt-player.js');
 const { createIsolatedPlayer } = require('./tdt-process.js');
 const { createPhotoLoader } = require('./photo-loader.js');
@@ -269,6 +269,7 @@ module.exports = function createSession(gpu, options) {
         tdt.update(now, onScreen && tdtSelected);
         radio.update(now, onScreen && radioX < viewport.x + viewport.w && radioX + radioCard.w > viewport.x,
             onScreen && confirmedOnScreen && !tdtSelected);
+        if (tdtSelected && waitingForVideo(tdt.state.playback) && now - lastFrame >= 66) dirty = true;
         const newsLoading = onScreen && cards[panel.state.selected].id === 'news' && data.photoStatus === 'loading';
         const voiceIndicator = onScreen && !data.diagnostics && navigationUi.state.panel === 'none' && assistant.state.indicator;
         const aaLoading = confirmedOnScreen && aa.state.source === 'aa' && loadingMessage(aa.status());

@@ -14,7 +14,7 @@ const { createTdt, layout } = require('../../native/javi-carlab/tdtworld');
 const { resolve } = require('../../native/javi-carlab/tdt-logos');
 const { Recorder, makeImage } = require('../../native/javi-carlab/vendor/kit_record');
 const { drawHome } = require('../../native/javi-carlab/drivehub-view');
-const { cards, width, height } = require('../../native/javi-carlab/drivehub-state');
+const { cards, width, height, createDriveHub } = require('../../native/javi-carlab/drivehub-state');
 
 const first = { id: 'la1', epg: 'La1.TV', name: 'La 1', group: 'Generalistas', sources: ['https://example.com/uno.m3u8'] };
 const second = { id: 'la2', epg: 'La2.TV', name: 'La 2', group: 'Generalistas', sources: ['https://example.com/dos.mpd'] };
@@ -134,7 +134,7 @@ test('the current TDT channel uses its offline logo and EPG until the informatio
         const cv = new Recorder(width, height), labels = [], tracks = [];
         const text = cv.text.bind(cv), rect = cv.roundRect.bind(cv);
         cv.text = (value, ...args) => { labels.push(value); return text(value, ...args); };
-        cv.roundRect = (x, y, w, h, r, color) => { tracks.push({ w, h, color }); return rect(x, y, w, h, r, color); };
+        cv.roundRect = (x, y, w, h, r, color) => { tracks.push({ x, y, w, h, color }); return rect(x, y, w, h, r, color); };
         const index = cards.findIndex((card) => card.id === 'tdtworld');
         drawHome(cv, { selected: index }, cards[index].x, { tdt, energy: [] }, () => null, now);
         return { labels, tracks };
@@ -151,7 +151,18 @@ test('the current TDT channel uses its offline logo and EPG until the informatio
     assert.equal(tdt.overlayVisible(now), false);
     assert.equal(tdt.state.art, undefined);
     assert(!draw().labels.includes('Informativo actual'));
-    status('buffering'); status('playing');
+    status('buffering');
+    const waiting = draw();
+    assert(waiting.labels.includes('Cargando vídeo…'));
+    assert(!waiting.labels.includes('Volver'));
+    const progress = waiting.tracks.find((track) => track.color === '#8DC8FF' && track.h === 6);
+    assert(progress);
+    now += 400;
+    assert.notEqual(draw().tracks.find((track) => track.color === '#8DC8FF' && track.h === 6).x, progress.x);
+    status('reconnecting');
+    assert(draw().labels.includes('Reconectando con la emisión…'));
+    status('playing');
+    assert(!draw().tracks.some((track) => track.color === '#8DC8FF' && track.h === 6));
     assert.equal(tdt.overlayVisible(now), false, 'recovering one stream must not show the banner again');
     tdt.press(false);
     assert.equal(tdt.overlayVisible(now), true);
@@ -424,7 +435,7 @@ test('player channel picker waits for confirmation and selecting the current cha
     t.after(() => tdt.close());
     tdt.update(Date.now(), true); tdt.press(false);
     await eventually(() => tuned.length === 1);
-    tdt.press(true); tdt.rotate(1);
+    tdt.press(true); tdt.tilt(1);
     assert.equal(tdt.state.playerChoice, 1);
     assert.equal(tdt.selected().id, first.id);
     assert.equal(tuned.length, 1);
@@ -435,6 +446,32 @@ test('player channel picker waits for confirmation and selecting the current cha
     tdt.press(true); tdt.press(false);
     assert.equal(tuned.length, 2);
     assert.equal(tdt.state.playerChoice, undefined);
+});
+
+test('FrontCCU keeps the direct TV focus, opens and closes the list on tilt and retunes on rotation', async (t) => {
+    const tuned = [];
+    const tdt = createTdt({ fixture: { tdtChannels: [first, second] }, tdtPlayer: {
+        start(sources, change) { tuned.push(sources[0]); change('playing'); }, stop() {}
+    } }, () => {});
+    t.after(() => tdt.close());
+    const panel = createDriveHub(() => {}, Date.now, tdt);
+    const tv = cards.findIndex(card => card.id === 'tdtworld');
+    panel.selectCard(tv); tdt.update(Date.now(), true); tdt.press(false);
+    await eventually(() => tuned.length === 1);
+    const knob = (position, tilt) => panel.controller({ knob: position, tilt, press: 0 });
+    knob(20, 0); knob(20, 10); knob(20, 11);
+    assert.equal(tdt.state.playerChoice, 0, 'a short tilt followed by a held tilt opens only once');
+    knob(21, 0);
+    await eventually(() => tuned.length === 2);
+    assert.equal(tdt.state.playerChoice, 1);
+    knob(21, 4);
+    assert.equal(tdt.state.playerChoice, undefined);
+    knob(20, 0);
+    await eventually(() => tuned.length === 3);
+    assert.deepEqual(tuned, [first.sources[0], second.sources[0], first.sources[0]]);
+    knob(20, 10); knob(20, 0); knob(20, 10);
+    assert.equal(tdt.state.playerChoice, undefined);
+    assert.equal(panel.state.selected, tv);
 });
 
 test('touching a different row starts playback immediately and leaving the card cancels a pending tune', async (t) => {
@@ -451,6 +488,8 @@ test('touching a different row starts playback immediately and leaving the card 
     await eventually(() => tuned.length === 1);
     assert.deepEqual(tuned, second.sources);
     tdt.touch(rows.actionX + 10, 18, w, h);
+    assert.equal(tdt.state.mode, 'player');
+    tdt.back();
     tdt.rotate(-1); assert.equal(tdt.selected().id, first.id); assert.equal(tuned.length, 1);
     tdt.press(false); tdt.update(Date.now(), false);
     await delay(10);
@@ -469,7 +508,7 @@ test('Back stops playback, discards delayed statuses and keeps the playing chann
     tdt.press(false);
     await eventually(() => tdt.state.playback === 'playing');
     tdt.press(true);
-    tdt.rotate(-1);
+    tdt.tilt(-1);
     const before = stops;
     tdt.back();
     assert.equal(stops, before + 1);

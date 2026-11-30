@@ -14,6 +14,7 @@ const secondary = '#a9b8c7';
 const amber = '#ffa327';
 const turquoise = '#36d5ca';
 const centered = { align: 'center' };
+const { waitingForVideo } = require('./tdtworld.js');
 const right = { align: 'right' };
 const bold = { font: 'bold' };
 const number = (value, decimals = 0) => Number.isFinite(value)
@@ -227,6 +228,28 @@ function tripDuration(seconds) {
     return hours ? hours + ' h ' + String(minutes).padStart(2, '0') + ' m' : minutes + ' m';
 }
 
+function altitudePoints(heights, width, point) {
+    if (heights.length <= width) return heights.map(point);
+    const count = Math.floor(width / 2);
+    const points = [point(heights[0], 0)];
+    const last = heights.length - 1;
+    // Keep the highest and lowest readings in each small screen interval.
+    for (let i = 0; i < count; i++) {
+        const from = 1 + Math.floor(i * (last - 1) / count);
+        const to = 1 + Math.floor((i + 1) * (last - 1) / count);
+        let low = from, high = from;
+        for (let j = from + 1; j < to; j++) {
+            if (heights[j] < heights[low]) low = j;
+            if (heights[j] > heights[high]) high = j;
+        }
+        const first = Math.min(low, high), second = Math.max(low, high);
+        points.push(point(heights[first], first));
+        if (first !== second) points.push(point(heights[second], second));
+    }
+    points.push(point(heights[last], last));
+    return points;
+}
+
 function trip(cv, x, y, w, h, current, heights) {
     const metrics = [
         ['Consumo medio', liveValue(current.average, current.averageUnit, 1)],
@@ -261,7 +284,7 @@ function trip(cv, x, y, w, h, current, heights) {
         const graphTop = y + 315;
         const graphLeft = left + 8;
         const graphWidth = w - 76;
-        const points = heights.map((value, index) => [graphLeft + graphWidth * (heights.length === 1 ? 0.5 : index / (heights.length - 1)),
+        const points = altitudePoints(heights, graphWidth, (value, index) => [graphLeft + graphWidth * (heights.length === 1 ? 0.5 : index / (heights.length - 1)),
             graphBottom - (value - low + padding) / (high - low + 2 * padding) * (graphBottom - graphTop)]);
         const fill = heights.length === 1 ? [[graphLeft, graphBottom], points[0], [graphLeft + graphWidth, graphBottom]] : points;
         cv.fillUnder(fill, graphBottom, [85, 217, 255, 153], graphTop);
@@ -449,14 +472,16 @@ function drawTdtOverlay(cv, tdt, channel, programme, x, bottom, w, now) {
     cv.roundRect(textX, trackY, textWidth, 5, 2, [93, 113, 138, 51]);
     if (progress > 0) cv.roundRect(textX, trackY, textWidth * progress, 5, 2, '#49C5B6');
     const [start, end] = programme ? programmeTimes(tdt, programme) : ['--:--', '--:--'];
-    const status = { playing: 'En directo', loading: 'Preparando canal…', buffering: 'Cargando vídeo…', reconnecting: 'Reconectando…',
-        'native-recording': 'Preparando canal…', 'native-waiting': 'Preparando canal…' }[tdt.state.playback] || 'Sin emisión';
+    const playback = tdt.state.playback;
+    const status = waitingForVideo(playback) ? '' : {
+        playing: 'En directo', 'native-recording': 'Preparando canal…', 'native-waiting': 'Preparando canal…'
+    }[playback] || 'Sin emisión';
     const elapsed = programme && Number.isFinite(programme.start) && Number.isFinite(programme.end)
         ? Math.floor((programme.end - programme.start) * progress / 60000) : null;
     const info = status === 'En directo' && elapsed !== null ? status + ' · ' + elapsed + ' min emitidos' : status;
     cv.text(start, textX, y + 72, 13, white, bold);
     cv.text(end, endX, y + 72, 13, white, { align: 'right', font: 'bold' });
-    fit(cv, info, (textX + endX) / 2, y + 72, 13, textWidth - 98, white, { align: 'center', font: 'bold' });
+    if (info) fit(cv, info, (textX + endX) / 2, y + 72, 13, textWidth - 98, white, { align: 'center', font: 'bold' });
     if (programme && programme.description) {
         const lines = wrap(cv, programme.description.slice(0, 700), 12, () => textWidth);
         lines.slice(0, 2).forEach((line, row) => fit(cv, row === 1 && lines.length > 2 ? line + '…' : line,
@@ -495,6 +520,25 @@ function tdtChannels(cv, tdt, l, left, top, first, focus, now) {
     });
 }
 
+function drawTdtConnection(cv, x, y, w, h, status, now) {
+    const p = navigationPalettes.night;
+    const width = Math.min(398, w - 36), height = 104;
+    const center = x + w / 2;
+    const left = center - width / 2, top = y + (h - height) / 2;
+    const label = {
+        loading: 'Abriendo la emisión…',
+        buffering: 'Cargando vídeo…',
+        reconnecting: 'Reconectando con la emisión…'
+    }[status];
+    cv.roundRect(left, top, width, height, 12, '#000000');
+    cv.strokeRoundRect(left, top, width, height, 12, 1, p.line);
+    cv.text(label, center, top + 44, 22, p.text, { align: 'center', font: 'bold' });
+    const trackX = left + 30, trackW = width - 60, trackY = top + 72, segment = trackW * 0.30;
+    const position = (1 - Math.cos((now % 2200) / 2200 * 2 * Math.PI)) / 2;
+    cv.roundRect(trackX, trackY, trackW, 6, 3, p.control);
+    cv.roundRect(trackX + (trackW - segment) * position, trackY, segment, 6, 3, p.accent);
+}
+
 function tdtworld(cv, x, y, w, h, tdt, focused, clipLeft, clipRight, now) {
     const l = tdtLayout(w, h);
     const { state } = tdt;
@@ -503,9 +547,11 @@ function tdtworld(cv, x, y, w, h, tdt, focused, clipLeft, clipRight, now) {
     const detailX = x + l.detailX;
     const detailRight = detailX + l.detailWidth;
     const item = tdt.selected();
-    const action = state.mode === 'browse' ? 'Configuración' : 'Volver';
-    cv.roundRect(x + l.actionX, y + 7, l.actionWidth, 23, 5, '#173043');
-    cv.text(action, x + l.actionX + l.actionWidth / 2, y + 23, 13, primary, centered);
+    if (state.mode !== 'player') {
+        const action = state.mode === 'browse' ? 'Configuración' : 'Volver';
+        cv.roundRect(x + l.actionX, y + 7, l.actionWidth, 23, 5, '#173043');
+        cv.text(action, x + l.actionX + l.actionWidth / 2, y + 23, 13, primary, centered);
+    }
     if (state.mode === 'player') {
         cv.roundRect(left, y + 7, 96, 23, 5, '#173043');
         cv.text('Canales', left + 48, y + 23, 13, primary, centered);
@@ -534,7 +580,7 @@ function tdtworld(cv, x, y, w, h, tdt, focused, clipLeft, clipRight, now) {
             cv.image(surface.image, x + (w - width) / 2, top + (l.body - height) / 2, width, height);
         } else if (surface) cv.video(surface.id, left, top, w - 18, l.body);
         const message = {
-            loading: 'Abriendo la emisión…', error: 'No se ha podido reproducir la emisión',
+            error: 'No se ha podido reproducir la emisión',
             unavailable: 'Reproductor no disponible en este equipo', 'no-source': 'Canal sin emisión directa compatible',
             'native-recording': 'Preparando prueba BMW de 30 s…', 'native-waiting': 'Esperando al reproductor BMW…',
             'native-ended': 'Prueba BMW terminada · pulsa para repetir'
@@ -543,13 +589,6 @@ function tdtworld(cv, x, y, w, h, tdt, focused, clipLeft, clipRight, now) {
             const detail = state.playback === 'error' && state.playbackDiagnostic;
             fit(cv, message, playerLeft + playerWidth / 2, top + l.body / 2, 20, playerWidth - 24, primary, centered);
             if (detail) fit(cv, detail, playerLeft + playerWidth / 2, top + l.body / 2 + 24, 15, playerWidth - 24, secondary, centered);
-        }
-        if (state.playback === 'reconnecting' || state.playback === 'buffering') {
-            const label = state.playback === 'buffering' ? 'Cargando vídeo…' :
-                'Reconectando' + (state.playbackDiagnostic ? ' · ' + state.playbackDiagnostic : '…');
-            const badgeWidth = cv.textWidth(label, 13) + 24;
-            cv.roundRect(playerLeft + 8, top + 8, badgeWidth, 24, 5, [7, 17, 30, 220]);
-            cv.text(label, playerLeft + 8 + badgeWidth / 2, top + 24, 13, primary, centered);
         }
         const audioError = {
             'audio-unavailable': 'Audio no disponible', 'audio-alsa': 'Audio · ALSA no disponible',
@@ -578,6 +617,7 @@ function tdtworld(cv, x, y, w, h, tdt, focused, clipLeft, clipRight, now) {
             cv.fillRect(left, top, l.detailX - 9, l.body, '#07111e');
             tdtChannels(cv, tdt, l, left, top, tdt.playerStart(), state.playerChoice, now);
         }
+        if (waitingForVideo(state.playback)) drawTdtConnection(cv, playerLeft, top, playerWidth, l.body, state.playback, now);
         return;
     }
 
