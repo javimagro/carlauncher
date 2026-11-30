@@ -1,4 +1,10 @@
-# Estado de BMWLauncher · 26-11-2026
+# Estado de BMWLauncher · 30-11-2026
+
+## Versión 0.2.27
+
+- App y motor **0.2.27**. Integra las PR #29, #30 y #31. Conserva Captura del mando **1.1.0** y Formato de Android Auto **1.0.0**.
+- La revisión equivalente se activó por ENET en el i4 y el usuario confirmó que Android Auto volvió a mostrar el mapa. En PC, la combinación pasó 535 pruebas y los módulos cambiados superaron la comprobación con Node 8.16.2.
+- Continúan las comprobaciones de la excepción de las listas de AA, del audio de TDT al compartir la pantalla con AA y de la continuidad del cuadro durante una llamada.
 
 ## Versión 0.2.26
 
