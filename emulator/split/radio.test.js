@@ -319,10 +319,26 @@ test('native favorites, popular and PTY filters use BMW metadata and local overr
         ui.receive(f, Date.now()); ui.filter(0); assert.deepEqual(ui.rows().map((s) => s.key), ['12']);
         ui.toggleFavorite(ui.rows()[0]); assert.equal(ui.rows().length, 0);
         await until(() => fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')).favorites.length === 1);
-        const saved = JSON.parse(fs.readFileSync(file, 'utf8')); assert.equal(saved.favorites[0][1], false); ui.close();
+        const saved = JSON.parse(fs.readFileSync(file, 'utf8')); assert.equal(saved.favorites[0][1], false); await ui.close();
         const restored = createRadioUI({ radioFile: file }); restored.receive(f, Date.now()); await until(() => restored.rows().length === 0);
         assert.deepEqual(restored.state.filters, ['favorites']);
-        restored.filter(0); restored.filter(1); assert.deepEqual(restored.rows().map((s) => s.key), ['13']); restored.close();
+        restored.filter(0); restored.filter(1); assert.deepEqual(restored.rows().map((s) => s.key), ['13']); await restored.close();
+    } finally { fs.rmSync(dir, { recursive: true }); }
+});
+
+test('closing radio waits for a favourite change made before the preferences load', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bmw-radio-close-'));
+    const file = path.join(dir, 'radio.json');
+    try {
+        fs.writeFileSync(file, JSON.stringify({ version: 1, onlyFavorites: true, favorites: [] }));
+        const ui = createRadioUI({ radioFile: file });
+        const station = sample();
+        ui.receive(frame({ stations: [station] }), Date.now());
+        ui.toggleFavorite(station);
+        await ui.close();
+        const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+        assert.equal(saved.onlyFavorites, true);
+        assert.equal(saved.favorites.length, 1);
     } finally { fs.rmSync(dir, { recursive: true }); }
 });
 

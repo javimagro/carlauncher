@@ -250,7 +250,26 @@ function altitudePoints(heights, width, point) {
     return points;
 }
 
-function trip(cv, x, y, w, h, current, heights) {
+const altitudeGeometry = new WeakMap();
+function graphPoints(history, left, top, width, bottom) {
+    const revision = history.revision;
+    const cached = revision !== undefined && altitudeGeometry.get(history);
+    if (cached && cached.revision === revision && cached.left === left && cached.top === top &&
+        cached.width === width && cached.bottom === bottom) return cached.points;
+
+    const heights = history.values;
+    const low = Math.min(...heights);
+    const high = Math.max(...heights);
+    const padding = Math.max(10, high - low) * 0.15;
+    const points = altitudePoints(heights, width, (value, index) => [
+        left + width * (heights.length === 1 ? 0.5 : index / (heights.length - 1)),
+        bottom - (value - low + padding) / (high - low + 2 * padding) * (bottom - top)
+    ]);
+    if (revision !== undefined) altitudeGeometry.set(history, { revision, left, top, width, bottom, points });
+    return points;
+}
+
+function trip(cv, x, y, w, h, current, history) {
     const metrics = [
         ['Consumo medio', liveValue(current.average, current.averageUnit, 1)],
         ['Consumo medio total', liveValue(current.historicalAverage, current.historicalUnit, 1)],
@@ -277,16 +296,12 @@ function trip(cv, x, y, w, h, current, heights) {
     box(left, y + 277, w - 60, h - 363, [21, 38, 52, 142]);
     cv.text('Altura', x + w / 2, y + 299, 16, secondary, centered);
     cv.text(liveValue(current.altitude, 'm'), x + w - 39, y + 299, 21, primary, right);
-    if (heights.length) {
-        const low = Math.min(...heights);
-        const high = Math.max(...heights);
-        const padding = Math.max(10, high - low) * 0.15;
+    if (history && history.values.length) {
         const graphTop = y + 315;
         const graphLeft = left + 8;
         const graphWidth = w - 76;
-        const points = altitudePoints(heights, graphWidth, (value, index) => [graphLeft + graphWidth * (heights.length === 1 ? 0.5 : index / (heights.length - 1)),
-            graphBottom - (value - low + padding) / (high - low + 2 * padding) * (graphBottom - graphTop)]);
-        const fill = heights.length === 1 ? [[graphLeft, graphBottom], points[0], [graphLeft + graphWidth, graphBottom]] : points;
+        const points = graphPoints(history, graphLeft, graphTop, graphWidth, graphBottom);
+        const fill = history.values.length === 1 ? [[graphLeft, graphBottom], points[0], [graphLeft + graphWidth, graphBottom]] : points;
         cv.fillUnder(fill, graphBottom, [85, 217, 255, 153], graphTop);
         cv.polyline(points, 3, '#55d9ff');
     }
@@ -593,6 +608,7 @@ function tdtworld(cv, x, y, w, h, tdt, focused, clipLeft, clipRight, now) {
         const audioError = {
             'audio-unavailable': 'Audio no disponible', 'audio-alsa': 'Audio · ALSA no disponible',
             'audio-focus-wait': 'Audio · conectando con BMW', 'audio-focus-lost': 'Audio · otra fuente activa',
+            'audio-focus-read': 'Audio · BMW no responde',
             'audio-focus-error': 'Audio · foco BMW no disponible',
             'audio-open': 'Audio · no se abre la salida', 'audio-format': 'Audio · formato no admitido',
             'audio-timeout': 'Audio · la salida no arranca', 'audio-stall': 'Audio · ALSA sin avance',
@@ -683,7 +699,7 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
     fit(cv, title, x + w / 2, y + 25, 19, w - 35, primary, { align: 'center', spacing: 2 });
     cv.rampRect(x + 8, y + 35, w - 16, 2, 0, ['#17383e', '#239696', '#17383e']);
 
-    if (journey) trip(cv, x, y, w, h, journey, data.altitudeHistory ? data.altitudeHistory.values : []);
+    if (journey) trip(cv, x, y, w, h, journey, data.altitudeHistory);
     if (card.id === 'radio') drawRadio(cv, x, y, w, h, data.radio, now);
     if (card.id === 'weather') {
         if (!data.weather) empty(cv, x, y, w, h, data.weatherStatus,
@@ -756,7 +772,7 @@ function energy(cv, readings, art, vehicle, navigation, reserved = 0) {
 function drawToast(cv, { message, severity }) {
     const p = navigationPalettes.night;
     const ink = severity === 'error' ? '#FF717A' : severity === 'warning' ? '#FFD166' : p.accent;
-    const width = 460, size = 22, leading = 29, inset = 24, textOffset = 80;
+    const width = 508, size = 22, leading = 29, inset = 32, textOffset = 92;
     const textWidth = width - textOffset - inset;
     const maxLines = 5;
     const lines = wrap(cv, message, size, () => textWidth, bold).slice(0, maxLines + 1);
@@ -764,17 +780,17 @@ function drawToast(cv, { message, severity }) {
         lines.length = maxLines;
         lines[maxLines - 1] += '…';
     }
-    const boxHeight = 68 + (lines.length - 1) * leading;
+    const boxHeight = 84 + (lines.length - 1) * leading;
     const x = Math.round(map.x + (map.w - width) / 2);
     const y = Math.round((height - boxHeight) / 2);
-    const iconX = x + 42, iconY = y + boxHeight / 2;
+    const iconX = x + inset + 17, iconY = y + boxHeight / 2;
     cv.roundRect(x, y, width, boxHeight, 12, '#000000');
     cv.strokeRoundRect(x, y, width, boxHeight, 12, 1, p.line);
     cv.circle(iconX, iconY, 17, ink);
     cv.circle(iconX, iconY, 15, '#000000');
     cv.circle(iconX, iconY - 6, 1.8, ink);
     cv.roundRect(iconX - 1.5, iconY - 1, 3, 10, 1.5, ink);
-    lines.forEach((line, index) => fit(cv, line, x + textOffset, y + 41 + leading * index,
+    lines.forEach((line, index) => fit(cv, line, x + textOffset, y + 49 + leading * index,
         size, textWidth, p.text, bold));
 }
 

@@ -13,11 +13,34 @@ function read(file) {
     return new Promise(resolve => fs.readFile(file, 'utf8', (err, value) => resolve(err ? '' : value)));
 }
 
-function createTripHistory(file, boot = () => read(bootFile)) {
+function readSnapshot(file) {
+    return new Promise(resolve => {
+        fs.open(file, 'r', (error, fd) => {
+            if (error) return resolve('');
+            const bytes = Buffer.alloc(maxSnapshotSize + 1);
+            let offset = 0;
+            function readMore() {
+                fs.read(fd, bytes, offset, bytes.length - offset, offset, (err, count) => {
+                    if (err || count === 0 || offset + count === bytes.length) {
+                        fs.close(fd, () => resolve(!err && count === 0 ? bytes.toString('utf8', 0, offset) : ''));
+                    } else {
+                        offset += count;
+                        readMore();
+                    }
+                });
+            }
+            readMore();
+        });
+    });
+}
+
+function createTripHistory(file, boot = () => read(bootFile), onError = error =>
+    console.warn('BMWLauncher: no se pudo guardar el trayecto (' + (error.code || 'IO') + ')')) {
     const values = [];
+    let revision = 0;
     let bootId, duration, lastAt, saved, latest, lastWriteAt;
-    let pending = false, writing, closed = false, restoring = !!file;
-    const ready = file ? Promise.all([boot(), read(file)]).then(([id, raw]) => {
+    let pending = false, writing, closing, closed = false, restoring = !!file;
+    const ready = file ? Promise.all([boot(), readSnapshot(file)]).then(([id, raw]) => {
         bootId = id.trim();
         if (!bootId || raw.length > maxSnapshotSize) return;
         const state = JSON.parse(raw);
@@ -37,9 +60,14 @@ function createTripHistory(file, boot = () => read(bootFile)) {
             const bytes = JSON.stringify({ boot: bootId, duration, at: lastAt === undefined ? lastWriteAt : lastAt, values,
                 latest });
             return new Promise(resolve => {
+                function done(error) {
+                    if (!error) return resolve();
+                    onError(error);
+                    fs.unlink(tmp, () => resolve());
+                }
                 fs.writeFile(tmp, bytes, { mode: 0o600 }, error => {
-                    if (error) resolve();
-                    else fs.rename(tmp, file, () => resolve());
+                    if (error) done(error);
+                    else fs.rename(tmp, file, done);
                 });
             }).then(() => pending ? write() : undefined);
         }
@@ -49,6 +77,7 @@ function createTripHistory(file, boot = () => read(bootFile)) {
     return {
         ready,
         values,
+        get revision() { return revision; },
         sample(vehicle, now) {
             if (closed || restoring) return;
             const summary = tripSummary(vehicle);
@@ -59,6 +88,7 @@ function createTripHistory(file, boot = () => read(bootFile)) {
                 if (saved) {
                     if (now >= saved.at && current >= saved.duration && !distanceReset(saved.latest && saved.latest.summary, summary)) {
                         values.splice(0, values.length, ...saved.values);
+                        revision++;
                         lastAt = saved.at;
                         changed = true;
                     }
@@ -67,6 +97,7 @@ function createTripHistory(file, boot = () => read(bootFile)) {
                 if (duration === undefined) changed = true;
                 else if (current < duration || distanceReset(latest && latest.summary, summary)) {
                     values.length = 0;
+                    revision++;
                     lastAt = undefined;
                     changed = true;
                 }
@@ -79,15 +110,18 @@ function createTripHistory(file, boot = () => read(bootFile)) {
             if (Number.isFinite(altitude) && (!values.length || now < lastAt || now - lastAt >= sampleInterval)) {
                 if (values.length === maxSamples) values.shift();
                 values.push(altitude);
+                revision++;
                 lastAt = now;
                 changed = true;
             }
             if (changed) persist(now);
         },
         close() {
+            if (closing) return closing;
             closed = true;
             if (latest) persist(Math.max(lastWriteAt || 0, latest.at));
-            return writing || Promise.resolve();
+            closing = writing || Promise.resolve();
+            return closing;
         }
     };
 }

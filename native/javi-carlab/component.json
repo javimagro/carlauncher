@@ -16,6 +16,11 @@
   },
   "files": [
     {
+      "path": "aa-lists.js",
+      "from": "aa-lists.js",
+      "mode": "0644"
+    },
+    {
       "path": "tdt-focus-session.js",
       "from": "tdt-focus-session.js",
       "mode": "0644"
@@ -343,6 +348,16 @@
     {
       "path": "tdt-process.js",
       "from": "tdt-process.js",
+      "mode": "0644"
+    },
+    {
+      "path": "tdt-guide-loader.js",
+      "from": "tdt-guide-loader.js",
+      "mode": "0644"
+    },
+    {
+      "path": "tdt-guide-worker.js",
+      "from": "tdt-guide-worker.js",
       "mode": "0644"
     },
     {

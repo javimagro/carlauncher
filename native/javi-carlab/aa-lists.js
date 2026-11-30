@@ -1,0 +1,92 @@
+'use strict';
+
+// Google Maps on the measured MAIN profile. Other layouts retain DriveHub input.
+const width = 1168;
+const height = 580;
+const arrowInk = [[-10, 0], [-3, 0], [8, 0], [-6, -6], [-6, 6], [-2, -10], [-2, 10]];
+const arrowSpace = [[8, -9], [8, 8], [0, 8], [-11, -7]];
+const closeInk = [[-8, -8], [8, 8], [-8, 8], [8, -8], [0, 0]];
+const closeSpace = [[0, -9], [0, 9], [-9, 0], [9, 0]];
+
+function shade(value, dark) { return dark ? 255 - value : value; }
+
+function glyph(frame, x, y, ink, space, dark) {
+    for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+            const base = (y + dy) * width + x + dx;
+            if (!space.every(([px, py]) => shade(frame[base + py * width + px], dark) >= 182)) continue;
+            if (ink.filter(([px, py]) => shade(frame[base + py * width + px], dark) < 132).length >= ink.length - 1) return true;
+        }
+    }
+    return false;
+}
+
+function divider(frame, y, left, right, dark) {
+    const middle = y * width;
+    const step = Math.floor((right - left) / 22);
+    let count = 0, matched = 0;
+    for (let x = left; x <= right; x += step) {
+        const above = shade(frame[middle + x - 4 * width], dark);
+        const below = shade(frame[middle + x + 4 * width], dark);
+        const line = shade(frame[middle + x], dark);
+        if (above >= 185 && Math.abs(above - below) <= 9 && above - line >= 9 && above - line <= 45) matched++;
+        count++;
+    }
+    return matched / count >= 0.80;
+}
+
+function searchRows(frame, dark) {
+    // Dividers are thin and recur as the list scrolls. The keyboard may share one
+    // divider and the same back arrow, so require three evenly spaced dividers.
+    let lastY = -1000, gap = 0, run = 0;
+    for (let y = 131; y <= 471; y++) {
+        if (y - lastY < 5 || !divider(frame, y, 240, 1100, dark)) continue;
+        const nextGap = y - lastY;
+        if (nextGap < 68 || nextGap > 133) run = 1;
+        else run = Math.abs(nextGap - gap) <= 14 ? run + 1 : 2;
+        if (run >= 3) return true;
+        lastY = y;
+        gap = nextGap;
+    }
+    return false;
+}
+
+function listInFrame(frame, geometry) {
+    if (geometry.width !== width || geometry.height !== height || frame.length < width * height) return false;
+    return [false, true].some(dark => {
+        if (glyph(frame, 54, 58, arrowInk, arrowSpace, dark) && searchRows(frame, dark)) return true;
+        return glyph(frame, 123, 54, arrowInk, arrowSpace, dark) &&
+            glyph(frame, 491, 54, closeInk, closeSpace, dark) &&
+            [88, 89, 90, 91].some(y => divider(frame, y, 102, 497, dark)) &&
+            [174, 175, 176, 177].some(y => divider(frame, y, 102, 497, dark));
+    });
+}
+
+function createListDetector(notify, schedule = setTimeout, cancel = clearTimeout) {
+    let candidate, open = false;
+    function setOpen(value) {
+        if (open !== value) { open = value; notify(value); }
+    }
+    function reset() {
+        if (candidate !== undefined) cancel(candidate);
+        candidate = undefined;
+        setOpen(false);
+    }
+    return {
+        frame(bytes, geometry) {
+            // Confirm the current picture even when Maps leaves it static.
+            if (!listInFrame(bytes, geometry)) return reset();
+            if (open) return;
+            if (candidate !== undefined) {
+                cancel(candidate);
+                candidate = undefined;
+                setOpen(true);
+            } else {
+                candidate = schedule(() => { candidate = undefined; setOpen(true); }, 180);
+            }
+        },
+        reset
+    };
+}
+
+module.exports = { createListDetector, listInFrame };

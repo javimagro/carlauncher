@@ -24,8 +24,8 @@ function createRadioUI(options, invalidate) {
     options = options || {}; invalidate = invalidate || (() => {});
     const state = { mode: 'playing', filters: [], index: 0, top: 0, message: '', logoDiagnostic: null, frame: empty() };
     const favorites = new Map(), images = new Map(), attempted = new Map(), decoding = new Set();
-    let received = 0, serial = 0, pending = null, closed = false, writeBusy = false, writeAgain = false;
-    let preferencesReady = !options.radioFile, favoriteFilterTouched = false;
+    let received = 0, serial = 0, pending = null, closed = false, writing = Promise.resolve(), savePending = false;
+    let favoriteFilterTouched = false, closing;
     let startup = options.autoStartRadio === true, retryStartupAt = 0;
     let assistantRequest;
     function endAssistant(result) { if (assistantRequest) { const r = assistantRequest; assistantRequest = null; clearTimeout(r.timer); r.resolve(result); } }
@@ -80,46 +80,54 @@ function createRadioUI(options, invalidate) {
         invalidate();
     }
     function save() {
-        if (!options.radioFile) return;
-        if (!preferencesReady) { writeAgain = true; return; }
-        if (writeBusy) { writeAgain = true; return; }
-        writeBusy = true;
-        fs.writeFile(options.radioFile + '.tmp', JSON.stringify({ version: 1, onlyFavorites: state.filters.includes('favorites'),
-            favorites: Array.from(favorites.entries()).slice(-256) }), { mode: 0o600 }, (error) => {
-            function done(err) {
-                writeBusy = false; if (err && !closed) { state.message = 'No se pudieron guardar los favoritos'; invalidate(); }
-                if (writeAgain) { writeAgain = false; save(); }
-            }
-            if (error) done(error); else fs.rename(options.radioFile + '.tmp', options.radioFile, done);
+        if (!options.radioFile || savePending) return;
+        savePending = true;
+        writing = writing.then(() => {
+            savePending = false;
+            const temporary = options.radioFile + '.tmp';
+            const snapshot = JSON.stringify({ version: 1, onlyFavorites: state.filters.includes('favorites'),
+                favorites: Array.from(favorites.entries()).slice(-256) });
+            return new Promise(resolve => {
+                const done = (error) => {
+                    if (error && !closed) { state.message = 'No se pudieron guardar los favoritos'; invalidate(); }
+                    resolve();
+                };
+                fs.writeFile(temporary, snapshot, { mode: 0o600 }, error => {
+                    if (error) done(error);
+                    else fs.rename(temporary, options.radioFile, done);
+                });
+            });
         });
     }
-    function preferencesLoaded() {
-        preferencesReady = true;
-        if (writeAgain) { writeAgain = false; save(); }
-    }
-    if (options.radioFile) fs.stat(options.radioFile, (error, info) => {
-        if (error || info.size > 128 * 1024 || closed) { preferencesLoaded(); return; }
-        fs.readFile(options.radioFile, 'utf8', (err, raw) => {
-            if (err || closed) { preferencesLoaded(); return; }
-            try {
-                const p = JSON.parse(raw);
-                if (p.version === 1 && Array.isArray(p.favorites)) p.favorites.slice(-256).forEach((pair) => {
-                    if (Array.isArray(pair) && typeof pair[0] === 'string' && pair[0].length <= 110 && typeof pair[1] === 'boolean' && !favorites.has(pair[0]) && favorites.size < 256) favorites.set(pair[0], pair[1]);
-                });
-                if (p.version === 1 && p.onlyFavorites === true && !favoriteFilterTouched) state.filters.push('favorites');
-                favoriteRevision++; clamp(); invalidate();
-            } catch (_) { /* A malformed preference file must not stop the tuner. */ }
-            preferencesLoaded();
+    if (options.radioFile) writing = new Promise(resolve => {
+        fs.stat(options.radioFile, (error, info) => {
+            if (error || info.size > 128 * 1024) return resolve();
+            fs.readFile(options.radioFile, 'utf8', (err, raw) => {
+                if (!err) {
+                    try {
+                        const p = JSON.parse(raw);
+                        if (p.version === 1 && Array.isArray(p.favorites)) p.favorites.slice(-256).forEach((pair) => {
+                            if (Array.isArray(pair) && typeof pair[0] === 'string' && pair[0].length <= 110 &&
+                                typeof pair[1] === 'boolean' && !favorites.has(pair[0]) && favorites.size < 256)
+                                favorites.set(pair[0], pair[1]);
+                        });
+                        if (p.version === 1 && p.onlyFavorites === true && !favoriteFilterTouched) state.filters.push('favorites');
+                        if (!closed) { favoriteRevision++; clamp(); invalidate(); }
+                    } catch (_) { /* A malformed preference file must not stop the tuner. */ }
+                }
+                resolve();
+            });
         });
     });
     function toggleFavorite(s) {
-        if (!s) return; const value = !favorite(s); favorites.delete(s.memoryKey); favorites.set(s.memoryKey, value);
+        if (closed || !s) return; const value = !favorite(s); favorites.delete(s.memoryKey); favorites.set(s.memoryKey, value);
         if (favorites.size > 256) favorites.delete(favorites.keys().next().value);
         favoriteRevision++;
         state.message = value ? 'Añadida a favoritos de BMWLauncher' : 'Quitada de favoritos de BMWLauncher';
         clamp(); save(); invalidate();
     }
     function filter(index) {
+        if (closed) return;
         const name = filters[index], wasFavorites = state.filters.includes('favorites');
         if (name === 'favorites') state.filters = wasFavorites ? [] : ['favorites'];
         else if (wasFavorites) state.filters = [name];
@@ -318,7 +326,13 @@ function createRadioUI(options, invalidate) {
             }
             invalidate();
         },
-        close() { closed = true; enabled = false; endAssistant({ status: 'cancelled' }); imageEpoch++; images.forEach(dropImage); images.clear(); }
+        close() {
+            if (closing) return closing;
+            closed = true; enabled = false; endAssistant({ status: 'cancelled' }); imageEpoch++;
+            images.forEach(dropImage); images.clear();
+            closing = writing;
+            return closing;
+        }
     };
 }
 module.exports = { createRadioUI, filters, controls, listLayout };

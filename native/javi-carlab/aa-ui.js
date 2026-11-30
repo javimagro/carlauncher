@@ -12,9 +12,10 @@ function touchPoint(frame, x, y, clamp) {
 }
 
 // Only assigns UI regions. The adapter owns transport, capture and BMW focus.
-function createAAUI(adapter, changed, notify, action, initial) {
+function createAAUI(adapter, changed, notify, action, initial, onList = () => {}) {
     const state = { source: initial || (adapter ? 'aa' : 'bmw'), hasAA: !!adapter, menu: false, menuIndex: 0 };
     let visible = false, active = false, closed = false, inputFocused = false, gesture, lastPoint, unwatch;
+    let listOpen = false;
     let menuKnob, menuPressed = false, closing;
     changed = changed || (() => {}); notify = notify || (() => {});
     action = action || (() => {});
@@ -22,9 +23,12 @@ function createAAUI(adapter, changed, notify, action, initial) {
     function available() { const s = status(); return visible && active && s.state === 'playing' && !!s.inputReady; }
     function synchronizeTouch() {
         const next = available() && !state.menu;
-        if (inputFocused === next) return;
-        inputFocused = next;
-        if (adapter.setInputFocus) adapter.setInputFocus(next);
+        if (inputFocused !== next) {
+            inputFocused = next;
+            if (adapter.setInputFocus) adapter.setInputFocus(next);
+        }
+        const list = next && status().listOpen === true;
+        if (listOpen !== list) { listOpen = list; onList(list); }
     }
     function cancel() {
         if (gesture && gesture.type === 'content' && lastPoint) adapter.touch('cancel', lastPoint);

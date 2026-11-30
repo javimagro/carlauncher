@@ -43,11 +43,12 @@ function createIntegration(gpu, options) {
     const now = options.now || monotonic;
     const log = options.log || console;
     const resolveProfile = options.resolveGeometryProfile;
-    const createFormat = options.createFormat;
+    const ownsFormat = options.formatHeight !== undefined;
     if (resolveProfile !== undefined && typeof resolveProfile !== 'function') throw new Error('geometry-resolver');
     if (resolveProfile && options.geometryProfile !== undefined) throw new Error('geometry-resolver-conflict');
-    if (createFormat !== undefined && typeof createFormat !== 'function') throw new Error('format-owner');
-    if (createFormat && (resolveProfile || options.geometryProfile !== undefined)) throw new Error('format-owner-conflict');
+    if (ownsFormat && options.formatHeight !== 520 && options.formatHeight !== 572) throw new Error('format-display-height');
+    if (ownsFormat && (resolveProfile || options.geometryProfile !== undefined))
+        throw new Error('format-owner-conflict');
     const initialGeometry = resolveGeometry(options.geometryProfile, options.nativeCrop);
     const initialProfile = options.geometryProfile === undefined ? undefined :
         Object.freeze(Object.assign({ display: 'MAIN', confirmed: true }, initialGeometry));
@@ -98,11 +99,11 @@ function createIntegration(gpu, options) {
         // Cancel the format owner now, even if capture is still withdrawing.
         // Otherwise a pending acquisition could SET while shutdown is waiting.
         // Keep MAIN underlay until capture, format and input have withdrawn.
-        const video = safely(() => player.stop({ preserveFrame: preserveFrame === true }))
-            .catch(error => releaseFailure('capture-stop-unconfirmed', error));
-        const format = old && old.format ? safely(() => old.format.close()).catch(() =>
-            releaseFailure('format-restoration-unconfirmed')) : Promise.resolve();
-        const finished = Promise.all([video, format, input]).then(() => old && old.focus ? old.focus.stop() : undefined)
+        const video = safely(() => player.stop({ preserveFrame: preserveFrame === true })).catch(error => {
+            if (error && error.message === 'format-restoration-unconfirmed') releaseFailure(error.message);
+            else releaseFailure('capture-stop-unconfirmed', error);
+        });
+        const finished = Promise.all([video, input]).then(() => old && old.focus ? old.focus.stop() : undefined)
             .catch(() => releaseFailure('focus-restoration-unconfirmed'));
         serial = Promise.all([serial, finished]).then(() => {});
         return serial;
@@ -161,21 +162,10 @@ function createIntegration(gpu, options) {
         let deadline;
         const expires = now() + 4000;
         try {
-            // The owner verifies native epoch/generation and rearms only after
-            // observing restoration, on a new connection, before its own SET.
-            job.format = createFormat({ onError: code => {
-                // Also handle a factory that reports a failure synchronously.
-                Promise.resolve().then(() => fail(job, code || 'format-lost'));
-            } });
-            if (!job.format || typeof job.format.acquire !== 'function' || typeof job.format.geometryProfile !== 'function' ||
-                typeof job.format.close !== 'function') throw new Error('format-owner');
             const profile = await Promise.race([
-                Promise.resolve().then(async () => {
+                Promise.resolve().then(() => {
                     if (!active(job)) throw new Error('geometry-cancelled');
-                    const identity = Object.freeze(Object.assign({}, job.identity));
-                    await job.format.acquire(identity);
-                    if (!active(job)) throw new Error('geometry-cancelled');
-                    return job.format.geometryProfile(identity);
+                    return player.acquireFormat(options.formatHeight);
                 }),
                 new Promise((resolve, reject) => {
                     job.cancelGeometry = () => reject(new Error('geometry-cancelled'));
@@ -238,7 +228,7 @@ function createIntegration(gpu, options) {
                     job.focusReady = true;
                     // A provider can report ready synchronously during creation;
                     // wait until its release handle belongs to this generation.
-                    if (createFormat) Promise.resolve().then(() => configureFormat(job));
+                    if (ownsFormat) Promise.resolve().then(() => configureFormat(job));
                     listeners.slice().forEach(fn => fn());
                 }
             });
@@ -253,7 +243,7 @@ function createIntegration(gpu, options) {
         try {
             const identity = await (options.inspect || inspect)(options.capture);
             if (!active(job)) return;
-            const profile = createFormat ? undefined : await geometryProfile(job, identity);
+            const profile = ownsFormat ? undefined : await geometryProfile(job, identity);
             if (!active(job)) return;
             if (!await waitReady(job) || !active(job)) return;
             job.identity = Object.freeze(Object.assign({}, identity, { initialBytes: job.initialBytes }));
@@ -277,15 +267,16 @@ function createIntegration(gpu, options) {
                     current = next; update('recovery-needed', detail); launch(next);
                 } else if (value === 'error' || value === 'unavailable') fail(job, detail && detail.code, detail && detail.errno);
                 else if (value === 'playing') {
-                    if (createFormat && (!job.focusReady || !job.configured)) return fail(job, 'geometry-not-configured');
+                    if (ownsFormat && (!job.focusReady || !job.configured)) return fail(job, 'geometry-not-configured');
                     retryDelay = initialRetryMs;
                     update('playing');
                     // Input is enabled only by a verified transport, never by video alone.
                     if (active(job) && options.input) options.input.setVisible(true);
-                } else update(value, detail);
+                } else if (value === 'list') listeners.slice().forEach(fn => fn());
+                else update(value, detail);
             };
             const playback = { preserveFrame: job.retries > 0 };
-            if (createFormat) player.arm(job.identity, changed, playback);
+            if (ownsFormat) player.arm(job.identity, changed, playback);
             else player.start(job.identity, changed, profile, playback);
         } catch (error) { fail(job, error.message || 'capture'); }
     }
@@ -323,7 +314,9 @@ function createIntegration(gpu, options) {
         },
         status() {
             const ready = state.state === 'playing' && !!(options.input && options.input.ready());
-            return Object.assign({}, state, { inputReady: ready });
+            const result = Object.assign({}, state, { inputReady: ready });
+            if (ready && player.listOpen && player.listOpen()) result.listOpen = true;
+            return result;
         },
         frame: () => player.frame(), stats: () => player.stats(),
         touch(phase, point) { if (options.input && this.status().inputReady) return options.input.touch(phase, point); return false; },

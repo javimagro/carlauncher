@@ -17,7 +17,8 @@ function fixture() {
         setInputFocus(on) { calls.push(['focus', on]); }, touch(phase, point) { calls.push(['touch', phase, point]); },
         controller(event) { calls.push(['controller', event]); }, close() { calls.push(['close']); }
     };
-    const ui = createAAUI(adapter, () => {}, message => calls.push(['notice', message]), action => calls.push(['action', action]));
+    const ui = createAAUI(adapter, () => {}, message => calls.push(['notice', message]), action => calls.push(['action', action]),
+        undefined, open => calls.push(['list', open]));
     return { adapter, ui, state, calls, refresh: () => change(), frame: value => { frame = value; } };
 }
 const tap = (ui, box) => { ui.touch('down', box.x + box.w / 2, box.y + box.h / 2); ui.touch('up', box.x + box.w / 2, box.y + box.h / 2); };
@@ -156,6 +157,28 @@ test('AA cancels ongoing input on lost readiness and diagnostics suspend capture
     f.ui.update(true, true); assert.equal(f.ui.state.source, 'aa');
     assert.equal(f.ui.frame(), false);
     f.state.state = 'playing'; f.ui.update(true, false, true); assert(f.ui.frame()); f.ui.close();
+});
+
+test('only a confirmed visible Android Auto list requests the selective rotary lease', () => {
+    const f = fixture();
+    const requests = () => f.calls.filter(call => call[0] === 'list').map(call => call[1]);
+    f.ui.update(true, false); tap(f.ui, layout.content);
+    assert.deepEqual(requests(), []);
+    f.state.listOpen = true; f.refresh();
+    tap(f.ui, layout.content); f.refresh();
+    assert.deepEqual(requests(), [true]);
+    f.state.listOpen = false; f.refresh();
+    assert.deepEqual(requests(), [true, false]);
+    f.state.listOpen = true; f.refresh();
+    tap(f.ui, layout.settings);
+    assert.deepEqual(requests(), [true, false, true, false]);
+    f.ui.dismiss();
+    f.state.inputReady = false; f.refresh();
+    assert.deepEqual(requests(), [true, false, true, false, true, false]);
+    f.state.inputReady = true; f.refresh();
+    f.ui.update(false, false);
+    assert.deepEqual(requests().slice(-2), [true, false]);
+    f.ui.close();
 });
 
 test('AA restores touch permission after a delayed worker ACK without repeated writes', () => {

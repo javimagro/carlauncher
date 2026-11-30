@@ -86,33 +86,78 @@ function observe(builders) {
         send(frame);
     }
 
-    let front, closing;
-    const subscriptions = [];
-    async function watch(attribute, report) {
-        let notified = false;
-        const token = await attribute.subscribe(value => {
-            notified = true;
-            if (!stopped) report(value, false);
-        });
-        subscriptions.push([attribute, token]);
-        if (notified || stopped) return;
-        Promise.resolve().then(() => attribute.getValue()).then(value => {
-            if (!stopped && !notified) report(value, true);
+    let front, frontRetry, closing;
+    let frontDelay = 1000;
+
+    function disposeProxy(proxy) {
+        return Promise.resolve().then(() => {
+            if (typeof proxy.shutdown === 'function') return proxy.shutdown();
+            if (typeof proxy.dispose === 'function') return proxy.dispose();
         }).catch(() => {});
     }
 
-    const frontReady = Promise.resolve().then(async () => {
-        front = await builders.buildTypedProxy(input, '1');
-        if (stopped) return;
-        await front.init();
-        if (stopped) return;
-        await front.waitUntilAvailable();
-        if (stopped) return;
-        await Promise.all([
-            watch(front.statusRotaryEncoderState, receive).catch(() => console.warn('BMWLauncher: rueda FrontCCU no disponible')),
-            watch(front.statusPushButtonsState, backInput(send)).catch(() => console.warn('BMWLauncher: Back FrontCCU no disponible'))
-        ]);
-    }).catch(() => console.warn('BMWLauncher: FrontCCU no disponible'));
+    function releaseFront(job) {
+        clearTimeout(job.deadline);
+        job.cancelled = true;
+        if (!job.proxy) return Promise.resolve();
+        const proxy = job.proxy;
+        job.proxy = undefined;
+        return Promise.all(job.subscriptions.splice(0).map(([attribute, token]) =>
+            Promise.resolve().then(() => attribute.unsubscribe(token)).catch(() => {})))
+            .then(() => disposeProxy(proxy));
+    }
+
+    async function watch(job, attribute, report) {
+        let notified = false;
+        const token = await attribute.subscribe(value => {
+            notified = true;
+            if (!job.cancelled) report(value, false);
+        });
+        if (job.cancelled) {
+            await attribute.unsubscribe(token);
+            return;
+        }
+        job.subscriptions.push([attribute, token]);
+        if (notified) return;
+        Promise.resolve().then(() => attribute.getValue()).then(value => {
+            if (!job.cancelled && !notified) report(value, true);
+        }).catch(() => {});
+    }
+
+    function connectFront() {
+        if (stopped || front) return;
+        const job = { subscriptions: [], cancelled: false };
+        front = job;
+
+        function failed() {
+            if (front !== job || job.cancelled) return;
+            console.warn('BMWLauncher: FrontCCU no disponible');
+            releaseFront(job);
+            front = undefined;
+            latest = undefined;
+            if (stopped) return;
+            frontRetry = setTimeout(connectFront, frontDelay);
+            frontDelay = Math.min(frontDelay * 2, 10000);
+        }
+
+        job.deadline = setTimeout(failed, 8000);
+        Promise.resolve().then(async () => {
+            const proxy = await builders.buildTypedProxy(input, '1');
+            if (job.cancelled) return disposeProxy(proxy);
+            job.proxy = proxy;
+            await proxy.init();
+            if (job.cancelled) return;
+            await proxy.waitUntilAvailable();
+            if (job.cancelled) return;
+            await Promise.all([
+                watch(job, proxy.statusRotaryEncoderState, receive),
+                watch(job, proxy.statusPushButtonsState, backInput(send))
+            ]);
+            clearTimeout(job.deadline);
+            if (!job.cancelled) frontDelay = 1000;
+        }).catch(failed);
+    }
+    connectFront();
 
     async function connectWheel(job) {
         if (job !== wheel) return;
@@ -166,15 +211,8 @@ function observe(builders) {
             if (closing) return closing;
             stopped = true;
             this.show(false);
-            const frontClosing = frontReady.then(async () => {
-                for (const [attribute, token] of subscriptions) {
-                    await Promise.resolve().then(() => attribute.unsubscribe(token)).catch(() => {});
-                }
-                if (!front) return;
-                if (typeof front.shutdown === 'function') await front.shutdown();
-                else if (typeof front.dispose === 'function') await front.dispose();
-            }).catch(() => {});
-            closing = Promise.all([frontClosing, wheelClosing]);
+            clearTimeout(frontRetry);
+            closing = Promise.all([front && releaseFront(front), wheelClosing]);
             return closing;
         }
     };

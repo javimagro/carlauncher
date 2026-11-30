@@ -6,7 +6,7 @@ const net = require('net');
 function consume(receive) {
     let partial = Buffer.alloc(0);
     return (chunk) => {
-        if (chunk.length > 256) return false;
+        // A stream can coalesce valid writes. Only the unfinished frame survives this call.
         const bytes = partial.length ? Buffer.concat([partial, chunk]) : chunk;
         let i = 0;
         for (; i + 4 <= bytes.length; i += 4) {
@@ -16,7 +16,7 @@ function consume(receive) {
                 else if (tilt === 3) receive({ back: true });
             } else receive({ knob, press, tilt });
         }
-        partial = bytes.slice(i);
+        partial = Buffer.from(bytes.slice(i));
         return true;
     };
 }

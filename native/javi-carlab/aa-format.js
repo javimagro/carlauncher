@@ -1,7 +1,7 @@
 'use strict';
 
-// Owns one MAIN format acquisition and its restoration. The integration injects
-// this owner explicitly; importing the module never connects or changes format.
+// One client owns the MAIN format from acquisition through restoration.
+// The playback worker creates it once its session has focus.
 const base = '/tmp/bmwlauncher-aa-margins-13006';
 const marker = 'javi-aa-format/1.0.0';
 const statusLimit = 768; // Matches the v3 native server's bounded line buffer.

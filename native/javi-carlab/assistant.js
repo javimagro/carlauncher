@@ -26,7 +26,7 @@ function createAssistant(options, execute, invalidate) {
         audio: 'Micrófono y salida de voz pendientes de validar en la MGU', saving: false };
     let client, audio, audioToken, generation = 0, active = false, closed = false, pendingText, pendingListen = false, turnTimer, queue = Promise.resolve();
     let outputFailed = false, voiceSession = false, speechAt = 0;
-    const seen = new Set(), cancelled = new Set();
+    const seen = new Set(), requests = new Map();
     function refresh() { state.config = config.snapshot(); invalidate(); }
     function inform(message, severity) {
         state.message = message;
@@ -39,7 +39,7 @@ function createAssistant(options, execute, invalidate) {
         audioToken = null; if (audio) audio.close(); audio = null; pendingListen = false;
         outputFailed = false; voiceSession = false; speechAt = 0;
         state.indicator = '';
-        state.busy = false; if (state.status !== 'error') state.status = 'idle'; seen.clear(); cancelled.clear(); queue = Promise.resolve(); invalidate();
+        state.busy = false; if (state.status !== 'error') state.status = 'idle'; seen.clear(); requests.clear(); queue = Promise.resolve(); invalidate();
     }
     function fail(code) {
         const provider = state.config.provider === 'gemini' ? 'Gemini' : 'OpenAI';
@@ -75,12 +75,14 @@ function createAssistant(options, execute, invalidate) {
             ensureAudio();
             if (audio && !outputFailed) { if (voiceSession) state.indicator = 'speaking'; audio.pcm(event.data); }
         }
-        else if (event.type === 'cancel') event.ids.forEach((id) => cancelled.add(id));
+        else if (event.type === 'cancel') event.ids.forEach(id => requests.delete(id));
         else if (event.type === 'tool') {
             if (!state.busy || seen.has(event.id)) return;
             if (seen.size >= 128) { fail('TOOL_LIMIT'); return; }
             seen.add(event.id);
-            const alive = () => !closed && active && epoch === generation && !cancelled.has(event.id);
+            const request = {};
+            requests.set(event.id, request);
+            const alive = () => !closed && active && epoch === generation && requests.get(event.id) === request;
             queue = queue.then(async () => {
                 if (!alive()) return;
                 let result;
@@ -88,6 +90,7 @@ function createAssistant(options, execute, invalidate) {
                 catch (_) { result = { status: 'error', message: 'La acción no se pudo completar' }; }
                 if (alive() && client) {
                     if (Buffer.byteLength(JSON.stringify(result || {})) > 24000) result = { status: 'error', message: 'Resultado demasiado grande. Concreta la petición.' };
+                    requests.delete(event.id);
                     client.send({ op: 'result', id: event.id, result: result || { status: 'unavailable' } });
                 }
             });

@@ -19,7 +19,11 @@ const sample = (mode = 0, active = false, restriction = 0) => ({ statusFeedbackV
     statusRestrictionsVWM: restriction, statusVWM: active ? 1 : 0 });
 async function rig(t, initial = sample()) {
     let now = 1000, tick, notify, value = initial, disposed = 0, unsubscribed = 0;
-    const sent = [], proxy = { operationMode: { async setValue(v) { sent.push(v); } },
+    const sent = [], proxy = { operationMode: { async setValue(v) {
+        if (!['MANUALMODUSON', 'MANUALAUTOMODUSON', 'VWMDEACTIVATED'].includes(v.operationModeVWM))
+            throw new TypeError('Expected a named operationModeVWM');
+        sent.push(v);
+    } },
         statusPredictiveThermalManagement: { async getValue() { return value; }, async subscribe(cb) { notify = cb; return 7; },
             async unsubscribe(id) { assert.equal(id, 7); unsubscribed++; } }, async dispose() { disposed++; } };
     const control = createPreconditioning({ async buildAndInitTypedProxy(name, instance) {
@@ -34,25 +38,49 @@ const command = (id, enabled) => ({ op: 'precondition', id, enabled });
 const status = (extra) => Object.assign({ available: true, pending: false, active: false, mode: 0,
     restriction: 0, requestId: null, result: null }, extra);
 
+test('a timed-out battery getter renews its proxy and ignores an old notification', async () => {
+    let now = 1000, tick, oldNotice, builds = 0, disposed = 0, writes = 0, hang = false;
+    const proxy = first => ({
+        operationMode: { setValue() { writes++; } },
+        dispose() { disposed++; },
+        statusPredictiveThermalManagement: {
+            getValue() { return first && hang ? new Promise(() => {}) : sample(first ? 0 : 1, !first); },
+            subscribe(callback) { if (first) oldNotice = callback; return 1; },
+            unsubscribe() {}
+        }
+    });
+    const control = createPreconditioning({ buildAndInitTypedProxy() { return proxy(++builds === 1); } },
+        { now: () => now, every(callback) { tick = callback; return 1; }, cancel() {} });
+    await control.ready; await flush();
+    assert.equal(control.snapshot().active, false);
+    hang = true; now += 2000; tick(); await flush();
+    now += 16000; tick(); await flush();
+    assert.equal(control.snapshot().active, true);
+    oldNotice(sample(0));
+    assert.equal(control.snapshot().active, true);
+    assert.deepEqual([builds, disposed, writes], [2, 1, 0]);
+    control.stop();
+});
+
 test('HV activates manually, waits for BMW feedback and explicitly deactivates on the next tap', async (t) => {
     const r = await rig(t), ui = createPreconditioningUI((c) => { r.control.command(c); return true; }, () => {});
     ui.receive(r.control.snapshot(), r.now()); ui.toggle(r.now()); ui.toggle(r.now()); await flush();
-    assert.deepEqual(r.sent, [{ operationModeVWM: 2 }]); assert(ui.state(r.now()).pending);
+    assert.deepEqual(r.sent, [{ operationModeVWM: 'MANUALMODUSON' }]); assert(ui.state(r.now()).pending);
     ui.receive(r.control.snapshot(), r.now()); assert(!ui.state(r.now()).selected);
     r.notify(sample(1)); ui.receive(r.control.snapshot(), r.now());
     assert(ui.state(r.now()).selected); assert(!ui.state(r.now()).pending);
-    ui.toggle(r.now()); await flush(); assert.deepEqual(r.sent[1], { operationModeVWM: 0 });
+    ui.toggle(r.now()); await flush(); assert.deepEqual(r.sent[1], { operationModeVWM: 'VWMDEACTIVATED' });
     r.notify(sample(0, true)); assert(r.control.snapshot().pending, 'active bit must clear too');
     r.notify(sample(0)); ui.receive(r.control.snapshot(), r.now()); assert(!ui.state(r.now()).selected);
 });
 
 test('HV preserves auto when enabling manual, and OFF cancels automatic preparation too', async (t) => {
     const r = await rig(t, sample('VWM_AUTO_FEEDBACK', false, 'NO_RESTRICTIONS'));
-    await r.control.command(command('manual-auto', true)); assert.deepEqual(r.sent[0], { operationModeVWM: 3 });
+    await r.control.command(command('manual-auto', true)); assert.deepEqual(r.sent[0], { operationModeVWM: 'MANUALAUTOMODUSON' });
     r.notify(sample('VWM_MANUALONAUTO_FEEDBACK', true)); assert.equal(r.control.snapshot().result, 'confirmed');
-    await r.control.command(command('off', false)); assert.deepEqual(r.sent[1], { operationModeVWM: 0 });
+    await r.control.command(command('off', false)); assert.deepEqual(r.sent[1], { operationModeVWM: 'VWMDEACTIVATED' });
     r.notify(sample(0)); await r.control.command(command('off', false)); assert.equal(r.sent.length, 2, 'no duplicate writes');
-    r.notify(sample(2, true)); await r.control.command(command('off-auto', false)); assert.deepEqual(r.sent[2], { operationModeVWM: 0 });
+    r.notify(sample(2, true)); await r.control.command(command('off-auto', false)); assert.deepEqual(r.sent[2], { operationModeVWM: 'VWMDEACTIVATED' });
 });
 
 test('HV rejects stale/default/error signals and respects BMW restrictions without blocking OFF', async (t) => {
@@ -62,7 +90,7 @@ test('HV rejects stale/default/error signals and respects BMW restrictions witho
         assert.equal(r.sent.length, 0);
     }
     r.notify(sample(1, false, 5)); await r.control.command(command('off-restricted', false));
-    assert.deepEqual(r.sent, [{ operationModeVWM: 0 }]); r.notify(sample(0));
+    assert.deepEqual(r.sent, [{ operationModeVWM: 'VWMDEACTIVATED' }]); r.notify(sample(0));
     r.proxy.statusPredictiveThermalManagement.getValue = async () => { throw Error('offline'); };
     await r.advance(16000); assert.equal(r.control.snapshot().available, false);
     await r.control.command(command('stale', true)); assert.equal(r.sent.length, 1);
@@ -167,7 +195,7 @@ test('telemetry keeps streaming on hide and only carries HV requests from active
     });
     assert.equal(frame.mode, 0);
     socket.write(JSON.stringify(command('socket-tap', true)) + '\n');
-    assert.deepEqual(await written, { operationModeVWM: 2 });
+    assert.deepEqual(await written, { operationModeVWM: 'MANUALMODUSON' });
     sender.setInteractive(false); await flush(); assert.equal(disposed, 1);
     socket.write(JSON.stringify(command('hidden-tap', false)) + '\n');
     await new Promise(resolve => { receiveFrame = thermal => { if (!thermal) resolve(); }; });
@@ -225,20 +253,20 @@ test('assistant, HV and exit share a centered multiline toast with severity colo
     await flush();
     const tap = (x, y) => { gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); t.mock.timers.tick(33); };
     function toast(color) {
-        const card = rectangles.find((r) => r.w <= map.w / 2 && r.h >= 68 && r.color === '#000000' &&
+        const card = rectangles.find((r) => r.w >= 500 && r.w <= map.w / 2 && r.h >= 84 && r.color === '#000000' &&
             r.x > map.x && r.x + r.w < map.x + map.w && Math.abs(r.y + r.h / 2 - height / 2) <= 0.5);
         assert(card);
-        assert(circles.some((c) => c.radius === 17 && c.color === color && c.x > card.x &&
+        assert(circles.some((c) => c.radius === 17 && c.color === color && c.x - c.radius - card.x >= 32 &&
             c.x < card.x + card.w / 4 && c.y === card.y + card.h / 2));
         return card;
     }
     tap(box.x + 20, box.y + 20);
     assert(labels.some((line) => line.startsWith('Esperando el estado')));
-    assert(toast('#8DC8FF').h > 68);
+    assert(toast('#8DC8FF').h > 84);
     tap(map.x + 37, map.y + 310);
     assert(!labels.some((line) => line.startsWith('Esperando el estado')));
     assert(labels.some((line) => line.startsWith('Micrófono pendiente')));
-    assert(toast('#FFD166').h > 68);
+    assert(toast('#FFD166').h > 84);
     session.setHome('error'); t.mock.timers.tick(33);
     assert(labels.includes('No se ha podido volver a iDrive'));
     toast('#FF717A');

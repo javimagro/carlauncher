@@ -127,3 +127,25 @@ test('the elevation history keeps sampling valid fixes and clears when the dista
     history.sample({ ...later, trip: { ...later.trip, distance: 0 } }, 68000);
     assert.deepEqual(history.values, [470], 'a reset of BMW distance replaces the previous elevation series');
 });
+
+test('a failed replacement keeps the last good trip and reports the error', async t => {
+    const callbacks = require('node:fs');
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'trip-history-rename-'));
+    const file = path.join(directory, 'trip.json');
+    const errors = [];
+    try {
+        await fs.writeFile(file, 'previous');
+        t.mock.method(callbacks, 'rename', (_source, _target, done) => {
+            setImmediate(() => done(Object.assign(Error('rename failed'), { code: 'ENOSPC' })));
+        });
+        const history = createTripHistory(file, async () => 'boot', error => errors.push(error.code));
+        await history.ready;
+        sample(history, 1000, 50, 400);
+        const closed = history.close();
+        assert.equal(history.close(), closed);
+        await closed;
+        assert(errors.length > 0 && errors.every(code => code === 'ENOSPC'));
+        assert.equal(await fs.readFile(file, 'utf8'), 'previous');
+        await assert.rejects(fs.stat(file + '.tmp'), { code: 'ENOENT' });
+    } finally { await fs.rm(directory, { recursive: true, force: true }); }
+});
