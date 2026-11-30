@@ -2,12 +2,29 @@ name: Build TDT runtime
 
 on:
   workflow_dispatch:
+    inputs:
+      pcm_only:
+        description: Only check the packaged PCM helper
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  pcm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the packaged helper with partial writes and ALSA null
+        run: |
+          python3 tools/tdt-runtime/check-pcm.py native/javi-carlab/bin/tdt-pcm
+          head -c 192000 /dev/zero | /lib64/ld-linux-x86-64.so.2 native/javi-carlab/bin/tdt-pcm null > "$RUNNER_TEMP/pcm-handshake"
+          grep -Fxq ready "$RUNNER_TEMP/pcm-handshake"
   runtime:
+    needs: pcm
+    if: ${{ !inputs.pcm_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

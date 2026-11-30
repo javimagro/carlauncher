@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-11-30 · Cortes del sonido de TDT y cierre del auxiliar
+
+- En cuatro intentos en el i4, ALSA aceptó entre 35.855 y 36.238 tramas/s frente a las 48.000 previstas. El auxiliar pasó más del 99 % del intervalo medido esperando tras escrituras. El foco BMW siguió concedido hasta que la app agotó sus reintentos y lo liberó. El vídeo continuó a unos 20 fps.
+- Se aprovechan los huecos parciales de ALSA, se independiza la entrega de sonido del dibujo y se sigue la posición de audio cuando el dispositivo la comunica. Las pruebas cubren escrituras cortas, pérdida del reloj, recuperación de ALSA, una salida que vuelve a drenar y otra permanentemente bloqueada.
+- En Windows se reprodujo una pérdida de 150 ms al retrasar el vídeo 190 ms. El audio corregido coincidió byte a byte con la decodificación de referencia tras abrir la salida. En el i4 quedó restaurado el auxiliar original tras el diagnóstico. El candidato requiere prueba audible con AA visible. [Mediciones y fuentes](TDT-AUDIO-MGU21.md)
+
 ## 2026-11-30 · MGU Store ausente y TDT sin imagen en el i4
 
 - La 0.9.48 de MGU Store figuraba como actualización sin confirmar. Seguía el paquete en disco y el gestor conservaba el registro, los datos y el paquete de la 0.9.45. Faltaban tanto la entrada activa como el icono de la tienda. El campo `on` de `id8-live.json` contiene una fecha. Para saber si se puede instalar en marcha se contrastó el estado `ready` con el proceso actual del gestor.

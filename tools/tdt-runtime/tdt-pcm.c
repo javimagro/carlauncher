@@ -3,6 +3,8 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -18,6 +20,8 @@ enum {
 int main(int argc, char **argv)
 {
     if (argc != 2) return 2;
+    const char *clock_option = getenv("BMWLAUNCHER_TDT_PCM_CLOCK");
+    int report_clock = clock_option && strcmp(clock_option, "1") == 0;
     void *alsa = dlopen("libasound.so.2", RTLD_NOW | RTLD_LOCAL);
     if (!alsa) return 3;
 
@@ -26,6 +30,8 @@ int main(int argc, char **argv)
     int (*nonblock)(snd_pcm_t *, int) = dlsym(alsa, "snd_pcm_nonblock");
     int (*state_pcm)(snd_pcm_t *) = dlsym(alsa, "snd_pcm_state");
     pcm_result (*write_pcm)(snd_pcm_t *, const void *, pcm_frames) = dlsym(alsa, "snd_pcm_writei");
+    pcm_result (*available_frames)(snd_pcm_t *) = dlsym(alsa, "snd_pcm_avail_update");
+    int (*delay_pcm)(snd_pcm_t *, pcm_result *) = report_clock ? dlsym(alsa, "snd_pcm_delay") : NULL;
     int (*recover)(snd_pcm_t *, int, int) = dlsym(alsa, "snd_pcm_recover");
     int (*close_pcm)(snd_pcm_t *) = dlsym(alsa, "snd_pcm_close");
     if (!open_pcm || !setup || !write_pcm || !recover || !close_pcm) return 3;
@@ -55,6 +61,7 @@ int main(int argc, char **argv)
     fflush(stdout);
 
     unsigned char bytes[4096];
+    unsigned long long accepted = 0, last_report = 0;
     size_t kept = 0;
     int status = 0;
     for (;;) {
@@ -72,8 +79,27 @@ int main(int argc, char **argv)
         unsigned retries = 0;
         while (at < frames) {
             pcm_result count = write_pcm(pcm, bytes + at * frame_bytes, frames - at);
+            if (count == -EAGAIN && available_frames) {
+                // A nonblocking write can require more space than the current slot.
+                // Try the reported part once. The ring can change before we write.
+                pcm_result room = available_frames(pcm);
+                if (room > 0 && (pcm_frames)room < frames - at)
+                    count = write_pcm(pcm, bytes + at * frame_bytes, (pcm_frames)room);
+                else if (room < 0)
+                    count = room;
+            }
             if (count > 0) {
                 at += (pcm_frames)count;
+                accepted += (pcm_frames)count;
+                if (delay_pcm && accepted - last_report >= rate / 20) {
+                    pcm_result delay;
+                    last_report = accepted;
+                    if (delay_pcm(pcm, &delay) == 0 && delay >= 0 && delay <= rate &&
+                        (unsigned long long)delay <= accepted) {
+                        printf("pcm %llu %ld\n", accepted, delay);
+                        fflush(stdout);
+                    }
+                }
                 retries = 0;
                 continue;
             }

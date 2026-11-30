@@ -89,6 +89,12 @@ RSS se normaliza en JavaScript con respuestas limitadas. La sesión comparte una
 
 ## Decisiones por funcionalidad
 
+### Reloj y entrega de audio en la TDT en directo
+
+El worker arranca el audio con la primera precarga de imagen. Un temporizador independiente repone el PCM cada 50 ms, por orden y con un adelanto máximo de 100 ms sobre el reloj de presentación. El auxiliar intenta una escritura parcial cuando ALSA devuelve `EAGAIN` y anuncia hueco. Si el cliente solicita el reloj y ALSA comunica un retardo válido, el auxiliar emite las tramas aceptadas y pendientes una vez por cada 2.400 tramas como máximo. El vídeo sigue esa posición. Al faltar informes durante 250 ms el reloj monotónico permite continuar. La voz y los auxiliares sin reloj conservan su protocolo.
+
+El retraso al pintar puede descartar imágenes. Las muestras de sonido conservan su orden. Una espera breve de la tubería retiene el audio en la cola de decodificación. Si la cola alcanza su nivel alto y hay más de medio segundo ya vencido, se retira ese auxiliar antes de agotar el margen de un segundo reservado para FFmpeg. Si la cola tiene espacio se mantiene el plazo de 2,5 s sin drenaje. Los últimos contadores válidos de ALSA y las retiradas por presión siguen disponibles después del cierre del auxiliar.
+
 ### Recuperación de conexiones y entrega PCM · 0.2.22
 
 Telemetría posee una generación por servicio: construcción, inicialización, disponibilidad, getter y suscripción tienen un plazo de ocho segundos. Un fallo inicial vuelve a intentar la conexión a los dos segundos; una suscripción rechazada se reintenta sin duplicar las aceptadas. El cierre cancela temporizadores y respuestas pendientes, libera suscripciones y usa `shutdown()` del SDK (o `dispose()` en adaptadores). No se reemplaza un proxy mientras su cierre esté pendiente o haya fallado. Las muestras anteriores conservan su edad; no se convierten en datos recientes al reconectar. El socket de informe se retira tras cinco segundos sin progreso.

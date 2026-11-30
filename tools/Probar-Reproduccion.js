@@ -27,7 +27,7 @@ if (process.argv[2] === '--server') {
     let bytes = 0;
     if (process.argv[4] === '--block') setInterval(() => {}, 1000);
     console.log('ready');
-    process.stdin.on('data', (chunk) => { bytes += chunk.length; fs.writeFileSync(process.argv[3], String(bytes));
+    process.stdin.on('data', (chunk) => { bytes += chunk.length; fs.appendFileSync(process.argv[3], chunk.length + '\n');
         if (process.argv[4] === '--block' && bytes >= 48000 * 4) process.stdin.pause(); });
 } else {
     const ffmpeg = process.argv[2];
@@ -72,7 +72,8 @@ if (process.argv[2] === '--server') {
             if (seq < 250 && Date.now() - start < 35000) return;
             clearInterval(timer);
             if (player.stats) stats = player.stats();
-            const pcmBytes = fs.existsSync(audioFile) ? Number(fs.readFileSync(audioFile, 'utf8')) : 0;
+            const pcmBytes = fs.existsSync(audioFile) ? fs.readFileSync(audioFile, 'utf8').trim().split('\n')
+                .reduce((total, length) => total + Number(length), 0) : 0;
             player.stop();
             if (server.connected) server.disconnect();
             gaps.sort((a, b) => a - b);
@@ -80,7 +81,8 @@ if (process.argv[2] === '--server') {
                 ringObservedGapMs: { p50: gaps[Math.floor(gaps.length * .5)], p95: gaps[Math.floor(gaps.length * .95)], max: gaps[gaps.length - 1] },
                 frames: seq, pcmBytes, advancesWhileBlocked, stats, statuses }, null, 2));
             if (seq < 250 || (!noAudio && !pcmBytes) || faults !== 1 || (isolated && advancesWhileBlocked < 8) ||
-                (!noAudio && (!stats || !stats.pcmQueue || stats.pcmQueue.overflowBytes > 0))) process.exitCode = 1;
+                (!noAudio && (!stats || !stats.pcmQueue || stats.pcmQueue.overflowBytes > 0 || stats.pcmQueue.skippedBytes > 0)) ||
+                (blockAudio && !noAudio && (!stats || !stats.audio || !stats.audio.failures))) process.exitCode = 1;
         }, 20);
     });
     server.on('error', (error) => { player.stop(); console.error(error.message); process.exitCode = 1; });

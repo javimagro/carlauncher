@@ -2,6 +2,16 @@
 
 ## TDT junto a Android Auto · 30-11-2026
 
+### Correcciones preparadas tras la prueba del i4
+
+El auxiliar conserva estéreo S16LE a 48 kHz. Ante `EAGAIN` pide a ALSA el hueco disponible y hace un único intento parcial cuando cabe parte del bloque. Conserva el resto para la siguiente escritura. Un error de disponibilidad pasa por la recuperación de ALSA. Sin la consulta opcional sigue disponible la escritura anterior. Esta decisión corresponde a los huecos de 256 a 992 tramas observados en el coche y al tratamiento de escrituras no bloqueantes de ALSA. [alsa-lib 1.1.5](https://github.com/alsa-project/alsa-lib/blob/v1.1.5/src/pcm/pcm.c#L6882-L6905)
+
+En Bube, `native/ytplay/src/ytaudio.c` informa las tramas escritas y el retardo devuelto por `snd_pcm_delay`. Su reproductor usa esos valores para orientar el vídeo. FFplay descarta imágenes tardías en su cola de vídeo. En RideTube el reproductor BMW comunica la posición de un archivo local. El servicio de archivos de esa referencia ID7 no se anunció en el i4 probado. Se mantiene la ruta de directo que sí llegó a oírse en el i4. [Código de Bube, revisión 543a23b](https://github.com/Drake1804/bube-releases/releases/download/catalog/bube-source-543a23b.tar.gz) · [FFplay 7.1, presentación de vídeo](https://ffmpeg.org/doxygen/7.1/ffplay_8c_source.html#l01648) · [Reproductor de RideTube](https://github.com/JustAnotherPU/ridetube/blob/63364945d85344071dda0821464c4822372001e7/native/jap-ridetube-d/ytd.js#L650)
+
+El worker de TDT envía el sonido independientemente del dibujo y usa las tramas aceptadas menos el retardo para sincronizar la imagen cuando el dato es reciente. Si la salida está ocupada puede esperar al drenaje en la cola de PCM. Un dispositivo detenido conserva la recuperación acotada. El tiempo vuelve al reloj monotónico cuando el auxiliar carece de reloj o deja de informar. Se recopilan solo contadores numéricos.
+
+Con la misma emisión HLS sintética y una pausa de 190 ms en Windows, la versión anterior omitió 28.800 bytes de audio. El candidato entregó 1.712.240 bytes seguidos, idénticos a la decodificación de referencia desde la apertura del receptor. El contador de descarte por retraso de imagen se quedó en cero. La prueba cubre continuidad de muestras en el PC. Siguen pendientes la escucha y la sincronía reales con AA y SmartX en el i4.
+
 El usuario oye cortes intermitentes, con mayor frecuencia al tener AA visible. Cuando ocurre, iDrive llega a indicar que no hay fuente de audio. El texto del aviso no se encontró entre los rótulos del reproductor. El caso de prueba local distingue dos vías del código. Una pérdida de foco confirmada cierra el PCM y deja que el vídeo siga. Una excepción aislada al leer el estado de BMW también cerraba el PCM durante toda la sintonización, aunque una lectura posterior hubiera confirmado el mismo propietario.
 
 El candidato tolera una lectura fallida y comprueba el mismo permiso en el siguiente sondeo. Con dos fallos seguidos, muestra «BMW no responde» y retira el PCM. Una lectura válida con foco perdido sigue retirándolo inmediatamente. En estas vías el auxiliar no solicita otro foco ni modifica las fuentes BMW. Se verifica con estado SOME/IP simulado y se reserva el contraste audible para el i4.
