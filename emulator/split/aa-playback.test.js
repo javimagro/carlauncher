@@ -521,6 +521,28 @@ test('UI transports the attested SET boundary independently of renderer geometry
     assert.equal(p.frame().geometry.setStartedNs, undefined);
 });
 
+test('stopping during format acquisition rejects its waiter and ignores a late profile', async () => {
+    const c = child(), p = createAAPlayer({ video() {} }, { forkProcess: () => c });
+    p.ready({ video: true }); p.arm({ pid: 77 });
+    const pending = p.acquireFormat(572), closed = p.stop();
+    c.emit('message', { type: 'format-profile', profile: tallProfile() });
+    c.emit('message', { type: 'closed', ok: true, restoration: 'observed' }); c.emit('close', 0);
+    await assert.rejects(pending, /geometry-cancelled/); await closed;
+    assert.deepEqual(c.messages.map(m => m.type), ['arm', 'acquire-format', 'stop']);
+});
+
+test('an acquired worker profile requires observed restoration even with a clean process exit', async () => {
+    const c = child(), p = createAAPlayer({ video() {} }, { forkProcess: () => c });
+    p.ready({ video: true }); p.arm({ pid: 77 });
+    const pending = p.acquireFormat(572);
+    c.emit('message', { type: 'format-profile', profile: tallProfile() });
+    assert.deepEqual(await pending, tallProfile());
+    const closed = p.stop();
+    c.emit('message', { type: 'closed', ok: true, restoration: 'not-required' }); c.emit('close', 0);
+    await assert.rejects(closed, /format-restoration-unconfirmed/);
+    assert.equal(p.arm({ pid: 78 }), false);
+});
+
 test('UI serializes workers and awaits close after the worker confirms native cleanup', async t => {
     const children = [], states = [];
     const p = createAAPlayer({ video() {} }, { forkProcess() { const c = child(); children.push(c); return c; } });

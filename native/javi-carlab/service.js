@@ -20,7 +20,6 @@ const { appUid, authorizeApp } = require('./drivehub-uplink.js');
 const { width, height } = require('./drivehub-state.js');
 const { createCockpit } = require('./cockpit.js');
 const { createIntegration: createAndroidAuto } = require('./aa-integration');
-const { createFormat } = require('./aa-format');
 const { createUnderlay } = require('./aa-underlay');
 const { createInput: createAAInput } = require('./aa-input-process');
 const { RenderClient } = require('/var/opt/mgu-render/current/mgu_render_client.js');
@@ -107,7 +106,7 @@ const androidAuto = createAndroidAuto(gpu, {
     ffmpeg: path.join(__dirname, 'bin/ffmpeg'),
     capture: path.join(__dirname, 'bin/aa-capture'),
     input: aaInput,
-    createFormat: options => createFormat(Object.assign({ displayHeight: height }, options)),
+    formatHeight: height,
     requirement: aaRequirement,
     createFocus: underlay.acquire
 });

@@ -9,6 +9,25 @@
 - **Vigilancia de vídeo.** Después del primer cuadro se observaron cierres `video-lost` tras el plazo de cuatro segundos sin registros de vídeo. Con una sesión supervisada, el trabajador acepta los informes periódicos del capturador como señal de vida durante las pausas. Conserva las salidas por pérdida de la sesión, por silencio del capturador y por llegada sostenida de datos sin imágenes decodificadas. La variante mantuvo el mapa al dejarlo quieto y la rueda lo actualizó en el i4, según confirmó el usuario. En la ventana medida el anillo avanzó de 566 a 769 cuadros en diez segundos. El escenario con un capturador sano y sin fotogramas se ejercitó por separado en el simulador.
 - **Toque.** El contador del auxiliar registró dos pulsaciones y liberaciones, sin rechazos ni error de UDP. La sonda independiente confirmó 52 envíos táctiles y 13 del mando por MAIN, con retorno 0 y sin pérdidas de observación. El usuario vio que al pulsar A se escribía H. La proyección adaptada añadía al toque el margen izquierdo del vídeo. Ahora X se toma del contenido visible y se conserva la referencia vertical de Hmi8. Los ensayos locales comprueban ambos perfiles MAIN. En el i4 se aplicó el ajuste de X en el auxiliar temporal del perfil 1168 × 580, sin reiniciar. El usuario confirmó que el teclado escribe correctamente una letra a cada lado. Se retiró la sonda y se verificaron los hashes de los tres módulos originales.
 
+## 2026-11-30 · El mapa de Android Auto al abrir TDTWorld
+
+El i4 registró `bridge-lease-expired` en una sesión en la que se observó la reconexión del mapa. Faltan marcas de tiempo de la apertura de TDTWorld para identificar qué operación demoró esa renovación en el coche. En la versión 0.2.27 el mismo bucle procesa la apertura del catálogo y renueva el formato del mapa cada 250 ms. El puente caduca al cabo de un segundo.
+
+En el candidato, el proceso de vídeo de AA se encarga del socket y sus renovaciones después de que el servicio confirme el foco. La prueba local abre la tarjeta con un catálogo de un canal. Introduce una pausa de 1.100 ms en la lectura de esa caché. La captura, la salida del decodificador y las respuestas del puente son sintéticas. El proceso auxiliar, el IPC de Node y el anillo de vídeo MGVF son reales.
+
+| Windows, interfaz y auxiliar con Node 8.16.2 | Pausa medida | Renovaciones durante la pausa | Estado al volver a la interfaz |
+| --- | ---: | ---: | --- |
+| 0.2.27 (`e3f23b6`) | 1.108,3 ms | 0 | `bridge-lease-expired` y reconexión |
+| Candidato | 1.112,8 ms | 4 | Misma sesión y superficie. El anillo avanzó 10 fotogramas. |
+
+En esa ejecución, el mayor intervalo entre renovaciones del candidato fue de 295,2 ms. Al ocultar AA se observó una sola restauración. Con otra pausa de 2.200 ms el auxiliar restauró el formato antes de que volviera la interfaz, por su vigilancia de 1,5 s sin señal del servicio. Al cortar el IPC o faltar la confirmación del puente, la integración bloqueó una nueva adquisición. La comprobación reproducible se encuentra en `emulator/split/aa-tdt-lease.test.js`. Acepta `BMW_TEST_AA_REFERENCE` con la ruta de la versión de comparación y `BMW_TEST_AA_NODE` con el ejecutable para el auxiliar.
+
+También se abrió la tarjeta en el PC con la guía española y su catálogo de imágenes en caché (203.449 y 84.280 bytes comprimidos), con las descargas deshabilitadas en el simulador y sin introducir pausas. Las dos versiones completaron la lectura y el análisis de ambos archivos en menos de 140 ms y conservaron la sesión.
+
+La suite completa superó 541 pruebas con `node --test --test-concurrency=1 emulator/split/*.test.js`. Los cinco módulos instalados pasaron la comprobación de sintaxis de Node 8.16.2. El lector de MGU Store empaquetó los cuatro componentes y el enlace OAP con donante sintético resolvió 21 módulos.
+
+Queda abrir TDTWorld varias veces en el i4 con el mapa ya visible, comprobar la continuidad y cotejar la hora de cualquier reconexión con el registro de AA. El ajuste se limita al formato de vídeo. El foco de audio de TDT tiene su propio diagnóstico.
+
 ## 2026-11-26 · Publicación de BMWLauncher 0.2.26
 
 - GitHub confirma integradas las PR #25 a #28. Se conservan el foco validado del cuadro, la espera de controles de AA, la última lectura válida y el regreso a la lista de TDTWorld con Back. Se empaqueta desde `d43f6d91b30441035780d083d780ffbd758dff5f`, commit de `main` y de `v0.2.26`. La versión 0.2.25 se reservó para pruebas instaladas en el i4.
