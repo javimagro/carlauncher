@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-11-30 · Lectura de la cartografía NDS para el cuadro
+
+- Se reconstruyeron en SQLite dos catálogos y diez bases regionales a partir de sus páginas ZV-zstd. Pasaron `quick_check`. El inspector local rechaza un fichero truncado y limita la reconstrucción a 512 páginas.
+- Las consultas de la biblioteca de BMW separan dibujo, patrones y enrutamiento. Falta una tesela base íntegra para validar carreteras y superficies. Las pruebas se hicieron con copias locales, sin conectar con la MGU. [Hallazgos y límites](NAVEGACION-MGU21.md#cartografía-bmw-directa-para-el-cuadro--30-11-2026).
+
 ## 2026-11-30 · Correcciones de la revisión de estabilidad
 
 - Se reunieron las ramas de listas de AA, audio de TDT, permiso de formato y precalentamiento. FrontCCU reintenta tras fallar al arrancar, retira las suscripciones pendientes al cerrar y acepta tramas agrupadas por el socket. El lector HV sustituye un proxy caducado al perder las lecturas e ignora sus avisos tardíos. Una reconexión no repite ninguna orden.
