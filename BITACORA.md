@@ -9,6 +9,10 @@
 
 - Se reconstruyeron en SQLite dos catálogos y diez bases regionales a partir de sus páginas ZV-zstd. Pasaron `quick_check`. El inspector local rechaza un fichero truncado y limita la reconstrucción a 512 páginas.
 - Las consultas de la biblioteca de BMW separan dibujo, patrones y enrutamiento. Falta una tesela base íntegra para validar carreteras y superficies. Las pruebas se hicieron con copias locales, sin conectar con la MGU. [Hallazgos y límites](NAVEGACION-MGU21.md#cartografía-bmw-directa-para-el-cuadro--30-11-2026).
+## 2026-11-30 · Iconos de temperatura HV del cuadro
+
+- La fila usa una batería de coche horizontal con dos bornes y un ventilador azul independiente durante el precalentamiento. Centra el conjunto visible y alinea ambos iconos con la temperatura. Se reutilizan las aspas del botón HV de la pantalla central.
+- Revisadas capturas del renderizador de software a escala 1:1 con precalentamiento activo e inactivo y con temperatura negativa o sin lectura. La prueba física en el i4 queda pendiente. La investigación del mapa independiente y las fuentes de datos de AA queda registrada en [Android Auto MGU21](ANDROID-AUTO-MGU21.md#mapa-independiente-para-el-cuadro--30-11-2026).
 
 ## 2026-11-30 · Correcciones de la revisión de estabilidad
 
