@@ -144,9 +144,9 @@ test('AA hiding cancels a context wait and late updates cannot acquire focus', a
     assert.equal(f.focuses(), 0); assert.equal(f.api.status().state, 'unavailable');
 });
 
-test('AA context wait expires without acquiring or retrying focus', async t => {
+test('AA context timeout retires the old attempt before scheduling a new one', async t => {
     const f = aa(t); f.api.setVisible(true); await turn(); f.clock(2000); f.armed();
-    await until(() => f.api.status().state === 'error');
+    await until(() => f.api.status().state === 'retrying');
     f.api.context({ state: 1, applet: 1000 }, 1000); await turn();
     assert.equal(f.captures(), 1); assert.equal(f.focuses(), 0);
 });
