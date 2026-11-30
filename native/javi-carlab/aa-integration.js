@@ -324,7 +324,9 @@ function createIntegration(gpu, options) {
         },
         status() {
             const ready = state.state === 'playing' && !!(options.input && options.input.ready());
-            return Object.assign({}, state, { inputReady: ready, listOpen: ready && !!(player.listOpen && player.listOpen()) });
+            const result = Object.assign({}, state, { inputReady: ready });
+            if (ready && player.listOpen && player.listOpen()) result.listOpen = true;
+            return result;
         },
         frame: () => player.frame(), stats: () => player.stats(),
         touch(phase, point) { if (options.input && this.status().inputReady) return options.input.touch(phase, point); return false; },
