@@ -176,7 +176,7 @@ test('AA rejects controls recovered after the readiness deadline even before its
     f.clock(4100);
     missing = null;
     f.api.context({ state: 1, applet: 1000 }, 1000); await tick();
-    assert.equal(f.api.status().state, 'error');
+    assert.equal(f.api.status().state, 'retrying');
     assert.equal(f.api.status().detail, 'aa-controls-unavailable');
     assert.equal(f.calls.includes('focus'), false);
     await f.api.close();
@@ -187,6 +187,34 @@ function deferred() {
     const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
     return { promise, resolve, reject };
 }
+
+test('AA retries after clean release, backs off, and stops retrying when hidden', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const f = fixture(), release = deferred();
+    t.after(() => f.api.close());
+    f.api.setVisible(true); await tick();
+    f.callbacks[0]('armed');
+    f.release(release.promise);
+    f.callbacks[0]('error', { code: 'video-keyframe-timeout' });
+    assert.equal(f.api.status().state, 'retrying');
+    t.mock.timers.tick(14000); await tick();
+    assert.equal(f.callbacks.length, 1);
+    release.resolve(); await tick();
+    t.mock.timers.tick(1499); await tick();
+    assert.equal(f.callbacks.length, 1);
+    t.mock.timers.tick(1); await tick();
+    assert.equal(f.callbacks.length, 2);
+    f.callbacks[1]('error', { code: 'video-keyframe-timeout' }); await tick();
+    t.mock.timers.tick(2999); await tick();
+    assert.equal(f.callbacks.length, 2);
+    t.mock.timers.tick(1); await tick();
+    assert.equal(f.callbacks.length, 3);
+    f.callbacks[2]('error', { code: 'video-keyframe-timeout' }); await tick();
+    f.api.setVisible(false);
+    t.mock.timers.tick(24000); await tick();
+    assert.equal(f.callbacks.length, 3);
+    assert.equal(f.api.status().state, 'unavailable');
+});
 
 function formatFixture(extra) {
     extra = extra || {};

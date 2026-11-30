@@ -28,9 +28,9 @@ function createAssistant(options, execute, invalidate) {
     let outputFailed = false, voiceSession = false, speechAt = 0;
     const seen = new Set(), cancelled = new Set();
     function refresh() { state.config = config.snapshot(); invalidate(); }
-    function inform(message) {
+    function inform(message, severity) {
         state.message = message;
-        if (options.notify) options.notify(message);
+        if (options.notify) options.notify(message, severity);
         invalidate();
     }
     config.ready.then(() => { state.loading = false; refresh(); });
@@ -46,7 +46,10 @@ function createAssistant(options, execute, invalidate) {
         const localAudio = ['NO_CAPTURE', 'NO_SPEECH', 'AUDIO_OUTPUT', 'MICROPHONE'].includes(code);
         const http = /^HTTP_(\d{3})$/.exec(code || '');
         state.status = 'error';
-        inform((localAudio ? '' : provider + ' · ') + (errors[code] || (http ? 'El servidor devolvió HTTP ' + http[1] + '.' : 'La sesión no se ha podido completar.')));
+        const severity = localAudio || ['CONFIG', 'NETWORK', 'SETUP_TIMEOUT', 'DISCONNECTED', 'IDLE_TIMEOUT'].includes(code)
+            ? 'warning' : 'error';
+        inform((localAudio ? '' : provider + ' · ') +
+            (errors[code] || (http ? 'El servidor devolvió HTTP ' + http[1] + '.' : 'La sesión no se ha podido completar.')), severity);
         stop();
     }
     function sendText(text) {
@@ -117,12 +120,12 @@ function createAssistant(options, execute, invalidate) {
                 outputFailed = true;
                 audioToken = null; if (audio) audio.close(); audio = null;
                 if (voiceSession) fail('AUDIO_OUTPUT');
-                else inform(event.message);
+                else inform(event.message, 'warning');
             } else if (event.type === 'audio-status') {
                 if (event.failed) {
                     state.audio = '';
                     if (voiceSession) fail('AUDIO_OUTPUT');
-                    else inform(event.message);
+                    else inform(event.message, 'warning');
                 } else {
                     state.audio = event.message;
                     if (voiceSession && event.finished && state.status === 'ready') beginListening();
@@ -194,7 +197,7 @@ function createAssistant(options, execute, invalidate) {
             if (state.saving || closed) return false;
             stop(); state.saving = true; invalidate();
             try { await config.update(patch); state.message = ''; refresh(); return true; }
-            catch (_) { inform('No se pudo guardar. Revisa el valor y el almacenamiento privado.'); return false; }
+            catch (_) { inform('No se pudo guardar. Revisa el valor y el almacenamiento privado.', 'error'); return false; }
             finally { state.saving = false; invalidate(); }
         },
         stop,

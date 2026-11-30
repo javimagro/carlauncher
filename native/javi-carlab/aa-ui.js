@@ -12,16 +12,16 @@ function touchPoint(frame, x, y, clamp) {
 }
 
 // Only assigns UI regions. The adapter owns transport, capture and BMW focus.
-function createAAUI(adapter, changed, notify, action) {
-    const state = { source: adapter ? 'aa' : 'bmw', focus: 'drivehub', header: false, settings: false, menu: false, menuIndex: 0 };
+function createAAUI(adapter, changed, notify, action, initial) {
+    const state = { source: initial || (adapter ? 'aa' : 'bmw'), hasAA: !!adapter, menu: false, menuIndex: 0 };
     let visible = false, active = false, closed = false, inputFocused = false, gesture, lastPoint, unwatch;
     let menuKnob, menuPressed = false, closing;
     changed = changed || (() => {}); notify = notify || (() => {});
     action = action || (() => {});
     function status() { return adapter && adapter.status() || { state: 'unavailable', inputReady: false }; }
     function available() { const s = status(); return visible && active && s.state === 'playing' && !!s.inputReady; }
-    function synchronizeFocus() {
-        const next = available() && state.focus === 'aa' && !state.menu;
+    function synchronizeTouch() {
+        const next = available() && !state.menu;
         if (inputFocused === next) return;
         inputFocused = next;
         if (adapter.setInputFocus) adapter.setInputFocus(next);
@@ -31,63 +31,56 @@ function createAAUI(adapter, changed, notify, action) {
         gesture = lastPoint = undefined;
     }
     function checkGesture() {
-        if (!available() || (gesture && gesture.type === 'content' && gesture.frame !== adapter.frame())) cancel();
+        if (gesture && gesture.type === 'content' && (!available() || gesture.frame !== adapter.frame())) cancel();
     }
     function refresh() {
         if (closed) return;
         checkGesture();
-        synchronizeFocus(); changed();
+        synchronizeTouch(); changed();
     }
     if (adapter && adapter.changed) unwatch = adapter.changed(refresh);
-    function focus(target) {
-        if (state.focus === target) { synchronizeFocus(); return; }
-        cancel(); state.focus = target; synchronizeFocus(); changed();
-    }
     function setActive(next) {
         if (next === active) return;
-        cancel(); active = next; synchronizeFocus(); adapter.setVisible(next); changed();
+        cancel(); active = next; synchronizeTouch(); adapter.setVisible(next); changed();
     }
-    function update(onScreen, diagnostics, header) {
+    function update(onScreen, diagnostics) {
         if (closed) return;
         visible = !!onScreen;
-        state.header = !!adapter && visible && !diagnostics && state.source === 'bmw' && !!header;
-        state.settings = !!adapter && visible && !diagnostics && state.source === 'aa';
-        if (adapter) {
-            setActive(visible && !diagnostics && state.source === 'aa');
-            if (!state.settings && state.menu) showMenu(false);
-            // IPC readiness can change without a playback-state notification.
-            // Synchronize without marking the frame dirty or repeating writes.
-            checkGesture();
-            synchronizeFocus();
+        if (!visible) {
+            cancel();
+            if (state.menu) showMenu(false);
         }
+        if (adapter) setActive(visible && !diagnostics && state.source === 'aa');
+        // IPC readiness can change independently of playback state.
+        checkGesture();
+        synchronizeTouch();
     }
     function select(source) {
+        if (source === 'aa' && !adapter) return false;
         if (source !== state.source) {
-            cancel(); state.source = source; focus('drivehub'); setActive(visible && source === 'aa');
-            state.header = false; state.settings = visible && source === 'aa';
+            cancel(); state.source = source;
+            if (adapter) setActive(visible && source === 'aa');
+            changed();
         }
-        showMenu(false);
+        if (state.menu) showMenu(false);
+        return true;
     }
     function showMenu(open) {
         cancel(); state.menu = open; menuKnob = undefined; menuPressed = false;
-        if (open) state.menuIndex = 0;
-        synchronizeFocus(); changed();
+        if (open) state.menuIndex = menuActions.indexOf(state.source);
+        synchronizeTouch(); changed();
     }
     function perform(chosen) {
         if (chosen === 'settings' || chosen === 'close') showMenu(chosen === 'settings' && !state.menu);
-        else if (chosen === 'bmw' || chosen === 'aa') select(chosen);
-        else if (chosen === 'focus-aa' || chosen === 'focus-drivehub') {
-            if (chosen === 'focus-aa' && !available()) return notify('Los controles de Android Auto aún no están disponibles');
-            focus(chosen === 'focus-aa' ? 'aa' : 'drivehub'); showMenu(false);
-        } else { showMenu(false); action(chosen); }
+        else if (select(chosen)) action(chosen);
+        else notify('Android Auto no está disponible', 'warning');
     }
     function actionAt(x, y) {
-        if (state.settings && contains(layout.settings, x, y)) return 'settings';
+        if (contains(layout.settings, x, y)) return 'settings';
         if (state.menu) return menuActions.find(id => contains(layout[id], x, y));
-        if (state.header && contains(layout.source, x, y)) return 'aa';
     }
     function touch(phase, x, y) {
-        if (closed || !adapter || !visible) return false;
+        if (closed || !visible) return false;
         const action = actionAt(x, y);
         if (phase === 'down') {
             cancel();
@@ -96,12 +89,13 @@ function createAAUI(adapter, changed, notify, action) {
                 if (!contains(layout.menu, x, y)) showMenu(false);
                 gesture = { type: 'ignored' }; return true;
             }
-            if (contains(viewport, x, y)) { focus('drivehub'); return false; }
+            if (contains(viewport, x, y)) return false;
             if (!active || !contains(layout.content, x, y)) return false;
             const frame = adapter.frame();
             const point = touchPoint(frame, x, y, false);
             if (!point || !available()) { gesture = { type: 'ignored' }; return true; }
-            focus('aa'); lastPoint = point; gesture = { type: 'content', frame }; adapter.touch('down', point); return true;
+            synchronizeTouch();
+            lastPoint = point; gesture = { type: 'content', frame }; adapter.touch('down', point); return true;
         }
         if (!gesture) return false;
         if (gesture.type === 'content') {
@@ -119,11 +113,12 @@ function createAAUI(adapter, changed, notify, action) {
         return true;
     }
     return {
-        state, status, update, touch,
+        state, status, update, touch, select,
+        dismiss() { if (state.menu) showMenu(false); },
         frame: () => active && adapter.frame(),
         ready(info) { if (adapter) adapter.ready(info); },
         controller(event) {
-            if (closed) return false;
+            if (closed || state.source === 'aa') return false;
             if (state.menu) {
                 const valid = Number.isInteger(event.knob) && event.knob >= 0 && event.knob < 65535;
                 const pressed = event.press === 1 || event.press === 2;
@@ -136,12 +131,8 @@ function createAAUI(adapter, changed, notify, action) {
                 menuPressed = pressed;
                 return true;
             }
-            if (!active || state.focus !== 'aa') return false;
-            if (available()) adapter.controller(event);
-            return true;
+            return false;
         },
-        ownsInput: () => active && state.focus === 'aa' && !state.menu,
-        focusDriveHub: () => focus('drivehub'),
         close() {
             if (closed) return closing;
             cancel(); if (adapter) setActive(false); closed = true;

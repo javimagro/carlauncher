@@ -2,6 +2,7 @@
 
 const { preconditioningButton: box } = require('./drivehub-state');
 const { preconditioningIcon } = require('./cockpit-view');
+const { palettes } = require('./navigation-panels');
 const { valid } = require('./preconditioning-model');
 const reasons = ['Sin restricciones', 'Autonomía insuficiente', 'El coche está cargando',
     'Autonomía restante insuficiente', 'Autonomía crítica', 'Modo de máxima eficiencia activo'];
@@ -18,7 +19,7 @@ function createPreconditioningUI(send, changed, notify = () => {}) {
         const available = frame && now - at < 5000 && frame.available && frame.active !== null && frame.mode !== null;
         if (request && now - request.at > 16000) {
             request = null;
-            notify('BMWLauncher no ha recibido respuesta del control de precalentamiento.', now);
+            notify('BMWLauncher no ha recibido respuesta del control de precalentamiento.', 'warning', now);
         }
         return { available: !!available, selected: !!(available && (frame.active || frame.mode === 1 || frame.mode === 3)),
             pending: !!request || !!(frame && now - at < 5000 && frame.pending) };
@@ -34,28 +35,29 @@ function createPreconditioningUI(send, changed, notify = () => {}) {
                     unavailable: 'BMW no ha enviado un estado válido de la batería para cambiar el precalentamiento.',
                     error: failures[frame.failure] || 'La orden de precalentamiento ha fallado y BMW no ha comunicado la causa.',
                     timeout: 'BMW no ha confirmado el precalentamiento. Comprueba su estado en el menú Carga.' };
-                notify(labels[outcome], now);
+                notify(labels[outcome], outcome === 'error' && frame.failure !== 'no-response' ? 'error' :
+                    outcome === 'confirmed' ? 'info' : 'warning', now);
             }
             changed();
         },
         toggle(now) {
             const current = state(now);
             if (current.pending) return;
-            if (!current.available) { notify('Esperando el estado de preacondicionamiento de BMW', now); return; }
+            if (!current.available) { notify('Esperando el estado de preacondicionamiento de BMW', 'info', now); return; }
             const command = { id: prefix + (++sequence), op: 'precondition', enabled: !current.selected };
-            if (!send || !send(command)) { notify('Sin conexión con el control de batería BMW', now); return; }
+            if (!send || !send(command)) { notify('Sin conexión con el control de batería BMW', 'warning', now); return; }
             request = { id: command.id, enabled: command.enabled, at: now };
-            notify(command.enabled ? 'Solicitando preacondicionamiento HV…' : 'Desactivando preacondicionamiento HV…', now);
+            notify(command.enabled ? 'Solicitando preacondicionamiento HV…' : 'Desactivando preacondicionamiento HV…', 'info', now);
         },
         reset() { request = null; frame = null; changed(); }
     };
 }
-function drawPreconditioning(cv, ui, now, night) {
+function drawPreconditioning(cv, ui, now) {
     const s = ui ? ui.state(now) : { available: false };
-    const surface = s.pending ? (night ? '#665021' : '#ffe6a3') : s.selected ? '#175c66' : night ? '#293747' : '#ffffff';
-    const ink = s.selected ? '#e4ffff' : !s.available ? (night ? '#a0adba' : '#667381') : night ? '#f0f4f8' : '#17212c';
-    cv.roundRect(box.x, box.y, box.w, box.h, 8, surface);
-    preconditioningIcon(cv, box.x + 6, box.y + 5, ink);
-    cv.text(s.pending ? '…' : 'HV', box.x + box.w / 2, box.y + 42, 12, ink, { align: 'center' });
+    const p = palettes.night;
+    const ink = s.pending ? p.warn : s.selected ? p.accent : s.available ? p.text : p.secondary;
+    cv.roundRect(box.x, box.y, box.w, box.h, 8, p.control);
+    preconditioningIcon(cv, box.x + 10, box.y + 14, ink, 0.68);
+    if (s.pending || s.selected) cv.roundRect(box.x + 20, box.y + 35, 8, 2, 1, ink);
 }
 module.exports = { createPreconditioningUI, drawPreconditioning };

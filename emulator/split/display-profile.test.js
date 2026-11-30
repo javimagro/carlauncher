@@ -87,12 +87,12 @@ test('service and Store package carry both display activation and reversible rem
     assert.match(fs.readFileSync(path.join(root, 'javi-carlab.service'), 'utf8'), /Environment=JAVI_DRIVEHUB_TALL=1/);
 });
 
-test('the tall session claims the higher home button and releases input when hidden or covered', () => {
+test('the tall session claims the lower toolbar and releases input when hidden or covered', () => {
     const script = `
         const assert = require('assert'), { EventEmitter } = require('events');
         const createSession = require('./native/javi-carlab/drivehub-session');
         const profile = require('./native/javi-carlab/display-profile');
-        const { width, height, home } = require('./native/javi-carlab/drivehub-state');
+        const { width, height, settingsButton, home, energyBar } = require('./native/javi-carlab/drivehub-state');
         assert.strictEqual(height, 572);
         const gpu = new EventEmitter(); let placed, claimed, exits = 0, visible = false;
         Object.assign(gpu, { place(a) { placed = a; }, claim(a) { claimed = a; },
@@ -103,12 +103,17 @@ test('the tall session claims the higher home button and releases input when hid
         try {
             gpu.emit('ready', { w: 2880, h: 960 }, { modes: ['layer'], touch: true,
                 appArea: { x: 0, y: 76, w: 2880, h: 764 } });
-            session.show(true); gpu.emit('state', { onScreen: true });
+            session.show(true); gpu.emit('state', { onScreen: true }); session.setHome('ready');
             assert.strictEqual(visible, true);
             assert.deepStrictEqual(claimed, [{ x: 0, y: 0, w: 1960, h: 572 }]);
-            const x = home.x + home.w / 2, y = home.y + home.h / 2;
-            assert(placed.y + y * placed.scale < 76, 'home is in the gained strip');
-            const click = () => { gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); };
+            const y = settingsButton.y + settingsButton.h / 2;
+            assert(settingsButton.y === energyBar.y && y < height);
+            assert(placed.y + y * placed.scale < 840, 'settings is inside the tall touch surface');
+            const tap = box => {
+                const x = box.x + box.w / 2, y = box.y + box.h / 2;
+                gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y);
+            };
+            const click = () => { tap(home); };
             click(); assert.strictEqual(exits, 1); assert.strictEqual(visible, false);
             click(); assert.strictEqual(exits, 1);
             session.show(true); gpu.emit('state', { onScreen: false });

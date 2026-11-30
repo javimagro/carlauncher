@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const { createPreconditioning, consumeCommands, service } = require('../../apps/javi_carlauncher/preconditioning-bmw');
 const { createPreconditioningUI } = require('../../native/javi-carlab/preconditioning-ui');
 const { consume } = require('../../native/javi-carlab/telemetry-input');
-const { preconditioningButton: box, home, map, energyBar } = require('../../native/javi-carlab/drivehub-state');
+const { preconditioningButton: box, settingsButton, diagnosticsButton, home, map, energyBar, height } = require('../../native/javi-carlab/drivehub-state');
 const createSession = require('../../native/javi-carlab/drivehub-session');
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { controls } = require('../../native/javi-carlab/navigation-panels');
@@ -192,45 +192,61 @@ test('HV touch requires a completed tap, works beside Datos and never writes whi
         preconditioningCommand(c) { sent.push(c); return true; } }); t.after(() => session.close());
     gpu.emit('ready', {}, { touch: true }); session.show(true); session.telemetry([], status());
     const x = box.x + 20, y = box.y + 20;
-    assert(box.x + box.w < home.x - 120);
+    assert(home.x + home.w < box.x && box.x + box.w < settingsButton.x);
+    assert.equal(box.y, energyBar.y);
     gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'move', x - 90, y); gpu.emit('touch', 'up', x, y);
     gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'cancel', x, y); assert.equal(sent.length, 0);
     gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); assert.equal(sent[0].enabled, true);
     session.telemetry([], status({ mode: 1, active: true, result: 'confirmed', requestId: sent[0].id }));
-    gpu.emit('touch', 'down', home.x - 80, y); gpu.emit('touch', 'up', home.x - 80, y); // Datos
+    gpu.emit('touch', 'down', diagnosticsButton.x + 5, diagnosticsButton.y + 5);
+    gpu.emit('touch', 'up', diagnosticsButton.x + 5, diagnosticsButton.y + 5);
     gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); assert.equal(sent[1].enabled, false);
     session.show(false); gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); assert.equal(sent.length, 2);
 });
 
-test('assistant and HV share a bottom toast that expires and is cleared when hidden', async (t) => {
+test('assistant, HV and exit share a centered multiline toast with severity colors and a bounded lifetime', async (t) => {
     t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
     const gpu = new EventEmitter();
-    let labels = [], rectangles = [];
+    let labels = [], rectangles = [], circles = [];
     Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, frame() {} });
     const text = Recorder.prototype.text, rect = Recorder.prototype.roundRect, reset = Recorder.prototype.reset;
-    t.mock.method(Recorder.prototype, 'reset', function () { labels = []; rectangles = []; return reset.call(this); });
+    const circle = Recorder.prototype.circle;
+    t.mock.method(Recorder.prototype, 'reset', function () { labels = []; rectangles = []; circles = []; return reset.call(this); });
     t.mock.method(Recorder.prototype, 'text', function (value) { labels.push(value); return text.apply(this, arguments); });
     t.mock.method(Recorder.prototype, 'roundRect', function (x, y, w, h, radius, color) {
         rectangles.push({ x, y, w, h, color }); return rect.apply(this, arguments);
     });
-    const session = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] } });
+    t.mock.method(Recorder.prototype, 'circle', function (x, y, radius, color) {
+        circles.push({ x, y, radius, color }); return circle.apply(this, arguments);
+    });
+    const session = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] }, onExit: () => {} });
     t.after(() => session.close());
     gpu.emit('ready', {}, { touch: true }); session.show(true);
     await flush();
     const tap = (x, y) => { gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); t.mock.timers.tick(33); };
-    const hv = 'Esperando el estado de preacondicionamiento de BMW';
-    const assistant = 'Micrófono pendiente de integrar en BMWLauncher. Usa «Escribir».';
+    function toast(color) {
+        const card = rectangles.find((r) => r.w <= map.w / 2 && r.h >= 68 && r.color === '#000000' &&
+            r.x > map.x && r.x + r.w < map.x + map.w && Math.abs(r.y + r.h / 2 - height / 2) <= 0.5);
+        assert(card);
+        assert(circles.some((c) => c.radius === 17 && c.color === color && c.x > card.x &&
+            c.x < card.x + card.w / 4 && c.y === card.y + card.h / 2));
+        return card;
+    }
     tap(box.x + 20, box.y + 20);
-    assert.equal(labels.filter((text) => text === hv).length, 1);
+    assert(labels.some((line) => line.startsWith('Esperando el estado')));
+    assert(toast('#8DC8FF').h > 68);
     tap(map.x + 37, map.y + 310);
-    assert(!labels.includes(hv));
-    assert.equal(labels.filter((text) => text === assistant).length, 1);
-    assert(rectangles.some((r) => r.x > map.x && r.x + r.w < map.x + map.w && r.y + r.h === energyBar.y - 24));
+    assert(!labels.some((line) => line.startsWith('Esperando el estado')));
+    assert(labels.some((line) => line.startsWith('Micrófono pendiente')));
+    assert(toast('#FFD166').h > 68);
+    session.setHome('error'); t.mock.timers.tick(33);
+    assert(labels.includes('No se ha podido volver a iDrive'));
+    toast('#FF717A');
     t.mock.timers.tick(4000);
-    assert(!labels.includes(assistant));
+    assert(!labels.includes('No se ha podido volver a iDrive'));
     tap(box.x + 20, box.y + 20);
     session.show(false); session.show(true); t.mock.timers.tick(33);
-    assert(!labels.includes(hv));
+    assert(!labels.some((line) => line.startsWith('Esperando el estado')));
 });
 
 test('wide navigation headers leave the HV control free in both themes', () => {

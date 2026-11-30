@@ -1,6 +1,6 @@
 'use strict';
 
-const { map, preconditioningButton } = require('./drivehub-state');
+const { map, diagnosticsButton } = require('./drivehub-state');
 const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
 const { icon } = require('./navigation-icons');
@@ -74,7 +74,7 @@ function controls(cv, ui, nav, now = Date.now()) {
         icon(cv, 'next', x + w - 30, yy + 27, p.secondary, p.surface, .8);
     }
     function header(title) {
-        const right = Math.min(x + w, preconditioningButton.x - 10);
+        const right = Math.min(x + w, diagnosticsButton.x - 10);
         cv.roundRect(x, y, w, h, 13, p.surface);
         button('back', '', x + 10, y + 8, 46, 46, { icon: 'back' });
         text(title, x + 68, y + 39, 22, p.text, right - x - 130, true);
