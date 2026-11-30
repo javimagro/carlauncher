@@ -1,5 +1,14 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.27 · Android Auto, Trayecto y TDTWorld
+
+- **Android Auto.** Correcciones de arranque de vídeo y toque, barra de carga con reintentos controlados y mando asignado a DriveHub mientras se mantiene el toque en la proyección.
+- **Pantalla.** Diálogo oscuro para elegir la vista guardada, barra inferior de Inicio, batería y Ajustes, y avisos centrados con color según su nivel.
+- **Trayecto.** Una altura válida cada 10 segundos. El motor guarda hasta 6.000 puntos en un único archivo.
+- **TDTWorld.** El giro cambia de canal, las inclinaciones horizontales abren o cierran el selector y Atrás detiene el directo. La reconexión muestra una barra de progreso.
+
+Actualiza **BMWLauncher** y **Motor gráfico** a **0.2.27** desde la fuente `javimagro/carlauncher` de MGU Store, canal **Tags** → **Comprobar ahora**. Para USB, extrae el ZIP en la raíz de la unidad. Si necesitas volver atrás, reinstala ambos componentes de la 0.2.26. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.27)
+
 ## 0.2.26 · Android Auto, lecturas y cuadro
 
 - **Android Auto.** Recupera el arranque si vuelven los permisos del mando y conserva el primer error junto con el estado del cierre. Pendiente de prueba en el i4.
