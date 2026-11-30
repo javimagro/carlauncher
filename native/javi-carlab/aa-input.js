@@ -1,7 +1,7 @@
 'use strict';
 
-// Verified MGU21 MAIN profile. Points belong to the complete 1920x1080
-// decoded frame; the visible crop begins at y=260, the protocol margin at 248.
+// Verified MGU21 MAIN profile. X is relative to projected content. Y uses
+// the 1080-line decoded frame, with the native protocol origin at y=248.
 function mapFramePoint(point) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
         point.x < 0 || point.x >= 1920 || point.y < 248 || point.y >= 832) return null;

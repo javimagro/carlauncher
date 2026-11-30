@@ -4,6 +4,13 @@ const { viewport, contains } = require('./drivehub-state');
 const { mapInputPoint } = require('./aa-frame');
 const { layout, menuActions } = require('./aa-view');
 
+function touchPoint(frame, x, y, clamp) {
+    const point = frame && frame.geometry && mapInputPoint(layout.content, x, y, clamp, frame.geometry);
+    // The MAIN touch relay uses the content origin horizontally. The native
+    // vertical calibration still expects a position on the decoded frame.
+    return point && { x: point.contentX, y: point.y };
+}
+
 // Only assigns UI regions. The adapter owns transport, capture and BMW focus.
 function createAAUI(adapter, changed, notify, action, initial) {
     const state = { source: initial || (adapter ? 'aa' : 'bmw'), hasAA: !!adapter, menu: false, menuIndex: 0 };
@@ -85,7 +92,7 @@ function createAAUI(adapter, changed, notify, action, initial) {
             if (contains(viewport, x, y)) return false;
             if (!active || !contains(layout.content, x, y)) return false;
             const frame = adapter.frame();
-            const point = frame && frame.geometry && mapInputPoint(layout.content, x, y, false, frame.geometry);
+            const point = touchPoint(frame, x, y, false);
             if (!point || !available()) { gesture = { type: 'ignored' }; return true; }
             synchronizeTouch();
             lastPoint = point; gesture = { type: 'content', frame }; adapter.touch('down', point); return true;
@@ -93,7 +100,7 @@ function createAAUI(adapter, changed, notify, action, initial) {
         if (!gesture) return false;
         if (gesture.type === 'content') {
             if (!available() || gesture.frame !== adapter.frame()) { cancel(); return true; }
-            lastPoint = mapInputPoint(layout.content, x, y, true, gesture.frame.geometry) || lastPoint;
+            lastPoint = touchPoint(gesture.frame, x, y, true) || lastPoint;
             if (phase === 'move' || phase === 'up' || phase === 'cancel') adapter.touch(phase, lastPoint);
         } else if (gesture.type === 'button') {
             if (gesture.action !== action) gesture.valid = false;
