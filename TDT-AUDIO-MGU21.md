@@ -8,6 +8,36 @@ El candidato tolera una lectura fallida y comprueba el mismo permiso en el sigui
 
 Para distinguir el fallo observado, correlacionar `MediaSource.activeSourceId` con el propietario/estado de `DynamicMediaPlayerMedia` y con los bytes descartados, la contrapresión y los estados de ALSA de la misma emisión. Un cambio real de propietario apuntaría al arbitraje de fuentes; contadores PCM crecientes con el propietario estable apuntarían a la entrega de audio. Se desconoce cuál ocurrió con AA en el i4.
 
+### Microcortes al retrasarse la imagen
+
+Se sirvió HLS sintético por HTTP local al reproductor de producción con Node 8.16.2. Con el canal ya reproduciéndose se detuvo deliberadamente su bucle durante 190 ms. El receptor PCM continuó disponible. El temporizador de `tdt-player.js` descartó tres cuadros atrasados y retiró de la cola los tres bloques de sonido correspondientes. A 48 kHz, estéreo S16, los 28.800 bytes descartados equivalen a **150 ms de audio**. Con la misma muestra y sin la pausa hubo cero bytes descartados por ese mecanismo. Ambas ejecuciones registraron cero vaciados de vídeo, desbordamientos de la cola y fallos del receptor. Los descartes durante la apertura del receptor se contabilizan aparte en `notReadyBytes`.
+
+También se reprodujo el mismo HLS en tiempo real durante unos diez segundos, solo y junto a un segundo decodificador que simulaba la carga H.264 de AA. Con el segundo decodificador en CPU o en GPU avanzaron 215 cuadros de AA. En las tres sesiones TDT registró cero bytes descartados al recuperar el ritmo. El retraso deliberado reproduce una causa de microcortes. La coexistencia de los dos decodificadores en este PC resultó insuficiente para provocarla por sí sola.
+
+En una traza anterior del i4 ya se habían descartado 307.200 bytes a los diez segundos, con el foco todavía concedido y contrapresión en la salida. Los contadores de esa traza no identifican esos bytes como el mismo descarte provocado en el PC. Para distinguir los casos en la unidad interesa marcar el primer corte audible y el aviso de iDrive por separado, y cotejar ambos con fuente activa, propietario del foco, `pcmQueue.skippedBytes`, `overflowBytes`, `audio.blockedBytes`, estado y retardo de ALSA y CPU de los dos decodificadores.
+
+### CPU de vídeo con AA visible
+
+Windows, Intel UHD Graphics 620 y FFmpeg 9.0.2. Se generaron 12 segundos de vídeo H.264 a 25 fps y audio AAC. TDT entregó 640 × 360 a 20 fps y PCM estéreo a 48 kHz. La entrada de AA, a 1920 × 1080, se recortó a 1168 × 580 y se entregó en I420 a 20 fps. Con los decodificadores en paralelo se sumaron los segundos de CPU de usuario y sistema de FFmpeg (`-benchmark`). Se tomó la mediana de tres pasadas alternando el orden, tras una de calentamiento. Cada salida de vídeo produjo 240 cuadros.
+
+| Entrada de TDT | Decodificación de AA | Segundos de CPU de FFmpeg por 12 s de emisión |
+| --- | --- | ---: |
+| 640 × 360 | Sin AA | 1,047 |
+| 640 × 360 | CPU | 3,422 |
+| 640 × 360 | GPU D3D11VA | 2,625 |
+| 1920 × 1080, reducida a 640 × 360 | CPU | 6,922 |
+
+Pasar solo la decodificación de AA a la GPU redujo el tiempo combinado de CPU un **23 %** en esta muestra. Se incluyó la copia de vuelta a RAM (`hwdownload,format=nv12`). Los 240 cuadros I420 de AA dieron el mismo SHA-256 por ambas vías (`cdf3280777df85253e3e37d5de96ae55868573f7824192d35417722b3041e222`). La prueba mide los procesos FFmpeg de Windows y excluye interfaz, red, renderer y SmartX. Cuando el canal publica varias calidades, seleccionar una cercana a la resolución de la tarjeta ahorra también el coste de decodificar una imagen grande. TDTWorld ya tiene selección de representación HLS y DASH.
+
+### Aplicación al i4
+
+- **Audio.** Conviene alimentar la salida PCM al ritmo del dispositivo y ajustar el vídeo al audio reproducido. Un cuadro tardío puede omitirse conservando las muestras de sonido. Se puede estimar la posición a partir de las tramas aceptadas por ALSA y su retardo, comprobando qué devuelve SmartX. FFplay y GStreamer documentan este reloj de reproducción. En ALSA, `EAGAIN` en modo no bloqueante pide esperar. `EPIPE` indica un vaciado durante reproducción. [FFplay](https://ffmpeg.org/ffplay.html#Advanced-options) · [Relojes de GStreamer](https://gstreamer.freedesktop.org/documentation/application-development/advanced/clocks.html) · [ALSA PCM](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html) · [API de retardo ALSA](https://www.alsa-project.org/alsa-doc/alsa-lib/group___p_c_m.html)
+- **Vídeo.** BMWLauncher ya compone con GPU. La decodificación H.264 y el escalado siguen en CPU. El candidato inicial es AA, que tiene una entrada H.264 conocida. RideTube para iDrive 7 usa Intel Media SDK para decodificar y escalar antes de enviar la imagen al renderer. En este i4 una prueba previa decodificó 100 de 100 cuadros H.264 a NV12. Para adoptar esa vía aún hay que medir recorte, escalado, copia a I420 y presentación final con un proceso autorizado por la MGU. El FFmpeg empaquetado para el coche carece de VA-API/QSV. [Prueba de hardware en esta MGU21](TDT-VALIDACION-MGU21.md#hardware-primera-vía-investigada) · [Decodificador de RideTube](https://github.com/JustAnotherPU/ridetube/blob/eb0973bd8f6a3b90b52af4710b093e6afb1ca384/native/ytdec/README.md) · [Intel sobre conversión en la GPU, lista de FFmpeg](https://ffmpeg.org/pipermail/ffmpeg-user/2023-May/056368.html) · [FFmpeg y el coste de copiar a RAM](https://ffmpeg.org/ffmpeg.html#Advanced-Video-options)
+
+La prueba de navegador utiliza el modo de previsualización y transporta el PCM del canal como MP3 local. Se verificó **La 1** en Chrome con avance del reproductor y señal distinta de silencio. El aviso del sistema de audio requiere comprobación en iDrive.
+
+El banco de pruebas del repositorio permite repetir el efecto con una pausa de 650 ms y errores HLS controlados. Con Node 8.16.2 y `node tools/Probar-Reproduccion.js RUTA_FFMPEG --inline`, la pausa afectó al hilo de reproducción, se descartaron **115.200 bytes de PCM (600 ms)** y el hueco máximo de vídeo fue de 678 ms. Al ejecutar el mismo comando sin `--inline`, la pausa quedó en la interfaz, el proceso de reproducción avanzó 13 cuadros durante ella y el descarte de PCM por retraso de vídeo fue cero. Ambos ensayos completaron 250 cuadros con cero desbordamientos de la cola de audio.
+
 ## Foco del directo validado en el i4 · 15-11-2026
 
 El usuario ha confirmado **sonido continuo y limpio del canal** en dos pruebas temporales: primero manteniendo únicamente el foco `DynamicMediaPlayerMedia`, y después con el nuevo controlador de foco. Se mantiene FFmpeg → PCM → SmartX; no se reproduce un segundo archivo BMW. La segunda prueba estaba programada para 90 s, pero el usuario reinició iDrive durante ella: no se atribuyen 90 s completos ni una medición de sincronía a esa confirmación.
