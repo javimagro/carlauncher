@@ -24,7 +24,12 @@ test('service shutdown keeps its AA context owner after the renderer reports hid
         '/var/opt/mgu-render/current/mgu_render_client.js': { RenderClient: class { connect() {} } },
         './aa-underlay': { createUnderlay: options => createUnderlay(Object.assign({}, options, { allowed: () => true })) },
         './aa-input-process': { createInput: () => ({ enable: noop, setFocus: noop }) },
-        './aa-integration': { createIntegration: (gpu, options) => { focus = options.createFocus; return { context: noop }; } },
+        './drivehub-state.js': { width: 1960, height: 572 },
+        './aa-integration': { createIntegration(gpu, options) {
+            assert.equal(options.formatHeight, 572);
+            assert.equal(options.createFormat, undefined);
+            focus = options.createFocus; return { context: noop };
+        } },
         './drivehub-session.js': (gpu, options) => ({ show: noop, setHome: noop, setController: noop,
             close() { options.onCaptureScreen(false); return owner.stop(); } }),
         './controller-input.js': { listen: () => ({ close: noop }) },

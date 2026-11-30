@@ -78,7 +78,10 @@ const session = createSession(gpu, {
         playback: { command: ffplay, drain: true, args: ['-nodisp', '-autoexit', '-loglevel', 'error', '-f', 's16le', '-ar', '48000', '-ch_layout', 'stereo', '-i', 'pipe:0'] },
         capture: microphone && { command: ffmpeg, args: ['-loglevel', 'error', '-f', 'dshow', '-i', 'audio=' + microphone, '-ar', '24000', '-ac', '1', '-f', 's16le', 'pipe:1'] }
     },
-    tdtPlayback: { ffmpeg, preview: true },
+    tdtPlayback: mode === 'live' ? require('./tdt-browser-audio').playback(ffmpeg, (message, done) => {
+        if (process.connected) process.send(message, done);
+        else done();
+    }) : { ffmpeg, preview: true },
     navigationCommand(command) {
         if (command.action !== 'guidance-setting' || command.setting !== 'voiceGuidanceEnabled') return false;
         guidance.command(command).then(reportNavigation);

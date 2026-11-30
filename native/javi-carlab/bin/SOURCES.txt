@@ -25,15 +25,16 @@ https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.23-stable/main/ca-certific
 
 The PCM helper is MIT-licensed. It loads the MGU's own ALSA library.
 
-Local runtime audit, 2026-11-13: the PCM helper was rebuilt from
+TDT audio, 2026-11-30: the PCM helper was rebuilt from
 tools/tdt-runtime/tdt-pcm.c in this checkout with Zig 0.14.1:
 zig cc -target x86_64-linux-gnu.2.27 -std=c11 -Wall -Wextra -Werror -O2 -s
   tools/tdt-runtime/tdt-pcm.c -ldl
   -Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2 -o tdt-pcm
-SHA-256: ca661eec5f32594b130fe1a8bca717821168a7a5a7e8b4d073970319bc783456
-Source SHA-256 (LF): ecbd312c48a78a566c4e4c654c1f0ffa80f42f8d67b13972279b5e3df010512d
-ELF and symbol versions were inspected on Windows; this new helper has not
-yet been executed with the car's ALSA/SmartX. The FFmpeg binary is unchanged.
+SHA-256: e5589619aa6cb8c4063f8de2e2551b7e7f1b0932ddd954f19ad76ad51189eb89
+Source SHA-256 (LF): e7ce4eff9fbb94f489f91d27e327e88ce176c24744315fde7ab8338ae39140ae
+Linux x86-64, glibc symbols through GLIBC_2.2.5, with libc, libpthread and
+libdl. Test: python3 tools/tdt-runtime/check-pcm.py native/javi-carlab/bin/tdt-pcm
+The partial writes still need an audible check with the car's ALSA/SmartX.
 
 Android Auto runtime build, 2026-11-15:
 The FFmpeg recipe adds raw H.264 demuxing, the crop filter and an 8 MiB

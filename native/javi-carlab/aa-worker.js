@@ -2,28 +2,67 @@
 
 const { createPlayer } = require('./aa-player');
 const now = () => { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1000000; };
-let player, parentLease = now(), closing = false;
+let player, session, format, armed = false, parentLease = now(), closing = false;
 const send = message => { if (!closing && process.connected) process.send(message, () => {}); };
 function close(preserveFrame) {
     if (closing) return;
     closing = true; clearInterval(watch);
-    const closed = player ? player.stop(preserveFrame === true) : Promise.resolve();
-    function finish(ok, error) {
+    // Start both withdrawals immediately and wait for both, even if one fails.
+    const video = player ? player.stop(preserveFrame === true).then(() => null, error => error.message) : null;
+    const restored = format ? format.close().then(value => value.restoration, () => 'unconfirmed') : 'not-required';
+    Promise.all([video, restored]).then(results => {
+        const restoration = results[1];
+        const error = restoration === 'unconfirmed' ? 'format-restoration-unconfirmed' : results[0];
+        const ok = !error;
         const exit = () => process.exit(ok ? 0 : 1);
-        if (process.connected) process.send({ type: 'closed', ok, error: error && error.message }, exit);
+        if (process.connected) process.send({ type: 'closed', ok, error, restoration }, exit);
         else exit();
-    }
-    closed.then(() => finish(true), error => finish(false, error));
+    });
 }
-const watch = setInterval(() => { if (now() - parentLease > 1500) close(); }, 250);
+function playback(message) {
+    if (message.type === 'status') {
+        if (message.status === 'armed') armed = true;
+        if (message.status === 'error' || message.status === 'recovery-needed') {
+            armed = false;
+            if (format) format.close().catch(() => {});
+        }
+    }
+    send(message);
+}
+function formatError(code) {
+    if (closing || !armed) return;
+    send({ type: 'status', status: 'error', detail: { code } });
+    close();
+}
+async function acquireFormat(displayHeight) {
+    if (!armed || format) return;
+    try {
+        format = require('./aa-format').createFormat({ displayHeight, onError: formatError });
+        await format.acquire(session);
+        if (closing || !armed) return;
+        const profile = await format.geometryProfile(session);
+        if (armed) send({ type: 'format-profile', profile });
+    } catch (error) { formatError(error.code || error.message || 'format-owner'); }
+}
+function parentAlive() {
+    if (now() - parentLease <= 1500) return true;
+    send({ type: 'status', status: 'error', detail: { code: 'worker-parent-timeout' } });
+    close();
+    return false;
+}
+const watch = setInterval(parentAlive, 250);
 process.on('message', message => {
     if (closing || !message) return;
+    if (!parentAlive()) return;
     if (message.type === 'lease') parentLease = now();
     else if (message.type === 'stop') close(message.preserveFrame === true);
     else if ((message.type === 'arm' || message.type === 'start') && !player) {
-        parentLease = now(); player = createPlayer(message.options, send);
-        if (message.type === 'start') player.start(message.session);
-        else player.arm(message.session);
+        parentLease = now(); session = message.session;
+        player = createPlayer(message.options, playback);
+        if (message.type === 'start') player.start(session);
+        else player.arm(session);
+    } else if (message.type === 'acquire-format') {
+        acquireFormat(message.displayHeight);
     } else if (message.type === 'configure' && player) {
         try {
             if (!player.configure(message.profile)) throw new Error('playback-configured');

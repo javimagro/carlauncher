@@ -2,6 +2,9 @@
 
 const service = 'de.bmw.infotainment.drivingexcitement.PredictiveThermalManagement';
 const feedback = { VWM_OFF_FEEDBACK: 0, VWM_MANUALON_FEEDBACK: 1, VWM_AUTO_FEEDBACK: 2, VWM_MANUALONAUTO_FEEDBACK: 3 };
+const manualOff = { command: 'VWMDEACTIVATED', feedback: feedback.VWM_OFF_FEEDBACK };
+const manualOn = { command: 'MANUALMODUSON', feedback: feedback.VWM_MANUALON_FEEDBACK };
+const manualWithAuto = { command: 'MANUALAUTOMODUSON', feedback: feedback.VWM_MANUALONAUTO_FEEDBACK };
 const restrictions = { NO_RESTRICTIONS: 0, INSUFFICIENT_RANGE: 1, CHARGING_PROCESS: 2,
     INSUFFICIENT_RESIDUAL_RANGE: 3, CRITICAL_RANGE: 4, MAX_EFFICIENT_ACTIVE: 5 };
 const code = (value, names, max) => Number.isInteger(value) && value >= 0 && value <= max ? value :
@@ -76,15 +79,15 @@ function createPreconditioning(builders, options) {
             failure = null;
             if (!fresh() || state.mode === null || state.active === null) { result = 'unavailable'; return false; }
             if (command.enabled && state.restriction !== 0) { result = 'restricted'; return false; }
-            // Hmi8 calcOperationCommandVWM: manual=2, automatic=1, both=3.
-            // OFF deliberately deactivates the function, including preparation from a route.
-            const mode = command.enabled ? (state.mode === 2 || state.mode === 3 ? 3 : 2) : 0;
-            pending = { enabled: command.enabled, feedback: mode === 2 ? 1 : mode, at: now() };
+            // The typed proxy sends the enum name. Feedback has its own enum.
+            const automatic = state.mode === feedback.VWM_AUTO_FEEDBACK || state.mode === feedback.VWM_MANUALONAUTO_FEEDBACK;
+            const mode = command.enabled ? (automatic ? manualWithAuto : manualOn) : manualOff;
+            pending = { enabled: command.enabled, feedback: mode.feedback, at: now() };
             result = null; writing = true;
             // A getter already in flight before the command must not acknowledge it.
             serial++;
             try {
-                await proxy.operationMode.setValue({ operationModeVWM: mode });
+                await proxy.operationMode.setValue({ operationModeVWM: mode.command });
                 if (!stopped) read();
                 return !stopped;
             } catch (error) {

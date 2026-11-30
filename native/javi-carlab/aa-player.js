@@ -4,6 +4,7 @@ const { spawn } = require('child_process');
 const { createRing } = require('./tdt-player');
 const { createMux, maxFrame, timestamp } = require('./aa-ts-mux');
 const { resolveGeometry, createReader, cropFrame, nals, spsSize } = require('./aa-frame');
+const { createListDetector } = require('./aa-lists');
 const monotonic = () => { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1000000; };
 const queueLimit = 2 * 1024 * 1024;
 const videoWatchMs = 4000;
@@ -42,6 +43,7 @@ function createPlayer(options, send) {
     let warm = [], warmBytes = 0, freshAfter, prerollEndPts, closing = Promise.resolve(), owned = [];
     const counters = { encoded: 0, decoded: 0, waitingKey: 0, preconfigureDropped: 0, reordered: 0, maxGapMs: 0, capture: {} };
     function emit(message) { if (!stopped) send(message); }
+    const lists = createListDetector(open => emit({ type: 'list', open }));
     function timer(fn, ms, repeat) { const t = repeat ? setInterval(fn, ms) : setTimeout(fn, ms); timers.push({ t, repeat }); return t; }
     function track(child) {
         const item = { child, closed: false };
@@ -79,6 +81,7 @@ function createPlayer(options, send) {
         });
     }
     function releaseProcesses() {
+        lists.reset();
         generation++;
         timers.forEach(item => item.repeat ? clearInterval(item.t) : clearTimeout(item.t)); timers = [];
         if (reader) reader.close();
@@ -200,7 +203,8 @@ function createPlayer(options, send) {
                 const n = Math.min(output.length - outputAt, data.length - at);
                 data.copy(output, outputAt, at, at + n); at += n; outputAt += n;
                 if (outputAt !== output.length) continue;
-                ring.push(nativeCrop ? output : cropFrame(output, cropped)); outputAt = 0;
+                const frame = nativeCrop ? output : cropFrame(output, cropped);
+                ring.push(frame); outputAt = 0;
                 const atMs = now();
                 if (lastPicture) counters.maxGapMs = Math.max(counters.maxGapMs, atMs - lastPicture);
                 lastPicture = atMs; counters.decoded++;
@@ -209,6 +213,7 @@ function createPlayer(options, send) {
                     emit({ type: 'video', file: ring.file, geometry });
                     emit({ type: 'status', status: 'playing', detail: { firstFrameMs: Math.round(atMs - firstAt) } });
                 }
+                lists.frame(frame, geometry);
             }
         } catch (_) { fail('video-ring'); }
     }

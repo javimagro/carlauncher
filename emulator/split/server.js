@@ -33,6 +33,7 @@ const renderer = {
 const names = new Map([['javi_carlauncher_preview', 'launcher'], ['javi_panel_radio_demo', 'panel']]);
 const layers = new Map();
 const viewers = new Set();
+const tdtAudio = home && live && require('./tdt-browser-audio').listeners();
 let homeSession;
 let gesture;
 let knob = 0;
@@ -156,6 +157,7 @@ const web = http.createServer(async (req, res) => {
         res.writeHead(403).end();
         return;
     }
+    if (tdtAudio && req.method === 'GET' && req.url === '/tdt-audio.mp3') { tdtAudio.connect(res); return; }
     if (req.method === 'GET' && req.url === '/frames') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
         res.flushHeaders();
@@ -207,6 +209,8 @@ const web = http.createServer(async (req, res) => {
     if (home && req.url === '/') {
         res.end(fs.readFileSync(filename, 'utf8')
             .replace('<html lang="es">', '<html lang="es" data-drivehub>')
+            .replace('<!-- tdt-audio -->', tdtAudio ?
+                '<p><span id="tdt-audio-label">Audio de TDTWorld</span> <audio aria-labelledby="tdt-audio-label" controls preload="none" src="/tdt-audio.mp3"></audio></p>' : '')
             .replace('CarLauncher · Prueba de panel derecho', 'BMWLauncher · Vista local')
             .replace('CarLauncher · Prueba de panel derecho', 'BMWLauncher · Vista local')
             .replace('Pantalla de CarLauncher', 'Pantalla de BMWLauncher')
@@ -224,7 +228,8 @@ web.listen(port, '127.0.0.1', () => {
         if (home) {
             const launcher = homeSession = fork(path.join(__dirname, 'drivehub.js'), [
                 pipe, store, live ? 'live' : 'fixture', process.argv.includes('--telemetry') ? 'telemetry' : ''
-            ]);
+            ], tdtAudio ? { serialization: 'advanced' } : {});
+            if (tdtAudio) launcher.on('message', message => tdtAudio.publish(message));
             launcher.on('exit', (code) => process.exit(code || 1));
             console.log(`BMWLauncher en http://${host}/`);
             return;

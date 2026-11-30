@@ -593,6 +593,7 @@ function tdtworld(cv, x, y, w, h, tdt, focused, clipLeft, clipRight, now) {
         const audioError = {
             'audio-unavailable': 'Audio no disponible', 'audio-alsa': 'Audio · ALSA no disponible',
             'audio-focus-wait': 'Audio · conectando con BMW', 'audio-focus-lost': 'Audio · otra fuente activa',
+            'audio-focus-read': 'Audio · BMW no responde',
             'audio-focus-error': 'Audio · foco BMW no disponible',
             'audio-open': 'Audio · no se abre la salida', 'audio-format': 'Audio · formato no admitido',
             'audio-timeout': 'Audio · la salida no arranca', 'audio-stall': 'Audio · ALSA sin avance',
@@ -756,7 +757,7 @@ function energy(cv, readings, art, vehicle, navigation, reserved = 0) {
 function drawToast(cv, { message, severity }) {
     const p = navigationPalettes.night;
     const ink = severity === 'error' ? '#FF717A' : severity === 'warning' ? '#FFD166' : p.accent;
-    const width = 460, size = 22, leading = 29, inset = 24, textOffset = 80;
+    const width = 508, size = 22, leading = 29, inset = 32, textOffset = 92;
     const textWidth = width - textOffset - inset;
     const maxLines = 5;
     const lines = wrap(cv, message, size, () => textWidth, bold).slice(0, maxLines + 1);
@@ -764,17 +765,17 @@ function drawToast(cv, { message, severity }) {
         lines.length = maxLines;
         lines[maxLines - 1] += '…';
     }
-    const boxHeight = 68 + (lines.length - 1) * leading;
+    const boxHeight = 84 + (lines.length - 1) * leading;
     const x = Math.round(map.x + (map.w - width) / 2);
     const y = Math.round((height - boxHeight) / 2);
-    const iconX = x + 42, iconY = y + boxHeight / 2;
+    const iconX = x + inset + 17, iconY = y + boxHeight / 2;
     cv.roundRect(x, y, width, boxHeight, 12, '#000000');
     cv.strokeRoundRect(x, y, width, boxHeight, 12, 1, p.line);
     cv.circle(iconX, iconY, 17, ink);
     cv.circle(iconX, iconY, 15, '#000000');
     cv.circle(iconX, iconY - 6, 1.8, ink);
     cv.roundRect(iconX - 1.5, iconY - 1, 3, 10, 1.5, ink);
-    lines.forEach((line, index) => fit(cv, line, x + textOffset, y + 41 + leading * index,
+    lines.forEach((line, index) => fit(cv, line, x + textOffset, y + 49 + leading * index,
         size, textWidth, p.text, bold));
 }
 

@@ -127,8 +127,67 @@ function createPcmQueue(limit) {
     };
 }
 
+// Keep a 100 ms lead using the reported ALSA position when available.
+function createPcmPlayout(queue, output, clock, highWater) {
+    const framesPerMs = 48, frameBytes = 4, leadMs = 100;
+    let previous = clock(), mediaTime = previous, nextWrite;
+    function time() {
+        const wall = clock();
+        const elapsed = wall - previous;
+        const device = output.deviceClock();
+        if (device && nextWrite !== undefined && wall - device.wall <= 250) {
+            // Interpolate between 50-ms reports, bounded by submitted audio.
+            // A late report or a sink replacement must never rewind the picture.
+            mediaTime = Math.max(mediaTime, Math.min(mediaTime + elapsed, nextWrite, device.time + wall - device.wall));
+            previous = wall;
+            return mediaTime;
+        }
+        // If the whole worker was suspended, the device could only play the
+        // samples already sent. Rebase both schedules at the end of that reserve.
+        const reserve = nextWrite === undefined ? 0 : nextWrite - mediaTime;
+        mediaTime += elapsed > leadMs && reserve > 0 && output.isReady() && output.canWrite()
+            ? Math.min(elapsed, reserve) : elapsed;
+        previous = wall;
+        return mediaTime;
+    }
+    function refill() {
+        const at = time();
+        if (nextWrite === undefined) nextWrite = at;
+        if (!output.canWrite()) {
+            // The decoded FIFO reserves one second beyond its high-water mark.
+            // If a full producer also has half that reserve overdue at the pipe,
+            // free the failed sink while there is room for the next FFmpeg chunk.
+            // With room to spare the ordinary no-drain timeout remains in charge.
+            if (queue.bytes() < highWater || at - nextWrite <= 500) return;
+            output.retireBlocked();
+            if (!output.canWrite()) return;
+        }
+        const target = at + (output.isReady() ? leadMs : 0);
+        let due = Math.min(leadMs * framesPerMs, Math.floor((target - nextWrite) * framesPerMs));
+        while (due > 0 && output.canWrite()) {
+            const frames = Math.min(due, 50 * framesPerMs, Math.floor(queue.bytes() / frameBytes));
+            if (!frames) break;
+            const block = Buffer.allocUnsafe(frames * frameBytes);
+            queue.take(block.length, block);
+            nextWrite += frames / framesPerMs;
+            due -= frames;
+            output.write(block, nextWrite);
+        }
+        // Nothing decoded during a source gap. Do not build up a claim on
+        // future samples or issue an unbounded burst when the source resumes.
+        if (queue.bytes() < frameBytes && nextWrite < at) nextWrite = at;
+    }
+    return { refill, time };
+}
+
+function monotonicMs() {
+    const t = process.hrtime();
+    return t[0] * 1000 + t[1] / 1e6;
+}
+
 function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory = '/dev/shm', preview = false,
-    bufferSeconds = preview ? 0 : 2, pacedInput = preview, get, log = console, spawnProcess = spawn, onStats = () => {} } = {}) {
+    bufferSeconds = preview ? 0 : 2, pacedInput = preview, get, log = console, spawnProcess = spawn,
+    clock = monotonicMs, onStats = () => {} } = {}) {
     const w = preview ? 320 : 640;
     const h = preview ? 180 : 360;
     const fps = preview ? 8 : 20;
@@ -136,8 +195,6 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
     const prebuffer = Math.ceil(fps * bufferSeconds);
     const maxFrames = 2 * prebuffer;
     const pcmSize = 48000 * 4 / fps;
-    const epoch = process.hrtime();
-    const clock = () => { const t = process.hrtime(epoch); return t[0] * 1000 + t[1] / 1e6; };
     let capable = preview;
     let job;
     let surface;
@@ -145,6 +202,8 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
     function clearDecoder(current) {
         clearTimeout(current.timer);
         clearTimeout(current.playout);
+        clearInterval(current.pcmTimer);
+        current.pcmTimer = null;
         clearInterval(current.statsTimer);
         const video = current.video;
         current.video = null;
@@ -213,7 +272,6 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
         const frames = [];
         const spareFrames = [];
         const queue = withAudio && prebuffer ? createPcmQueue((maxFrames + fps) * pcmSize) : null;
-        const pcm = queue && Buffer.allocUnsafe(pcmSize);
         let pcmPaused = false, pcmPauses = 0;
         function updatePcmFlow() {
             if (!queue || job !== current || current.video !== video) return;
@@ -227,10 +285,11 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
                 pcmPaused = true; pcmPauses++; video.stdio[3].pause();
             }
         }
-        let output;
+        let output, pcmPlayout;
         if (withAudio) {
             const receiver = queue && { push(bytes) { queue.push(bytes); updatePcmFlow(); } };
-            output = playAudio(video.stdio[3], changed, receiver, audio, spawnProcess, log);
+            output = playAudio(video.stdio[3], changed, receiver, audio, spawnProcess, log, clock);
+            if (queue) pcmPlayout = createPcmPlayout(queue, output, clock, maxFrames * pcmSize);
             current.closeAudio = output.close;
         }
         else if (audio) changed('audio-unavailable');
@@ -276,6 +335,12 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
             } else if (preview) changed('frame');
         }
         if (prebuffer) {
+            const playoutTime = pcmPlayout ? pcmPlayout.time : clock;
+            function feedAudio() {
+                if (job !== current || current.video !== video) return;
+                pcmPlayout.refill();
+                updatePcmFlow();
+            }
             const tick = () => {
                 if (job !== current || current.video !== video) return;
                 try {
@@ -286,25 +351,24 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
                         return;
                     }
                     if (!playing && !decoderEnded && frames.length < prebuffer) return;
-                    const at = clock();
+                    if (pcmPlayout && !current.pcmTimer) {
+                        current.pcmTimer = setInterval(feedAudio, 50);
+                        feedAudio();
+                        if (job !== current || current.video !== video) return;
+                    }
+                    const at = playoutTime();
                     if (!deadline) deadline = at;
                     if (at < deadline) return;
                     const due = Math.floor((at - deadline) * fps / 1000) + 1;
-                    // Recover the media clock after scheduler jitter; never slow PCM
-                    // permanently by treating a late callback as just one 50-ms tick.
+                    // Only the picture queue follows late video deadlines.
                     for (let skip = Math.min(due - 1, frames.length - 1); skip > 0; skip--) {
                         spareFrames.push(frames.shift());
-                        if (queue) queue.take(pcmSize);
                         stats.dropped++;
                     }
                     deadline += due * 1000 / fps;
                     const next = frames.shift();
                     present(next);
                     spareFrames.push(next);
-                    if (queue && job === current && current.video === video) {
-                        // The pending write owns its buffer until the stream consumes it.
-                        if (queue.take(pcmSize, pcm)) output.write(Buffer.from(pcm));
-                    }
                     updatePcmFlow();
                     if (video.stdout.isPaused() && frames.length <= prebuffer) {
                         const pending = pendingBytes;
@@ -314,7 +378,7 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
                     }
                 } finally {
                     if (job === current && current.video === video) {
-                        current.playout = setTimeout(tick, Math.max(1, deadline ? deadline - clock() : 1000 / fps));
+                        current.playout = setTimeout(tick, Math.max(1, deadline ? deadline - playoutTime() : 1000 / fps));
                     }
                 }
             };
@@ -434,4 +498,4 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
     };
 }
 
-module.exports = { createPlayer, createRing, createPcmQueue, hlsProgram };
+module.exports = { createPlayer, createRing, createPcmQueue, createPcmPlayout, hlsProgram };

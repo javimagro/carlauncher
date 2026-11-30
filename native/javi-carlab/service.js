@@ -20,7 +20,6 @@ const { appUid, authorizeApp } = require('./drivehub-uplink.js');
 const { width, height } = require('./drivehub-state.js');
 const { createCockpit } = require('./cockpit.js');
 const { createIntegration: createAndroidAuto } = require('./aa-integration');
-const { createFormat } = require('./aa-format');
 const { createUnderlay } = require('./aa-underlay');
 const { createInput: createAAInput } = require('./aa-input-process');
 const { RenderClient } = require('/var/opt/mgu-render/current/mgu_render_client.js');
@@ -37,6 +36,8 @@ const clusterClient = '/var/opt/cluster-render/current/cluster_render_client.js'
 const lease = createLease('/run/javi-carlab/frontccu.lease', (err) => console.warn('BMWLauncher: captura del mando: ' + err.code));
 const aaVisibleLease = createLease('/run/javi-carlab/aa-visible.lease', (err) => console.warn('BMWLauncher: sesión AA: ' + err.code));
 const cockpitVisibleLease = createLease('/run/javi-carlab/cockpit-visible.lease', (err) => console.warn('BMWLauncher: cuadro: ' + err.code));
+let aaListRequested = false;
+let aaListOwnsRotary = false;
 let screenConfirmed = false;
 let ccuReady = false;
 let launcherVisible = false;
@@ -54,7 +55,7 @@ let stopping = false;
 const inspectGate = createGateProbe();
 const installation = createInstallation(directory, launcherId);
 
-function releaseController() { lease(false); aaVisibleLease(false); }
+function releaseController() { aaListOwnsRotary = false; lease(false); aaVisibleLease(false); }
 
 function controllerState() {
     return { visible: launcherVisible, contextAt, gate, returnContext, exitFailed, ccuReady, screenConfirmed };
@@ -78,9 +79,10 @@ function renewController() {
         });
     }
     const reason = controllerReason(now);
-    lease(reason === 'Captura activa');
+    const rotaryToAA = aaListRequested && inspectGate.aaReady() && underlay.inputReady() && !homeRequest;
+    aaListOwnsRotary = lease(reason === 'Captura activa', rotaryToAA ? 'aa' : 'all') && rotaryToAA;
     aaVisibleLease(underlay.holding() && launcherVisible && screenConfirmed && now - contextAt < 800);
-    session.setController(reason);
+    session.setController(aaListOwnsRotary ? 'Captura activa · lista de Android Auto' : reason);
 }
 
 function loadCockpit() {
@@ -107,7 +109,7 @@ const androidAuto = createAndroidAuto(gpu, {
     ffmpeg: path.join(__dirname, 'bin/ffmpeg'),
     capture: path.join(__dirname, 'bin/aa-capture'),
     input: aaInput,
-    createFormat: options => createFormat(Object.assign({ displayHeight: height }, options)),
+    formatHeight: height,
     requirement: aaRequirement,
     createFocus: underlay.acquire
 });
@@ -122,6 +124,8 @@ const session = createSession(gpu, {
     screenFile: path.join(dataDirectory, 'screen-view'),
     navigationCommand(command) { return launcherVisible && screenConfirmed && navigation.send(JSON.stringify(command) + '\n'); },
     loadCockpit,
+    onAAList(open) { aaListRequested = open; renewController(); },
+    aaListOwnsRotary: () => aaListOwnsRotary,
     onCockpitVisible(visible) { cockpitVisibleLease(visible); },
     onCaptureScreen(confirmed) {
         screenConfirmed = confirmed;

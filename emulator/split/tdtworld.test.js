@@ -613,6 +613,7 @@ test('video continues through audio backpressure and keeps its last frame while 
 });
 
 test('playout starts with buffered video, preserves the last frame on depletion and resumes', async (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1000 });
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdt-buffer-'));
     const decoder = new EventEmitter();
     decoder.kill = () => {};
@@ -621,7 +622,7 @@ test('playout starts with buffered video, preserves the last frame on depletion 
     const statuses = [];
     let attachment;
     const player = createPlayer({ video(id, file) { attachment = file; } }, {
-        directory, bufferSeconds: 0.15, spawnProcess: () => decoder
+        directory, bufferSeconds: 0.15, clock: Date.now, spawnProcess: () => decoder
     });
     t.after(() => { player.stop(); fs.rmdirSync(directory); });
     player.ready({ video: true });
@@ -630,17 +631,17 @@ test('playout starts with buffered video, preserves the last frame on depletion 
     const frame = Buffer.alloc(640 * 360 * 3 / 2);
     decoder.stdout.write(frame);
     decoder.stdout.write(frame);
-    await delay(80);
+    t.mock.timers.tick(50);
     assert.equal(attachment, undefined);
     decoder.stdout.write(frame);
 
-    for (let i = 0; i < 25 && !statuses.includes('buffering'); i++) await delay(20);
+    for (let i = 0; i < 4; i++) t.mock.timers.tick(50);
     assert.deepEqual(statuses, ['playing', 'buffering']);
     const file = attachment;
     assert.equal(fs.readFileSync(file).readUInt32LE(16), 3);
 
     for (let i = 0; i < 3; i++) decoder.stdout.write(frame);
-    for (let i = 0; i < 25 && statuses.length < 3; i++) await delay(20);
+    t.mock.timers.tick(50);
     assert.deepEqual(statuses, ['playing', 'buffering', 'playing']);
     assert.equal(attachment, file);
     assert.ok(fs.readFileSync(file).readUInt32LE(16) > 3);
@@ -648,20 +649,22 @@ test('playout starts with buffered video, preserves the last frame on depletion 
 
 
 test('a segment burst applies video backpressure and plays every queued frame', async (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1000 });
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdt-burst-'));
     const decoder = new EventEmitter();
     decoder.kill = () => {};
     decoder.stdout = new PassThrough(); decoder.stderr = new PassThrough();
     let attachment;
     const player = createPlayer({ video(id, file) { attachment = file; } }, {
-        directory, bufferSeconds: 0.15, spawnProcess: () => decoder
+        directory, bufferSeconds: 0.15, clock: Date.now, spawnProcess: () => decoder
     });
     t.after(() => { player.stop(); fs.rmdirSync(directory); });
     player.ready({ video: true }); player.start(first.sources, () => {});
     await new Promise((resolve) => setImmediate(resolve));
     decoder.stdout.write(Buffer.alloc(640 * 360 * 3 / 2 * 10));
     assert.equal(decoder.stdout.isPaused(), true);
-    await eventually(() => attachment && fs.readFileSync(attachment).readUInt32LE(16) === 10);
+    for (let i = 0; i < 10; i++) t.mock.timers.tick(50);
+    assert.equal(fs.readFileSync(attachment).readUInt32LE(16), 10);
     assert.equal(decoder.stdout.isPaused(), false);
     // Cancelling another full burst releases the pipe and ignores old frames.
     decoder.stdout.write(Buffer.alloc(640 * 360 * 3 / 2 * 10));
@@ -695,6 +698,7 @@ test('an initial HTTP failure retries with audio and never downgrades silently t
 });
 
 test('decoded PCM is throttled only with buffered video and drains after sink failure or cancellation', async (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1000 });
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdt-pcm-flow-'));
     const decoder = new EventEmitter(), sink = new EventEmitter();
     decoder.kill = sink.kill = () => {};
@@ -703,7 +707,7 @@ test('decoded PCM is throttled only with buffered video and drains after sink fa
     sink.stdin = new PassThrough(); sink.stderr = new PassThrough(); sink.stdin.resume();
     let attachment;
     const player = createPlayer({ video(id, file) { attachment = file; } }, {
-        directory, bufferSeconds: 0.15, audio: { command: 'sink', args: [], maxRetries: 0 },
+        directory, bufferSeconds: 0.15, clock: Date.now, audio: { command: 'sink', args: [], maxRetries: 0 },
         log: { warn() {} }, spawnProcess: (command) => command === 'sink' ? sink : decoder
     });
     t.after(() => { player.stop(); fs.rmdirSync(directory); });
@@ -714,7 +718,8 @@ test('decoded PCM is throttled only with buffered video and drains after sink fa
     decoder.stdout.write(Buffer.alloc(640 * 360 * 3 / 2 * 6));
     assert.equal(decoder.stdio[3].isPaused(), true, 'preserve decoded-ahead PCM instead of dropping it');
     sink.emit('close', 8);
-    await eventually(() => attachment && fs.readFileSync(attachment).readUInt32LE(16) === 6);
+    for (let i = 0; i < 6; i++) t.mock.timers.tick(50);
+    assert.equal(fs.readFileSync(attachment).readUInt32LE(16), 6);
     assert.equal(decoder.stdio[3].isPaused(), false, 'ALSA failure must not leave the decoder blocked');
     decoder.stdio[3].write(Buffer.alloc(64000));
     decoder.stdout.write(Buffer.alloc(640 * 360 * 3 / 2 * 6));

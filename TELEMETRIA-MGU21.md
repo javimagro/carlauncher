@@ -91,6 +91,10 @@ En la prueba manual posterior, el usuario inició el precalentamiento desde el m
 
 ### Botón de preacondicionamiento HV
 
+En el i4, el 30 de noviembre, el botón del menú Carga estaba disponible con `statusVWM=4`, modo automático y `NO_RESTRICTIONS`. Al pulsarlo desde BMW, el feedback pasó a manual más automático. El indicador de actividad pasó de 4 a 5 unos 5,9 s después. Que el modo cambie antes de arrancar el calentamiento es válido. El getter con el esquema original de la app entregó los nombres de las enumeraciones como cadenas. El manifiesto instalado declaraba permiso de escritura para `operationMode`.
+
+BMWLauncher entregaba el número 3 al proxy tipado en ese escenario y ocultaba el detalle de la excepción tras el aviso genérico. La revisión envía los nombres del esquema de BMW (`MANUALMODUSON`, `MANUALAUTOMODUSON` o `VWMDEACTIVATED`) y espera a que el vehículo confirme el modo con una muestra posterior. Un doble del proxy que exige nombres reproduce el aviso con el código previo. Se comprobó la lectura, el cambio de modo y el indicador del menú original. La prueba del botón de BMWLauncher se registra en la bitácora.
+
 Revisión local 0.2.11, 2026-11-14: a la izquierda de Datos aparece una batería con ventilador y la etiqueta HV. Una pulsación completa pide activación manual; una segunda pide desactivación. El color seleccionado se basa en feedback manual o actividad real, no en una variable optimista. Automático habilitado sin actividad no se presenta como una petición manual ya activa. Mientras espera no admite pulsaciones repetidas. Mantiene la temperatura bajo control de BMW; tener preparación habilitada no prueba que el calentador esté consumiendo.
 
 Contrato comprobado con el catálogo privado 036.010.004 y desensamblado de Hmi8 (SHA-256 `7aa4f8d007ce505fada5572a9643f542e8f8056e7d0ac3d25acc524607d30e20`):

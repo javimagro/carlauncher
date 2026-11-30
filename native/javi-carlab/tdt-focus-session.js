@@ -97,7 +97,24 @@ function createSession(someip, options) {
         await release(id);
         throw new Error('connect');
     }
-    return { connect, state, acquire, release,
+    function watch(id) {
+        let missed = false;
+        return async () => {
+            let current;
+            try { current = await state(id); }
+            catch (_) {
+                // A missing reply does not say who owns the source. Allow one
+                // more poll, without asking BMW to acquire or renew the focus.
+                if (missed) return 'read';
+                missed = true;
+                return undefined;
+            }
+            missed = false;
+            return current.ready ? undefined : 'lost';
+        };
+    }
+
+    return { connect, state, acquire, release, watch,
         close: () => proxy ? proxy.shutdown() : Promise.resolve() };
 }
 module.exports = { createSession, validId, owned, clientId };

@@ -21,6 +21,10 @@ function createAAPlayer(gpu, options) {
         if (current.closePromise) return current.closePromise;
         current.closed = true;
         clearInterval(current.lease);
+        if (current.pendingFormat) {
+            current.pendingFormat.reject(new Error('geometry-cancelled'));
+            current.pendingFormat = undefined;
+        }
         const keepRing = preserveFrame && current.ring === displayedRing;
         if (current.ring && !keepRing) fs.unlink(current.ring, () => {});
         if (!current.child) return (current.closePromise = Promise.resolve());
@@ -29,7 +33,9 @@ function createAAPlayer(gpu, options) {
             function complete(error) {
                 if (finished) return;
                 finished = true; clearTimeout(force); clearTimeout(deadline);
-                if (error) reject(error); else resolve();
+                if (current.formatRequested && !current.formatRestored) reject(new Error('format-restoration-unconfirmed'));
+                else if (error) reject(error);
+                else resolve();
             }
             function onClose() {
                 complete(current.closeAcknowledged && current.cleanExit ? null : new Error(current.closeError || 'worker-close-unconfirmed'));
@@ -82,6 +88,7 @@ function createAAPlayer(gpu, options) {
                 let lastContact;
                 child.stderr.on('data', () => {});
                 child.on('error', () => fail('worker-start'));
+                child.once('disconnect', () => fail('worker-ipc'));
                 child.once('close', (code, signal) => {
                     current.processClosed = true;
                     current.cleanExit = code === 0 && !signal;
@@ -92,6 +99,8 @@ function createAAPlayer(gpu, options) {
                     if (!message) return;
                     if (message.type === 'closed') {
                         current.closeAcknowledged = message.ok === true;
+                        current.formatRestored = message.restoration === 'observed' ||
+                            (!current.receivedProfile && message.restoration === 'not-required');
                         if (typeof message.error === 'string' &&
                             /^(capture-close-unconfirmed|capture-cleanup-pending|playback-close-timeout)$/.test(message.error))
                             current.closeError = message.error;
@@ -117,12 +126,23 @@ function createAAPlayer(gpu, options) {
                             const previousRing = displayedRing; displayedRing = message.file;
                             if (previousRing && previousRing !== displayedRing) fs.unlink(previousRing, () => {});
                         }
+                    } else if (message.type === 'format-profile' && current.pendingFormat) {
+                        current.receivedProfile = true;
+                        current.pendingFormat.resolve(message.profile);
+                        current.pendingFormat = undefined;
                     } else if (message.type === 'status') {
                         if (message.status === 'error') { const detail = message.detail; stop(); changed('error', detail); }
-                        else if (message.status === 'recovery-needed') { current.playing = false; changed('recovery-needed', message.detail); }
+                        else if (message.status === 'recovery-needed') {
+                            current.playing = current.listOpen = false;
+                            changed('recovery-needed', message.detail);
+                        }
                         else if (['armed', 'playing'].indexOf(message.status) >= 0) {
                             current.playing = message.status === 'playing'; changed(message.status, message.detail);
                         }
+                    } else if (message.type === 'list' && current.playing && typeof message.open === 'boolean' &&
+                        message.open !== current.listOpen) {
+                        current.listOpen = message.open;
+                        changed('list');
                     } else if (message.type === 'stats') counters = message.value;
                 });
                 const send = message => {
@@ -150,6 +170,16 @@ function createAAPlayer(gpu, options) {
         else begin();
         return true;
     }
+    function acquireFormat(displayHeight) {
+        const current = job;
+        if (!current || !current.send || current.closed || current.formatRequested)
+            return Promise.reject(new Error('format-owner'));
+        current.formatRequested = true;
+        return new Promise((resolve, reject) => {
+            current.pendingFormat = { resolve, reject };
+            current.send({ type: 'acquire-format', displayHeight });
+        });
+    }
     function configure(profile) {
         if (!job || job.closed || job.configured) return false;
         const selected = resolveGeometry(profile, options.nativeCrop), current = job;
@@ -169,8 +199,10 @@ function createAAPlayer(gpu, options) {
         return arm(session, changed, settings) && configure(profile);
     }
     return {
+        acquireFormat,
         ready(info) { capable = !!(info && info.video && gpu && typeof gpu.video === 'function'); if (!capable) stop(); },
         arm, configure, start, stop, stopAsync: stop, frame: () => surface, stats: () => counters,
+        listOpen: () => !!(job && job.playing && job.listOpen),
         inputPoint: (rect, x, y, clamp) => surface && job && job.playing ? mapInputPoint(rect, x, y, clamp, surface.geometry) : null,
         geometry
     };

@@ -2,12 +2,14 @@
 const { createFocus } = require('./tdt-audio-focus');
 
 // Audio failure never pauses FFmpeg's PCM pipe or restarts its video decoder.
-function playAudio(pcm, changed, queue, audio, spawn, log) {
+function playAudio(pcm, changed, queue, audio, spawn, log, clock) {
     const stats = { receivedBytes: 0, submittedBytes: 0, droppedBytes: 0,
-        notReadyBytes: 0, blockedBytes: 0, backpressure: 0, failures: 0 };
+        notReadyBytes: 0, blockedBytes: 0, backpressure: 0, failures: 0, fifoRetirements: 0,
+        lastDeviceFrames: null, lastDeviceDelayFrames: null };
     let sink, ready = false, blocked = false, stopped = false;
     let timer, stalled, retry, draining;
     let failures = 0;
+    let sentFrames = 0, mediaOrigin, deviceReport;
     let tail = Buffer.alloc(0);
     // At 48 kHz stereo S16LE this holds at most 100 ms while the pipe drains.
     // Never splice later PCM onto a gap: overflow retires this sink generation.
@@ -31,6 +33,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log) {
         const old = sink;
         sink = null;
         ready = blocked = false;
+        sentFrames = 0; mediaOrigin = deviceReport = undefined;
         if (old) {
             old.kill();
             const force = setTimeout(() => { if (old.exitCode === null) old.kill('SIGKILL'); }, 500);
@@ -57,7 +60,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log) {
                 focusFailed = true; focusReady = false;
                 clearTimeout(retry); retry = null; release();
                 if (focus) focus.close();
-                changed(reason === 'lost' ? 'audio-focus-lost' : 'audio-focus-error');
+                changed(reason === 'lost' ? 'audio-focus-lost' : reason === 'read' ? 'audio-focus-read' : 'audio-focus-error');
             };
             focus = (audio.createFocus || createFocus)(lost);
             focus.start().then(() => {
@@ -68,7 +71,10 @@ function playAudio(pcm, changed, queue, audio, spawn, log) {
             return;
         }
         let peer;
-        try { peer = spawn(audio.command, audio.args, { stdio: ['pipe', audio.handshake ? 'pipe' : 'ignore', 'pipe'] }); }
+        const options = { stdio: ['pipe', audio.handshake ? 'pipe' : 'ignore', 'pipe'] };
+        if (clock && queue && audio.handshake)
+            options.env = Object.assign({}, process.env, { BMWLAUNCHER_TDT_PCM_CLOCK: '1' });
+        try { peer = spawn(audio.command, audio.args, options); }
         catch (_) { fail(sink, 'unavailable'); return; }
         sink = peer;
         changed('audio-connecting');
@@ -108,18 +114,33 @@ function playAudio(pcm, changed, queue, audio, spawn, log) {
         });
         if (!audio.handshake) { ready = true; changed('audio-ready'); return; }
         peer.stdout.on('data', (chunk) => {
-            if (sink !== peer || ready) return;
-            reply = (reply + String(chunk)).slice(0, 32);
-            if (!reply.startsWith('ready\n')) return;
-            clearTimeout(timer);
-            ready = true;
-            changed('audio-ready');
+            if (sink !== peer) return;
+            const lines = (reply + String(chunk)).split('\n');
+            reply = lines.pop().slice(-64);
+            for (const line of lines) {
+                if (sink !== peer) break;
+                if (!ready && line === 'ready') {
+                    clearTimeout(timer);
+                    ready = true;
+                    changed('audio-ready');
+                } else if (clock && mediaOrigin !== undefined) {
+                    const match = /^pcm (\d{1,15}) (\d{1,5})$/.exec(line);
+                    if (!match) continue;
+                    const accepted = Number(match[1]), delay = Number(match[2]);
+                    if (accepted > sentFrames || delay > accepted || delay > 48000 ||
+                        (deviceReport && accepted <= deviceReport.accepted)) continue;
+                    deviceReport = { accepted, delay, wall: clock(), time: mediaOrigin + (accepted - delay) / 48 };
+                    stats.lastDeviceFrames = accepted; stats.lastDeviceDelayFrames = delay;
+                }
+            }
         });
         timer = setTimeout(() => failure('timeout'), 4000);
     }
-    function submit(peer, bytes) {
+    function submit(peer, bytes, mediaEnd) {
         try {
             const accepted = peer.stdin.write(bytes);
+            sentFrames += bytes.length / 4;
+            if (mediaEnd !== undefined) mediaOrigin = mediaEnd - sentFrames / 48;
             stats.submittedBytes += bytes.length; // Pipe submission, not audible playback.
             if (!accepted) {
                 stats.backpressure++; blocked = true;
@@ -130,7 +151,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log) {
             fail(peer, 'pipe');
         }
     }
-    function write(bytes) {
+    function write(bytes, mediaEnd) {
         if (stopped || !ready) {
             stats.droppedBytes += bytes.length; stats.notReadyBytes += bytes.length;
             return;
@@ -144,7 +165,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log) {
             }
             return;
         }
-        submit(sink, bytes);
+        submit(sink, bytes, mediaEnd);
     }
     pcm.on('data', (bytes) => {
         if (stopped) return;
@@ -160,6 +181,10 @@ function playAudio(pcm, changed, queue, audio, spawn, log) {
     pcm.on('error', () => { if (sink) fail(sink, 'unavailable'); });
     return {
         write,
+        isReady: () => ready,
+        canWrite: () => !blocked && !stopped,
+        deviceClock: () => deviceReport,
+        retireBlocked() { if (blocked && sink) { stats.fifoRetirements++; fail(sink, 'pipe'); } },
         drain(done) {
             if (!sink || !ready) { done(); return; }
             const peer = sink;

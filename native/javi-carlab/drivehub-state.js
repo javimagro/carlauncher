@@ -47,6 +47,7 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
     let articleCount = 0;
     let knob;
     let pressed = false;
+    let pressBelongsToAA = false;
     let tilt = 0;
 
     function position() {
@@ -157,6 +158,7 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
             gesture = undefined;
             knob = undefined;
             pressed = false;
+            pressBelongsToAA = false;
             tilt = 0;
             if (radio) radio.back();
             select(state.selected, targetPage);
@@ -170,18 +172,22 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
             else if (radio && cards[state.selected].id === 'radio') radio.skip(direction);
             else moveCard(direction);
         },
-        controller(event) {
+        controller(event, rotaryToAA) {
             if (event.knob === knobRange || (event.press === 15 && event.tilt === 15)) return;
-            const down = event.press === 1 || event.press === 2;
+            const physicalDown = event.press === 1 || event.press === 2;
+            if (rotaryToAA) { pressed = false; pressBelongsToAA = physicalDown; }
+            else if (!physicalDown) pressBelongsToAA = false;
+            const press = rotaryToAA || pressBelongsToAA ? 0 : event.press;
+            const down = press === 1 || press === 2;
             const direction = directions[event.tilt];
             if (knob === undefined) {
                 knob = event.knob;
-                pressed = down ? event.press : false;
+                pressed = down ? press : false;
                 tilt = direction;
                 return;
             }
             const delta = (event.knob - knob + knobRange + halfKnobRange) % knobRange - halfKnobRange;
-            if (delta && Math.abs(delta) <= 64) {
+            if (!rotaryToAA && delta && Math.abs(delta) <= 64) {
                 if (tdt && cards[state.selected].id === 'tdtworld') tdt.rotate(delta);
                 else if (!(radio && cards[state.selected].id === 'radio' && radio.rotate(delta))) moveCard(delta);
             }
@@ -194,18 +200,18 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
                     moveCard(direction === 'left' ? -1 : 1);
                 }
             } else if (radio && cards[state.selected].id === 'radio') {
-                if (event.press === 2 && pressed !== 2) radio.press(true);
+                if (press === 2 && pressed !== 2) radio.press(true);
                 if (!down && pressed === 1) radio.press(false);
                 if (deflected) radio.rotate(direction === 'up' ? -1 : 1);
             } else if (tdt && cards[state.selected].id === 'tdtworld') {
-                if (event.press === 2 && pressed !== 2) tdt.press(true);
+                if (press === 2 && pressed !== 2) tdt.press(true);
                 if (!down && pressed === 1) tdt.press(false);
                 if (deflected) tdt.tilt(direction === 'up' ? -1 : 1);
             } else {
                 if (down && !pressed) interact(state.selected, 1);
                 if (deflected) interact(state.selected, direction === 'up' ? -1 : 1);
             }
-            pressed = down ? event.press : false;
+            pressed = down ? press : false;
             tilt = direction;
         }
     };
