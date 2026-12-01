@@ -7,11 +7,12 @@ const { createIntegration } = require('../../native/javi-carlab/aa-integration')
 const controllerLease = require('../../native/javi-carlab/controller-lease');
 const homeContext = require('../../native/javi-carlab/home-context');
 
-test('service projects AA before the first rotary sample and restores context when shutting down', async () => {
+test('service projects AA without the wheel and restores MAIN after an outside touch or shutdown', async () => {
     const menu = 'ok 1 11 0 0 0', launcher = 'ok 200 1000 0 0 0', aa = 'ok 1 50 0 0 0';
     const commands = [], exits = [], timers = new Map();
     const frame = { id: 7 }, leases = new Map(), controllerEvents = [];
-    let context = menu, adapter, terminate, playerChanged, receive, disconnected, setAAList;
+    let context = menu, adapter, terminate, playerChanged, receive, disconnected, setAAList, dismissLayer;
+    let shown = false;
     let armed = 0;
     const noop = () => {};
     const turn = () => new Promise(resolve => setImmediate(resolve));
@@ -48,9 +49,16 @@ test('service projects AA before the first rotary sample and restores context wh
         } },
         './drivehub-session.js': (gpu, options) => {
             options.aa.ready({ video: true }); setAAList = options.onAAList;
+            dismissLayer = () => {
+                options.aa.setVisible(false);
+                options.onCaptureScreen(false, 'outside-touch');
+                options.onCaptureScreen(false); // The renderer sends STATE after CLOSED.
+            };
             return {
-                show(on, entering) {
-                    if (entering) options.onCaptureScreen(true);
+                show(on) {
+                    if (on === shown) return;
+                    shown = on;
+                    options.onCaptureScreen(on);
                     options.aa.setVisible(on);
                 }, setHome: noop, setController: noop,
                 controller: event => controllerEvents.push(event),
@@ -99,10 +107,20 @@ test('service projects AA before the first rotary sample and restores context wh
     assert.equal(adapter.status().state, 'playing');
     assert.equal(armed, 1);
 
+    dismissLayer(); await turn();
+    await tick();
+    assert.equal(shown, false);
+    assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50', 'open 200 1000']);
+    await tick(); await tick(); await tick();
+    assert.equal(shown, true);
+    assert.equal(armed, 2);
+    playerChanged('playing');
+    assert.equal(adapter.status().state, 'playing');
+
     terminate(); await turn();
     assert.deepEqual(exits, []);
     await tick(); await tick();
-    assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50', 'open 200 1000']);
+    assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50', 'open 200 1000', 'open 1 50', 'open 200 1000']);
     assert.deepEqual(exits, [0]);
     assert.equal(timers.size, 0);
 });

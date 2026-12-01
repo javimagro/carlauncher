@@ -42,6 +42,7 @@ let screenConfirmed = false;
 let ccuReady = false;
 let launcherVisible = false;
 let launcherContextVisible = false;
+let restoringAfterTouch = false;
 let lastContext;
 let returnContext;
 let homeRequest = false;
@@ -130,10 +131,11 @@ const session = createSession(gpu, {
     onAAList(open) { aaListRequested = open; renewController(); },
     aaListOwnsRotary: () => aaListOwnsRotary,
     onCockpitVisible(visible) { cockpitVisibleLease(visible); },
-    onCaptureScreen(confirmed) {
+    onCaptureScreen(confirmed, reason) {
         screenConfirmed = confirmed;
         if (!confirmed) {
-            if (!stopping) underlay.abandon();
+            if (reason === 'outside-touch' && underlay.holding()) restoringAfterTouch = true;
+            if (!stopping && !restoringAfterTouch) underlay.abandon();
             releaseVisibility();
         }
     },
@@ -283,6 +285,13 @@ async function poll() {
         androidAuto.context(context, id);
         await underlay.poll(context, id);
         if (stopping) return;
+        if (restoringAfterTouch) {
+            // CLOSED already stopped AA. Keep its context owner until cleanup
+            // returns MAIN or observes that iDrive selected another screen.
+            session.show(false);
+            if (underlay.holding()) return;
+            restoringAfterTouch = false;
+        }
         let visible = isLauncher(context, id) || underlay.owns(context);
         const callOverlay = launcherContextVisible && isPhoneOverlay(context);
         if (visible) {
@@ -325,6 +334,7 @@ async function poll() {
         console.warn(err.message);
         launcherVisible = false;
         launcherContextVisible = false;
+        restoringAfterTouch = false;
         underlay.abandon();
         lastContext = null;
         homeRequest = false;

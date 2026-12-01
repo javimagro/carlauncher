@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-01 · Android Auto a pantalla completa tras un toque
+
+- El usuario observó que algunos toques dejan visible el Android Auto nativo. `mgu-render` cierra la capa cuando un gesto empieza fuera de la zona registrada. En la vista alta `fitArea` deja libre la columna izquierda del área central. Al recibir `CLOSED`, BMWLauncher perdía además el control de MAIN antes de restaurar su contexto.
+- La zona táctil cubre todo el ancho durante la altura de la capa. Si `CLOSED` llega con MAIN bajo BMWLauncher, se espera la retirada y se restaura la vista solo si iDrive aún mantiene ese mismo contexto. La cámara, la barra del climatizador y los demás contextos siguen bajo el control de iDrive.
+- `display-profile.test.js` comprueba los cuatro bordes con las coordenadas del renderer. `aa-service.test.js` reproduce la capa cerrada y verifica que el servicio recupere la vista y pueda volver a proyectar. Falta comprobar el comportamiento con toques físicos en el i4. [Protocolo del renderer](https://github.com/robertnisipeanu/mgu-store/blob/54c656a/native/mgu-render/PROTOCOL.md#touch-and-controller)
+
 ## 2026-12-01 · Pulsación repetida del icono con Android Auto visible
 
 - En el i4, pulsar el icono de BMWLauncher desde la propia app podía dejar Android Auto esperando con el aviso de cierre sin confirmar. En local, el OAP volvía a ordenar la apertura RHMI aunque su capa siguiera visible sobre MAIN. Esa orden puede desplazar el contexto de la proyección y forzar su retirada.

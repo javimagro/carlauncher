@@ -118,8 +118,8 @@ module.exports = function createSession(gpu, options) {
         dirty = true;
     }
 
-    function reportScreen() {
-        if (options.onCaptureScreen) options.onCaptureScreen(!!(shown && area && touchAvailable && confirmedOnScreen));
+    function reportScreen(reason) {
+        if (options.onCaptureScreen) options.onCaptureScreen(!!(shown && area && touchAvailable && confirmedOnScreen), reason);
     }
 
     function focusCockpit(now) {
@@ -179,7 +179,7 @@ module.exports = function createSession(gpu, options) {
         canGrab = !!info.controller && !options.useOap;
         cv.textScale = area.scale;
         gpu.place(area);
-        gpu.claim(options.onExit ? [{ x: 0, y: 0, w: width, h: height }] : [viewport]);
+        gpu.claim(options.onExit ? [area.touchClaim || { x: 0, y: 0, w: width, h: height }] : [viewport]);
         present();
     });
     gpu.on('touch', (phase, x, y) => {
@@ -227,7 +227,7 @@ module.exports = function createSession(gpu, options) {
         }
     }
     gpu.on('ccu', (event) => { if (shown && onScreen && canGrab) controller(event); });
-    function suspend(exiting) {
+    function suspend(exiting, reason) {
         if (exiting) {
             cockpitFocusUntil = 0;
             if (!cockpitInCall) releaseCockpitFocus();
@@ -240,13 +240,13 @@ module.exports = function createSession(gpu, options) {
         aa.update(false, data.diagnostics);
         navigationUi.reset(exiting);
         preconditioning.reset();
-        reportScreen();
+        reportScreen(reason);
         panel.resetInput();
         tdt.update(Date.now(), false);
         radio.update(Date.now(), false);
     }
-    function hidden() { onScreen = false; suspend(); }
-    gpu.on('closed', hidden);
+    function hidden(reason) { onScreen = false; suspend(false, reason); }
+    gpu.on('closed', () => hidden('outside-touch'));
     gpu.on('close', () => { area = undefined; hidden(); });
     gpu.on('state', (state) => {
         if (state.onScreen && shown) {
