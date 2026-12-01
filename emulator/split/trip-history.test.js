@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { setTimeout: delay } = require('node:timers/promises');
 const { createTripHistory } = require('../../native/javi-carlab/trip-history');
 
 function sample(history, at, duration, altitude) {
@@ -46,7 +45,7 @@ test('the most recent 6000 points fit in a snapshot and are restored on service 
     await restored.close();
 });
 
-test('the new 10-second height sample reaches disk while the service is still running', async t => {
+test('the new 10-second height sample reaches disk while the service is still running', { timeout: 5000 }, async t => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'trip-history-checkpoint-'));
     const file = path.join(directory, 'history.json');
     const original = createTripHistory(file, async () => 'same-boot');
@@ -55,17 +54,26 @@ test('the new 10-second height sample reaches disk while the service is still ru
         await fs.rm(directory, { recursive: true, force: true });
     });
     await original.ready;
+    const callbacks = require('node:fs');
+    const rename = callbacks.rename;
+    let commits = 0;
+    const checkpointed = new Promise((resolve, reject) => {
+        t.mock.method(callbacks, 'rename', (source, destination, finished) => {
+            rename(source, destination, error => {
+                if (destination === file) {
+                    if (error) reject(error);
+                    else if (++commits === 2) resolve();
+                }
+                finished(error);
+            });
+        });
+    });
     sample(original, 1000, 0, 440);
     sample(original, 11000, 10, 450);
-    for (let i = 0; i < 100; i++) {
-        const saved = await fs.readFile(file, 'utf8').catch(() => '{}');
-        if (JSON.parse(saved).at === 11000) {
-            assert.deepEqual(JSON.parse(saved).values, [440, 450]);
-            return;
-        }
-        await delay(10);
-    }
-    assert.fail('the new height was not checkpointed');
+    await checkpointed;
+    const saved = JSON.parse(await fs.readFile(file, 'utf8'));
+    assert.equal(saved.at, 11000);
+    assert.deepEqual(saved.values, [440, 450]);
 });
 
 test('height history resumes after a service restart only for the same boot and continuing native trip', async t => {

@@ -3,7 +3,8 @@
 const { Recorder, play } = require('./vendor/kit_record.js');
 const { Canvas } = require('./vendor/kit_canvas.js');
 const { loadArtwork, parseWeather, weatherUrl } = require('./drivehub-data.js');
-const { drawCockpit, telemetry, bands } = require('./cockpit-view.js');
+const { drawCockpit, composition, telemetry, bands } = require('./cockpit-view.js');
+const { createMapPreview } = require('./cockpit-map-preview.js');
 const { createWeather } = require('./weather-location.js');
 
 const layerStatus = {
@@ -15,8 +16,12 @@ const layerStatus = {
     error: 'Cluster renderer rechazó la capa'
 };
 
-function createCockpit(Client, get, log = console) {
+function createCockpit(Client, get, log = console, { mapPreview = false } = {}) {
     const { x, y, w: width, h: height } = telemetry;
+    const left = mapPreview ? composition.x : x;
+    const telemetryX = x - left;
+    const mapWidth = telemetryX - 16;
+    const preview = mapPreview ? createMapPreview(mapWidth, height) : null;
     let renderer;
     let layer;
     let frameKeys;
@@ -50,7 +55,7 @@ function createCockpit(Client, get, log = console) {
             targetState = undefined;
             if (layer) return;
             layer = client.image({ target: 'widget', klass: 'overlay', contend: false,
-                x, y, w: width, h: height, iw: width, ih: height, fps: 2, sampling: 'bilinear' });
+                x: left, y, w: telemetryX + width, h: height, iw: telemetryX + width, ih: height, fps: 2, sampling: 'bilinear' });
         });
         client.on('layer', (ref, state) => {
             if (renderer !== client || ref !== layer) return;
@@ -130,18 +135,31 @@ function createCockpit(Client, get, log = console) {
             const keys = [JSON.stringify(currentWeather),
                 JSON.stringify([readings.batteryTemperature, readings.preconditioning === true]),
                 JSON.stringify([readings.power, readings.trip.average, readings.trip.averageUnit])];
+            const zoom = preview && preview.update(readings.speed, now);
+            if (preview) keys.push(zoom);
             if (frameKeys && keys.every((key, i) => key === frameKeys[i])) return;
-            cv.reset();
-            drawCockpit(cv, readings, currentWeather, art);
-            play(cv.words(), surface);
-            const rgba = Buffer.from(surface.d.buffer, surface.d.byteOffset, surface.d.byteLength);
-            const dirty = frameKeys && bands.filter((_, i) => keys[i] !== frameKeys[i]);
-            if (dirty && dirty.length < bands.length) {
-                const rects = dirty.map(([y, h]) => ({ x: 0, y, w: width, h }));
-                const pixels = dirty.map(([y, h]) => rgba.slice(y * width * 4, (y + h) * width * 4));
-                renderer.pixels(layer, rects, Buffer.concat(pixels));
-            } else renderer.pixels(layer, null, rgba);
-            frameKeys = keys;
+
+            const dirty = frameKeys ? bands.filter((_, i) => keys[i] !== frameKeys[i]) : bands;
+            const rects = [], pixels = [];
+            if (dirty.length) {
+                cv.reset();
+                drawCockpit(cv, readings, currentWeather, art);
+                play(cv.words(), surface);
+                const rgba = Buffer.from(surface.d.buffer, surface.d.byteOffset, surface.d.byteLength);
+                if (!preview && dirty.length === bands.length) {
+                    if (renderer.pixels(layer, null, rgba) !== false) frameKeys = keys;
+                    return;
+                }
+                dirty.forEach(([y, h]) => {
+                    rects.push({ x: telemetryX, y, w: width, h });
+                    pixels.push(rgba.slice(y * width * 4, (y + h) * width * 4));
+                });
+            }
+            if (preview && (!frameKeys || zoom !== frameKeys[bands.length])) {
+                rects.push({ x: 0, y: 0, w: mapWidth, h: height });
+                pixels.push(preview.pixels(zoom));
+            }
+            if (renderer.pixels(layer, rects, pixels.length > 1 ? Buffer.concat(pixels) : pixels[0]) !== false) frameKeys = keys;
         },
         close() {
             if (ownWeather) { ownWeather.close(); ownWeather = undefined; }

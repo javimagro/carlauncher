@@ -125,6 +125,47 @@ Se corrigió además la configuración que faltaba en las búsquedas escritas. H
 
 La app envía estas tres entradas a **su sesión nueva** mediante `FreeTextSearch.setConfiguration` (método 56), espera la respuesta y solo entonces ejecuta `startSearch`. El manifiesto concede ese método concreto y el verificador contrasta sus campos con el catálogo. Se mantienen `setCCPLocation`, filtros de tipo y recepción de listas; no se cambian preferencias globales ni se usan proveedores externos. Las pruebas de configuración pendiente/rechazada también fallaron antes del cambio. La falta de configuración era una omisión respecto al flujo original; todavía no se ha observado su error específico en la MGU, porque el argumento de tiempo ya impedía crear la sesión.
 
+## Cartografía BMW directa para el cuadro · 30-11-2026
+
+### Qué se ha podido leer
+
+El `ROOT.NDS` extraído de la MGU21 `036.010.004` y la copia del catálogo de Europe JOY 2026-4 usan `ZV-zstd`. El índice observado apunta a bloques zstd que reconstruyen páginas SQLite de 65.536 bytes. Se reprodujo el orden usando el índice y se validaron las seis páginas de cada catálogo con `PRAGMA quick_check`. Cada catálogo tiene cuatro entradas en `productDbTable`; son referencias a productos, no teselas. El formato general concuerda con la documentación de NDS.Classic sobre capas en SQLite. [NDS Association](https://nds-association.org/nds-classic-databaseinspector/)
+
+Del ZIP parcial local se verificó el CRC de diez miembros regionales de hasta 96 MiB. Se reconstruyeron sus SQLite y los diez pasaron `quick_check`. Los miembros verificados contienen índices auxiliares, zonas de tráfico, elementos 3D o vistas de cruces. Por ejemplo, `LME19EI9.NDS` tiene 145 páginas lógicas y 21 filas en `bodyGeometryBlobTable`. Ninguno de los diez miembros verificados contiene `bmdTileTable`. Varios miembros de navegación mayores tienen cabeceras reconocibles pero la copia parcial carece de bloques o falla el CRC. El ensayo no ha validado una tesela de calles, agua o terreno.
+
+### Qué consulta el motor original
+
+REA identificó `libnav_ndslib.so` x86-64, SHA-256 `37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce`. El proveedor profundo no estaba configurado en la sesión de REA. El desensamblado local con Capstone comprobó que las referencias en `0x28f512`, `0x28f528` y `0x28f554` cargan, respectivamente, consultas SQL sobre `bmdTileTable`, `bmdTilePatternTable` y `routingTileTable`, y llaman al mismo preparador en `0x167776`. El dibujo recupera el BLOB `ndsData`, la versión y un identificador de patrón por tesela. El enrutamiento recupera su BLOB en otra tabla. Esto demuestra la existencia de las consultas en esta biblioteca, sin demostrar la decodificación de su geometría ni la igualdad de esquemas entre regiones o versiones.
+
+### Aplicación al cuadro
+
+- **Marcha libre.** Con una muestra completa de Basic Map Display, aislar una tesela de nivel de zoom bajo, validar su geometría y comparar sus carreteras y superficies con el mapa original de esa zona. Solo con esa prueba tiene sentido un lector por ventana y nivel, con E/S en un auxiliar, caché acotada y una paleta propia. La posición GPS normalizada ya llega al cuadro.
+- **Guiado BMW.** La cartografía local puede ser el fondo de la geometría que publica el servicio de guiado BMW. Hay que validar el origen y conservar las paradas y el tramo recorrido de la misma sesión antes de presentar la vista completa.
+- **Guiado Android Auto.** Usar la cartografía BMW como fondo no proporciona el itinerario elegido en el teléfono. Para superponer esa misma ruta hace falta una fuente validada de AA con geometría y paradas. Si solo existe un vídeo secundario, sus píxeles siguen siendo un mapa distinto y su encuadre lo decide la app del teléfono.
+
+El [inspector de páginas NDS](tools/map-runtime/Inspect-Nds.py) usa Python 3.14, abre una copia local en solo lectura y valida en memoria hasta 512 páginas. Imprime nombres y recuentos de tablas, sin exportar teselas ni copiar mapas. Comprobados dos catálogos, diez miembros regionales con CRC válido y el rechazo de un catálogo truncado. Para el siguiente ensayo hace falta una copia íntegra de un miembro que contenga `bmdTileTable` y su patrón asociado. Esta investigación solo utilizó archivos ya guardados en el PC.
+
+### Continuación · marcha libre y zoom por velocidad
+
+El perfil del cuadro original es `1200 / THEME_EGO_MAP_IC_EXT`, con archivos distintos `Bmd3_Guid_EGO_Map_IC_2D.xar` y `Bmd3_Guid_EGO_Map_IC_3D.xar`. En el `NavigationBasic` extraído de esta unidad (SHA-256 `6c58158c13a7d6fe641319a46550b29553209c03572b7c45a52c1be12c8490f5`), la referencia `0x180e03c` carga `map-speed-autozoom-mode` y llama al lector `0x180df88`. Esto identifica una opción de autozoom en el motor original. El perfil efectivo, la curva de velocidad y sus unidades siguen sin observarse en vivo. En el ensayo anterior se verificó que el binario que incluye el objeto 15 sí recibió `SHOW`. La captura de su superficie fue negra en los 485.784 píxeles. La variante posterior con INITIALIZATION y su confirmación por evento está pendiente de probar con imagen.
+
+El prototipo del simulador reproduce `CockpitFreeMapZoom` de CarLauncher `788be1ca`. Interpola entre 10, 35, 70, 100 y 130 km/h con zoom 16,5, 13,5, 12,6, 11,9 y 11,1. Limita la variación a 0,3 niveles/s, ignora cambios inferiores a 0,08 y exige cuatro segundos para acercarse. Una lectura de velocidad ausente conserva el zoom y cancela la espera de acercamiento. Centra el dibujo en la coordenada del coche y reduce las calles locales al alejarse. La captura de cámara, líneas y marcador usa geometría sintética del simulador. Este código no está en el paquete instalado.
+
+La copia parcial del ZIP de JOY conserva páginas completas de siete miembros NHE mayores que no pasaron el control integral. En el prefijo de `NHE86EI9.NDS`, con 3.766 páginas declaradas, se validó la página lógica 120 contra el índice. Contiene las referencias de estadísticas a `bmdTileTable`, `bmdTilePatternTable` y `routingTileTable`. Su SHA-256 descodificado es `4468494af3c886f79da235c79979fae18dec2dfa257ce8886d7adda1d01d2979`. La página 1, que contiene o enlaza el catálogo SQLite, está fuera del fragmento. Los otros seis prefijos con estas referencias también carecen de su página 1. Los nombres de las tablas permiten localizar el miembro adecuado. Sus recuentos no sustituyen una tesela con geometría verificable.
+
+```powershell
+python tools/map-runtime/Inspect-Nds.py RUTA_NHE_LOCAL --page 120
+node --test emulator/split/cockpit-free-map.test.js
+```
+
+La siguiente prueba requiere una copia NHE íntegra del i4 o de una actualización BMW compatible. Con ella se comparará una ventana a poco zoom con el mapa original de la misma zona. Si se ensaya el renderizador original, primero hace falta un control positivo de la captura de una superficie BMW conocida con el mismo método. No se conectó el i4 en esta fase. [Cabecera y tabla de esquema de SQLite](https://www.sqlite.org/fileformat2.html) · [Actualización manual desde BMW](https://bmw-digital.my.site.com/bmwspain/s/article/Gu%C3%ADa-BMW-How-To-Actualizaci%C3%B3n-de-mapas-Actualizaci%C3%B3n-manual-de-mapas-Download-Manager-DLM20-Guardar-mapa-en-memoria-USB-PvKNz)
+
+### Teselas consultadas para el candidato de 0.2.28
+
+La página raíz 37 del fragmento `NHEA2EI9.NDS` llevó a 199 páginas hoja completas. Contienen 3.776 registros SQLite de siete campos con cuerpo BMD y claves de tesela coherentes. Entre ellos hay 662 teselas de nivel 11 y 3.009 de nivel 15. El identificador de nivel 15 `2208552272` da una esquina suroeste WGS84 de 25,29052734° E y 41,484375° N, con lado de 0,00549316°. La muestra cubre Bulgaria. Se contrastaron además las filas de patrones de la página 41 con los recuentos de estadísticas del índice en los siete miembros parciales.
+
+El análisis de la biblioteca original sigue la lectura de la tesela hasta el despachador BMD en `0x2e314c` y `0x25e36c`. También identifica conversiones de coordenadas de la salida de línea. La relación entre los campos binarios de la tesela, las clases de vía y sus polilíneas sigue pendiente de validar. La versión de prueba separa esta evidencia de la geometría sintética que usa para verificar solo la presentación en la unidad. [Empaquetado de identificadores NDS](https://nds.live/specs/tiling-and-coordinates)
+
 ## Qué falta para usar el mapa original
 
 BMW publica su cartografía mediante escenas RAMSES. `MapCoreContent` expone contenidos especializados, no un servidor general de teselas; `MapApiLinksSD` expone topología, no el mapa completo con geometría y etiquetas. Una escena RAMSES tampoco equivale a teselas que podamos recolorear: el cliente propietario construye la escena. [Modelo de RAMSES](https://ramses-sdk.readthedocs.io/en/latest/core.html).

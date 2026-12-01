@@ -1,5 +1,25 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-11-30 · Candidato de prueba del mapa del cuadro
+
+- El widget mantiene una sola capa. La imagen de 1010 × 510 añade el mapa de prueba a la izquierda de la telemetría y actualiza cada zona por separado. El simulador comprobó que la telemetría conserva sus píxeles y coordenadas anteriores y que variar la velocidad solo redibuja el mapa.
+- Se comprobó el tamaño y el envío de rectángulos con el cliente de Cluster renderer bajo Node 8.16.2. En la prueba local con 41 muestras, la preparación del cuadro tuvo p95 de 34,3 ms. Pendiente comprobar composición y rendimiento en el i4.
+- La maqueta de calles está identificada en la imagen. Se encontraron teselas y patrones en los fragmentos de BMW, con coordenadas de cobertura verificadas. La geometría de carreteras todavía no forma parte del candidato.
+
+## 2026-11-30 · Cámara de marcha libre para el mapa del cuadro
+
+- El prototipo del simulador centra el coche y aplica los cinco niveles de zoom por velocidad de CarLauncher, su transición gradual y la espera de cuatro segundos antes de acercarse. Se comprobó a 10, 35 y 130 km/h con geometría sintética, fuera del paquete instalado.
+- Las extracciones locales confirman los recursos EGO IC de BMW y la lectura de la opción de autozoom en NavigationBasic. Se encontraron páginas indexadas de siete miembros NHE con estadísticas de las tablas de mapa y enrutamiento. El inspector puede validar esas páginas sin cargar todo el fichero. Falta una copia íntegra para descodificar una tesela real. [Detalles y reproducción](NAVEGACION-MGU21.md#continuación--marcha-libre-y-zoom-por-velocidad).
+
+## 2026-11-30 · Lectura de la cartografía NDS para el cuadro
+
+- Se reconstruyeron en SQLite dos catálogos y diez bases regionales a partir de sus páginas ZV-zstd. Pasaron `quick_check`. El inspector local rechaza un fichero truncado y limita la reconstrucción a 512 páginas.
+- Las consultas de la biblioteca de BMW separan dibujo, patrones y enrutamiento. Falta una tesela base íntegra para validar carreteras y superficies. Las pruebas se hicieron con copias locales, sin conectar con la MGU. [Hallazgos y límites](NAVEGACION-MGU21.md#cartografía-bmw-directa-para-el-cuadro--30-11-2026).
+## 2026-11-30 · Iconos de temperatura HV del cuadro
+
+- La fila usa una batería de coche horizontal con dos bornes y un ventilador azul independiente durante el precalentamiento. Centra el conjunto visible y alinea ambos iconos con la temperatura. Se reutilizan las aspas del botón HV de la pantalla central.
+- Revisadas capturas del renderizador de software a escala 1:1 con precalentamiento activo e inactivo y con temperatura negativa o sin lectura. La prueba física en el i4 queda pendiente. La investigación del mapa independiente y las fuentes de datos de AA queda registrada en [Android Auto MGU21](ANDROID-AUTO-MGU21.md#mapa-independiente-para-el-cuadro--30-11-2026).
+
 ## 2026-11-30 · Correcciones de la revisión de estabilidad
 
 - Se reunieron las ramas de listas de AA, audio de TDT, permiso de formato y precalentamiento. FrontCCU reintenta tras fallar al arrancar, retira las suscripciones pendientes al cerrar y acepta tramas agrupadas por el socket. El lector HV sustituye un proxy caducado al perder las lecturas e ignora sus avisos tardíos. Una reconexión no repite ninguna orden.
