@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const net = require('node:net');
 const { observe } = require('../../apps/javi_carlauncher/controller');
 const { consume } = require('../../native/javi-carlab/controller-input');
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -39,6 +41,49 @@ test('closing FrontCCU disposes the proxy while its availability wait is still p
     await observer.close();
     assert.equal(shutdown, 1);
 });
+
+for (const back of ['rechaza la suscripción', 'tarda en suscribirse']) {
+    test(`FrontCCU conserva la primera lectura y el giro si Atrás ${back}`, async t => {
+        t.mock.timers.enable({ apis: ['setTimeout'] });
+        const samples = [], released = [];
+        const peer = new EventEmitter();
+        peer.write = consume(sample => samples.push(sample));
+        peer.destroy = () => { peer.destroyed = true; peer.emit('close'); };
+        t.mock.method(net, 'createConnection', () => peer);
+        let attempts = 0, update, finishBack;
+        const observer = observe({ buildTypedProxy() {
+            attempts++;
+            return { init() {}, waitUntilAvailable() {},
+                statusRotaryEncoderState: {
+                    subscribe(receive) { update = receive; return 'rotary'; },
+                    getValue() { return { frontRotaryEncoderOperation: 10 }; },
+                    unsubscribe(token) { released.push(token); }
+                },
+                statusPushButtonsState: {
+                    subscribe() {
+                        if (back === 'rechaza la suscripción') return Promise.reject(new Error('unavailable'));
+                        return new Promise(resolve => { finishBack = resolve; });
+                    },
+                    unsubscribe(token) { released.push(token); }
+                }
+            };
+        } });
+        t.after(() => observer.close());
+        await flush();
+        t.mock.timers.tick(10000);
+        await flush();
+        // The socket may only become usable after OAP ownership is assigned.
+        observer.show(true);
+        peer.emit('connect');
+        await flush();
+        update({ frontRotaryEncoderOperation: 11 });
+        assert.deepEqual(samples.map(sample => sample.knob), [10, 11]);
+        assert.equal(attempts, 1);
+        await observer.close();
+        if (finishBack) { finishBack('back'); await flush(); }
+        assert.deepEqual(released, finishBack ? ['rotary', 'back'] : ['rotary']);
+    });
+}
 
 test('the input stream accepts the same frames when coalesced or split across reads', () => {
     const encoding = Buffer.alloc(260);
