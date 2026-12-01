@@ -10,6 +10,7 @@
 
 - Comparada la composición de CarLauncher Android `788be1ca`. Usa un 69 % del ancho para mapa, fundido desde el 54 % y ejes comunes para agrupar tiempo, temperatura HV, potencia y consumo. Cluster renderer usa un lienzo ID8 de 2240 × 896, con un recorte más estrecho en M. El mapa de prueba pasa de 594 × 510 a 780 × 622 y las lecturas se dibujan más grandes y separadas dentro de la región visible en normal y M. Se verificaron capturas de ambos recortes.
 - El motor agotaba su ventana inicial aunque el renderer llegara tarde. También dejaba de solicitar el widget si el cuadro lo aparcaba después de mostrarlo. Ahora reintenta mientras BMWLauncher sigue visible, con un mínimo de cuatro segundos entre solicitudes, y retira el foco al salir. Se conserva la recuperación acotada durante llamadas. La variante de Cluster renderer debe anunciar `widget_focus: 2` para seleccionar la vista automáticamente.
+- La fila del cuadro muestra el icono de batería y la temperatura sin «HV», separados por 24 píxeles. Conserva el ventilador a la izquierda durante el precalentamiento. Se revisaron las capturas con lectura normal, negativa y ausente. Pasaron 569 pruebas del simulador y el renderizado local con Node 8.16.2.
 - Las pruebas ejercitan la disponibilidad tardía, un permiso perdido, la recuperación, la cobertura de la vista y la salida. Falta validar en el i4 el tamaño percibido y la selección física del cuadro.
 
 ## 2026-11-30 · Candidato de prueba del mapa del cuadro

@@ -52,13 +52,13 @@ function battery(cv, value, preconditioning) {
         value < 25 || (value > 40 && value <= 45) ? yellow : value > 45 ? orange : green;
     const label = text(value) + ' °C';
     const fontSize = size(.082), labelWidth = cv.textWidth(label, fontSize, bold);
-    const markerWidth = cv.textWidth('HV', 17), iconGap = 10;
+    const fanGap = 10, temperatureGap = 24;
     const batteryWidth = 42, fanWidth = 34, rowCenterY = 267;
-    const preconditioningSpace = preconditioning === true ? fanWidth + iconGap : 0;
-    const rowWidth = preconditioningSpace + batteryWidth + 2 * iconGap + labelWidth + markerWidth;
+    const preconditioningSpace = preconditioning === true ? fanWidth + fanGap : 0;
+    const rowWidth = preconditioningSpace + batteryWidth + temperatureGap + labelWidth;
     const left = readingsX - rowWidth / 2;
     const iconX = left + preconditioningSpace;
-    const labelX = iconX + batteryWidth + iconGap;
+    const labelX = iconX + batteryWidth + temperatureGap;
     if (preconditioning === true) fanIcon(cv, left + fanWidth / 2, rowCenterY, blue, 2.0);
     const batteryTop = rowCenterY - 10;
     cv.strokeRoundRect(iconX, batteryTop, batteryWidth, 25, 3, 2, foreground);
@@ -68,7 +68,6 @@ function battery(cv, value, preconditioning) {
     }
     cv.line(iconX + 8, rowCenterY - 2, iconX + 8, rowCenterY + 6, 2, foreground);
     cv.text(label, labelX + labelWidth / 2, 284, fontSize, tint, bold);
-    cv.text('HV', labelX + labelWidth + iconGap, 284, 17, '#a9c4dc');
 
     const stops = [[0, red], [10, yellow], [25, green], [40, green], [45, yellow], [50, orange], [70, red]];
     const gaugeWidth = telemetry.w - 28;
