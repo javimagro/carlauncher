@@ -55,7 +55,6 @@ function createFreeMapCamera() {
 }
 
 function drawFreeMap(cv, area, position, zoom, roads) {
-    cv.roundRect(area.x, area.y, area.w, area.h, 12, '#202a32');
     if (!position || !Array.isArray(roads)) return;
     const camera = { latitude: position.latitude, longitude: position.longitude, viewport: area, zoom };
     for (const kind of Object.keys(roadStyle)) {

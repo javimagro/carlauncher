@@ -42,13 +42,12 @@ retiro del widget visible dejan vencer la petición de inmediato. El cliente
 envía `cancel_widget_focus` al ocultarse o salir. Desconectar el socket,
 retirar la capa o parar la oferta también libera la solicitud.
 
-En la comprobación en el i4, partir con la vista de velocidad y el coche
-estacionado. Abrir BMWLauncher y comprobar que el widget permanece
-visible durante al menos diez segundos. Desde el volante, cambiar a
-velocidad y verificar que esa vista permanece mientras la app sigue
-abierta. Salir y volver a abrir la app debe producir una segunda petición.
-Al salir a iDrive, se debe retirar la petición. El arranque en segundo
-plano debe dejar la vista que el cuadro presente. Los registros
+Con el i4 estacionado, partir de la vista de velocidad y abrir BMWLauncher.
+Comprobar que el widget permanece visible al menos diez segundos. Si el cuadro
+lo aparca mientras sigue visible BMWLauncher, el motor vuelve a solicitarlo.
+Al salir a iDrive, se retira la petición y queda disponible la selección desde
+el volante. El arranque en segundo plano deja la vista que el cuadro presente.
+Los registros
 `temporary widget focus requested`, `temporary widget focus confirmed`
 y `temporary widget focus released` permiten cotejar el resultado.
 

@@ -49,10 +49,10 @@ module.exports = function createSession(gpu, options) {
     let cockpit;
     let cockpitRetryAt = 0;
     let cockpitPending = false;
+    let cockpitFocusRetryAt = 0;
     let cockpitFocusUntil = 0;
     let cockpitFocusSent = false;
     let cockpitInCall = false;
-    let restoreCockpitAfterCall = false;
     const player = options.tdtPlayback && (options.tdtPlayback.preview ? createPlayer : createIsolatedPlayer)(gpu, options.tdtPlayback);
     const tdt = createTdt(Object.assign({}, options, { tdtPlayer: player }), () => { dirty = true; });
     const radio = createRadioUI(options, () => { dirty = true; });
@@ -123,12 +123,14 @@ module.exports = function createSession(gpu, options) {
     }
 
     function focusCockpit(now) {
-        if (now >= cockpitFocusUntil) { cockpitFocusUntil = 0; return; }
-        if (!cockpit || cockpitFocusSent || (!cockpitInCall && (!shown || !area || !confirmedOnScreen))) return;
+        if (!cockpit || cockpitFocusSent) return;
+        if (cockpitInCall ? now >= cockpitFocusUntil :
+            !shown || !area || !confirmedOnScreen || now < cockpitFocusRetryAt) return;
         const result = cockpit.requestFocus();
         if (result === 'waiting') return;
         cockpitFocusSent = result === 'sent';
-        cockpitFocusUntil = 0;
+        if (cockpitInCall) cockpitFocusUntil = 0;
+        else cockpitFocusRetryAt = now + 4000;
     }
 
     function releaseCockpitFocus() {
@@ -291,7 +293,10 @@ module.exports = function createSession(gpu, options) {
         const vehicle = currentVehicle(now);
         if (!shown || !onScreen || !area) provider.refresh(now, vehicle.location, false, !!(cockpit && cockpit.visible()));
         if (cockpit) cockpit.update(vehicleDisplay.readings(vehicle), now, provider.weatherSnapshot(now));
-        if (cockpitFocusSent && (shown || cockpitInCall)) cockpitFocusSent = cockpit.renewFocus();
+        if (cockpitFocusSent) {
+            if ((shown && confirmedOnScreen) || cockpitInCall) cockpitFocusSent = cockpit.renewFocus();
+            else releaseCockpitFocus();
+        }
         if (!cockpitFocusSent) focusCockpit(now);
         if (options.onCockpitVisible) options.onCockpitVisible(!!(cockpit && cockpit.visible()));
     }
@@ -329,22 +334,19 @@ module.exports = function createSession(gpu, options) {
                 if (wasInCall && !cockpitInCall) {
                     releaseCockpitFocus();
                     cockpitFocusUntil = 0;
-                    restoreCockpitAfterCall = false;
                 }
                 return;
             }
             shown = on;
             if (!on) {
-                restoreCockpitAfterCall = cockpitInCall && !!(cockpitFocusSent || (cockpit && cockpit.visible()));
+                const restoreDuringCall = cockpitInCall && !!(cockpitFocusSent || (cockpit && cockpit.visible()));
                 suspend(true);
                 // The native telephone overlay can revoke the renderer lease.
                 // Allow one request as the call takes over, then let iDrive arbitrate.
-                if (restoreCockpitAfterCall) cockpitFocusUntil = Date.now() + 3000;
+                if (restoreDuringCall) cockpitFocusUntil = Date.now() + 3000;
                 radio.receive(null, Date.now());
             } else {
-                if (options.loadCockpit && (enteringLauncher || (wasInCall && restoreCockpitAfterCall)))
-                    cockpitFocusUntil = Date.now() + 5000;
-                restoreCockpitAfterCall = false;
+                if (enteringLauncher || wasInCall) cockpitFocusRetryAt = 0;
                 radio.beginVisibility();
             }
             panel.resetInput();

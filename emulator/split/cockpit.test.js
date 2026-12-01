@@ -105,8 +105,7 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.deepEqual(calls[1], { rects: null, size: width * height * 4 });
     assert(telemetry.x >= 1120 && telemetry.x + width <= 1530, 'telemetry fits the right half of the shared visible area');
     assert(telemetry.y >= 185 && telemetry.y + height <= 700);
-    assert(mapArea.x === composition.x && mapArea.x < telemetry.x && mapArea.x + mapArea.w > telemetry.x,
-        'the future map overlaps the start of the telemetry only behind its transparent layer');
+    assert.equal(mapArea.x + mapArea.w, telemetry.x, 'the map fades into the telemetry without overlapping its pixels');
     for (let y = 0; y < height; y++) assert.equal(frames[0][y * width * 4 + 3], 0, 'there is no solid card over the map');
     assert(frames[0].some((value, i) => i % 4 === 3 && value > 0), 'the widget draws telemetry');
     assert.equal(cockpit.status(2000), 'Widget en espera');
@@ -157,8 +156,7 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.equal(cockpit.visible(), false);
 });
 
-test('map trial shares one widget and keeps every telemetry pixel in its previous physical position', () => {
-    const { composition } = require('../../native/javi-carlab/cockpit-view.js');
+test('the 1:1 cockpit map and safe telemetry share one widget and update independent regions', () => {
     function record(options) {
         const operations = [];
         class FixtureRenderer extends EventEmitter {
@@ -184,19 +182,21 @@ test('map trial shares one widget and keeps every telemetry pixel in its previou
     for (const { widget } of [original, trial]) widget.update(trace, 1000, forecast);
 
     const offset = telemetry.x - composition.x;
+    const top = telemetry.y - composition.y;
     const [bounds, initial] = trial.operations;
-    assert.equal(bounds.x, composition.x);
-    assert.equal(bounds.x + bounds.w, telemetry.x + telemetry.w);
-    assert.equal(bounds.y, telemetry.y);
-    assert.equal(bounds.h, telemetry.h);
-    assert.deepEqual(initial.rectangles.slice(0, 3), bands.map(([y, h]) => ({ x: offset, y, w: telemetry.w, h })));
+    assert.deepEqual([bounds.x, bounds.y, bounds.w, bounds.h], [400, 143, 1130, 622]);
+    assert.deepEqual([bounds.iw, bounds.ih], [bounds.w, bounds.h]);
+    assert.deepEqual(initial.rectangles.slice(0, 3), bands.map(([y, h]) => ({ x: offset, y: top + y, w: telemetry.w, h })));
     const telemetryBytes = bands.reduce((sum, [, h]) => sum + h * width * 4, 0);
     assert(initial.data.subarray(0, telemetryBytes).equals(original.operations[1].data.subarray(0, telemetryBytes)));
     assert(original.operations[1].data.subarray(telemetryBytes).every(byte => byte === 0));
     const map = initial.rectangles[3], previousMap = initial.data.subarray(telemetryBytes);
-    assert.equal(map.x, 0);
-    assert(map.w < offset && map.h === height);
-    assert.equal(initial.data.length, telemetryBytes + map.w * height * 4);
+    assert.deepEqual(map, { x: 0, y: 0, w: 780, h: 622 });
+    assert.equal(initial.data.length, telemetryBytes + map.w * map.h * 4);
+    const alpha = x => previousMap[(Math.floor(map.h / 2) * map.w + x) * 4 + 3];
+    assert.equal(alpha(600), 255);
+    assert(alpha(675) > alpha(745));
+    assert.equal(alpha(map.w - 1), 0);
 
     trial.widget.update(trace, 1500, forecast);
     assert.equal(trial.operations.length, 2, 'identical pictures are not sent twice');
@@ -205,6 +205,6 @@ test('map trial shares one widget and keeps every telemetry pixel in its previou
     assert.deepEqual(zoom.rectangles, [map], 'a speed change only updates the map');
     assert(!zoom.data.equals(previousMap), 'the new map shows a different scale');
     trial.widget.update({ ...trace, batteryTemperature: 29 }, 2500, forecast);
-    assert.deepEqual(trial.operations[3].rectangles, [{ x: offset, y: bands[1][0], w: width, h: bands[1][1] }]);
+    assert.deepEqual(trial.operations[3].rectangles, [{ x: offset, y: top + bands[1][0], w: width, h: bands[1][1] }]);
     for (const { widget } of [original, trial]) widget.close();
 });
