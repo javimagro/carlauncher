@@ -29,7 +29,7 @@ module.exports = function run() {
     let activeReported, hmiReported;
     let registration = Promise.resolve(), hmiRegistration = Promise.resolve();
     let visibilityGeneration = 0;
-    let pending;
+    let pending, opening;
 
     function updatePower() { if (ready && !closed) telemetry.setPower(visible || cockpitVisible); }
 
@@ -91,9 +91,21 @@ module.exports = function run() {
         { file: '/run/javi-carlab/cockpit-visible.lease', lifetime: 2500, pollMs: 500 });
 
     function open(uuid) {
+        if (closed) return;
         if (!ready) { pending = uuid; return; }
-        if (!uuid || uuid !== entry) return;
-        return Promise.resolve(app.rhmiApplication.openEntryState(uuid));
+        if (!uuid || uuid !== entry || visible) return;
+        if (opening) return opening;
+        opening = openIfHidden(uuid);
+        return opening;
+    }
+
+    async function openIfHidden(uuid) {
+        try {
+            // While MAIN is under the overlay, the RHMI page itself is hidden.
+            // Check the renderer's lease before changing the underlying context.
+            const held = await new Promise(resolve => visibilityLease.refresh(resolve));
+            if (!closed && !hmiVisible && !held && !visible) await app.rhmiApplication.openEntryState(uuid);
+        } finally { opening = undefined; }
     }
 
     app.on('entryPointExecute', (uuid) => Promise.resolve(open(uuid)).catch((err) => console.warn(err.message)));

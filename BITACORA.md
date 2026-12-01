@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-01 · Pulsación repetida del icono con Android Auto visible
+
+- En el i4, pulsar el icono de BMWLauncher desde la propia app podía dejar Android Auto esperando con el aviso de cierre sin confirmar. En local, el OAP volvía a ordenar la apertura RHMI aunque su capa siguiera visible sobre MAIN. Esa orden puede desplazar el contexto de la proyección y forzar su retirada.
+- Las pulsaciones repetidas conservan la vista activa. Durante el traspaso a MAIN se mantiene la comprobación de visibilidad en curso. Para una apertura nueva se consulta la lease si todavía no se ha visto y se comparte la petición mientras está pendiente. Las pruebas de `aa-oap-visibility.test.js` reproducen la orden duplicada anterior y verifican el arranque normal después de salir. Queda por repetir en el i4 y comprobar si vuelve a aparecer el aviso.
+
 ## 2026-12-01 · Primera lectura del mando sin pulsar Atrás
 
 - En el i4 con 0.2.29, el panel «Esperando al mando del coche» avanzaba a «Conectando Android Auto» tras pulsar Atrás y llegaba a mostrar el vídeo. El mensaje identifica la espera de la primera muestra válida de la rueda. El evento de Atrás no satisface ese requisito en el motor.
