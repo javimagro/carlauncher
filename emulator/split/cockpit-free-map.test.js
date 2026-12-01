@@ -28,7 +28,7 @@ test('map shows the car at its own position with clipped roads and hides local s
     const position = { latitude: 0, longitude: 179.99 };
     const points = [{ latitude: 0, longitude: 179 }, { latitude: 0, longitude: -179 }];
     const lines = [], markers = [];
-    const cv = { roundRect() {}, line: (...args) => lines.push(args), circle: (...args) => markers.push(args) };
+    const cv = { line: (...args) => lines.push(args), circle: (...args) => markers.push(args) };
     drawFreeMap(cv, map, position, 11.1, [{ kind: 'local', points }, { kind: 'highway', points }]);
     assert.deepEqual(lines.map(line => line.slice(0, 4).map(Math.round)), [[10, 220, 610, 220]]);
     assert.equal(markers.length, 3);

@@ -3,7 +3,7 @@
 const { Recorder, play } = require('./vendor/kit_record.js');
 const { Canvas } = require('./vendor/kit_canvas.js');
 const { loadArtwork, parseWeather, weatherUrl } = require('./drivehub-data.js');
-const { drawCockpit, composition, telemetry, bands } = require('./cockpit-view.js');
+const { drawCockpit, composition, mapArea, telemetry, bands } = require('./cockpit-view.js');
 const { createMapPreview } = require('./cockpit-map-preview.js');
 const { createWeather } = require('./weather-location.js');
 
@@ -18,10 +18,9 @@ const layerStatus = {
 
 function createCockpit(Client, get, log = console, { mapPreview = false } = {}) {
     const { x, y, w: width, h: height } = telemetry;
-    const left = mapPreview ? composition.x : x;
-    const telemetryX = x - left;
-    const mapWidth = telemetryX - 16;
-    const preview = mapPreview ? createMapPreview(mapWidth, height) : null;
+    const bounds = mapPreview ? composition : telemetry;
+    const telemetryX = x - bounds.x, telemetryY = y - bounds.y;
+    const preview = mapPreview ? createMapPreview(mapArea.w, mapArea.h) : null;
     let renderer;
     let layer;
     let frameKeys;
@@ -55,7 +54,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false } = {}) 
             targetState = undefined;
             if (layer) return;
             layer = client.image({ target: 'widget', klass: 'overlay', contend: false,
-                x: left, y, w: telemetryX + width, h: height, iw: telemetryX + width, ih: height, fps: 2, sampling: 'bilinear' });
+                x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h, iw: bounds.w, ih: bounds.h, fps: 2, sampling: 'bilinear' });
         });
         client.on('layer', (ref, state) => {
             if (renderer !== client || ref !== layer) return;
@@ -151,12 +150,12 @@ function createCockpit(Client, get, log = console, { mapPreview = false } = {}) 
                     return;
                 }
                 dirty.forEach(([y, h]) => {
-                    rects.push({ x: telemetryX, y, w: width, h });
+                    rects.push({ x: telemetryX, y: telemetryY + y, w: width, h });
                     pixels.push(rgba.slice(y * width * 4, (y + h) * width * 4));
                 });
             }
             if (preview && (!frameKeys || zoom !== frameKeys[bands.length])) {
-                rects.push({ x: 0, y: 0, w: mapWidth, h: height });
+                rects.push({ x: 0, y: 0, w: mapArea.w, h: mapArea.h });
                 pixels.push(preview.pixels(zoom));
             }
             if (renderer.pixels(layer, rects, pixels.length > 1 ? Buffer.concat(pixels) : pixels[0]) !== false) frameKeys = keys;

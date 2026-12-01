@@ -26,16 +26,26 @@ function createMapPreview(w, h) {
     const surface = new Canvas(w, h);
     const area = { x: 0, y: 0, w, h };
     const rgba = Buffer.from(surface.d.buffer, surface.d.byteOffset, surface.d.byteLength);
+    const fadeStart = Math.round(w * .54 / .69);
+    const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
+        const t = i / (w - fadeStart - 1);
+        return Math.round(255 * (1 - t * t * (3 - 2 * t)));
+    });
     return {
         update(speed, at) { return Math.round(camera.update(speed, at) * 10) / 10; },
         pixels(zoom) {
             commands.reset();
-            commands.clear([0, 0, 0, 0]);
+            commands.clear('#202a32');
             drawFreeMap(commands, area, samplePosition, zoom, sampleRoads);
-            commands.roundRect(16, 16, 258, 42, 8, '#101922');
-            commands.text('MAPA DE PRUEBA', 32, 44, 21, '#f2f5f7', { font: 'bold' });
-            commands.text('Sin cartografía real', 16, h - 18, 19, '#f2f5f7');
+            commands.text('MAPA DE PRUEBA', Math.round(w * .55), 70, 23, '#f2f5f7', { align: 'center', font: 'bold' });
             play(commands.words(), surface);
+            for (let y = 0; y < h; y++) {
+                const start = (y * w + fadeStart) * 4 + 3;
+                for (let x = 0; x < opacity.length; x++) {
+                    const i = start + x * 4;
+                    rgba[i] = Math.round(rgba[i] * opacity[x] / 255);
+                }
+            }
             return rgba;
         }
     };

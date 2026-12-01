@@ -414,19 +414,16 @@ test('cockpit focus survives a phone interruption and ends on an actual departur
     const gpu = new EventEmitter();
     Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, frame() {} });
     const calls = [];
-    let focusReady = true;
-    let focusEnded = false;
     const session = createSession(gpu, {
         area: () => ({ scale: 1 }),
         get: async () => Buffer.from(''),
         loadCockpit: async () => ({
             visible: () => false, status: () => '', update() {}, close() {},
             requestFocus() {
-                if (!focusReady) return 'waiting';
                 calls.push('focus');
                 return 'sent';
             },
-            renewFocus() { calls.push('renew'); return !focusEnded; },
+            renewFocus() { calls.push('renew'); return true; },
             cancelFocus() { calls.push('cancel'); }
         })
     });
@@ -453,29 +450,46 @@ test('cockpit focus survives a phone interruption and ends on an actual departur
     assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew']);
 
     session.show(false);
+    t.mock.timers.tick(10000);
     assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew', 'cancel']);
-    session.show(true, false);
-    gpu.emit('state', { onScreen: true });
-    assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew', 'cancel'], 'recovering the renderer for the same context is not a new opening');
+});
 
-    session.show(false);
-    focusReady = false;
-    session.show(true, true);
+test('a parked or late cockpit recovers while BMWLauncher is visible and yields when covered', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+    const gpu = new EventEmitter();
+    Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, frame() {} });
+    let parked = false, focusLost = false;
+    const requests = [];
+    const session = createSession(gpu, {
+        area: () => ({ scale: 1 }), fixture: { news: [] },
+        loadCockpit: async () => ({
+            visible: () => !parked, status: () => '', update() {}, close() {}, cancelFocus() {},
+            requestFocus() {
+                if (!parked) return 'waiting';
+                requests.push(Date.now());
+                return 'sent';
+            },
+            renewFocus() { return !focusLost; }
+        })
+    });
+    t.after(() => session.close());
+    await new Promise(setImmediate);
+    gpu.emit('ready', {}, { touch: true }); session.show(true, true);
     gpu.emit('state', { onScreen: true });
-    t.mock.timers.tick(5000);
-    focusReady = true;
+    t.mock.timers.tick(8000);
+    parked = true;
     t.mock.timers.tick(1000);
-    assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew', 'cancel']);
-
-    session.show(false);
-    session.show(true, true);
+    assert.deepEqual(requests, [10000], 'a late renderer still gets a request');
+    focusLost = true;
+    t.mock.timers.tick(3000);
+    assert.deepEqual(requests, [10000], 'recovery does not flood the renderer');
+    t.mock.timers.tick(1000);
+    assert.deepEqual(requests, [10000, 14000]);
+    gpu.emit('state', { onScreen: false });
+    t.mock.timers.tick(6000);
+    assert.deepEqual(requests, [10000, 14000]);
     gpu.emit('state', { onScreen: true });
-    focusEnded = true;
-    t.mock.timers.tick(1000);
-    t.mock.timers.tick(1000);
-    assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew', 'cancel', 'focus', 'renew'], 'a lost lease is neither renewed nor requested again');
-    session.show(false);
-    assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew', 'cancel', 'focus', 'renew']);
+    assert.deepEqual(requests, [10000, 14000, 20000]);
 });
 
 test('only the observed ringing and connected phone contexts preserve cockpit ownership', () => {
