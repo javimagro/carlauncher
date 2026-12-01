@@ -107,7 +107,8 @@ function observe(builders) {
             .then(() => disposeProxy(proxy));
     }
 
-    async function watch(job, attribute, report) {
+    async function watch(job, name, report) {
+        const attribute = job.proxy[name];
         let notified = false;
         const token = await attribute.subscribe(value => {
             notified = true;
@@ -149,10 +150,13 @@ function observe(builders) {
             if (job.cancelled) return;
             await proxy.waitUntilAvailable();
             if (job.cancelled) return;
-            await Promise.all([
-                watch(job, proxy.statusRotaryEncoderState, receive),
-                watch(job, proxy.statusPushButtonsState, backInput(send))
-            ]);
+            // The rotary stream permits AA to open. Back shares the proxy but
+            // its subscription must never discard a working rotary stream.
+            const rotary = watch(job, 'statusRotaryEncoderState', receive);
+            watch(job, 'statusPushButtonsState', backInput(send)).catch(() => {
+                if (!job.cancelled) console.warn('BMWLauncher: Back FrontCCU no disponible');
+            });
+            await rotary;
             clearTimeout(job.deadline);
             if (!job.cancelled) frontDelay = 1000;
         }).catch(failed);

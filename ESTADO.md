@@ -1,4 +1,9 @@
-# Estado de BMWLauncher · 30-11-2026
+# Estado de BMWLauncher · 01-12-2026
+
+## Versión de prueba 0.2.29
+
+- App y motor **0.2.29**. La PR #41 evita que un fallo en la suscripción a Atrás retire la lectura de la rueda necesaria para arrancar Android Auto. Conserva Captura del mando **1.1.0**, Formato de Android Auto **1.0.0** y el mapa de muestra del cuadro.
+- Las pruebas locales cubren el rechazo y la demora de Atrás. La apertura de Android Auto con el paquete completo queda pendiente de comprobar en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.29).
 
 ## Versión 0.2.27
 
