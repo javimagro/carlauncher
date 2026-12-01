@@ -81,9 +81,10 @@ function observe(builders) {
 
     function receive(value) {
         const frame = sample(value);
-        if (!frame || stopped) return;
+        if (!frame || stopped) return false;
         latest = frame;
         send(frame);
+        return true;
     }
 
     let front, frontRetry, closing;
@@ -97,32 +98,54 @@ function observe(builders) {
     }
 
     function releaseFront(job) {
+        if (job.closing) return job.closing;
         clearTimeout(job.deadline);
+        clearTimeout(job.readTimer);
         job.cancelled = true;
         if (!job.proxy) return Promise.resolve();
         const proxy = job.proxy;
         job.proxy = undefined;
-        return Promise.all(job.subscriptions.splice(0).map(([attribute, token]) =>
+        job.closing = Promise.all(job.subscriptions.splice(0).map(([attribute, token]) =>
             Promise.resolve().then(() => attribute.unsubscribe(token)).catch(() => {})))
             .then(() => disposeProxy(proxy));
+        return job.closing;
     }
 
-    async function watch(job, name, report) {
+    async function watch(job, name, report, readTimedOut) {
         const attribute = job.proxy[name];
-        let notified = false;
-        const token = await attribute.subscribe(value => {
-            notified = true;
-            if (!job.cancelled) report(value, false);
-        });
+        let sampled = false, reading = false;
+        function publish(value, initial) {
+            if (job.cancelled || report(value, initial) === false) return;
+            sampled = true;
+            if (readTimedOut) clearTimeout(job.readTimer);
+        }
+        function read() {
+            if (job.cancelled || sampled || (readTimedOut && !visible)) return;
+            // A getter that never replies retires this proxy. Keep at most
+            // one request in flight, including across a hide and reopen.
+            if (readTimedOut) job.readTimer = setTimeout(readTimedOut, 2500);
+            if (reading) return;
+            reading = true;
+            Promise.resolve().then(() => {
+                if (!job.cancelled && !sampled) return attribute.getValue();
+            }).then(value => {
+                if (!sampled) publish(value, true);
+            }).catch(() => {}).then(() => {
+                reading = false;
+                if (readTimedOut) {
+                    clearTimeout(job.readTimer);
+                    if (!job.cancelled && !sampled && visible) job.readTimer = setTimeout(read, 500);
+                }
+            });
+        }
+        const token = await attribute.subscribe(value => publish(value, false));
         if (job.cancelled) {
             await attribute.unsubscribe(token);
             return;
         }
         job.subscriptions.push([attribute, token]);
-        if (notified) return;
-        Promise.resolve().then(() => attribute.getValue()).then(value => {
-            if (!job.cancelled && !notified) report(value, true);
-        }).catch(() => {});
+        if (readTimedOut) job.readRotary = read;
+        read();
     }
 
     function connectFront() {
@@ -133,12 +156,13 @@ function observe(builders) {
         function failed() {
             if (front !== job || job.cancelled) return;
             console.warn('BMWLauncher: FrontCCU no disponible');
-            releaseFront(job);
-            front = undefined;
             latest = undefined;
-            if (stopped) return;
-            frontRetry = setTimeout(connectFront, frontDelay);
-            frontDelay = Math.min(frontDelay * 2, 10000);
+            releaseFront(job).then(() => {
+                front = undefined;
+                if (stopped) return;
+                frontRetry = setTimeout(connectFront, frontDelay);
+                frontDelay = Math.min(frontDelay * 2, 10000);
+            });
         }
 
         job.deadline = setTimeout(failed, 8000);
@@ -152,7 +176,7 @@ function observe(builders) {
             if (job.cancelled) return;
             // The rotary stream permits AA to open. Back shares the proxy but
             // its subscription must never discard a working rotary stream.
-            const rotary = watch(job, 'statusRotaryEncoderState', receive);
+            const rotary = watch(job, 'statusRotaryEncoderState', receive, failed);
             watch(job, 'statusPushButtonsState', backInput(send)).catch(() => {
                 if (!job.cancelled) console.warn('BMWLauncher: Back FrontCCU no disponible');
             });
@@ -205,11 +229,17 @@ function observe(builders) {
 
     return {
         show(on) {
+            const entering = on && !visible;
             visible = on;
             showWheel(on && !stopped);
             clearTimeout(retry);
-            if (on) connect();
-            else if (socket) { socket.destroy(); socket = undefined; }
+            if (on) {
+                connect();
+                if (entering && front && front.readRotary) front.readRotary();
+            } else {
+                if (front) clearTimeout(front.readTimer);
+                if (socket) { socket.destroy(); socket = undefined; }
+            }
         },
         close() {
             if (closing) return closing;

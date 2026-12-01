@@ -85,6 +85,102 @@ for (const back of ['rechaza la suscripción', 'tarda en suscribirse']) {
     });
 }
 
+test('FrontCCU retries the initial rotary read while visible without a physical button event', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const readings = [];
+    const peer = new EventEmitter();
+    peer.write = consume(value => readings.push(value.knob));
+    peer.destroy = () => { peer.destroyed = true; peer.emit('close'); };
+    t.mock.method(net, 'createConnection', () => peer);
+    let reads = 0;
+    const back = { subscribe() { return 'back'; }, getValue() {}, unsubscribe() {} };
+    const observer = observe({
+        buildTypedProxy() {
+            return { init() {}, waitUntilAvailable() {}, statusPushButtonsState: back,
+                statusRotaryEncoderState: {
+                    subscribe(notify) { notify({ frontRotaryEncoderOperation: 0xffff }); return 'rotary'; },
+                    getValue() {
+                        if (++reads === 1) throw new Error('not ready');
+                        return { frontRotaryEncoderOperation: reads < 3 ? 0xffff : 10 };
+                    },
+                    unsubscribe() {}
+                }
+            };
+        },
+        buildAndInitTypedProxy() { return { statusSearchSwitch1: back }; }
+    });
+    t.after(() => observer.close());
+    observer.show(true);
+    peer.emit('connect');
+    await flush();
+    assert.deepEqual(readings, []);
+    t.mock.timers.tick(500);
+    await flush();
+    assert.deepEqual(readings, []);
+    t.mock.timers.tick(500);
+    await flush();
+    assert.deepEqual(readings, [10]);
+    t.mock.timers.tick(10000);
+    await flush();
+    assert.equal(reads, 3);
+});
+
+test('FrontCCU pauses the startup read timeout while hidden and ignores data from a replaced proxy', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const readings = [];
+    t.mock.method(net, 'createConnection', () => {
+        const peer = new EventEmitter();
+        peer.write = consume(value => readings.push(value.knob));
+        peer.destroy = () => { peer.destroyed = true; peer.emit('close'); };
+        return peer;
+    });
+    let attempts = 0, closed = 0, reads = 0, lateRead, finishShutdown;
+    const back = { subscribe() { return 'back'; }, getValue() {}, unsubscribe() {} };
+    const observer = observe({
+        buildTypedProxy() {
+            const generation = ++attempts;
+            return { init() {}, waitUntilAvailable() {},
+                shutdown() {
+                    closed++;
+                    if (generation === 1) return new Promise(resolve => { finishShutdown = resolve; });
+                },
+                statusPushButtonsState: back,
+                statusRotaryEncoderState: {
+                    subscribe() { return 'rotary'; },
+                    getValue() {
+                        reads++;
+                        if (generation === 1) return new Promise(resolve => { lateRead = resolve; });
+                        return { frontRotaryEncoderOperation: 12 };
+                    },
+                    unsubscribe() {}
+                }
+            };
+        },
+        buildAndInitTypedProxy() { return { statusSearchSwitch1: back }; }
+    });
+    t.after(() => observer.close());
+    observer.show(true);
+    await flush();
+    observer.show(false);
+    t.mock.timers.tick(10000);
+    await flush();
+    assert.deepEqual([attempts, reads, closed], [1, 1, 0]);
+    observer.show(true);
+    t.mock.timers.tick(2500);
+    await flush();
+    t.mock.timers.tick(2000);
+    await flush();
+    assert.deepEqual([attempts, reads, closed], [1, 1, 1]);
+    finishShutdown();
+    await flush();
+    t.mock.timers.tick(1000);
+    await flush();
+    lateRead({ frontRotaryEncoderOperation: 11 });
+    await flush();
+    assert.deepEqual([attempts, reads, closed], [2, 2, 1]);
+    assert.deepEqual(readings, [12]);
+});
+
 test('the input stream accepts the same frames when coalesced or split across reads', () => {
     const encoding = Buffer.alloc(260);
     for (let at = 0; at < encoding.length; at += 4) encoding.writeUInt16BE(at / 4, at);

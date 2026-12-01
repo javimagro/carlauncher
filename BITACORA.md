@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-01 · Primera lectura del mando sin pulsar Atrás
+
+- En el i4 con 0.2.29, el panel «Esperando al mando del coche» avanzaba a «Conectando Android Auto» tras pulsar Atrás y llegaba a mostrar el vídeo. El mensaje identifica la espera de la primera muestra válida de la rueda. El evento de Atrás no satisface ese requisito en el motor.
+- En local, una notificación inicial con posición reservada `0xffff` impedía la consulta de apoyo. Un getter fallido tampoco se volvía a consultar. El OAP vuelve a pedir una lectura cada 500 ms mientras está visible y falta la primera muestra válida. Mantiene una sola consulta pendiente y renueva el proxy si esa consulta no responde en 2,5 s. Se descartó la respuesta tardía de un proxy retirado y se verificó la pausa de consultas al ocultar.
+- Las pruebas de `controller-recovery.test.js` reproducen el bloqueo con 0.2.29 y comprueban que se obtiene la primera muestra sin un evento físico. Las pruebas de `drivehub.test.js` conservan Atrás desde el directo de TDT hasta la lista. Falta repetir el arranque en el i4 con el mando quieto.
+
 ## 2026-12-01 · Android Auto espera al arrancar en 0.2.28
 
 - La 0.2.28 cancela ambas suscripciones FrontCCU cuando falla o se atasca la del botón Atrás. Si el socket se abre tras la retirada, el motor no recibe la primera lectura de la rueda y Android Auto sigue esperando aunque FrontCCU sí entregue el giro.

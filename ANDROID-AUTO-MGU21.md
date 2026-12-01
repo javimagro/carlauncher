@@ -1,5 +1,9 @@
 # Vídeo de Android Auto en MGU21
 
+## Barra de navegación proyectada
+
+La barra de aplicaciones, micrófono y hora forma parte de la imagen generada por el teléfono. BMWLauncher presenta el fotograma y ajusta los márgenes de MAIN. En el i4 se observó la barra abajo con el área útil de 1168 × 580. Google indica que Android Auto decide la posición según la pantalla y los controles anunciados. Los perfiles validados de BMWLauncher solo negocian márgenes. Un perfil con barra vertical requiere comprobar la composición y las coordenadas del toque con ese teléfono. [Barra de Android Auto](https://developers.google.com/cars/design/android-auto/product-experience/system-ui/nav-bar) · [Configuración del simulador oficial](https://developer.android.com/training/cars/testing/dhu#configure)
+
 ## Detección de listas de Maps · 30-11-2026
 
 El OAP de BMWLauncher observa `isVideoStreaming`; ese campo describe la proyección completa. El foco del DHU se organiza en vídeo, audio y navegación. Las notificaciones que abren y cierran un overlay integrado parten de la unidad hacia el teléfono. La notificación de interfaz crítica del teléfono solo contiene un estado nativo o proyectado en el esquema público de ingeniería inversa. Ninguno de esos contratos acredita un cambio interno a una lista de Maps. [Foco del DHU](https://developer.android.com/training/cars/testing/dhu#focus-management) · [Protocolo de overlays](https://github.com/mrmees/open-android-auto/blob/main/docs/channels/video.md#integrated-overlay-notifications) · [Interfaz crítica](https://github.com/mrmees/open-android-auto/blob/main/oaa/video/CriticalUiNotification.proto)
