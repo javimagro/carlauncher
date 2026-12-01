@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-01 · Atrás durante un directo de TDTWorld en 0.2.29
+
+- El directo se quedaba abierto al pulsar Atrás. Se reprodujeron dos pérdidas de entrada en el OAP. La primera pulsación recibida se descartaba si todavía faltaba el estado inicial del botón. Si iDrive rechazaba la suscripción a los botones, el OAP registraba el fallo sin reintentar.
+- El OAP procesa la primera pulsación recibida sin estado previo. Una lectura inicial de un botón ya pulsado sigue siendo una lectura de estado. Atrás se vuelve a suscribir mientras BMWLauncher está visible, con espera creciente, de forma independiente de la rueda. Las notificaciones tardías de un intento rechazado se descartan.
+- Las pruebas de `controller-recovery.test.js`, `drivehub.test.js` y `tdtworld.test.js` verifican la recuperación del botón, el regreso a la lista, la parada del reproductor y el canal conservado. Falta repetir con el botón físico en el i4.
+
 ## 2026-12-01 · Android Auto a pantalla completa tras un toque
 
 - El usuario observó que algunos toques dejan visible el Android Auto nativo. `mgu-render` cierra la capa cuando un gesto empieza fuera de la zona registrada. En la vista alta `fitArea` deja libre la columna izquierda del área central. Al recibir `CLOSED`, BMWLauncher perdía además el control de MAIN antes de restaurar su contexto.

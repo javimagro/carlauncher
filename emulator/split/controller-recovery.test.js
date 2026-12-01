@@ -85,6 +85,65 @@ for (const back of ['rechaza la suscripción', 'tarda en suscribirse']) {
     });
 }
 
+test('FrontCCU retries a rejected Back subscription without replacing the rotary proxy', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const events = [], released = [];
+    const peer = new EventEmitter();
+    peer.write = consume(value => events.push(value));
+    peer.destroy = () => { peer.destroyed = true; peer.emit('close'); };
+    t.mock.method(net, 'createConnection', () => peer);
+    let attempts = 0, retries = 0, press, rejectedPress, rotate;
+    const steering = { subscribe() { return 'wheel'; }, getValue() {}, unsubscribe() {} };
+    const observer = observe({
+        buildTypedProxy() {
+            attempts++;
+            return { init() {}, waitUntilAvailable() {},
+                statusRotaryEncoderState: {
+                    subscribe(notify) { rotate = notify; return 'rotary'; },
+                    getValue() { return { frontRotaryEncoderOperation: 10 }; },
+                    unsubscribe(token) { released.push(token); }
+                },
+                statusPushButtonsState: {
+                    subscribe(notify) {
+                        if (++retries === 1) {
+                            rejectedPress = notify;
+                            return Promise.reject(new Error('not ready'));
+                        }
+                        press = notify; return 'back';
+                    },
+                    getValue() {},
+                    unsubscribe(token) { released.push(token); }
+                }
+            };
+        },
+        buildAndInitTypedProxy() { return { statusSearchSwitch1: steering }; }
+    });
+    t.after(() => observer.close());
+    observer.show(true);
+    peer.emit('connect');
+    await flush();
+    observer.show(false);
+    t.mock.timers.tick(10000);
+    await flush();
+    assert.equal(retries, 1);
+    peer.destroyed = false;
+    observer.show(true);
+    peer.emit('connect');
+    t.mock.timers.tick(1000);
+    await flush();
+    assert.equal(retries, 2);
+    rejectedPress({ frontOperationButton7: 2 });
+    assert.deepEqual(events.filter(value => value.back), []);
+    press({ frontOperationButton7: 1 });
+    press({ frontOperationButton7: 2 });
+    rotate({ frontRotaryEncoderOperation: 11 });
+    assert.deepEqual(events.filter(value => value.back), [{ back: true }]);
+    assert.equal(events.at(-1).knob, 11);
+    assert.equal(attempts, 1);
+    await observer.close();
+    assert.deepEqual(released, ['rotary', 'back']);
+});
+
 test('FrontCCU retries the initial rotary read while visible without a physical button event', async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const readings = [];
