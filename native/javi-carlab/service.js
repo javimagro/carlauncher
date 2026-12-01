@@ -10,7 +10,7 @@ if (process.env.JAVI_DRIVEHUB_TALL === '1' && !displayProfile.selectEnvironment(
 const record = require('./vendor/kit_record.js');
 const createSession = require('./drivehub-session.js');
 const { listen } = require('./controller-input.js');
-const { createLease, createGateProbe, captureReason, captureBlocker } = require('./controller-lease.js');
+const { createLease, createGateProbe, captureReason, projectionBlocker } = require('./controller-lease.js');
 const { createInstallation } = require('./installation.js');
 const { parseContext, isLauncher, isPhoneOverlay, openContext } = require('./home-context.js');
 const { consume: consumeTelemetry } = require('./telemetry-input.js');
@@ -55,7 +55,9 @@ let stopping = false;
 const inspectGate = createGateProbe();
 const installation = createInstallation(directory, launcherId);
 
-function releaseController() { aaListOwnsRotary = false; lease(false); aaVisibleLease(false); }
+function releaseController() { aaListOwnsRotary = false; lease(false); }
+
+function releaseVisibility() { releaseController(); aaVisibleLease(false); }
 
 function controllerState() {
     return { visible: launcherVisible, contextAt, gate, returnContext, exitFailed, ccuReady, screenConfirmed };
@@ -65,7 +67,7 @@ function controllerReason(now) { return captureReason(controllerState(), now); }
 
 function aaRequirement() {
     if (!inspectGate.aaReady()) return 'aa-gate-restart-required';
-    return captureBlocker(controllerState(), Date.now());
+    return projectionBlocker(controllerState(), Date.now());
 }
 
 function renewController() {
@@ -132,7 +134,7 @@ const session = createSession(gpu, {
         screenConfirmed = confirmed;
         if (!confirmed) {
             if (!stopping) underlay.abandon();
-            releaseController();
+            releaseVisibility();
         }
     },
     onExit() {
@@ -311,7 +313,7 @@ async function poll() {
             }
             homeRequest = false;
             homeDeadline = 0;
-            releaseController();
+            releaseVisibility();
         }
         const enteringLauncher = visible && !launcherContextVisible;
         launcherContextVisible = visible || callOverlay;
@@ -327,7 +329,7 @@ async function poll() {
         lastContext = null;
         homeRequest = false;
         homeDeadline = 0;
-        releaseController();
+        releaseVisibility();
         session.show(false);
     } finally {
         if (!stopping || underlay.holding()) setTimeout(poll, 400);
@@ -337,7 +339,7 @@ async function poll() {
 function failExit() {
     homeDeadline = 0;
     exitFailed = true;
-    releaseController();
+    releaseVisibility();
 }
 
 gpu.connect();
@@ -348,7 +350,7 @@ function shutdown(code) {
     if (stopping) return;
     stopping = true;
     clearInterval(controllerTimer);
-    releaseController();
+    releaseVisibility();
     cockpitVisibleLease(false);
     input.close();
     telemetry.close();

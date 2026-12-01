@@ -31,7 +31,6 @@ const waitingFor = {
     'context-unavailable': 'Esperando a iDrive…',
     'return-context-unavailable': 'Esperando la pantalla anterior de iDrive…',
     'launcher-exit-failed': 'Fallo al volver a iDrive',
-    'controller-sample-unavailable': 'Esperando al mando del coche…',
     'touch-layer-unavailable': 'Esperando la pantalla táctil…'
 };
 function loadingMessage(status) {

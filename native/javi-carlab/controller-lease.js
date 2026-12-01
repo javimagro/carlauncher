@@ -100,15 +100,18 @@ const captureReasons = {
     'touch-layer-unavailable': 'Esperando capa visible y toque'
 };
 
-function captureBlocker(state, now) {
+function projectionBlocker(state, now) {
     if (!state.visible) return 'launcher-hidden';
     if (now - state.contextAt > 800) return 'context-unavailable';
     if (!state.gate) return 'aa-gate-restart-required';
     if (!state.returnContext) return 'return-context-unavailable';
     if (state.exitFailed) return 'launcher-exit-failed';
-    if (!state.ccuReady) return 'controller-sample-unavailable';
     if (!state.screenConfirmed) return 'touch-layer-unavailable';
     return null;
+}
+
+function captureBlocker(state, now) {
+    return projectionBlocker(state, now) || (state.ccuReady ? null : 'controller-sample-unavailable');
 }
 
 function captureReason(state, now) { return captureReasons[captureBlocker(state, now)] || 'Captura activa'; }
@@ -147,4 +150,4 @@ function createLease(file, failed) {
     return update;
 }
 
-module.exports = { createLease, createGateProbe, captureReason, captureBlocker };
+module.exports = { createLease, createGateProbe, captureReason, captureBlocker, projectionBlocker };

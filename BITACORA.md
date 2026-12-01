@@ -4,7 +4,8 @@
 
 - En el i4 con 0.2.29, el panel «Esperando al mando del coche» avanzaba a «Conectando Android Auto» tras pulsar Atrás y llegaba a mostrar el vídeo. El mensaje identifica la espera de la primera muestra válida de la rueda. El evento de Atrás no satisface ese requisito en el motor.
 - En local, una notificación inicial con posición reservada `0xffff` impedía la consulta de apoyo. Un getter fallido tampoco se volvía a consultar. El OAP vuelve a pedir una lectura cada 500 ms mientras está visible y falta la primera muestra válida. Mantiene una sola consulta pendiente y renueva el proxy si esa consulta no responde en 2,5 s. Se descartó la respuesta tardía de un proxy retirado y se verificó la pausa de consultas al ocultar.
-- Las pruebas de `controller-recovery.test.js` reproducen el bloqueo con 0.2.29 y comprueban que se obtiene la primera muestra sin un evento físico. Las pruebas de `drivehub.test.js` conservan Atrás desde el directo de TDT hasta la lista. Falta repetir el arranque en el i4 con el mando quieto.
+- La primera muestra de la rueda habilita únicamente la captura exclusiva del mando. El vídeo de AA se abre mientras el contexto y la capa sean válidos. La desconexión del mando retira su captura sin retirar la visibilidad OAP de la que depende la proyección.
+- `controller-recovery.test.js` reproduce el bloqueo de la primera muestra. `aa-service.test.js` reproduce la espera de la proyección y verifica que el vídeo arranca antes de cualquier muestra, que la captura se activa al llegar la primera y que se retira al desconectar el mando. `drivehub.test.js` comprueba que Atrás sigue devolviendo el directo de TDT a la lista. Falta repetir el arranque en el i4 con el mando quieto.
 
 ## 2026-12-01 · Android Auto espera al arrancar en 0.2.28
 
