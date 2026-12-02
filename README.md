@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.37 · Recuperación del cuadro al usar la radio
+
+BMWLauncher solicita el foco del cuadro en cuanto Cluster renderer informa de la retirada de un widget que estaba visible. La recuperación rápida se aplica mientras BMWLauncher sigue en pantalla. Queda por comprobar en el i4 qué se ve al abrir y cerrar la lista de emisoras del HUD.
+
+Para probar por USB, extrae el ZIP en la raíz y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.37** desde MGU Store. Para volver atrás, reinstala ambos componentes de la 0.2.36. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.37)
+
 ## 0.2.36 · Ajuste de las lecturas del cuadro
 
 El cuadro mantiene el viewport de 1320 × 622 comprobado en el i4. Los tres bloques de lecturas se desplazan 40 píxeles a la izquierda. La batería y su curva bajan 10 píxeles. La potencia, la línea azul y la media bajan 20 píxeles.

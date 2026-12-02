@@ -88,13 +88,13 @@ function renewController() {
     session.setController(aaListOwnsRotary ? 'Captura activa · lista de Android Auto' : reason);
 }
 
-function loadCockpit() {
+function loadCockpit(onParked) {
     return new Promise(resolve => fs.access(clusterClient, (error) => {
         if (!error) {
             try {
                 const { ClusterRender } = require(clusterClient);
                 if (typeof ClusterRender === 'function')
-                    return resolve(createCockpit(ClusterRender, downloadAsApp, console, { mapPreview: true }));
+                    return resolve(createCockpit(ClusterRender, downloadAsApp, console, { mapPreview: true, onParked }));
             } catch (_) { console.warn('BMWLauncher: cliente de cockpit no disponible'); }
         }
         resolve(undefined);

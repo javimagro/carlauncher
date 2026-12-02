@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-02 · Recuperación del cuadro al mostrar la radio en el HUD
+
+- En el i4 se veía la pantalla de serie al aparecer y retirarse la lista de emisoras del HUD, con BMWLauncher activo. Al retirar una escena mostrada, la variante de Cluster renderer deja vencer la petición. El protocolo `target` informa de `parked` sin identificar la escena que causó la retirada. La prueba local reproduce el retraso de la aplicación con dos transiciones `shown → parked`, sin atribuir la retirada a un proceso concreto.
+- BMWLauncher atiende ese evento mientras la vista central está confirmada, con un mínimo de un segundo entre peticiones rápidas. Mantiene los reintentos espaciados si el cuadro aún no confirma el foco. La prueba cubre ambas transiciones, la repetición de eventos, una respuesta tardía de renovación y la salida al menú. Queda por cotejar `contentHide` y `contentRelease` de `43204001` con el HUD en el i4 y comprobar si aún se ve la transición a la vista de serie.
+- Pasaron 586 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Node 8.16.2 cargó el cliente del cuadro y la sesión y comprobó la sintaxis de `service.js`.
+
 ## 2026-12-02 · Posición final de las lecturas del cuadro
 
 - El usuario confirma en su i4 que el viewport de 1320 × 622 de la 0.2.35 llega hasta donde quería. Se mantiene ese rectángulo y se desplazan tiempo, batería y potencia 40 píxeles a la izquierda. Baja todo el bloque de potencia 20 píxeles, incluida la media, y la batería baja 10, incluida la curva.

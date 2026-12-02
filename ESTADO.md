@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 02-12-2026
 
+## Versión de prueba 0.2.37
+
+- App y motor **0.2.37**. BMWLauncher pide de nuevo el foco del cuadro cuando el widget pasa de visible a aparcado con la app confirmada en pantalla. Pendiente comprobar continuidad al abrir y cerrar la lista de emisoras del HUD en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.37).
+
 ## Versión de prueba 0.2.36
 
 - App y motor **0.2.36**. El cuadro mantiene el viewport de 1320 × 622 confirmado en el i4. Los bloques de tiempo, batería y potencia se desplazan 40 píxeles a la izquierda. La batería baja 10 píxeles y la potencia 20. Queda por comprobar este ajuste en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.36).

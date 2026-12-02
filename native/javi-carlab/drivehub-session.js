@@ -51,6 +51,7 @@ module.exports = function createSession(gpu, options) {
     let cockpitRetryAt = 0;
     let cockpitPending = false;
     let cockpitFocusRetryAt = 0;
+    let cockpitLastFocusAt = -Infinity;
     let cockpitFocusUntil = 0;
     let cockpitFocusSent = false;
     let cockpitInCall = false;
@@ -130,8 +131,17 @@ module.exports = function createSession(gpu, options) {
         const result = cockpit.requestFocus();
         if (result === 'waiting') return;
         cockpitFocusSent = result === 'sent';
+        if (cockpitFocusSent) cockpitLastFocusAt = now;
         if (cockpitInCall) cockpitFocusUntil = 0;
         else cockpitFocusRetryAt = now + 4000;
+    }
+
+    function recoverParkedCockpit() {
+        if (closing || !shown || !area) return;
+        cockpitFocusSent = false;
+        const now = Date.now();
+        cockpitFocusRetryAt = Math.max(now, cockpitLastFocusAt + 1000);
+        focusCockpit(now);
     }
 
     function releaseCockpitFocus() {
@@ -290,7 +300,7 @@ module.exports = function createSession(gpu, options) {
         if (!cockpit && options.loadCockpit && !cockpitPending && now >= cockpitRetryAt) {
             cockpitRetryAt = now + 5000;
             cockpitPending = true;
-            options.loadCockpit().then(client => {
+            options.loadCockpit(recoverParkedCockpit).then(client => {
                 if (closing) { if (client) client.close(); return; }
                 cockpit = client;
                 if (client) updateBackground();

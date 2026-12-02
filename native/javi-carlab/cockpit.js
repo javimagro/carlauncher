@@ -16,7 +16,7 @@ const layerStatus = {
     error: 'Cluster renderer rechazó la capa'
 };
 
-function createCockpit(Client, get, log = console, { mapPreview = false } = {}) {
+function createCockpit(Client, get, log = console, { mapPreview = false, onParked } = {}) {
     const { x, y, w: width, h: height } = telemetry;
     const bounds = mapPreview ? composition : telemetry;
     const telemetryX = x - bounds.x, telemetryY = y - bounds.y;
@@ -29,7 +29,9 @@ function createCockpit(Client, get, log = console, { mapPreview = false } = {}) 
     let visible = false;
     let parked = false;
     let targetState;
+    let wasShown = false;
     let focusRequested = false;
+    let focusRenewed = false;
     let connectingSince;
     let ownWeather, weatherTime;
     const art = loadArtwork('cockpit-weather.rgba.gz');
@@ -53,6 +55,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false } = {}) 
             status = layerStatus.waiting;
             parked = false;
             targetState = undefined;
+            wasShown = false;
             if (layer) return;
             layer = client.image({ target: 'widget', klass: 'overlay', contend: false,
                 x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h, iw: bounds.w, ih: bounds.h, fps: 2, sampling: 'bilinear' });
@@ -61,21 +64,38 @@ function createCockpit(Client, get, log = console, { mapPreview = false } = {}) 
             if (renderer !== client || ref !== layer) return;
             status = layerStatus[state] || status;
             visible = state === 'shown';
-            if (visible) parked = false;
+            if (visible) {
+                parked = false;
+                wasShown = true;
+            }
         });
         client.on('target', (target, state) => {
             if (renderer !== client || target !== 'widget') return;
             targetState = state;
-            if (state === 'shown') parked = false;
+            if (state === 'shown') {
+                parked = false;
+                wasShown = true;
+            }
             if (state === 'parked' || state === 'unavailable') {
+                const lostShownWidget = wasShown && state === 'parked';
+                wasShown = false;
                 parked = true;
                 visible = false;
                 status = state === 'parked' ? 'Selecciona Cluster renderer en el cuadro' : 'El cuadro no admite el widget';
+                if (lostShownWidget) {
+                    // This renderer expires focus once a shown widget is parked.
+                    focusRequested = false;
+                    if (onParked) onParked();
+                }
             }
         });
         client.on('refused', (op, ref, reason) => {
             if (renderer !== client || ref !== layer) return;
-            if (op === 'renew_widget_focus') { focusRequested = false; return; }
+            if (op === 'renew_widget_focus') {
+                // A reply from the previous request can arrive just after parking.
+                if (focusRenewed) focusRequested = false;
+                return;
+            }
             log.warn('BMWLauncher: cluster-render: ' + op + ' · ' + reason);
             if (op === 'focus_widget' || op === 'cancel_widget_focus') { focusRequested = false; return; }
             visible = false;
@@ -105,11 +125,14 @@ function createCockpit(Client, get, log = console, { mapPreview = false } = {}) 
             if (!renderer || !renderer.ready) return 'waiting';
             if (!supported || !renderer.widgetFocusLease || visible || targetState === 'shown') return 'skipped';
             if (targetState !== 'parked' || !layer || !frameKeys) return 'waiting';
+            focusRenewed = false;
             focusRequested = renderer.focusWidget(layer);
             return focusRequested ? 'sent' : 'skipped';
         },
         renewFocus() {
-            return focusRequested && renderer.renewWidgetFocus(layer);
+            if (!focusRequested) return false;
+            focusRenewed = renderer.renewWidgetFocus(layer);
+            return focusRenewed;
         },
         cancelFocus() {
             if (focusRequested) renderer.cancelWidgetFocus(layer);

@@ -491,6 +491,71 @@ test('a parked or late cockpit recovers while BMWLauncher is visible and yields 
     assert.deepEqual(requests, [10000, 14000, 20000]);
 });
 
+test('a shown widget is requested again immediately on both HUD transitions while BMWLauncher stays visible', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+    const { createCockpit } = require('../../native/javi-carlab/cockpit');
+    const gpu = new EventEmitter();
+    Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, frame() {} });
+    const requests = [];
+    const renewals = [];
+    let client;
+    class Renderer extends EventEmitter {
+        connect() {
+            client = this;
+            Object.assign(this, { ready: true, backend: 'id8', targets: 'widget:2240x896', widgetFocusLease: true });
+            this.emit('ready');
+        }
+        image() { return 7; }
+        pixels() {}
+        focusWidget() { requests.push(Date.now()); return true; }
+        renewWidgetFocus() { renewals.push(Date.now()); return true; }
+        cancelWidgetFocus() {}
+        close() {}
+    }
+    const session = createSession(gpu, {
+        area: () => ({ scale: 1 }), fixture: { news: [] },
+        loadCockpit: async onParked => createCockpit(Renderer, undefined, { warn() {} }, { onParked })
+    });
+    t.after(() => session.close());
+    await new Promise(setImmediate);
+    client.emit('target', 'widget', 'parked');
+    assert.deepEqual(requests, [], 'an initial offer leaves the native view selected');
+    gpu.emit('ready', {}, { touch: true });
+    session.show(true, true);
+    gpu.emit('state', { onScreen: true });
+    assert.deepEqual(requests, [1000]);
+
+    function showWidget() {
+        client.emit('target', 'widget', 'shown');
+        client.emit('layer', 7, 'shown');
+    }
+    function parkWidget() {
+        client.emit('layer', 7, 'waiting');
+        client.emit('target', 'widget', 'parked');
+    }
+    showWidget();
+    t.mock.timers.tick(1500);
+    parkWidget();
+    assert.deepEqual(requests, [1000, 2500], 'opening the list recovers before the next timer tick');
+    const renewalsBefore = renewals.length;
+    client.emit('refused', 'renew_widget_focus', 7, 'previous lease ended');
+    parkWidget();
+    assert.deepEqual(requests, [1000, 2500], 'a repeated parked event cannot repeat the request');
+
+    showWidget();
+    t.mock.timers.tick(1500);
+    assert(renewals.length > renewalsBefore, 'a refusal for the previous lease preserves the new renewal');
+    parkWidget();
+    assert.deepEqual(requests, [1000, 2500, 4000], 'closing the list recovers inside the old four second delay');
+    showWidget();
+    t.mock.timers.tick(100);
+    parkWidget();
+    assert.deepEqual(requests, [1000, 2500, 4000], 'rapid changes are rate-limited');
+    session.show(false);
+    t.mock.timers.tick(5000);
+    assert.deepEqual(requests, [1000, 2500, 4000], 'departing cancels recovery');
+});
+
 test('only the observed ringing and connected phone contexts preserve cockpit ownership', () => {
     const { isPhoneOverlay } = require('../../native/javi-carlab/home-context');
     for (const state of [3, 4]) assert(isPhoneOverlay({ state, applet: 33 }));
