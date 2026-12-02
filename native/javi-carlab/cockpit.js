@@ -3,7 +3,7 @@
 const { Recorder, play } = require('./vendor/kit_record.js');
 const { Canvas } = require('./vendor/kit_canvas.js');
 const { loadArtwork, parseWeather, weatherUrl } = require('./drivehub-data.js');
-const { drawCockpitBackground, drawCockpit, composition, mapArea, telemetry, bands } = require('./cockpit-view.js');
+const { drawCockpitBackground, drawCockpit, composition, mapArea, mapViewportWidth, telemetry, bands } = require('./cockpit-view.js');
 const { createMapPreview } = require('./cockpit-map-preview.js');
 const { createWeather } = require('./weather-location.js');
 
@@ -20,7 +20,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false } = {}) 
     const { x, y, w: width, h: height } = telemetry;
     const bounds = mapPreview ? composition : telemetry;
     const telemetryX = x - bounds.x, telemetryY = y - bounds.y;
-    const preview = mapPreview ? createMapPreview(mapArea.w, mapArea.h) : null;
+    const preview = mapPreview ? createMapPreview(mapArea.w, mapArea.h, mapViewportWidth) : null;
     let renderer;
     let layer;
     let frameKeys;

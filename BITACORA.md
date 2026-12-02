@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-02 · Posición final de las lecturas del cuadro
+
+- El usuario confirma en su i4 que el viewport de 1320 × 622 de la 0.2.35 llega hasta donde quería. Se mantiene ese rectángulo y se desplazan tiempo, batería y potencia 40 píxeles a la izquierda. Baja todo el bloque de potencia 20 píxeles, incluida la media, y la batería baja 10, incluida la curva.
+- En Node 8.16.2 se compararon las capturas con la 0.2.35. Los bloques conservan sus formas tras aplicar los desplazamientos, con diferencias de como máximo un nivel RGBA por canal. La línea azul mantiene los 227 píxeles opacos. La proyección del mapa coincide hasta el comienzo del fundido, que termina 40 píxeles antes para dejar sitio a las lecturas.
+- Pasaron 585 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Pendiente comprobar la posición ajustada en el i4.
+
 ## 2026-12-02 · Prueba de desplazamiento de 100 píxeles en 0.2.35
 
 - Sin ENET disponible, el usuario pide una prueba descargable. La zona de lecturas pasa de x=1325 a x=1425. Recupera el ancho y la separación de iconos de la 0.2.33. El comienzo de la línea azul avanza 100 píxeles respecto a 0.2.34 y el final llega a x=1670. El mapa de muestra llega hasta las lecturas y el fondo se difumina hasta x=1720.

@@ -1,13 +1,15 @@
 'use strict';
 
 const { mix } = require('./vendor/kit_canvas.js');
-// ID8 widget pixels. Try the wider normal layout with the 0.2.33 reading
-// sizes. The narrower M layout may clip the right side of this trial.
+// ID8 widget pixels. Preserve the map projection within the wide composition.
+// The shorter map image makes room for the readings in the same widget.
 const composition = { x: 400, y: 143, w: 1320, h: 622 };
-const mapArea = { x: composition.x, y: composition.y, w: 1025, h: composition.h };
-const telemetry = { x: mapArea.x + mapArea.w, y: 185, w: composition.w - mapArea.w, h: 515 };
+const mapViewportWidth = 1025;
+const readingsShiftLeft = 40;
+const mapArea = { x: composition.x, y: composition.y, w: mapViewportWidth - readingsShiftLeft, h: composition.h };
+const telemetry = { x: mapArea.x + mapArea.w, y: 185, w: composition.w - mapArea.w, h: 535 };
 const readableWidth = 255;
-const bands = [[0, 190], [190, 156], [346, 169]];
+const bands = [[0, 190], [190, 166], [356, 179]];
 const size = (fraction) => Math.round(composition.h * fraction);
 const weatherArtX = 76;
 const weatherArtWidth = 136;
@@ -57,7 +59,7 @@ function battery(cv, value, preconditioning) {
         value < 25 || (value > 40 && value <= 45) ? yellow : value > 45 ? orange : green;
     const label = text(value) + ' °C';
     const fanGap = 10, temperatureGap = 24;
-    const batteryWidth = 42, fanWidth = 34, rowCenterY = 267;
+    const batteryWidth = 42, fanWidth = 34, rowCenterY = 277;
     const preconditioningSpace = preconditioning === true ? fanWidth + fanGap : 0;
     const iconWidth = preconditioningSpace + batteryWidth + temperatureGap, inset = 8;
     const maxLabelWidth = readableWidth - iconWidth - 2 * inset;
@@ -76,11 +78,12 @@ function battery(cv, value, preconditioning) {
         cv.line(iconX + terminal - 4, rowCenterY + 2, iconX + terminal + 4, rowCenterY + 2, 2, foreground);
     }
     cv.line(iconX + 8, rowCenterY - 2, iconX + 8, rowCenterY + 6, 2, foreground);
-    cv.text(label, labelX + labelWidth / 2, 284, fontSize, tint, bold);
+    cv.text(label, labelX + labelWidth / 2, rowCenterY + 17, fontSize, tint, bold);
 
     const stops = [[0, red], [10, yellow], [25, green], [40, green], [45, yellow], [50, orange], [70, red]];
     const gaugeLeft = 24, gaugeWidth = readableWidth - gaugeLeft - 15;
-    const point = (t) => [gaugeLeft + gaugeWidth * t, 325 - 27 * Math.pow(t, 7)];
+    const gaugeY = 335;
+    const point = (t) => [gaugeLeft + gaugeWidth * t, gaugeY - 27 * Math.pow(t, 7)];
     for (let i = 0; i < 70; i++) {
         const upper = stops.findIndex(([temp]) => temp > i);
         const [start, from] = stops[upper - 1];
@@ -91,7 +94,7 @@ function battery(cv, value, preconditioning) {
     }
     if (known) {
         const [start] = point(25 / 70), [end] = point(40 / 70);
-        cv.strokeRoundRect(start, 324, end - start, 8, 2, 1, '#57ab78');
+        cv.strokeRoundRect(start, gaugeY - 1, end - start, 8, 2, 1, '#57ab78');
         const [x, y] = point(Math.min(70, Math.max(0, value)) / 70);
         cv.line(x, y - 10, x, y + 10, 2, foreground);
     }
@@ -113,7 +116,7 @@ function rain(cv, left, top) {
 
 function drawCockpitBackground(cv) {
     cv.clear([0, 0, 0, 0]);
-    cv.rampRect(2, 2, telemetry.w - 4, telemetry.h - 4, 20, background);
+    cv.rampRect(readingsShiftLeft + 2, 2, telemetry.w - readingsShiftLeft - 4, telemetry.h - 4, 20, background);
 }
 
 function drawCockpit(cv, readings, weather, art) {
@@ -143,13 +146,12 @@ function drawCockpit(cv, readings, weather, art) {
     const powerColor = !Number.isFinite(power) ? foreground : power < 0 ? '#70c5f1' :
         power >= 80 ? '#e65059' : power >= 30 ? yellow : green;
     const powerText = text(power, Math.abs(power) < 10 ? 1 : 0).replace(/,0$/, '');
-    fitText(cv, powerText + ' kW', readingsX, 468, size(.086), powerColor, bold, 176);
+    fitText(cv, powerText + ' kW', readingsX, 488, size(.086), powerColor, bold, 176);
     const powerRight = readableWidth - 10;
-    cv.line(20, 479, powerRight, 479, 3, '#4b9de0');
+    cv.line(20, 499, powerRight, 499, 3, '#4b9de0');
     const unit = readings.trip.averageUnit || 'kWh/100 km';
     const average = text(readings.trip.average, 1) + ' ' + unit;
-    // Keep the average within the bottom edge of the narrower M mask.
-    fitText(cv, average, powerRight, 509, size(.066), '#ffffff', right, powerRight - 10);
+    fitText(cv, average, powerRight, 529, size(.066), '#ffffff', right, powerRight - 10);
 }
 
-module.exports = { drawCockpitBackground, drawCockpit, preconditioningIcon, composition, mapArea, telemetry, bands };
+module.exports = { drawCockpitBackground, drawCockpit, preconditioningIcon, composition, mapArea, mapViewportWidth, telemetry, bands };
