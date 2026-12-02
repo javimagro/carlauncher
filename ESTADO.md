@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 02-12-2026
 
+## Versión de prueba 0.2.31
+
+- App y motor **0.2.31**. Mapa del cuadro 25 píxeles más ancho, indicadores desplazados a la derecha y pronóstico actualizado en segundo plano con el nombre de la unidad administrativa del IGN cuando está disponible.
+- Pendientes la comprobación del recorte, la recepción del nombre y la actualización al cambiar de municipio en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.31).
+
 ## Versión de prueba 0.2.30
 
 - App y motor **0.2.30**. Integra el arranque autónomo y la recuperación de Android Auto y Atrás en TDTWorld de la PR #42, y el encuadre, recuperación del widget y fila de batería de la PR #43. El mapa del cuadro sigue siendo de muestra.

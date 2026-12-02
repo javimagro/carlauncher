@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-02 · Cuadro y actualización del tiempo en 0.2.31
+
+- El pronóstico y su nombre se borraban al cruzar el umbral de un kilómetro o perder brevemente la posición. Se conserva el último pronóstico visible hasta que llegan los datos nuevos o cumple veinte minutos. Tarjeta y cuadro comparten el cambio y descartan respuestas tardías de otra zona o sesión.
+- El nombre se obtiene de las unidades administrativas del IGN en paralelo a Open-Meteo. Las coordenadas se redondean a tres decimales. Se reutiliza el almacén de certificados del motor para la cadena del IGN. Con Node 8.16.2 se verificaron Madrid, Alcobendas, Barcelona y Navacerrada, y un punto fuera de cobertura conservó su pronóstico sin nombre. [Datos de unidades administrativas del IGN](https://api-features.ign.es/collections/administrativeunit?f=html)
+- El mapa gana 25 píxeles de ancho y los indicadores se desplazan 25 a la derecha. Tiempo y batería suben 10. Potencia y separador bajan 20, y la media baja 10 para quedar dentro del recorte M. Se revisaron las capturas normal y M con el renderizador de software. Pasaron 576 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Pendiente la comprobación en el i4.
+
 ## 2026-12-02 · Versión de prueba 0.2.30
 
 - La versión reúne las PR #42 y #43. Android Auto arranca al abrir BMWLauncher sin una pulsación, conserva la sesión al volver a pulsar el icono y recupera la vista tras un toque en el borde. Atrás sale del directo de TDT a la lista. El cuadro amplía la composición y separa el icono de batería y la temperatura sin «HV».

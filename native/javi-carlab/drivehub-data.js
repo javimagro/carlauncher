@@ -207,7 +207,7 @@ function networkDetail(code) {
 function createData({ cacheFile, fixture, get = download, photo = loadPhoto, now: clock = Date.now }, changed) {
     const saved = readJson(cacheFile);
     const cache = saved || {};
-    const data = { energy: mockEnergy, city: fixture && fixture.weather ? fixture.weather.name : 'Ubicación actual',
+    const data = { energy: mockEnergy,
         weather: fixture ? fixture.weather : undefined,
         news: fixture ? fixture.news : cache.news && cache.news.value,
         weatherStatus: fixture ? 'ready' : 'location', newsStatus: 'loading', photo: null, photoStatus: 'unavailable' };
