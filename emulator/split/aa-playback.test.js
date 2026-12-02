@@ -543,6 +543,16 @@ test('an acquired worker profile requires observed restoration even with a clean
     assert.equal(p.arm({ pid: 78 }), false);
 });
 
+test('the worker can close an acquired profile when the native session has ended', async () => {
+    const c = child(), p = createAAPlayer({ video() {} }, { forkProcess: () => c });
+    p.ready({ video: true }); p.arm({ pid: 77 });
+    const profile = p.acquireFormat(572);
+    c.emit('message', { type: 'format-profile', profile: tallProfile() }); await profile;
+    const closing = p.stop();
+    c.emit('message', { type: 'closed', ok: true, restoration: 'session-ended' }); c.emit('close', 0);
+    await closing;
+});
+
 test('UI serializes workers and awaits close after the worker confirms native cleanup', async t => {
     const children = [], states = [];
     const p = createAAPlayer({ video() {} }, { forkProcess() { const c = child(); children.push(c); return c; } });
@@ -571,6 +581,37 @@ test('unconfirmed worker exit rejects cleanup and forbids a replacement capture'
     await assert.rejects(closing, /unconfirmed/);
     assert.equal(p.arm({ pid: 78 }, (state, detail) => states.push([state, detail])), false);
     assert(states.some(value => value[1].code === 'worker-close-unconfirmed'));
+});
+
+test('a cooperative capture cleanup failure with restored format allows a guarded new capture', async () => {
+    const children = [];
+    const p = createAAPlayer({ video() {} }, { forkProcess() { const c = child(); children.push(c); return c; } });
+    p.ready({ video: true });
+    p.arm({ pid: 77 });
+    const old = children[0], profile = p.acquireFormat(572);
+    old.emit('message', { type: 'format-profile', profile: tallProfile() }); await profile;
+    const closing = p.stop();
+    old.emit('message', { type: 'closed', ok: false, error: 'capture-cleanup-pending', restoration: 'observed' });
+    assert.equal(children.length, 1);
+    old.emit('close', 1);
+    await assert.rejects(closing, error => error.message === 'capture-cleanup-pending' && error.retryCapture === true);
+    assert.equal(p.arm({ pid: 77 }), true);
+    assert.equal(children.length, 2);
+    const stopped = p.stop(); children[1].kill(); await stopped;
+});
+
+test('a close report about capture is insufficient when the worker dies or cannot confirm format', async () => {
+    for (const [restoration, signal] of [['unconfirmed', null], ['observed', 'SIGKILL']]) {
+        const c = child(), p = createAAPlayer({ video() {} }, { forkProcess: () => c });
+        p.ready({ video: true }); p.arm({ pid: 77 });
+        const profile = p.acquireFormat(572);
+        c.emit('message', { type: 'format-profile', profile: tallProfile() }); await profile;
+        const closing = p.stop();
+        c.emit('message', { type: 'closed', ok: false, error: 'capture-cleanup-pending', restoration });
+        c.emit('close', signal ? null : 1, signal);
+        await assert.rejects(closing, error => !error.retryCapture);
+        assert.equal(p.arm({ pid: 77 }), false);
+    }
 });
 
 test('worker exit drains the final capture error before classifying the shutdown', async () => {

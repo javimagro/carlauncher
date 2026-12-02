@@ -65,6 +65,29 @@ test('an epoch change invalidates format and never restores into the new session
     assert(!f.commands.some(x => /^(SET|LEASE|RESTORE) 8/.test(x))); assert(f.sockets[0].destroyed);
 });
 
+test('a clean native EndSession releases format without an ACK from the old projection', async () => {
+    for (const alreadyClosing of [false, true]) {
+        const f = fixture({ noRestore: true }); await f.active();
+        const closing = alreadyClosing ? f.client.close() : undefined;
+        if (alreadyClosing) await turn();
+        Object.assign(f.state, { epoch: 8, phase: 'off', baseline: 0, dirty: 0 });
+        f.send('state');
+        assert.deepEqual(await (closing || f.client.close()), {
+            ok: true, changed: true, restoration: 'session-ended', epoch: 7, generation: 1
+        });
+        assert.equal(f.commands.some(line => /^(?:RESTORE 8|CLOSE)$/.test(line)), false);
+        assert.deepEqual(f.errors, alreadyClosing ? [] : ['bridge-session-ended']);
+        assert.equal(f.clock.pending(), 0);
+    }
+});
+
+test('an uncertain native EndSession cannot confirm release', async () => {
+    const f = fixture(); await f.active();
+    Object.assign(f.state, { epoch: 8, phase: 'off', baseline: 0, dirty: 0, uncertain: 1 });
+    f.send('state');
+    await rejects(f.client.close(), 'restore-unconfirmed');
+});
+
 test('EOF invalidates immediately and cannot claim restoration without observing done', async () => {
     const f = fixture(); await f.active(); f.sockets[0].emit('end');
     await rejects(f.client.close(), 'restore-unconfirmed');
@@ -294,7 +317,7 @@ test('real integration, format client and worker preserve SET boundary through I
                 return { createPlayer: (options, send) => createPlayer(Object.assign({}, options, {
                     spawnProcess: native,
                     createRing: () => ({ file: '/dev/shm/mgu-video-bmwlauncher-feedabcd12345678',
-                        push: pixels => pictures.push(Buffer.from(pixels)), close() { lifecycle.push('ring-close'); } })
+                        push: pixels => pictures.push(Buffer.from(pixels)), close(keepFile) { lifecycle.push(keepFile ? 'ring-kept' : 'ring-close'); } })
                 }), send) };
             }
         }, { filename: file });
@@ -342,9 +365,15 @@ test('real integration, format client and worker preserve SET boundary through I
     decoder.stdout.write(Buffer.alloc(1168 * 580 * 3 / 2, 81)); await turn();
     assert.equal(api.status().state, 'playing'); assert.equal(api.status().inputReady, true);
     assert.equal(api.frame().geometry.w, 1168); assert.equal(pictures.length, 1);
-    const closing = api.close(); await turn(); assert.equal(visible, false);
+    api.setVisible(false, true); await turn();
+    assert.equal(visible, false);
+    assert.equal(api.frame(), undefined);
+    assert(lifecycle.includes('ring-kept'));
     assert.equal(lifecycle.includes('underlay-release'), false);
-    await bridge.clock.advance(100); await closing;
+    await bridge.clock.advance(100); await turn();
+    assert(lifecycle.includes('underlay-release'));
     assert(lifecycle.indexOf('worker-close') < lifecycle.indexOf('underlay-release'));
+    assert.equal(registrations.length, 1, 'keep only the ring registration while parked');
+    await api.close();
     assert.equal(registrations[registrations.length - 1], null);
 });

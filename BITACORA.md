@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-02 · Android Auto al volver desde otros menús
+
+- El i4 muestra de forma intermitente «iDrive aún no ha liberado Android Auto» al volver a BMWLauncher. El panel usa ese rótulo para varias retiradas inciertas. En el simulador, el puente anunciaba que MAIN había terminado en un epoch nuevo y limpio, pero el supervisor esperaba una restauración del epoch anterior y se bloqueaba. También se reproducía un bloqueo tras un fallo de limpieza de captura con formato liberado y trabajador cerrado.
+- El puente limpio en `off` confirma fin de sesión. El trabajador distingue ese caso de una restauración de márgenes. Si solo falla la limpieza de captura y el trabajador confirma el resto del cierre, el siguiente intento pasa por el guardián y el bloqueo exclusivo de captura. Se conserva el bloqueo ante una restauración incierta o un cierre sin confirmación suficiente.
+- Al volver desde un menú cercano se muestra el último fotograma con el rótulo «Reconectando · Última imagen» mientras vuelve el directo. Los controles solo vuelven con la nueva imagen. Pendiente identificar en el i4 cuál era el cierre que provocaba el aviso y comprobar la reapertura con la unidad.
+- Pasaron 583 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. La prueba del trabajador comprueba que al aparcar se libera el formato antes de devolver MAIN y solo se conserva el anillo. Los cinco módulos modificados cargan con Node 8.16.2. Se revisó la presentación de la imagen retenida en una captura sintética.
+
 ## 2026-12-02 · Cuadro y actualización del tiempo en 0.2.31
 
 - El pronóstico y su nombre se borraban al cruzar el umbral de un kilómetro o perder brevemente la posición. Se conserva el último pronóstico visible hasta que llegan los datos nuevos o cumple veinte minutos. Tarjeta y cuadro comparten el cambio y descartan respuestas tardías de otra zona o sesión.

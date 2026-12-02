@@ -43,9 +43,9 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
         synchronizeTouch(); changed();
     }
     if (adapter && adapter.changed) unwatch = adapter.changed(refresh);
-    function setActive(next) {
+    function setActive(next, keepPicture) {
         if (next === active) return;
-        cancel(); active = next; synchronizeTouch(); adapter.setVisible(next); changed();
+        cancel(); active = next; synchronizeTouch(); adapter.setVisible(next, keepPicture); changed();
     }
     function update(onScreen, diagnostics) {
         if (closed) return;
@@ -54,7 +54,10 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
             cancel();
             if (state.menu) showMenu(false);
         }
-        if (adapter) setActive(visible && !diagnostics && state.source === 'aa');
+        if (adapter) {
+            const useAA = !diagnostics && state.source === 'aa';
+            setActive(visible && useAA, !visible && useAA);
+        }
         // IPC readiness can change independently of playback state.
         checkGesture();
         synchronizeTouch();
