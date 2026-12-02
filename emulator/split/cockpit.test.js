@@ -107,8 +107,8 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.deepEqual(calls[0], { target: 'widget', klass: 'overlay', contend: false,
         ...telemetry, iw: width, ih: height, fps: 2, sampling: 'bilinear' });
     assert.deepEqual(calls[1], { rects: null, size: width * height * 4 });
-    assert.deepEqual([telemetry.x, telemetry.x + width], [1425, 1720], 'the block moves 100 pixels to the right');
-    assert(telemetry.y >= 185 && telemetry.y + height <= 700);
+    assert.deepEqual([telemetry.x, telemetry.x + width], [1385, 1720], 'the readings move left inside the same viewport');
+    assert.deepEqual([telemetry.y, telemetry.y + height], [185, 720]);
     assert.equal(mapArea.x + mapArea.w, telemetry.x, 'the map fades into the telemetry without overlapping its pixels');
     for (let y = 0; y < height; y++) assert.equal(frames[0][y * width * 4 + 3], 0, 'there is no solid card over the map');
     assert(frames[0].some((value, i) => i % 4 === 3 && value > 0), 'the widget draws telemetry');
@@ -195,7 +195,7 @@ test('the 1:1 cockpit map and telemetry share one widget and update independent 
     assert(initial.data.subarray(0, telemetryBytes).equals(original.operations[1].data.subarray(0, telemetryBytes)));
     assert(original.operations[1].data.subarray(telemetryBytes).every(byte => byte === 0));
     const map = initial.rectangles[3], previousMap = initial.data.subarray(telemetryBytes);
-    assert.deepEqual(map, { x: 0, y: 0, w: 1025, h: 622 });
+    assert.deepEqual(map, { x: 0, y: 0, w: 985, h: 622 });
     assert.equal(initial.data.length, telemetryBytes + map.w * map.h * 4);
     const alpha = x => previousMap[(Math.floor(map.h / 2) * map.w + x) * 4 + 3];
     assert.equal(alpha(600), 255);
@@ -218,9 +218,11 @@ test('the 1:1 cockpit map and telemetry share one widget and update independent 
     for (const { widget } of [original, trial]) widget.close();
 });
 
-test('the wide cockpit restores the blue line and leaves room for the right fade', () => {
+test('the wide cockpit moves the divider without narrowing it and keeps the right fade', () => {
     const artwork = loadArtwork('cockpit-weather.rgba.gz');
     const { w, h } = telemetry;
+    const backdrop = new Canvas(w, h);
+    drawCockpitBackground(backdrop);
     for (const [temp, batteryTemperature, power, average, preconditioning] of [
         [16, 31, 12, 16.4, false], [-12, -12, -48, 16.4, true],
         [52, 204, 300, 123.6, true], [-50, -50, -300, -103.8, true],
@@ -230,27 +232,29 @@ test('the wide cockpit restores the blue line and leaves room for the right fade
         const weather = temp === undefined ? undefined : { name: 'San Sebastián de los Reyes', temp,
             probability: 100, icon: 'partly_cloudy_day' };
         drawCockpit(cv, { power, batteryTemperature, preconditioning, trip: { average } }, weather, artwork);
-        drawCockpitBackground(canvas);
+        canvas.d.set(backdrop.d);
         play(cv.words(), canvas);
         const alpha = (x, y) => canvas.d[(y * w + x) * 4 + 3];
         for (let x = 0; x < w; x++) assert.equal(alpha(x, 0) + alpha(x, h - 1), 0);
-        const readingEdge = 1680 - telemetry.x;
+        const readingEdge = 1640 - telemetry.x;
         for (let y = 0; y < h; y++) {
             assert.equal(alpha(0, y) + alpha(w - 1, y), 0);
-            for (let x = readingEdge; x < w; x++) assert(alpha(x, y) <= 16, 'only faint background may extend past the readings');
+            for (let x = readingEdge; x < w; x++) {
+                assert.equal(alpha(x, y), backdrop.d[(y * w + x) * 4 + 3], 'only background extends past the readings');
+            }
         }
         assert(alpha(145, 180) > alpha(230, 180));
         assert(alpha(230, 180) > alpha(readingEdge, 180));
         assert(alpha(readingEdge, 180) > alpha(w - 12, 180));
         const divider = [];
         for (let x = 0; x < w; x++) {
-            const i = (479 * w + x) * 4;
+            const i = (499 * w + x) * 4;
             if (canvas.d[i] === 75 && canvas.d[i + 1] === 157 && canvas.d[i + 2] === 224 && canvas.d[i + 3] === 255) {
                 divider.push(telemetry.x + x);
             }
         }
         assert.equal(divider.length, 227);
-        assert.equal(divider[0], 1444);
-        assert.equal(divider[divider.length - 1], 1670);
+        assert.equal(divider[0], 1404);
+        assert.equal(divider[divider.length - 1], 1630);
     }
 });
