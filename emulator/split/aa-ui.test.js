@@ -66,6 +66,24 @@ test('AA shows the current phase on a black panel with a moving bar until it pla
     assert(!render('unavailable', 1800, false).some(call => call[0] === 'card'));
     f.ui.close();
 });
+test('a retained AA picture is shown immediately with a reconnection notice and no touch', () => {
+    const f = fixture(), draws = [];
+    f.adapter.setVisible = (on, keepPicture) => f.calls.push(['visible', on, keepPicture]);
+    f.ui.update(true, false);
+    f.ui.update(false, false);
+    assert.deepEqual(f.calls.filter(call => call[0] === 'visible').at(-1), ['visible', false, true]);
+    f.state.state = 'starting'; f.state.preview = true;
+    f.ui.update(true, false);
+    const cv = { roundRect() {}, text(label) { draws.push(label); }, video(id) { draws.push(id); } };
+    drawAA(cv, f.ui, true);
+    assert.deepEqual(draws, [7, 'Reconectando · Última imagen']);
+    tap(f.ui, layout.content);
+    assert(!f.calls.some(call => call[0] === 'touch'));
+    choose(f.ui, 'bmw');
+    assert.deepEqual(f.calls.filter(call => call[0] === 'visible').at(-1), ['visible', false, undefined]);
+    f.ui.close();
+});
+
 test('AA uses the whole left panel and the same settings dialog opens from all three modes', () => {
     const f = fixture(); f.ui.update(true, false, true);
     assert.equal(f.ui.state.source, 'aa');

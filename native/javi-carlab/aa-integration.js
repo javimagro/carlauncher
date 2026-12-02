@@ -13,6 +13,8 @@ const diagnosticCode = value => typeof value === 'string' && /^[a-z0-9-]{1,48}$/
 const initialCapacity = 122880;
 const initialRetryMs = 1500;
 const maxRetryMs = 12000;
+const parkedPictureMs = 60000;
+const previewMs = 8000;
 
 function inspect(capture) {
     return new Promise((resolve, reject) => {
@@ -56,7 +58,7 @@ function createIntegration(gpu, options) {
     let listeners = [], shown = false, capable = false, closed = false;
     let epoch = 0, initialProfileUsed = false;
     let current, context, applet, contextAt = -Infinity, serial = Promise.resolve(), blocked, firstFailure, waiting = false, closing;
-    let retry, retryDelay = initialRetryMs;
+    let retry, retryDelay = initialRetryMs, retained, previewTimer;
     let state = { state: 'unavailable', inputReady: false };
     function update(next, detail, failure) {
         state = { state: next, inputReady: false, detail: diagnosticCode(detail && detail.code) };
@@ -77,11 +79,40 @@ function createIntegration(gpu, options) {
         if (retry) clearTimeout(retry.timer);
         retry = undefined;
     }
+    function previewFrame() {
+        return retained && now() < retained.until && player.frame() === retained.frame;
+    }
+    function clearPreview(drop) {
+        clearTimeout(previewTimer);
+        if (drop && retained && player.frame() === retained.frame) player.dropFrame();
+        retained = previewTimer = undefined;
+    }
+    function limitPreview(ms) {
+        if (!retained) return;
+        clearTimeout(previewTimer);
+        retained.until = Math.min(retained.until, now() + ms);
+        const remaining = retained.until - now();
+        if (remaining <= 0) { clearPreview(true); return; }
+        previewTimer = setTimeout(() => {
+            clearPreview(true);
+            if (shown) listeners.slice().forEach(fn => fn());
+        }, remaining);
+        previewTimer.unref();
+    }
+    function parkPicture() {
+        const frame = player.frame();
+        if (frame && current && state.state === 'playing') {
+            retained = { frame, identity: current.identity, until: now() + parkedPictureMs };
+            limitPreview(parkedPictureMs);
+        }
+        return !!previewFrame();
+    }
     function releaseFailure(code, error) {
         const cause = diagnosticCode(error && error.message);
         if (blocked !== code) log.warn('BMWLauncher AA: cierre ' + code + (cause ? ' · ' + cause : ''));
         blocked = code;
         cancelRetry();
+        clearPreview(false);
         // Failed restoration ends recovery: do not retain an unusable surface.
         safely(() => player.stop()).catch(() => {});
         reportBlocked();
@@ -101,6 +132,7 @@ function createIntegration(gpu, options) {
         // Keep MAIN underlay until capture, format and input have withdrawn.
         const video = safely(() => player.stop({ preserveFrame: preserveFrame === true })).catch(error => {
             if (error && error.message === 'format-restoration-unconfirmed') releaseFailure(error.message);
+            else if (error && error.retryCapture && !closed) log.warn('BMWLauncher AA: reintento tras ' + error.message);
             else releaseFailure('capture-stop-unconfirmed', error);
         });
         const finished = Promise.all([video, input]).then(() => old && old.focus ? old.focus.stop() : undefined)
@@ -114,7 +146,7 @@ function createIntegration(gpu, options) {
         firstFailure = code;
         const nativeError = Number.isInteger(errno) && errno > 0 && errno <= 4095 ? ' · errno ' + errno : '';
         log.warn('BMWLauncher AA: fallo ' + code + nativeError);
-        const drained = stopJob();
+        const drained = stopJob(previewFrame());
         if (code === 'geometry-confirmation-required') { update('error', { code }); return; }
         const pending = {};
         retry = pending;
@@ -243,6 +275,7 @@ function createIntegration(gpu, options) {
         try {
             const identity = await (options.inspect || inspect)(options.capture);
             if (!active(job)) return;
+            if (retained && (retained.identity.pid !== identity.pid || retained.identity.starttime !== identity.starttime)) clearPreview(true);
             const profile = ownsFormat ? undefined : await geometryProfile(job, identity);
             if (!active(job)) return;
             if (!await waitReady(job) || !active(job)) return;
@@ -268,6 +301,7 @@ function createIntegration(gpu, options) {
                 } else if (value === 'error' || value === 'unavailable') fail(job, detail && detail.code, detail && detail.errno);
                 else if (value === 'playing') {
                     if (ownsFormat && (!job.focusReady || !job.configured)) return fail(job, 'geometry-not-configured');
+                    clearPreview(false);
                     retryDelay = initialRetryMs;
                     update('playing');
                     // Input is enabled only by a verified transport, never by video alone.
@@ -275,7 +309,7 @@ function createIntegration(gpu, options) {
                 } else if (value === 'list') listeners.slice().forEach(fn => fn());
                 else update(value, detail);
             };
-            const playback = { preserveFrame: job.retries > 0 };
+            const playback = { preserveFrame: job.retries > 0 || !!previewFrame() };
             if (ownsFormat) player.arm(job.identity, changed, playback);
             else player.start(job.identity, changed, profile, playback);
         } catch (error) { fail(job, error.message || 'capture'); }
@@ -295,7 +329,7 @@ function createIntegration(gpu, options) {
     return {
         ready(info) {
             capable = !!(info && info.video); player.ready(info);
-            if (!capable) { cancelRetry(); stopJob(); update('unavailable'); }
+            if (!capable) { cancelRetry(); clearPreview(false); stopJob(); update('unavailable'); }
             else start();
         },
         context(value, id) {
@@ -303,22 +337,29 @@ function createIntegration(gpu, options) {
             if (current && current.resumeReadiness) current.resumeReadiness();
             else if (waiting) start();
         },
-        setVisible(value) {
+        setVisible(value, keepPicture) {
             if (shown === !!value || closed) return;
             shown = !!value;
-            if (shown) start(); else {
+            if (shown) { limitPreview(previewMs); start(); } else {
                 cancelRetry();
                 retryDelay = initialRetryMs;
-                stopJob(); update('unavailable');
+                const preserveFrame = keepPicture === true && parkPicture();
+                if (!preserveFrame) clearPreview(false);
+                stopJob(preserveFrame); update('unavailable');
             }
         },
         status() {
             const ready = state.state === 'playing' && !!(options.input && options.input.ready());
             const result = Object.assign({}, state, { inputReady: ready });
             if (ready && player.listOpen && player.listOpen()) result.listOpen = true;
+            if (shown && state.state !== 'playing' && previewFrame()) result.preview = true;
             return result;
         },
-        frame: () => player.frame(), stats: () => player.stats(),
+        frame() {
+            const frame = player.frame();
+            return shown && (!retained || frame !== retained.frame || previewFrame()) ? frame : undefined;
+        },
+        stats: () => player.stats(),
         touch(phase, point) { if (options.input && this.status().inputReady) return options.input.touch(phase, point); return false; },
         controller(event) {
             if (!options.input || !this.status().inputReady) return false;
@@ -331,7 +372,7 @@ function createIntegration(gpu, options) {
         close() {
             if (closing) return closing;
             closed = true; shown = false; listeners = [];
-            cancelRetry();
+            cancelRetry(); clearPreview(false);
             const release = stopJob();
             const input = options.input ? safely(() => options.input.close()).catch(() => releaseFailure('input-stop-unconfirmed')) : undefined;
             closing = Promise.all([release, input]).then(() => { if (blocked) throw new Error(blocked); });

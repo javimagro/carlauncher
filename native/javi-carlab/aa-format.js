@@ -50,7 +50,7 @@ function createFormat(options) {
     let identity, epoch, generation, updateSeq = -1, paths, socket, last, lastAt = -Infinity, begun = false, closing = false, ended = false;
     let connected = false, lost = false, prepared = false, setSent = false, setAccepted = false, setRejected = false;
     let rearmFrom, rearmSent = false, rearmAccepted = false, setStartedNs;
-    let restoreSent = false, restored = false, noChange = false, readBuffer = '', startedAt, acquireUntil, lastLeaseAt;
+    let restoreSent = false, restored = false, sessionEnded = false, noChange = false, readBuffer = '', startedAt, acquireUntil, lastLeaseAt;
     let watch, acquireTimer, closeTimer, endTimer, writeTimer, writing, queued, expected = [];
     let acquisition, profileRequest, closingResolve, closingReject, closePromise, failure;
     function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
@@ -82,8 +82,8 @@ function createFormat(options) {
         ended = true; clearRepeat(watch); [acquireTimer, closeTimer, endTimer, writeTimer].forEach(clear);
         queued = writing = undefined; expected = []; readBuffer = '';
         if (socket) { try { socket.destroy(); } catch (_) {} }
-        if (restored || noChange) closingResolve({ ok: true, changed: setSent && !noChange,
-            restoration: noChange ? 'not-required' : 'observed', epoch, generation });
+        if (restored || noChange || sessionEnded) closingResolve({ ok: true, changed: setSent && !noChange,
+            restoration: sessionEnded ? 'session-ended' : noChange ? 'not-required' : 'observed', epoch, generation });
         else closingReject(fault('restore-unconfirmed'));
     }
     function disconnect() {
@@ -190,8 +190,12 @@ function createFormat(options) {
         }
         if (epoch === undefined) epoch = value.epoch;
         if (value.epoch !== epoch) {
+            // EndSession is a new idle epoch on the same verified socket. The
+            // old projection has gone away, so it cannot ACK its old margins.
+            // Never send its RESTORE into an active or uncertain newer epoch.
+            if (value.epoch > epoch && value.writes === 1 && idle(value)) sessionEnded = true;
             // Never restore an old baseline into the new telephone session.
-            lost = true; return fail('bridge-epoch-changed', true);
+            return fail(sessionEnded ? 'bridge-session-ended' : 'bridge-epoch-changed', true);
         }
         if (generation === undefined) generation = value.generation;
         const rearmTransition = rearmSent && !rearmAccepted && rearmFrom &&

@@ -6,6 +6,7 @@ const { fork } = require('child_process');
 const { geometry, resolveGeometry, sameGeometry, mapInputPoint } = require('./aa-frame');
 const videoId = 7;
 const monotonic = () => { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1000000; };
+const captureCleanup = /^(capture-close-unconfirmed|capture-cleanup-pending)$/;
 
 // Owns a worker generation and the UI's MGVF registration, not AA focus or input.
 function createAAPlayer(gpu, options) {
@@ -33,12 +34,21 @@ function createAAPlayer(gpu, options) {
             function complete(error) {
                 if (finished) return;
                 finished = true; clearTimeout(force); clearTimeout(deadline);
-                if (current.formatRequested && !current.formatRestored) reject(new Error('format-restoration-unconfirmed'));
+                if (current.formatRequested && !current.formatReleased) reject(new Error('format-restoration-unconfirmed'));
                 else if (error) reject(error);
                 else resolve();
             }
             function onClose() {
-                complete(current.closeAcknowledged && current.cleanExit ? null : new Error(current.closeError || 'worker-close-unconfirmed'));
+                if (current.closeAcknowledged && current.cleanExit) { complete(null); return; }
+                const error = new Error(current.closeError || 'worker-close-unconfirmed');
+                // A cooperative worker can confirm format restoration while
+                // reporting that its capture cleanup failed. The next native
+                // capture must still acquire the guard lock and clean the old
+                // owner before it can arm or request focus.
+                if (current.reportedCloseFailure && current.captureFailureExit && current.formatReleased && captureCleanup.test(error.message)) {
+                    error.retryCapture = true;
+                }
+                complete(error);
             }
             if (current.processClosed) return onClose();
             current.child.once('close', onClose);
@@ -52,17 +62,20 @@ function createAAPlayer(gpu, options) {
         const waiting = current.closePromise;
         closing.push(waiting);
         function remove() { const at = closing.indexOf(waiting); if (at >= 0) closing.splice(at, 1); }
-        waiting.then(remove, error => { cleanupError = error; remove(); });
+        waiting.then(remove, error => { if (!error.retryCapture) cleanupError = error; remove(); });
         return waiting;
+    }
+    function dropFrame() {
+        if (surface) try { gpu.video(videoId, null); } catch (_) {}
+        surface = undefined;
+        if (displayedRing) fs.unlink(displayedRing, () => {});
+        displayedRing = undefined;
     }
     function stop(settings) {
         const preserveFrame = !!(settings && settings.preserveFrame === true);
-        const old = job, hadSurface = surface; job = undefined;
+        const old = job; job = undefined;
         if (!preserveFrame) {
-            surface = counters = undefined;
-            if (old || hadSurface) try { gpu.video(videoId, null); } catch (_) {}
-            if (displayedRing) fs.unlink(displayedRing, () => {});
-            displayedRing = undefined;
+            dropFrame(); counters = undefined;
         }
         closeJob(old, preserveFrame);
         const result = Promise.all(closing.slice()).then(() => { if (cleanupError) throw cleanupError; });
@@ -76,7 +89,10 @@ function createAAPlayer(gpu, options) {
         if (cleanupError) { stop(); changed('error', { code: 'worker-close-unconfirmed' }); return false; }
         const current = { changed, closed: false, playing: false, configured: false }; job = current;
         const alive = () => job === current && !current.closed;
-        function fail(code) { if (alive()) { stop(); changed('error', { code }); } }
+        function stopFailedWorker() {
+            stop({ preserveFrame: !!(settings && settings.preserveFrame && displayedRing && displayedRing !== current.ring) });
+        }
+        function fail(code) { if (alive()) { stopFailedWorker(); changed('error', { code }); } }
         changed('starting');
         if (!alive()) return false;
         function begin() {
@@ -92,6 +108,7 @@ function createAAPlayer(gpu, options) {
                 child.once('close', (code, signal) => {
                     current.processClosed = true;
                     current.cleanExit = code === 0 && !signal;
+                    current.captureFailureExit = code === 1 && !signal;
                     // The final IPC status can arrive after exit but before close.
                     fail('worker-exit');
                 });
@@ -99,7 +116,8 @@ function createAAPlayer(gpu, options) {
                     if (!message) return;
                     if (message.type === 'closed') {
                         current.closeAcknowledged = message.ok === true;
-                        current.formatRestored = message.restoration === 'observed' ||
+                        current.reportedCloseFailure = message.ok === false;
+                        current.formatReleased = message.restoration === 'observed' || message.restoration === 'session-ended' ||
                             (!current.receivedProfile && message.restoration === 'not-required');
                         if (typeof message.error === 'string' &&
                             /^(capture-close-unconfirmed|capture-cleanup-pending|playback-close-timeout)$/.test(message.error))
@@ -131,7 +149,7 @@ function createAAPlayer(gpu, options) {
                         current.pendingFormat.resolve(message.profile);
                         current.pendingFormat = undefined;
                     } else if (message.type === 'status') {
-                        if (message.status === 'error') { const detail = message.detail; stop(); changed('error', detail); }
+                        if (message.status === 'error') { const detail = message.detail; stopFailedWorker(); changed('error', detail); }
                         else if (message.status === 'recovery-needed') {
                             current.playing = current.listOpen = false;
                             changed('recovery-needed', message.detail);
@@ -166,7 +184,9 @@ function createAAPlayer(gpu, options) {
                 }, 250);
             } catch (_) { fail('worker-start'); }
         }
-        if (mustWait) previous.then(begin, () => fail('worker-close-unconfirmed'));
+        if (mustWait) previous.then(begin, error => {
+            if (error.retryCapture) begin(); else fail('worker-close-unconfirmed');
+        });
         else begin();
         return true;
     }
@@ -201,7 +221,7 @@ function createAAPlayer(gpu, options) {
     return {
         acquireFormat,
         ready(info) { capable = !!(info && info.video && gpu && typeof gpu.video === 'function'); if (!capable) stop(); },
-        arm, configure, start, stop, stopAsync: stop, frame: () => surface, stats: () => counters,
+        arm, configure, start, stop, stopAsync: stop, dropFrame, frame: () => surface, stats: () => counters,
         listOpen: () => !!(job && job.playing && job.listOpen),
         inputPoint: (rect, x, y, clamp) => surface && job && job.playing ? mapInputPoint(rect, x, y, clamp, surface.geometry) : null,
         geometry

@@ -92,7 +92,8 @@ function drawAA(cv, ui, night, now = Date.now()) {
     const p = palettes[night || !picture ? 'night' : 'day'];
     const paused = status.state === 'error';
     cv.roundRect(box.x, box.y, box.w, box.h, 10, loading || paused || !picture ? '#000000' : p.ground);
-    if (loading) {
+    const preview = status.preview && picture;
+    if (loading && !preview) {
         drawLoading(cv, box, loading, now);
         return;
     }
@@ -106,7 +107,11 @@ function drawAA(cv, ui, night, now = Date.now()) {
         if (frame.image) cv.image(frame.image, picture.x, picture.y, picture.w, picture.h);
         else cv.video(frame.id, picture.x, picture.y, picture.w, picture.h);
     }
-    if (status.state === 'unavailable') {
+    if (preview) {
+        const cx = box.x + box.w / 2, y = box.y + box.h - 18;
+        cv.roundRect(cx - 165, y - 25, 330, 36, 8, palettes.night.surface);
+        cv.text('Reconectando · Última imagen', cx, y, 18, palettes.night.text, centered);
+    } else if (status.state === 'unavailable') {
         const y = frame ? box.y + box.h - 28 : box.y + box.h / 2;
         if (frame) cv.roundRect(box.x + 20, y - 24, box.w - 40, 36, 8, p.surface);
         cv.text('Conecta el teléfono a Android Auto', box.x + box.w / 2, y, 21, p.text, centered);

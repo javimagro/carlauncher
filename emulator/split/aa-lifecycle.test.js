@@ -36,7 +36,7 @@ function fixture(extra) {
         createFocus() { calls.push('focus'); return { stop() { calls.push('release'); return release || Promise.resolve(); } }; }
     }, extra));
     api.context({ state: 1, applet: 1000 }, 1000); api.ready({ video: true });
-    return { api, calls, callbacks, profiles, clock: value => { time = value; }, release: promise => { release = promise; } };
+    return { api, calls, callbacks, profiles, player, clock: value => { time = value; }, release: promise => { release = promise; } };
 }
 
 test('AA late identity response cannot capture or acquire after hiding', async () => {
@@ -101,6 +101,43 @@ test('AA arms capture before acquiring MAIN focus and never enables unverified i
     assert.equal(f.api.touch('down', { x: 50, y: 300 }), false);
     f.api.setVisible(false); await tick();
     f.callbacks[0]('armed'); assert.equal(f.calls.filter(c => c === 'focus').length, 1);
+    await f.api.close();
+});
+
+test('a short menu visit retains the last picture without retaining native focus or input', async () => {
+    const f = fixture({ log: { warn() {} } });
+    const frame = { id: 7 }, nextFrame = { id: 7 };
+    let displayed = frame, finishing, drops = 0;
+    f.player.frame = () => displayed;
+    f.player.dropFrame = () => { displayed = undefined; drops++; };
+    f.player.stop = options => {
+        if (!options.preserveFrame) displayed = undefined;
+        return finishing && finishing.promise;
+    };
+    f.api.setVisible(true); await tick(); f.callbacks[0]('armed'); f.callbacks[0]('playing');
+    assert.equal(f.api.frame(), frame);
+    const release = deferred(); finishing = release;
+    f.api.setVisible(false, true);
+    assert.equal(f.api.frame(), undefined);
+    assert.equal(f.api.status().inputReady, false);
+    f.api.setVisible(true);
+    assert.equal(f.api.frame(), frame);
+    assert.equal(f.api.status().preview, true);
+    assert.equal(f.api.touch('down', { x: 50, y: 300 }), false);
+    await tick(); assert.equal(f.callbacks.length, 1);
+    finishing = undefined;
+    release.reject(Object.assign(Error('capture-cleanup-pending'), { retryCapture: true })); await tick();
+    assert(f.calls.includes('release')); assert.equal(f.callbacks.length, 2);
+    assert.equal(f.api.frame(), frame);
+    displayed = nextFrame; f.callbacks[1]('playing');
+    assert.equal(f.api.status().preview, undefined);
+    assert.equal(f.api.frame(), nextFrame);
+
+    f.api.setVisible(false, true); f.clock(60200);
+    f.api.setVisible(true);
+    assert.equal(f.api.status().preview, undefined);
+    assert.equal(f.api.frame(), undefined);
+    assert.equal(drops, 1);
     await f.api.close();
 });
 
