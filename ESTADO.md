@@ -1,4 +1,9 @@
-# Estado de BMWLauncher · 01-12-2026
+# Estado de BMWLauncher · 02-12-2026
+
+## Versión de prueba 0.2.30
+
+- App y motor **0.2.30**. Integra el arranque autónomo y la recuperación de Android Auto y Atrás en TDTWorld de la PR #42, y el encuadre, recuperación del widget y fila de batería de la PR #43. El mapa del cuadro sigue siendo de muestra.
+- Captura del mando **1.1.0** y Formato de Android Auto **1.0.0**. La selección automática del cuadro necesita un Cluster renderer que anuncie `widget_focus: 2`. Pendiente verificar la versión integrada en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.30).
 
 ## Versión de prueba 0.2.29
 

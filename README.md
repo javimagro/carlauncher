@@ -1,5 +1,13 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.30 · Android Auto y cuadro de instrumentos
+
+Android Auto inicia la proyección al abrir BMWLauncher sin esperar una pulsación de la rueda o de Atrás. Se corrigen la reapertura desde el icono, la pérdida de la vista con toques en el borde y el regreso a la lista de TDTWorld al pulsar Atrás durante el directo.
+
+El cuadro amplía el mapa de muestra y las lecturas, reintenta mostrar el widget mientras BMWLauncher está visible y separa el icono de la batería de la temperatura sin «HV».
+
+Para probar, extrae el ZIP en la raíz del USB y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.30** desde MGU Store. La comprobación de la versión integrada en el i4 está pendiente. Para volver atrás, reinstala la app y el motor de la 0.2.27. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.30)
+
 ## 0.2.29 · Arranque de Android Auto
 
 La rueda del iDrive sigue entregando la primera lectura que necesita Android Auto aunque falle o se retrase la suscripción al botón Atrás. Esta versión de prueba conserva el mapa de muestra del cuadro de la 0.2.28. La apertura de Android Auto con el paquete completo queda pendiente de prueba en el i4.
