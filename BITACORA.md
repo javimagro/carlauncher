@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-02 · Versión de prueba 0.2.30
+
+- La versión reúne las PR #42 y #43. Android Auto arranca al abrir BMWLauncher sin una pulsación, conserva la sesión al volver a pulsar el icono y recupera la vista tras un toque en el borde. Atrás sale del directo de TDT a la lista. El cuadro amplía la composición y separa el icono de batería y la temperatura sin «HV».
+- Pasaron 574 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Se comprobó la sintaxis de los módulos cambiados con Node 8.16.2. Falta la prueba de la versión integrada en el i4.
+
 ## 2026-12-01 · Atrás durante un directo de TDTWorld en 0.2.29
 
 - El directo se quedaba abierto al pulsar Atrás. Se reprodujeron dos pérdidas de entrada en el OAP. La primera pulsación recibida se descartaba si todavía faltaba el estado inicial del botón. Si iDrive rechazaba la suscripción a los botones, el OAP registraba el fallo sin reintentar.
