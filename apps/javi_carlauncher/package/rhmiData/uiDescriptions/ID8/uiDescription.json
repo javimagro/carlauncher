@@ -28,7 +28,7 @@
           "name": "CarLabHelp",
           "properties": {
             "Visible": {
-              "value": 1,
+              "value": 0,
               "type": "UInt"
             },
             "Focusable": {
