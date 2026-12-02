@@ -1,8 +1,12 @@
 # Estado de BMWLauncher · 02-12-2026
 
+## Versión de prueba 0.2.36
+
+- App y motor **0.2.36**. El cuadro mantiene el viewport de 1320 × 622 confirmado en el i4. Los bloques de tiempo, batería y potencia se desplazan 40 píxeles a la izquierda. La batería baja 10 píxeles y la potencia 20. Queda por comprobar este ajuste en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.36).
+
 ## Versión de prueba 0.2.35
 
-- App y motor **0.2.35**. El bloque de lecturas empieza 100 píxeles más a la derecha y recupera su anchura de la 0.2.33. Prueba para la vista normal del cuadro. En la vista M pueden quedar lecturas recortadas. Pendiente comprobar el espacio visible en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.35).
+- App y motor **0.2.35**. El bloque de lecturas empieza 100 píxeles más a la derecha y recupera su anchura de la 0.2.33. El usuario confirmó en el i4 que el desplazamiento llega hasta el margen que quería. En la vista M pueden quedar lecturas recortadas. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.35).
 
 ## Versión de prueba 0.2.34
 

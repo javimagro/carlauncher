@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.36 · Ajuste de las lecturas del cuadro
+
+El cuadro mantiene el viewport de 1320 × 622 comprobado en el i4. Los tres bloques de lecturas se desplazan 40 píxeles a la izquierda. La batería y su curva bajan 10 píxeles. La potencia, la línea azul y la media bajan 20 píxeles.
+
+Para probar por USB, extrae el ZIP en la raíz y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.36** desde MGU Store. Para volver atrás, reinstala ambos componentes de la 0.2.35. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.36)
+
 ## 0.2.35 · Prueba del margen derecho del cuadro
 
 El bloque de lecturas empieza 100 píxeles más a la derecha que en la 0.2.34 y recupera el tamaño de la 0.2.33, incluida la línea azul. Esta prueba usa el espacio disponible en la vista normal. La vista M puede cortar parte de las lecturas.
