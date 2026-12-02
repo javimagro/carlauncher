@@ -1,5 +1,13 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.32 · Cuadro, reapertura de Android Auto y climatización
+
+El mapa del cuadro gana otros 50 píxeles hacia la derecha. La temperatura exterior sube 27 píxeles y la potencia se desplaza 50 a la derecha y 20 hacia abajo. Las cifras se ajustan al recorte M.
+
+Al volver de otro menú, Android Auto puede mostrar la última imagen mientras recupera el vídeo en directo. BMWLauncher distingue una sesión cerrada en iDrive de una retirada incierta. Al ajustar la climatización, la capa se recupera si BMWLauncher sigue seleccionado y la página de espera ya no muestra el aviso de dependencia.
+
+Para probar por USB, extrae el ZIP en la raíz y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.32** desde MGU Store. Para volver atrás, reinstala ambos componentes de la 0.2.31. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.32)
+
 ## 0.2.31 · Cuadro y tiempo por municipio
 
 El mapa del cuadro gana 25 píxeles hacia la derecha. Los indicadores del tiempo y la batería suben y el consumo baja. El cuadro y la tarjeta Tiempo conservan el pronóstico anterior hasta que llega el nuevo. En España muestran el nombre de la zona cuando está disponible. [Unidades administrativas del Instituto Geográfico Nacional](https://api-features.ign.es/collections/administrativeunit?f=html)
