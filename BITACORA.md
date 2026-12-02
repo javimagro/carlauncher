@@ -11,6 +11,12 @@
 - La versión reúne las PR #42 y #43. Android Auto arranca al abrir BMWLauncher sin una pulsación, conserva la sesión al volver a pulsar el icono y recupera la vista tras un toque en el borde. Atrás sale del directo de TDT a la lista. El cuadro amplía la composición y separa el icono de batería y la temperatura sin «HV».
 - Pasaron 574 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Se comprobó la sintaxis de los módulos cambiados con Node 8.16.2. Falta la prueba de la versión integrada en el i4.
 
+## 2026-12-02 · Separación visible en el cuadro de instrumentos
+
+- El usuario apenas distingue el desplazamiento publicado. El módulo del ZIP 0.2.31 descargado coincide con la etiqueta. En esa versión el límite entre mapa y telemetría se movió 25 píxeles del lienzo. Para una pantalla de 12,3 pulgadas con la proporción del lienzo, son aproximadamente 3,2 mm. No se ha comprobado qué motor estaba activo en el i4. [Ficha técnica de BMW i4](https://www.bmw.com/content/dam/bmw/marketAU/common/images/BMW_i4_Specification_Guide_G26.pdf.asset.1646282088622.pdf#page=3)
+- Se amplía el mapa y se desplaza el inicio de la telemetría otros 50 píxeles. La temperatura exterior sube 27 y la cifra de potencia baja 20 respecto a 0.2.31. La temperatura exterior y las etiquetas cercanas al borde derecho se ajustan dentro del recorte M. Se conserva el formato original de las unidades.
+- Se compararon capturas normal y M con el renderizador de software bajo Node 8.16.2. La regresión revisa el margen exterior con lecturas largas, coma decimal, ausencia de datos y precalentamiento activo. Pasaron 577 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Falta comprobar la separación física en el i4.
+
 ## 2026-12-01 · Atrás durante un directo de TDTWorld en 0.2.29
 
 - El directo se quedaba abierto al pulsar Atrás. Se reprodujeron dos pérdidas de entrada en el OAP. La primera pulsación recibida se descartaba si todavía faltaba el estado inicial del botón. Si iDrive rechazaba la suscripción a los botones, el OAP registraba el fallo sin reintentar.

@@ -4,12 +4,12 @@ const { mix } = require('./vendor/kit_canvas.js');
 // ID8 widget pixels. Let the maps extend into the normal layout's margins,
 // and keep all readings in the intersection with the narrower M layout.
 const composition = { x: 400, y: 143, w: 1130, h: 622 };
-const mapArea = { x: composition.x, y: composition.y, w: 805, h: composition.h };
+const mapArea = { x: composition.x, y: composition.y, w: 855, h: composition.h };
 const telemetry = { x: mapArea.x + mapArea.w, y: 185, w: composition.w - mapArea.w, h: 515 };
-const bands = [[0, 216], [216, 130], [346, 169]];
+const bands = [[0, 190], [190, 156], [346, 169]];
 const size = (fraction) => Math.round(composition.h * fraction);
 const weatherArtX = 88;
-const weatherTextX = 245;
+const weatherTextX = 214;
 const readingsX = 175;
 const foreground = '#f2f5f7';
 const blue = '#79c9ec';
@@ -52,12 +52,16 @@ function battery(cv, value, preconditioning) {
     const tint = !known ? '#8da3b5' : value < 10 || value > 50 ? red :
         value < 25 || (value > 40 && value <= 45) ? yellow : value > 45 ? orange : green;
     const label = text(value) + ' °C';
-    const fontSize = size(.082), labelWidth = cv.textWidth(label, fontSize, bold);
     const fanGap = 10, temperatureGap = 24;
     const batteryWidth = 42, fanWidth = 34, rowCenterY = 257;
     const preconditioningSpace = preconditioning === true ? fanWidth + fanGap : 0;
-    const rowWidth = preconditioningSpace + batteryWidth + temperatureGap + labelWidth;
-    const left = readingsX - rowWidth / 2;
+    const iconWidth = preconditioningSpace + batteryWidth + temperatureGap, inset = 8;
+    const maxLabelWidth = telemetry.w - iconWidth - 2 * inset;
+    const preferredSize = size(.082);
+    const fontSize = Math.min(preferredSize, preferredSize * maxLabelWidth / cv.textWidth(label, preferredSize, bold));
+    const labelWidth = cv.textWidth(label, fontSize, bold);
+    const rowWidth = iconWidth + labelWidth;
+    const left = Math.min(readingsX - rowWidth / 2, telemetry.w - inset - rowWidth);
     const iconX = left + preconditioningSpace;
     const labelX = iconX + batteryWidth + temperatureGap;
     if (preconditioning === true) fanIcon(cv, left + fanWidth / 2, rowCenterY, blue, 2.0);
@@ -71,8 +75,8 @@ function battery(cv, value, preconditioning) {
     cv.text(label, labelX + labelWidth / 2, 274, fontSize, tint, bold);
 
     const stops = [[0, red], [10, yellow], [25, green], [40, green], [45, yellow], [50, orange], [70, red]];
-    const gaugeWidth = 2 * (telemetry.w - readingsX - 14);
-    const point = (t) => [readingsX + gaugeWidth * (t - .5), 315 - 39 * Math.pow(t, 7)];
+    const gaugeLeft = 24, gaugeWidth = telemetry.w - gaugeLeft - 15;
+    const point = (t) => [gaugeLeft + gaugeWidth * t, 315 - 27 * Math.pow(t, 7)];
     for (let i = 0; i < 70; i++) {
         const upper = stops.findIndex(([temp]) => temp > i);
         const [start, from] = stops[upper - 1];
@@ -109,23 +113,23 @@ function drawCockpit(cv, readings, weather, art) {
     cv.clear([0, 0, 0, 0]);
     const weatherWidth = (telemetry.w - weatherTextX - 6) * 2;
     if (weather) {
-        if (weather.name) fitText(cv, weather.name.toUpperCase(), telemetry.w - 8, 37, size(.048), foreground, right, telemetry.w - 20);
+        if (weather.name) fitText(cv, weather.name.toUpperCase(), telemetry.w - 8, 30, size(.048), foreground, right, telemetry.w - 20);
         const icon = art(weather.icon);
         if (icon) {
-            const scale = Math.min(171 / icon.w, 167 / icon.h);
+            const scale = Math.min(136 / icon.w, 122 / icon.h);
             const clouds = weather.icon === 'cloudy' || weather.icon === 'partly_cloudy_day' || weather.icon === 'partly_cloudy_night';
             const artWidth = icon.w * scale, artHeight = icon.h * scale * (clouds ? .85 : 1);
-            cv.image(icon, weatherArtX - artWidth / 2, 113 - artHeight / 2, artWidth, artHeight);
+            cv.image(icon, weatherArtX - artWidth / 2, 87 - artHeight / 2, artWidth, artHeight);
         }
-        fitText(cv, text(weather.temp) + '°', weatherTextX, 135, size(.135), foreground, centered, weatherWidth);
+        fitText(cv, text(weather.temp) + '°', weatherTextX, 108, size(.135), foreground, centered, weatherWidth);
         const probability = text(weather.probability) + '%';
         const iconWidth = size(.075), gap = size(.018), rainSize = size(.06);
         const rainWidth = iconWidth + gap + cv.textWidth(probability, rainSize);
         const rainLeft = Math.min(weatherTextX - rainWidth / 2, telemetry.w - rainWidth - 6);
-        rain(cv, rainLeft, 157);
-        cv.text(probability, rainLeft + iconWidth + gap, 191, rainSize, blue);
+        rain(cv, rainLeft, 130);
+        cv.text(probability, rainLeft + iconWidth + gap, 164, rainSize, blue);
     } else {
-        fitText(cv, '– °C', weatherTextX, 135, size(.135), '#8da3b5', centered, weatherWidth);
+        fitText(cv, '– °C', weatherTextX, 108, size(.135), '#8da3b5', centered, weatherWidth);
     }
     battery(cv, readings.batteryTemperature, readings.preconditioning);
     const power = Math.abs(readings.power) < 0.05 ? 0 : readings.power;
@@ -133,11 +137,11 @@ function drawCockpit(cv, readings, weather, art) {
         power >= 80 ? '#e65059' : power >= 30 ? yellow : green;
     const powerText = text(power, Math.abs(power) < 10 ? 1 : 0).replace(/,0$/, '');
     const powerWidth = 2 * (telemetry.w - readingsX - 12);
-    fitText(cv, powerText + ' kW', readingsX, 428, size(.086), powerColor, bold, powerWidth);
-    cv.line(readingsX - powerWidth / 2, 464, readingsX + powerWidth / 2, 464, 3, '#4b9de0');
+    fitText(cv, powerText + ' kW', readingsX, 448, size(.086), powerColor, bold, powerWidth);
+    cv.line(20, 467, telemetry.w - 10, 467, 3, '#4b9de0');
     const unit = readings.trip.averageUnit || 'kWh/100 km';
     const average = text(readings.trip.average, 1) + ' ' + unit;
-    fitText(cv, average, readingsX, 511, size(.066), '#ffffff', centered, powerWidth);
+    fitText(cv, average, telemetry.w - 10, 507, size(.066), '#ffffff', right, telemetry.w - 30);
 }
 
 module.exports = { drawCockpit, preconditioningIcon, composition, mapArea, telemetry, bands };
