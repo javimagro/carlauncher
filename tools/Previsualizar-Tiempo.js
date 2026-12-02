@@ -13,10 +13,10 @@ const forecast = parseWeather({ current: { time: hours[13], temperature_2m: 18, 
     hourly: { time: hours, temperature_2m: hours.map(() => 17), weather_code: hours.map(() => 3), is_day: hours.map(() => 1),
         precipitation: hours.map((_, i) => i > 14 && i < 20 ? .8 : .1), precipitation_probability: hours.map(() => 40) },
     daily: { time: ['2026-11-13'], temperature_2m_max: [21], temperature_2m_min: [12], sunrise: ['2026-11-13T07:58'], sunset: ['2026-11-13T17:59'], precipitation_sum: [4.7] }
-}, 'Ubicación actual');
+}, 'Alcobendas');
 const art = loadArtwork(); let reference;
-for (const status of ['location', 'loading', 'ready', 'stale', 'offline', 'rain']) {
-    const data = { city: 'Ubicación actual', weatherStatus: status, weather: ['location','loading'].includes(status) ? undefined : forecast,
+for (const status of ['location', 'loading', 'ready', 'offline', 'rain']) {
+    const data = { weatherStatus: status, weather: ['location','loading'].includes(status) ? undefined : forecast,
         telemetry: [], diagnostics: true, home: 'ready', energy: [] };
     const cv = new Recorder(1960,520), surface = new Canvas(1960,520);
     drawHome(cv, { selected: 2, weatherPage: status === 'rain' ? 'rain' : 'summary', weatherDay: 0, article: 0 }, cards[2].x, data, art, 1000);
@@ -25,4 +25,4 @@ for (const status of ['location', 'loading', 'ready', 'stale', 'offline', 'rain'
     else for (let y = 0; y < 520; y++) assert.deepEqual(surface.d.subarray(y * 1960 * 4, (y * 1960 + 1050) * 4), reference.subarray(y * 1960 * 4, (y * 1960 + 1050) * 4));
     fs.writeFileSync(path.join(out, status + '.png'), surface.png(6));
 }
-console.log('6 capturas sintéticas: GPS, carga, tiempo actual, actualización, desconexión y lluvia. Mapa y barra sin cambios.');
+console.log('5 capturas sintéticas: GPS, carga inicial, tiempo de Alcobendas, desconexión y lluvia. Mapa y barra sin cambios.');

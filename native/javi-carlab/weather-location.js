@@ -8,18 +8,36 @@ function distance(a, b) {
     const lat = (a.latitude + b.latitude) * Math.PI / 360;
     return 111.2 * Math.hypot(a.latitude - b.latitude, (a.longitude - b.longitude) * Math.cos(lat));
 }
+const rounded = (point) => ({ latitude: Number(point.latitude.toFixed(3)), longitude: Number(point.longitude.toFixed(3)) });
+function nameFor(location, get) {
+    const point = location.longitude + ',' + location.latitude;
+    const url = 'https://api-features.ign.es/collections/administrativeunit/items?bbox=' + point + ',' + point +
+        '&limit=1&skipGeometry=true&f=json';
+    return Promise.resolve().then(() => get(url, 16 * 1024)).then((bytes) => {
+        const { features } = JSON.parse(bytes.toString('utf8'));
+        const properties = Array.isArray(features) && features[0] && features[0].properties;
+        const name = properties && /^(Municipio|Provincia)$/i.test(properties.nationallevelname) && properties.nameunit;
+        return typeof name === 'string' ? name.slice(0, 100).replace(/[\x00-\x1f\x7f]/g, ' ').trim() : '';
+    }).catch(() => '');
+}
 function createWeather(options, changed) {
     const clock = options.now || Date.now;
     let cache = options.cache;
     if (!cache || !validLocation(cache.location) || !Number.isFinite(cache.at) || !cache.value || !Number.isFinite(cache.value.temp)) cache = null;
+    if (cache && cache.value.name === 'Ubicación actual') {
+        cache = Object.assign({}, cache, { value: Object.assign({}, cache.value, { name: '' }) });
+    }
     let location, active = false, closed = false, pending = false, generation = 0, checkAt = 0, retryAt = 0, failed = false;
     let value, status = 'location';
     function usable(now) {
-        return active && location && cache && now >= cache.at && now - cache.at < refreshMs * 2 && distance(cache.location, location) < movementKm ? cache.value : undefined;
+        // A saved forecast from a previous run needs a nearby fix. A forecast
+        // already shown stays visible until its replacement arrives or it expires.
+        return active && cache && now >= cache.at && now - cache.at < refreshMs * 2 &&
+            (value === cache.value || location && distance(cache.location, location) < movementKm) ? cache.value : undefined;
     }
     function publish(now) {
         const next = usable(now);
-        const nextStatus = !location ? 'location' : failed ? 'offline' : next ? (now - cache.at >= refreshMs ? 'stale' : 'ready') : 'loading';
+        const nextStatus = failed ? 'offline' : next ? 'ready' : !location ? 'location' : 'loading';
         if (next !== value || nextStatus !== status) { value = next; status = nextStatus; changed(value, status, cache && cache.at); }
     }
     function suspend() {
@@ -41,12 +59,21 @@ function createWeather(options, changed) {
             if (cache && now >= cache.at && now - cache.at < refreshMs && distance(cache.location, location) < movementKm) return;
             const request = { location, generation };
             const valid = () => !closed && active && request.generation === generation && location && distance(request.location, location) < movementKm;
-            const rounded = { latitude: Number(location.latitude.toFixed(3)), longitude: Number(location.longitude.toFixed(3)) };
-            pending = true; failed = false; publish(now);
-            Promise.resolve().then(() => valid() ? options.get(options.url(rounded), 512 * 1024) : null).then((bytes) => {
-                if (!bytes || !valid()) return;
-                const forecast = options.parse(JSON.parse(bytes.toString('utf8')), 'Ubicación actual');
-                cache = { location: request.location, at: clock(), value: forecast };
+            const requestPoint = rounded(location);
+            pending = true;
+            Promise.resolve().then(() => {
+                if (!valid()) return;
+                const previous = cache && rounded(cache.location);
+                const savedName = previous && previous.latitude === requestPoint.latitude && previous.longitude === requestPoint.longitude && cache.value.name;
+                const name = savedName || nameFor(requestPoint, options.get);
+                const forecast = Promise.resolve().then(() => options.get(options.url(requestPoint), 512 * 1024))
+                    .then((bytes) => valid() ? options.parse(JSON.parse(bytes.toString('utf8')), '') : undefined);
+                return Promise.all([forecast, name]);
+            }).then((result) => {
+                if (!result || !valid()) return;
+                const [forecast, name] = result;
+                if (!forecast) return;
+                cache = { location: request.location, at: clock(), value: Object.assign(forecast, { name }) };
                 if (options.store) options.store(cache);
                 retryAt = 0; failed = false;
             }).catch(() => {

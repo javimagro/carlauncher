@@ -695,7 +695,7 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
     let title = card.title;
     const journey = card.id === 'trip' && (data.tripSummary || tripSummary(vehicle));
     if (journey && journey.stale) title += ' · Última lectura';
-    if (card.id === 'weather') title += ' - ' + (data.weather ? data.weather.name : data.city);
+    if (card.id === 'weather' && data.weather && data.weather.name) title += ' - ' + data.weather.name;
     fit(cv, title, x + w / 2, y + 25, 19, w - 35, primary, { align: 'center', spacing: 2 });
     cv.rampRect(x + 8, y + 35, w - 16, 2, 0, ['#17383e', '#239696', '#17383e']);
 
@@ -712,7 +712,6 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
     if (card.id === 'tdtworld' && data.tdt) tdtworld(cv, x, y, w, h, data.tdt, selected, clipLeft, clipRight, now);
     const freshness = data[card.id + 'Status'];
     if (freshness === 'offline' && data[card.id]) cv.text('Sin conexión', x + w - 9, y + h - 6, 9, primary, right);
-    if (card.id === 'weather' && freshness === 'stale' && data.weather) cv.text('Actualizando el tiempo…', x + w - 9, y + h - 6, 9, primary, right);
     cv.noclip();
 }
 

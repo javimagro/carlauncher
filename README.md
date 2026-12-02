@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.31 · Cuadro y tiempo por municipio
+
+El mapa del cuadro gana 25 píxeles hacia la derecha. Los indicadores del tiempo y la batería suben y el consumo baja. El cuadro y la tarjeta Tiempo conservan el pronóstico anterior hasta que llega el nuevo. En España muestran el nombre de la zona cuando está disponible. [Unidades administrativas del Instituto Geográfico Nacional](https://api-features.ign.es/collections/administrativeunit?f=html)
+
+Para probar por USB, extrae el ZIP en la raíz y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.31** desde MGU Store. Para volver atrás, reinstala ambos componentes de la 0.2.30. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.31)
+
 ## 0.2.30 · Android Auto y cuadro de instrumentos
 
 Android Auto inicia la proyección al abrir BMWLauncher sin esperar una pulsación de la rueda o de Atrás. Se corrigen la reapertura desde el icono, la pérdida de la vista con toques en el borde y el regreso a la lista de TDTWorld al pulsar Atrás durante el directo.

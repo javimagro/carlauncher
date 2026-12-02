@@ -93,6 +93,7 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
         daily: { time: [], temperature_2m_max: [24], temperature_2m_min: [18], sunrise: [], sunset: [] }
     };
     const cockpit = createCockpit(Renderer, (url) => {
+        if (new URL(url).hostname === 'api-features.ign.es') return Buffer.from('{"features":[]}');
         requests.push(new URL(url).searchParams);
         return Buffer.from(JSON.stringify(forecast));
     });
@@ -136,7 +137,7 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     const weatherBand = band(0);
     assert.deepEqual(calls[3], weatherBand);
     cockpit.update({ ...moving, location: undefined }, 6000);
-    assert.deepEqual(calls[4], weatherBand);
+    assert.equal(calls.length, 4, 'a brief GPS loss keeps the weather band intact');
     await new Promise(setImmediate);
     assert.equal(requests.length, 1);
     const preconditioning = new Map([['statusPredictiveThermalManagement', {
@@ -146,13 +147,13 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     const [batteryY, batteryHeight] = bands[1];
     const batteryWithoutIcon = frames[0].subarray(batteryY * width * 4, (batteryY + batteryHeight) * width * 4);
     cockpit.update({ ...moving, location: undefined, preconditioning: vehicleReadings(preconditioning, 7000).preconditioning }, 7000);
-    assert.deepEqual(calls[5], batteryBand);
-    assert(!frames[4].equals(batteryWithoutIcon), 'a fresh active sample draws the icon');
+    assert.deepEqual(calls[4], batteryBand);
+    assert(!frames[3].equals(batteryWithoutIcon), 'a fresh active sample draws the icon');
     cockpit.update({ ...moving, location: undefined, preconditioning: vehicleReadings(preconditioning, 37000).preconditioning }, 37000);
-    assert.deepEqual(calls[6], batteryBand);
-    assert(frames[5].equals(batteryWithoutIcon), 'the icon disappears when the sample expires');
+    assert.deepEqual(calls[5], batteryBand);
+    assert(frames[4].equals(batteryWithoutIcon), 'the icon disappears when the sample expires');
     cockpit.close();
-    assert.equal(calls[7], 'closed');
+    assert.equal(calls[6], 'closed');
     assert.equal(cockpit.visible(), false);
 });
 
@@ -178,7 +179,7 @@ test('the 1:1 cockpit map and safe telemetry share one widget and update indepen
     const original = record(), trial = record({ mapPreview: true });
     const trace = { speed: 35, batteryTemperature: 28, preconditioning: true, power: 12, trip: { average: 16 },
         location: { latitude: 40, longitude: -3 } };
-    const forecast = { cockpitIcon: 'clear_day', temp: 21, probability: 7 };
+    const forecast = { cockpitIcon: 'clear_day', name: 'Madrid', temp: 21, probability: 7 };
     for (const { widget } of [original, trial]) widget.update(trace, 1000, forecast);
 
     const offset = telemetry.x - composition.x;
@@ -191,7 +192,7 @@ test('the 1:1 cockpit map and safe telemetry share one widget and update indepen
     assert(initial.data.subarray(0, telemetryBytes).equals(original.operations[1].data.subarray(0, telemetryBytes)));
     assert(original.operations[1].data.subarray(telemetryBytes).every(byte => byte === 0));
     const map = initial.rectangles[3], previousMap = initial.data.subarray(telemetryBytes);
-    assert.deepEqual(map, { x: 0, y: 0, w: 780, h: 622 });
+    assert.deepEqual(map, { x: 0, y: 0, w: 805, h: 622 });
     assert.equal(initial.data.length, telemetryBytes + map.w * map.h * 4);
     const alpha = x => previousMap[(Math.floor(map.h / 2) * map.w + x) * 4 + 3];
     assert.equal(alpha(600), 255);
@@ -206,5 +207,10 @@ test('the 1:1 cockpit map and safe telemetry share one widget and update indepen
     assert(!zoom.data.equals(previousMap), 'the new map shows a different scale');
     trial.widget.update({ ...trace, batteryTemperature: 29 }, 2500, forecast);
     assert.deepEqual(trial.operations[3].rectangles, [{ x: offset, y: top + bands[1][0], w: width, h: bands[1][1] }]);
+    trial.widget.update({ ...trace, location: undefined, batteryTemperature: 29 }, 3000, forecast);
+    assert.equal(trial.operations.length, 4, 'the shared forecast remains visible during a GPS gap');
+    trial.widget.update({ ...trace, batteryTemperature: 29 }, 3500, { ...forecast, name: 'Alcobendas' });
+    assert.deepEqual(trial.operations[4].rectangles, [{ x: offset, y: top, w: width, h: bands[0][1] }]);
+    assert(!trial.operations[4].data.equals(initial.data.subarray(0, width * bands[0][1] * 4)));
     for (const { widget } of [original, trial]) widget.close();
 });

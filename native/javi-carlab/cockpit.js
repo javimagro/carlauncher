@@ -129,8 +129,8 @@ function createCockpit(Client, get, log = console, { mapPreview = false } = {}) 
                 ownWeather.update(readings.location, now, true);
                 sharedWeather = ownWeather.snapshot(now);
             }
-            const currentWeather = readings.location && sharedWeather ? { icon: sharedWeather.cockpitIcon,
-                temp: sharedWeather.temp, probability: sharedWeather.probability } : undefined;
+            const currentWeather = sharedWeather ? { icon: sharedWeather.cockpitIcon,
+                name: sharedWeather.name, temp: sharedWeather.temp, probability: sharedWeather.probability } : undefined;
             const keys = [JSON.stringify(currentWeather),
                 JSON.stringify([readings.batteryTemperature, readings.preconditioning === true]),
                 JSON.stringify([readings.power, readings.trip.average, readings.trip.averageUnit])];
