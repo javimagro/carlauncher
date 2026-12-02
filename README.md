@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.35 · Prueba del margen derecho del cuadro
+
+El bloque de lecturas empieza 100 píxeles más a la derecha que en la 0.2.34 y recupera el tamaño de la 0.2.33, incluida la línea azul. Esta prueba usa el espacio disponible en la vista normal. La vista M puede cortar parte de las lecturas.
+
+Para probar por USB, extrae el ZIP en la raíz y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.35** desde MGU Store. Para volver atrás, reinstala ambos componentes de la 0.2.34. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.35)
+
 ## 0.2.34 · Ampliación del cuadro
 
 El viewport del cuadro es 100 píxeles más ancho. El mapa gana 50 píxeles y la zona de indicadores comienza 50 píxeles más a la derecha. Las cifras se ajustan al recorte M y el fondo se difumina hacia el borde derecho.

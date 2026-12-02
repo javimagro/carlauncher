@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 02-12-2026
 
+## Versión de prueba 0.2.35
+
+- App y motor **0.2.35**. El bloque de lecturas empieza 100 píxeles más a la derecha y recupera su anchura de la 0.2.33. Prueba para la vista normal del cuadro. En la vista M pueden quedar lecturas recortadas. Pendiente comprobar el espacio visible en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.35).
+
 ## Versión de prueba 0.2.34
 
 - App y motor **0.2.34**. El viewport del cuadro gana otros 100 píxeles a la derecha. El mapa gana 50 píxeles y el bloque de indicadores avanza hasta el margen M. Pendiente comprobar la diferencia en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.34).
