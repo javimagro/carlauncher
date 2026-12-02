@@ -561,6 +561,31 @@ test('the whole content receives touch and the house exits only on a completed t
     assert.equal(exits, 1);
 });
 
+test('an outside climate touch can restore a dismissed layer only if iDrive still selects BMWLauncher', (t) => {
+    const gpu = new EventEmitter(), visibility = [], capture = [];
+    Object.assign(gpu, { place() {}, claim() {}, frame() {}, close() {}, show(on) { visibility.push(on); } });
+    const session = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] },
+        onCaptureScreen(confirmed) { capture.push(confirmed); } });
+    t.after(() => session.close());
+    gpu.emit('ready', {}, { touch: true });
+    session.show(true); gpu.emit('state', { onScreen: true });
+    const before = visibility.length;
+    gpu.emit('closed'); gpu.emit('state', { onScreen: false, front: true });
+    assert.equal(capture.at(-1), false);
+    assert.equal(visibility.length, before, 'wait for the next iDrive context poll');
+    session.show(true); session.show(true);
+    assert.deepEqual(visibility.slice(before), [true], 'reissue SHOW once after CLOSED');
+    assert.equal(capture.at(-1), false, 'input stays withdrawn until the renderer confirms');
+    gpu.emit('state', { onScreen: true });
+    assert.equal(capture.at(-1), true);
+
+    gpu.emit('state', { onScreen: false, front: false }); session.show(true);
+    assert.deepEqual(visibility.slice(before), [true], 'other occlusion is left to the renderer');
+    gpu.emit('state', { onScreen: true });
+    gpu.emit('closed'); session.show(false); session.show(false);
+    assert.deepEqual(visibility.slice(before), [true, false], 'a genuine departure stays hidden');
+});
+
 test('iDrive context commands use only validated state and applet IDs', () => {
     const previous = parseContext('ok 420 15 -1 -1 -1');
     assert.equal(openContext(previous), 'open 420 15');

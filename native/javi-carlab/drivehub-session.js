@@ -31,6 +31,7 @@ module.exports = function createSession(gpu, options) {
     let area;
     let canGrab = false;
     let onScreen = true;
+    let dismissedByTouch = false;
     let touchAvailable = false;
     let confirmedOnScreen = false;
     let mapGesture;
@@ -169,6 +170,7 @@ module.exports = function createSession(gpu, options) {
     }
 
     gpu.on('ready', (screen, info) => {
+        dismissedByTouch = false;
         const target = options.area(screen, info);
         if (!target) { area = undefined; hidden(); gpu.show(false); return; }
         area = target;
@@ -248,10 +250,14 @@ module.exports = function createSession(gpu, options) {
         radio.update(Date.now(), false);
     }
     function hidden(reason) { onScreen = false; suspend(false, reason); }
-    gpu.on('closed', () => hidden('outside-touch'));
-    gpu.on('close', () => { area = undefined; hidden(); });
+    gpu.on('closed', () => {
+        dismissedByTouch = shown;
+        hidden('outside-touch');
+    });
+    gpu.on('close', () => { dismissedByTouch = false; area = undefined; hidden(); });
     gpu.on('state', (state) => {
         if (state.onScreen && shown) {
+            dismissedByTouch = false;
             if (!confirmedOnScreen) dirty = true;
             onScreen = true;
             confirmedOnScreen = true;
@@ -331,6 +337,12 @@ module.exports = function createSession(gpu, options) {
             const wasInCall = cockpitInCall;
             cockpitInCall = !on && callOverlay === true;
             if (shown === on) {
+                // CLOSED clears the renderer's SHOW flag. A new iDrive poll
+                // can still confirm our context, e.g. after a climate touch.
+                if (on && dismissedByTouch) {
+                    dismissedByTouch = false;
+                    present();
+                }
                 if (wasInCall && !cockpitInCall) {
                     releaseCockpitFocus();
                     cockpitFocusUntil = 0;
@@ -338,6 +350,7 @@ module.exports = function createSession(gpu, options) {
                 return;
             }
             shown = on;
+            dismissedByTouch = false;
             if (!on) {
                 const restoreDuringCall = cockpitInCall && !!(cockpitFocusSent || (cockpit && cockpit.visible()));
                 suspend(true);
