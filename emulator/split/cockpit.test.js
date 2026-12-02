@@ -4,7 +4,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { createCockpit } = require('../../native/javi-carlab/cockpit.js');
-const { composition, mapArea, telemetry, bands } = require('../../native/javi-carlab/cockpit-view.js');
+const { composition, mapArea, telemetry, bands, drawCockpit } = require('../../native/javi-carlab/cockpit-view.js');
+const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+const { Recorder, play } = require('../../native/javi-carlab/vendor/kit_record');
+const { loadArtwork } = require('../../native/javi-carlab/drivehub-data');
 const { w: width, h: height } = telemetry;
 test('the cockpit consumes the shared forecast without a second network request', () => {
     const { EventEmitter } = require('node:events');
@@ -192,7 +195,7 @@ test('the 1:1 cockpit map and safe telemetry share one widget and update indepen
     assert(initial.data.subarray(0, telemetryBytes).equals(original.operations[1].data.subarray(0, telemetryBytes)));
     assert(original.operations[1].data.subarray(telemetryBytes).every(byte => byte === 0));
     const map = initial.rectangles[3], previousMap = initial.data.subarray(telemetryBytes);
-    assert.deepEqual(map, { x: 0, y: 0, w: 805, h: 622 });
+    assert.deepEqual(map, { x: 0, y: 0, w: 855, h: 622 });
     assert.equal(initial.data.length, telemetryBytes + map.w * map.h * 4);
     const alpha = x => previousMap[(Math.floor(map.h / 2) * map.w + x) * 4 + 3];
     assert.equal(alpha(600), 255);
@@ -213,4 +216,23 @@ test('the 1:1 cockpit map and safe telemetry share one widget and update indepen
     assert.deepEqual(trial.operations[4].rectangles, [{ x: offset, y: top, w: width, h: bands[0][1] }]);
     assert(!trial.operations[4].data.equals(initial.data.subarray(0, width * bands[0][1] * 4)));
     for (const { widget } of [original, trial]) widget.close();
+});
+
+test('long readings and the decimal comma leave a margin inside the narrow cockpit mask', () => {
+    const artwork = loadArtwork('cockpit-weather.rgba.gz');
+    const { w, h } = telemetry;
+    for (const [temp, batteryTemperature, power, average, preconditioning] of [
+        [16, 31, 12, 16.4, false], [-12, -12, -48, 16.4, true],
+        [52, 204, 300, 123.6, true], [-50, -50, -300, -103.8, true],
+        [undefined, undefined, undefined, undefined, false]
+    ]) {
+        const cv = new Recorder(w, h), canvas = new Canvas(w, h);
+        const weather = temp === undefined ? undefined : { name: 'San Sebastián de los Reyes', temp,
+            probability: 100, icon: 'partly_cloudy_day' };
+        drawCockpit(cv, { power, batteryTemperature, preconditioning, trip: { average } }, weather, artwork);
+        play(cv.words(), canvas);
+        const alpha = (x, y) => canvas.d[(y * w + x) * 4 + 3];
+        for (let x = 0; x < w; x++) assert.equal(alpha(x, 0) + alpha(x, h - 1), 0);
+        for (let y = 0; y < h; y++) assert.equal(alpha(0, y) + alpha(w - 1, y), 0);
+    }
 });
