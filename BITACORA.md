@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-02 · Ampliación del viewport del cuadro en 0.2.34
+
+- El cambio de la 0.2.33 apenas se apreciaba en el i4. En las capturas, la potencia y otras cifras ya llegaban al margen derecho del recorte M. El viewport pasa de 1170 a 1270 píxeles y el mapa de 875 a 925. La zona de lecturas se inicia 50 píxeles más a la derecha y el fondo se atenúa antes del margen M.
+- En las capturas, la curva de la batería empieza 38 píxeles más a la derecha y el icono del tiempo se acerca al borde derecho. Las cifras pegadas al margen derecho se ajustan al espacio disponible. Comparación sintética con recortes normal y M, municipio largo, temperaturas negativas y precalentamiento activo. Pendiente comprobar el encuadre en el i4.
+- Pasaron 585 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Node 8.16.2 cargó el módulo con la nueva anchura de 1270 píxeles.
+
 ## 2026-12-02 · Encuadre y fundido del cuadro en 0.2.33
 
 - En el i4, el borde derecho del fondo se veía cortado en la 0.2.32. El encuadre crece 40 píxeles hacia la derecha y el mapa gana 20. El origen de los indicadores se desplaza otros 20 y el fondo se funde con el cuadro. Los textos largos se ajustan al margen del recorte M.

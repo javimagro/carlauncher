@@ -107,7 +107,7 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.deepEqual(calls[0], { target: 'widget', klass: 'overlay', contend: false,
         ...telemetry, iw: width, ih: height, fps: 2, sampling: 'bilinear' });
     assert.deepEqual(calls[1], { rects: null, size: width * height * 4 });
-    assert.deepEqual([telemetry.x, telemetry.x + width], [1275, 1570], 'the background extends past the M mask');
+    assert.deepEqual([telemetry.x, telemetry.x + width], [1325, 1670], 'the background extends past the M mask');
     assert(telemetry.y >= 185 && telemetry.y + height <= 700);
     assert.equal(mapArea.x + mapArea.w, telemetry.x, 'the map fades into the telemetry without overlapping its pixels');
     for (let y = 0; y < height; y++) assert.equal(frames[0][y * width * 4 + 3], 0, 'there is no solid card over the map');
@@ -188,14 +188,14 @@ test('the 1:1 cockpit map and safe telemetry share one widget and update indepen
     const offset = telemetry.x - composition.x;
     const top = telemetry.y - composition.y;
     const [bounds, initial] = trial.operations;
-    assert.deepEqual([bounds.x, bounds.y, bounds.w, bounds.h], [400, 143, 1170, 622]);
+    assert.deepEqual([bounds.x, bounds.y, bounds.w, bounds.h], [400, 143, 1270, 622]);
     assert.deepEqual([bounds.iw, bounds.ih], [bounds.w, bounds.h]);
     assert.deepEqual(initial.rectangles.slice(0, 3), bands.map(([y, h]) => ({ x: offset, y: top + y, w: telemetry.w, h })));
     const telemetryBytes = bands.reduce((sum, [, h]) => sum + h * width * 4, 0);
     assert(initial.data.subarray(0, telemetryBytes).equals(original.operations[1].data.subarray(0, telemetryBytes)));
     assert(original.operations[1].data.subarray(telemetryBytes).every(byte => byte === 0));
     const map = initial.rectangles[3], previousMap = initial.data.subarray(telemetryBytes);
-    assert.deepEqual(map, { x: 0, y: 0, w: 875, h: 622 });
+    assert.deepEqual(map, { x: 0, y: 0, w: 925, h: 622 });
     assert.equal(initial.data.length, telemetryBytes + map.w * map.h * 4);
     const alpha = x => previousMap[(Math.floor(map.h / 2) * map.w + x) * 4 + 3];
     assert.equal(alpha(600), 255);
@@ -239,8 +239,8 @@ test('only the fading background extends past the narrow cockpit mask', () => {
             assert.equal(alpha(0, y) + alpha(w - 1, y), 0);
             for (let x = narrowEdge; x < w; x++) assert(alpha(x, y) <= 16, 'only faint background may extend past M');
         }
-        assert(alpha(145, 180) > alpha(230, 180));
-        assert(alpha(230, 180) > alpha(narrowEdge, 180));
+        assert(alpha(110, 180) > alpha(165, 180));
+        assert(alpha(165, 180) > alpha(narrowEdge, 180));
         assert(alpha(narrowEdge, 180) > alpha(w - 12, 180));
     }
 });

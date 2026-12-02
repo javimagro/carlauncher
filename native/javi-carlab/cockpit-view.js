@@ -3,16 +3,16 @@
 const { mix } = require('./vendor/kit_canvas.js');
 // ID8 widget pixels. Let the maps extend into the normal layout's margins,
 // and keep all readings in the intersection with the narrower M layout.
-const composition = { x: 400, y: 143, w: 1170, h: 622 };
-const mapArea = { x: composition.x, y: composition.y, w: 875, h: composition.h };
+const composition = { x: 400, y: 143, w: 1270, h: 622 };
+const mapArea = { x: composition.x, y: composition.y, w: 925, h: composition.h };
 const telemetry = { x: mapArea.x + mapArea.w, y: 185, w: composition.w - mapArea.w, h: 515 };
 const readableWidth = 1530 - telemetry.x;
 const bands = [[0, 190], [190, 156], [346, 169]];
 const size = (fraction) => Math.round(composition.h * fraction);
-const weatherArtX = 76;
-const weatherArtWidth = 136;
-const weatherTextX = 214;
-const readingsX = 175;
+const weatherArtX = 56;
+const weatherArtWidth = 104;
+const weatherTextX = 165;
+const readingsX = 147;
 const foreground = '#f2f5f7';
 const blue = '#79c9ec';
 const green = '#7bd88f';
@@ -23,7 +23,7 @@ const preconditioningIconWidth = 41;
 const centered = { align: 'center' };
 const right = { align: 'right' };
 const bold = { align: 'center', font: 'bold' };
-const background = [0, 55, 108, 136, 136, 115, 66, 8, 0].map(alpha => [32, 42, 50, alpha]);
+const background = [0, 39, 82, 120, 136, 128, 94, 54, 18, 8, 6, 4, 3, 1, 0].map(alpha => [32, 42, 50, alpha]);
 const text = (value, decimals = 0) => Number.isFinite(value)
     ? value.toFixed(decimals).replace('.', ',') : '–';
 
@@ -56,7 +56,7 @@ function battery(cv, value, preconditioning) {
     const tint = !known ? '#8da3b5' : value < 10 || value > 50 ? red :
         value < 25 || (value > 40 && value <= 45) ? yellow : value > 45 ? orange : green;
     const label = text(value) + ' °C';
-    const fanGap = 10, temperatureGap = 24;
+    const fanGap = 8, temperatureGap = 16;
     const batteryWidth = 42, fanWidth = 34, rowCenterY = 267;
     const preconditioningSpace = preconditioning === true ? fanWidth + fanGap : 0;
     const iconWidth = preconditioningSpace + batteryWidth + temperatureGap, inset = 8;
@@ -79,7 +79,7 @@ function battery(cv, value, preconditioning) {
     cv.text(label, labelX + labelWidth / 2, 284, fontSize, tint, bold);
 
     const stops = [[0, red], [10, yellow], [25, green], [40, green], [45, yellow], [50, orange], [70, red]];
-    const gaugeLeft = 24, gaugeWidth = readableWidth - gaugeLeft - 15;
+    const gaugeLeft = 12, gaugeWidth = readableWidth - gaugeLeft - 15;
     const point = (t) => [gaugeLeft + gaugeWidth * t, 325 - 27 * Math.pow(t, 7)];
     for (let i = 0; i < 70; i++) {
         const upper = stops.findIndex(([temp]) => temp > i);
