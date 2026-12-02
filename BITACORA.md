@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-02 · Versión de prueba 0.2.32
+
+- Reúne las PR #46, #47 y #48 para la reapertura de Android Auto, la recuperación de la capa al usar climatización y el desplazamiento del cuadro. Pasaron 585 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Los módulos modificados cargan con Node 8.16.2. Pendiente comprobar los tres cambios en el i4.
+
 ## 2026-12-02 · Android Auto al volver desde otros menús
 
 - El i4 muestra de forma intermitente «iDrive aún no ha liberado Android Auto» al volver a BMWLauncher. El panel usa ese rótulo para varias retiradas inciertas. En el simulador, el puente anunciaba que MAIN había terminado en un epoch nuevo y limpio, pero el supervisor esperaba una restauración del epoch anterior y se bloqueaba. También se reproducía un bloqueo tras un fallo de limpieza de captura con formato liberado y trabajador cerrado.

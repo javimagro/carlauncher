@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 02-12-2026
 
+## Versión de prueba 0.2.32
+
+- App y motor **0.2.32**. Incluye la reapertura de Android Auto con la última imagen y cierre verificable (PR #46), la recuperación de la capa tras usar climatización (PR #47) y el encuadre más a la derecha del cuadro (PR #48).
+- Queda por comprobar en el i4 la separación física del cuadro, la reapertura de Android Auto y el ajuste de temperatura del habitáculo con BMWLauncher visible. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.32).
+
 ## Versión de prueba 0.2.31
 
 - App y motor **0.2.31**. Mapa del cuadro 25 píxeles más ancho, indicadores desplazados a la derecha y pronóstico actualizado en segundo plano con el nombre de la unidad administrativa del IGN cuando está disponible.
