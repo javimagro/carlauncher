@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { createCockpit } = require('../../native/javi-carlab/cockpit.js');
-const { composition, mapArea, telemetry, bands, drawCockpit } = require('../../native/javi-carlab/cockpit-view.js');
+const { composition, mapArea, telemetry, bands, drawCockpitBackground, drawCockpit } = require('../../native/javi-carlab/cockpit-view.js');
 const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
 const { Recorder, play } = require('../../native/javi-carlab/vendor/kit_record');
 const { loadArtwork } = require('../../native/javi-carlab/drivehub-data');
@@ -107,7 +107,7 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.deepEqual(calls[0], { target: 'widget', klass: 'overlay', contend: false,
         ...telemetry, iw: width, ih: height, fps: 2, sampling: 'bilinear' });
     assert.deepEqual(calls[1], { rects: null, size: width * height * 4 });
-    assert(telemetry.x >= 1120 && telemetry.x + width <= 1530, 'telemetry fits the right half of the shared visible area');
+    assert.deepEqual([telemetry.x, telemetry.x + width], [1275, 1570], 'the background extends past the M mask');
     assert(telemetry.y >= 185 && telemetry.y + height <= 700);
     assert.equal(mapArea.x + mapArea.w, telemetry.x, 'the map fades into the telemetry without overlapping its pixels');
     for (let y = 0; y < height; y++) assert.equal(frames[0][y * width * 4 + 3], 0, 'there is no solid card over the map');
@@ -188,14 +188,14 @@ test('the 1:1 cockpit map and safe telemetry share one widget and update indepen
     const offset = telemetry.x - composition.x;
     const top = telemetry.y - composition.y;
     const [bounds, initial] = trial.operations;
-    assert.deepEqual([bounds.x, bounds.y, bounds.w, bounds.h], [400, 143, 1130, 622]);
+    assert.deepEqual([bounds.x, bounds.y, bounds.w, bounds.h], [400, 143, 1170, 622]);
     assert.deepEqual([bounds.iw, bounds.ih], [bounds.w, bounds.h]);
     assert.deepEqual(initial.rectangles.slice(0, 3), bands.map(([y, h]) => ({ x: offset, y: top + y, w: telemetry.w, h })));
     const telemetryBytes = bands.reduce((sum, [, h]) => sum + h * width * 4, 0);
     assert(initial.data.subarray(0, telemetryBytes).equals(original.operations[1].data.subarray(0, telemetryBytes)));
     assert(original.operations[1].data.subarray(telemetryBytes).every(byte => byte === 0));
     const map = initial.rectangles[3], previousMap = initial.data.subarray(telemetryBytes);
-    assert.deepEqual(map, { x: 0, y: 0, w: 855, h: 622 });
+    assert.deepEqual(map, { x: 0, y: 0, w: 875, h: 622 });
     assert.equal(initial.data.length, telemetryBytes + map.w * map.h * 4);
     const alpha = x => previousMap[(Math.floor(map.h / 2) * map.w + x) * 4 + 3];
     assert.equal(alpha(600), 255);
@@ -218,7 +218,7 @@ test('the 1:1 cockpit map and safe telemetry share one widget and update indepen
     for (const { widget } of [original, trial]) widget.close();
 });
 
-test('long readings and the decimal comma leave a margin inside the narrow cockpit mask', () => {
+test('only the fading background extends past the narrow cockpit mask', () => {
     const artwork = loadArtwork('cockpit-weather.rgba.gz');
     const { w, h } = telemetry;
     for (const [temp, batteryTemperature, power, average, preconditioning] of [
@@ -230,9 +230,17 @@ test('long readings and the decimal comma leave a margin inside the narrow cockp
         const weather = temp === undefined ? undefined : { name: 'San Sebastián de los Reyes', temp,
             probability: 100, icon: 'partly_cloudy_day' };
         drawCockpit(cv, { power, batteryTemperature, preconditioning, trip: { average } }, weather, artwork);
+        drawCockpitBackground(canvas);
         play(cv.words(), canvas);
         const alpha = (x, y) => canvas.d[(y * w + x) * 4 + 3];
         for (let x = 0; x < w; x++) assert.equal(alpha(x, 0) + alpha(x, h - 1), 0);
-        for (let y = 0; y < h; y++) assert.equal(alpha(0, y) + alpha(w - 1, y), 0);
+        const narrowEdge = 1530 - telemetry.x;
+        for (let y = 0; y < h; y++) {
+            assert.equal(alpha(0, y) + alpha(w - 1, y), 0);
+            for (let x = narrowEdge; x < w; x++) assert(alpha(x, y) <= 16, 'only faint background may extend past M');
+        }
+        assert(alpha(145, 180) > alpha(230, 180));
+        assert(alpha(230, 180) > alpha(narrowEdge, 180));
+        assert(alpha(narrowEdge, 180) > alpha(w - 12, 180));
     }
 });

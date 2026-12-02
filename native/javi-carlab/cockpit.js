@@ -3,7 +3,7 @@
 const { Recorder, play } = require('./vendor/kit_record.js');
 const { Canvas } = require('./vendor/kit_canvas.js');
 const { loadArtwork, parseWeather, weatherUrl } = require('./drivehub-data.js');
-const { drawCockpit, composition, mapArea, telemetry, bands } = require('./cockpit-view.js');
+const { drawCockpitBackground, drawCockpit, composition, mapArea, telemetry, bands } = require('./cockpit-view.js');
 const { createMapPreview } = require('./cockpit-map-preview.js');
 const { createWeather } = require('./weather-location.js');
 
@@ -35,6 +35,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false } = {}) 
     const art = loadArtwork('cockpit-weather.rgba.gz');
     const cv = new Recorder(width, height);
     const surface = new Canvas(width, height);
+    let backgroundPixels;
 
     function open(now) {
         const client = new Client('javi_bmwlauncher');
@@ -141,6 +142,12 @@ function createCockpit(Client, get, log = console, { mapPreview = false } = {}) 
             const dirty = frameKeys ? bands.filter((_, i) => keys[i] !== frameKeys[i]) : bands;
             const rects = [], pixels = [];
             if (dirty.length) {
+                if (!backgroundPixels) {
+                    drawCockpitBackground(surface);
+                    backgroundPixels = surface.d.slice();
+                } else {
+                    surface.d.set(backgroundPixels);
+                }
                 cv.reset();
                 drawCockpit(cv, readings, currentWeather, art);
                 play(cv.words(), surface);
@@ -173,6 +180,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false } = {}) 
             targetState = undefined;
             focusRequested = false;
             connectingSince = undefined;
+            backgroundPixels = undefined;
         }
     };
 }

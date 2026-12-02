@@ -3,12 +3,14 @@
 const { mix } = require('./vendor/kit_canvas.js');
 // ID8 widget pixels. Let the maps extend into the normal layout's margins,
 // and keep all readings in the intersection with the narrower M layout.
-const composition = { x: 400, y: 143, w: 1130, h: 622 };
-const mapArea = { x: composition.x, y: composition.y, w: 855, h: composition.h };
+const composition = { x: 400, y: 143, w: 1170, h: 622 };
+const mapArea = { x: composition.x, y: composition.y, w: 875, h: composition.h };
 const telemetry = { x: mapArea.x + mapArea.w, y: 185, w: composition.w - mapArea.w, h: 515 };
+const readableWidth = 1530 - telemetry.x;
 const bands = [[0, 190], [190, 156], [346, 169]];
 const size = (fraction) => Math.round(composition.h * fraction);
-const weatherArtX = 88;
+const weatherArtX = 76;
+const weatherArtWidth = 136;
 const weatherTextX = 214;
 const readingsX = 175;
 const foreground = '#f2f5f7';
@@ -21,12 +23,14 @@ const preconditioningIconWidth = 41;
 const centered = { align: 'center' };
 const right = { align: 'right' };
 const bold = { align: 'center', font: 'bold' };
+const background = [0, 55, 108, 136, 136, 115, 66, 8, 0].map(alpha => [32, 42, 50, alpha]);
 const text = (value, decimals = 0) => Number.isFinite(value)
     ? value.toFixed(decimals).replace('.', ',') : '–';
 
 function fitText(cv, label, x, y, fontSize, color, opts, maximumWidth) {
     const fitted = Math.min(fontSize, fontSize * maximumWidth / cv.textWidth(label, fontSize, opts));
-    cv.text(label, x, y, fitted, color, opts);
+    const halfWidth = opts.align === 'center' ? cv.textWidth(label, fitted, opts) / 2 : 0;
+    cv.text(label, Math.min(x, readableWidth - 6 - halfWidth), y, fitted, color, opts);
 }
 
 function preconditioningIcon(cv, x, y, color = blue, scale = 1) {
@@ -53,15 +57,15 @@ function battery(cv, value, preconditioning) {
         value < 25 || (value > 40 && value <= 45) ? yellow : value > 45 ? orange : green;
     const label = text(value) + ' °C';
     const fanGap = 10, temperatureGap = 24;
-    const batteryWidth = 42, fanWidth = 34, rowCenterY = 257;
+    const batteryWidth = 42, fanWidth = 34, rowCenterY = 267;
     const preconditioningSpace = preconditioning === true ? fanWidth + fanGap : 0;
     const iconWidth = preconditioningSpace + batteryWidth + temperatureGap, inset = 8;
-    const maxLabelWidth = telemetry.w - iconWidth - 2 * inset;
+    const maxLabelWidth = readableWidth - iconWidth - 2 * inset;
     const preferredSize = size(.082);
     const fontSize = Math.min(preferredSize, preferredSize * maxLabelWidth / cv.textWidth(label, preferredSize, bold));
     const labelWidth = cv.textWidth(label, fontSize, bold);
     const rowWidth = iconWidth + labelWidth;
-    const left = Math.min(readingsX - rowWidth / 2, telemetry.w - inset - rowWidth);
+    const left = Math.min(readingsX - rowWidth / 2, readableWidth - inset - rowWidth);
     const iconX = left + preconditioningSpace;
     const labelX = iconX + batteryWidth + temperatureGap;
     if (preconditioning === true) fanIcon(cv, left + fanWidth / 2, rowCenterY, blue, 2.0);
@@ -72,11 +76,11 @@ function battery(cv, value, preconditioning) {
         cv.line(iconX + terminal - 4, rowCenterY + 2, iconX + terminal + 4, rowCenterY + 2, 2, foreground);
     }
     cv.line(iconX + 8, rowCenterY - 2, iconX + 8, rowCenterY + 6, 2, foreground);
-    cv.text(label, labelX + labelWidth / 2, 274, fontSize, tint, bold);
+    cv.text(label, labelX + labelWidth / 2, 284, fontSize, tint, bold);
 
     const stops = [[0, red], [10, yellow], [25, green], [40, green], [45, yellow], [50, orange], [70, red]];
-    const gaugeLeft = 24, gaugeWidth = telemetry.w - gaugeLeft - 15;
-    const point = (t) => [gaugeLeft + gaugeWidth * t, 315 - 27 * Math.pow(t, 7)];
+    const gaugeLeft = 24, gaugeWidth = readableWidth - gaugeLeft - 15;
+    const point = (t) => [gaugeLeft + gaugeWidth * t, 325 - 27 * Math.pow(t, 7)];
     for (let i = 0; i < 70; i++) {
         const upper = stops.findIndex(([temp]) => temp > i);
         const [start, from] = stops[upper - 1];
@@ -85,11 +89,9 @@ function battery(cv, value, preconditioning) {
         const [x0, y0] = point(i / 70), [x1, y1] = point((i + 1) / 70);
         cv.line(x0, y0, x1, y1, 4 + 16 * Math.pow(i / 70, 5), color);
     }
-    cv.text('0°', point(0)[0], 337, 14, '#a9c4dc', centered);
-    cv.text('70°', point(1)[0], 325, 14, '#a9c4dc', centered);
     if (known) {
         const [start] = point(25 / 70), [end] = point(40 / 70);
-        cv.strokeRoundRect(start, 314, end - start, 8, 2, 1, '#57ab78');
+        cv.strokeRoundRect(start, 324, end - start, 8, 2, 1, '#57ab78');
         const [x, y] = point(Math.min(70, Math.max(0, value)) / 70);
         cv.line(x, y - 10, x, y + 10, 2, foreground);
     }
@@ -109,14 +111,19 @@ function rain(cv, left, top) {
     }
 }
 
-function drawCockpit(cv, readings, weather, art) {
+function drawCockpitBackground(cv) {
     cv.clear([0, 0, 0, 0]);
-    const weatherWidth = (telemetry.w - weatherTextX - 6) * 2;
+    cv.rampRect(2, 2, telemetry.w - 4, telemetry.h - 4, 20, background);
+}
+
+function drawCockpit(cv, readings, weather, art) {
+    const weatherWidth = readableWidth - 6 - (weatherArtX + weatherArtWidth / 2) - 8;
     if (weather) {
-        if (weather.name) fitText(cv, weather.name.toUpperCase(), telemetry.w - 8, 30, size(.048), foreground, right, telemetry.w - 20);
+        if (weather.name) fitText(cv, weather.name.toUpperCase(), readableWidth - 8, 30,
+            size(.048), foreground, right, readableWidth - 20);
         const icon = art(weather.icon);
         if (icon) {
-            const scale = Math.min(136 / icon.w, 122 / icon.h);
+            const scale = Math.min(weatherArtWidth / icon.w, 122 / icon.h);
             const clouds = weather.icon === 'cloudy' || weather.icon === 'partly_cloudy_day' || weather.icon === 'partly_cloudy_night';
             const artWidth = icon.w * scale, artHeight = icon.h * scale * (clouds ? .85 : 1);
             cv.image(icon, weatherArtX - artWidth / 2, 87 - artHeight / 2, artWidth, artHeight);
@@ -125,7 +132,7 @@ function drawCockpit(cv, readings, weather, art) {
         const probability = text(weather.probability) + '%';
         const iconWidth = size(.075), gap = size(.018), rainSize = size(.06);
         const rainWidth = iconWidth + gap + cv.textWidth(probability, rainSize);
-        const rainLeft = Math.min(weatherTextX - rainWidth / 2, telemetry.w - rainWidth - 6);
+        const rainLeft = Math.min(weatherTextX - rainWidth / 2, readableWidth - rainWidth - 6);
         rain(cv, rainLeft, 130);
         cv.text(probability, rainLeft + iconWidth + gap, 164, rainSize, blue);
     } else {
@@ -136,12 +143,13 @@ function drawCockpit(cv, readings, weather, art) {
     const powerColor = !Number.isFinite(power) ? foreground : power < 0 ? '#70c5f1' :
         power >= 80 ? '#e65059' : power >= 30 ? yellow : green;
     const powerText = text(power, Math.abs(power) < 10 ? 1 : 0).replace(/,0$/, '');
-    const powerWidth = 2 * (telemetry.w - readingsX - 12);
-    fitText(cv, powerText + ' kW', readingsX, 448, size(.086), powerColor, bold, powerWidth);
-    cv.line(20, 467, telemetry.w - 10, 467, 3, '#4b9de0');
+    fitText(cv, powerText + ' kW', readingsX, 468, size(.086), powerColor, bold, 176);
+    const powerRight = readableWidth - 10;
+    cv.line(20, 479, powerRight, 479, 3, '#4b9de0');
     const unit = readings.trip.averageUnit || 'kWh/100 km';
     const average = text(readings.trip.average, 1) + ' ' + unit;
-    fitText(cv, average, telemetry.w - 10, 507, size(.066), '#ffffff', right, telemetry.w - 30);
+    // Keep the average within the bottom edge of the narrower M mask.
+    fitText(cv, average, powerRight, 509, size(.066), '#ffffff', right, powerRight - 10);
 }
 
-module.exports = { drawCockpit, preconditioningIcon, composition, mapArea, telemetry, bands };
+module.exports = { drawCockpitBackground, drawCockpit, preconditioningIcon, composition, mapArea, telemetry, bands };

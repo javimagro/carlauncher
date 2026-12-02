@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.33 · Fundido lateral del cuadro
+
+El cuadro gana 40 píxeles de ancho. El mapa crece 20 píxeles y el bloque de indicadores se desplaza hacia la derecha. El fondo se difumina antes del borde. La cifra de potencia baja 20 píxeles, la batería baja 10 y su curva pierde los rótulos de 0° y 70°.
+
+Para probar por USB, extrae el ZIP en la raíz y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.33** desde MGU Store. Para volver atrás, reinstala ambos componentes de la 0.2.32. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.33)
+
 ## 0.2.32 · Cuadro, reapertura de Android Auto y climatización
 
 El mapa del cuadro gana otros 50 píxeles hacia la derecha. La temperatura exterior sube 27 píxeles y la potencia se desplaza 50 a la derecha y 20 hacia abajo. Las cifras se ajustan al recorte M.

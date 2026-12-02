@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-02 · Encuadre y fundido del cuadro en 0.2.33
+
+- En el i4, el borde derecho del fondo se veía cortado en la 0.2.32. El encuadre crece 40 píxeles hacia la derecha y el mapa gana 20. El origen de los indicadores se desplaza otros 20 y el fondo se funde con el cuadro. Los textos largos se ajustan al margen del recorte M.
+- La batería y su curva bajan 10 píxeles. La cifra de potencia baja 20, el separador 12 y la media 2 para que quede visible dentro del recorte M. Se quitan los rótulos de 0° y 70° de la curva.
+- Las capturas de software cubren el recorte normal y el M con lecturas negativas y precalentamiento activo. El fondo se rasteriza una vez y se reutiliza en las actualizaciones de telemetría. Pendiente comprobar el encuadre y el fundido en el i4.
+- Pasaron 585 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Ambos módulos del cuadro cargaron con Node 8.16.2.
+
 ## 2026-12-02 · Versión de prueba 0.2.32
 
 - Reúne las PR #46, #47 y #48 para la reapertura de Android Auto, la recuperación de la capa al usar climatización y el desplazamiento del cuadro. Pasaron 585 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Los módulos modificados cargan con Node 8.16.2. Pendiente comprobar los tres cambios en el i4.
