@@ -1,5 +1,29 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-01 · Atrás durante un directo de TDTWorld en 0.2.29
+
+- El directo se quedaba abierto al pulsar Atrás. Se reprodujeron dos pérdidas de entrada en el OAP. La primera pulsación recibida se descartaba si todavía faltaba el estado inicial del botón. Si iDrive rechazaba la suscripción a los botones, el OAP registraba el fallo sin reintentar.
+- El OAP procesa la primera pulsación recibida sin estado previo. Una lectura inicial de un botón ya pulsado sigue siendo una lectura de estado. Atrás se vuelve a suscribir mientras BMWLauncher está visible, con espera creciente, de forma independiente de la rueda. Las notificaciones tardías de un intento rechazado se descartan.
+- Las pruebas de `controller-recovery.test.js`, `drivehub.test.js` y `tdtworld.test.js` verifican la recuperación del botón, el regreso a la lista, la parada del reproductor y el canal conservado. Falta repetir con el botón físico en el i4.
+
+## 2026-12-01 · Android Auto a pantalla completa tras un toque
+
+- El usuario observó que algunos toques dejan visible el Android Auto nativo. `mgu-render` cierra la capa cuando un gesto empieza fuera de la zona registrada. En la vista alta `fitArea` deja libre la columna izquierda del área central. Al recibir `CLOSED`, BMWLauncher perdía además el control de MAIN antes de restaurar su contexto.
+- La zona táctil cubre todo el ancho durante la altura de la capa. Si `CLOSED` llega con MAIN bajo BMWLauncher, se espera la retirada y se restaura la vista solo si iDrive aún mantiene ese mismo contexto. La cámara, la barra del climatizador y los demás contextos siguen bajo el control de iDrive.
+- `display-profile.test.js` comprueba los cuatro bordes con las coordenadas del renderer. `aa-service.test.js` reproduce la capa cerrada y verifica que el servicio recupere la vista y pueda volver a proyectar. Falta comprobar el comportamiento con toques físicos en el i4. [Protocolo del renderer](https://github.com/robertnisipeanu/mgu-store/blob/54c656a/native/mgu-render/PROTOCOL.md#touch-and-controller)
+
+## 2026-12-01 · Pulsación repetida del icono con Android Auto visible
+
+- En el i4, pulsar el icono de BMWLauncher desde la propia app podía dejar Android Auto esperando con el aviso de cierre sin confirmar. En local, el OAP volvía a ordenar la apertura RHMI aunque su capa siguiera visible sobre MAIN. Esa orden puede desplazar el contexto de la proyección y forzar su retirada.
+- Las pulsaciones repetidas conservan la vista activa. Durante el traspaso a MAIN se mantiene la comprobación de visibilidad en curso. Para una apertura nueva se consulta la lease si todavía no se ha visto y se comparte la petición mientras está pendiente. Las pruebas de `aa-oap-visibility.test.js` reproducen la orden duplicada anterior y verifican el arranque normal después de salir. Queda por repetir en el i4 y comprobar si vuelve a aparecer el aviso.
+
+## 2026-12-01 · Primera lectura del mando sin pulsar Atrás
+
+- En el i4 con 0.2.29, el panel «Esperando al mando del coche» avanzaba a «Conectando Android Auto» tras pulsar Atrás y llegaba a mostrar el vídeo. El mensaje identifica la espera de la primera muestra válida de la rueda. El evento de Atrás no satisface ese requisito en el motor.
+- En local, una notificación inicial con posición reservada `0xffff` impedía la consulta de apoyo. Un getter fallido tampoco se volvía a consultar. El OAP vuelve a pedir una lectura cada 500 ms mientras está visible y falta la primera muestra válida. Mantiene una sola consulta pendiente y renueva el proxy si esa consulta no responde en 2,5 s. Se descartó la respuesta tardía de un proxy retirado y se verificó la pausa de consultas al ocultar.
+- La primera muestra de la rueda habilita únicamente la captura exclusiva del mando. El vídeo de AA se abre mientras el contexto y la capa sean válidos. La desconexión del mando retira su captura sin retirar la visibilidad OAP de la que depende la proyección.
+- `controller-recovery.test.js` reproduce el bloqueo de la primera muestra. `aa-service.test.js` reproduce la espera de la proyección y verifica que el vídeo arranca antes de cualquier muestra, que la captura se activa al llegar la primera y que se retira al desconectar el mando. `drivehub.test.js` comprueba que Atrás sigue devolviendo el directo de TDT a la lista. Falta repetir el arranque en el i4 con el mando quieto.
+
 ## 2026-12-01 · Android Auto espera al arrancar en 0.2.28
 
 - La 0.2.28 cancela ambas suscripciones FrontCCU cuando falla o se atasca la del botón Atrás. Si el socket se abre tras la retirada, el motor no recibe la primera lectura de la rueda y Android Auto sigue esperando aunque FrontCCU sí entregue el giro.

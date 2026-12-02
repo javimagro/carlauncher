@@ -65,7 +65,12 @@ function selectArea(screen, info, width, height) {
     const area = info.appArea;
     if (!area || area.x !== 0 || area.w !== 2880 || !((area.y === 76 && area.h === 764) || (area.y === 0 && area.h === 840))) return null;
     // PLACE is per client. Keep the renderer's advertised app_area unchanged for other apps.
-    return fitArea(height === 572 ? tall : area, width, height);
+    const box = height === 572 ? tall : area;
+    const placement = fitArea(box, width, height);
+    const { x, h, scale } = placement;
+    // Cover the full width in device pixels, including the margins left by fitArea.
+    placement.touchClaim = { x: (box.x - x) / scale, y: 0, w: box.w / scale, h: h / scale };
+    return placement;
 }
 
 module.exports = { configFile, pendingFile, editConfig, readConfig, configured, selectEnvironment, selectArea };

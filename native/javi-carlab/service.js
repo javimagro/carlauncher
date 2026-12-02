@@ -10,7 +10,7 @@ if (process.env.JAVI_DRIVEHUB_TALL === '1' && !displayProfile.selectEnvironment(
 const record = require('./vendor/kit_record.js');
 const createSession = require('./drivehub-session.js');
 const { listen } = require('./controller-input.js');
-const { createLease, createGateProbe, captureReason, captureBlocker } = require('./controller-lease.js');
+const { createLease, createGateProbe, captureReason, projectionBlocker } = require('./controller-lease.js');
 const { createInstallation } = require('./installation.js');
 const { parseContext, isLauncher, isPhoneOverlay, openContext } = require('./home-context.js');
 const { consume: consumeTelemetry } = require('./telemetry-input.js');
@@ -42,6 +42,7 @@ let screenConfirmed = false;
 let ccuReady = false;
 let launcherVisible = false;
 let launcherContextVisible = false;
+let restoringAfterTouch = false;
 let lastContext;
 let returnContext;
 let homeRequest = false;
@@ -55,7 +56,9 @@ let stopping = false;
 const inspectGate = createGateProbe();
 const installation = createInstallation(directory, launcherId);
 
-function releaseController() { aaListOwnsRotary = false; lease(false); aaVisibleLease(false); }
+function releaseController() { aaListOwnsRotary = false; lease(false); }
+
+function releaseVisibility() { releaseController(); aaVisibleLease(false); }
 
 function controllerState() {
     return { visible: launcherVisible, contextAt, gate, returnContext, exitFailed, ccuReady, screenConfirmed };
@@ -65,7 +68,7 @@ function controllerReason(now) { return captureReason(controllerState(), now); }
 
 function aaRequirement() {
     if (!inspectGate.aaReady()) return 'aa-gate-restart-required';
-    return captureBlocker(controllerState(), Date.now());
+    return projectionBlocker(controllerState(), Date.now());
 }
 
 function renewController() {
@@ -128,11 +131,12 @@ const session = createSession(gpu, {
     onAAList(open) { aaListRequested = open; renewController(); },
     aaListOwnsRotary: () => aaListOwnsRotary,
     onCockpitVisible(visible) { cockpitVisibleLease(visible); },
-    onCaptureScreen(confirmed) {
+    onCaptureScreen(confirmed, reason) {
         screenConfirmed = confirmed;
         if (!confirmed) {
-            if (!stopping) underlay.abandon();
-            releaseController();
+            if (reason === 'outside-touch' && underlay.holding()) restoringAfterTouch = true;
+            if (!stopping && !restoringAfterTouch) underlay.abandon();
+            releaseVisibility();
         }
     },
     onExit() {
@@ -281,6 +285,13 @@ async function poll() {
         androidAuto.context(context, id);
         await underlay.poll(context, id);
         if (stopping) return;
+        if (restoringAfterTouch) {
+            // CLOSED already stopped AA. Keep its context owner until cleanup
+            // returns MAIN or observes that iDrive selected another screen.
+            session.show(false);
+            if (underlay.holding()) return;
+            restoringAfterTouch = false;
+        }
         let visible = isLauncher(context, id) || underlay.owns(context);
         const callOverlay = launcherContextVisible && isPhoneOverlay(context);
         if (visible) {
@@ -311,7 +322,7 @@ async function poll() {
             }
             homeRequest = false;
             homeDeadline = 0;
-            releaseController();
+            releaseVisibility();
         }
         const enteringLauncher = visible && !launcherContextVisible;
         launcherContextVisible = visible || callOverlay;
@@ -323,11 +334,12 @@ async function poll() {
         console.warn(err.message);
         launcherVisible = false;
         launcherContextVisible = false;
+        restoringAfterTouch = false;
         underlay.abandon();
         lastContext = null;
         homeRequest = false;
         homeDeadline = 0;
-        releaseController();
+        releaseVisibility();
         session.show(false);
     } finally {
         if (!stopping || underlay.holding()) setTimeout(poll, 400);
@@ -337,7 +349,7 @@ async function poll() {
 function failExit() {
     homeDeadline = 0;
     exitFailed = true;
-    releaseController();
+    releaseVisibility();
 }
 
 gpu.connect();
@@ -348,7 +360,7 @@ function shutdown(code) {
     if (stopping) return;
     stopping = true;
     clearInterval(controllerTimer);
-    releaseController();
+    releaseVisibility();
     cockpitVisibleLease(false);
     input.close();
     telemetry.close();

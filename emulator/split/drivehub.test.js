@@ -305,7 +305,6 @@ test('Back crosses the FrontCCU transport and returns from the TDT player to the
     assert.ok(!labels.has('Volver'));
     session.controller({ knob: 20, press: 0, tilt: 10 });
     const receive = backInput(consume(session.controller));
-    receive({ frontOperationButton7: 0 }, true);
     receive({ frontOperationButton7: 1 });
     labels = new Set();
     t.mock.timers.tick(40);

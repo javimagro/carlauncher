@@ -123,13 +123,44 @@ test('OAP autostart reads vehicle and navigation data without opening the last e
     f.cockpit(true); f.cockpit(false);
     assert.deepEqual(f.calls, [['power', true], ['power', false]]);
     f.calls.length = 0;
-    f.app.emit('entryPointExecute', 'entry'); await delay(0);
+    f.app.emit('entryPointExecute', 'entry');
+    f.refresh(false); await delay(0);
     assert.deepEqual(f.calls, [['open']]);
     f.app.emit('shutdown'); await delay(0);
     assert(f.leasesClosed());
     assert(f.calls.some(x => x[0] === 'telemetry' && x[1] === false));
     assert(f.calls.some(x => x[0] === 'navigation' && x[1] === false));
 });
+test('repeating the launcher entry during Android Auto keeps the current HMI context', async () => {
+    const f = oapFixture(); f.app.emit('initialized'); await delay(10);
+    f.state.emit('visible', { visible: true }); await delay(0); f.calls.length = 0;
+    f.app.emit('entryPointExecute', 'entry'); await delay(0);
+    assert.deepEqual(f.calls, [], 'an already visible RHMI page stays open');
+
+    f.app.emit('changeVisibility', { visible: false });
+    f.app.emit('entryPointExecute', 'entry');
+    f.refresh(true); await delay(0);
+    assert.deepEqual(f.calls, [['unregisterHmiVisible']], 'a repeat during the handoff does not cancel its lease check');
+    f.calls.length = 0;
+    f.app.emit('entryPointExecute', 'entry'); f.app.emit('entryPointExecute', 'entry');
+    await delay(0);
+    assert.deepEqual(f.calls, [], 'an active projected session keeps MAIN underneath');
+
+    f.lease(false); await delay(0); f.calls.length = 0;
+    f.app.emit('entryPointExecute', 'entry'); f.app.emit('entryPointExecute', 'entry');
+    f.refresh(false); await delay(0);
+    assert.deepEqual(f.calls, [['open']], 'a real return opens the app exactly once');
+    f.app.emit('shutdown');
+});
+
+test('a new external visibility lease suppresses an entry before the next periodic poll', async () => {
+    const f = oapFixture(); f.app.emit('initialized'); await delay(10); f.calls.length = 0;
+    f.app.emit('entryPointExecute', 'entry');
+    f.refresh(true); await delay(0);
+    assert(!f.calls.some(([name]) => name === 'open'));
+    f.app.emit('shutdown');
+});
+
 test('OAP external visibility keeps data/input/audio active without claiming real HMI visibility', async () => {
     const f = oapFixture(); f.app.emit('initialized'); await delay(10); f.calls.length = 0;
     f.lease(true); await delay(0);

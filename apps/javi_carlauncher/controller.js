@@ -49,7 +49,7 @@ function backInput(write) {
         const button = value && value.frontOperationButton7;
         const pressed = [1, 2, 'TASTE_KURZ_GEDRUECKT', 'TASTE_LANG_GEDRUECKT'].includes(button);
         if (!pressed && ![0, 4, 'KEINE_BETAETIGUNG', 'TASTE_BERUEHRT__S__ANGENAEHERT__VORHALT'].includes(button)) return;
-        if (!initial && pressed && down === false) write(Buffer.from([0xff, 0xff, 0xfe, 3]));
+        if (!initial && pressed && down !== true) write(Buffer.from([0xff, 0xff, 0xfe, 3]));
         down = pressed;
     };
 }
@@ -81,9 +81,10 @@ function observe(builders) {
 
     function receive(value) {
         const frame = sample(value);
-        if (!frame || stopped) return;
+        if (!frame || stopped) return false;
         latest = frame;
         send(frame);
+        return true;
     }
 
     let front, frontRetry, closing;
@@ -97,32 +98,75 @@ function observe(builders) {
     }
 
     function releaseFront(job) {
+        if (job.closing) return job.closing;
         clearTimeout(job.deadline);
+        clearTimeout(job.readTimer);
+        clearTimeout(job.backTimer);
         job.cancelled = true;
         if (!job.proxy) return Promise.resolve();
         const proxy = job.proxy;
         job.proxy = undefined;
-        return Promise.all(job.subscriptions.splice(0).map(([attribute, token]) =>
+        job.closing = Promise.all(job.subscriptions.splice(0).map(([attribute, token]) =>
             Promise.resolve().then(() => attribute.unsubscribe(token)).catch(() => {})))
             .then(() => disposeProxy(proxy));
+        return job.closing;
     }
 
-    async function watch(job, name, report) {
+    async function watch(job, name, report, readTimedOut) {
         const attribute = job.proxy[name];
-        let notified = false;
-        const token = await attribute.subscribe(value => {
-            notified = true;
-            if (!job.cancelled) report(value, false);
-        });
+        let sampled = false, reading = false, accepting = true;
+        function publish(value, initial) {
+            if (!accepting || job.cancelled || report(value, initial) === false) return;
+            sampled = true;
+            if (readTimedOut) clearTimeout(job.readTimer);
+        }
+        function read() {
+            if (job.cancelled || sampled || (readTimedOut && !visible)) return;
+            // A getter that never replies retires this proxy. Keep at most
+            // one request in flight, including across a hide and reopen.
+            if (readTimedOut) job.readTimer = setTimeout(readTimedOut, 2500);
+            if (reading) return;
+            reading = true;
+            Promise.resolve().then(() => {
+                if (!job.cancelled && !sampled) return attribute.getValue();
+            }).then(value => {
+                if (!sampled) publish(value, true);
+            }).catch(() => {}).then(() => {
+                reading = false;
+                if (readTimedOut) {
+                    clearTimeout(job.readTimer);
+                    if (!job.cancelled && !sampled && visible) job.readTimer = setTimeout(read, 500);
+                }
+            });
+        }
+        let token;
+        try { token = await attribute.subscribe(value => publish(value, false)); }
+        catch (error) { accepting = false; throw error; }
         if (job.cancelled) {
             await attribute.unsubscribe(token);
             return;
         }
         job.subscriptions.push([attribute, token]);
-        if (notified) return;
-        Promise.resolve().then(() => attribute.getValue()).then(value => {
-            if (!job.cancelled && !notified) report(value, true);
-        }).catch(() => {});
+        if (readTimedOut) job.readRotary = read;
+        read();
+    }
+
+    function watchBack(job) {
+        let delay = 1000;
+        const report = backInput(send);
+        function attempt() {
+            job.retryBack = undefined;
+            if (job.cancelled) return;
+            watch(job, 'statusPushButtonsState', report).catch(() => {
+                if (job.cancelled) return;
+                if (delay === 1000) console.warn('BMWLauncher: Back FrontCCU no disponible');
+                const wait = delay;
+                delay = Math.min(delay * 2, 10000);
+                job.retryBack = () => { job.backTimer = setTimeout(attempt, wait); };
+                if (visible) job.retryBack();
+            });
+        }
+        attempt();
     }
 
     function connectFront() {
@@ -133,12 +177,13 @@ function observe(builders) {
         function failed() {
             if (front !== job || job.cancelled) return;
             console.warn('BMWLauncher: FrontCCU no disponible');
-            releaseFront(job);
-            front = undefined;
             latest = undefined;
-            if (stopped) return;
-            frontRetry = setTimeout(connectFront, frontDelay);
-            frontDelay = Math.min(frontDelay * 2, 10000);
+            releaseFront(job).then(() => {
+                front = undefined;
+                if (stopped) return;
+                frontRetry = setTimeout(connectFront, frontDelay);
+                frontDelay = Math.min(frontDelay * 2, 10000);
+            });
         }
 
         job.deadline = setTimeout(failed, 8000);
@@ -150,12 +195,9 @@ function observe(builders) {
             if (job.cancelled) return;
             await proxy.waitUntilAvailable();
             if (job.cancelled) return;
-            // The rotary stream permits AA to open. Back shares the proxy but
-            // its subscription must never discard a working rotary stream.
-            const rotary = watch(job, 'statusRotaryEncoderState', receive);
-            watch(job, 'statusPushButtonsState', backInput(send)).catch(() => {
-                if (!job.cancelled) console.warn('BMWLauncher: Back FrontCCU no disponible');
-            });
+            // Back shares the proxy but can recover without interrupting rotary input.
+            const rotary = watch(job, 'statusRotaryEncoderState', receive, failed);
+            watchBack(job);
             await rotary;
             clearTimeout(job.deadline);
             if (!job.cancelled) frontDelay = 1000;
@@ -205,11 +247,23 @@ function observe(builders) {
 
     return {
         show(on) {
+            const entering = on && !visible;
             visible = on;
             showWheel(on && !stopped);
             clearTimeout(retry);
-            if (on) connect();
-            else if (socket) { socket.destroy(); socket = undefined; }
+            if (on) {
+                connect();
+                if (entering && front) {
+                    if (front.readRotary) front.readRotary();
+                    if (front.retryBack) front.retryBack();
+                }
+            } else {
+                if (front) {
+                    clearTimeout(front.readTimer);
+                    clearTimeout(front.backTimer);
+                }
+                if (socket) { socket.destroy(); socket = undefined; }
+            }
         },
         close() {
             if (closing) return closing;

@@ -70,6 +70,18 @@ test('only the BMWLauncher PLACE gains the top strip and stops above climate con
     assert.equal(tall.h, 840);
     assert(tall.x >= 0 && tall.x + tall.w <= 2880);
     assert.equal(tall.y + tall.h, normal.y + normal.h);
+    for (const [placement, top] of [[normal, 76], [tall, 0]]) {
+        const claim = placement.touchClaim || { x: 0, y: 0, w: 1960, h: top ? 520 : 572 };
+        const scale = Math.fround(placement.scale);
+        const left = Math.fround(placement.x + Math.fround(Math.fround(claim.x) * scale));
+        const upper = Math.fround(placement.y + Math.fround(Math.fround(claim.y) * scale));
+        const right = Math.fround(left + Math.fround(Math.fround(claim.w) * scale));
+        const lower = Math.fround(upper + Math.fround(Math.fround(claim.h) * scale));
+        const owns = (x, y) => x >= left && x < right && y >= upper && y < lower;
+        for (const x of [0, 2879]) for (const y of [top, 839]) assert(owns(x, y), `touch at ${x}, ${y}`);
+        assert(!owns(1439, 840), 'climate controls stay with iDrive');
+        assert(!owns(1439, top - 1), 'no touch above the intended area');
+    }
     assert.deepEqual(info.appArea, { x: 0, y: 76, w: 2880, h: 764 });
     assert.equal(profile.selectArea({ w: 1920, h: 720 }, info, 1960, 572), null);
     assert.equal(profile.selectArea(screen, { modes: ['embed'], appArea: area }, 1960, 572), null);
@@ -105,7 +117,7 @@ test('the tall session claims the lower toolbar and releases input when hidden o
                 appArea: { x: 0, y: 76, w: 2880, h: 764 } });
             session.show(true); gpu.emit('state', { onScreen: true }); session.setHome('ready');
             assert.strictEqual(visible, true);
-            assert.deepStrictEqual(claimed, [{ x: 0, y: 0, w: 1960, h: 572 }]);
+            assert.deepStrictEqual(claimed, [placed.touchClaim]);
             const y = settingsButton.y + settingsButton.h / 2;
             assert(settingsButton.y === energyBar.y && y < height);
             assert(placed.y + y * placed.scale < 840, 'settings is inside the tall touch surface');
