@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 02-12-2026
 
+## Versión de prueba 0.2.33
+
+- App y motor **0.2.33**. El cuadro gana 40 píxeles de ancho y el fondo se difumina hacia el borde derecho. Las lecturas respetan el recorte M. Queda por comprobar el resultado en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.33).
+
 ## Versión de prueba 0.2.32
 
 - App y motor **0.2.32**. Incluye la reapertura de Android Auto con la última imagen y cierre verificable (PR #46), la recuperación de la capa tras usar climatización (PR #47) y el encuadre más a la derecha del cuadro (PR #48).
