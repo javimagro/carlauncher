@@ -1,5 +1,13 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.42 · Barra inferior a la derecha y mapa del cuadro
+
+La barra de batería, autonomía y controles se sitúa debajo de las tarjetas. Android Auto gana 48 píxeles de alto en el panel izquierdo. La posición de los botones internos de Android Auto sigue dependiendo del teléfono y del formato de proyección negociado.
+
+El mapa del cuadro queda sin título y muestra el triángulo naranja de CarLauncher. Aplica la misma curva de zoom por velocidad, incluidos los valores intermedios. La cartografía instalada sigue siendo la de prueba.
+
+Para probar por USB, extrae el ZIP en la raíz y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.42** desde MGU Store. Para volver atrás, reinstala ambos componentes de la 0.2.41. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.42)
+
 ## 0.2.41 · Fundido del mapa del cuadro
 
 El mapa de prueba continúa por debajo de las lecturas y se difumina cerca del icono de batería. El tiempo y la batería tienen un fondo más transparente. Las lecturas aprovechan mejor el margen izquierdo y el nombre de la localidad queda más separado de la temperatura y la lluvia.

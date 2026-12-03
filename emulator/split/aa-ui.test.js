@@ -127,7 +127,11 @@ test('AA uses the whole left panel and the same settings dialog opens from all t
     const f = fixture(); f.ui.update(true, false, true);
     assert.equal(f.ui.state.source, 'aa');
     assert.deepEqual(layout.content, map);
-    assert(layout.settings.y >= map.y + map.h && layout.settings.y + layout.settings.h <= energyBar.y + energyBar.h);
+    for (const button of [home, preconditioningButton, layout.settings]) {
+        assert(button.x >= energyBar.x && button.x + button.w <= energyBar.x + energyBar.w);
+        assert(button.y >= viewport.y + viewport.h && button.y + button.h <= energyBar.y + energyBar.h);
+        assert(button.x >= map.x + map.w);
+    }
     const boxes = menuActions.map(id => layout[id]);
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => assert(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y)));
     boxes.forEach(box => assert(box.x >= map.x && box.x + box.w <= map.x + map.w && box.y >= map.y && box.y + box.h <= map.y + map.h));

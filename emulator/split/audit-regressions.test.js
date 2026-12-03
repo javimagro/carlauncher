@@ -5,6 +5,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const { setTimeout: delay } = require('node:timers/promises');
 const { createData } = require('../../native/javi-carlab/drivehub-data');
 const createSession = require('../../native/javi-carlab/drivehub-session');
+const { viewport, width, height } = require('../../native/javi-carlab/drivehub-state');
 const { createAssistant } = require('../../native/javi-carlab/assistant');
 const { createConfig } = require('../../native/javi-carlab/assistant-config');
 const { createAudio } = require('../../native/javi-carlab/assistant-audio');
@@ -19,7 +20,7 @@ test('covered renderer ignores its CCU copy and resumes the same card', async (t
     const gpu = new EventEmitter(); let last;
     const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
     const { play } = require('../../native/javi-carlab/vendor/kit_record');
-    const canvas = new Canvas(1960, 520);
+    const canvas = new Canvas(width, height);
     Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, grab() {}, frame(cv) { play(cv.words(), canvas); last = Buffer.from(canvas.d); } });
     const s = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] } });
     t.after(() => s.close()); gpu.emit('ready', {}, { controller: true, touch: true }); s.show(true);
@@ -27,8 +28,8 @@ test('covered renderer ignores its CCU copy and resumes the same card', async (t
     gpu.emit('state', { onScreen: false });
     for (let knob = 100; knob < 105; knob++) gpu.emit('ccu', { knob, press: 0, tilt: 0 });
     await delay(260); gpu.emit('state', { onScreen: true }); await delay(45);
-    for (let y = 0; y < 520; y++) {
-        const start = (y * 1960 + 1050) * 4, end = (y + 1) * 1960 * 4;
+    for (let y = viewport.y; y < viewport.y + viewport.h; y++) {
+        const start = (y * width + viewport.x) * 4, end = start + viewport.w * 4;
         assert.equal(Buffer.compare(last.subarray(start, end), before.subarray(start, end)), 0, 'DriveHub row ' + y);
     }
 });

@@ -1,6 +1,8 @@
 'use strict';
 
 const { project, clipSegment } = require('./navigation-map');
+const { Canvas } = require('./vendor/kit_canvas');
+const { makeImage } = require('./vendor/kit_record');
 
 // CarLauncher at 788be1ca. The units are km/h and Web Mercator zoom levels.
 const speedZoom = [[10, 16.5], [35, 13.5], [70, 12.6], [100, 11.9], [130, 11.1]];
@@ -9,6 +11,19 @@ const roadStyle = {
     arterial: { color: '#b7bdc3', width: 2, minZoom: 12 },
     highway: { color: '#c0c6cc', width: 2.8, minZoom: 0 }
 };
+
+function createVehicleIcon() {
+    // CarLauncher ic_cockpit_vehicle.xml, cockpit_palette.xml and dimens_cockpit.xml at 788be1ca.
+    const icon = new Canvas(48, 48);
+    const scale = icon.w / 28;
+    const points = [[14, 2], [25, 25], [14, 20], [3, 25]].map(([x, y]) => [x * scale, y * scale]);
+    icon.triangle([points[0], points[1], points[2]], '#ff9c32');
+    icon.triangle([points[0], points[2], points[3]], '#ff9c32');
+    icon.polyline(points.concat([points[0]]), 1.4 * scale, '#28150a');
+    return makeImage(icon.w, icon.h, icon.d);
+}
+
+let vehicleIcon;
 
 function zoomForSpeed(speed) {
     for (let i = 0; i < speedZoom.length; i++) {
@@ -72,9 +87,8 @@ function drawFreeMap(cv, area, position, zoom, roads) {
         }
     }
     const [x, y] = project(position, camera);
-    cv.circle(x, y, 16, '#15212a');
-    cv.circle(x, y, 11, '#f2f5f7');
-    cv.circle(x, y, 8, '#64b9ed');
+    if (!vehicleIcon) vehicleIcon = createVehicleIcon();
+    cv.image(vehicleIcon, x - vehicleIcon.w / 2, y - vehicleIcon.h / 2, vehicleIcon.w, vehicleIcon.h);
 }
 
 module.exports = { createFreeMapCamera, drawFreeMap };

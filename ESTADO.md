@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 03-12-2026
 
+## Versión de prueba 0.2.42
+
+- App y motor **0.2.42**. La barra de energía y ajustes queda bajo las tarjetas derechas. El panel izquierdo gana 48 píxeles de alto. Queda comprobar en el i4 la disposición de los botones de Android Auto. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.42).
+- El mapa del cuadro pierde el título y usa el vector naranja y el zoom por velocidad de CarLauncher. Se extrajeron 23.778 polilíneas de dos muestras NDS de BMW y se dibujó la de Malta en el PC. La lectura automática de la zona del coche aún está pendiente. [Cartografía BMW](NAVEGACION-MGU21.md#muestras-íntegras-del-i4--03-12-2026).
+
 ## Versión de prueba 0.2.41
 
 - App y motor **0.2.41**. El mapa de prueba se funde por debajo de los indicadores hasta la zona del icono de batería. El tiempo y la batería ganan transparencia y el recuadro conserva sus medidas exteriores. Validación visual local. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.41).
