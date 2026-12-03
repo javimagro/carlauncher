@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 03-12-2026
 
+## Versión de prueba 0.2.43
+
+- Android Auto pide áreas útiles de 1038 × 512 y 1038 × 564 para ocupar el panel completo con escala uniforme. El puente 1.0.1 se activa con el siguiente arranque de iDrive. En el cuadro, la escala de batería baja 12 píxeles y el bloque de potencia y consumo baja 50. Pendiente comprobar composición y toque en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.43).
+
 ## Versión de prueba 0.2.42
 
 - App y motor **0.2.42**. La barra de energía y ajustes queda bajo las tarjetas derechas. El panel izquierdo gana 48 píxeles de alto. Queda comprobar en el i4 la disposición de los botones de Android Auto. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.42).

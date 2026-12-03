@@ -108,7 +108,7 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
         ...telemetry, iw: width, ih: height, fps: 2, sampling: 'bilinear' });
     assert.deepEqual(calls[1], { rects: null, size: width * height * 4 });
     assert.deepEqual([telemetry.x, telemetry.x + width], [1305, 1720], 'readings keep the same outer bounds');
-    assert.deepEqual([telemetry.y, telemetry.y + height], [185, 755]);
+    assert.deepEqual([telemetry.y, telemetry.y + height], [185, 805]);
     assert.equal(mapArea.x + mapArea.w, telemetry.x, 'the map fades into the telemetry without overlapping its pixels');
     for (let y = 0; y < height; y++) assert.equal(frames[0][y * width * 4 + 3], 0, 'there is no solid card over the map');
     assert(frames[0].some((value, i) => i % 4 === 3 && value > 0), 'the widget draws telemetry');
@@ -188,7 +188,7 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     const offset = telemetry.x - composition.x;
     const top = telemetry.y - composition.y;
     const [bounds, initial] = trial.operations;
-    assert.deepEqual([bounds.x, bounds.y, bounds.w, bounds.h], [400, 143, 1320, 622]);
+    assert.deepEqual([bounds.x, bounds.y, bounds.w, bounds.h], [400, 143, 1320, 672]);
     assert.deepEqual([bounds.iw, bounds.ih], [bounds.w, bounds.h]);
     const map = { x: 0, y: 0, w: mapViewportWidth, h: bounds.h };
     const rightWidth = bounds.w - map.w;
@@ -249,15 +249,16 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
         [undefined, undefined, undefined, undefined, false]
     ]) {
         const cv = new Recorder(w, h), canvas = new Canvas(w, h);
-        const labels = [], outlines = [];
-        const drawText = cv.text.bind(cv), drawOutline = cv.strokeRoundRect.bind(cv);
+        const labels = [], outlines = [], lines = [];
+        const drawText = cv.text.bind(cv), drawOutline = cv.strokeRoundRect.bind(cv), drawLine = cv.line.bind(cv);
         cv.text = (...args) => { labels.push(args); return drawText(...args); };
         cv.strokeRoundRect = (...args) => { outlines.push(args); return drawOutline(...args); };
+        cv.line = (...args) => { lines.push(args); return drawLine(...args); };
         const weather = temp === undefined ? undefined : { name: 'San Sebastián de los Reyes', temp,
             probability: 100, icon: 'partly_cloudy_day' };
         drawCockpit(cv, { power, batteryTemperature, preconditioning, trip: { average } }, weather, artwork);
         const scaleCenter = (6 + 335 - 10) / 2;
-        for (const baseline of [488, 554].concat(weather ? [27] : [])) {
+        for (const baseline of [538, 604].concat(weather ? [27] : [])) {
             const label = labels.find(args => args[2] === baseline);
             assert.equal(label[1], scaleCenter);
             assert.equal(label[5].align, 'center');
@@ -267,6 +268,7 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
             assert(labels.some(args => args[2] === 177 && args[0] === '100%'));
         }
         const battery = outlines.find(args => args[1] === 277);
+        assert(lines.some(args => args[0] === 6 && args[1] === 347), 'the battery scale starts lower on the widget');
         const tempLabel = labels.find(args => args[2] === 304);
         const groupLeft = battery[0] - (preconditioning ? 44 : 0);
         const groupRight = tempLabel[1] + cv.textWidth(tempLabel[0], tempLabel[3], tempLabel[5]) / 2;
@@ -287,7 +289,7 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
         assert(alpha(readingEdge, 180) > alpha(w - 12, 180));
         const divider = [];
         for (let x = 0; x < w; x++) {
-            const i = (510 * w + x) * 4;
+            const i = (560 * w + x) * 4;
             if (canvas.d[i] === 75 && canvas.d[i + 1] === 157 && canvas.d[i + 2] === 224 && canvas.d[i + 3] === 255) {
                 divider.push(telemetry.x + x);
             }

@@ -1,6 +1,6 @@
 'use strict';
 
-// Google Maps on the measured MAIN profile. Other layouts retain DriveHub input.
+// Google Maps on the measured MAIN profile. Sample the same regions at the new panel sizes.
 const width = 1168;
 const height = 580;
 const arrowInk = [[-10, 0], [-3, 0], [8, 0], [-6, -6], [-6, 6], [-2, -10], [-2, 10]];
@@ -13,22 +13,20 @@ function shade(value, dark) { return dark ? 255 - value : value; }
 function glyph(frame, x, y, ink, space, dark) {
     for (let dy = -2; dy <= 2; dy++) {
         for (let dx = -2; dx <= 2; dx++) {
-            const base = (y + dy) * width + x + dx;
-            if (!space.every(([px, py]) => shade(frame[base + py * width + px], dark) >= 182)) continue;
-            if (ink.filter(([px, py]) => shade(frame[base + py * width + px], dark) < 132).length >= ink.length - 1) return true;
+            if (!space.every(([px, py]) => shade(frame(x + dx + px, y + dy + py), dark) >= 182)) continue;
+            if (ink.filter(([px, py]) => shade(frame(x + dx + px, y + dy + py), dark) < 132).length >= ink.length - 1) return true;
         }
     }
     return false;
 }
 
 function divider(frame, y, left, right, dark) {
-    const middle = y * width;
     const step = Math.floor((right - left) / 22);
     let count = 0, matched = 0;
     for (let x = left; x <= right; x += step) {
-        const above = shade(frame[middle + x - 4 * width], dark);
-        const below = shade(frame[middle + x + 4 * width], dark);
-        const line = shade(frame[middle + x], dark);
+        const above = shade(frame(x, y - 4), dark);
+        const below = shade(frame(x, y + 4), dark);
+        const line = shade(frame(x, y), dark);
         if (above >= 185 && Math.abs(above - below) <= 9 && above - line >= 9 && above - line <= 45) matched++;
         count++;
     }
@@ -52,13 +50,17 @@ function searchRows(frame, dark) {
 }
 
 function listInFrame(frame, geometry) {
-    if (geometry.width !== width || geometry.height !== height || frame.length < width * height) return false;
+    const w = geometry.width, h = geometry.height;
+    const reference = w === width && h === height;
+    if ((!reference && (w !== 1038 || (h !== 512 && h !== 564))) || frame.length < w * h) return false;
+    const pixel = reference ? (x, y) => frame[y * width + x] :
+        (x, y) => frame[Math.floor((y + 0.5) * h / height) * w + Math.floor((x + 0.5) * w / width)];
     return [false, true].some(dark => {
-        if (glyph(frame, 54, 58, arrowInk, arrowSpace, dark) && searchRows(frame, dark)) return true;
-        return glyph(frame, 123, 54, arrowInk, arrowSpace, dark) &&
-            glyph(frame, 491, 54, closeInk, closeSpace, dark) &&
-            [88, 89, 90, 91].some(y => divider(frame, y, 102, 497, dark)) &&
-            [174, 175, 176, 177].some(y => divider(frame, y, 102, 497, dark));
+        if (glyph(pixel, 54, 58, arrowInk, arrowSpace, dark) && searchRows(pixel, dark)) return true;
+        return glyph(pixel, 123, 54, arrowInk, arrowSpace, dark) &&
+            glyph(pixel, 491, 54, closeInk, closeSpace, dark) &&
+            [88, 89, 90, 91].some(y => divider(pixel, y, 102, 497, dark)) &&
+            [174, 175, 176, 177].some(y => divider(pixel, y, 102, 497, dark));
     });
 }
 

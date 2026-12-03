@@ -20,7 +20,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
     const { x, y, w: width, h: height } = telemetry;
     const bounds = mapPreview ? composition : telemetry;
     const telemetryX = x - bounds.x, telemetryY = y - bounds.y;
-    const preview = mapPreview ? createMapPreview(mapViewportWidth, mapArea.h, telemetryX - 30) : null;
+    const preview = mapPreview ? createMapPreview(mapViewportWidth, composition.h, telemetryX - 30, mapArea.h) : null;
     const overlapWidth = preview ? mapViewportWidth - telemetryX : 0;
     const overlap = preview ? new Canvas(overlapWidth, height) : null;
     const overlapBackground = preview ? new Canvas(overlapWidth, height) : null;
