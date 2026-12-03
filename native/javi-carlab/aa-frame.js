@@ -38,6 +38,8 @@ function resolveGeometry(profile, nativeCrop) {
 function fitGeometry(rect, value) {
     if (!rect || ![rect.x, rect.y, rect.w, rect.h].every(Number.isFinite) || rect.w <= 0 || rect.h <= 0 || !validGeometry(value)) return null;
     const scale = Math.min(rect.w / value.w, rect.h / value.h), w = value.w * scale, h = value.h * scale;
+    // Chroma-aligned MAIN margins can leave less than a physical pixel at an edge.
+    if (rect.w - w < 1 && rect.h - h < 1) return { x: rect.x, y: rect.y, w: rect.w, h: rect.h, scale };
     return { x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h, scale };
 }
 function mapInputPoint(rect, x, y, clamp, value) {
@@ -45,8 +47,8 @@ function mapInputPoint(rect, x, y, clamp, value) {
     const box = fitGeometry(rect, value);
     if (!box || !Number.isFinite(x) || !Number.isFinite(y)) return null;
     if (!clamp && (x < box.x || y < box.y || x >= box.x + box.w || y >= box.y + box.h)) return null;
-    const cx = Math.max(0, Math.min(value.w - 1, Math.floor((x - box.x) / box.scale)));
-    const cy = Math.max(0, Math.min(value.h - 1, Math.floor((y - box.y) / box.scale)));
+    const cx = Math.max(0, Math.min(value.w - 1, Math.floor((x - box.x) * value.w / box.w)));
+    const cy = Math.max(0, Math.min(value.h - 1, Math.floor((y - box.y) * value.h / box.h)));
     return { x: cx + value.x, y: cy + value.y, contentX: cx, contentY: cy };
 }
 
