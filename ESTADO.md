@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 03-12-2026
 
+## Versión de prueba 0.2.44
+
+- El cuadro pide cartografía BMW del disco según el GPS y el zoom. Anticipa las teselas hacia el movimiento, conserva las visibles en caché y prescinde del mapa sintético en el coche. Verificado en el PC con teselas originales de dos muestras y un índice de producto de prueba. Sigue pendiente leer el índice activo en el i4 y comprobar el cuadro en movimiento.
+- Tiempo, batería y potencia comparten el tono del fondo del mapa. La capa de potencia queda al 70 %. El formato de Android Auto sigue en 1.0.1. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.44)
+
 ## Versión de prueba 0.2.43
 
 - Android Auto pide áreas útiles de 1038 × 512 y 1038 × 564 para ocupar el panel completo con escala uniforme. El puente 1.0.1 se activa con el siguiente arranque de iDrive. En el cuadro, la escala de batería baja 12 píxeles y el bloque de potencia y consumo baja 50. Pendiente comprobar composición y toque en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.43).

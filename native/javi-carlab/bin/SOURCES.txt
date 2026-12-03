@@ -52,3 +52,14 @@ aa-capture is MIT-licensed project code, built from tools/aa-runtime.
 Source, build command, ELF inspection, hashes and validation limits are there.
 It contains no BMW firmware or proprietary library. Its runtime profile is
 restricted to the verified aapd/library SHA-256 pair.
+
+nds-read uses project source tools/map-runtime/nds-read.c and Build-NdsReader.ps1.
+It links the SQLite 3.50.4 public-domain amalgamation and the Zstandard 1.5.7
+decoder under the terms of zstd-LICENSE.txt. It carries no map data.
+https://sqlite.org/2025/sqlite-amalgamation-3500400.zip
+SQLite archive SHA-256: 1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee8356b032
+https://github.com/facebook/zstd/releases/tag/v1.5.7
+Zstandard source archive SHA-256: eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+Linux x86-64 ELF, /lib/ld-linux-x86-64.so.2, libc and libm, GLIBC through 2.14.
+Source SHA-256 (LF): d684a812babbbaadcc92038cc2aafc8404fd959e286e92a3bd4f9666d935683
+Binary SHA-256: ab45afaddc6065dd5b36546d6bac530358ff61868bbacc44479e3e7819e65fb60

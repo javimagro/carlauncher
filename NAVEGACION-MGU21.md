@@ -183,6 +183,13 @@ En la prueba local, el decodificador de líneas consumió los 77 grupos `20` com
 
 La prueba acredita la geometría de líneas de esas dos muestras. Sigue pendiente leer y seleccionar con un coste acotado las teselas de la zona real del coche, clasificar las líneas y comprobar el dibujo con el navegador original en el i4. Las bases cartográficas, el prototipo privado y su salida no forman parte del ZIP.
 
+### Mapa de marcha libre por GPS en 0.2.44
+
+Se localizaron en `libnav_ndslib.so` las consultas de BMW a `tileContentIndexTable`, `urBuildingBlockVersionTable`, `bBlockCompVersionTable` y `bmdTileTable`. El lector de BMW primero encuentra las regiones que pueden cubrir la tesela y después consulta su BMD. `NavigationBasic` también contiene `CPrefetchAreaJob` y parámetros de distancia y radio para datos de **routing**. Esos parámetros no acreditan el margen exacto de precarga de la vista original.
+
+BMWLauncher aplica esos índices a la ventana de marcha libre. Acota el margen y el desplazamiento adelantado por el movimiento, da prioridad a las teselas visibles y conserva el solape mientras llega la cobertura nueva. Puede pedir niveles NDS 11, 13 o 15 y probar un nivel inferior si una tesela no contiene líneas útiles. Solo lee archivos regionales de la base BMW activa. La caché es volátil y el proceso se cancela al aparcar el widget. Si no hay cartografía, el diagnóstico indica indisponibilidad y el cuadro conserva las lecturas. Una pérdida breve de GPS conserva la última posición durante 12 segundos como máximo.
+
+El auxiliar consulta SQLite por páginas ZV-zstd. Pasó en Windows la comparación byte a byte de los 294 BLOB originales. El ejecutable Linux, con GLIBC hasta 2.14, leyó el índice de ensayo y una tesela genuina en QEMU. En Node 8.16.2 se compuso la imagen con ambas regiones y se simuló movimiento y cruce de límite de tesela. El índice de ensayo se creó a partir de las coordenadas de las muestras y el esquema obtenido del binario. Falta validar en la unidad el índice activo, sus rutas y las variantes de datos de cada región. La primera versión dibuja geometría de líneas con una paleta neutra. [Formato de IDs NDS](https://nds.live/specs/tiling-and-coordinates) · [SQLite VFS](https://www.sqlite.org/c3ref/io_methods.html)
 
 BMW publica su cartografía mediante escenas RAMSES. `MapCoreContent` expone contenidos especializados, no un servidor general de teselas; `MapApiLinksSD` expone topología, no el mapa completo con geometría y etiquetas. Una escena RAMSES tampoco equivale a teselas que podamos recolorear: el cliente propietario construye la escena. [Modelo de RAMSES](https://ramses-sdk.readthedocs.io/en/latest/core.html).
 

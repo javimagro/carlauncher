@@ -1,0 +1,144 @@
+'use strict';
+
+const { geo, world } = require('./navigation-map');
+const levels = [11, 13, 15];
+
+function tileId(level, x, y) {
+    let id = Math.pow(2, level + 16) | 0;
+    for (let bit = 0; bit <= level; bit++) {
+        id |= ((x >>> bit) & 1) << (bit * 2);
+        if (bit < level) id |= ((y >>> bit) & 1) << (bit * 2 + 1);
+    }
+    return id;
+}
+
+function tileOrigin(id) {
+    const level = 15 - Math.clz32(id);
+    let x = 0, y = 0;
+    for (let bit = 0; bit <= level; bit++) {
+        x |= ((id >>> (bit * 2)) & 1) << bit;
+        if (bit < level) y |= ((id >>> (bit * 2 + 1)) & 1) << bit;
+    }
+    const range = Math.pow(2, level);
+    if (x >= range) x -= range * 2;
+    if (y >= range / 2) y -= range;
+    return { level, x, y };
+}
+
+function point(level, x, y, east, north) {
+    const units = 180 / Math.pow(2, level);
+    return { longitude: (x + 0.5 + east / 4096) * units,
+        latitude: (y + 0.5 + north / 4096) * units };
+}
+
+function tileWindow(position, previous, w, h, zoom) {
+    const level = zoom >= 15.1 ? 15 : zoom >= 13.8 ? 13 : 11;
+    const [cx, cy] = world(position, zoom);
+    const period = 256 * Math.pow(2, zoom);
+    let aheadX = 0, aheadY = 0;
+    if (previous && position.at > previous.at && position.at - previous.at <= 5000) {
+        const [px, py] = world(previous, zoom);
+        const factor = 8000 / (position.at - previous.at);
+        const east = ((cx - px + 1.5 * period) % period) - period / 2;
+        aheadX = Math.max(-w / 2, Math.min(w / 2, east * factor));
+        aheadY = Math.max(-h / 2, Math.min(h / 2, (cy - py) * factor));
+    }
+    const west = cx - w * 0.67 + Math.min(aheadX, 0), east = cx + w * 0.67 + Math.max(aheadX, 0);
+    const north = geo(cx, cy - h * 0.67 + Math.min(aheadY, 0), zoom).latitude;
+    const south = geo(cx, cy + h * 0.67 + Math.max(aheadY, 0), zoom).latitude;
+    const visibleNorth = geo(cx, cy - h / 2, zoom).latitude, visibleSouth = geo(cx, cy + h / 2, zoom).latitude;
+    let desired = level, keys;
+    do {
+        const range = Math.pow(2, desired);
+        const tileWest = Math.floor((west / period * 360 - 180) * range / 180);
+        const tileEast = Math.floor((east / period * 360 - 180) * range / 180);
+        const tileSouth = Math.floor(south * range / 180), tileNorth = Math.floor(north * range / 180);
+        if ((tileEast - tileWest + 1) * (tileNorth - tileSouth + 1) <= 64 || desired === 11) {
+            keys = [];
+            const firstX = Math.floor(((cx - w / 2) / period * 360 - 180) * range / 180);
+            const lastX = Math.floor(((cx + w / 2) / period * 360 - 180) * range / 180);
+            const firstY = Math.floor(visibleSouth * range / 180), lastY = Math.floor(visibleNorth * range / 180);
+            for (let y = tileSouth; y <= tileNorth; y++) {
+                for (let x = tileWest; x <= tileEast; x++) {
+                    const wrapped = ((x + range) % (2 * range) + 2 * range) % (2 * range) - range;
+                    const center = point(desired, wrapped, y, 0, 0);
+                    const [tx, ty] = world(center, zoom);
+                    const shown = x >= firstX && x <= lastX && y >= firstY && y <= lastY;
+                    const targetX = shown ? cx : cx + aheadX * 0.6, targetY = shown ? cy : cy + aheadY * 0.6;
+                    const dx = ((tx - targetX + 1.5 * period) % period) - period / 2;
+                    keys.push([tileId(desired, wrapped, y), shown ? 0 : 1, Math.hypot(dx, ty - targetY)]);
+                }
+            }
+        } else desired -= 2;
+    } while (!keys);
+    return keys.sort((a, b) => a[1] - b[1] || a[2] - b[2]).slice(0, 64).map(key => key[0]);
+}
+
+function decodeRoads(blob, id) {
+    const { level, x, y } = tileOrigin(id);
+    if (!levels.includes(level) || !blob.length) return [];
+    const groups = [0x40, 8, 0x20, 4, 0x10, 2, 1].filter(flag => (blob[0] >>> 1) & flag);
+    const index = groups.indexOf(0x20);
+    if (index < 0) return [];
+    const header = 1 + groups.length * 4;
+    if (blob.length < header) throw Error('BMD header');
+    let start = header, end = blob.length;
+    for (let i = 0; i < groups.length; i++) {
+        const offset = blob.readUInt32BE(1 + i * 4);
+        if (offset < start || offset > blob.length) throw Error('BMD offsets');
+        if (i === index) end = offset;
+        start = offset;
+    }
+    let cursor = end * 8;
+    const limit = (index + 1 < groups.length ? blob.readUInt32BE(5 + index * 4) : blob.length) * 8;
+    function read(count) {
+        if (cursor + count > limit) throw Error('BMD size');
+        let value = 0;
+        while (count > 0) {
+            const bits = Math.min(count, 8 - (cursor % 8));
+            const shift = 8 - (cursor % 8) - bits;
+            value = (value << bits) | ((blob[cursor >>> 3] >>> shift) & ((1 << bits) - 1));
+            cursor += bits;
+            count -= bits;
+        }
+        return value;
+    }
+    function signed(bits) {
+        const value = read(bits);
+        return (value << (32 - bits)) >> (32 - bits);
+    }
+    function var15() {
+        const byte = read(8);
+        return byte & 128 ? ((byte & 127) << 8) | read(8) : byte;
+    }
+    const references = var15();
+    cursor += references * 17;
+    const paths = [], layers = read(8);
+    let vertices = 0;
+    for (let layer = 0; layer < layers; layer++) {
+        const type = read(8), lines = read(16);
+        for (let line = 0; line < lines; line++) {
+            if (read(1)) read(8);
+            if (type === 1) {
+                if (read(1)) read(17);
+                else var15();
+            }
+            let count = read(4);
+            if (!count) { count = read(8); if (count === 255) count = read(16); }
+            vertices += count;
+            if (!count || count > 2048 || vertices > 24000) throw Error('BMD vertices');
+            let east = signed(13), north = signed(13);
+            const bits = read(4) + 1, coordinates = [];
+            for (let i = 0; i < count; i++) {
+                if (i) { east += signed(bits); north += signed(bits); }
+                if (Math.abs(east) > 2048 || Math.abs(north) > 2048) throw Error('BMD coordinates');
+                coordinates.push(point(level, x, y, east, north));
+            }
+            if (coordinates.length > 1) paths.push({ kind: 'road', points: coordinates });
+        }
+    }
+    if (limit - cursor >= 8 || read(limit - cursor)) throw Error('BMD padding');
+    return paths;
+}
+
+module.exports = { tileId, tileOrigin, tileWindow, decodeRoads };

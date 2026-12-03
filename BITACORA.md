@@ -1,5 +1,13 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-03 · Cartografía local que sigue al coche
+
+- La biblioteca original consulta `tileContentIndexTable` por región y nivel, resuelve los URI mediante las tablas de componentes y obtiene únicamente la tesela BMD por ID. `NavigationBasic` contiene una tarea distinta de precarga para routing basada en rectángulo, radio y distancia. Se reproduce la selección cartográfica por índice y se aplica nuestra propia precarga de marcha libre.
+- El auxiliar nativo abre la base activa en solo lectura y entrega únicamente las filas BMD de la ventana. El mapa prioriza las teselas visibles, conserva cobertura a ambos lados de los límites regionales y anticipa hasta ocho segundos en la dirección del movimiento, con un límite de desplazamiento de media pantalla. Una caché en memoria evita repetir lecturas y acepta teselas de nivel menos detallado cuando faltan las nuevas. Las respuestas tardías no sustituyen la ventana vigente. La cartografía nunca se descarga de Internet.
+- El fondo común mantiene el azul oscuro del mapa al pasar bajo las lecturas. El bloque de potencia, línea y media tiene una capa del mismo color al 70 % de opacidad. Las lecturas quedan encima de la capa. Se reutilizan las proyecciones Mercator de las líneas y las lecturas ya pintadas. La optimización del trazo produjo píxeles idénticos en 650 ensayos de línea frente al código anterior.
+- Se compararon 294 BLOB genuinos de dos muestras del i4 con SQLite y se ejecutó el auxiliar Linux en QEMU. Una prueba Node 8.16.2 reprodujo pérdida y recuperación de posición, movimiento y cambio de región con las muestras reales y un índice de producto sintético. Se conservó la imagen al cruzar el límite de tesela. El SSH actual presentó una clave distinta de la verificada, por lo que queda pendiente leer el índice activo de la unidad y probar el rendimiento y la cobertura en el coche.
+- Pasaron 598 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. La prueba del lector en QEMU recuperó del índice de ensayo las rutas de ambos miembros y leyó 2.492 bytes de una tesela de Malta, incluidos los 8 bytes de cabecera del intercambio local.
+
 ## 2026-12-03 · Proyección sin franjas y separación del cuadro
 
 - Tras mover la barra a la derecha, el formato anterior de Android Auto dejaba bandas arriba y abajo. El puente 1.0.1 negocia contenido de 1038 × 512 o 1038 × 564 en MAIN, manteniendo el origen par de I420. El vídeo y el toque usan juntos el rectángulo resultante. Se comprobó el encaje exacto en los dos perfiles; queda comprobar en el i4 la recomposición del teléfono, el toque y las listas de Maps.
