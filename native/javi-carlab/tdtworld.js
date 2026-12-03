@@ -19,11 +19,12 @@ const retry = 60000;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const waitingForVideo = (status) => status === 'loading' || status === 'buffering' || status === 'reconnecting';
 
-function layout(w, h) {
-    const top = 45;
+function layout(w, h, player = false) {
+    const top = player ? 2 : 45;
+    const left = player ? 2 : 9;
     const listWidth = Math.round(w * 0.375) - 18;
-    const body = h - 54;
-    return { top, body, listWidth, rowHeight: Math.floor(body / visibleChannels),
+    const body = h - top - left;
+    return { top, left, body, listWidth, rowHeight: Math.floor(body / visibleChannels),
         detailX: listWidth + 17, detailWidth: w - listWidth - 26,
         actionX: w - 137, actionWidth: 126, settingsX: 24, settingsTop: 55, settingsRow: 52 };
 }
@@ -514,8 +515,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         },
         press(long) {
             if (state.mode === 'player') {
-                if (long) togglePlayerChannels();
-                else if (state.playerChoice !== undefined) playChannel(state.playerChoice);
+                if (!long && state.playerChoice !== undefined) playChannel(state.playerChoice);
                 else showOverlay();
                 return;
             }
@@ -524,7 +524,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
             play();
         },
         touch(x, y, w, h, scroll) {
-            const l = layout(w, h);
+            const l = layout(w, h, state.mode === 'player');
             if (scroll) {
                 if (state.mode === 'browse' && x >= l.detailX) moveProgram(scroll, now());
                 else if (state.playerChoice !== undefined) movePlayerChoice(scroll);
@@ -544,13 +544,9 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
                 }
                 return;
             }
-            if (state.mode === 'player' && y >= 3 && y < 38 && x >= 9 && x <= 111) {
-                togglePlayerChannels();
-                return;
-            }
             const first = state.mode === 'browse' ? state.firstChannel : playerStart();
             const row = Math.floor((y - l.top) / l.rowHeight);
-            if (first !== undefined && x >= 9 && x < 9 + l.listWidth && row >= 0 && row < visibleChannels) {
+            if (first !== undefined && x >= l.left && x < l.left + l.listWidth && row >= 0 && row < visibleChannels) {
                 playChannel(first + row);
             } else if (state.mode === 'player') showOverlay();
         },

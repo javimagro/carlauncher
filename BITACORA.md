@@ -1,5 +1,15 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-03 · Vídeo de TDTWorld en toda la tarjeta
+
+- La tarjeta gana 50 píxeles de alto y 14 de ancho útiles durante la reproducción. Se retiran la cabecera y el botón «Canales». El vídeo llena el rectángulo con escala uniforme y un recorte centrado. La inclinación izquierda abre y cierra la lista; la derecha la cierra y puede seguir girándose la rueda para cambiar de canal. Atrás termina la emisión y vuelve al catálogo.
+- Las pruebas comprueban apertura de la lista solo con inclinación izquierda, cambio de canal, propagación del botón Atrás y encuadre del vídeo. Pendiente comprobar el encuadre de emisiones reales en el i4.
+
+## 2026-12-03 · Evaluación de Cluster renderer 0.8.22
+
+- 0.8.22 cambia la cesión ante la vista de ayudas a la conducción en iDrive 7. Las mejoras 0.8.15 y 0.8.17 de consumo, dibujo e inactividad son las candidatas de interés para el i4. 0.8.16 limita el presupuesto de subida desde el primer fotograma y 0.8.20 mejora los registros cuando desaparece el servicio de pantalla. No hay un cambio publicado que reemplace nuestro foco automático del widget en iDrive 8.
+- En la etiqueta 0.8.22 (037c2a12), `git apply --check` rechazó el parche local en el cliente JS, `dcsm27_port.h`, `server.cpp` y `server.h`. Se mantiene el renderer 0.8.13 parcheado mientras se prueba Android Auto. Para migrar se necesita adaptar el parche y verificar foco, salida, HUD y llamadas. [Historial de Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/blob/cluster-render%400.8.22/native/cluster-render/CHANGELOG.md)
+
 ## 2026-12-03 · Cartografía local que sigue al coche
 
 - La biblioteca original consulta `tileContentIndexTable` por región y nivel, resuelve los URI mediante las tablas de componentes y obtiene únicamente la tesela BMD por ID. `NavigationBasic` contiene una tarea distinta de precarga para routing basada en rectángulo, radio y distancia. Se reproduce la selección cartográfica por índice y se aplica nuestra propia precarga de marcha libre.
