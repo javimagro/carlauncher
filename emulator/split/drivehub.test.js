@@ -301,7 +301,8 @@ test('Back crosses the FrontCCU transport and returns from the TDT player to the
     session.controller({ knob: 20, press: 0, tilt: 0 });
     labels = new Set();
     t.mock.timers.tick(40);
-    assert.ok(labels.has('Canales'), 'starts in the TV player');
+    assert.ok(labels.has('Reproductor no disponible en este equipo'), 'starts in the TV player');
+    assert.ok(!labels.has('TDTWORLD') && !labels.has('Canales'));
     assert.ok(!labels.has('Volver'));
     session.controller({ knob: 20, press: 0, tilt: 10 });
     const receive = backInput(consume(session.controller));

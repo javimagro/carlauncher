@@ -14,7 +14,7 @@ const { createTdt, layout } = require('../../native/javi-carlab/tdtworld');
 const { resolve } = require('../../native/javi-carlab/tdt-logos');
 const { Recorder, makeImage } = require('../../native/javi-carlab/vendor/kit_record');
 const { drawHome } = require('../../native/javi-carlab/drivehub-view');
-const { cards, width, height, createDriveHub } = require('../../native/javi-carlab/drivehub-state');
+const { cards, width, height, viewport, createDriveHub } = require('../../native/javi-carlab/drivehub-state');
 
 const first = { id: 'la1', epg: 'La1.TV', name: 'La 1', group: 'Generalistas', sources: ['https://example.com/uno.m3u8'] };
 const second = { id: 'la2', epg: 'La2.TV', name: 'La 2', group: 'Generalistas', sources: ['https://example.com/dos.mpd'] };
@@ -454,7 +454,10 @@ test('player channel picker waits for confirmation and selecting the current cha
     t.after(() => tdt.close());
     tdt.update(Date.now(), true); tdt.press(false);
     await eventually(() => tuned.length === 1);
-    tdt.press(true); tdt.tilt(1);
+    tdt.press(true);
+    tdt.touch(42, 18, viewport.w, viewport.h);
+    assert.equal(tdt.state.playerChoice, undefined, 'long press and the former touch button cannot open the list');
+    tdt.horizontalTilt('left'); tdt.tilt(1);
     assert.equal(tdt.state.playerChoice, 1);
     assert.equal(tdt.selected().id, first.id);
     assert.equal(tuned.length, 1);
@@ -462,9 +465,33 @@ test('player channel picker waits for confirmation and selecting the current cha
     await eventually(() => tuned.length === 2);
     assert.equal(tdt.selected().id, second.id);
     assert.equal(tdt.state.playerChoice, undefined);
-    tdt.press(true); tdt.press(false);
+    tdt.horizontalTilt('left'); tdt.press(false);
     assert.equal(tuned.length, 2);
     assert.equal(tdt.state.playerChoice, undefined);
+});
+
+test('playback covers the entire card at video aspect ratio and hides the header and channels button', async (t) => {
+    const now = 1000;
+    const tdt = createTdt({ now: () => now, fixture: { tdtChannels: [first] }, tdtPlayer: {
+        start(sources, change) { change('playing'); }, stop() {}, frame: () => ({ id: 8 })
+    } }, () => {});
+    t.after(() => tdt.close());
+    tdt.update(now, true); tdt.press(false);
+    await eventually(() => tdt.state.playback === 'playing');
+    const index = cards.findIndex(card => card.id === 'tdtworld');
+    const cv = new Recorder(width, height), labels = [];
+    let activeClip, video;
+    const text = cv.text.bind(cv), clip = cv.clip.bind(cv);
+    cv.text = (label, ...args) => { labels.push(label); return text(label, ...args); };
+    cv.clip = (...args) => { activeClip = args; return clip(...args); };
+    cv.video = (id, x, y, w, h) => { video = { id, x, y, w, h, clip: activeClip }; };
+    drawHome(cv, { selected: index }, cards[index].x, { tdt, energy: [] }, () => null, now);
+    assert.equal(video.id, 8);
+    assert.deepEqual(video.clip, [viewport.x + 2, viewport.y + 2, viewport.w - 4, viewport.h - 4]);
+    assert(Math.abs(video.w / video.h - 16 / 9) < 1e-10);
+    assert(video.x <= video.clip[0] && video.x + video.w >= video.clip[0] + video.clip[2]);
+    assert(video.y <= video.clip[1] && video.y + video.h >= video.clip[1] + video.clip[3]);
+    assert(!labels.includes('TDTWORLD') && !labels.includes('Canales'));
 });
 
 test('FrontCCU keeps the direct TV focus, opens and closes the list on tilt and retunes on rotation', async (t) => {
@@ -526,7 +553,7 @@ test('Back stops playback, discards delayed statuses and keeps the playing chann
     tdt.rotate(1);
     tdt.press(false);
     await eventually(() => tdt.state.playback === 'playing');
-    tdt.press(true);
+    tdt.horizontalTilt('left');
     tdt.tilt(-1);
     const before = stops;
     tdt.back();

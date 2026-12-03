@@ -556,23 +556,21 @@ function drawTdtConnection(cv, x, y, w, h, status, now) {
 }
 
 function tdtworld(cv, x, y, w, h, tdt, focused, clipLeft, clipRight, now) {
-    const l = tdtLayout(w, h);
     const { state } = tdt;
-    const left = x + 9;
+    const playing = state.mode === 'player';
+    const l = tdtLayout(w, h, playing);
+    const left = x + l.left;
     const top = y + l.top;
     const detailX = x + l.detailX;
-    const detailRight = detailX + l.detailWidth;
+    const detailRight = playing ? x + w - l.left : detailX + l.detailWidth;
     const item = tdt.selected();
-    if (state.mode !== 'player') {
+    if (!playing) {
         const action = state.mode === 'browse' ? 'Configuración' : 'Volver';
         cv.roundRect(x + l.actionX, y + 7, l.actionWidth, 23, 5, '#173043');
         cv.text(action, x + l.actionX + l.actionWidth / 2, y + 23, 13, primary, centered);
     }
-    if (state.mode === 'player') {
-        cv.roundRect(left, y + 7, 96, 23, 5, '#173043');
-        cv.text('Canales', left + 48, y + 23, 13, primary, centered);
-    } else if (state.status === 'cached') cv.text('Catálogo sin conexión', left, y + 23, 13, secondary);
-    cv.fillRect(left, top, w - 18, l.body, '#07111e');
+    if (!playing && state.status === 'cached') cv.text('Catálogo sin conexión', left, y + 23, 13, secondary);
+    cv.fillRect(left, top, w - l.left * 2, l.body, '#07111e');
 
     if (state.mode === 'settings') {
         tdt.settings().forEach(({ label, value }, index) => {
@@ -584,17 +582,25 @@ function tdtworld(cv, x, y, w, h, tdt, focused, clipLeft, clipRight, now) {
         });
         return;
     }
-    if (state.mode === 'player') {
+    if (playing) {
         const showInfo = item && tdt.overlayVisible(now);
         const listOpen = state.playerChoice !== undefined;
         const playerLeft = listOpen ? detailX : left;
         const playerWidth = detailRight - playerLeft;
         const surface = tdt.video();
-        if (surface && surface.image) {
-            const width = Math.min(w - 18, l.body * surface.image.w / surface.image.h);
-            const height = width * surface.image.h / surface.image.w;
-            cv.image(surface.image, x + (w - width) / 2, top + (l.body - height) / 2, width, height);
-        } else if (surface) cv.video(surface.id, left, top, w - 18, l.body);
+        if (surface) {
+            const pictureLeft = Math.max(left, clipLeft), pictureRight = Math.min(detailRight, clipRight);
+            if (pictureRight > pictureLeft) {
+                const aspect = surface.image ? surface.image.w / surface.image.h : 16 / 9;
+                const width = Math.max(w - l.left * 2, l.body * aspect);
+                const height = width / aspect;
+                const pictureX = x + (w - width) / 2, pictureY = top + (l.body - height) / 2;
+                cv.clip(pictureLeft, top, pictureRight - pictureLeft, l.body);
+                if (surface.image) cv.image(surface.image, pictureX, pictureY, width, height);
+                else cv.video(surface.id, pictureX, pictureY, width, height);
+                cv.clip(clipLeft, y, clipRight - clipLeft, h);
+            }
+        }
         const message = {
             error: 'No se ha podido reproducir la emisión',
             unavailable: 'Reproductor no disponible en este equipo', 'no-source': 'Canal sin emisión directa compatible',
@@ -631,7 +637,7 @@ function tdtworld(cv, x, y, w, h, tdt, focused, clipLeft, clipRight, now) {
             drawTdtOverlay(cv, tdt, item, tdt.program(item, now, false), playerLeft, top + l.body, playerWidth, now);
         }
         if (listOpen) {
-            cv.fillRect(left, top, l.detailX - 9, l.body, '#07111e');
+            cv.fillRect(left, top, l.detailX - l.left, l.body, '#07111e');
             tdtChannels(cv, tdt, l, left, top, tdt.playerStart(), state.playerChoice, now);
         }
         if (waitingForVideo(state.playback)) drawTdtConnection(cv, playerLeft, top, playerWidth, l.body, state.playback, now);
@@ -684,6 +690,11 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
     const clipRight = Math.min(x + w, viewport.x + viewport.w);
     if (clipRight <= clipLeft) return;
     cv.clip(clipLeft, y, clipRight - clipLeft, h);
+    if (card.id === 'tdtworld' && data.tdt && data.tdt.state.mode === 'player') {
+        tdtworld(cv, x, y, w, h, data.tdt, selected, clipLeft, clipRight, now);
+        cv.noclip();
+        return;
+    }
     wallpaper(cv, x, w, y, h, selected, false);
     if (card.id === 'weather' && data.weather) {
         cv.image(art('weather-' + data.weather.kind), x, y, w, h, 10);

@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.45 · TDTWorld sin cabecera durante la emisión
+
+El vídeo ocupa la tarjeta de TDTWorld sin la cabecera ni el botón «Canales». Conserva la proporción de la imagen y recorta el sobrante para rellenar el panel. Inclina la rueda a la izquierda para mostrar la lista y pulsa Atrás en el coche para volver al catálogo.
+
+Actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.45** desde MGU Store. Para volver atrás, reinstala la app y el motor 0.2.44. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.45)
+
 ## 0.2.44 · Mapa BMW por GPS en el cuadro
 
 El mapa sigue la posición del coche y lee del disco de iDrive las teselas BMW visibles y las que quedan por delante. Mantiene el zoom por velocidad y el triángulo naranja. El mapa y las lecturas comparten el mismo fondo azul oscuro. La capa de potencia queda al 70 % de opacidad.
