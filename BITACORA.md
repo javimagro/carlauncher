@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-03 · Espera animada de conexión con Android Auto
+
+- Se usó el logotipo azul incrustado en la referencia aportada por Javi. Su SVG tiene SHA-256 `14d0400a0be5e9acc5b919b2cbcd1ede900706608cf502f3374de9d60d3bc729`. Se rasterizó a 256 × 262 píxeles con transparencia para el atlas local `aa-logo.rgba.gz`. El atlas incluye el difuminado luminoso que usa el compositor.
+- El panel muestra tres ondas y destellos cada cuatro segundos. El texto «Esperando conexión con el teléfono» queda 28 unidades del lienzo por debajo de la zona de animación. El mismo dibujo se comprobó en el área dividida y en un área ampliada de prueba, con los perfiles de 520 y 572 píxeles de alto.
+- Pasaron 590 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Las regresiones de UI simulan arranque sin teléfono, primer fotograma válido, pérdida de vídeo, reconexión y ocultación. Los módulos cambiados y las capturas se ejecutaron con Node 8.16.2. Pendiente probar la conexión y reconexión de un teléfono en el i4.
+
 ## 2026-12-03 · Espera de Android Auto, anchura del cuadro y municipio del tiempo
 
 - Con la 0.2.37 y el teléfono fuera de alcance, el i4 registró `aa-context-open` y cuatro segundos después `focus-restoration-unconfirmed`. El rechazo de apertura se trataba como una cancelación, aun cuando el contexto fresco permanecía en BMWLauncher. La integración espera la transición en la ventana existente, acepta MAIN si aparece y reintenta si al vencer la ventana el contexto sigue en BMWLauncher. Las cancelaciones y restauraciones no confirmadas mantienen sus comprobaciones. El panel de espera muestra un teléfono y un coche con cinco pulsos azules.

@@ -4,6 +4,7 @@ const { map, home, settingsButton, energyBar } = require('./drivehub-state');
 const { palettes } = require('./navigation-panels');
 const { icon } = require('./navigation-icons');
 const { fitGeometry } = require('./aa-frame');
+const { loadArtwork } = require('./drivehub-data');
 const menu = { x: map.x + (map.w - 448) / 2, y: map.y + (map.h - 266) / 2, w: 448, h: 266 };
 const layout = {
     settings: settingsButton,
@@ -19,55 +20,67 @@ const menuActions = ['aa', 'bmw', 'diagnostics', 'close'];
 const modeLabels = { aa: 'Android Auto', bmw: 'BMW', diagnostics: 'Datos del coche' };
 const centered = { align: 'center' };
 const loadingTitle = { align: 'center', font: 'bold' };
-const loadingBar = { width: 280, height: 8, segment: 84, cycleMs: 2200 };
-const loadingLabels = {
-    'waiting-connection': 'Esperando conexión con Android Auto',
-    starting: 'Conectando Android Auto…',
-    armed: 'Preparando la imagen de Android Auto…',
-    'recovery-needed': 'Reconectando Android Auto…',
-    retrying: 'Reintentando la conexión de Android Auto…'
-};
-const waitingFor = {
-    'aa-gate-restart-required': 'Filtro del mando de iDrive no disponible',
-    'context-unavailable': 'Esperando a iDrive…',
-    'return-context-unavailable': 'Esperando la pantalla anterior de iDrive…',
-    'launcher-exit-failed': 'Fallo al volver a iDrive',
-    'touch-layer-unavailable': 'Esperando la pantalla táctil…'
-};
-function loadingMessage(status) {
-    if (status.state === 'waiting') return waitingFor[status.detail] || 'Esperando los controles de BMWLauncher…';
-    return loadingLabels[status.state];
+const waitTitle = 'Esperando conexión con el teléfono';
+const cycleMs = 4000;
+const pulseDurationMs = 2300;
+const artwork = loadArtwork('aa-logo.rgba.gz');
+const sparkDirections = Array.from({ length: 10 }, (_, i) => {
+    const angle = (i * 36 + 12) * Math.PI / 180;
+    return { x: Math.cos(angle), y: Math.sin(angle), delay: i % 3 * 65, distance: 0.30 + i % 4 * 0.026 };
+});
+
+function showsConnectionWait(status, frame) {
+    if (status.state === 'error') return false;
+    if (status.state === 'waiting-connection' || status.state === 'unavailable') return true;
+    return !frame || !(status.state === 'playing' || status.preview);
 }
-function drawLoading(cv, box, message, now) {
-    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-    const { width, height, segment, cycleMs } = loadingBar;
-    const x = cx - width / 2, y = cy + 32, radius = height / 2;
-    const phase = (1 - Math.cos(2 * Math.PI * (now % cycleMs) / cycleMs)) / 2;
-    cv.text(message, cx, cy - 4, 28, palettes.night.text, loadingTitle);
-    cv.roundRect(x, y, width, height, radius, palettes.night.line);
-    cv.card(x + phase * (width - segment), y, segment, height, radius,
-        [[0, '#B5DFFF'], [1, palettes.night.accent]]);
+function connectionAnimationActive(elapsed) {
+    return elapsed !== undefined && elapsed % cycleMs < pulseDurationMs;
 }
-function drawConnectionWait(cv, box, message, now) {
-    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-    const p = palettes.night, phone = cx - 128, car = cx + 128, y = cy - 34;
-    // Phone and car stay legible throughout the pulse cycle.
-    cv.roundRect(phone - 40, y - 40, 80, 80, 20, p.control);
-    cv.strokeRoundRect(phone - 14, y - 24, 28, 48, 6, 2.5, p.text);
-    cv.line(phone - 4, y + 16, phone + 4, y + 16, 2, p.text);
-    cv.roundRect(car - 40, y - 40, 80, 80, 20, p.control);
-    cv.polyline([[car - 22, y], [car - 15, y - 17], [car + 15, y - 17], [car + 22, y]], 2.5, p.text);
-    cv.strokeRoundRect(car - 24, y, 48, 16, 5, 2.5, p.text);
-    cv.line(car - 17, y + 16, car - 17, y + 22, 3, p.text);
-    cv.line(car + 17, y + 16, car + 17, y + 22, 3, p.text);
-    for (const x of [car - 15, car + 15]) cv.circle(x, y + 7, 2, p.text);
-    for (let i = 0; i < 5; i++) {
-        const x = cx + (i - 2) * 23;
-        const phase = ((now % 1750) / 1750 - i * .12) * 2 * Math.PI;
-        const strength = Math.pow((1 + Math.cos(phase)) / 2, 4);
-        cv.circle(x, y, 5 + strength * 5, [68, 173, 246, Math.round(78 + strength * 177)]);
+
+const clamp = (n) => Math.min(1, Math.max(0, n));
+const easeOut = (p) => 1 - Math.pow(1 - p, 3);
+
+function drawConnectionWait(cv, box, elapsed) {
+    const phase = elapsed === undefined ? pulseDurationMs : elapsed % cycleMs;
+    const diameter = Math.min(276, box.h * 0.57, box.w * 0.7);
+    const preferred = Math.min(38, box.h * 0.08);
+    const font = Math.min(preferred, preferred * (box.w - 32) / cv.textWidth(waitTitle, preferred, loadingTitle));
+    const gap = 28;
+    const x = box.x + box.w / 2;
+    const y = box.y + (box.h - gap - font) / 2;
+    const glint = Math.sin(Math.PI * clamp(phase / 850));
+    const glow = artwork('glow');
+    cv.alpha(0.42 + 0.58 * glint);
+    cv.image(glow, x - diameter / 2, y - diameter / 2, diameter, diameter);
+    cv.alpha(1);
+    for (let i = 0; i < 3; i++) {
+        const progress = (phase - 380 - i * 198) / 1420;
+        if (progress <= 0 || progress >= 1) continue;
+        const opacity = Math.min(1, progress * 9) * Math.pow(1 - progress, 1.65);
+        const radius = diameter * (0.23 + 0.245 * easeOut(progress));
+        cv.arc(x, y, radius - 5, radius + 5, 0, 360, [28, 110, 255, Math.round(23 * opacity)]);
+        cv.arc(x, y, radius - 2.5, radius + 2.5, 0, 360, [59, 146, 255, Math.round(67 * opacity)]);
+        cv.arc(x, y, radius - 1, radius + 1, 0, 360, [124, 197, 255, Math.round(222 * opacity)]);
     }
-    cv.text(message, cx, cy + 56, 28, p.text, loadingTitle);
+    for (const spark of sparkDirections) {
+        const progress = (phase - 395 - spark.delay) / 990;
+        if (progress <= 0 || progress >= 1) continue;
+        const radius = diameter * (0.1 + spark.distance * easeOut(progress));
+        const px = x + spark.x * radius, py = y + spark.y * radius;
+        const opacity = Math.min(1, progress * 8) * (1 - progress);
+        cv.circle(px, py, 4 * opacity + 1, [55, 148, 255, Math.round(76 * opacity)]);
+        cv.circle(px, py, 1.9 * opacity + 0.5, [199, 230, 255, Math.round(240 * opacity)]);
+    }
+
+    const arrival = elapsed === undefined ? 1 : easeOut(clamp(elapsed / 470));
+    const logo = artwork('android-auto');
+    const h = diameter * 0.44 * (0.9 + 0.1 * arrival + 0.065 * glint);
+    const w = h * logo.w / logo.h;
+    cv.alpha(0.56 + 0.44 * arrival);
+    cv.image(logo, x - w / 2, y - h / 2, w, h);
+    cv.alpha(1);
+    cv.text(waitTitle, x, y + diameter / 2 + gap + font * 0.82, font, '#F0F5FF', loadingTitle);
 }
 function drawSettings(cv, ui) {
     if (!ui) return;
@@ -107,42 +120,34 @@ function drawMenu(cv, ui) {
         if (index === ui.state.menuIndex) cv.strokeRoundRect(box.x - 2, box.y - 2, box.w + 4, box.h + 4, 9, 2, p.accent);
     });
 }
-function drawAA(cv, ui, night, now = Date.now()) {
-    const box = layout.content, status = ui.status(), loading = loadingMessage(status);
+function drawAA(cv, ui, night, now = Date.now(), box = layout.content) {
+    const status = ui.status();
     const frame = ui.frame();
     const picture = frame && fitGeometry(box, frame.geometry);
     const p = palettes[night || !picture ? 'night' : 'day'];
-    const paused = status.state === 'error';
-    cv.roundRect(box.x, box.y, box.w, box.h, 10, loading || paused || !picture ? '#000000' : p.ground);
-    const preview = status.preview && picture;
-    if (status.state === 'waiting-connection') {
-        drawConnectionWait(cv, box, loading, now);
-        return;
-    } else if (loading && !preview) {
-        drawLoading(cv, box, loading, now);
+    const paused = status.state === 'error', waiting = showsConnectionWait(status, picture);
+    cv.roundRect(box.x, box.y, box.w, box.h, 10, waiting || paused || !picture ? '#000000' : p.ground);
+    if (waiting) {
+        drawConnectionWait(cv, box, ui.connectionElapsed(now));
         return;
     }
     if (paused) {
         const label = /-unconfirmed$/.test(status.detail) ?
             'iDrive aún no ha liberado Android Auto' : 'Esperando una nueva sesión de Android Auto';
-        drawLoading(cv, box, label, 0);
+        cv.text(label, box.x + box.w / 2, box.y + box.h / 2, 28, palettes.night.text, loadingTitle);
         return;
     }
     if (picture) {
         if (frame.image) cv.image(frame.image, picture.x, picture.y, picture.w, picture.h);
         else cv.video(frame.id, picture.x, picture.y, picture.w, picture.h);
     }
-    if (preview) {
+    if (status.preview && picture) {
         const cx = box.x + box.w / 2, y = box.y + box.h - 18;
         cv.roundRect(cx - 165, y - 25, 330, 36, 8, palettes.night.surface);
         cv.text('Reconectando · Última imagen', cx, y, 18, palettes.night.text, centered);
-    } else if (status.state === 'unavailable') {
-        const y = frame ? box.y + box.h - 28 : box.y + box.h / 2;
-        if (frame) cv.roundRect(box.x + 20, y - 24, box.w - 40, 36, 8, p.surface);
-        cv.text('Conecta el teléfono a Android Auto', box.x + box.w / 2, y, 21, p.text, centered);
     } else if (status.state === 'playing' && !status.inputReady) {
         cv.text('Controles de Android Auto no disponibles', box.x + box.w / 2, box.y + box.h - 9, 16, p.secondary, centered);
     }
 }
 
-module.exports = { drawAA, drawHomeButton, drawSettings, drawMenu, layout, menuActions, loadingMessage };
+module.exports = { drawAA, drawHomeButton, drawSettings, drawMenu, layout, menuActions, showsConnectionWait, connectionAnimationActive };

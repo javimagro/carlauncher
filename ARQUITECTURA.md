@@ -109,6 +109,8 @@ Telemetría posee una generación por servicio: construcción, inicialización, 
 
 AA espera contexto HMI reciente antes de capturar y hasta cuatro segundos si caduca durante identidad/armado. Ocultar cancela la espera y una respuesta tardía no adquiere foco. Las retiradas inciertas de captura/formato/foco siguen bloqueando la adquisición. No se reintenta automáticamente sobre otra fuente.
 
+La vista de espera de AA reutiliza `mgu-render` y los estados de la integración. Usa el reloj de dibujo de la sesión durante la espera visible, con un ciclo de cuatro segundos y pausa de repintado rápido entre secuencias. Cambiar de panel, abrir Ajustes, iniciar la proyección u ocultar el launcher desactiva la animación. Una reapertura breve conserva el último fotograma mientras está acreditada la vista previa. Si MAIN deja de estar disponible, vuelve la espera.
+
 PCM conserva como máximo 19.200 bytes (100 ms de estéreo S16LE a 48 kHz) mientras espera `drain`. Se entregan por orden sin empalmar un hueco con audio posterior. Desbordamiento o error retiran únicamente el auxiliar de audio y aplican el presupuesto de reintentos existente. `pendingBytes` distingue espera de descarte; contadores y entrega a tubería no acreditan altavoces. No cambian el compositor, FFmpeg, ALSA ni el arbitraje BMW.
 
 

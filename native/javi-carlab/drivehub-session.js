@@ -19,7 +19,7 @@ const { createPreconditioningUI } = require('./preconditioning-ui');
 const { createAssistant } = require('./assistant');
 const { createCommands } = require('./assistant-drivehub');
 const { createAAUI } = require('./aa-ui');
-const { loadingMessage } = require('./aa-view');
+const { connectionAnimationActive } = require('./aa-view');
 
 module.exports = function createSession(gpu, options) {
     const photos = createPhotoLoader();
@@ -290,7 +290,7 @@ module.exports = function createSession(gpu, options) {
         if (tdtSelected && waitingForVideo(tdt.state.playback) && now - lastFrame >= 66) dirty = true;
         const newsLoading = onScreen && cards[panel.state.selected].id === 'news' && data.photoStatus === 'loading';
         const voiceIndicator = onScreen && !data.diagnostics && navigationUi.state.panel === 'none' && assistant.state.indicator;
-        const aaLoading = confirmedOnScreen && aa.state.source === 'aa' && loadingMessage(aa.status());
+        const aaLoading = confirmedOnScreen && connectionAnimationActive(aa.connectionElapsed(now));
         if (dirty || panel.animating() || now - lastFrame >= (voiceIndicator ? 50 : aaLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
     }, 33);
 
