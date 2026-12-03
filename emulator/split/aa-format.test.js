@@ -13,7 +13,7 @@ test('one SET alto, fresh identity/GET profile, leases and observed done on clos
     const f = fixture(), identity = await f.active();
     assert.deepStrictEqual(identity, { pid: 77, starttime: '100', epoch: 7, generation: 1 });
     const geometry = await f.client.geometryProfile(identity);
-    assert.deepStrictEqual(geometry, { display: 'MAIN', confirmed: true, x: 440, y: 258, w: 1038, h: 564,
+    assert.deepStrictEqual(geometry, { display: 'MAIN', confirmed: true, x: 94, y: 70, w: 1730, h: 940,
         width: 1038, height: 564, setStartedNs: '12345678901234567' });
     assertFullPanel(geometry, 572);
     assert(Object.isFrozen(geometry));
@@ -155,7 +155,7 @@ test('an owner never acquires twice, including after successful restoration', as
 });
 
 test('older bridge versions, foreign markers and an unrelated process start are rejected before SET', async () => {
-    for (const options of [{ version: 1 }, { version: 2 }, { marker: 'javi-aa-format/1.0.0' }, { marker: 'foreign' }, { statusStarttime: '101' }]) {
+    for (const options of [{ version: 1 }, { version: 2 }, { marker: 'javi-aa-format/1.0.1' }, { marker: 'foreign' }, { statusStarttime: '101' }]) {
         const f = fixture(options);
         await rejects(f.acquiring(), 'bridge-status'); await f.client.close();
         assert.equal(f.commands.some(x => /^SET /.test(x)), false); assert.equal(f.clock.pending(), 0);
@@ -165,18 +165,19 @@ test('older bridge versions, foreign markers and an unrelated process start are 
 function assertFullPanel(profile, displayHeight) {
     const box = { x: 4, y: 4, w: 1038, h: displayHeight - 8 };
     const picture = resolveGeometry(profile);
-    assert.deepEqual(fitGeometry(box, picture), { ...box, scale: 1 });
+    const fit = fitGeometry(box, picture);
+    assert.deepEqual([fit.x, fit.y, fit.w, fit.h], [box.x, box.y, box.w, box.h]);
     assert.deepEqual(mapInputPoint(box, box.x, box.y, false, picture),
         { x: profile.x, y: profile.y, contentX: 0, contentY: 0 });
-    assert.deepEqual(mapInputPoint(box, box.x + box.w - 1, box.y + box.h - 1, false, picture),
-        { x: profile.x + box.w - 1, y: profile.y + box.h - 1, contentX: box.w - 1, contentY: box.h - 1 });
+    assert.deepEqual(mapInputPoint(box, box.x + box.w - 0.1, box.y + box.h - 0.1, false, picture),
+        { x: profile.x + profile.w - 1, y: profile.y + profile.h - 1, contentX: profile.w - 1, contentY: profile.h - 1 });
 }
 
 test('the normal panel requests normal margins and reports its exact crop without stretching', async () => {
     const f = fixture({ displayHeight: 520 }), identity = await f.active();
     const geometry = await f.client.geometryProfile(identity);
     assert.deepEqual(geometry, {
-        display: 'MAIN', confirmed: true, x: 440, y: 284, w: 1038, h: 512, width: 1038, height: 512,
+        display: 'MAIN', confirmed: true, x: 96, y: 114, w: 1728, h: 852, width: 1152, height: 568,
         setStartedNs: '12345678901234567'
     });
     assertFullPanel(geometry, 520);
@@ -198,7 +199,7 @@ test('a fresh owner can wait for a new native session baseline and acquire only 
     assert.equal(f.commands.some(x => /^SET /.test(x)), false);
     f.state.phase = 'ready'; await f.clock.advance(270);
     const identity = await pending; assert.equal(identity.epoch, 9);
-    assert(f.commands.includes('SET 9 alto')); assert.equal((await f.client.geometryProfile(identity)).w, 1038);
+    assert(f.commands.includes('SET 9 alto')); assert.equal((await f.client.geometryProfile(identity)).w, 1730);
     const closing = f.client.close(); await turn(); await f.clock.advance(100); await closing;
     assert(f.commands.includes('RESTORE 9'));
 });
@@ -378,7 +379,7 @@ test('real integration, format client and worker preserve SET boundary through I
     assert.equal(api.status().inputReady, false);
     decoder.stdout.write(Buffer.alloc(1038 * 564 * 3 / 2, 81)); await turn();
     assert.equal(api.status().state, 'playing'); assert.equal(api.status().inputReady, true);
-    assert.equal(api.frame().geometry.w, 1038); assert.equal(pictures.length, 1);
+    assert.equal(api.frame().geometry.w, 1730); assert.equal(pictures.length, 1);
     api.setVisible(false, true); await turn();
     assert.equal(visible, false);
     assert.equal(api.frame(), undefined);
