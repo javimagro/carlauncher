@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.41 · Fundido del mapa del cuadro
+
+El mapa de prueba continúa por debajo de las lecturas y se difumina cerca del icono de batería. El tiempo y la batería tienen un fondo más transparente. Las lecturas aprovechan mejor el margen izquierdo y el nombre de la localidad queda más separado de la temperatura y la lluvia.
+
+Para probar por USB, extrae el ZIP en la raíz y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.41** desde MGU Store. Para volver atrás, reinstala ambos componentes de la 0.2.40. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.41)
+
 ## 0.2.40 · Separación de las lecturas del cuadro
 
 La potencia y el consumo medio tienen más espacio a ambos lados de la línea azul. La curva de la batería queda más cerca de su temperatura.

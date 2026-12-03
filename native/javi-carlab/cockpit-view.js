@@ -11,13 +11,13 @@ const telemetry = { x: mapArea.x + mapArea.w, y: 185, w: composition.w - mapArea
 const readableWidth = 335;
 const bands = [[0, 190], [190, 176], [366, 204]];
 const size = (fraction) => Math.round(composition.h * fraction);
-const scaleLeft = 20;
+const scaleLeft = 6;
 const scaleRight = readableWidth - 10;
 const readingsX = (scaleLeft + scaleRight) / 2;
 const scaleWidth = scaleRight - scaleLeft;
-const weatherArtX = readingsX - 78;
-const weatherArtWidth = 148;
-const weatherTextX = readingsX + 78;
+const weatherArtX = readingsX - 83;
+const weatherArtWidth = 160;
+const weatherTextX = readingsX + 83;
 const foreground = '#f2f5f7';
 const blue = '#79c9ec';
 const green = '#7bd88f';
@@ -64,7 +64,7 @@ function battery(cv, value, preconditioning) {
     const preconditioningSpace = preconditioning === true ? fanWidth + fanGap : 0;
     const iconWidth = preconditioningSpace + batteryWidth + temperatureGap;
     const maxLabelWidth = scaleWidth - iconWidth;
-    const preferredSize = size(.082);
+    const preferredSize = size(.086);
     const fontSize = Math.min(preferredSize, preferredSize * maxLabelWidth / cv.textWidth(label, preferredSize, bold));
     const labelWidth = cv.textWidth(label, fontSize, bold);
     const rowWidth = iconWidth + labelWidth;
@@ -118,36 +118,50 @@ function drawCockpitBackground(cv) {
     cv.clear([0, 0, 0, 0]);
     const leftInset = 40;
     cv.rampRect(leftInset + 2, 2, telemetry.w - leftInset - 4, telemetry.h - 4, 20, background);
+    // The cockpit caches this surface. Feather the opacity at the joins
+    // between weather, battery and power before drawing any readings.
+    const stride = cv.w * 4;
+    const horizontalOpacity = Array.from({ length: cv.w }, (_, x) => 0.24 + 0.76 * Math.min(1, x / 245));
+    for (let y = 0; y < cv.h; y++) {
+        const batteryBlend = Math.max(0, Math.min(1, (y - 168) / 44));
+        const powerBlend = Math.max(0, Math.min(1, (y - 332) / 58));
+        const opacity = 0.62 + 0.10 * batteryBlend + 0.28 * powerBlend;
+        const start = y * stride;
+        for (let x = 0; x < cv.w; x++) {
+            const alpha = start + x * 4 + 3;
+            cv.d[alpha] = Math.round(cv.d[alpha] * opacity * horizontalOpacity[x]);
+        }
+    }
 }
 
 function drawCockpit(cv, readings, weather, art) {
     const weatherWidth = 2 * (scaleRight - weatherTextX);
     if (weather) {
-        if (weather.name) fitText(cv, weather.name.toUpperCase(), readingsX, 30,
+        if (weather.name) fitText(cv, weather.name.toUpperCase(), readingsX, 27,
             size(.048), foreground, centered, scaleWidth);
         const icon = art(weather.icon);
         if (icon) {
             const scale = Math.min(weatherArtWidth / icon.w, 122 / icon.h);
             const clouds = weather.icon === 'cloudy' || weather.icon === 'partly_cloudy_day' || weather.icon === 'partly_cloudy_night';
             const artWidth = icon.w * scale, artHeight = icon.h * scale * (clouds ? .85 : 1);
-            cv.image(icon, weatherArtX - artWidth / 2, 87 - artHeight / 2, artWidth, artHeight);
+            cv.image(icon, weatherArtX - artWidth / 2, 94 - artHeight / 2, artWidth, artHeight);
         }
-        fitText(cv, text(weather.temp) + '°', weatherTextX, 108, size(.135), foreground, centered, weatherWidth);
+        fitText(cv, text(weather.temp) + '°', weatherTextX, 115, size(.14), foreground, centered, weatherWidth);
         const probability = text(weather.probability) + '%';
         const iconWidth = size(.075), gap = size(.018), rainSize = size(.06);
         const rainWidth = iconWidth + gap + cv.textWidth(probability, rainSize);
         const rainLeft = Math.min(weatherTextX - rainWidth / 2, readableWidth - rainWidth - 6);
-        rain(cv, rainLeft, 130);
-        cv.text(probability, rainLeft + iconWidth + gap, 164, rainSize, blue);
+        rain(cv, rainLeft, 143);
+        cv.text(probability, rainLeft + iconWidth + gap, 177, rainSize, blue);
     } else {
-        fitText(cv, '– °C', weatherTextX, 108, size(.135), '#8da3b5', centered, weatherWidth);
+        fitText(cv, '– °C', weatherTextX, 115, size(.14), '#8da3b5', centered, weatherWidth);
     }
     battery(cv, readings.batteryTemperature, readings.preconditioning);
     const power = Math.abs(readings.power) < 0.05 ? 0 : readings.power;
     const powerColor = !Number.isFinite(power) ? foreground : power < 0 ? '#70c5f1' :
         power >= 80 ? '#e65059' : power >= 30 ? yellow : green;
     const powerText = text(power, Math.abs(power) < 10 ? 1 : 0).replace(/,0$/, '');
-    fitText(cv, powerText + ' kW', readingsX, 488, size(.086), powerColor, bold, scaleWidth);
+    fitText(cv, powerText + ' kW', readingsX, 488, size(.09), powerColor, bold, scaleWidth);
     cv.line(scaleLeft, 510, scaleRight, 510, 3, '#4b9de0');
     const unit = readings.trip.averageUnit || 'kWh/100 km';
     const average = text(readings.trip.average, 1) + ' ' + unit;

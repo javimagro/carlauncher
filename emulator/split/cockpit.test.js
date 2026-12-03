@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { createCockpit } = require('../../native/javi-carlab/cockpit.js');
-const { composition, mapArea, telemetry, bands, drawCockpitBackground, drawCockpit } = require('../../native/javi-carlab/cockpit-view.js');
+const { composition, mapArea, mapViewportWidth, telemetry, bands, drawCockpitBackground, drawCockpit } = require('../../native/javi-carlab/cockpit-view.js');
 const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
 const { Recorder, play } = require('../../native/javi-carlab/vendor/kit_record');
 const { loadArtwork } = require('../../native/javi-carlab/drivehub-data');
@@ -107,7 +107,7 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.deepEqual(calls[0], { target: 'widget', klass: 'overlay', contend: false,
         ...telemetry, iw: width, ih: height, fps: 2, sampling: 'bilinear' });
     assert.deepEqual(calls[1], { rects: null, size: width * height * 4 });
-    assert.deepEqual([telemetry.x, telemetry.x + width], [1305, 1720], 'the readings widen left inside the same viewport');
+    assert.deepEqual([telemetry.x, telemetry.x + width], [1305, 1720], 'readings keep the same outer bounds');
     assert.deepEqual([telemetry.y, telemetry.y + height], [185, 755]);
     assert.equal(mapArea.x + mapArea.w, telemetry.x, 'the map fades into the telemetry without overlapping its pixels');
     for (let y = 0; y < height; y++) assert.equal(frames[0][y * width * 4 + 3], 0, 'there is no solid card over the map');
@@ -160,7 +160,7 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.equal(cockpit.visible(), false);
 });
 
-test('the 1:1 cockpit map and telemetry share one widget and update independent regions', () => {
+test('the 1:1 cockpit blends the map under the readings and preserves it when one band updates', () => {
     function record(options) {
         const operations = [];
         class FixtureRenderer extends EventEmitter {
@@ -190,26 +190,42 @@ test('the 1:1 cockpit map and telemetry share one widget and update independent 
     const [bounds, initial] = trial.operations;
     assert.deepEqual([bounds.x, bounds.y, bounds.w, bounds.h], [400, 143, 1320, 622]);
     assert.deepEqual([bounds.iw, bounds.ih], [bounds.w, bounds.h]);
-    assert.deepEqual(initial.rectangles.slice(0, 3), bands.map(([y, h]) => ({ x: offset, y: top + y, w: telemetry.w, h })));
-    const telemetryBytes = bands.reduce((sum, [, h]) => sum + h * width * 4, 0);
-    assert(initial.data.subarray(0, telemetryBytes).equals(original.operations[1].data.subarray(0, telemetryBytes)));
-    assert(original.operations[1].data.subarray(telemetryBytes).every(byte => byte === 0));
-    const map = initial.rectangles[3], previousMap = initial.data.subarray(telemetryBytes);
-    assert.deepEqual(map, { x: 0, y: 0, w: 905, h: 622 });
-    assert.equal(initial.data.length, telemetryBytes + map.w * map.h * 4);
-    const alpha = x => previousMap[(Math.floor(map.h / 2) * map.w + x) * 4 + 3];
+    const map = { x: 0, y: 0, w: mapViewportWidth, h: bounds.h };
+    const rightWidth = bounds.w - map.w;
+    assert.deepEqual(initial.rectangles, [map, ...bands.map(([y, h]) => ({ x: map.w, y: top + y, w: rightWidth, h }))]);
+    assert.equal(initial.data.length, (map.w * map.h + rightWidth * height) * 4);
+    const y = top + 305;
+    function pixel(frame, x, at) {
+        let offset = 0;
+        for (const rect of frame.rectangles) {
+            if (x >= rect.x && x < rect.x + rect.w && at >= rect.y && at < rect.y + rect.h) {
+                const start = offset + ((at - rect.y) * rect.w + x - rect.x) * 4;
+                return frame.data.subarray(start, start + 4);
+            }
+            offset += rect.w * rect.h * 4;
+        }
+    }
+    const alpha = x => pixel(initial, x, y)[3];
     assert.equal(alpha(600), 255);
-    assert(alpha(820) > alpha(890));
-    assert.equal(alpha(map.w - 1), 0);
+    assert(alpha(890) > alpha(975));
+    const withoutMap = original.operations[1].data[(305 * width + 975 - offset) * 4 + 3];
+    assert(alpha(975) > withoutMap, 'map remains visible behind the battery band near its icon');
+    const rightX = 1050;
+    const right = original.operations[1].data.subarray((305 * width + rightX - offset) * 4,
+        (305 * width + rightX - offset + 1) * 4);
+    assert(pixel(initial, rightX, y).equals(right), 'the map dissolves before the right side');
 
     trial.widget.update(trace, 1500, forecast);
     assert.equal(trial.operations.length, 2, 'identical pictures are not sent twice');
     trial.widget.update({ ...trace, speed: 130 }, 2000, forecast);
     const zoom = trial.operations[2];
-    assert.deepEqual(zoom.rectangles, [map], 'a speed change only updates the map');
-    assert(!zoom.data.equals(previousMap), 'the new map shows a different scale');
+    assert.deepEqual(zoom.rectangles, [map], 'zoom updates the map including only the overlapping part of the readings');
+    assert(!zoom.data.equals(initial.data.subarray(0, zoom.data.length)), 'the new map shows a different scale');
     trial.widget.update({ ...trace, batteryTemperature: 29 }, 2500, forecast);
     assert.deepEqual(trial.operations[3].rectangles, [{ x: offset, y: top + bands[1][0], w: width, h: bands[1][1] }]);
+    const newBattery = trial.operations[3].data;
+    const overlap = ((305 - bands[1][0]) * width + 975 - offset) * 4;
+    assert(newBattery.subarray(overlap, overlap + 4).equals(pixel(zoom, 975, y)), 'telemetry keeps the map underneath');
     trial.widget.update({ ...trace, location: undefined, batteryTemperature: 29 }, 3000, forecast);
     assert.equal(trial.operations.length, 4, 'the shared forecast remains visible during a GPS gap');
     trial.widget.update({ ...trace, batteryTemperature: 29 }, 3500, { ...forecast, name: 'Alcobendas' });
@@ -223,6 +239,10 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
     const { w, h } = telemetry;
     const backdrop = new Canvas(w, h);
     drawCockpitBackground(backdrop);
+    const backgroundAlpha = y => backdrop.d[(y * w + 230) * 4 + 3];
+    assert(backgroundAlpha(90) < backgroundAlpha(260), 'the weather has a lighter background than the battery');
+    assert(backgroundAlpha(260) < backgroundAlpha(430), 'both backgrounds are more transparent than the power band');
+    for (let y = 169; y <= 390; y++) assert(Math.abs(backgroundAlpha(y) - backgroundAlpha(y - 1)) <= 1, 'no abrupt join');
     for (const [temp, batteryTemperature, power, average, preconditioning] of [
         [16, 31, 12, 16.4, false], [-12, -12, -48, 16.4, true],
         [52, 204, 300, 123.6, true], [-50, -50, -300, -103.8, true],
@@ -236,11 +256,15 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
         const weather = temp === undefined ? undefined : { name: 'San Sebastián de los Reyes', temp,
             probability: 100, icon: 'partly_cloudy_day' };
         drawCockpit(cv, { power, batteryTemperature, preconditioning, trip: { average } }, weather, artwork);
-        const scaleCenter = (20 + 335 - 10) / 2;
-        for (const baseline of [488, 554].concat(weather ? [30] : [])) {
+        const scaleCenter = (6 + 335 - 10) / 2;
+        for (const baseline of [488, 554].concat(weather ? [27] : [])) {
             const label = labels.find(args => args[2] === baseline);
             assert.equal(label[1], scaleCenter);
             assert.equal(label[5].align, 'center');
+        }
+        if (weather) {
+            assert(labels.some(args => args[2] === 115 && args[0].endsWith('°')));
+            assert(labels.some(args => args[2] === 177 && args[0] === '100%'));
         }
         const battery = outlines.find(args => args[1] === 277);
         const tempLabel = labels.find(args => args[2] === 304);
@@ -268,8 +292,8 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
                 divider.push(telemetry.x + x);
             }
         }
-        assert.equal(divider.length, 307);
-        assert.equal(divider[0], 1324);
+        assert.equal(divider.length, 321);
+        assert.equal(divider[0], 1310);
         assert.equal(divider[divider.length - 1], 1630);
     }
 });

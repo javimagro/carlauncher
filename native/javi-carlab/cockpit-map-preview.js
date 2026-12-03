@@ -20,24 +20,23 @@ road('highway', [[-1900, 585], [-1230, 380], [-590, 176], [-58, 31], [320, -88],
 road('highway', [[-125, -1860], [300, -850], [466, -380], [541, 24], [775, 420], [1700, 1380]]);
 road('highway', [[-960, -1610], [-860, -656], [-550, -120], [-468, 334], [-590, 760], [-1001, 1550]]);
 
-function createMapPreview(w, h, viewportWidth = w) {
+function createMapPreview(w, h, fadeStart) {
     const camera = createFreeMapCamera();
     const commands = new Recorder(w, h);
     const surface = new Canvas(w, h);
-    const area = { x: 0, y: 0, w: viewportWidth, h };
-    const rgba = Buffer.from(surface.d.buffer, surface.d.byteOffset, surface.d.byteLength);
-    const fadeStart = Math.round(viewportWidth * .54 / .69);
+    const area = { x: 0, y: 0, w, h };
+    const rgba = surface.d;
     const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
         const t = i / (w - fadeStart - 1);
         return Math.round(255 * (1 - t * t * (3 - 2 * t)));
     });
     return {
         update(speed, at) { return Math.round(camera.update(speed, at) * 10) / 10; },
-        pixels(zoom) {
+        render(zoom) {
             commands.reset();
             commands.clear('#202a32');
             drawFreeMap(commands, area, samplePosition, zoom, sampleRoads);
-            commands.text('MAPA DE PRUEBA', Math.round(viewportWidth * .55), 70, 23, '#f2f5f7', { align: 'center', font: 'bold' });
+            commands.text('MAPA DE PRUEBA', Math.round(w * .55), 70, 23, '#f2f5f7', { align: 'center', font: 'bold' });
             play(commands.words(), surface);
             for (let y = 0; y < h; y++) {
                 const start = (y * w + fadeStart) * 4 + 3;
@@ -46,7 +45,7 @@ function createMapPreview(w, h, viewportWidth = w) {
                     rgba[i] = Math.round(rgba[i] * opacity[x] / 255);
                 }
             }
-            return rgba;
+            return surface;
         }
     };
 }

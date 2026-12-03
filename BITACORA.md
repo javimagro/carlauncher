@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-03 · Fundido y transparencia de los indicadores del cuadro
+
+- Los recuadros conservan el encuadre exterior de 0.2.40. El margen interior baja de 20 a 6 píxeles para las escalas. La línea azul crece de 307 a 321 píxeles visibles y los tamaños preferidos de las cifras de tiempo, batería y potencia aumentan ligeramente. La temperatura y la lluvia ganan 10 y 16 píxeles de distancia respecto al nombre de la localidad.
+- El mapa de prueba se prolonga 120 píxeles por debajo del área de lecturas. La opacidad del fondo baja en Tiempo y batería y aumenta de forma gradual de izquierda a derecha. Las pruebas verifican que el mapa es visible cerca del icono de batería y persiste al actualizar esa banda. Capturas normales y con valores extremos ejecutadas en Node 8.16.2. Pendiente comprobar composición y legibilidad en el i4.
+- Pasaron 590 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. En el ensayo local Node 8 con zoom y potencia variables, el p95 de preparación pasó de 29,53 a 37,13 ms. El mayor envío de la secuencia pasó de 2.590.280 a 2.790.920 bytes. El solape se limita a 120 píxeles y un cambio de zoom no reenvía toda la imagen ni las bandas que no cambian.
+
 ## 2026-12-03 · Separación de las lecturas del cuadro
 
 - Respecto a 0.2.39, la cifra de potencia sube 20 píxeles y la línea azul sube 9. El consumo medio conserva su línea base. El hueco crece 11 píxeles por encima de la línea y 9 por debajo. La curva de la batería sube 10 píxeles hacia la lectura de temperatura.
