@@ -237,7 +237,7 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
             probability: 100, icon: 'partly_cloudy_day' };
         drawCockpit(cv, { power, batteryTemperature, preconditioning, trip: { average } }, weather, artwork);
         const scaleCenter = (20 + 335 - 10) / 2;
-        for (const baseline of [508, 554].concat(weather ? [30] : [])) {
+        for (const baseline of [488, 554].concat(weather ? [30] : [])) {
             const label = labels.find(args => args[2] === baseline);
             assert.equal(label[1], scaleCenter);
             assert.equal(label[5].align, 'center');
@@ -263,7 +263,7 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
         assert(alpha(readingEdge, 180) > alpha(w - 12, 180));
         const divider = [];
         for (let x = 0; x < w; x++) {
-            const i = (519 * w + x) * 4;
+            const i = (510 * w + x) * 4;
             if (canvas.d[i] === 75 && canvas.d[i + 1] === 157 && canvas.d[i + 2] === 224 && canvas.d[i + 3] === 255) {
                 divider.push(telemetry.x + x);
             }
