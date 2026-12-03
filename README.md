@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.46 · Perfil ampliado de Android Auto
+
+El formato 1.0.2 amplía el área que usa el teléfono a 1728 × 852 en normal y 1730 × 940 en alto. El vídeo se ajusta al panel izquierdo y el toque se calcula sobre el mismo encuadre. Queda comprobar en el i4 si el teléfono sitúa su barra en vertical con estos tamaños.
+
+Actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.46** y **Formato de Android Auto para BMWLauncher** a **1.0.2** desde MGU Store. Reinicia iDrive para activar el formato. Para volver atrás, reinstala la app y el motor 0.2.45 y el formato 1.0.1. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.46)
+
 ## 0.2.45 · TDTWorld sin cabecera durante la emisión
 
 El vídeo ocupa la tarjeta de TDTWorld sin la cabecera ni el botón «Canales». Conserva la proporción de la imagen y recorta el sobrante para rellenar el panel. Inclina la rueda a la izquierda para mostrar la lista y pulsa Atrás en el coche para volver al catálogo.

@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 03-12-2026
 
+## Versión de prueba 0.2.46
+
+- Android Auto utiliza un área proyectada mayor en ambos formatos. El puente 1.0.2 conserva el vídeo codificado a 1920 × 1080 y se activa tras reiniciar iDrive. Pendiente comprobar la posición de la barra y el toque con el teléfono conectado al i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.46)
+
 ## Versión de prueba 0.2.45
 
 - TDTWorld llena la tarjeta durante la emisión. La lista se abre al inclinar la rueda a la izquierda y Atrás devuelve al catálogo. El formato de Android Auto sigue en 1.0.1. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.45)

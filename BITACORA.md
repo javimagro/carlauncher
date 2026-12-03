@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-03 · Perfil ampliado de Android Auto para la prueba en el i4
+
+- El teléfono mantiene el vídeo a 1920 × 1080 y recibe áreas útiles de 1728 × 852 y 1730 × 940. El formato 1.0.2 baja la salida compartida a 1152 × 568 o 1038 × 564. El ajuste al borde y la entrada usan el mismo encuadre. El perfil permite comprobar si el teléfono coloca la barra a la izquierda sin aumentar la resolución codificada.
+- Pasaron 599 pruebas del emulador y 406 comprobaciones nativas del puente. Los módulos de Android Auto se cargaron con Node 8.16.2. Queda comprobar la posición de la barra y el toque en el i4 tras instalar y reiniciar.
+
 ## 2026-12-03 · Vídeo de TDTWorld en toda la tarjeta
 
 - La tarjeta gana 50 píxeles de alto y 14 de ancho útiles durante la reproducción. Se retiran la cabecera y el botón «Canales». El vídeo llena el rectángulo con escala uniforme y un recorte centrado. La inclinación izquierda abre y cierra la lista; la derecha la cierra y puede seguir girándose la rueda para cambiar de canal. Atrás termina la emisión y vuelve al catálogo.
