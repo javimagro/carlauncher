@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-03 · Proyección sin franjas y separación del cuadro
+
+- Tras mover la barra a la derecha, el formato anterior de Android Auto dejaba bandas arriba y abajo. El puente 1.0.1 negocia contenido de 1038 × 512 o 1038 × 564 en MAIN, manteniendo el origen par de I420. El vídeo y el toque usan juntos el rectángulo resultante. Se comprobó el encaje exacto en los dos perfiles; queda comprobar en el i4 la recomposición del teléfono, el toque y las listas de Maps.
+- La escala HV baja 12 píxeles. Potencia, línea azul y consumo medio bajan 50. El lienzo del cuadro crece hacia abajo para mantener todo el texto. La proyección del mapa conserva su altura y el bloque inferior se compone también cuando se actualiza el mapa.
+- Pasaron 592 pruebas locales y 406 comprobaciones nativas. Se validó la carga de los módulos cambiados en Node 8.16.2. El ELF x86-64 del puente requiere GLIBC 2.17 como máximo. Su SHA-256 está en `tools/aa-format-runtime/SHA256SUMS.txt`.
+- CarLauncher usa degradados elípticos con el mismo color `#300C1C2B` en Tiempo y Potencia. BMWLauncher usa un fondo compartido de opacidad gradual, que deja ver más negro por encima de Potencia cuando no hay cartografía detrás.
+
 ## 2026-12-03 · Barra inferior debajo de los paneles derechos
 
 - La barra de energía, Inicio, precalentamiento y Ajustes comparte ahora el ancho de las tarjetas de la derecha. La izquierda gana 48 píxeles de alto en los dos perfiles. Se ajustaron las filas de Trayecto para conservar espacio para la gráfica y la barra sigue mostrando las previsiones de energía de BMW cuando están disponibles.

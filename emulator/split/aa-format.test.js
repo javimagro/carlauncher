@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict'), EventEmitter = require('node:events');
 const { fixture, proc } = require('./aa-format-fixture');
 const { statIdentity } = require('../../native/javi-carlab/aa-format');
+const { resolveGeometry, fitGeometry, mapInputPoint } = require('../../native/javi-carlab/aa-frame');
 const turn = () => new Promise(resolve => setImmediate(resolve));
 async function rejects(promise, code) {
     const error = await promise.then(() => null, error => error);
@@ -12,8 +13,9 @@ test('one SET alto, fresh identity/GET profile, leases and observed done on clos
     const f = fixture(), identity = await f.active();
     assert.deepStrictEqual(identity, { pid: 77, starttime: '100', epoch: 7, generation: 1 });
     const geometry = await f.client.geometryProfile(identity);
-    assert.deepStrictEqual(geometry, { display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580,
-        width: 1168, height: 580, setStartedNs: '12345678901234567' });
+    assert.deepStrictEqual(geometry, { display: 'MAIN', confirmed: true, x: 440, y: 258, w: 1038, h: 564,
+        width: 1038, height: 564, setStartedNs: '12345678901234567' });
+    assertFullPanel(geometry, 572);
     assert(Object.isFrozen(geometry));
     await f.clock.advance(1000); assert(f.commands.filter(x => x === 'LEASE 7').length >= 4);
     const closing = f.client.close(); await turn(); await f.clock.advance(100);
@@ -153,19 +155,31 @@ test('an owner never acquires twice, including after successful restoration', as
 });
 
 test('older bridge versions, foreign markers and an unrelated process start are rejected before SET', async () => {
-    for (const options of [{ version: 1 }, { version: 2 }, { marker: 'foreign' }, { statusStarttime: '101' }]) {
+    for (const options of [{ version: 1 }, { version: 2 }, { marker: 'javi-aa-format/1.0.0' }, { marker: 'foreign' }, { statusStarttime: '101' }]) {
         const f = fixture(options);
         await rejects(f.acquiring(), 'bridge-status'); await f.client.close();
         assert.equal(f.commands.some(x => /^SET /.test(x)), false); assert.equal(f.clock.pending(), 0);
     }
 });
 
+function assertFullPanel(profile, displayHeight) {
+    const box = { x: 4, y: 4, w: 1038, h: displayHeight - 8 };
+    const picture = resolveGeometry(profile);
+    assert.deepEqual(fitGeometry(box, picture), { ...box, scale: 1 });
+    assert.deepEqual(mapInputPoint(box, box.x, box.y, false, picture),
+        { x: profile.x, y: profile.y, contentX: 0, contentY: 0 });
+    assert.deepEqual(mapInputPoint(box, box.x + box.w - 1, box.y + box.h - 1, false, picture),
+        { x: profile.x + box.w - 1, y: profile.y + box.h - 1, contentX: box.w - 1, contentY: box.h - 1 });
+}
+
 test('the normal panel requests normal margins and reports its exact crop without stretching', async () => {
     const f = fixture({ displayHeight: 520 }), identity = await f.active();
-    assert.deepEqual(await f.client.geometryProfile(identity), {
-        display: 'MAIN', confirmed: true, x: 312, y: 250, w: 1296, h: 580, width: 1296, height: 580,
+    const geometry = await f.client.geometryProfile(identity);
+    assert.deepEqual(geometry, {
+        display: 'MAIN', confirmed: true, x: 440, y: 284, w: 1038, h: 512, width: 1038, height: 512,
         setStartedNs: '12345678901234567'
     });
+    assertFullPanel(geometry, 520);
     assert(f.commands.includes('SET 7 normal'));
     const closing = f.client.close(); await turn(); await f.clock.advance(100); await closing;
     assert.throws(() => fixture({ displayHeight: 560 }), /format-display-height/);
@@ -184,7 +198,7 @@ test('a fresh owner can wait for a new native session baseline and acquire only 
     assert.equal(f.commands.some(x => /^SET /.test(x)), false);
     f.state.phase = 'ready'; await f.clock.advance(270);
     const identity = await pending; assert.equal(identity.epoch, 9);
-    assert(f.commands.includes('SET 9 alto')); assert.equal((await f.client.geometryProfile(identity)).w, 1168);
+    assert(f.commands.includes('SET 9 alto')); assert.equal((await f.client.geometryProfile(identity)).w, 1038);
     const closing = f.client.close(); await turn(); await f.clock.advance(100); await closing;
     assert(f.commands.includes('RESTORE 9'));
 });
@@ -362,9 +376,9 @@ test('real integration, format client and worker preserve SET boundary through I
     assert.equal(encoded.includes(Buffer.from('000000016580', 'hex')), false);
     assert(encoded.includes(Buffer.from('000000016581', 'hex')), 'IDR during negotiation must survive configure');
     assert.equal(api.status().inputReady, false);
-    decoder.stdout.write(Buffer.alloc(1168 * 580 * 3 / 2, 81)); await turn();
+    decoder.stdout.write(Buffer.alloc(1038 * 564 * 3 / 2, 81)); await turn();
     assert.equal(api.status().state, 'playing'); assert.equal(api.status().inputReady, true);
-    assert.equal(api.frame().geometry.w, 1168); assert.equal(pictures.length, 1);
+    assert.equal(api.frame().geometry.w, 1038); assert.equal(pictures.length, 1);
     api.setVisible(false, true); await turn();
     assert.equal(visible, false);
     assert.equal(api.frame(), undefined);

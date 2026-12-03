@@ -40,6 +40,27 @@ test('recognizes the measured Maps list structure but rejects the keyboard, map 
     assert.equal(listInFrame(sideList, { ...geometry, width: 1296 }), false);
 });
 
+test('samples the list and the keyboard at both panel sizes', () => {
+    for (const height of [512, 564]) {
+        const width = 1038;
+        const picture = rows => {
+            const image = Buffer.alloc(width * height, 235);
+            const xAt = x => Math.floor((x + 0.5) * width / geometry.width);
+            const yAt = y => Math.floor((y + 0.5) * height / geometry.height);
+            for (let i = 0; i <= 12; i++) {
+                image[yAt(58) * width + xAt(42 + i)] = 48;
+                image[yAt(58) * width + xAt(54 + i)] = 48;
+                image[yAt(58 - i) * width + xAt(42 + i)] = 48;
+                image[yAt(58 + i) * width + xAt(42 + i)] = 48;
+            }
+            for (const y of rows) image.fill(210, yAt(y) * width + xAt(225), yAt(y) * width + xAt(1136));
+            return image;
+        };
+        assert.equal(listInFrame(picture([190, 282, 374, 466]), { width, height }), true);
+        assert.equal(listInFrame(picture([190]), { width, height }), false);
+    }
+});
+
 test('list focus confirms a second frame and is withdrawn on change or reset', () => {
     const states = [], detector = createListDetector(open => states.push(open));
     const list = searchResults(), map = screen();

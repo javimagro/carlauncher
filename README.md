@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.43 · Android Auto y cuadro
+
+Android Auto ajusta su área útil al panel izquierdo completo. En el cuadro, la escala de la batería baja 12 píxeles y el bloque de potencia y consumo baja 50.
+
+Actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.43**, y **Formato de Android Auto para BMWLauncher** a **1.0.1**. Tras instalar el formato se necesita un reinicio de iDrive para que se cargue. Para volver atrás, reinstala la app y el motor 0.2.42 y el formato 1.0.0. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.43)
+
 ## 0.2.42 · Barra inferior a la derecha y mapa del cuadro
 
 La barra de batería, autonomía y controles se sitúa debajo de las tarjetas. Android Auto gana 48 píxeles de alto en el panel izquierdo. La posición de los botones internos de Android Auto sigue dependiendo del teléfono y del formato de proyección negociado.

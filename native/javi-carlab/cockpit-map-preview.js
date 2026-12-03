@@ -20,11 +20,11 @@ road('highway', [[-1900, 585], [-1230, 380], [-590, 176], [-58, 31], [320, -88],
 road('highway', [[-125, -1860], [300, -850], [466, -380], [541, 24], [775, 420], [1700, 1380]]);
 road('highway', [[-960, -1610], [-860, -656], [-550, -120], [-468, 334], [-590, 760], [-1001, 1550]]);
 
-function createMapPreview(w, h, fadeStart) {
+function createMapPreview(w, h, fadeStart, viewportHeight = h) {
     const camera = createFreeMapCamera();
     const commands = new Recorder(w, h);
     const surface = new Canvas(w, h);
-    const area = { x: 0, y: 0, w, h };
+    const area = { x: 0, y: 0, w, h: viewportHeight };
     const rgba = surface.d;
     const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
         const t = i / (w - fadeStart - 1);
@@ -34,7 +34,8 @@ function createMapPreview(w, h, fadeStart) {
         update(speed, at) { return camera.update(speed, at); },
         render(zoom) {
             commands.reset();
-            commands.clear('#202a32');
+            commands.clear([0, 0, 0, 0]);
+            commands.fillRect(0, 0, w, viewportHeight, '#202a32');
             drawFreeMap(commands, area, samplePosition, zoom, sampleRoads);
             play(commands.words(), surface);
             for (let y = 0; y < h; y++) {
@@ -42,6 +43,16 @@ function createMapPreview(w, h, fadeStart) {
                 for (let x = 0; x < opacity.length; x++) {
                     const i = start + x * 4;
                     rgba[i] = Math.round(rgba[i] * opacity[x] / 255);
+                }
+            }
+            if (viewportHeight < h) {
+                for (let y = viewportHeight - 36; y < viewportHeight; y++) {
+                    const t = (viewportHeight - 1 - y) / 35;
+                    const fade = t * t * (3 - 2 * t);
+                    for (let x = 0; x < w; x++) {
+                        const alpha = (y * w + x) * 4 + 3;
+                        rgba[alpha] = Math.round(rgba[alpha] * fade);
+                    }
                 }
             }
             return surface;

@@ -33,7 +33,7 @@ function spawnSimulated(file) {
         setImmediate(() => child.stderr.write('{"type":"armed"}\n'));
         timer = setInterval(() => child.stderr.write('{"type":"stats","frames":0}\n'), 250);
     } else {
-        const pixels = Buffer.alloc(1168 * 580 * 3 / 2, 81);
+        const pixels = Buffer.alloc(1038 * 564 * 3 / 2, 81);
         timer = setInterval(() => child.stdout.write(pixels), 100);
     }
     return child;
