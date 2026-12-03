@@ -3,8 +3,9 @@
 const { Recorder, play } = require('./vendor/kit_record.js');
 const { Canvas } = require('./vendor/kit_canvas.js');
 const { loadArtwork, parseWeather, weatherUrl } = require('./drivehub-data.js');
-const { drawCockpitBackground, drawCockpit, composition, mapArea, mapViewportWidth, telemetry, bands } = require('./cockpit-view.js');
+const { drawCockpitBackground, drawCockpitGround, drawCockpit, composition, mapArea, mapViewportWidth, telemetry, bands } = require('./cockpit-view.js');
 const { createMapPreview } = require('./cockpit-map-preview.js');
+const { createMapLoader } = require('./cockpit-map-loader.js');
 const { createWeather } = require('./weather-location.js');
 
 const layerStatus = {
@@ -16,14 +17,17 @@ const layerStatus = {
     error: 'Cluster renderer rechazó la capa'
 };
 
-function createCockpit(Client, get, log = console, { mapPreview = false, onParked } = {}) {
+function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap = false, onParked } = {}) {
     const { x, y, w: width, h: height } = telemetry;
-    const bounds = mapPreview ? composition : telemetry;
+    const bounds = mapPreview || bmwMap ? composition : telemetry;
     const telemetryX = x - bounds.x, telemetryY = y - bounds.y;
-    const preview = mapPreview ? createMapPreview(mapViewportWidth, composition.h, telemetryX - 30, mapArea.h) : null;
+    const mapSource = bmwMap === true ? createMapLoader() : bmwMap || undefined;
+    const preview = mapPreview || bmwMap ? createMapPreview(mapViewportWidth, composition.h, telemetryX - 30, mapArea.h, mapSource) : null;
     const overlapWidth = preview ? mapViewportWidth - telemetryX : 0;
     const overlap = preview ? new Canvas(overlapWidth, height) : null;
+    const mapOverlap = preview ? new Canvas(overlapWidth, height) : null;
     const overlapBackground = preview ? new Canvas(overlapWidth, height) : null;
+    const ground = preview ? new Canvas(width, height) : null;
     const right = preview ? new Canvas(width - overlapWidth, height) : null;
     let renderer;
     let layer;
@@ -41,6 +45,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
     const art = loadArtwork('cockpit-weather.rgba.gz');
     const cv = new Recorder(width, height);
     const surface = new Canvas(width, height);
+    const readingsLayer = preview ? new Canvas(width, height) : null;
     const background = new Canvas(width, height);
     let backgroundPixels;
 
@@ -72,6 +77,9 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
             if (visible) {
                 parked = false;
                 wasShown = true;
+            } else if (state === 'hidden' || state === 'suspended') {
+                parked = true;
+                if (preview) preview.suspend();
             }
         });
         client.on('target', (target, state) => {
@@ -86,6 +94,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
                 wasShown = false;
                 parked = true;
                 visible = false;
+                if (preview) preview.suspend();
                 status = state === 'parked' ? 'Selecciona Cluster renderer en el cuadro' : 'El cuadro no admite el widget';
                 if (lostShownWidget) {
                     // This renderer expires focus once a shown widget is parked.
@@ -105,6 +114,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
             if (op === 'focus_widget' || op === 'cancel_widget_focus') { focusRequested = false; return; }
             visible = false;
             parked = true;
+            if (preview) preview.suspend();
             status = layerStatus.error;
         });
         client.on('disconnected', () => {
@@ -112,6 +122,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
             focusRequested = false;
             status = undefined;
             visible = false;
+            if (preview) preview.suspend();
             connectingSince = Date.now();
         });
         client.on('error', (error) => {
@@ -123,6 +134,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
     return {
         visible: () => visible,
         status(now) {
+            if (visible && mapSource && preview.status() === 'unavailable') return 'Widget visible · Mapa BMW no disponible';
             if (status) return status;
             return now - connectingSince >= 5000 ? 'Cluster renderer no responde' : 'Conectando al cuadro…';
         },
@@ -163,7 +175,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
             const keys = [JSON.stringify(currentWeather),
                 JSON.stringify([readings.batteryTemperature, readings.preconditioning === true]),
                 JSON.stringify([readings.power, readings.trip.average, readings.trip.averageUnit])];
-            const zoom = preview && preview.update(readings.speed, now);
+            const zoom = preview && preview.update(readings.speed, now, readings.location);
             if (preview) keys.push(zoom);
             if (frameKeys && keys.every((key, i) => key === frameKeys[i])) return;
 
@@ -174,11 +186,17 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
             if (dirty.length || mapImage) {
                 if (!backgroundPixels) {
                     drawCockpitBackground(background);
-                    if (overlapBackground) overlapBackground.copyRows(background, 0, 0);
+                    if (ground) {
+                        drawCockpitGround(ground);
+                        overlapBackground.copyRows(background, 0, 0);
+                        background.blit(ground, 0, 0);
+                    }
                 }
                 if (mapImage) {
-                    overlap.clear();
-                    overlap.copyRows(mapImage, -telemetryX, -telemetryY);
+                    overlap.copyRows(ground, 0, 0);
+                    mapOverlap.clear();
+                    mapOverlap.copyRows(mapImage, -telemetryX, -telemetryY);
+                    overlap.blit(mapOverlap, 0, 0);
                     overlap.blit(overlapBackground, 0, 0);
                     surface.d.set(background.d);
                     surface.copyRows(overlap, 0, 0);
@@ -187,9 +205,13 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
                     backgroundPixels = backgroundPixels || background.d;
                     surface.d.set(backgroundPixels);
                 }
-                cv.reset();
-                drawCockpit(cv, readings, currentWeather, art);
-                play(cv.words(), surface);
+                if (!readingsLayer || dirty.length) {
+                    cv.reset();
+                    drawCockpit(cv, readings, currentWeather, art);
+                    if (readingsLayer) readingsLayer.clear();
+                    play(cv.words(), readingsLayer || surface);
+                }
+                if (readingsLayer) surface.blit(readingsLayer, 0, 0);
                 let readingSurface = surface, readingsX = telemetryX;
                 if (mapImage) {
                     mapImage.copyRows(surface, telemetryX, telemetryY);
@@ -212,6 +234,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
             if (renderer.pixels(layer, rects, pixels.length > 1 ? Buffer.concat(pixels) : pixels[0]) !== false) frameKeys = keys;
         },
         close() {
+            if (preview) preview.close();
             if (ownWeather) { ownWeather.close(); ownWeather = undefined; }
             if (!renderer) return;
             renderer.close();

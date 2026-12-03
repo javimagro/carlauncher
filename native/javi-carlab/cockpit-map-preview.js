@@ -4,6 +4,8 @@ const { Recorder, play } = require('./vendor/kit_record');
 const { Canvas } = require('./vendor/kit_canvas');
 const { geo, world } = require('./navigation-map');
 const { createFreeMapCamera, drawFreeMap } = require('./cockpit-free-map');
+const { tileWindow } = require('./cockpit-nds-tiles');
+const { mapGround } = require('./cockpit-view');
 
 const samplePosition = { latitude: 0, longitude: 0 };
 const [originX, originY] = world(samplePosition, 13.5);
@@ -20,23 +22,50 @@ road('highway', [[-1900, 585], [-1230, 380], [-590, 176], [-58, 31], [320, -88],
 road('highway', [[-125, -1860], [300, -850], [466, -380], [541, 24], [775, 420], [1700, 1380]]);
 road('highway', [[-960, -1610], [-860, -656], [-550, -120], [-468, 334], [-590, 760], [-1001, 1550]]);
 
-function createMapPreview(w, h, fadeStart, viewportHeight = h) {
+function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
     const camera = createFreeMapCamera();
     const commands = new Recorder(w, h);
     const surface = new Canvas(w, h);
+    const background = new Canvas(w, h);
+    background.clear(mapGround);
+    const compositionBottom = h - 10;
+    if (viewportHeight < h) background.d.fill(0, w * compositionBottom * 4);
     const area = { x: 0, y: 0, w, h: viewportHeight };
     const rgba = surface.d;
+    let position, previous, frame;
     const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
         const t = i / (w - fadeStart - 1);
         return Math.round(255 * (1 - t * t * (3 - 2 * t)));
     });
     return {
-        update(speed, at) { return camera.update(speed, at); },
+        update(speed, at, location) {
+            const zoom = camera.update(speed, at);
+            if (!source) return zoom;
+            if (location && Number.isFinite(location.latitude) && Math.abs(location.latitude) <= 90 &&
+                Number.isFinite(location.longitude) && Math.abs(location.longitude) <= 180) {
+                if (!position || position.latitude !== location.latitude || position.longitude !== location.longitude) {
+                    if (position) previous = position;
+                }
+                position = { latitude: location.latitude, longitude: location.longitude, at };
+            } else if (position && at - position.at > 12000) {
+                position = previous = undefined;
+            }
+            if (!position) {
+                frame = undefined;
+                return 'no-position';
+            }
+            const ids = tileWindow(position, previous, w, viewportHeight, zoom);
+            if (location) source.update(ids, at);
+            const [x, y] = world(position, zoom);
+            const key = [zoom, Math.round(x / 3), Math.round(y / 3), source.revision()].join(':');
+            frame = { position, zoom, ids };
+            return key;
+        },
         render(zoom) {
             commands.reset();
-            commands.clear([0, 0, 0, 0]);
-            commands.fillRect(0, 0, w, viewportHeight, '#202a32');
-            drawFreeMap(commands, area, samplePosition, zoom, sampleRoads);
+            rgba.set(background.d);
+            if (!source) drawFreeMap(commands, area, samplePosition, zoom, sampleRoads);
+            else if (frame) drawFreeMap(commands, area, frame.position, frame.zoom, source.roads(frame.ids));
             play(commands.words(), surface);
             for (let y = 0; y < h; y++) {
                 const start = (y * w + fadeStart) * 4 + 3;
@@ -46,8 +75,8 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h) {
                 }
             }
             if (viewportHeight < h) {
-                for (let y = viewportHeight - 36; y < viewportHeight; y++) {
-                    const t = (viewportHeight - 1 - y) / 35;
+                for (let y = compositionBottom - 16; y < compositionBottom; y++) {
+                    const t = (compositionBottom - 1 - y) / 15;
                     const fade = t * t * (3 - 2 * t);
                     for (let x = 0; x < w; x++) {
                         const alpha = (y * w + x) * 4 + 3;
@@ -56,7 +85,10 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h) {
                 }
             }
             return surface;
-        }
+        },
+        status() { return source && source.status(); },
+        suspend() { if (source) source.suspend(); },
+        close() { if (source) source.close(); }
     };
 }
 

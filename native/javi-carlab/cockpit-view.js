@@ -1,6 +1,7 @@
 'use strict';
 
-const { mix } = require('./vendor/kit_canvas.js');
+const { mix, rgba } = require('./vendor/kit_canvas.js');
+const mapGround = '#202a32';
 // ID8 widget pixels. Preserve the map projection within the wide composition.
 // The shorter map image makes room for the readings in the same widget.
 const mapHeight = 622;
@@ -29,7 +30,9 @@ const red = '#ff6b73';
 const preconditioningIconWidth = 41;
 const centered = { align: 'center' };
 const bold = { align: 'center', font: 'bold' };
-const background = [0, 55, 108, 136, 136, 115, 66, 8, 0].map(alpha => [32, 42, 50, alpha]);
+const groundRgb = rgba(mapGround).slice(0, 3);
+const background = [0, 55, 108, 136, 136, 115, 66, 8, 0].map(alpha => groundRgb.concat(alpha));
+const powerGround = groundRgb.concat(Math.round(255 * 0.7));
 const text = (value, decimals = 0) => Number.isFinite(value)
     ? value.toFixed(decimals).replace('.', ',') : '–';
 
@@ -134,6 +137,25 @@ function drawCockpitBackground(cv) {
             cv.d[alpha] = Math.round(cv.d[alpha] * opacity * horizontalOpacity[x]);
         }
     }
+    // The power block has a 70% scrim of its own instead of stacking it on the common tint.
+    cv.d.fill(0, (420 + powerOffset) * stride);
+    cv.roundRect(scaleLeft - 4, 420 + powerOffset, scaleWidth + 8, 144, 14, powerGround);
+}
+
+function drawCockpitGround(cv) {
+    cv.clear([0, 0, 0, 0]);
+    cv.fillRect(0, 0, cv.w, cv.h, mapGround);
+    const join = mapViewportWidth - mapArea.w;
+    for (let y = 0; y < cv.h; y++) {
+        const bottom = Math.min(1, (cv.h - 1 - y) / 15);
+        const top = Math.min(1, y / 12);
+        for (let x = 0; x < cv.w; x++) {
+            const t = Math.max(0, (x - readableWidth) / (cv.w - readableWidth - 1));
+            const away = Math.max(0, Math.min(1, (x - join / 2) / (join / 2)));
+            cv.d[(y * cv.w + x) * 4 + 3] =
+                Math.round(255 * (1 - t * t * (3 - 2 * t)) * (1 - away * (1 - top)) * bottom * bottom * (3 - 2 * bottom));
+        }
+    }
 }
 
 function drawCockpit(cv, readings, weather, art) {
@@ -170,4 +192,5 @@ function drawCockpit(cv, readings, weather, art) {
     fitText(cv, average, readingsX, 554 + powerOffset, size(.066), '#ffffff', centered, scaleWidth);
 }
 
-module.exports = { drawCockpitBackground, drawCockpit, preconditioningIcon, composition, mapArea, mapViewportWidth, telemetry, bands };
+module.exports = { mapGround, drawCockpitBackground, drawCockpitGround, drawCockpit, preconditioningIcon,
+    composition, mapArea, mapViewportWidth, telemetry, bands };

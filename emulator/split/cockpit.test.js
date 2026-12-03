@@ -207,13 +207,17 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     }
     const alpha = x => pixel(initial, x, y)[3];
     assert.equal(alpha(600), 255);
-    assert(alpha(890) > alpha(975));
-    const withoutMap = original.operations[1].data[(305 * width + 975 - offset) * 4 + 3];
-    assert(alpha(975) > withoutMap, 'map remains visible behind the battery band near its icon');
+    assert.equal(alpha(975), 255, 'the common ground fills the fading map');
+    let underlaidRoad = false;
+    for (let column = offset + 10; column < offset + 68 && !underlaidRoad; column++) {
+        for (let row = top + 195; row < top + 420; row++) {
+            const withoutMap = original.operations[1].data[((row - top) * width + column - offset) * 4];
+            if (withoutMap <= 32 && pixel(initial, column, row)[0] > 45) { underlaidRoad = true; break; }
+        }
+    }
+    assert(underlaidRoad, 'streets remain visible behind the left edge of the readings');
     const rightX = 1050;
-    const right = original.operations[1].data.subarray((305 * width + rightX - offset) * 4,
-        (305 * width + rightX - offset + 1) * 4);
-    assert(pixel(initial, rightX, y).equals(right), 'the map dissolves before the right side');
+    assert.deepEqual(Array.from(pixel(initial, rightX, y)), [32, 42, 50, 255], 'the tone continues beyond the map');
 
     trial.widget.update(trace, 1500, forecast);
     assert.equal(trial.operations.length, 2, 'identical pictures are not sent twice');
@@ -242,6 +246,7 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
     const backgroundAlpha = y => backdrop.d[(y * w + 230) * 4 + 3];
     assert(backgroundAlpha(90) < backgroundAlpha(260), 'the weather has a lighter background than the battery');
     assert(backgroundAlpha(260) < backgroundAlpha(430), 'both backgrounds are more transparent than the power band');
+    for (const y of [510, 560, 604]) assert.equal(backgroundAlpha(y), 179, 'power has a 70% scrim');
     for (let y = 169; y <= 390; y++) assert(Math.abs(backgroundAlpha(y) - backgroundAlpha(y - 1)) <= 1, 'no abrupt join');
     for (const [temp, batteryTemperature, power, average, preconditioning] of [
         [16, 31, 12, 16.4, false], [-12, -12, -48, 16.4, true],

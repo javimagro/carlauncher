@@ -1,6 +1,6 @@
 'use strict';
 
-const { project, clipSegment } = require('./navigation-map');
+const { world, clipSegment } = require('./navigation-map');
 const { Canvas } = require('./vendor/kit_canvas');
 const { makeImage } = require('./vendor/kit_record');
 
@@ -9,7 +9,8 @@ const speedZoom = [[10, 16.5], [35, 13.5], [70, 12.6], [100, 11.9], [130, 11.1]]
 const roadStyle = {
     local: { color: '#aeb4ba', width: 1.25, minZoom: 14 },
     arterial: { color: '#b7bdc3', width: 2, minZoom: 12 },
-    highway: { color: '#c0c6cc', width: 2.8, minZoom: 0 }
+    highway: { color: '#c0c6cc', width: 2.8, minZoom: 0 },
+    road: { color: '#afb7bf', width: 1.45, minZoom: 0 }
 };
 
 function createVehicleIcon() {
@@ -71,22 +72,34 @@ function createFreeMapCamera() {
 
 function drawFreeMap(cv, area, position, zoom, roads) {
     if (!position || !Array.isArray(roads)) return;
-    const camera = { latitude: position.latitude, longitude: position.longitude, viewport: area, zoom };
+    const scale = Math.pow(2, zoom), edge = 256 * scale;
+    const [centreX, centreY] = world(position, 0);
+    const x = area.x + area.w / 2, y = area.y + area.h / 2;
+    function screen(point) {
+        const [px, py] = point.mercator || world(point, 0);
+        let dx = (px - centreX) * scale;
+        if (dx > edge / 2) dx -= edge;
+        else if (dx < -edge / 2) dx += edge;
+        return [x + dx, y + (py - centreY) * scale];
+    }
+    const inBounds = p => p[0] >= area.x && p[0] <= area.x + area.w && p[1] >= area.y && p[1] <= area.y + area.h;
     for (const kind of Object.keys(roadStyle)) {
         const style = roadStyle[kind];
         if (zoom < style.minZoom) continue;
         for (const road of roads) {
             if (road.kind !== kind || road.points.length < 2) continue;
-            let previous = project(road.points[0], camera);
+            let previous = screen(road.points[0]);
+            let previousVisible = inBounds(previous);
             for (let i = 1; i < road.points.length; i++) {
-                const next = project(road.points[i], camera);
-                const visible = clipSegment(previous, next, area);
+                const next = screen(road.points[i]);
+                const nextVisible = inBounds(next);
+                const visible = previousVisible && nextVisible ? [previous, next] : clipSegment(previous, next, area);
                 if (visible) cv.line(visible[0][0], visible[0][1], visible[1][0], visible[1][1], style.width, style.color);
                 previous = next;
+                previousVisible = nextVisible;
             }
         }
     }
-    const [x, y] = project(position, camera);
     if (!vehicleIcon) vehicleIcon = createVehicleIcon();
     cv.image(vehicleIcon, x - vehicleIcon.w / 2, y - vehicleIcon.h / 2, vehicleIcon.w, vehicleIcon.h);
 }

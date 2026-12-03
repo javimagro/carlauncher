@@ -362,8 +362,17 @@ class Canvas {
         const x0 = Math.max(0, Math.floor(Math.min(xa, xb) - hw - 1)), x1 = Math.min(this.w, Math.ceil(Math.max(xa, xb) + hw + 1));
         const y0 = Math.max(0, Math.floor(Math.min(ya, yb) - hw - 1)), y1 = Math.min(this.h, Math.ceil(Math.max(ya, yb) + hw + 1));
         const vx = xb - xa, vy = yb - ya, len2 = vx * vx + vy * vy || 1;
+        const narrow = vy !== 0 && x1 - x0 > 12, reach = hw + 0.5;
         for (let py = y0; py < y1; py++) {
-            for (let px = x0; px < x1; px++) {
+            let first = x0, last = x1;
+            if (narrow) {
+                // Only the part of the segment within one stroke radius of this row can cover it.
+                const lo = xa + vx * clamp01((py + 0.5 - reach - ya) / vy);
+                const hi = xa + vx * clamp01((py + 0.5 + reach - ya) / vy);
+                first = Math.max(first, Math.floor(Math.min(lo, hi) - reach - 0.5));
+                last = Math.min(last, Math.ceil(Math.max(lo, hi) + reach + 0.5));
+            }
+            for (let px = first; px < last; px++) {
                 const qx = px + 0.5 - xa, qy = py + 0.5 - ya;
                 const t = clamp01((qx * vx + qy * vy) / len2);
                 const ex = qx - vx * t, ey = qy - vy * t;
