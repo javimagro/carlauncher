@@ -89,7 +89,10 @@ test('energy titles and values share a single baseline and retain the full curre
     const labels = [];
     const recorder = new Recorder(1960, 520);
     const canvas = new Proxy({
-        text(value, x, y, size) { if (x < energyBar.x + energyBar.w && y >= energyBar.y) labels.push({ value, x, y, size }); },
+        text(value, x, y, size) {
+            if (x >= energyBar.x && x < energyBar.x + energyBar.w && y >= energyBar.y && y < energyBar.y + energyBar.h)
+                labels.push({ value, x, y, size });
+        },
         textWidth: recorder.textWidth.bind(recorder)
     }, { get: (obj, key) => obj[key] || (() => {}) });
     const data = { energy: ['Ahora', 'En la parada', 'Tras recarga', 'En destino'].map((label) => ({ label, soc: 99.5, range: 4094 })),

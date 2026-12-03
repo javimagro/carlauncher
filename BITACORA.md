@@ -1,5 +1,16 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-03 · Barra inferior debajo de los paneles derechos
+
+- La barra de energía, Inicio, precalentamiento y Ajustes comparte ahora el ancho de las tarjetas de la derecha. La izquierda gana 48 píxeles de alto en los dos perfiles. Se ajustaron las filas de Trayecto para conservar espacio para la gráfica y la barra sigue mostrando las previsiones de energía de BMW cuando están disponibles.
+- La forma del panel cambia, mientras la imagen de Android Auto conserva las dimensiones negociadas del perfil, su proporción y su correspondencia táctil. El lugar de la barra interna lo decide el teléfono. Pendiente comprobar su disposición con la versión instalada en el i4.
+
+## 2026-12-03 · Marcador y zoom del cuadro
+
+- Se retiró el título del mapa y se trasladaron el vector, el anclaje central y la paleta del marcador original naranja de CarLauncher `788be1ca`. El mapa usa los mismos puntos, interpolación y tiempos que `CockpitFreeMapZoom`. El render utilizaba décimas de zoom y ahora conserva las fracciones.
+- Pasaron 591 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js` y 54 comprobaciones de interfaz y mapa con `JAVI_DRIVEHUB_TALL=1`. Los módulos instalados modificados cargan en Node 8.16.2. La captura del cuadro confirma el marcador naranja compuesto y la retirada del título.
+- Las dos muestras NDS del i4 contienen 77 grupos de líneas válidos. El decodificador experimental extrajo 23.778 polilíneas y permitió dibujar la muestra de Malta con las lecturas del cuadro en el PC. La versión distribuida conserva la geometría de prueba hasta integrar la lectura geográfica acotada. [Evidencia cartográfica](NAVEGACION-MGU21.md#muestras-íntegras-del-i4--03-12-2026).
+
 ## 2026-12-03 · Fundido y transparencia de los indicadores del cuadro
 
 - Los recuadros conservan el encuadre exterior de 0.2.40. El margen interior baja de 20 a 6 píxeles para las escalas. La línea azul crece de 307 a 321 píxeles visibles y los tamaños preferidos de las cifras de tiempo, batería y potencia aumentan ligeramente. La temperatura y la lluvia ganan 10 y 16 píxeles de distancia respecto al nombre de la localidad.

@@ -53,7 +53,7 @@ test('horizontal swipe tracks the finger and snaps to the paired and full-width 
     swipe(viewport.x + 50, 220, viewport.x + 570, 220);
     assert.equal(settle(), cards[1].x);
     assert.equal(drive.state.selected, 2);
-    swipe(350, energyBar.y + 12, 250, energyBar.y + 12);
+    swipe(energyBar.x + 350, energyBar.y + 12, energyBar.x + 250, energyBar.y + 12);
     assert.equal(settle(), cards[1].x);
 });
 
@@ -177,14 +177,14 @@ test('packaged artwork and font cover the dashboard states and Spanish glyphs', 
 
 test('the app uses the full default panoramic content area on iDrive 8', () => {
     const area = { x: 0, y: 76, w: 2880, h: 764 };
-    const fitted = fitArea(area, width, height);
+    const fitted = fitArea(area, width, 520);
     assert.deepEqual({ x: fitted.x, y: fitted.y, w: fitted.w, h: fitted.h }, area);
     assert.equal(map.w, 954 + 84);
-    assert.equal(energyBar.x, map.x);
-    assert.equal(energyBar.w, map.w);
+    assert.equal(energyBar.x, viewport.x);
+    assert.equal(energyBar.w, viewport.w);
     assert.equal(energyBar.h, 44);
-    assert.equal(energyBar.y - (map.y + map.h), 4);
-    assert.equal(viewport.y + viewport.h, energyBar.y + energyBar.h);
+    assert.equal(energyBar.y - (viewport.y + viewport.h), 4);
+    assert.equal(map.y + map.h, energyBar.y + energyBar.h);
 });
 
 test('FrontCCU frames from the OAP preserve rotation and all four deflections', () => {

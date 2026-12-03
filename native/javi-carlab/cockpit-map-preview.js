@@ -31,12 +31,11 @@ function createMapPreview(w, h, fadeStart) {
         return Math.round(255 * (1 - t * t * (3 - 2 * t)));
     });
     return {
-        update(speed, at) { return Math.round(camera.update(speed, at) * 10) / 10; },
+        update(speed, at) { return camera.update(speed, at); },
         render(zoom) {
             commands.reset();
             commands.clear('#202a32');
             drawFreeMap(commands, area, samplePosition, zoom, sampleRoads);
-            commands.text('MAPA DE PRUEBA', Math.round(w * .55), 70, 23, '#f2f5f7', { align: 'center', font: 'bold' });
             play(commands.words(), surface);
             for (let y = 0; y < h; y++) {
                 const start = (y * w + fadeStart) * 4 + 3;

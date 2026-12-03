@@ -286,18 +286,19 @@ function trip(cv, x, y, w, h, current, history) {
     };
     metrics.forEach(([label, value], index) => {
         const bx = left + (index % 2) * (col + 5);
-        const by = y + 53 + Math.floor(index / 2) * 74;
-        box(bx, by, col, 69, index === 1 ? [18, 46, 61, 175] : [21, 38, 52, 130]);
+        const by = y + 53 + Math.floor(index / 2) * 69;
+        box(bx, by, col, 64, index === 1 ? [18, 46, 61, 175] : [21, 38, 52, 130]);
         cv.text(label, bx + col / 2, by + 24, 16, secondary, centered);
-        fit(cv, value, bx + col / 2, by + 55, 21, col - 12, primary, { align: 'center', font: 'bold' });
+        fit(cv, value, bx + col / 2, by + 52, 21, col - 12, primary, { align: 'center', font: 'bold' });
     });
 
+    const chartTop = y + 264;
     const graphBottom = y + h - 91;
-    box(left, y + 277, w - 60, h - 363, [21, 38, 52, 142]);
-    cv.text('Altura', x + w / 2, y + 299, 16, secondary, centered);
-    cv.text(liveValue(current.altitude, 'm'), x + w - 39, y + 299, 21, primary, right);
+    box(left, chartTop, w - 60, graphBottom + 5 - chartTop, [21, 38, 52, 142]);
+    cv.text('Altura', x + w / 2, chartTop + 22, 16, secondary, centered);
+    cv.text(liveValue(current.altitude, 'm'), x + w - 39, chartTop + 22, 21, primary, right);
     if (history && history.values.length) {
-        const graphTop = y + 315;
+        const graphTop = chartTop + 28;
         const graphLeft = left + 8;
         const graphWidth = w - 76;
         const points = graphPoints(history, graphLeft, graphTop, graphWidth, graphBottom);
@@ -725,9 +726,9 @@ function energy(cv, readings, art, vehicle, navigation, reserved = 0) {
     const { x, y, w, h } = energyBar;
     cv.roundRect(x, y, w, h, 8, '#05080b');
     const available = w - reserved;
-    const currentWidth = reserved ? 252 : available / 4;
+    const currentWidth = 262;
     const column = (available - currentWidth) / 3;
-    const textSize = 22;
+    const textSize = reserved ? 22 : 18;
     const baseline = y + h / 2 + 8;
     const prediction = navigation && navigation.state === 'active' && navigation.energy;
     const values = readings.map((r, i) => i === 0 ? r : Object.assign({}, r, {
@@ -748,15 +749,15 @@ function energy(cv, readings, art, vehicle, navigation, reserved = 0) {
             cv.text(Number.isFinite(soc) ? number(soc, 1) + '%' : '–', left + 32, y + 38, 19, primary, bold);
             return;
         }
-        const socX = index ? end - 75 : left + 44;
-        const batteryX = index ? socX - 32 : left - 3;
+        const socX = index ? end - 62 : left + 44;
+        const batteryX = index ? socX - 24 : left - 3;
         if (index) {
             cv.line(left - 9, y + 5, left - 9, y + h - 5, 1, '#33434e');
             fit(cv, label, left, baseline, textSize, batteryX - left - 3, secondary);
         }
         if (Number.isFinite(soc)) {
-            const iconHeight = index ? 18 : 24;
-            cv.image(art('battery-' + band), batteryX, y + (h - iconHeight) / 2, index ? 30 : 44, iconHeight);
+            const iconHeight = index ? 14 : 24;
+            cv.image(art('battery-' + band), batteryX, y + (h - iconHeight) / 2, index ? 22 : 44, iconHeight);
         }
         fit(cv, Number.isFinite(soc) ? number(soc, 1) + '%' : '–', socX, baseline, textSize, index ? 61 : 73, primary, bold);
         if (index) {
