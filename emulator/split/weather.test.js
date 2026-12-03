@@ -12,16 +12,18 @@ function forecast(temp = 20) {
         hourly: { time: [time], precipitation: [0], precipitation_probability: [10] },
         daily: { time: [], temperature_2m_max: [24], temperature_2m_min: [18], sunrise: [], sunset: [] } }));
 }
-const locality = (nameunit, nationallevelname = 'Municipio') => Buffer.from(JSON.stringify({
-    features: nameunit ? [{ properties: { nameunit, nationallevelname } }] : []
-}));
+const unit = (nameunit, level) => ({ properties: { nameunit,
+    nationallevel: 'https://inspire.ec.europa.eu/codelist/AdministrativeHierarchyLevel/' + level }
+});
+const localities = (...features) => Buffer.from(JSON.stringify({ features }));
+const locality = (name, level = '4thOrder') => name ? localities(unit(name, level)) : localities();
 function setup(get, cache, getLocality = () => locality('Madrid')) {
     let now = 1000000;
     const requests = [], localityRequests = [], changes = [], stores = [];
     const weather = createWeather({ url: weatherUrl, parse: parseWeather, cache, now: () => now,
         get: (url, limit) => {
             const address = new URL(url);
-            if (address.hostname === 'api-features.ign.es') {
+            if (address.hostname === 'www.ign.es') {
                 localityRequests.push({ address, limit }); return getLocality();
             }
             requests.push(address); return get ? get() : forecast();
@@ -34,8 +36,10 @@ test('weather waits for valid car GPS and uses that location, never a default ci
     const f = setup(); f.update(null); f.update({ latitude: 91, longitude: 0 }); await settle(); assert.equal(f.requests.length, 0);
     f.update(); await settle(); assert.equal(f.requests.length, 1);
     assert.equal(f.requests[0].searchParams.get('latitude'), '40.417'); assert.equal(f.snapshot().name, 'Madrid');
-    assert.equal(f.localityRequests[0].address.searchParams.get('bbox'), '-3.704,40.417,-3.704,40.417');
-    assert.equal(f.localityRequests[0].address.searchParams.get('skipGeometry'), 'true');
+    const query = f.localityRequests[0].address.searchParams;
+    assert.equal(query.get('REQUEST'), 'GetFeatureInfo');
+    assert.equal(query.get('BBOX'), '-3.703900,40.416700,-3.703700,40.416900');
+    assert.equal(query.get('propertyName'), 'nationallevel,nameunit');
     assert.equal(f.localityRequests[0].limit, 16 * 1024);
     f.update(null); assert.equal(f.snapshot().name, 'Madrid');
     f.advance(refreshMs * 2); f.update(null); assert.equal(f.snapshot(), undefined);
@@ -68,8 +72,12 @@ test('a move replaces the old named forecast once, after both new responses arri
     assert.equal(f.changes.length, count + 1);
     f.weather.close();
 });
-test('the official province can label a forecast and an unavailable name leaves the forecast usable', async () => {
-    const province = setup(null, null, () => locality('Barcelona', 'Provincia'));
+test('the point lookup prefers the municipality and uses a unique province at ambiguous borders', async () => {
+    const municipality = setup(null, null, () => localities(unit('Madrid', '3rdOrder'), unit('Pedrezuela', '4thOrder')));
+    municipality.update({ latitude: 40.741, longitude: -3.605 }); await settle();
+    assert.equal(municipality.snapshot().name, 'Pedrezuela'); municipality.weather.close();
+    const province = setup(null, null, () => localities(unit('Barcelona', '3rdOrder'),
+        unit('Tiana', '4thOrder'), unit('Badalona', '4thOrder')));
     province.update(); await settle(); assert.equal(province.snapshot().name, 'Barcelona'); province.weather.close();
     for (const getLocality of [() => locality(), () => Promise.reject(new Error('OFFLINE'))]) {
         const f = setup(null, null, getLocality);
@@ -97,7 +105,12 @@ test('a failed replacement retains the previous forecast until expiry and retrie
 test('persistent forecasts require coordinates and age; old fixed-city caches cannot become current weather', async () => {
     const value = parseWeather(JSON.parse(forecast()), 'Ubicación actual');
     const old = setup(null, { at: 1000000, value }); old.update(); await settle(); assert.equal(old.requests.length, 1); old.weather.close();
-    const fresh = setup(null, { at: 999999, location: point, value }); fresh.update(); await settle(); assert.equal(fresh.requests.length, 0);
+    const legacy = setup(null, { at: 999999, location: point, value: Object.assign({}, value, { name: 'Colmenar Viejo' }) });
+    legacy.update(); assert.equal(legacy.snapshot().name, ''); assert.equal(legacy.snapshot().temp, 20);
+    await settle(); assert.equal(legacy.snapshot().name, 'Madrid'); assert.equal(legacy.requests.length, 1); legacy.weather.close();
+    const fresh = setup(null, { at: 999999, location: point, nameSource: 'ign-wms',
+        value: Object.assign({}, value, { name: 'Madrid' }) });
+    fresh.update(); await settle(); assert.equal(fresh.requests.length, 0);
     fresh.update(moved); assert.equal(fresh.snapshot().temp, 20); fresh.advance(60000); fresh.update(moved); await settle(); assert.equal(fresh.requests.length, 1); fresh.weather.close();
     const distant = setup(null, { at: 999999, location: point, value });
     distant.update(moved); assert.equal(distant.snapshot(), undefined); await settle(); distant.weather.close();
@@ -123,7 +136,7 @@ test('a visible cockpit keeps the GPS forecast active while the central display 
     data.refresh(now, moved, false, true);
     await settle();
     assert.equal(requests.filter(url => new URL(url).hostname === 'api.open-meteo.com').length, 2);
-    assert.equal(requests.filter(url => new URL(url).hostname === 'api-features.ign.es').length, 2);
+    assert.equal(requests.filter(url => new URL(url).hostname === 'www.ign.es').length, 2);
     data.refresh(now, moved, false, false);
     assert.equal(data.weatherSnapshot(now), undefined);
 });

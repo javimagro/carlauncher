@@ -1,5 +1,13 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.38 · Android Auto, cuadro y localidad
+
+Cuando iDrive mantiene BMWLauncher en pantalla sin abrir Android Auto, el panel muestra «Esperando conexión con Android Auto» con una animación de teléfono y coche. La aplicación vuelve a intentarlo con una espera gradual. El panel del tiempo y el cuadro piden al IGN la unidad administrativa que contiene el punto GPS.
+
+Las lecturas del cuadro ganan 80 píxeles hacia la izquierda y se centran sobre sus escalas. La potencia baja 20 píxeles, su media tiene 5 píxeles extra de separación y la batería baja 10. El viewport conserva su borde derecho.
+
+Para probar por USB, extrae el ZIP en la raíz y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.38** desde MGU Store. Para volver atrás, reinstala ambos componentes de la 0.2.37. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.38)
+
 ## 0.2.37 · Recuperación del cuadro al usar la radio
 
 BMWLauncher solicita el foco del cuadro en cuanto Cluster renderer informa de la retirada de un widget que estaba visible. La recuperación rápida se aplica mientras BMWLauncher sigue en pantalla. Queda por comprobar en el i4 qué se ve al abrir y cerrar la lista de emisoras del HUD.

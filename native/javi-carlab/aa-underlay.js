@@ -86,13 +86,19 @@ function createUnderlay(options) {
             if (options.beforeOpen) options.beforeOpen();
             try {
                 const reply = await options.request('open 1 50');
-                if (job === current && !/^ok(?:\s|$)/.test(reply)) current.changed({ state: 'error', code: 'aa-context-open' });
+                if (job === current && !current.leaving && !/^ok(?:\s|$)/.test(reply))
+                    current.changed({ state: 'waiting-connection' });
             } catch (_) { if (job === current) current.changed({ state: 'error', code: 'aa-context-open' }); }
             finally { busy = false; }
         } else if (current.phase === 'opening' && isNativeAA(value)) {
             current.phase = 'held'; current.changed({ state: 'ready' });
-        } else if (current.phase === 'opening' && isLauncher(value, current.applet) && now() < current.until) {
-            return;
+        } else if (current.phase === 'opening' && isLauncher(value, current.applet)) {
+            if (now() < current.until) return;
+            // A fresh BMWLauncher context after the transition window means
+            // MAIN never became available. A late transition inside that
+            // window still belongs to this owner, including during shutdown.
+            settle(current);
+            current.changed({ state: 'error', code: 'aa-connection-unavailable' });
         } else if (!isNativeAA(value)) {
             abandon(); current.changed({ state: 'error', code: 'aa-context-lost' });
         }

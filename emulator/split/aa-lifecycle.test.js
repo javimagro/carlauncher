@@ -47,6 +47,27 @@ test('AA late identity response cannot capture or acquire after hiding', async (
     assert.equal(f.calls.includes('focus'), false); await f.api.close();
 });
 
+test('AA waits for a connection while an unavailable native MAIN is retried and releases the attempt', async () => {
+    let focus;
+    const log = { warn(message) { assert.fail(message); } };
+    const f = fixture({ log, createFocus(applet, changed) {
+        focus = changed;
+        return { stop() { f.calls.push('release'); return Promise.resolve(); } };
+    } });
+    f.api.setVisible(true); await tick();
+    f.callbacks[0]('armed');
+    focus({ state: 'waiting-connection' });
+    assert.equal(f.api.status().state, 'waiting-connection');
+    focus({ state: 'error', code: 'aa-connection-unavailable' });
+    await tick();
+    assert.equal(f.api.status().state, 'waiting-connection');
+    assert.equal(f.api.status().detail, 'aa-connection-unavailable');
+    assert.equal(f.api.status().inputReady, false);
+    assert(f.calls.includes('release'));
+    f.api.setVisible(false);
+    await f.api.close();
+});
+
 test('AA resolves a fresh immutable geometry confirmation for every acquisition and recovery', async () => {
     const epochs = [], pending = [];
     const f = fixture({ resolveGeometryProfile: (identity, epoch) => {
