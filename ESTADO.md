@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 03-12-2026
 
+## Versión de prueba 0.2.41
+
+- App y motor **0.2.41**. El mapa de prueba se funde por debajo de los indicadores hasta la zona del icono de batería. El tiempo y la batería ganan transparencia y el recuadro conserva sus medidas exteriores. Validación visual local. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.41).
+- El i4 proporcionó dos muestras completas de su cartografía local, con 297 entradas Basic Map Display. Se validó el índice de grupos de ambas. La geometría de carreteras sigue pendiente de comprobación. [Cartografía BMW](NAVEGACION-MGU21.md#muestras-íntegras-del-i4--03-12-2026).
+
 ## Versión de prueba 0.2.40
 
 - App y motor **0.2.40**. Más separación entre la potencia, la línea azul y el consumo medio. La curva de batería se acerca 10 píxeles a su temperatura. Ajuste comprobado en las capturas del simulador. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.40).

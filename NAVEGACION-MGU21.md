@@ -168,6 +168,18 @@ El análisis de la biblioteca original sigue la lectura de la tesela hasta el de
 
 ## Qué falta para usar el mapa original
 
+### Muestras íntegras del i4 · 03-12-2026
+
+Por ENET y SSH de solo lectura se identificó la base activa `AMD_ECE_101072139_3_00`. Se copiaron localmente los dos miembros NHE más pequeños. Su SHA-256 coincide con el calculado en el i4. Las copias y el pseudocódigo de análisis se conservan fuera del repositorio.
+
+| Miembro | Tamaño | Páginas SQLite | Filas BMD | Filas de enrutamiento |
+| --- | ---: | ---: | ---: | ---: |
+| `NHE35BC5.NDS` | 1.966.080 bytes | 190 | 167 | 369 |
+| `NHEAABC5.NDS` | 3.932.160 bytes | 248 | 130 | 114 |
+
+El inspector `python tools/map-runtime/Inspect-Nds.py <muestra>` reconstruye ambas bases y devuelve `quick_check=ok`. Los 297 BLOB de `bmdTileTable.ndsData` tienen el índice esperado, con 294 entradas con contenido y tres vacías. La rutina `0x247ac0` de la biblioteca original lee siete bits de presencia y los desplazamientos de 32 bits de cada grupo en el orden `40, 08, 20, 04, 10, 02, 01` hexadecimal. Se contrastó con Ghidra 12.1.4, las instrucciones del ELF y la longitud de cada BLOB. La ruta `0x24ff70` del grupo `20` lee un vector de referencias de 17 bits antes de las colecciones de dibujo. Falta resolver esas referencias y validar un tramo completo contra el mapa original antes de conectarlo al cuadro.
+
+
 BMW publica su cartografía mediante escenas RAMSES. `MapCoreContent` expone contenidos especializados, no un servidor general de teselas; `MapApiLinksSD` expone topología, no el mapa completo con geometría y etiquetas. Una escena RAMSES tampoco equivale a teselas que podamos recolorear: el cliente propietario construye la escena. [Modelo de RAMSES](https://ramses-sdk.readthedocs.io/en/latest/core.html).
 
 Por debajo se ha localizado `org.genivi.navigation.mapviewercontrolext.MapViewerControlExt:v30_11`, con creación de instancias y salidas IVI/RAMSES. El NavController del i4 depende de `liborg.genivi.navigation.proxy.someip.so.3.1.12-21.47`. **Proxy y stub 21.47 se recuperaron de la unidad el 13-11-2026**, junto con GeniviAdapter, motores y estilos. La copia `19.48` del PSdZData, con `MapViewerControlExt:v26_1`, no se utiliza como sustituta de la revisión actual.

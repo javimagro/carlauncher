@@ -20,7 +20,11 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
     const { x, y, w: width, h: height } = telemetry;
     const bounds = mapPreview ? composition : telemetry;
     const telemetryX = x - bounds.x, telemetryY = y - bounds.y;
-    const preview = mapPreview ? createMapPreview(mapArea.w, mapArea.h, mapViewportWidth) : null;
+    const preview = mapPreview ? createMapPreview(mapViewportWidth, mapArea.h, telemetryX - 30) : null;
+    const overlapWidth = preview ? mapViewportWidth - telemetryX : 0;
+    const overlap = preview ? new Canvas(overlapWidth, height) : null;
+    const overlapBackground = preview ? new Canvas(overlapWidth, height) : null;
+    const right = preview ? new Canvas(width - overlapWidth, height) : null;
     let renderer;
     let layer;
     let frameKeys;
@@ -37,6 +41,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
     const art = loadArtwork('cockpit-weather.rgba.gz');
     const cv = new Recorder(width, height);
     const surface = new Canvas(width, height);
+    const background = new Canvas(width, height);
     let backgroundPixels;
 
     function open(now) {
@@ -162,31 +167,47 @@ function createCockpit(Client, get, log = console, { mapPreview = false, onParke
             if (preview) keys.push(zoom);
             if (frameKeys && keys.every((key, i) => key === frameKeys[i])) return;
 
+            const mapChanged = preview && (!frameKeys || zoom !== frameKeys[bands.length]);
+            const mapImage = mapChanged ? preview.render(zoom) : null;
             const dirty = frameKeys ? bands.filter((_, i) => keys[i] !== frameKeys[i]) : bands;
             const rects = [], pixels = [];
-            if (dirty.length) {
+            if (dirty.length || mapImage) {
                 if (!backgroundPixels) {
-                    drawCockpitBackground(surface);
+                    drawCockpitBackground(background);
+                    if (overlapBackground) overlapBackground.copyRows(background, 0, 0);
+                }
+                if (mapImage) {
+                    overlap.clear();
+                    overlap.copyRows(mapImage, -telemetryX, -telemetryY);
+                    overlap.blit(overlapBackground, 0, 0);
+                    surface.d.set(background.d);
+                    surface.copyRows(overlap, 0, 0);
                     backgroundPixels = surface.d.slice();
                 } else {
+                    backgroundPixels = backgroundPixels || background.d;
                     surface.d.set(backgroundPixels);
                 }
                 cv.reset();
                 drawCockpit(cv, readings, currentWeather, art);
                 play(cv.words(), surface);
-                const rgba = Buffer.from(surface.d.buffer, surface.d.byteOffset, surface.d.byteLength);
+                let readingSurface = surface, readingsX = telemetryX;
+                if (mapImage) {
+                    mapImage.copyRows(surface, telemetryX, telemetryY);
+                    rects.push({ x: 0, y: 0, w: mapImage.w, h: mapImage.h });
+                    pixels.push(Buffer.from(mapImage.d.buffer, mapImage.d.byteOffset, mapImage.d.byteLength));
+                    if (dirty.length) right.copyRows(surface, -overlapWidth, 0);
+                    readingSurface = right;
+                    readingsX += overlapWidth;
+                }
+                const rgba = Buffer.from(readingSurface.d.buffer, readingSurface.d.byteOffset, readingSurface.d.byteLength);
                 if (!preview && dirty.length === bands.length) {
                     if (renderer.pixels(layer, null, rgba) !== false) frameKeys = keys;
                     return;
                 }
                 dirty.forEach(([y, h]) => {
-                    rects.push({ x: telemetryX, y: telemetryY + y, w: width, h });
-                    pixels.push(rgba.slice(y * width * 4, (y + h) * width * 4));
+                    rects.push({ x: readingsX, y: telemetryY + y, w: readingSurface.w, h });
+                    pixels.push(rgba.slice(y * readingSurface.w * 4, (y + h) * readingSurface.w * 4));
                 });
-            }
-            if (preview && (!frameKeys || zoom !== frameKeys[bands.length])) {
-                rects.push({ x: 0, y: 0, w: mapArea.w, h: mapArea.h });
-                pixels.push(preview.pixels(zoom));
             }
             if (renderer.pixels(layer, rects, pixels.length > 1 ? Buffer.concat(pixels) : pixels[0]) !== false) frameKeys = keys;
         },
