@@ -5,16 +5,19 @@ const { mix } = require('./vendor/kit_canvas.js');
 // The shorter map image makes room for the readings in the same widget.
 const composition = { x: 400, y: 143, w: 1320, h: 622 };
 const mapViewportWidth = 1025;
-const readingsShiftLeft = 40;
+const readingsShiftLeft = 120;
 const mapArea = { x: composition.x, y: composition.y, w: mapViewportWidth - readingsShiftLeft, h: composition.h };
-const telemetry = { x: mapArea.x + mapArea.w, y: 185, w: composition.w - mapArea.w, h: 535 };
-const readableWidth = 255;
-const bands = [[0, 190], [190, 166], [356, 179]];
+const telemetry = { x: mapArea.x + mapArea.w, y: 185, w: composition.w - mapArea.w, h: 570 };
+const readableWidth = 335;
+const bands = [[0, 190], [190, 176], [366, 204]];
 const size = (fraction) => Math.round(composition.h * fraction);
-const weatherArtX = 76;
-const weatherArtWidth = 136;
-const weatherTextX = 214;
-const readingsX = 175;
+const scaleLeft = 20;
+const scaleRight = readableWidth - 10;
+const readingsX = (scaleLeft + scaleRight) / 2;
+const scaleWidth = scaleRight - scaleLeft;
+const weatherArtX = readingsX - 78;
+const weatherArtWidth = 148;
+const weatherTextX = readingsX + 78;
 const foreground = '#f2f5f7';
 const blue = '#79c9ec';
 const green = '#7bd88f';
@@ -23,7 +26,6 @@ const orange = '#ffa45b';
 const red = '#ff6b73';
 const preconditioningIconWidth = 41;
 const centered = { align: 'center' };
-const right = { align: 'right' };
 const bold = { align: 'center', font: 'bold' };
 const background = [0, 55, 108, 136, 136, 115, 66, 8, 0].map(alpha => [32, 42, 50, alpha]);
 const text = (value, decimals = 0) => Number.isFinite(value)
@@ -31,8 +33,7 @@ const text = (value, decimals = 0) => Number.isFinite(value)
 
 function fitText(cv, label, x, y, fontSize, color, opts, maximumWidth) {
     const fitted = Math.min(fontSize, fontSize * maximumWidth / cv.textWidth(label, fontSize, opts));
-    const halfWidth = opts.align === 'center' ? cv.textWidth(label, fitted, opts) / 2 : 0;
-    cv.text(label, Math.min(x, readableWidth - 6 - halfWidth), y, fitted, color, opts);
+    cv.text(label, x, y, fitted, color, opts);
 }
 
 function preconditioningIcon(cv, x, y, color = blue, scale = 1) {
@@ -59,15 +60,15 @@ function battery(cv, value, preconditioning) {
         value < 25 || (value > 40 && value <= 45) ? yellow : value > 45 ? orange : green;
     const label = text(value) + ' °C';
     const fanGap = 10, temperatureGap = 24;
-    const batteryWidth = 42, fanWidth = 34, rowCenterY = 277;
+    const batteryWidth = 42, fanWidth = 34, rowCenterY = 287;
     const preconditioningSpace = preconditioning === true ? fanWidth + fanGap : 0;
-    const iconWidth = preconditioningSpace + batteryWidth + temperatureGap, inset = 8;
-    const maxLabelWidth = readableWidth - iconWidth - 2 * inset;
+    const iconWidth = preconditioningSpace + batteryWidth + temperatureGap;
+    const maxLabelWidth = scaleWidth - iconWidth;
     const preferredSize = size(.082);
     const fontSize = Math.min(preferredSize, preferredSize * maxLabelWidth / cv.textWidth(label, preferredSize, bold));
     const labelWidth = cv.textWidth(label, fontSize, bold);
     const rowWidth = iconWidth + labelWidth;
-    const left = Math.min(readingsX - rowWidth / 2, readableWidth - inset - rowWidth);
+    const left = readingsX - rowWidth / 2;
     const iconX = left + preconditioningSpace;
     const labelX = iconX + batteryWidth + temperatureGap;
     if (preconditioning === true) fanIcon(cv, left + fanWidth / 2, rowCenterY, blue, 2.0);
@@ -81,9 +82,8 @@ function battery(cv, value, preconditioning) {
     cv.text(label, labelX + labelWidth / 2, rowCenterY + 17, fontSize, tint, bold);
 
     const stops = [[0, red], [10, yellow], [25, green], [40, green], [45, yellow], [50, orange], [70, red]];
-    const gaugeLeft = 24, gaugeWidth = readableWidth - gaugeLeft - 15;
-    const gaugeY = 335;
-    const point = (t) => [gaugeLeft + gaugeWidth * t, gaugeY - 27 * Math.pow(t, 7)];
+    const gaugeY = 345;
+    const point = (t) => [scaleLeft + scaleWidth * t, gaugeY - 27 * Math.pow(t, 7)];
     for (let i = 0; i < 70; i++) {
         const upper = stops.findIndex(([temp]) => temp > i);
         const [start, from] = stops[upper - 1];
@@ -116,14 +116,15 @@ function rain(cv, left, top) {
 
 function drawCockpitBackground(cv) {
     cv.clear([0, 0, 0, 0]);
-    cv.rampRect(readingsShiftLeft + 2, 2, telemetry.w - readingsShiftLeft - 4, telemetry.h - 4, 20, background);
+    const leftInset = 40;
+    cv.rampRect(leftInset + 2, 2, telemetry.w - leftInset - 4, telemetry.h - 4, 20, background);
 }
 
 function drawCockpit(cv, readings, weather, art) {
-    const weatherWidth = readableWidth - 6 - (weatherArtX + weatherArtWidth / 2) - 8;
+    const weatherWidth = 2 * (scaleRight - weatherTextX);
     if (weather) {
-        if (weather.name) fitText(cv, weather.name.toUpperCase(), readableWidth - 8, 30,
-            size(.048), foreground, right, readableWidth - 20);
+        if (weather.name) fitText(cv, weather.name.toUpperCase(), readingsX, 30,
+            size(.048), foreground, centered, scaleWidth);
         const icon = art(weather.icon);
         if (icon) {
             const scale = Math.min(weatherArtWidth / icon.w, 122 / icon.h);
@@ -146,12 +147,11 @@ function drawCockpit(cv, readings, weather, art) {
     const powerColor = !Number.isFinite(power) ? foreground : power < 0 ? '#70c5f1' :
         power >= 80 ? '#e65059' : power >= 30 ? yellow : green;
     const powerText = text(power, Math.abs(power) < 10 ? 1 : 0).replace(/,0$/, '');
-    fitText(cv, powerText + ' kW', readingsX, 488, size(.086), powerColor, bold, 176);
-    const powerRight = readableWidth - 10;
-    cv.line(20, 499, powerRight, 499, 3, '#4b9de0');
+    fitText(cv, powerText + ' kW', readingsX, 508, size(.086), powerColor, bold, scaleWidth);
+    cv.line(scaleLeft, 519, scaleRight, 519, 3, '#4b9de0');
     const unit = readings.trip.averageUnit || 'kWh/100 km';
     const average = text(readings.trip.average, 1) + ' ' + unit;
-    fitText(cv, average, powerRight, 529, size(.066), '#ffffff', right, powerRight - 10);
+    fitText(cv, average, readingsX, 554, size(.066), '#ffffff', centered, scaleWidth);
 }
 
 module.exports = { drawCockpitBackground, drawCockpit, preconditioningIcon, composition, mapArea, mapViewportWidth, telemetry, bands };

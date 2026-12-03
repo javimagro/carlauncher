@@ -100,6 +100,44 @@ test('late AA open after cancellation is returned only from its own context', as
     assert.deepEqual(f.commands, ['open 1 50', 'open 200 1000']);
 });
 
+test('when MAIN stays unavailable, release the attempt and let a later connection open it', async () => {
+    let response = 'error no reply';
+    const commands = [];
+    const f = fixture({ request: async command => { commands.push(command); return response; } });
+    await f.control.poll(origin, 1000);
+    const first = f.acquire();
+    await f.control.poll(origin, 1000);
+    assert.deepEqual(f.messages, [{ state: 'waiting-connection' }]);
+    f.clock(3501);
+    await f.control.poll(origin, 1000);
+    assert.equal(f.control.holding(), false);
+    assert.deepEqual(f.messages[1], { state: 'error', code: 'aa-connection-unavailable' });
+    await first.stop();
+    response = 'ok';
+    const second = f.acquire();
+    await f.control.poll(origin, 1000);
+    await f.control.poll(aa, 1000);
+    assert.equal(f.control.inputReady(), true);
+    assert.deepEqual(f.messages[2], { state: 'ready' });
+    f.control.abandon(); await second.stop();
+    assert.deepEqual(commands, ['open 1 50', 'open 1 50']);
+});
+
+test('a late native transition after an unsuccessful reply still belongs to the opening attempt', async () => {
+    const commands = [];
+    const f = fixture({ request: async command => {
+        commands.push(command);
+        return command === 'open 1 50' ? 'error no reply' : 'ok';
+    } });
+    await f.control.poll(origin, 1000);
+    const owner = f.acquire();
+    await f.control.poll(origin, 1000);
+    const closing = owner.stop();
+    f.clock(700); await f.control.poll(aa, 1000);
+    await f.control.poll(origin, 1000); await closing;
+    assert.deepEqual(commands, ['open 1 50', 'open 200 1000']);
+});
+
 test('cancelled AA opening waits through the old context before restoring its late activation', async () => {
     const f = fixture(); await f.control.poll(origin, 1000); const owner = f.acquire();
     await f.control.poll(origin, 1000);

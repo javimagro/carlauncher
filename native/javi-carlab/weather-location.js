@@ -2,6 +2,7 @@
 
 // DriveHub: forecast age 10 minutes, movement 1 km, periodic check every minute.
 const refreshMs = 10 * 60 * 1000, checkMs = 60000, movementKm = 1;
+const nameSource = 'ign-wms';
 const validLocation = (p) => !!p && Number.isFinite(p.latitude) && Math.abs(p.latitude) <= 90 &&
     Number.isFinite(p.longitude) && Math.abs(p.longitude) <= 180;
 function distance(a, b) {
@@ -10,21 +11,36 @@ function distance(a, b) {
 }
 const rounded = (point) => ({ latitude: Number(point.latitude.toFixed(3)), longitude: Number(point.longitude.toFixed(3)) });
 function nameFor(location, get) {
-    const point = location.longitude + ',' + location.latitude;
-    const url = 'https://api-features.ign.es/collections/administrativeunit/items?bbox=' + point + ',' + point +
-        '&limit=1&skipGeometry=true&f=json';
+    const { longitude, latitude } = location, halfSpan = 0.0001;
+    const bounds = [longitude - halfSpan, latitude - halfSpan, longitude + halfSpan, latitude + halfSpan];
+    // Identify the centre pixel against the administrative polygons. Asking
+    // API-Features for a point-sized bbox matches enclosing rectangles.
+    const layer = 'AU.AdministrativeUnit';
+    const url = 'https://www.ign.es/wms-inspire/unidades-administrativas?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo' +
+        '&LAYERS=' + layer + '&QUERY_LAYERS=' + layer + '&STYLES=&SRS=EPSG:4326&WIDTH=101&HEIGHT=101&X=50&Y=50' +
+        '&FORMAT=image/png&INFO_FORMAT=application/json&FEATURE_COUNT=8&propertyName=nationallevel,nameunit&BBOX=' +
+        bounds.map(value => value.toFixed(6)).join(',');
     return Promise.resolve().then(() => get(url, 16 * 1024)).then((bytes) => {
         const { features } = JSON.parse(bytes.toString('utf8'));
-        const properties = Array.isArray(features) && features[0] && features[0].properties;
-        const name = properties && /^(Municipio|Provincia)$/i.test(properties.nationallevelname) && properties.nameunit;
-        return typeof name === 'string' ? name.slice(0, 100).replace(/[\x00-\x1f\x7f]/g, ' ').trim() : '';
+        if (!Array.isArray(features)) return '';
+        const municipalities = new Set(), provinces = new Set();
+        for (const feature of features) {
+            const p = feature && feature.properties;
+            if (!p || typeof p.nameunit !== 'string' || typeof p.nationallevel !== 'string') continue;
+            const name = p.nameunit.slice(0, 100).replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+            if (!name) continue;
+            if (p.nationallevel.endsWith('/4thOrder')) municipalities.add(name);
+            else if (p.nationallevel.endsWith('/3rdOrder')) provinces.add(name);
+        }
+        if (municipalities.size === 1) return municipalities.values().next().value;
+        return provinces.size === 1 ? provinces.values().next().value : '';
     }).catch(() => '');
 }
 function createWeather(options, changed) {
     const clock = options.now || Date.now;
     let cache = options.cache;
     if (!cache || !validLocation(cache.location) || !Number.isFinite(cache.at) || !cache.value || !Number.isFinite(cache.value.temp)) cache = null;
-    if (cache && cache.value.name === 'Ubicación actual') {
+    if (cache && cache.nameSource !== nameSource) {
         cache = Object.assign({}, cache, { value: Object.assign({}, cache.value, { name: '' }) });
     }
     let location, active = false, closed = false, pending = false, generation = 0, checkAt = 0, retryAt = 0, failed = false;
@@ -56,16 +72,17 @@ function createWeather(options, changed) {
             publish(now);
             if (pending || now < retryAt || now < checkAt) return;
             checkAt = now + checkMs;
-            if (cache && now >= cache.at && now - cache.at < refreshMs && distance(cache.location, location) < movementKm) return;
+            if (cache && cache.nameSource === nameSource && now >= cache.at &&
+                now - cache.at < refreshMs && distance(cache.location, location) < movementKm) return;
             const request = { location, generation };
             const valid = () => !closed && active && request.generation === generation && location && distance(request.location, location) < movementKm;
             const requestPoint = rounded(location);
             pending = true;
             Promise.resolve().then(() => {
                 if (!valid()) return;
-                const previous = cache && rounded(cache.location);
-                const savedName = previous && previous.latitude === requestPoint.latitude && previous.longitude === requestPoint.longitude && cache.value.name;
-                const name = savedName || nameFor(requestPoint, options.get);
+                const savedName = cache && cache.nameSource === nameSource &&
+                    distance(cache.location, request.location) < 0.025 && cache.value.name;
+                const name = savedName || nameFor(request.location, options.get);
                 const forecast = Promise.resolve().then(() => options.get(options.url(requestPoint), 512 * 1024))
                     .then((bytes) => valid() ? options.parse(JSON.parse(bytes.toString('utf8')), '') : undefined);
                 return Promise.all([forecast, name]);
@@ -73,7 +90,7 @@ function createWeather(options, changed) {
                 if (!result || !valid()) return;
                 const [forecast, name] = result;
                 if (!forecast) return;
-                cache = { location: request.location, at: clock(), value: Object.assign(forecast, { name }) };
+                cache = { location: request.location, at: clock(), nameSource, value: Object.assign(forecast, { name }) };
                 if (options.store) options.store(cache);
                 retryAt = 0; failed = false;
             }).catch(() => {

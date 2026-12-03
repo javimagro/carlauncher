@@ -4,7 +4,7 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs/promises'), os = require('node:os'), path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { createAAUI } = require('../../native/javi-carlab/aa-ui');
-const { drawAA, drawSettings, drawMenu, layout, menuActions } = require('../../native/javi-carlab/aa-view');
+const { drawAA, drawSettings, drawMenu, layout, menuActions, loadingMessage } = require('../../native/javi-carlab/aa-view');
 const { map, home, viewport, preconditioningButton, energyBar } = require('../../native/javi-carlab/drivehub-state');
 const { toggle } = require('../../native/javi-carlab/navigation-view');
 const { geometry, resolveGeometry, fitGeometry } = require('../../native/javi-carlab/aa-frame');
@@ -81,6 +81,28 @@ test('a retained AA picture is shown immediately with a reconnection notice and 
     assert(!f.calls.some(call => call[0] === 'touch'));
     choose(f.ui, 'bmw');
     assert.deepEqual(f.calls.filter(call => call[0] === 'visible').at(-1), ['visible', false, undefined]);
+    f.ui.close();
+});
+
+test('the AA connection wait shows the phone and car with moving pulses on black', () => {
+    const f = fixture(), draws = [];
+    const cv = {};
+    for (const op of ['roundRect', 'strokeRoundRect', 'line', 'polyline', 'circle', 'card', 'video', 'text'])
+        cv[op] = (...args) => draws.push([op, ...args]);
+    f.state.state = 'waiting-connection';
+    f.state.preview = true;
+    const title = 'Esperando conexión con Android Auto';
+    assert.equal(loadingMessage(f.state), title, 'the UI schedules new frames while waiting');
+    drawAA(cv, f.ui, false, 0);
+    assert.deepEqual(draws[0], ['roundRect', map.x, map.y, map.w, map.h, 10, '#000000']);
+    assert.deepEqual(draws.filter(d => d[0] === 'text').map(d => d[1]), [title]);
+    assert.equal(draws.filter(d => d[0] === 'strokeRoundRect').length, 2);
+    const pulses = draws.filter(d => d[0] === 'circle' && Array.isArray(d[4]));
+    assert.equal(pulses.length, 5);
+    assert(!draws.some(d => d[0] === 'card' || d[0] === 'video'));
+    draws.length = 0;
+    drawAA(cv, f.ui, true, 420);
+    assert.notDeepEqual(draws.filter(d => d[0] === 'circle' && Array.isArray(d[4])), pulses);
     f.ui.close();
 });
 

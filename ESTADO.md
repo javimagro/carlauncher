@@ -1,4 +1,9 @@
-# Estado de BMWLauncher · 02-12-2026
+# Estado de BMWLauncher · 03-12-2026
+
+## Versión de prueba 0.2.38
+
+- App y motor **0.2.38**. Android Auto espera y reintenta si iDrive no abre MAIN. El cuadro gana 80 píxeles útiles hacia la izquierda, centra sus lecturas y baja la potencia y la batería. El tiempo usa la consulta puntual del IGN para nombrar el municipio o la provincia.
+- La prueba de radio del HUD en el i4 confirma que todavía se ve la vista de serie al aparecer y retirarse la lista. El renderer registró retirada y recuperación del widget. Sigue pendiente identificar la petición que causa el cambio de escena. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.38).
 
 ## Versión de prueba 0.2.37
 

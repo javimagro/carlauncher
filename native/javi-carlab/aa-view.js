@@ -21,6 +21,7 @@ const centered = { align: 'center' };
 const loadingTitle = { align: 'center', font: 'bold' };
 const loadingBar = { width: 280, height: 8, segment: 84, cycleMs: 2200 };
 const loadingLabels = {
+    'waiting-connection': 'Esperando conexión con Android Auto',
     starting: 'Conectando Android Auto…',
     armed: 'Preparando la imagen de Android Auto…',
     'recovery-needed': 'Reconectando Android Auto…',
@@ -46,6 +47,27 @@ function drawLoading(cv, box, message, now) {
     cv.roundRect(x, y, width, height, radius, palettes.night.line);
     cv.card(x + phase * (width - segment), y, segment, height, radius,
         [[0, '#B5DFFF'], [1, palettes.night.accent]]);
+}
+function drawConnectionWait(cv, box, message, now) {
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    const p = palettes.night, phone = cx - 128, car = cx + 128, y = cy - 34;
+    // Phone and car stay legible throughout the pulse cycle.
+    cv.roundRect(phone - 40, y - 40, 80, 80, 20, p.control);
+    cv.strokeRoundRect(phone - 14, y - 24, 28, 48, 6, 2.5, p.text);
+    cv.line(phone - 4, y + 16, phone + 4, y + 16, 2, p.text);
+    cv.roundRect(car - 40, y - 40, 80, 80, 20, p.control);
+    cv.polyline([[car - 22, y], [car - 15, y - 17], [car + 15, y - 17], [car + 22, y]], 2.5, p.text);
+    cv.strokeRoundRect(car - 24, y, 48, 16, 5, 2.5, p.text);
+    cv.line(car - 17, y + 16, car - 17, y + 22, 3, p.text);
+    cv.line(car + 17, y + 16, car + 17, y + 22, 3, p.text);
+    for (const x of [car - 15, car + 15]) cv.circle(x, y + 7, 2, p.text);
+    for (let i = 0; i < 5; i++) {
+        const x = cx + (i - 2) * 23;
+        const phase = ((now % 1750) / 1750 - i * .12) * 2 * Math.PI;
+        const strength = Math.pow((1 + Math.cos(phase)) / 2, 4);
+        cv.circle(x, y, 5 + strength * 5, [68, 173, 246, Math.round(78 + strength * 177)]);
+    }
+    cv.text(message, cx, cy + 56, 28, p.text, loadingTitle);
 }
 function drawSettings(cv, ui) {
     if (!ui) return;
@@ -93,7 +115,10 @@ function drawAA(cv, ui, night, now = Date.now()) {
     const paused = status.state === 'error';
     cv.roundRect(box.x, box.y, box.w, box.h, 10, loading || paused || !picture ? '#000000' : p.ground);
     const preview = status.preview && picture;
-    if (loading && !preview) {
+    if (status.state === 'waiting-connection') {
+        drawConnectionWait(cv, box, loading, now);
+        return;
+    } else if (loading && !preview) {
         drawLoading(cv, box, loading, now);
         return;
     }

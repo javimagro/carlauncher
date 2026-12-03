@@ -37,12 +37,13 @@ function download(url, limit, lookup, redirects = 3) {
             return;
         }
         // The IGN chain uses a root newer than Node 8's bundled certificates.
-        if (address.hostname === 'api-features.ign.es' && !ignCa) {
+        const ign = address.hostname === 'www.ign.es';
+        if (ign && !ignCa) {
             ignCa = fs.readFileSync(path.join(__dirname, 'bin/ca-certificates.crt'));
         }
         const request = https.get({
             hostname: address.hostname, path: address.pathname + address.search, lookup,
-            ca: address.hostname === 'api-features.ign.es' ? ignCa : undefined,
+            ca: ign ? ignCa : undefined,
             headers: { 'User-Agent': 'BMWLauncher/0.2 (+https://github.com/javimagro/carlauncher)', 'Accept-Encoding': 'identity' }
         }, (res) => {
             if (redirects && [301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {

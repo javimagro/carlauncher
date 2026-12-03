@@ -143,14 +143,15 @@ function createIntegration(gpu, options) {
     function fail(job, code, errno) {
         if (!active(job)) return;
         code = diagnosticCode(code) || 'playback';
+        const waitingConnection = code === 'aa-connection-unavailable';
         firstFailure = code;
         const nativeError = Number.isInteger(errno) && errno > 0 && errno <= 4095 ? ' · errno ' + errno : '';
-        log.warn('BMWLauncher AA: fallo ' + code + nativeError);
+        if (!waitingConnection) log.warn('BMWLauncher AA: fallo ' + code + nativeError);
         const drained = stopJob(previewFrame());
         if (code === 'geometry-confirmation-required') { update('error', { code }); return; }
         const pending = {};
         retry = pending;
-        update('retrying', { code });
+        update(waitingConnection ? 'waiting-connection' : 'retrying', { code });
         drained.then(() => {
             if (retry !== pending || blocked || closed || !shown || !capable) return;
             pending.timer = setTimeout(() => {
@@ -250,14 +251,16 @@ function createIntegration(gpu, options) {
             return;
         }
         job.focusStarting = true;
-        update('armed');
+        if (state.state !== 'waiting-connection') update('armed');
         if (!active(job)) return;
         try {
             job.focus = (options.createFocus || createFocus)(applet, message => {
                 if (!active(job)) return;
                 if (message.state === 'error') fail(job, message.code);
+                else if (message.state === 'waiting-connection') update('waiting-connection');
                 else if (message.state === 'ready') {
                     job.focusReady = true;
+                    if (state.state === 'waiting-connection') update('armed');
                     // A provider can report ready synchronously during creation;
                     // wait until its release handle belongs to this generation.
                     if (ownsFormat) Promise.resolve().then(() => configureFormat(job));
@@ -307,7 +310,7 @@ function createIntegration(gpu, options) {
                     // Input is enabled only by a verified transport, never by video alone.
                     if (active(job) && options.input) options.input.setVisible(true);
                 } else if (value === 'list') listeners.slice().forEach(fn => fn());
-                else update(value, detail);
+                else if (value !== 'starting' || state.state !== 'waiting-connection') update(value, detail);
             };
             const playback = { preserveFrame: job.retries > 0 || !!previewFrame() };
             if (ownsFormat) player.arm(job.identity, changed, playback);
@@ -324,7 +327,8 @@ function createIntegration(gpu, options) {
             return;
         }
         const job = { retries: 0, initialBytes: initialCapacity, epoch: ++epoch }; current = job;
-        update('starting'); launch(job);
+        if (state.state !== 'waiting-connection') update('starting');
+        launch(job);
     }
     return {
         ready(info) {
