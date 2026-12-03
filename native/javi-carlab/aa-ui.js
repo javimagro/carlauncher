@@ -2,7 +2,7 @@
 
 const { viewport, contains } = require('./drivehub-state');
 const { mapInputPoint } = require('./aa-frame');
-const { layout, menuActions } = require('./aa-view');
+const { layout, menuActions, showsConnectionWait } = require('./aa-view');
 
 function touchPoint(frame, x, y, clamp) {
     const point = frame && frame.geometry && mapInputPoint(layout.content, x, y, clamp, frame.geometry);
@@ -16,10 +16,18 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
     const state = { source: initial || (adapter ? 'aa' : 'bmw'), hasAA: !!adapter, menu: false, menuIndex: 0 };
     let visible = false, active = false, closed = false, inputFocused = false, gesture, lastPoint, unwatch;
     let listOpen = false;
+    let waitSince;
     let menuKnob, menuPressed = false, closing;
     changed = changed || (() => {}); notify = notify || (() => {});
     action = action || (() => {});
     function status() { return adapter && adapter.status() || { state: 'unavailable', inputReady: false }; }
+    function frame() { return active && adapter.frame(); }
+    function showingConnectionWait() { return active && !state.menu && showsConnectionWait(status(), frame()); }
+    function connectionElapsed(now) {
+        if (!showingConnectionWait()) { waitSince = undefined; return undefined; }
+        if (waitSince === undefined || now < waitSince) waitSince = now;
+        return now - waitSince;
+    }
     function available() { const s = status(); return visible && active && s.state === 'playing' && !!s.inputReady; }
     function synchronizeTouch() {
         const next = available() && !state.menu;
@@ -39,12 +47,14 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
     }
     function refresh() {
         if (closed) return;
+        if (!showingConnectionWait()) waitSince = undefined;
         checkGesture();
         synchronizeTouch(); changed();
     }
     if (adapter && adapter.changed) unwatch = adapter.changed(refresh);
     function setActive(next, keepPicture) {
         if (next === active) return;
+        waitSince = undefined;
         cancel(); active = next; synchronizeTouch(); adapter.setVisible(next, keepPicture); changed();
     }
     function update(onScreen, diagnostics) {
@@ -73,6 +83,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
         return true;
     }
     function showMenu(open) {
+        waitSince = undefined;
         cancel(); state.menu = open; menuKnob = undefined; menuPressed = false;
         if (open) state.menuIndex = menuActions.indexOf(state.source);
         synchronizeTouch(); changed();
@@ -122,7 +133,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
     return {
         state, status, update, touch, select,
         dismiss() { if (state.menu) showMenu(false); },
-        frame: () => active && adapter.frame(),
+        frame, connectionElapsed,
         ready(info) { if (adapter) adapter.ready(info); },
         controller(event) {
             if (closed || state.source === 'aa') return false;

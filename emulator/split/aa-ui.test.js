@@ -4,10 +4,11 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs/promises'), os = require('node:os'), path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { createAAUI } = require('../../native/javi-carlab/aa-ui');
-const { drawAA, drawSettings, drawMenu, layout, menuActions, loadingMessage } = require('../../native/javi-carlab/aa-view');
+const { drawAA, drawSettings, drawMenu, layout, menuActions, connectionAnimationActive } = require('../../native/javi-carlab/aa-view');
 const { map, home, viewport, preconditioningButton, energyBar } = require('../../native/javi-carlab/drivehub-state');
 const { toggle } = require('../../native/javi-carlab/navigation-view');
 const { geometry, resolveGeometry, fitGeometry } = require('../../native/javi-carlab/aa-frame');
+const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
 function fixture() {
     const calls = [], state = { state: 'playing', inputReady: true }; let change;
     let frame = { id: 7, geometry };
@@ -23,47 +24,47 @@ function fixture() {
 }
 const tap = (ui, box) => { ui.touch('down', box.x + box.w / 2, box.y + box.h / 2); ui.touch('up', box.x + box.w / 2, box.y + box.h / 2); };
 const choose = (ui, action) => { if (!ui.state.menu) tap(ui, layout.settings); tap(ui, layout[action]); };
-test('AA shows which control is missing and retains a paused loading indicator on uncertain cleanup', () => {
+test('AA leaves an actionable restoration failure visible when native cleanup is uncertain', () => {
     const f = fixture(); f.frame(undefined);
-    const labels = [], cv = { roundRect() {}, card() {}, text(label) { labels.push(label); } };
-    f.state.state = 'waiting'; f.state.detail = 'return-context-unavailable';
-    drawAA(cv, f.ui, true);
-    assert(labels.includes('Esperando la pantalla anterior de iDrive…'));
-    labels.length = 0;
+    const labels = [], cv = { roundRect() {}, text(label) { labels.push(label); } };
     f.state.state = 'error'; f.state.detail = 'capture-stop-unconfirmed'; f.state.failure = 'capture-prepare';
     drawAA(cv, f.ui, true);
     assert.deepEqual(labels, ['iDrive aún no ha liberado Android Auto']);
+    f.ui.close();
 });
-test('AA shows the current phase on a black panel with a moving bar until it plays or fails', () => {
-    const f = fixture(), draws = [];
-    f.ui.update(true, false, true);
-    const cv = {};
-    for (const op of ['roundRect', 'card', 'text', 'video']) cv[op] = (...args) => draws.push([op, ...args]);
-    function render(phase, now, night) {
-        f.state.state = phase;
-        draws.length = 0;
-        drawAA(cv, f.ui, night, now);
-        return draws.slice();
+
+function recordAA(ui, now, box = map) {
+    const draws = [], cv = new Recorder(1960, 572);
+    for (const op of ['roundRect', 'arc', 'circle', 'text', 'alpha', 'image', 'video', 'card'])
+        cv[op] = (...args) => draws.push([op, ...args]);
+    drawAA(cv, ui, true, now, box);
+    return { draws, cv };
+}
+const waitTitle = 'Esperando conexión con el teléfono';
+test('AA shows one waiting message through startup and returns to it after losing projection', () => {
+    const f = fixture();
+    f.ui.update(true, false);
+    f.frame(undefined);
+    const expectWait = (now) => {
+        const { draws } = recordAA(f.ui, now);
+        assert.deepEqual(draws.filter(d => d[0] === 'text').map(d => d[1]), [waitTitle]);
+        assert(!draws.some(d => d[0] === 'video' || d[0] === 'card'));
+    };
+    for (const [i, state] of ['unavailable', 'waiting', 'starting', 'armed', 'waiting-connection'].entries()) {
+        f.state.state = state; f.refresh(); expectWait(i * 300);
     }
-    const connecting = render('starting', 0, false);
-    const preparing = render('armed', 850, true);
-    const reconnecting = render('recovery-needed', 1050, false), retrying = render('retrying', 1100, false);
-    for (const [calls, title] of [[connecting, 'Conectando Android Auto…'],
-        [preparing, 'Preparando la imagen de Android Auto…'], [reconnecting, 'Reconectando Android Auto…'],
-        [retrying, 'Reintentando la conexión de Android Auto…']]) {
-        assert.deepEqual(calls[0], ['roundRect', map.x, map.y, map.w, map.h, 10, '#000000']);
-        const text = calls.find(call => call[0] === 'text'), rail = calls[2], segment = calls[3];
-        assert.equal(text[1], title);
-        assert(text[3] < rail[2]);
-        assert(segment[1] >= rail[1] && segment[1] + segment[3] <= rail[1] + rail[3]);
-        assert(!calls.some(call => call[0] === 'video'));
-    }
-    assert(connecting[3][1] < preparing[3][1] && preparing[3][1] < reconnecting[3][1]);
-    const playing = render('playing', 1500, false);
-    assert(playing.some(call => call[0] === 'video'));
-    assert(!playing.some(call => call[0] === 'card'));
-    assert.deepEqual(render('error', 1400, false), render('error', 1800, true));
-    assert(!render('unavailable', 1800, false).some(call => call[0] === 'card'));
+    f.state.state = 'playing'; f.refresh();
+    expectWait(1300);
+    f.frame({ id: 8, geometry }); f.refresh();
+    const playing = recordAA(f.ui, 1400).draws;
+    assert(playing.some(d => d[0] === 'video' && d[1] === 8));
+    assert(!playing.some(d => d[0] === 'image' || d[0] === 'text'));
+    assert.equal(f.ui.connectionElapsed(1500), undefined);
+    f.state.state = 'retrying'; f.state.detail = 'video-lost'; f.refresh();
+    expectWait(1600);
+    assert.equal(f.ui.connectionElapsed(1620), 20);
+    f.state.state = 'playing'; f.frame({ id: 9, geometry }); f.refresh();
+    assert(recordAA(f.ui, 2000).draws.some(d => d[0] === 'video' && d[1] === 9));
     f.ui.close();
 });
 test('a retained AA picture is shown immediately with a reconnection notice and no touch', () => {
@@ -84,26 +85,42 @@ test('a retained AA picture is shown immediately with a reconnection notice and 
     f.ui.close();
 });
 
-test('the AA connection wait shows the phone and car with moving pulses on black', () => {
-    const f = fixture(), draws = [];
-    const cv = {};
-    for (const op of ['roundRect', 'strokeRoundRect', 'line', 'polyline', 'circle', 'card', 'video', 'text'])
-        cv[op] = (...args) => draws.push([op, ...args]);
-    f.state.state = 'waiting-connection';
-    f.state.preview = true;
-    const title = 'Esperando conexión con Android Auto';
-    assert.equal(loadingMessage(f.state), title, 'the UI schedules new frames while waiting');
-    drawAA(cv, f.ui, false, 0);
-    assert.deepEqual(draws[0], ['roundRect', map.x, map.y, map.w, map.h, 10, '#000000']);
-    assert.deepEqual(draws.filter(d => d[0] === 'text').map(d => d[1]), [title]);
-    assert.equal(draws.filter(d => d[0] === 'strokeRoundRect').length, 2);
-    const pulses = draws.filter(d => d[0] === 'circle' && Array.isArray(d[4]));
-    assert.equal(pulses.length, 5);
-    assert(!draws.some(d => d[0] === 'card' || d[0] === 'video'));
-    draws.length = 0;
-    drawAA(cv, f.ui, true, 420);
-    assert.notDeepEqual(draws.filter(d => d[0] === 'circle' && Array.isArray(d[4])), pulses);
-    f.ui.close();
+test('AA centres the original emblem and label with three waves, sparks and a pause at both widths', () => {
+    for (const box of [map, { ...map, w: 1952, h: 516 }]) {
+        const f = fixture();
+        f.state.state = 'waiting-connection';
+        f.state.preview = true;
+        f.ui.update(true, false);
+        const first = recordAA(f.ui, 0, box).draws;
+        assert.deepEqual(first[0], ['roundRect', box.x, box.y, box.w, box.h, 10, '#000000']);
+        assert(connectionAnimationActive(f.ui.connectionElapsed(33)));
+        const { draws, cv } = recordAA(f.ui, 1050, box);
+        const label = draws.find(d => d[0] === 'text');
+        const glow = draws.find(d => d[0] === 'image');
+        const emblem = draws.filter(d => d[0] === 'image').at(-1);
+        assert.deepEqual([emblem[1].w, emblem[1].h], [256, 262]);
+        assert(emblem[5] > first.filter(d => d[0] === 'image').at(-1)[5], 'the emblem grows on entry');
+        assert.equal(label[1], waitTitle);
+        assert.equal(label[2], box.x + box.w / 2);
+        assert(cv.textWidth(label[1], label[4], label[6]) < box.w - 32);
+        assert.equal(Math.round(label[3] - label[4] * 0.82 - (glow[3] + glow[5])), 28);
+        assert.equal(draws.filter(d => d[0] === 'arc').length, 9, 'three waves with edges and halos');
+        assert(draws.some(d => d[0] === 'circle'), 'sparks');
+        assert(!draws.some(d => d[0] === 'video' || d[0] === 'card'));
+        const still = recordAA(f.ui, 2600, box).draws;
+        assert(!still.some(d => d[0] === 'arc' || d[0] === 'circle'));
+        assert(!connectionAnimationActive(f.ui.connectionElapsed(2600)));
+        assert(connectionAnimationActive(f.ui.connectionElapsed(4050)));
+        assert.equal(recordAA(f.ui, 5050, box).draws.filter(d => d[0] === 'arc').length, 9);
+        f.ui.update(false, false);
+        assert.equal(f.ui.connectionElapsed(5200), undefined);
+        assert(!connectionAnimationActive(f.ui.connectionElapsed(5300)));
+        f.ui.update(true, false);
+        assert.equal(f.ui.connectionElapsed(6000), 0);
+        tap(f.ui, layout.settings);
+        assert.equal(f.ui.connectionElapsed(6100), undefined);
+        f.ui.close();
+    }
 });
 
 test('AA uses the whole left panel and the same settings dialog opens from all three modes', () => {

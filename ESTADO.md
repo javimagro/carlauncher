@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 03-12-2026
 
+## Versión de prueba 0.2.39
+
+- App y motor **0.2.39**. El panel de espera de Android Auto usa el logotipo azul local, tres ondas y el texto «Esperando conexión con el teléfono». Arranque sin teléfono, llegada del primer fotograma, pérdida de vídeo, reconexión y ocultación cubiertos en local. Pendiente comprobar estas transiciones en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.39).
+
 ## Versión de prueba 0.2.38
 
 - App y motor **0.2.38**. Android Auto espera y reintenta si iDrive no abre MAIN. El cuadro gana 80 píxeles útiles hacia la izquierda, centra sus lecturas y baja la potencia y la batería. El tiempo usa la consulta puntual del IGN para nombrar el municipio o la provincia.

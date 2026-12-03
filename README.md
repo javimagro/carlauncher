@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.39 · Espera de Android Auto
+
+El panel izquierdo muestra «Esperando conexión con el teléfono» sobre fondo negro, con el logotipo azul de Android Auto y tres ondas luminosas. La proyección toma el panel en cuanto hay un fotograma válido. La espera reaparece si se pierde la conexión.
+
+Para probar por USB, extrae el ZIP en la raíz y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.39** desde MGU Store. Para volver atrás, reinstala ambos componentes de la 0.2.38. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.39)
+
 ## 0.2.38 · Android Auto, cuadro y localidad
 
 Cuando iDrive mantiene BMWLauncher en pantalla sin abrir Android Auto, el panel muestra «Esperando conexión con Android Auto» con una animación de teléfono y coche. La aplicación vuelve a intentarlo con una espera gradual. El panel del tiempo y el cuadro piden al IGN la unidad administrativa que contiene el punto GPS.
