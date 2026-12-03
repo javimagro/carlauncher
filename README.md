@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.40 · Separación de las lecturas del cuadro
+
+La potencia y el consumo medio tienen más espacio a ambos lados de la línea azul. La curva de la batería queda más cerca de su temperatura.
+
+Para probar por USB, extrae el ZIP en la raíz y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.40** desde MGU Store. Para volver atrás, reinstala ambos componentes de la 0.2.39. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.40)
+
 ## 0.2.39 · Espera de Android Auto
 
 El panel izquierdo muestra «Esperando conexión con el teléfono» sobre fondo negro, con el logotipo azul de Android Auto y tres ondas luminosas. La proyección toma el panel en cuanto hay un fotograma válido. La espera reaparece si se pierde la conexión.

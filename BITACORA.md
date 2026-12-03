@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-03 · Separación de las lecturas del cuadro
+
+- Respecto a 0.2.39, la cifra de potencia sube 20 píxeles y la línea azul sube 9. El consumo medio conserva su línea base. El hueco crece 11 píxeles por encima de la línea y 9 por debajo. La curva de la batería sube 10 píxeles hacia la lectura de temperatura.
+- Se compararon capturas con lecturas normales y extremas en Node 8.16.2. En la captura normal quedan 21 píxeles entre la potencia y la línea azul y 15 entre la línea y el consumo medio. La línea conserva 307 píxeles opacos con los mismos extremos horizontales. Pasaron 590 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`.
+
 ## 2026-12-03 · Espera animada de conexión con Android Auto
 
 - Se usó el logotipo azul incrustado en la referencia aportada por Javi. Su SVG tiene SHA-256 `14d0400a0be5e9acc5b919b2cbcd1ede900706608cf502f3374de9d60d3bc729`. Se rasterizó a 256 × 262 píxeles con transparencia para el atlas local `aa-logo.rgba.gz`. El atlas incluye el difuminado luminoso que usa el compositor.

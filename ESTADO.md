@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 03-12-2026
 
+## Versión de prueba 0.2.40
+
+- App y motor **0.2.40**. Más separación entre la potencia, la línea azul y el consumo medio. La curva de batería se acerca 10 píxeles a su temperatura. Ajuste comprobado en las capturas del simulador. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.40).
+
 ## Versión de prueba 0.2.39
 
 - App y motor **0.2.39**. El panel de espera de Android Auto usa el logotipo azul local, tres ondas y el texto «Esperando conexión con el teléfono». Arranque sin teléfono, llegada del primer fotograma, pérdida de vídeo, reconexión y ocultación cubiertos en local. Pendiente comprobar estas transiciones en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.39).

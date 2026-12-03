@@ -82,7 +82,7 @@ function battery(cv, value, preconditioning) {
     cv.text(label, labelX + labelWidth / 2, rowCenterY + 17, fontSize, tint, bold);
 
     const stops = [[0, red], [10, yellow], [25, green], [40, green], [45, yellow], [50, orange], [70, red]];
-    const gaugeY = 345;
+    const gaugeY = 335;
     const point = (t) => [scaleLeft + scaleWidth * t, gaugeY - 27 * Math.pow(t, 7)];
     for (let i = 0; i < 70; i++) {
         const upper = stops.findIndex(([temp]) => temp > i);
@@ -147,8 +147,8 @@ function drawCockpit(cv, readings, weather, art) {
     const powerColor = !Number.isFinite(power) ? foreground : power < 0 ? '#70c5f1' :
         power >= 80 ? '#e65059' : power >= 30 ? yellow : green;
     const powerText = text(power, Math.abs(power) < 10 ? 1 : 0).replace(/,0$/, '');
-    fitText(cv, powerText + ' kW', readingsX, 508, size(.086), powerColor, bold, scaleWidth);
-    cv.line(scaleLeft, 519, scaleRight, 519, 3, '#4b9de0');
+    fitText(cv, powerText + ' kW', readingsX, 488, size(.086), powerColor, bold, scaleWidth);
+    cv.line(scaleLeft, 510, scaleRight, 510, 3, '#4b9de0');
     const unit = readings.trip.averageUnit || 'kWh/100 km';
     const average = text(readings.trip.average, 1) + ' ' + unit;
     fitText(cv, average, readingsX, 554, size(.066), '#ffffff', centered, scaleWidth);
