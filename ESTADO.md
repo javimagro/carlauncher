@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 04-12-2026
 
+## Versión de prueba 0.2.51
+
+- El cuadro escala sus lecturas por la altura completa de la escena. El icono del tiempo y la barra de batería ganan tamaño con el encuadre del mapa existente.
+- El parche independiente de Renderer 0.6.15 evita que la barra de climatización cierre BMWLauncher y comunica la cobertura nativa. La simulación confirma la recuperación del contexto al salir de la cámara. Queda comprobar la transición física y que el HUD mantenga la lista de emisoras al identificar la orden que retira la escena del cuadro. [Release y ZIP USB de BMWLauncher](https://github.com/javimagro/carlauncher/releases/tag/v0.2.51)
+
 ## Versión de prueba 0.2.50
 
 - El mapa conserva las vías al cambiar la cobertura precargada o recibir una respuesta incompleta. Los tramos cortos se transportan con el resto de su tesela. El fundido empieza donde las dos capas comparten fondo y evita la raya junto al tiempo.

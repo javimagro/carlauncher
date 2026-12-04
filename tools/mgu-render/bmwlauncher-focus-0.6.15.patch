@@ -1,0 +1,164 @@
+diff --git a/native/mgu-render/js/mgu_render_client.js b/native/mgu-render/js/mgu_render_client.js
+index 9bf98b0..f5f3f9f 100644
+--- a/native/mgu-render/js/mgu_render_client.js
++++ b/native/mgu-render/js/mgu_render_client.js
+@@ -221,7 +221,10 @@ class RenderClient extends EventEmitter {
+             this.visible = false;
+             this.emit('closed');
+         } else if (type === X.STATE) {
+-            this.emit('state', { mode: MODE_NAMES[p.readUInt32LE(0)], onScreen: !!p.readUInt32LE(4), front: !!p.readUInt32LE(8) });
++            if (p.length < 12) return;
++            const state = { mode: MODE_NAMES[p.readUInt32LE(0)], onScreen: !!p.readUInt32LE(4), front: !!p.readUInt32LE(8) };
++            if (p.length >= 16) state.covered = !!(p.readUInt32LE(12) & 1);
++            this.emit('state', state);
+         } else if (type === X.CCU && p.length >= 5) {
+             this.emit('ccu', { seq: p[0], knob: p.readUInt16BE(1), press: p[3], tilt: p[4], raw: Buffer.from(p) });
+         } else if (type === E.TICK) {
+diff --git a/native/mgu-render/src/launcher-touch.h b/native/mgu-render/src/launcher-touch.h
+new file mode 100644
+index 0000000..d05c206
+--- /dev/null
++++ b/native/mgu-render/src/launcher-touch.h
+@@ -0,0 +1,16 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later */
++#ifndef MGU_LAUNCHER_TOUCH_H
++#define MGU_LAUNCHER_TOUCH_H
++#include <stdint.h>
++#include <string.h>
++
++static inline int launcher_id8(int id8, uint32_t uid, const char *app)
++{
++    return id8 && uid == 0 && strcmp(app, "javi_carlab_frame") == 0;
++}
++
++static inline int launcher_climate_area(int x, int y)
++{
++    return x >= 0 && x < 2880 && y >= 840 && y < 960;
++}
++#endif
+diff --git a/native/mgu-render/src/main.c b/native/mgu-render/src/main.c
+index 38700aa..87f310c 100644
+--- a/native/mgu-render/src/main.c
++++ b/native/mgu-render/src/main.c
+@@ -63,6 +63,7 @@
+ #include "relist.h"
+ #include "share.h"
+ #include "touch.h"
++#include "launcher-touch.h"
+ #include "ivi-application-client-protocol.h"
+ #include "ivi-controller-client-protocol.h"
+ 
+@@ -144,7 +145,7 @@ typedef struct client {
+     /* controller grab: last time the app asked for it, 0 = not */
+     uint64_t grab_t;
+     /* native: the last X_STATE sent */
+-    int st_mode, st_on, st_front, st_sent;
++    int st_mode, st_on, st_front, st_covered, st_sent;
+     int on_screen;          /* shown at the last update: the watchdog counts silence from the moment it shows */
+     FILE *rec;
+     int started;            /* a message has come: a DBR1 session is told by its first four bytes */
+@@ -387,10 +388,13 @@ static void apply_visibility(client *c) {
+ static void send_state(client *c) {
+     if (c->dialect != DIALECT_NATIVE) return;
+     int on = shown(c), front = in_front(c);
+-    if (c->st_sent && c->st_mode == c->mode && c->st_on == on && c->st_front == front) return;
+-    c->st_sent = 1; c->st_mode = c->mode; c->st_on = on; c->st_front = front;
+-    uint32_t p[3] = { (uint32_t)c->mode, (uint32_t)on, (uint32_t)front };
+-    send_msg(c, X_STATE, p, sizeof p);
++    int extended = launcher_id8(idrive8(), c->uid, c->app);
++    int covered = extended && c->mode == MODE_LAYER && c->visible && yielding && !c->overlay;
++    if (c->st_sent && c->st_mode == c->mode && c->st_on == on && c->st_front == front &&
++        c->st_covered == covered) return;
++    c->st_sent = 1; c->st_mode = c->mode; c->st_on = on; c->st_front = front; c->st_covered = covered;
++    uint32_t p[4] = { (uint32_t)c->mode, (uint32_t)on, (uint32_t)front, (uint32_t)covered };
++    send_msg(c, X_STATE, p, extended ? sizeof p : sizeof p - sizeof p[0]);
+ }
+ 
+ /* the newest shown embed app that is in front and has a frame holds the HMI's box */
+@@ -792,10 +796,12 @@ void touch_send(int slot, int phase, int x, int y) {
+ }
+ 
+ /* the HMI was touched: layer apps that claim close (an embed app's page is the HMI's to leave) */
+-void touch_outside(void) {
++void touch_outside(int x, int y) {
+     for (int i = 0; i < MAX_CLIENTS; i++) {
+         client *c = clients[i];
+         if (!c || !c->nclaim || c->mode != MODE_LAYER || c->dialect == DIALECT_DBR || c->overlay || !shown(c)) continue;
++        /* Leave the native gesture to Hmi8 without dismissing this layer. */
++        if (launcher_id8(idrive8(), c->uid, c->app) && launcher_climate_area(x, y)) continue;
+         c->visible = 0;
+         apply_visibility(c);
+         send_msg(c, EI_CLOSED, NULL, 0);
+diff --git a/native/mgu-render/src/touch.c b/native/mgu-render/src/touch.c
+index 7716f17..1382d2b 100644
+--- a/native/mgu-render/src/touch.c
++++ b/native/mgu-render/src/touch.c
+@@ -198,7 +198,7 @@ static int route_finger(const unsigned char *p)
+     if (ev == DOWN) {
+         int slot = touch_owner_at(x, y, !aw || (x >= ax && y >= ay && x < ax + aw && y < ay + ah));
+         owner = slot >= 0 ? slot : HMI;
+-        if (owner == HMI) touch_outside();       /* e.g. the HMI's home button: the shown app is left */
++        if (owner == HMI) touch_outside(x, y);       /* e.g. the HMI's home button: the shown app is left */
+     }
+     int app = owner >= 0 || owner == GONE;
+     if (owner >= 0 && ev >= DOWN && ev <= UP) touch_send(owner, ev, x, y);
+diff --git a/native/mgu-render/src/touch.h b/native/mgu-render/src/touch.h
+index 8963566..bbccdeb 100644
+--- a/native/mgu-render/src/touch.h
++++ b/native/mgu-render/src/touch.h
+@@ -20,6 +20,6 @@ void touch_stop(void);               /* rule out */
+ int touch_owner_at(int x, int y, int in_area);      /* the client slot claiming screen pixel x, y, or -1; outside
+                                                        the area only an overlay's claim counts */
+ void touch_send(int slot, int phase, int x, int y); /* E_TOUCH to it (phase 1 down, 2 move, 3 up; screen px) */
+-void touch_outside(void);                           /* a gesture went to the HMI: the claiming apps close */
++void touch_outside(int x, int y);                           /* a gesture went to the HMI: the claiming apps close */
+ 
+ #endif
+diff --git a/native/mgu-render/test/test_touch.c b/native/mgu-render/test/test_touch.c
+index 489b3b4..4de7b7a 100644
+--- a/native/mgu-render/test/test_touch.c
++++ b/native/mgu-render/test/test_touch.c
+@@ -3,17 +3,18 @@
+  * stand-in that logs every script, to check the divert beside IterioDev's renderer: our own table and ports only,
+  * in while claimed, out when not, out when the renderer dies. */
+ #include "../src/touch.c"
++#include "../src/launcher-touch.h"
+ #include <sys/stat.h>
+ #include <sys/wait.h>
+ 
+ static int fails, checks;
+ #define CHECK(cond, ...) do { checks++; if (!(cond)) { fails++; printf("FAIL %s:%d ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+ 
+-static int sent[16][4], nsent, outside;
++static int sent[16][4], nsent, outside, outside_x, outside_y;
+ /* slot 0 claims x >= 1000 inside the area; slot 1, an overlay, claims y >= 840 wherever it is (main.c's rule) */
+ int touch_owner_at(int x, int y, int in_area) { return y >= 840 ? 1 : in_area && x >= 1000 ? 0 : -1; }
+ void touch_send(int slot, int phase, int x, int y) { if (nsent < 16) { int *s = sent[nsent++]; s[0] = slot; s[1] = phase; s[2] = x; s[3] = y; } }
+-void touch_outside(void) { outside++; }
++void touch_outside(int x, int y) { outside++; outside_x = x; outside_y = y; }
+ 
+ /* one touchscreen PDU: word type, finger count, first finger x/y, event (bits 4-5) with touch type (bits 6-7) */
+ static size_t pdu(unsigned char *b, int word, int fingers, int x, int y, int ev, int ttype)
+@@ -73,6 +74,13 @@ int main(void)
+     snprintf(path, sizeof path, "%s:%s", dir, getenv("PATH") ? getenv("PATH") : "/usr/bin:/bin");
+     setenv("PATH", path, 1);
+ 
++    CHECK(launcher_id8(1, 0, "javi_carlab_frame"), "BMWLauncher on ID8 qualifies");
++    CHECK(!launcher_id8(0, 0, "javi_carlab_frame") && !launcher_id8(1, 1000, "javi_carlab_frame") &&
++          !launcher_id8(1, 0, "javi_carlab_frame_test"), "ID7, unprivileged peer or another app excluded");
++    CHECK(launcher_climate_area(0, 840) && launcher_climate_area(2879, 959) &&
++          !launcher_climate_area(-1, 850) && !launcher_climate_area(2880, 850) &&
++          !launcher_climate_area(1, 839) && !launcher_climate_area(1, 960), "physical climate strip boundaries");
++
+     /* the car's rule and firewall line: our ports, the display's address */
+     CHECK(touch_rules("vlan73", "160.48.199.115") == 0 &&
+           !strcmp(rule, "iifname \"vlan73\" ip saddr 160.48.199.115 udp dport 30567 notrack udp dport set 30570") &&
+@@ -120,7 +128,7 @@ int main(void)
+     /* outside the claim: forwarded unchanged, the apps hear the HMI was touched */
+     nsent = 0;
+     n = pdu(b, 4, 1, 500, 200, DOWN, 1);
+-    CHECK(route(b, n) == (ssize_t)n && nsent == 0 && outside == 1, "DOWN outside the claim: forwarded %d, outside %d", (int)n, outside);
++    CHECK(route(b, n) == (ssize_t)n && nsent == 0 && outside == 1 && outside_x == 500 && outside_y == 200, "DOWN outside the claim: forwarded %d, outside %d", (int)n, outside);
+     n = pdu(b, 4, 1, 500, 200, UP, 1);
+     CHECK(route(b, n) == (ssize_t)n, "UP outside the claim forwarded");
+ 

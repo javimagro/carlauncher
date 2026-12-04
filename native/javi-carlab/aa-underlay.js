@@ -9,7 +9,7 @@ const monotonic = () => { const t = process.hrtime(); return t[0] * 1000 + t[1] 
 // Calls are serialized by the service's existing HMI polling loop.
 function createUnderlay(options) {
     const now = options.now || monotonic;
-    let job, context, contextAt = -Infinity, lastApplet, busy = false;
+    let job, context, contextAt = -Infinity, lastApplet, busy = false, covered = false;
     function settle(current, error) {
         clearTimeout(current.deadline);
         if (job === current) job = undefined;
@@ -19,6 +19,18 @@ function createUnderlay(options) {
         if (!job) return;
         const old = job; old.abandoned = true;
         settle(old);
+    }
+    function armDeadline(current) {
+        clearTimeout(current.deadline);
+        if (!covered) current.deadline = setTimeout(() => {
+            if (job === current) settle(current, new Error('aa-context-restore-timeout'));
+        }, 6500);
+    }
+    function setCovered(value) {
+        if (covered === value) return;
+        covered = value;
+        contextAt = -Infinity;
+        if (job && job.leaving) armDeadline(job);
     }
     function acquire(applet, changed) {
         if (busy || job || applet !== lastApplet || now() - contextAt > 1600 || !isLauncher(context, applet)) {
@@ -36,16 +48,14 @@ function createUnderlay(options) {
             if (!current.leaving) {
                 current.leaving = true;
                 if (current.phase === 'pending') settle(current);
-                else current.deadline = setTimeout(() => {
-                    if (job === current) settle(current, new Error('aa-context-restore-timeout'));
-                }, 6500);
+                else armDeadline(current);
             }
             return finished;
         } };
     }
     async function poll(value, applet, closingOnly) {
         context = value; contextAt = now(); lastApplet = applet;
-        if (busy || !job) return;
+        if (covered || busy || !job) return;
         const current = job;
         if (closingOnly && !current.leaving) return;
         if (!value) { abandon(); return; }
@@ -104,10 +114,10 @@ function createUnderlay(options) {
         }
     }
     return {
-        acquire, poll, abandon,
+        acquire, poll, abandon, setCovered,
         owns: value => !!job && job.phase !== 'pending' && isNativeAA(value),
         holding: () => !!job,
-        inputReady: () => !!job && job.phase === 'held' && !job.leaving &&
+        inputReady: () => !covered && !!job && job.phase === 'held' && !job.leaving &&
             now() - contextAt < 800 && isNativeAA(context)
     };
 }

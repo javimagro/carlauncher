@@ -7,12 +7,12 @@ const { createIntegration } = require('../../native/javi-carlab/aa-integration')
 const controllerLease = require('../../native/javi-carlab/controller-lease');
 const homeContext = require('../../native/javi-carlab/home-context');
 
-test('service projects AA without the wheel, recovers after outside touches and restores MAIN on timeout or shutdown', async () => {
+test('service projects AA without the wheel and restores MAIN after touch timeout, camera or shutdown', async () => {
     const menu = 'ok 1 11 0 0 0', launcher = 'ok 200 1000 0 0 0', aa = 'ok 1 50 0 0 0';
     const commands = [], exits = [], timers = new Map();
     const frame = { id: 7 }, leases = new Map(), controllerEvents = [];
     let context = menu, adapter, terminate, playerChanged, receive, disconnected, setAAList, dismissLayer, expireLayer;
-    let recovering = false, deferContext, resumeContext;
+    let recovering = false, deferContext, resumeContext, setCamera;
     let shown = false;
     let armed = 0;
     const noop = () => {};
@@ -58,6 +58,10 @@ test('service projects AA without the wheel, recovers after outside touches and 
                 recovering = false;
                 options.aa.setVisible(false);
                 options.onCaptureScreen(false, 'outside-touch-timeout');
+            };
+            setCamera = covered => {
+                options.aa.setVisible(!covered);
+                options.onCaptureScreen(!covered, covered ? 'renderer-covered' : 'renderer-uncovered');
             };
             return {
                 show(on) {
@@ -138,10 +142,30 @@ test('service projects AA without the wheel, recovers after outside touches and 
     playerChanged('playing');
     assert.equal(adapter.status().state, 'playing');
 
+    deferContext = true;
+    await tick();
+    setCamera(true);
+    context = 'ok 4 900 0 0 0'; // A different, opaque iDrive context while the camera is visible.
+    resumeContext(context); await turn(); await tick();
+    assert.equal(shown, true, 'leave SHOW asserted so the native renderer can uncover the layer');
+    assert.equal(leases.get('frontccu.lease'), false);
+    assert.equal(leases.get('aa-visible.lease'), false);
+    assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50', 'open 200 1000', 'open 1 50']);
+    const pollsWhileCovered = commands.length;
+    await tick();
+    assert.equal(commands.length, pollsWhileCovered, 'do not query or open HMI through the camera');
+    context = aa;
+    setCamera(false); await turn(); await tick(60);
+    assert.equal(commands.at(-1), 'open 200 1000');
+    await tick(); await tick(); await tick();
+    assert.equal(shown, true);
+    assert.equal(armed, 3);
+
     terminate(); await turn();
     assert.deepEqual(exits, []);
     await tick(); await tick();
-    assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50', 'open 200 1000', 'open 1 50', 'open 200 1000']);
+    assert.deepEqual(commands.filter(command => command !== 'ctx'),
+        ['open 1 50', 'open 200 1000', 'open 1 50', 'open 200 1000', 'open 1 50', 'open 200 1000']);
     assert.deepEqual(exits, [0]);
     assert.equal(timers.size, 0);
 });
