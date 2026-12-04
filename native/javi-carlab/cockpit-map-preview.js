@@ -5,6 +5,7 @@ const { Canvas } = require('./vendor/kit_canvas');
 const { geo, world } = require('./navigation-map');
 const { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation } = require('./cockpit-free-map');
 const { tileWindow } = require('./cockpit-nds-tiles');
+const { drawTerrain } = require('./cockpit-map-terrain');
 const { mapGround } = require('./cockpit-view');
 
 const samplePosition = { latitude: 0, longitude: 0 };
@@ -69,7 +70,10 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             commands.reset();
             rgba.set(background.d);
             if (!source) drawFreeMap(commands, area, samplePosition, zoom, sampleRoads);
-            else if (frame) drawFreeMap(commands, area, frame.position, frame.zoom, source.roads(frame.ids), frame.orientation);
+            else if (frame) {
+                if (source.terrain) drawTerrain(surface, area, frame.position, frame.zoom, frame.orientation, source.terrain(frame.ids));
+                drawFreeMap(commands, area, frame.position, frame.zoom, source.roads(frame.ids), frame.orientation);
+            }
             play(commands.words(), surface);
             for (let y = 0; y < h; y++) {
                 const start = (y * w + fadeStart) * 4 + 3;

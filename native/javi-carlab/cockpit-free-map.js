@@ -100,8 +100,7 @@ function createCourse() {
     };
 }
 
-function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientation(area.w, area.h)) {
-    if (!position || !Array.isArray(roads)) return;
+function mapProjection(area, position, zoom, orientation) {
     const scale = Math.pow(2, zoom), edge = 256 * scale;
     const [centreX, centreY] = world(position, 0);
     const { cos, sin } = orientation;
@@ -114,6 +113,12 @@ function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientati
         const dy = (py - centreY) * scale;
         return [x + dx * cos + dy * sin, y - dx * sin + dy * cos];
     }
+    return { x, y, screen };
+}
+
+function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientation(area.w, area.h)) {
+    if (!position || !Array.isArray(roads)) return;
+    const { x, y, screen } = mapProjection(area, position, zoom, orientation);
     const inBounds = p => p[0] >= area.x && p[0] <= area.x + area.w && p[1] >= area.y && p[1] <= area.y + area.h;
     for (const kind of Object.keys(roadStyle)) {
         const style = roadStyle[kind];
@@ -136,4 +141,4 @@ function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientati
     cv.image(vehicleIcon, x - vehicleIcon.w / 2, y - vehicleIcon.h / 2, vehicleIcon.w, vehicleIcon.h);
 }
 
-module.exports = { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation };
+module.exports = { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation, mapProjection };

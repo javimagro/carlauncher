@@ -136,7 +136,7 @@ static int read_index(sqlite3 *db) {
         "FROM tileContentIndexTable c JOIN urBuildingBlockVersionTable u "
         "USING(updateRegionId,updateAreaId,buildingBlockId) JOIN bBlockCompVersionTable v "
         "USING(updateRegionId,updateAreaId,buildingBlockId) "
-        "WHERE c.levelNumber IN (11,13,15) AND c.updateAreaId=-1 AND c.buildingBlockId=1 "
+        "WHERE c.levelNumber IN (9,11,13,15) AND c.updateAreaId=-1 AND c.buildingBlockId=1 "
         "AND v.tableName='bmdTileTable' COLLATE NOCASE LIMIT 8192";
     sqlite3_stmt *rows = NULL;
     int ok = sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK;

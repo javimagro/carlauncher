@@ -3,11 +3,12 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { tileId, tileOrigin, decodeRoads } = require('./cockpit-nds-tiles');
+const { tileId, tileOrigin, decodeRoads, decodeTerrain } = require('./cockpit-nds-tiles');
 
 const carMaps = '/mnt/dataro/hddata/nav/database/active';
 const maxBytes = 8 * 1024 * 1024;
-const levels = [11, 13, 15];
+const maxTilesPerRead = 72;
+const levels = [9, 11, 13, 15];
 
 function product(root) {
     const active = fs.readdirSync(root).filter(name => /^AMD_[A-Z0-9_]+$/.test(name) &&
@@ -62,8 +63,11 @@ function readTileReply(buffer, requested) {
         const key = buffer.readInt32LE(at), size = buffer.readUInt32LE(at + 4);
         at += 8;
         if (!requested.has(key) || !size || at + size > buffer.length) throw Error('NDS reply size');
-        try { results.set(key, decodeRoads(buffer.subarray(at, at + size), key)); }
-        catch (_) { /* A bad tile must not hide valid tiles from the same NDS member. */ }
+        const blob = buffer.subarray(at, at + size);
+        const tile = { roads: [], terrain: [] };
+        try { tile.roads = decodeRoads(blob, key); } catch (_) { /* Keep independent groups. */ }
+        try { tile.terrain = decodeTerrain(blob, key); } catch (_) { /* Keep independent groups. */ }
+        results.set(key, tile);
         at += size;
     }
     return results;
@@ -73,7 +77,8 @@ function ancestors(keys) {
     const all = new Set(keys);
     for (const key of keys) {
         const { level, x, y } = tileOrigin(key);
-        for (let parent = level - 2; parent >= 11; parent -= 2) {
+        // Level 9 is a coarse land mask behind detailed coastal tiles.
+        for (let parent = level - 2; parent >= 9; parent -= 2) {
             const scale = Math.pow(2, level - parent);
             all.add(tileId(parent, Math.floor(x / scale), Math.floor(y / scale)));
         }
@@ -90,9 +95,9 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                 (error, output) => error ? reject(Error('NDS auxiliary read')) : resolve(output));
         });
     }
-    function remember(key, roads) {
-        const vertices = roads.reduce((sum, road) => sum + road.points.length, 0);
-        cache.set(key, { roads, vertices });
+    function remember(key, tile) {
+        const vertices = tile.roads.concat(tile.terrain).reduce((sum, feature) => sum + feature.points.length, 0);
+        cache.set(key, { tile, vertices });
         cachedPoints += vertices;
         while (cache.size > 112 || cachedPoints > 95000) {
             const oldest = cache.keys().next().value;
@@ -116,24 +121,35 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         const available = new Map();
         for (const key of wanted) {
             const old = cache.get(key);
-            if (old) { cache.delete(key); cache.set(key, old); available.set(key, old.roads); }
+            if (old) { cache.delete(key); cache.set(key, old); available.set(key, old.tile); }
             else missing.add(key);
         }
         const { files, associated } = memberRequests(missing, catalog.rows);
         const found = new Map(), incomplete = new Set();
         for (const [member, ids] of files) {
-            try {
-                const reply = readTileReply(await run(['tiles', member].concat(Array.from(ids, String))), ids);
-                for (const [id, roads] of reply) found.set(id, (found.get(id) || []).concat(roads));
-            } catch (_) {
-                for (const key of ids) incomplete.add(key);
+            const keys = Array.from(ids);
+            for (let at = 0; at < keys.length; at += maxTilesPerRead) {
+                const batch = keys.slice(at, at + maxTilesPerRead);
+                try {
+                    const reply = readTileReply(await run(['tiles', member].concat(batch.map(String))), new Set(batch));
+                    for (const [id, tile] of reply) {
+                        const previous = found.get(id);
+                        if (!previous) found.set(id, tile);
+                        else {
+                            previous.roads = previous.roads.concat(tile.roads);
+                            previous.terrain = previous.terrain.concat(tile.terrain);
+                        }
+                    }
+                } catch (_) {
+                    for (const key of batch) incomplete.add(key);
+                }
             }
         }
         for (const key of missing) {
             if (incomplete.has(key)) continue;
-            const roads = associated.has(key) ? found.get(key) || [] : [];
-            remember(key, roads);
-            available.set(key, roads);
+            const tile = associated.has(key) && found.get(key) || { roads: [], terrain: [] };
+            remember(key, tile);
+            available.set(key, tile);
         }
         return { version: catalog.version, tiles: Array.from(available), incomplete: incomplete.size > 0 };
     };

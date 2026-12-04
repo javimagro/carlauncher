@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 04-12-2026
 
+## Versión de prueba 0.2.48
+
+- El mapa del cuadro dibuja mar, agua interior, suelo natural y zonas urbanas con la paleta de CarLauncher y los datos BMW del disco. Se comprobó el resultado con teselas de Malta y Jersey. Queda probar la cobertura en el i4 y contrastar un tramo de río con cartografía disponible. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.48)
+
 ## Versión de prueba 0.2.47
 
 - Mapa BMW de marcha libre orientado por desplazamiento GPS, escala de 16,5 en parado y de 13,9 a 70 km/h. Paleta azul y dos tonos de líneas. Validado con una trayectoria simulada sobre dos muestras NDS reales.

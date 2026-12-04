@@ -3,13 +3,15 @@
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { tileId, tileOrigin, tileWindow, decodeRoads } = require('../../native/javi-carlab/cockpit-nds-tiles');
+const { tileId, tileOrigin, tileWindow, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { readIndex, memberRequests } = require('../../native/javi-carlab/cockpit-nds-source');
 const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
 const { createMapPreview } = require('../../native/javi-carlab/cockpit-map-preview');
 const { geo, world } = require('../../native/javi-carlab/navigation-map');
 const { mapOrientation } = require('../../native/javi-carlab/cockpit-free-map');
 const { pack } = require('../../native/javi-carlab/cockpit-nds-worker');
+const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+const { drawTerrain } = require('../../native/javi-carlab/cockpit-map-terrain');
 
 const malta = { latitude: 35.89, longitude: 14.46, at: 9000 };
 
@@ -96,22 +98,86 @@ test('the latest GPS window reuses overlapping data and ignores replies after hi
     const loader = createMapLoader({ start: () => worker });
     t.after(() => loader.close());
     const a = tileId(11, 164, 408), b = tileId(11, 165, 408), c = tileId(11, 166, 408);
-    const [, [line]] = pack([[a, [{ kind: 'linked', points: [malta, { latitude: 35.892, longitude: 14.464 }] }]]])[0];
+    const points = [malta, { latitude: 35.892, longitude: 14.464 }];
+    const [, [line]] = pack([[a, { roads: [{ kind: 'linked', points }], terrain: [] }]])[0];
     loader.update([a, b], 1000);
     loader.update([b, c], 2000);
     assert.equal(requests.length, 1);
-    worker.emit('message', { seq: requests[0].seq, tiles: [[a, [line]], [b, [line]]] });
+    worker.emit('message', { seq: requests[0].seq, tiles: [[a, [line], []], [b, [line], []]] });
     assert.equal(loader.roads([b, c]).length, 1);
     assert.equal(loader.roads([b, c])[0].kind, 'linked');
     loader.update([b, c], 3000);
     assert.equal(requests.length, 2);
-    worker.emit('message', { seq: requests[1].seq, tiles: [[b, [line]], [c, [line]]] });
+    worker.emit('message', { seq: requests[1].seq, tiles: [[b, [line], []], [c, [line], []]] });
     assert.equal(loader.roads([b, c]).length, 2);
     assert.equal(loader.roads([a]).length, 0);
     loader.suspend();
     const revision = loader.revision();
-    worker.emit('message', { seq: requests[1].seq, tiles: [[a, [line]]] });
+    worker.emit('message', { seq: requests[1].seq, tiles: [[a, [line], []]] });
     assert.equal(loader.revision(), revision);
+});
+
+test('BMD terrain distinguishes land, urban ground and water and preserves strip breaks', () => {
+    const fields = [[4, 8]];
+    for (const type of [0x9f, 0x34, 0x97, 0x84]) {
+        fields.push([type, 8], [1, 16], [0, 1], [6, 4], [100, 13], [50, 13], [3, 4], [0, 2]);
+        for (const [dx, dy, flags] of [[5, 0, 0], [0, 5, 1], [7, 7, 0], [-4, 0, 0], [0, 4, 2]])
+            fields.push([dx & 15, 4], [dy & 15, 4], [flags, 2]);
+    }
+    let bits = fields.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    bits = bits.padEnd(Math.ceil(bits.length / 8) * 8, '0');
+    const blob = Buffer.concat([Buffer.from([0x80, 0, 0, 0, 5]),
+        Buffer.from(bits.match(/.{8}/g).map(value => parseInt(value, 2)))]);
+    const id = tileId(13, 658, 1633), decoded = decodeTerrain(blob, id);
+    assert.deepEqual(decoded.map(mesh => [mesh.kind, mesh.points.length]),
+        [['land', 3], ['land', 3], ['urban', 3], ['urban', 3], ['water', 3], ['water', 3]]);
+    assert(decoded[1].points[0].longitude > decoded[0].points[2].longitude);
+    assert(decoded[1].points[0].latitude > decoded[0].points[2].latitude);
+    assert.throws(() => decodeTerrain(blob.subarray(0, -1), id), /BMD size/);
+});
+
+test('detailed terrain can coexist with roads from a coarser tile', t => {
+    const worker = new EventEmitter();
+    let request;
+    worker.send = value => { request = value; };
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const detail = tileId(13, 658, 1633), ancestor = tileId(11, 164, 408), coarse = tileId(9, 41, 102);
+    const points = [malta, { latitude: 35.892, longitude: 14.464 }, { latitude: 35.9, longitude: 14.46 }];
+    loader.update([detail], 1000);
+    worker.emit('message', { seq: request.seq, tiles: pack([
+        [detail, { roads: [], terrain: [{ kind: 'land', points }] }],
+        [coarse, { roads: [], terrain: [{ kind: 'land', points }] }],
+        [ancestor, { roads: [{ kind: 'linked', points: points.slice(0, 2) }], terrain: [] }]
+    ]) });
+    assert.equal(loader.roads([detail])[0].kind, 'linked');
+    const terrains = loader.terrain([detail]);
+    assert.deepEqual(terrains.map(area => area.level), [9, 13]);
+    const [, area] = terrains;
+    assert.equal(area.terrain[0].kind, 'land');
+    assert.equal(area.corners.length, 4);
+});
+
+test('terrain fills water and urban land without triangle seams or painting uncovered tiles', () => {
+    const width = 64, height = 48, surface = new Canvas(width, height);
+    surface.clear('#102839');
+    const area = { x: 0, y: 0, w: width, h: height }, position = { latitude: 0, longitude: 0 };
+    const zoom = 13, origin = world(position, zoom);
+    const rectangle = (x1, y1, x2, y2) => [[x1, y1], [x2, y1], [x1, y2], [x2, y2]].map(
+        ([x, y]) => geo(origin[0] + x - width / 2, origin[1] + y - height / 2, zoom));
+    drawTerrain(surface, area, position, zoom, mapOrientation(width, height), [{
+        corners: rectangle(4, 4, 58, 44),
+        terrain: [{ kind: 'land', points: rectangle(4, 20, 58, 44) },
+            { kind: 'urban', points: rectangle(10, 25, 30, 41) },
+            { kind: 'water', points: rectangle(38, 27, 53, 38) }]
+    }]);
+    const pixel = (x, y) => Array.from(surface.d.slice((y * width + x) * 4, (y * width + x) * 4 + 4));
+    for (let x = 4; x < 58; x++) for (let y = 4; y < 20; y++) assert.deepEqual(pixel(x, y), [23, 107, 151, 255]);
+    assert.deepEqual(pixel(42, 34), [23, 107, 151, 255], 'inland water is blue');
+    assert.deepEqual(pixel(20, 31), [21, 48, 68, 255], 'urban land stays muted');
+    assert.deepEqual(pixel(31, 31), [16, 40, 57, 255], 'natural land stays dark');
+    assert.deepEqual(pixel(63, 47), [16, 40, 57, 255], 'uncovered tiles stay neutral');
 });
 
 test('BMW map waits for GPS, requests the current location and expires a prolonged GPS gap', () => {
