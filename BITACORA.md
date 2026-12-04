@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-04 · La 0.2.48 solo muestra el título
+
+- Tras instalar la versión en el i4, BMWLauncher muestra el título y el motor queda sin dibujo. Al reconstruir con MGU Store el kit de la 0.2.48 publicada, `cockpit-map-terrain.js` aparece entre los archivos de origen. El manifiesto de instalación lo omite y el servicio termina con `MODULE_NOT_FOUND` antes de abrir el cliente gráfico.
+- La 0.2.49 añade el archivo a `component.json`. La prueba nueva copia solo los archivos del manifiesto a un directorio temporal y comprueba que `service.js` carga hasta el cliente del renderer. Falló con el manifiesto anterior y pasó tras corregirlo. Pasaron 611 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Con el kit oficial de Store extraído y Node 8.16.2 también se comprobó la carga de arranque y se compuso el cuadro con teselas de Malta y Jersey. Falta confirmar el dibujo en el i4.
+
 ## 2026-12-04 · La paleta de CarLauncher en las superficies del cuadro
 
 - La 0.2.47 presentaba la costa y el agua interior con el mismo fondo que el suelo. El decodificador BMD ya leía las vías, mientras las superficies están en el grupo `0x40`. La revisión local de `libnav_ndslib.so` siguió el grupo hasta `0x2553a4`. La geometría arranca en coordenadas con signo, continúa con deltas y marca el final de cada tira triangular.
