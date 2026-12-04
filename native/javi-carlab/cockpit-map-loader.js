@@ -2,7 +2,7 @@
 
 const path = require('path');
 const { fork } = require('child_process');
-const { tileId, tileOrigin } = require('./cockpit-nds-tiles');
+const { tileId, tileOrigin, tileCorners } = require('./cockpit-nds-tiles');
 const { world } = require('./navigation-map');
 
 function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-worker.js'), [],
@@ -51,16 +51,20 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 loaded = completed.key;
                 loadedUntil = completed.now + (message.incomplete ? 5000 : 60000);
                 const next = new Map();
-                for (const [id, lines] of message.tiles) {
-                    if (!lines.length) continue;
-                    next.set(id, lines.map(line => {
+                for (const [id, lines, meshes] of message.tiles) {
+                    if (!lines.length && !meshes.length) continue;
+                    const unpack = line => {
                         const points = [];
                         for (let i = 1; i + 1 < line.length; i += 2) {
                             const point = { latitude: line[i] / 1e6, longitude: line[i + 1] / 1e6 };
                             points.push({ mercator: world(point, 0) });
                         }
-                        return { kind: line[0] === 1 ? 'linked' : 'road', points };
-                    }));
+                        return { kind: line[0], points };
+                    };
+                    const terrain = meshes.map(unpack);
+                    next.set(id, { roads: lines.map(unpack), terrain, level: tileOrigin(id).level,
+                        corners: terrain.some(mesh => mesh.kind === 'land') ?
+                            tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) })) : [] });
                 }
                 // A stale request may add coverage at the edge, never replace the useful current window.
                 if (completed.key === wanted || !tiles.size) tiles = next;
@@ -97,20 +101,28 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         });
     }
 
-    function roads(ids) {
-        const selection = new Set();
+    function selectTiles(ids, field, minimumLevel, includeAncestors) {
+        const selection = new Map();
         for (const id of ids) {
             const { x, y, level } = tileOrigin(id);
-            for (let parent = level; parent >= 11; parent -= 2) {
+            for (let parent = level; parent >= minimumLevel; parent -= 2) {
                 const scale = Math.pow(2, level - parent);
                 const key = tileId(parent, Math.floor(x / scale), Math.floor(y / scale));
-                if (tiles.has(key)) { selection.add(key); break; }
+                const tile = tiles.get(key);
+                if (!tile || !tile[field].length) continue;
+                selection.set(key, tile);
+                if (!includeAncestors) break;
             }
         }
-        return [].concat(...Array.from(selection, id => tiles.get(id)));
+        return Array.from(selection.values());
     }
 
-    return { update, roads, status: () => state, revision: () => revision, suspend: () => stop(true), close: () => stop(false) };
+    return {
+        update,
+        roads: ids => [].concat(...selectTiles(ids, 'roads', 11, false).map(tile => tile.roads)),
+        terrain: ids => selectTiles(ids, 'terrain', 9, true).sort((a, b) => a.level - b.level),
+        status: () => state, revision: () => revision, suspend: () => stop(true), close: () => stop(false)
+    };
 }
 
 module.exports = { createMapLoader };

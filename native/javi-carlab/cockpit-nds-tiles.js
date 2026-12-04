@@ -82,12 +82,16 @@ function tileWindow(position, previous, w, h, zoom, orientation = mapOrientation
     return keys.sort((a, b) => a[1] - b[1] || a[2] - b[2]).slice(0, 64).map(key => key[0]);
 }
 
-function decodeRoads(blob, id) {
+function tileCorners(id) {
     const { level, x, y } = tileOrigin(id);
-    if (!levels.includes(level) || !blob.length) return [];
+    return [[-2048, 2048], [2048, 2048], [-2048, -2048], [2048, -2048]]
+        .map(([east, north]) => point(level, x, y, east, north));
+}
+
+function bmdGroup(blob, flag) {
     const groups = [0x40, 8, 0x20, 4, 0x10, 2, 1].filter(flag => (blob[0] >>> 1) & flag);
-    const index = groups.indexOf(0x20);
-    if (index < 0) return [];
+    const index = groups.indexOf(flag);
+    if (index < 0) return;
     const header = 1 + groups.length * 4;
     if (blob.length < header) throw Error('BMD header');
     let start = header, end = blob.length;
@@ -119,8 +123,26 @@ function decodeRoads(blob, id) {
         const byte = read(8);
         return byte & 128 ? ((byte & 127) << 8) | read(8) : byte;
     }
+    function count() {
+        let value = read(4);
+        if (!value) { value = read(8); if (value === 255) value = read(16); }
+        return value;
+    }
+    return { read, signed, var15, count, skip(bits) {
+        if (cursor + bits > limit) throw Error('BMD size');
+        cursor += bits;
+    },
+        end() { if (limit - cursor >= 8 || read(limit - cursor)) throw Error('BMD padding'); } };
+}
+
+function decodeRoads(blob, id) {
+    const { level, x, y } = tileOrigin(id);
+    if (!levels.includes(level) || !blob.length) return [];
+    const group = bmdGroup(blob, 0x20);
+    if (!group) return [];
+    const { read, signed, var15 } = group;
     const references = var15();
-    cursor += references * 17;
+    group.skip(references * 17);
     const paths = [], layers = read(8);
     let vertices = 0;
     for (let layer = 0; layer < layers; layer++) {
@@ -131,8 +153,7 @@ function decodeRoads(blob, id) {
                 if (read(1)) read(17);
                 else var15();
             }
-            let count = read(4);
-            if (!count) { count = read(8); if (count === 255) count = read(16); }
+            const count = group.count();
             vertices += count;
             if (!count || count > 2048 || vertices > 24000) throw Error('BMD vertices');
             let east = signed(13), north = signed(13);
@@ -145,8 +166,49 @@ function decodeRoads(blob, id) {
             if (coordinates.length > 1) paths.push({ kind: type === 1 ? 'linked' : 'road', points: coordinates });
         }
     }
-    if (limit - cursor >= 8 || read(limit - cursor)) throw Error('BMD padding');
+    group.end();
     return paths;
 }
 
-module.exports = { tileId, tileOrigin, tileWindow, decodeRoads };
+const terrainTypes = { 0x34: 'urban', 0x97: 'water', 0x9f: 'land' };
+
+function decodeTerrain(blob, id) {
+    const { level, x, y } = tileOrigin(id);
+    if (!(level === 9 || levels.includes(level)) || !blob.length) return [];
+    const group = bmdGroup(blob, 0x40);
+    if (!group) return [];
+    const { read, signed } = group;
+    const meshes = [], layers = read(8);
+    let vertices = 0;
+    for (let layer = 0; layer < layers; layer++) {
+        const type = read(8), length = read(16), kind = terrainTypes[type];
+        for (let mesh = 0; mesh < length; mesh++) {
+            if (read(1)) read(8);
+            const count = group.count();
+            vertices += count;
+            if (!count || vertices > 24000) throw Error('BMD vertices');
+            let east = signed(13), north = signed(13);
+            const bits = read(4) + 1;
+            read(2);
+            if (!kind) {
+                group.skip((count - 1) * (2 * bits + 2));
+                continue;
+            }
+            let strip = [];
+            for (let i = 0; i < count; i++) {
+                let flags = 0;
+                if (i) { east += signed(bits); north += signed(bits); flags = read(2); }
+                if (Math.abs(east) > 2048 || Math.abs(north) > 2048) throw Error('BMD coordinates');
+                strip.push(point(level, x, y, east, north));
+                if (strip.length >= 3 && (flags & 1 || i + 1 === count)) {
+                    meshes.push({ kind, points: strip });
+                    strip = [];
+                }
+            }
+        }
+    }
+    group.end();
+    return meshes;
+}
+
+module.exports = { tileId, tileOrigin, tileWindow, tileCorners, decodeRoads, decodeTerrain };
