@@ -42,7 +42,9 @@ let screenConfirmed = false;
 let ccuReady = false;
 let launcherVisible = false;
 let launcherContextVisible = false;
-let restoringAfterTouch = false;
+let restoringUnderlay = false;
+let rendererCovered = false;
+let coverGeneration = 0;
 let checkTouchContext = false;
 let polling = false;
 let pollTimer;
@@ -136,13 +138,21 @@ const session = createSession(gpu, {
     onCockpitVisible(visible) { cockpitVisibleLease(visible); },
     onCaptureScreen(confirmed, reason) {
         screenConfirmed = confirmed;
+        const covered = reason === 'renderer-covered';
+        if (rendererCovered !== covered) {
+            rendererCovered = covered;
+            coverGeneration++;
+            underlay.setCovered(covered);
+            if (!polling) schedulePoll(60);
+        }
+        if (underlay.holding() && (covered || reason === 'renderer-hidden' || reason === 'outside-touch-timeout'))
+            restoringUnderlay = true;
         if (!confirmed) {
             if (reason === 'outside-touch') {
                 checkTouchContext = true;
                 if (!polling) schedulePoll(60);
             } else {
-                if (reason === 'outside-touch-timeout' && underlay.holding()) restoringAfterTouch = true;
-                if (!stopping && !restoringAfterTouch) underlay.abandon();
+                if (!stopping && !restoringUnderlay) underlay.abandon();
             }
             releaseVisibility();
         }
@@ -294,7 +304,10 @@ async function poll() {
             } catch (_) { /* The passive clients retry while OAP registration completes. */ }
         }
         const id = installed.applet;
+        const generation = coverGeneration;
+        if (rendererCovered) return;
         const context = parseContext(await request('ctx'));
+        if (generation !== coverGeneration) return;
         if (!context) throw new Error('BMWLauncher: contexto de iDrive no disponible');
         // A reply already in flight before CLOSED cannot confirm that tap.
         if (!stopping && checkTouchContext) return;
@@ -306,13 +319,13 @@ async function poll() {
         contextAt = Date.now();
         androidAuto.context(context, id);
         await underlay.poll(context, id);
-        if (stopping || checkTouchContext) return;
-        if (restoringAfterTouch) {
+        if (stopping || checkTouchContext || generation !== coverGeneration) return;
+        if (restoringUnderlay) {
             // The recovery deadline stopped AA. Keep its context owner until cleanup
             // returns MAIN or observes that iDrive selected another screen.
             session.show(false);
             if (underlay.holding()) return;
-            restoringAfterTouch = false;
+            restoringUnderlay = false;
         }
         let visible = isLauncher(context, id) || underlay.owns(context);
         const callOverlay = launcherContextVisible && isPhoneOverlay(context);
@@ -356,7 +369,7 @@ async function poll() {
         console.warn(err.message);
         launcherVisible = false;
         launcherContextVisible = false;
-        restoringAfterTouch = false;
+        restoringUnderlay = false;
         underlay.abandon();
         lastContext = null;
         homeRequest = false;

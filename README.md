@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.51 · Indicadores del cuadro y retorno tras la cámara
+
+Las lecturas del tiempo, batería y potencia usan las proporciones de CarLauncher. Aumentan el icono del tiempo, los textos y el grosor de la barra de batería dentro del área existente. BMWLauncher conserva el contexto de regreso cuando iDrive cubre su capa y comprueba el retorno al volver a mostrarse.
+
+Actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.51**. La variante de Renderer para probar la barra de climatización y la señal de cobertura se distribuye aparte del ZIP de la aplicación. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.51) · [Parche de Renderer](tools/mgu-render/README.md)
+
 ## 0.2.50 · Estabilidad del cuadro y escala intermedia de Android Auto
 
 El mapa conserva las carreteras que ya ha leído al cambiar las teselas de alrededor, mantiene los tramos cortos de los cruces y suaviza la unión con Tiempo. Si tocar la barra inferior oculta temporalmente BMWLauncher, se comprueba enseguida el contexto de iDrive y se conserva la proyección durante esa comprobación.

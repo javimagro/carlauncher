@@ -194,7 +194,8 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     const rightWidth = bounds.w - map.w;
     assert.deepEqual(initial.rectangles, [map, ...bands.map(([y, h]) => ({ x: map.w, y: top + y, w: rightWidth, h }))]);
     assert.equal(initial.data.length, (map.w * map.h + rightWidth * height) * 4);
-    const y = top + 305;
+    const readingY = 319;
+    const y = top + readingY;
     function pixel(frame, x, at) {
         let offset = 0;
         for (const rect of frame.rectangles) {
@@ -229,7 +230,7 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     trial.widget.update({ ...trace, batteryTemperature: 29 }, 2500, forecast);
     assert.deepEqual(trial.operations[3].rectangles, [{ x: offset, y: top + bands[1][0], w: width, h: bands[1][1] }]);
     const newBattery = trial.operations[3].data;
-    const overlap = ((305 - bands[1][0]) * width + 975 - offset) * 4;
+    const overlap = ((readingY - bands[1][0]) * width + 975 - offset) * 4;
     assert(newBattery.subarray(overlap, overlap + 4).equals(pixel(zoom, 975, y)), 'telemetry keeps the map underneath');
     trial.widget.update({ ...trace, location: undefined, batteryTemperature: 29 }, 3000, forecast);
     assert.equal(trial.operations.length, 4, 'the shared forecast remains visible during a GPS gap');
@@ -265,16 +266,18 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
         [undefined, undefined, undefined, undefined, false]
     ]) {
         const cv = new Recorder(w, h), canvas = new Canvas(w, h);
-        const labels = [], outlines = [], lines = [];
+        const labels = [], outlines = [], lines = [], images = [];
         const drawText = cv.text.bind(cv), drawOutline = cv.strokeRoundRect.bind(cv), drawLine = cv.line.bind(cv);
         cv.text = (...args) => { labels.push(args); return drawText(...args); };
         cv.strokeRoundRect = (...args) => { outlines.push(args); return drawOutline(...args); };
         cv.line = (...args) => { lines.push(args); return drawLine(...args); };
+        const drawImage = cv.image.bind(cv);
+        cv.image = (...args) => { images.push(args); return drawImage(...args); };
         const weather = temp === undefined ? undefined : { name: 'San Sebastián de los Reyes', temp,
             probability: 100, icon: 'partly_cloudy_day' };
         drawCockpit(cv, { power, batteryTemperature, preconditioning, trip: { average } }, weather, artwork);
         const scaleCenter = (6 + 335 - 10) / 2;
-        for (const baseline of [538, 604].concat(weather ? [27] : [])) {
+        for (const baseline of [538, 604].concat(weather ? [37] : [])) {
             const label = labels.find(args => args[2] === baseline);
             assert.equal(label[1], scaleCenter);
             assert.equal(label[5].align, 'center');
@@ -282,11 +285,13 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
         if (weather) {
             assert(labels.some(args => args[2] === 115 && args[0].endsWith('°')));
             assert(labels.some(args => args[2] === 177 && args[0] === '100%'));
+            assert(images[0][3] > 140 && images[0][4] > 130, 'the weather artwork gains visible area');
         }
-        const battery = outlines.find(args => args[1] === 277);
-        assert(lines.some(args => args[0] === 6 && args[1] === 347), 'the battery scale starts lower on the widget');
-        const tempLabel = labels.find(args => args[2] === 304);
-        const groupLeft = battery[0] - (preconditioning ? 44 : 0);
+        const battery = outlines.find(args => args[1] === 272);
+        assert.equal(battery[2], 54);
+        assert(lines.some(args => args[0] === 6 && args[1] === 347 && args[4] === 6), 'the battery track starts thicker');
+        const tempLabel = labels.find(args => args[0].endsWith(' °C') && args[2] > 280);
+        const groupLeft = battery[0] - (preconditioning ? 48 : 0);
         const groupRight = tempLabel[1] + cv.textWidth(tempLabel[0], tempLabel[3], tempLabel[5]) / 2;
         assert(Math.abs((groupLeft + groupRight) / 2 - scaleCenter) < 0.001);
         canvas.d.set(backdrop.d);
@@ -310,8 +315,8 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
                 divider.push(telemetry.x + x);
             }
         }
-        assert.equal(divider.length, 321);
-        assert.equal(divider[0], 1310);
-        assert.equal(divider[divider.length - 1], 1630);
+        assert.equal(divider.length, 323);
+        assert.equal(divider[0], 1309);
+        assert.equal(divider[divider.length - 1], 1631);
     }
 });

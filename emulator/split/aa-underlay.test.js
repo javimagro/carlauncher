@@ -79,6 +79,25 @@ test('AA underlay never restores over a context selected outside the launcher', 
     assert.equal(f.messages[1].code, 'aa-context-lost');
 });
 
+test('native cover defers an AA return and respects the first different context after uncovering', async () => {
+    const f = fixture();
+    await f.control.poll(origin, 1000);
+    const owner = f.acquire();
+    await f.control.poll(origin, 1000);
+    await f.control.poll(aa, 1000);
+    f.control.setCovered(true);
+    assert.equal(f.control.inputReady(), false);
+    const stopped = owner.stop();
+    f.clock(12000);
+    await f.control.poll(aa, 1000);
+    assert.equal(f.control.holding(), true);
+    f.control.setCovered(false);
+    await f.control.poll({ state: 5, applet: 42 }, 1000);
+    await stopped;
+    assert.deepEqual(f.commands, ['open 1 50']);
+    assert.equal(f.control.holding(), false);
+});
+
 test('abandoning a layer/home handoff leaves native AA usable without an HMI write', async () => {
     const f = fixture(); await f.control.poll(origin, 1000); const owner = f.acquire();
     await f.control.poll(origin, 1000); await f.control.poll(aa, 1000); f.control.abandon(); await owner.stop();

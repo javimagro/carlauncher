@@ -33,6 +33,7 @@ module.exports = function createSession(gpu, options) {
     let onScreen = true;
     let dismissedByTouch = false;
     let touchRecovery;
+    let rendererCovered = false;
     let touchAvailable = false;
     let confirmedOnScreen = false;
     let mapGesture;
@@ -284,8 +285,22 @@ module.exports = function createSession(gpu, options) {
             reportScreen('outside-touch');
         } else hidden();
     });
-    gpu.on('close', () => { dismissedByTouch = false; endTouchRecovery(); area = undefined; hidden(); });
+    gpu.on('close', () => {
+        rendererCovered = dismissedByTouch = false;
+        endTouchRecovery();
+        area = undefined;
+        hidden();
+    });
     gpu.on('state', (state) => {
+        if (state.covered && shown && (confirmedOnScreen || rendererCovered)) {
+            if (!rendererCovered) {
+                rendererCovered = true;
+                hidden('renderer-covered');
+            }
+            return;
+        }
+        const wasCovered = rendererCovered;
+        rendererCovered = false;
         if (state.onScreen && shown) {
             dismissedByTouch = false;
             endTouchRecovery();
@@ -293,10 +308,11 @@ module.exports = function createSession(gpu, options) {
             onScreen = true;
             confirmedOnScreen = true;
             aa.update(touchAvailable && !!area, data.diagnostics || (screenPending && !screenChosen));
-            reportScreen();
+            reportScreen(wasCovered ? 'renderer-uncovered' : undefined);
             focusCockpit(Date.now());
         }
-        else if (!touchRecovery) hidden();
+        else if (!touchRecovery) hidden(wasCovered ? 'renderer-uncovered' :
+            shown && confirmedOnScreen && state.mode === 'layer' && state.front ? 'renderer-hidden' : undefined);
     });
 
     const timer = setInterval(() => {
