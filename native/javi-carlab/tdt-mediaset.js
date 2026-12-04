@@ -8,6 +8,8 @@ const { lookupForUplink } = require('./drivehub-network');
 const api = 'https://services-ott-prod-fe.mediaset.net/esp';
 const app = 'web//mediasetesp-web/1.2.3';
 const origin = 'https://www.mitele.es';
+const requestTimeout = 6000;
+const lookupTimeout = 3 * requestTimeout + 1500;
 const channelCodes = Object.freeze({ cuatro: 'CT', telecinco: 'T5', fdf: 'FD',
     energy: 'EN', divinity: 'DV', bemad: 'BM', boing: 'BO' });
 
@@ -37,7 +39,7 @@ function post(address, body, authorization, lookup, track) {
                 catch (_) { reject(new Error('mediaset-json')); }
             });
         });
-        const timer = setTimeout(() => req.destroy(new Error('mediaset-timeout')), 4000);
+        const timer = setTimeout(() => req.destroy(new Error('mediaset-timeout')), requestTimeout);
         req.once('close', () => clearTimeout(timer));
         req.once('error', reject);
         if (track) track(req);
@@ -81,7 +83,12 @@ function startMediaset(code, lookup) {
 
 if (require.main === module) {
     Promise.resolve().then(() => startMediaset(process.argv[2], lookupForUplink()).result)
-        .then(sources => process.stdout.write(JSON.stringify(sources)), () => { process.exitCode = 1; });
+        .then(sources => process.stdout.write(JSON.stringify(sources)), error => {
+            const code = error.code || error.message;
+            if (/^(mediaset-[a-z]+(?:-\d{3})?|UPLINK_DNS|[A-Z][A-Z_]{1,39})$/.test(code))
+                process.stderr.write(code + '\n');
+            process.exitCode = 1;
+        });
 }
 
-module.exports = { channelCodes, resolveMediaset, startMediaset };
+module.exports = { channelCodes, resolveMediaset, startMediaset, lookupTimeout };

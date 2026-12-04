@@ -64,7 +64,7 @@ function segmentParameters(value) {
     return parameters;
 }
 
-function selectDash(bytes, source, rewrite, width = 640, height = 360) {
+function selectDash(bytes, source, rewrite, width = 640, height = 360, lowBandwidth = false) {
     const root = parse(bytes), periods = children(root, 'Period');
     if (periods.length !== 1) throw new Error('MPD multiperiodo');
     const period = periods[0], rootBase = base(root, source), periodBase = base(period, rootBase);
@@ -89,8 +89,10 @@ function selectDash(bytes, source, rewrite, width = 640, height = 360) {
                 audioScore: (spanish ? 2 : 0) + (main ? 1 : 0), bandwidth: Number(a.bandwidth) || 0 });
         });
     });
-    const videos = candidates.filter((c) => c.kind === 'video').sort((a, b) =>
-        Number(b.fits) - Number(a.fits) || (a.fits ? b.pixels - a.pixels : a.pixels - b.pixels) || a.bandwidth - b.bandwidth);
+    const videos = candidates.filter((c) => c.kind === 'video').sort((a, b) => {
+        if (lowBandwidth) return (a.bandwidth || Infinity) - (b.bandwidth || Infinity) || a.pixels - b.pixels;
+        return Number(b.fits) - Number(a.fits) || (a.fits ? b.pixels - a.pixels : a.pixels - b.pixels) || a.bandwidth - b.bandwidth;
+    });
     const audios = candidates.filter((c) => c.kind === 'audio').sort((a, b) => b.audioScore - a.audioScore || a.bandwidth - b.bandwidth);
     if (!videos.length) throw new Error('MPD sin AVC');
     const selected = [videos[0]].concat(audios.length ? [audios[0]] : []);

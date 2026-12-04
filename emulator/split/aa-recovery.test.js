@@ -118,3 +118,27 @@ for (const outcome of ['replace', 'hide', 'reject']) {
         assert.deepEqual(fs.readdirSync(f.directory), [], 'no rings survive close, rejection or cancellation');
     });
 }
+
+test('a live AA capture failure keeps a marked preview, suspends input and releases the old image after retry', async t => {
+    const f = fixture(t); await turn(); f.picture(81); await turn();
+    const file = f.registrations[0], frame = f.api.frame();
+    assert(f.api.status().inputReady);
+    f.natives[0].stderr.write('{"type":"error","code":"capture-io"}\n');
+    await turn(); await settleFiles();
+    assert.equal(f.api.status().state, 'retrying');
+    assert.equal(f.api.status().detail, 'capture-io');
+    assert.equal(f.api.status().preview, true);
+    assert.equal(f.api.status().inputReady, false);
+    assert.equal(f.api.frame(), frame);
+    assert.deepEqual(f.registrations, [file]);
+    assert(fs.existsSync(file));
+    f.resume();
+    for (let tries = 0; f.workers.length < 2 && tries < 40; tries++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(f.workers.length, 2);
+    await turn();
+    f.picture(99); await turn(); await settleFiles();
+    assert.equal(f.api.status().state, 'playing');
+    assert.equal(f.api.status().inputReady, true);
+    assert.notEqual(f.api.frame(), frame);
+    assert.equal(fs.existsSync(file), false);
+});

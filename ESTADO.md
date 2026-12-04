@@ -1,4 +1,11 @@
-# Estado de BMWLauncher · 03-12-2026
+# Estado de BMWLauncher · 04-12-2026
+
+## Versión de prueba 0.2.47
+
+- Mapa BMW de marcha libre orientado por desplazamiento GPS, escala de 16,5 en parado y de 13,9 a 70 km/h. Paleta azul y dos tonos de líneas. Validado con una trayectoria simulada sobre dos muestras NDS reales.
+- AA conserva hasta ocho segundos la última imagen con un aviso durante la recuperación de vídeo. Se ceden los controles mientras se recupera.
+- TDT vuelve a probar calidades más ligeras tras un fallo de transporte o un plazo de arranque agotado. El arranque DASH usa el relay en una sola ruta de validación.
+- Pendiente identificar el disparador de los cortes de AA en el i4 y comprobar TDT con Internet compartido desde el móvil. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.47)
 
 ## Versión de prueba 0.2.46
 

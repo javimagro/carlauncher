@@ -217,7 +217,7 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     }
     assert(underlaidRoad, 'streets remain visible behind the left edge of the readings');
     const rightX = 1050;
-    assert.deepEqual(Array.from(pixel(initial, rightX, y)), [32, 42, 50, 255], 'the tone continues beyond the map');
+    assert.deepEqual(Array.from(pixel(initial, rightX, y)), [16, 40, 57, 255], 'the tone continues beyond the map');
 
     trial.widget.update(trace, 1500, forecast);
     assert.equal(trial.operations.length, 2, 'identical pictures are not sent twice');

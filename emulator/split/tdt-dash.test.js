@@ -17,6 +17,7 @@ const manifest = `<?xml version="1.0"?>
    </SegmentTemplate>
    <Representation id="v720" width="1280" height="720" bandwidth="2000000"/>
    <Representation id="v360" width="640" height="360" bandwidth="400000"/>
+   <Representation id="v180" width="320" height="180" bandwidth="180000"/>
    <Representation id="v1080" width="1920" height="1080" bandwidth="6000000"/>
   </AdaptationSet>
   <AdaptationSet mimeType="audio/mp4" codecs="mp4a.40.2" lang="en">
@@ -55,7 +56,8 @@ test('DASH refuses hostile XML, unsupported layouts and non-HTTPS media', () => 
 });
 
 test('DASH ignores malformed dimensions instead of selecting their positive product', () => {
-    const xml = manifest.replace('width="640" height="360"', 'width="-640" height="-360"');
+    const xml = manifest.replace('width="640" height="360"', 'width="-640" height="-360"')
+        .replace('width="320" height="180"', 'width="-320" height="-180"');
     const result = selectDash(xml, source, (url) => url);
     assert(!result.includes('id="v360"'));
     assert(result.includes('id="v720"'), 'smallest valid fallback when no video fits');
@@ -91,6 +93,19 @@ function transport(serve) {
         return req;
     };
 }
+
+test('DASH low bandwidth stays selected after the relay redirects to MPD', async (t) => {
+    const { prefix } = await fixture(t, transport(() => manifest));
+    const url = prefix.replace('manifest.mpd', 'master.m3u8') + encodeURIComponent(source) + '&quality=low';
+    const redirect = await get(url);
+    assert.equal(redirect.status, 302);
+    assert.equal(new URL(redirect.headers.location).searchParams.get('quality'), 'low');
+    const low = await get(redirect.headers.location);
+    assert.equal(low.status, 200);
+    assert(low.body.includes('id="v180"'));
+    assert(!low.body.includes('id="v360"'));
+    assert(low.body.includes('id="spanish"'));
+});
 
 test('DASH relay verifies upstream TLS, refreshes the MPD and only serves registered numeric segments', async (t) => {
     const upstream = []; let refresh = 0;

@@ -353,10 +353,14 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
                 } else if (['error', 'unavailable', 'native-ended'].includes(status)) finishOverlay();
                 change();
             }, prefs.audioMode);
-        } catch (_) {
+        } catch (error) {
             if (request !== tuning) return;
             state.playback = 'error';
-            if (lookup) state.playbackDiagnostic = 'Mediaset no devolvió una emisión';
+            const code = error && error.code;
+            if (code === 'ETIMEDOUT') state.playbackDiagnostic = 'Tiempo agotado al buscar la emisión';
+            else if (/^(UPLINK_OFFLINE|UPLINK_DNS|EAI_AGAIN|ENOTFOUND|ECONNRESET|ENETUNREACH)$/.test(code))
+                state.playbackDiagnostic = 'Red no disponible al buscar la emisión';
+            else if (lookup) state.playbackDiagnostic = 'Mediaset no devolvió una emisión';
             finishOverlay();
         } finally {
             if (sourceLookup === lookup) sourceLookup = undefined;

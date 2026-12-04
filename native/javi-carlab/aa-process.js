@@ -92,7 +92,14 @@ function createAAPlayer(gpu, options) {
         function stopFailedWorker() {
             stop({ preserveFrame: !!(settings && settings.preserveFrame && displayedRing && displayedRing !== current.ring) });
         }
-        function fail(code) { if (alive()) { stopFailedWorker(); changed('error', { code }); } }
+        function fail(code) { reportError({ code }); }
+        function reportError(detail) {
+            if (!alive()) return;
+            // Give integration first refusal of the ring. It may keep it
+            // briefly during recovery, after disabling touch and the controller.
+            changed('error', detail);
+            if (alive()) stopFailedWorker();
+        }
         changed('starting');
         if (!alive()) return false;
         function begin() {
@@ -149,7 +156,7 @@ function createAAPlayer(gpu, options) {
                         current.pendingFormat.resolve(message.profile);
                         current.pendingFormat = undefined;
                     } else if (message.type === 'status') {
-                        if (message.status === 'error') { const detail = message.detail; stopFailedWorker(); changed('error', detail); }
+                        if (message.status === 'error') reportError(message.detail);
                         else if (message.status === 'recovery-needed') {
                             current.playing = current.listOpen = false;
                             changed('recovery-needed', message.detail);

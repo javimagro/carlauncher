@@ -55,11 +55,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     if (!lines.length) continue;
                     next.set(id, lines.map(line => {
                         const points = [];
-                        for (let i = 0; i + 1 < line.length; i += 2) {
+                        for (let i = 1; i + 1 < line.length; i += 2) {
                             const point = { latitude: line[i] / 1e6, longitude: line[i + 1] / 1e6 };
                             points.push({ mercator: world(point, 0) });
                         }
-                        return { kind: 'road', points };
+                        return { kind: line[0] === 1 ? 'linked' : 'road', points };
                     }));
                 }
                 // A stale request may add coverage at the edge, never replace the useful current window.

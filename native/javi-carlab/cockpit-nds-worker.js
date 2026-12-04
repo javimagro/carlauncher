@@ -9,10 +9,10 @@ function pack(tiles) {
         const lines = [];
         let left = budget;
         const sorted = roads.slice().sort((a, b) => b.points.length - a.points.length);
-        for (const { points } of sorted) {
+        for (const { kind, points } of sorted) {
             if (points.length > left) continue;
             left -= points.length;
-            const line = [];
+            const line = [kind === 'linked' ? 1 : 0];
             for (const { latitude, longitude } of points) {
                 line.push(Math.round(latitude * 1e6), Math.round(longitude * 1e6));
             }

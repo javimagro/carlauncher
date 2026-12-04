@@ -5,12 +5,14 @@ const { Canvas } = require('./vendor/kit_canvas');
 const { makeImage } = require('./vendor/kit_record');
 
 // CarLauncher at 788be1ca. The units are km/h and Web Mercator zoom levels.
-const speedZoom = [[10, 16.5], [35, 13.5], [70, 12.6], [100, 11.9], [130, 11.1]];
+// Keep the scale in town and limit how far the BMW vector map zooms out.
+const speedZoom = [[10, 16.5], [35, 14.5], [70, 13.9], [100, 13.4], [130, 13]];
 const roadStyle = {
-    local: { color: '#aeb4ba', width: 1.25, minZoom: 14 },
-    arterial: { color: '#b7bdc3', width: 2, minZoom: 12 },
-    highway: { color: '#c0c6cc', width: 2.8, minZoom: 0 },
-    road: { color: '#afb7bf', width: 1.45, minZoom: 0 }
+    local: { color: '#86a8be', width: 1.35, minZoom: 14 },
+    road: { color: '#668ea7', width: 1.25, minZoom: 0 },
+    linked: { color: '#a6c6db', width: 1.7, minZoom: 0 },
+    arterial: { color: '#a6c6db', width: 1.7, minZoom: 12 },
+    highway: { color: '#c3dcec', width: 2, minZoom: 0 }
 };
 
 function createVehicleIcon() {
@@ -70,17 +72,47 @@ function createFreeMapCamera() {
     };
 }
 
-function drawFreeMap(cv, area, position, zoom, roads) {
+function mapOrientation(w, h, bearing) {
+    const radians = (bearing || 0) * Math.PI / 180;
+    return { x: w / 2, y: h * (bearing === undefined ? 0.5 : 0.68),
+        cos: Math.cos(radians), sin: Math.sin(radians) };
+}
+
+function createCourse() {
+    let origin, bearing;
+    return {
+        update(position, speed) {
+            if (!origin || position.at - origin.at > 12000 || !(speed >= 5)) {
+                origin = position;
+                return bearing;
+            }
+            const [x0, y0] = world(origin, 0), [x, y] = world(position, 0);
+            const east = (x - x0 + 384) % 256 - 128, south = y - y0;
+            const metres = Math.hypot(east, south) * (40075017 / 256) * Math.cos(position.latitude * Math.PI / 180);
+            if (metres < 8) return bearing;
+            const elapsed = position.at - origin.at;
+            origin = position;
+            if (elapsed < 1 || metres * 3600 / elapsed > 350) return bearing;
+            bearing = Math.round(Math.atan2(east, -south) * 90 / Math.PI) * 2;
+            return bearing;
+        },
+        reset() { origin = bearing = undefined; }
+    };
+}
+
+function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientation(area.w, area.h)) {
     if (!position || !Array.isArray(roads)) return;
     const scale = Math.pow(2, zoom), edge = 256 * scale;
     const [centreX, centreY] = world(position, 0);
-    const x = area.x + area.w / 2, y = area.y + area.h / 2;
+    const { cos, sin } = orientation;
+    const x = area.x + orientation.x, y = area.y + orientation.y;
     function screen(point) {
         const [px, py] = point.mercator || world(point, 0);
         let dx = (px - centreX) * scale;
         if (dx > edge / 2) dx -= edge;
         else if (dx < -edge / 2) dx += edge;
-        return [x + dx, y + (py - centreY) * scale];
+        const dy = (py - centreY) * scale;
+        return [x + dx * cos + dy * sin, y - dx * sin + dy * cos];
     }
     const inBounds = p => p[0] >= area.x && p[0] <= area.x + area.w && p[1] >= area.y && p[1] <= area.y + area.h;
     for (const kind of Object.keys(roadStyle)) {
@@ -104,4 +136,4 @@ function drawFreeMap(cv, area, position, zoom, roads) {
     cv.image(vehicleIcon, x - vehicleIcon.w / 2, y - vehicleIcon.h / 2, vehicleIcon.w, vehicleIcon.h);
 }
 
-module.exports = { createFreeMapCamera, drawFreeMap };
+module.exports = { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation };

@@ -10,8 +10,8 @@ const integer = (value) => {
 
 // Repackage only playlist metadata. Media, timestamps and TLS stay unchanged.
 // HLS owns live refresh/segment progression instead of dashdec's shared timelines.
-function dashHls(bytes, source, rewrite, playlistUrl) {
-    const root = parseMpd(selectDash(bytes, source, (url) => url));
+function dashHls(bytes, source, rewrite, playlistUrl, lowBandwidth) {
+    const root = parseMpd(selectDash(bytes, source, (url) => url, 640, 360, lowBandwidth));
     const period = child(root, 'Period');
     const tracks = period.children.map((set) => {
         const rep = child(set, 'Representation');

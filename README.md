@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.47 · Mapa del cuadro y recuperación multimedia
+
+El mapa sigue el rumbo del coche y se mantiene más cerca al ganar velocidad. En parado conserva su escala. El cuadro utiliza el fondo azul de CarLauncher y dos tonos de línea para la cartografía BMW. Android Auto conserva brevemente una imagen marcada durante determinados fallos de vídeo. TDTWorld prueba una variante más ligera cuando se agota el tiempo de arranque y el canal ofrece varias calidades.
+
+Actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.47**. El formato de Android Auto sigue en **1.0.2**. Para volver atrás, reinstala la app y el motor 0.2.46. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.47)
+
 ## 0.2.46 · Perfil ampliado de Android Auto
 
 El formato 1.0.2 amplía el área que usa el teléfono a 1728 × 852 en normal y 1730 × 940 en alto. El vídeo se ajusta al panel izquierdo y el toque se calcula sobre el mismo encuadre. Queda comprobar en el i4 si el teléfono sitúa su barra en vertical con estos tamaños.

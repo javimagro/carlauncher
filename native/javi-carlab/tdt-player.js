@@ -4,29 +4,46 @@ const crypto = require('crypto');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const playAudio = require('./tdt-audio.js');
-const { selectDash } = require('./tdt-dash');
+const { mediaUrl } = require('./tdt-catalog');
 const { makeImage, dropImage } = require('./vendor/kit_record.js');
 
 const videoId = 1;
 const slots = 3;
 const headerSize = 64;
 
-function hlsProgram(bytes, width, height) {
-    const variants = String(bytes).split(/\r?\n/).filter((line) => line.startsWith('#EXT-X-STREAM-INF:'));
-    let choice;
-    variants.forEach((line, index) => {
+function hlsPrograms(bytes, width, height) {
+    const lines = String(bytes).split(/\r?\n/);
+    const sessionData = lines.some(line => line.startsWith('#EXT-X-SESSION-') || line.startsWith('#EXT-X-DEFINE:'));
+    let index = 0;
+    let choice, low;
+    lines.forEach((line, row) => {
+        if (!line.startsWith('#EXT-X-STREAM-INF:')) return;
+        const program = index++;
         const match = /(?:^|[:,])RESOLUTION=(\d{1,5})x(\d{1,5})(?:,|$)/.exec(line);
         if (!match) return;
         const w = Number(match[1]), h = Number(match[2]);
         if (!w || !h) return;
         const fits = w <= width && h <= height;
         const pixels = w * h;
+        const reported = /(?:^|[:,])BANDWIDTH=(\d{1,12})(?:,|$)/.exec(line);
+        const bandwidth = (reported && Number(reported[1])) || Infinity;
         if (!choice || (fits && !choice.fits) ||
-            (fits === choice.fits && (fits ? pixels > choice.pixels : pixels < choice.pixels))) {
-            choice = { index, fits, pixels };
+            (fits === choice.fits && (pixels === choice.pixels ? bandwidth < choice.bandwidth :
+                fits ? pixels > choice.pixels : pixels < choice.pixels))) {
+            choice = { index: program, fits, pixels, bandwidth };
         }
+        if (!low || bandwidth < low.bandwidth || (bandwidth === low.bandwidth && pixels < low.pixels))
+            low = { index: program, bandwidth, pixels, line, uri: lines[row + 1] };
     });
-    return choice && choice.index;
+    const program = choice && choice.index;
+    if (!low || low.index === program) return { program };
+    const codecs = /(?:^|[:,])CODECS="([^"]+)"/i.exec(low.line);
+    const uri = !sessionData && !/(?:^|[:,])(?:AUDIO|VIDEO|SUBTITLES|CLOSED-CAPTIONS)=/i.test(low.line) &&
+        codecs && /\bavc[13]\./i.test(codecs[1]) && /\bmp4a\./i.test(codecs[1]) ? mediaUrl(low.uri) : '';
+    // A standalone absolute rendition avoids probing every video stream again.
+    // Keep the master when it declares external tracks or controls encryption.
+    const fallback = uri.startsWith('https://') ? { url: uri } : { program: low.index };
+    return { program, fallback };
 }
 
 function videoFailure(stderr, fallback) {
@@ -39,7 +56,7 @@ function videoFailure(stderr, fallback) {
 function decoderFailureKind(stderr) {
     if (/Stream map[^\n]*a:0[^\n]*matches no streams/i.test(stderr)) return 'audio-missing';
     if (/Stream map[^\n]*matches no streams/i.test(stderr)) return 'stream-map';
-    if (/(?:HTTP error |Server returned )(?:429|5\d{2})|timed out|Connection (?:reset|refused)|End of file/i.test(stderr)) return 'network';
+    if (/(?:HTTP error |Server returned )(?:429|5\d{2})|timed out|Connection (?:reset|refused)|End of file|Temporary failure in name resolution|Network is unreachable|TLS handshake/i.test(stderr)) return 'network';
     return 'decoder';
 }
 
@@ -444,51 +461,63 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
             if (mode === 'bmw-sample') { changed('error', 'Prueba BMW disponible solo en la MGU'); return; }
             if (!capable) { changed('unavailable'); return; }
             const current = { stats: { decoded: 0, presented: 0, underruns: 0, dropped: 0, maxGapMs: 0,
-                maxDecodeGapMs: 0, attempts: 0, reconnects: 0, audioEnabled: false, dashAdapted: false } };
+                maxDecodeGapMs: 0, attempts: 0, reconnects: 0, qualityFallbacks: 0, audioEnabled: false, dashAdapted: false } };
             job = current;
             let index = 0;
             async function nextSource() {
-                let source = sources[index++];
-                current.stats.dashAdapted = false;
-                let program;
-                if (get && /\.m3u8(?:[?#]|$)/i.test(source)) {
-                    try { program = hlsProgram(await get(source, 256 * 1024, 4000), w, h); }
+                const source = sources[index++];
+                let program, fallback, direct;
+                let inputUrl = source;
+                if (current.network && current.network.dashUrl && /\.mpd(?:[?#]|$)/i.test(source)) {
+                    // The relay validates the MPD itself. Fetching it here as well
+                    // makes cold tuning depend on two requests to the same origin.
+                    inputUrl = current.network.dashUrl + encodeURIComponent(source);
+                    fallback = { url: inputUrl + '&quality=low' };
+                    direct = { url: source };
+                } else if (get && /\.m3u8(?:[?#]|$)/i.test(source)) {
+                    try {
+                        const selected = hlsPrograms(await get(source, 256 * 1024, 4000), w, h);
+                        program = selected.program;
+                        if (selected.fallback) fallback = Object.assign({ url: source }, selected.fallback);
+                    }
                     catch (_) { /* Let FFmpeg open the original source. */ }
                 }
-                if (get && current.network && current.network.dashUrl && /\.mpd(?:[?#]|$)/i.test(source)) {
-                    try {
-                        const bytes = await get(source, 256 * 1024, 4000);
-                        if (job !== current) return;
-                        // Unsupported layouts retain their original path. A supported
-                        // manifest is refreshed and filtered by the network process.
-                        selectDash(bytes, source, (url) => url, w, h);
-                        source = current.network.dashUrl + encodeURIComponent(source);
-                        current.stats.dashAdapted = true;
-                    } catch (_) { /* Preserve compatibility with other DASH profiles. */ }
-                }
-                try { attempt(source, program, !!audio); }
+                try { attempt({ url: inputUrl, program, fallback, direct }, !!audio); }
                 catch (_) { if (job === current) { stop(); changed('error'); } }
             }
-            function attempt(source, program, withAudio, retry = true) {
+            function attempt(candidate, withAudio, retry = true) {
                 if (job !== current) return;
-                const started = Date.now();
+                const { url, program, fallback, direct } = candidate;
+                const started = clock();
+                current.stats.dashAdapted = !!(current.network && current.network.dashUrl && url.startsWith(current.network.dashUrl));
+                function reconnect(next, detail) {
+                    current.stats.reconnects++;
+                    changed('reconnecting', detail);
+                    if (job === current) current.retryTimer = setTimeout(() => attempt(next, withAudio, false), 1000);
+                }
                 const fail = (video, status, decoded, detail, kind) => {
                     if (current !== job || current.video !== video) return;
                     clearDecoder(current);
                     if (detail) log.warn('TDTWorld: vídeo: ' + detail);
-                    if (status === 'error' && program !== undefined && !decoded && (kind === 'stream-map' || kind === 'audio-missing')) attempt(source, undefined, withAudio, retry);
-                    else if (status === 'error' && withAudio && !decoded && kind === 'audio-missing') attempt(source, program, false, retry);
-                    else if (status === 'error' && (decoded || kind === 'network' || kind === 'timeout') && (retry || Date.now() - started >= 60000)) {
-                        current.stats.reconnects++;
-                        changed('reconnecting', detail);
-                        current.retryTimer = setTimeout(() => attempt(source, program, withAudio, false), 1000);
+                    const interrupted = decoded || kind === 'network' || kind === 'timeout';
+                    if (status === 'error' && interrupted && fallback) {
+                        current.stats.qualityFallbacks++;
+                        reconnect(Object.assign({}, fallback, { direct }), detail);
+                    } else if (status === 'error' && !decoded && direct && !interrupted) {
+                        attempt(direct, withAudio, retry);
+                    } else if (status === 'error' && program !== undefined && !decoded && (kind === 'stream-map' || kind === 'audio-missing')) {
+                        attempt(Object.assign({}, candidate, { program: undefined, fallback: undefined }), withAudio, retry);
+                    } else if (status === 'error' && withAudio && !decoded && kind === 'audio-missing') {
+                        attempt(candidate, false, retry);
+                    } else if (status === 'error' && interrupted && (retry || clock() - started >= 60000)) {
+                        reconnect(candidate, detail);
                     } else if (status === 'error' && index < sources.length) {
                         changed(surface ? 'reconnecting' : 'loading', detail);
                         nextSource();
                     }
                     else { stop(); changed(status, detail); }
                 };
-                decode(current, source, program, withAudio, fail, changed);
+                decode(current, url, program, withAudio, fail, changed);
             }
             Promise.resolve().then(() => proxy && proxy()).then((network) => {
                 if (job !== current) { if (network) network.close(); return; }
@@ -501,4 +530,4 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
     };
 }
 
-module.exports = { createPlayer, createRing, createPcmQueue, createPcmPlayout, hlsProgram };
+module.exports = { createPlayer, createRing, createPcmQueue, createPcmPlayout, hlsPrograms };

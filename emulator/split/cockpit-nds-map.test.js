@@ -8,6 +8,8 @@ const { readIndex, memberRequests } = require('../../native/javi-carlab/cockpit-
 const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
 const { createMapPreview } = require('../../native/javi-carlab/cockpit-map-preview');
 const { geo, world } = require('../../native/javi-carlab/navigation-map');
+const { mapOrientation } = require('../../native/javi-carlab/cockpit-free-map');
+const { pack } = require('../../native/javi-carlab/cockpit-nds-worker');
 
 const malta = { latitude: 35.89, longitude: 14.46, at: 9000 };
 
@@ -42,6 +44,20 @@ test('the movement lookahead adds local tiles beyond the static window', () => {
     const added = moving.filter(id => !staticKeys.has(id));
     assert(added.length);
     assert(Math.min(...added.map(id => tileOrigin(id).x)) > tileOrigin(containing(position, 15)).x);
+});
+
+test('turned map windows cover every corner with the vehicle below the centre', () => {
+    const w = 1025, h = 622, zoom = 14.5, [x, y] = world(malta, zoom);
+    for (const bearing of [0, 42, 90, 225, -69]) {
+        const o = mapOrientation(w, h, bearing);
+        const ids = tileWindow(malta, undefined, w, h, zoom, o);
+        assert(ids.length && ids.length <= 64);
+        const level = tileOrigin(ids[0]).level;
+        for (const [sx, sy] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+            const dx = sx - o.x, dy = sy - o.y;
+            assert(ids.includes(containing(geo(x + dx * o.cos - dy * o.sin, y + dx * o.sin + dy * o.cos, zoom), level)));
+        }
+    }
 });
 
 test('the product index joins neighboring region members and rejects external or parent paths', () => {
@@ -80,12 +96,13 @@ test('the latest GPS window reuses overlapping data and ignores replies after hi
     const loader = createMapLoader({ start: () => worker });
     t.after(() => loader.close());
     const a = tileId(11, 164, 408), b = tileId(11, 165, 408), c = tileId(11, 166, 408);
-    const line = [35890000, 14460000, 35892000, 14464000];
+    const [, [line]] = pack([[a, [{ kind: 'linked', points: [malta, { latitude: 35.892, longitude: 14.464 }] }]]])[0];
     loader.update([a, b], 1000);
     loader.update([b, c], 2000);
     assert.equal(requests.length, 1);
     worker.emit('message', { seq: requests[0].seq, tiles: [[a, [line]], [b, [line]]] });
     assert.equal(loader.roads([b, c]).length, 1);
+    assert.equal(loader.roads([b, c])[0].kind, 'linked');
     loader.update([b, c], 3000);
     assert.equal(requests.length, 2);
     worker.emit('message', { seq: requests[1].seq, tiles: [[b, [line]], [c, [line]]] });
@@ -105,9 +122,9 @@ test('BMW map waits for GPS, requests the current location and expires a prolong
     const visible = map.update(35, 2000, malta);
     const active = map.render(visible), centre = (160 * active.w + 200) * 4;
     assert.deepEqual(Array.from(active.d.subarray(centre, centre + 4)), [255, 156, 50, 255]);
-    assert(windows[0].includes(containing(malta, 11)));
+    assert(windows[0].includes(containing(malta, tileOrigin(windows[0][0]).level)));
     assert.equal(map.update(35, 3000), visible);
     assert.equal(map.update(35, 15000), 'no-position');
     const unknown = map.render('no-position');
-    assert.deepEqual(Array.from(unknown.d.subarray(centre, centre + 4)), [32, 42, 50, 255]);
+    assert.deepEqual(Array.from(unknown.d.subarray(centre, centre + 4)), [16, 40, 57, 255]);
 });

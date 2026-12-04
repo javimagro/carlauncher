@@ -1,7 +1,7 @@
 'use strict';
 
 const { mix, rgba } = require('./vendor/kit_canvas.js');
-const mapGround = '#202a32';
+const mapGround = '#102839';
 // ID8 widget pixels. Preserve the map projection within the wide composition.
 // The shorter map image makes room for the readings in the same widget.
 const mapHeight = 622;
