@@ -1,10 +1,16 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.49 · Recuperación del arranque
+
+La 0.2.49 instala el módulo de superficies del mapa. Su ausencia en la instalación de la 0.2.48 dejaba la pantalla en el título. El mapa conserva la paleta con agua y zonas urbanas.
+
+En MGU Store, abre la fuente `javimagro/carlauncher` en **Tags**, pulsa **Comprobar ahora** y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.49**. Después, vuelve a abrir BMWLauncher. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.49)
+
 ## 0.2.48 · Agua y zonas urbanas en el cuadro
 
 El mapa del cuadro usa el azul de CarLauncher para el mar y el agua interior que identifica la cartografía BMW. Distingue las zonas urbanas del fondo natural con dos tonos oscuros y mantiene las vías en primer plano.
 
-Actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.48**. Para recuperar la paleta anterior, reinstala la app y el motor 0.2.47. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.48)
+Esta versión quedó sustituida por la **0.2.49** debido al fallo de arranque. [Versión corregida](https://github.com/javimagro/carlauncher/releases/tag/v0.2.49)
 
 ## 0.2.47 · Mapa del cuadro y recuperación multimedia
 

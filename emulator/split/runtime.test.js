@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
+const { spawnSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -162,4 +163,39 @@ test('installing BMWLauncher requests its ID8 controller filter and every worker
         assert(renderer.files.some((item) => item.path === name));
         assert(fs.existsSync(path.join(__dirname, '../../native/javi-carlab', name)));
     }
+});
+
+test('the installed graphics motor loads its startup modules before connecting to the renderer', t => {
+    const source = path.resolve(__dirname, '../../native/javi-carlab');
+    const installed = fs.mkdtempSync(path.join(os.tmpdir(), 'bmwlauncher-installed-'));
+    t.after(() => {
+        assert.equal(path.dirname(installed), path.resolve(os.tmpdir()));
+        fs.rmSync(installed, { recursive: true, force: true });
+    });
+    const manifest = require(path.join(source, 'component.json'));
+    for (const file of manifest.files) {
+        const destination = path.join(installed, file.path);
+        fs.mkdirSync(path.dirname(destination), { recursive: true });
+        fs.copyFileSync(path.join(source, file.from || file.path), destination);
+    }
+
+    // Stop at the first device-only dependency, after the startup imports.
+    const program = `
+        const Module = require('module'), load = Module._load, renderer = {};
+        Module._load = function (id) {
+            if (id === '/var/opt/mgu-render/current/mgu_render_client.js') throw renderer;
+            return load.apply(this, arguments);
+        };
+        try {
+            require(process.argv[1]);
+            throw new Error('The motor did not reach the renderer');
+        } catch (error) {
+            if (error !== renderer) throw error;
+        }
+    `;
+    const result = spawnSync(process.execPath, ['-e', program, path.join(installed, 'service.js')], {
+        encoding: 'utf8', env: { ...process.env, JAVI_DRIVEHUB_TALL: '0' }, timeout: 5000
+    });
+    if (result.error) throw result.error;
+    assert.equal(result.status, 0, result.stderr);
 });
