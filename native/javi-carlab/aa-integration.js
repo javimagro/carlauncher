@@ -147,6 +147,8 @@ function createIntegration(gpu, options) {
         firstFailure = code;
         const nativeError = Number.isInteger(errno) && errno > 0 && errno <= 4095 ? ' · errno ' + errno : '';
         if (!waitingConnection) log.warn('BMWLauncher AA: fallo ' + code + nativeError);
+        if (waitingConnection || code === 'worker-parent-timeout') clearPreview(true);
+        else if (state.state === 'playing' && /^(capture|decoder|video)-/.test(code) && parkPicture()) limitPreview(previewMs);
         const drained = stopJob(previewFrame());
         if (code === 'geometry-confirmation-required') { update('error', { code }); return; }
         const pending = {};

@@ -792,6 +792,58 @@ test('an initial HTTP failure retries with audio and never downgrades silently t
     assert(!states.includes('audio-unavailable'));
 });
 
+for (const mode of ['HLS', 'HLS muxed', 'DASH']) {
+    test(mode + ' cold tune lowers bandwidth once after a timeout and retains the PCM pipe', async t => {
+        t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+        const catalogUrl = 'https://cdn.example.org/live.' + (mode === 'DASH' ? 'mpd' : 'm3u8');
+        const lowUrl = mode === 'HLS muxed' ? 'https://cdn.example.org/low.m3u8' : 'low.m3u8';
+        const dashUrl = 'http://127.0.0.1:1234/dash/cap/master.m3u8?source=';
+        const manifest = [
+            '#EXTM3U', '#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=384x216,CODECS="avc1.4d001f,mp4a.40.2"', lowUrl,
+            '#EXT-X-STREAM-INF:BANDWIDTH=1400000,RESOLUTION=640x360', 'normal.m3u8',
+            '#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720', 'high.m3u8'
+        ].join('\n');
+        let probes = 0;
+        const args = [], states = [];
+        const player = createPlayer({ video() {} }, {
+            audio: {}, clock: Date.now, log: { warn() {} },
+            proxy: () => ({ dashUrl, url: 'http://127.0.0.1:1234', close() {} }),
+            get: async () => { probes++; return manifest; },
+            spawnProcess(command, options) {
+                args.push(options);
+                const peer = new EventEmitter(); peer.kill = () => {};
+                peer.stdout = new PassThrough(); peer.stderr = new PassThrough();
+                peer.stdio = [null, peer.stdout, peer.stderr, new PassThrough()];
+                return peer;
+            }
+        });
+        t.after(() => player.stop());
+        player.ready({ video: true });
+        player.start([catalogUrl], state => states.push(state));
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(probes, mode === 'DASH' ? 0 : 1);
+        assert.equal(args.length, 1);
+        if (mode === 'DASH') assert(args[0].includes(dashUrl + encodeURIComponent(catalogUrl)));
+        else assert(args[0].includes('0:p:1:v:0'));
+        t.mock.timers.tick(16000);
+        assert.deepEqual(states, ['reconnecting']);
+        t.mock.timers.tick(1000);
+        assert.equal(args.length, 2);
+        if (mode === 'HLS') {
+            assert(args[1].includes('0:p:0:v:0'));
+            assert(args[1].includes('0:p:0:a:0'));
+        } else if (mode === 'HLS muxed') {
+            assert(args[1].includes(lowUrl));
+            assert(args[1].includes('0:a:0'));
+        } else assert(args[1].includes(dashUrl + encodeURIComponent(catalogUrl) + '&quality=low'));
+        assert(args[1].includes('pipe:3'));
+        t.mock.timers.tick(16000);
+        assert.deepEqual(states, ['reconnecting', 'error']);
+        t.mock.timers.tick(2000);
+        assert.equal(args.length, 2);
+    });
+}
+
 test('decoded PCM is throttled only with buffered video and drains after sink failure or cancellation', async (t) => {
     t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1000 });
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdt-pcm-flow-'));

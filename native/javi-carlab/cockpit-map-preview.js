@@ -3,7 +3,7 @@
 const { Recorder, play } = require('./vendor/kit_record');
 const { Canvas } = require('./vendor/kit_canvas');
 const { geo, world } = require('./navigation-map');
-const { createFreeMapCamera, drawFreeMap } = require('./cockpit-free-map');
+const { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation } = require('./cockpit-free-map');
 const { tileWindow } = require('./cockpit-nds-tiles');
 const { mapGround } = require('./cockpit-view');
 
@@ -24,6 +24,7 @@ road('highway', [[-960, -1610], [-860, -656], [-550, -120], [-468, 334], [-590, 
 
 function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
     const camera = createFreeMapCamera();
+    const course = createCourse();
     const commands = new Recorder(w, h);
     const surface = new Canvas(w, h);
     const background = new Canvas(w, h);
@@ -32,7 +33,7 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
     if (viewportHeight < h) background.d.fill(0, w * compositionBottom * 4);
     const area = { x: 0, y: 0, w, h: viewportHeight };
     const rgba = surface.d;
-    let position, previous, frame;
+    let position, previous, frame, bearing;
     const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
         const t = i / (w - fadeStart - 1);
         return Math.round(255 * (1 - t * t * (3 - 2 * t)));
@@ -47,25 +48,28 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
                     if (position) previous = position;
                 }
                 position = { latitude: location.latitude, longitude: location.longitude, at };
+                bearing = course.update(position, speed);
             } else if (position && at - position.at > 12000) {
                 position = previous = undefined;
+                course.reset();
             }
             if (!position) {
                 frame = undefined;
                 return 'no-position';
             }
-            const ids = tileWindow(position, previous, w, viewportHeight, zoom);
+            const orientation = mapOrientation(w, viewportHeight, bearing);
+            const ids = tileWindow(position, previous, w, viewportHeight, zoom, orientation);
             if (location) source.update(ids, at);
             const [x, y] = world(position, zoom);
-            const key = [zoom, Math.round(x / 3), Math.round(y / 3), source.revision()].join(':');
-            frame = { position, zoom, ids };
+            const key = [zoom, Math.round(x / 3), Math.round(y / 3), bearing, source.revision()].join(':');
+            frame = { position, zoom, ids, orientation };
             return key;
         },
         render(zoom) {
             commands.reset();
             rgba.set(background.d);
             if (!source) drawFreeMap(commands, area, samplePosition, zoom, sampleRoads);
-            else if (frame) drawFreeMap(commands, area, frame.position, frame.zoom, source.roads(frame.ids));
+            else if (frame) drawFreeMap(commands, area, frame.position, frame.zoom, source.roads(frame.ids), frame.orientation);
             play(commands.words(), surface);
             for (let y = 0; y < h; y++) {
                 const start = (y * w + fadeStart) * 4 + 3;

@@ -246,10 +246,15 @@ function resolveTdtMediaset(code) {
         if (cancelled) return [];
         return new Promise((resolve, reject) => {
             child = execFile(process.execPath, [path.join(__dirname, 'tdt-mediaset.js'), code],
-                { uid, gid: uid, maxBuffer: 12 * 1024, timeout: 14000 }, (error, stdout) => {
+                { uid, gid: uid, maxBuffer: 12 * 1024, timeout: require('./tdt-mediaset').lookupTimeout }, (error, stdout, stderr) => {
                     child = undefined;
                     if (cancelled) return resolve([]);
-                    if (error) return reject(new Error('Canal no disponible en Mediaset'));
+                    if (error) {
+                        const reason = String(stderr).trim();
+                        const network = /^(UPLINK_DNS|EAI_AGAIN|ENOTFOUND|ECONNRESET|ENETUNREACH|ETIMEDOUT)$/.test(reason);
+                        return reject(networkError(network ? reason : error.killed || reason === 'mediaset-timeout' ?
+                            'ETIMEDOUT' : 'MEDIASET_SOURCE'));
+                    }
                     try { resolve(JSON.parse(stdout)); } catch (err) { reject(err); }
                 });
         });

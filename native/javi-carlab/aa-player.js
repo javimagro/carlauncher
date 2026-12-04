@@ -107,7 +107,8 @@ function createPlayer(options, send) {
         if (stopped) return;
         const detail = { code };
         if (Number.isInteger(errno) && errno > 0 && errno <= 4095) detail.errno = errno;
-        send({ type: 'status', status: 'error', detail }); stop();
+        send({ type: 'status', status: 'error', detail });
+        stop(options.supervised === true && playing);
     }
     function recovery(detail) {
         if (stopped) return;

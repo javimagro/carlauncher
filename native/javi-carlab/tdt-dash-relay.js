@@ -87,6 +87,9 @@ function createDashRelay(lookup, request = https.request, ca) {
             if (pending.size >= 8) { reply(res, 503); return true; }
             let url;
             try { url = new URL(req.url, origin); } catch (_) { reply(res, 400); return true; }
+            const lowBandwidth = url.searchParams.get('quality') === 'low';
+            const trackUrl = (name, source) => origin + prefix + name + '?source=' + encodeURIComponent(source) +
+                (lowBandwidth ? '&quality=low' : '');
             if (['master.m3u8', 'video.m3u8', 'audio.m3u8'].some((name) => url.pathname === prefix + name)) {
                 const source = url.searchParams.get('source');
                 upstream(source, req, res, 256 * 1024, (bytes, finalUrl) => {
@@ -95,13 +98,13 @@ function createDashRelay(lookup, request = https.request, ca) {
                     try {
                         playlists = dashHls(bytes, finalUrl,
                             (target) => register(target).replace(/(\/asset\/[a-f0-9]{32})(?=\?|$)/, '$1.mp4'),
-                            (track) => origin + prefix + track + '.m3u8?source=' + encodeURIComponent(source));
+                            (track) => trackUrl(track + '.m3u8', source), lowBandwidth);
                     } catch (error) {
                         if (kind !== 'master') throw error;
                         // Preserve the existing bounded DASH path for layouts that
                         // cannot be represented faithfully as an HLS timeline.
-                        selectDash(bytes, finalUrl, (target) => target);
-                        res.writeHead(302, { Location: origin + prefix + 'manifest.mpd?source=' + encodeURIComponent(source), Connection: 'close' });
+                        selectDash(bytes, finalUrl, (target) => target, 640, 360, lowBandwidth);
+                        res.writeHead(302, { Location: trackUrl('manifest.mpd', source), Connection: 'close' });
                         res.end();
                         return;
                     }
@@ -113,7 +116,7 @@ function createDashRelay(lookup, request = https.request, ca) {
             } else if (url.pathname === prefix + 'manifest.mpd') {
                 const source = url.searchParams.get('source');
                 upstream(source, req, res, 256 * 1024, (bytes, finalUrl) => {
-                    const xml = selectDash(bytes, finalUrl, register);
+                    const xml = selectDash(bytes, finalUrl, register, 640, 360, lowBandwidth);
                     // FFmpeg's DASH reader requires a finite, complete MPD;
                     // explicit length also avoids its chunked-EOF ambiguity.
                     res.writeHead(200, { 'Content-Type': 'application/dash+xml', 'Content-Length': Buffer.byteLength(xml), 'Cache-Control': 'no-store', Connection: 'close' });

@@ -1,6 +1,7 @@
 'use strict';
 
 const { geo, world } = require('./navigation-map');
+const { mapOrientation } = require('./cockpit-free-map');
 const levels = [11, 13, 15];
 
 function tileId(level, x, y) {
@@ -31,7 +32,7 @@ function point(level, x, y, east, north) {
         latitude: (y + 0.5 + north / 4096) * units };
 }
 
-function tileWindow(position, previous, w, h, zoom) {
+function tileWindow(position, previous, w, h, zoom, orientation = mapOrientation(w, h)) {
     const level = zoom >= 15.1 ? 15 : zoom >= 13.8 ? 13 : 11;
     const [cx, cy] = world(position, zoom);
     const period = 256 * Math.pow(2, zoom);
@@ -43,10 +44,17 @@ function tileWindow(position, previous, w, h, zoom) {
         aheadX = Math.max(-w / 2, Math.min(w / 2, east * factor));
         aheadY = Math.max(-h / 2, Math.min(h / 2, (cy - py) * factor));
     }
-    const west = cx - w * 0.67 + Math.min(aheadX, 0), east = cx + w * 0.67 + Math.max(aheadX, 0);
-    const north = geo(cx, cy - h * 0.67 + Math.min(aheadY, 0), zoom).latitude;
-    const south = geo(cx, cy + h * 0.67 + Math.max(aheadY, 0), zoom).latitude;
-    const visibleNorth = geo(cx, cy - h / 2, zoom).latitude, visibleSouth = geo(cx, cy + h / 2, zoom).latitude;
+    const { x, y, cos, sin } = orientation;
+    const offsetX = (w / 2 - x) * cos - (h / 2 - y) * sin;
+    const offsetY = (w / 2 - x) * sin + (h / 2 - y) * cos;
+    const halfX = (w * Math.abs(cos) + h * Math.abs(sin)) / 2;
+    const halfY = (w * Math.abs(sin) + h * Math.abs(cos)) / 2;
+    const west = cx + offsetX - halfX * 1.34 + Math.min(aheadX, 0);
+    const east = cx + offsetX + halfX * 1.34 + Math.max(aheadX, 0);
+    const north = geo(cx, cy + offsetY - halfY * 1.34 + Math.min(aheadY, 0), zoom).latitude;
+    const south = geo(cx, cy + offsetY + halfY * 1.34 + Math.max(aheadY, 0), zoom).latitude;
+    const visibleNorth = geo(cx, cy + offsetY - halfY, zoom).latitude;
+    const visibleSouth = geo(cx, cy + offsetY + halfY, zoom).latitude;
     let desired = level, keys;
     do {
         const range = Math.pow(2, desired);
@@ -55,8 +63,8 @@ function tileWindow(position, previous, w, h, zoom) {
         const tileSouth = Math.floor(south * range / 180), tileNorth = Math.floor(north * range / 180);
         if ((tileEast - tileWest + 1) * (tileNorth - tileSouth + 1) <= 64 || desired === 11) {
             keys = [];
-            const firstX = Math.floor(((cx - w / 2) / period * 360 - 180) * range / 180);
-            const lastX = Math.floor(((cx + w / 2) / period * 360 - 180) * range / 180);
+            const firstX = Math.floor(((cx + offsetX - halfX) / period * 360 - 180) * range / 180);
+            const lastX = Math.floor(((cx + offsetX + halfX) / period * 360 - 180) * range / 180);
             const firstY = Math.floor(visibleSouth * range / 180), lastY = Math.floor(visibleNorth * range / 180);
             for (let y = tileSouth; y <= tileNorth; y++) {
                 for (let x = tileWest; x <= tileEast; x++) {
@@ -134,7 +142,7 @@ function decodeRoads(blob, id) {
                 if (Math.abs(east) > 2048 || Math.abs(north) > 2048) throw Error('BMD coordinates');
                 coordinates.push(point(level, x, y, east, north));
             }
-            if (coordinates.length > 1) paths.push({ kind: 'road', points: coordinates });
+            if (coordinates.length > 1) paths.push({ kind: type === 1 ? 'linked' : 'road', points: coordinates });
         }
     }
     if (limit - cursor >= 8 || read(limit - cursor)) throw Error('BMD padding');

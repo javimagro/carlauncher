@@ -58,7 +58,7 @@ process.on('message', message => {
     else if (message.type === 'stop') close(message.preserveFrame === true);
     else if ((message.type === 'arm' || message.type === 'start') && !player) {
         parentLease = now(); session = message.session;
-        player = createPlayer(message.options, playback);
+        player = createPlayer(Object.assign({}, message.options, { supervised: true }), playback);
         if (message.type === 'start') player.start(session);
         else player.arm(session);
     } else if (message.type === 'acquire-format') {
