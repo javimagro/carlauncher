@@ -7,18 +7,19 @@ const { createIntegration } = require('../../native/javi-carlab/aa-integration')
 const controllerLease = require('../../native/javi-carlab/controller-lease');
 const homeContext = require('../../native/javi-carlab/home-context');
 
-test('service projects AA without the wheel and restores MAIN after an outside touch or shutdown', async () => {
+test('service projects AA without the wheel, recovers after outside touches and restores MAIN on timeout or shutdown', async () => {
     const menu = 'ok 1 11 0 0 0', launcher = 'ok 200 1000 0 0 0', aa = 'ok 1 50 0 0 0';
     const commands = [], exits = [], timers = new Map();
     const frame = { id: 7 }, leases = new Map(), controllerEvents = [];
-    let context = menu, adapter, terminate, playerChanged, receive, disconnected, setAAList, dismissLayer;
+    let context = menu, adapter, terminate, playerChanged, receive, disconnected, setAAList, dismissLayer, expireLayer;
+    let recovering = false, deferContext, resumeContext;
     let shown = false;
     let armed = 0;
     const noop = () => {};
     const turn = () => new Promise(resolve => setImmediate(resolve));
-    const tick = async () => {
-        assert.ok(timers.has(400), 'service still polls HMI');
-        const poll = timers.get(400); timers.delete(400); poll(); await turn();
+    const tick = async (ms = 400) => {
+        assert.ok(timers.has(ms), 'service polls HMI at ' + ms + ' ms');
+        const poll = timers.get(ms); timers.delete(ms); poll(); await turn();
     };
     const modules = {
         path,
@@ -50,13 +51,18 @@ test('service projects AA without the wheel and restores MAIN after an outside t
         './drivehub-session.js': (gpu, options) => {
             options.aa.ready({ video: true }); setAAList = options.onAAList;
             dismissLayer = () => {
-                options.aa.setVisible(false);
+                recovering = true;
                 options.onCaptureScreen(false, 'outside-touch');
-                options.onCaptureScreen(false); // The renderer sends STATE after CLOSED.
+            };
+            expireLayer = () => {
+                recovering = false;
+                options.aa.setVisible(false);
+                options.onCaptureScreen(false, 'outside-touch-timeout');
             };
             return {
                 show(on) {
-                    if (on === shown) return;
+                    if (on === shown && !recovering) return;
+                    recovering = false;
                     shown = on;
                     options.onCaptureScreen(on);
                     options.aa.setVisible(on);
@@ -71,7 +77,11 @@ test('service projects AA without the wheel and restores MAIN after an outside t
         } },
         './hmi.js': () => async command => {
             commands.push(command);
-            if (command === 'ctx') return context;
+            if (command === 'ctx') {
+                if (!deferContext) return context;
+                deferContext = false;
+                return new Promise(resolve => { resumeContext = resolve; });
+            }
             context = command === 'open 1 50' ? aa : launcher;
             return 'ok';
         }
@@ -107,8 +117,19 @@ test('service projects AA without the wheel and restores MAIN after an outside t
     assert.equal(adapter.status().state, 'playing');
     assert.equal(armed, 1);
 
-    dismissLayer(); await turn();
+    deferContext = true;
     await tick();
+    dismissLayer(); resumeContext(aa); await turn();
+    assert.equal(recovering, true, 'a context reply begun before the touch cannot restore the layer');
+    assert.equal(leases.get('aa-visible.lease'), false);
+    await tick(60);
+    assert.equal(recovering, false);
+    assert.equal(leases.get('aa-visible.lease'), 'all');
+    assert.equal(armed, 1);
+    assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50']);
+
+    dismissLayer(); expireLayer(); await turn();
+    await tick(60);
     assert.equal(shown, false);
     assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50', 'open 200 1000']);
     await tick(); await tick(); await tick();

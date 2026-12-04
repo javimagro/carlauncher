@@ -26,14 +26,30 @@ function tileOrigin(id) {
     return { level, x, y };
 }
 
+function tileParents(id, floor = 9) {
+    const { level, x, y } = tileOrigin(id);
+    const keys = [id];
+    for (let parent = level - 2; parent >= floor; parent -= 2) {
+        const scale = Math.pow(2, level - parent);
+        keys.push(tileId(parent, Math.floor(x / scale), Math.floor(y / scale)));
+    }
+    return keys;
+}
+
 function point(level, x, y, east, north) {
     const units = 180 / Math.pow(2, level);
     return { longitude: (x + 0.5 + east / 4096) * units,
         latitude: (y + 0.5 + north / 4096) * units };
 }
 
-function tileWindow(position, previous, w, h, zoom, orientation = mapOrientation(w, h)) {
-    const level = zoom >= 15.1 ? 15 : zoom >= 13.8 ? 13 : 11;
+function mapDetailLevel(zoom, previous) {
+    const margin = 0.18;
+    if (zoom >= 15.1 + (previous === 15 ? -margin : previous === undefined ? 0 : margin)) return 15;
+    if (zoom >= 13.8 + (previous >= 13 ? -margin : previous === undefined ? 0 : margin)) return 13;
+    return 11;
+}
+
+function tileWindow(position, previous, w, h, zoom, orientation = mapOrientation(w, h), level = mapDetailLevel(zoom)) {
     const [cx, cy] = world(position, zoom);
     const period = 256 * Math.pow(2, zoom);
     let aheadX = 0, aheadY = 0;
@@ -61,11 +77,12 @@ function tileWindow(position, previous, w, h, zoom, orientation = mapOrientation
         const tileWest = Math.floor((west / period * 360 - 180) * range / 180);
         const tileEast = Math.floor((east / period * 360 - 180) * range / 180);
         const tileSouth = Math.floor(south * range / 180), tileNorth = Math.floor(north * range / 180);
-        if ((tileEast - tileWest + 1) * (tileNorth - tileSouth + 1) <= 64 || desired === 11) {
+        const firstX = Math.floor(((cx + offsetX - halfX) / period * 360 - 180) * range / 180);
+        const lastX = Math.floor(((cx + offsetX + halfX) / period * 360 - 180) * range / 180);
+        const firstY = Math.floor(visibleSouth * range / 180), lastY = Math.floor(visibleNorth * range / 180);
+        // The prefetch border can be trimmed independently of the visible map.
+        if ((lastX - firstX + 1) * (lastY - firstY + 1) <= 64 || desired === 11) {
             keys = [];
-            const firstX = Math.floor(((cx + offsetX - halfX) / period * 360 - 180) * range / 180);
-            const lastX = Math.floor(((cx + offsetX + halfX) / period * 360 - 180) * range / 180);
-            const firstY = Math.floor(visibleSouth * range / 180), lastY = Math.floor(visibleNorth * range / 180);
             for (let y = tileSouth; y <= tileNorth; y++) {
                 for (let x = tileWest; x <= tileEast; x++) {
                     const wrapped = ((x + range) % (2 * range) + 2 * range) % (2 * range) - range;
@@ -211,4 +228,4 @@ function decodeTerrain(blob, id) {
     return meshes;
 }
 
-module.exports = { tileId, tileOrigin, tileWindow, tileCorners, decodeRoads, decodeTerrain };
+module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain };

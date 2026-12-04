@@ -3,12 +3,17 @@
 // One client owns the MAIN format from acquisition through restoration.
 // The playback worker creates it once its session has focus.
 const base = '/tmp/bmwlauncher-aa-margins-13006';
-const marker = 'javi-aa-format/1.0.2';
+const marker = 'javi-aa-format/1.0.3';
+const previousMarker = 'javi-aa-format/1.0.2';
 const statusLimit = 768; // Matches the v3 native server's bounded line buffer.
 const profiles = Object.freeze({
-    normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 96, y: 114, w: 1728, h: 852, width: 1152, height: 568 }),
-    alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 94, y: 70, w: 1730, h: 940, width: 1038, height: 564 })
+    normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 156, y: 144, w: 1608, h: 792, width: 1072, height: 528 }),
+    alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 162, y: 106, w: 1596, h: 868, width: 1026, height: 558 })
 });
+const previousCrop = {
+    normal: { x: 96, y: 114, w: 1728, h: 852, width: 1152, height: 568 },
+    alto: { x: 94, y: 70, w: 1730, h: 940, width: 1038, height: 564 }
+};
 const monotonic = () => { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1000000; };
 const fault = code => { const e = new Error(code); e.code = code; return e; };
 const validPid = pid => Number.isInteger(pid) && pid > 1 && pid <= 2147483647;
@@ -26,7 +31,7 @@ function statIdentity(pid, text) {
 function equalIdentity(a, b) { return !!a && !!b && a.pid === b.pid && a.starttime === b.starttime; }
 const idle = value => value.phase === 'off' && !value.baseline && !value.dirty && !value.uncertain;
 function validStatus(s) {
-    return !!s && s.v === 3 && s.marker === marker && s.rearm === 1 && s.leaseMs === 1000 && s.ackMs === 2000 &&
+    return !!s && s.v === 3 && (s.marker === marker || s.marker === previousMarker) && s.rearm === 1 && s.leaseMs === 1000 && s.ackMs === 2000 &&
         typeof s.starttime === 'string' && /^\d{1,24}$/.test(s.starttime) &&
         validPid(s.pid) && Number.isSafeInteger(s.epoch) && s.epoch >= 0 &&
         Number.isSafeInteger(s.generation) && s.generation >= 0 &&
@@ -47,7 +52,8 @@ function createFormat(options) {
     const now = options.now || monotonic, later = options.setTimeout || setTimeout, clear = options.clearTimeout || clearTimeout;
     const repeat = options.setInterval || setInterval, clearRepeat = options.clearInterval || clearInterval;
     const uid = options.getuid || (() => typeof process.getuid === 'function' ? process.getuid() : -1);
-    let identity, epoch, generation, updateSeq = -1, paths, socket, last, lastAt = -Infinity, begun = false, closing = false, ended = false;
+    let identity, epoch, generation, updateSeq = -1, paths, socket, last, bridgeMarker,
+        lastAt = -Infinity, begun = false, closing = false, ended = false;
     let connected = false, lost = false, prepared = false, setSent = false, setAccepted = false, setRejected = false;
     let rearmFrom, rearmSent = false, rearmAccepted = false, setStartedNs;
     let restoreSent = false, restored = false, sessionEnded = false, noChange = false, readBuffer = '', startedAt, acquireUntil, lastLeaseAt;
@@ -177,7 +183,9 @@ function createFormat(options) {
     }
     function receive(value) {
         if (ended) return;
-        if (!validStatus(value) || !equalIdentity(value, identity)) return fail('bridge-status', true);
+        if (!validStatus(value) || !equalIdentity(value, identity) || (bridgeMarker && bridgeMarker !== value.marker))
+            return fail('bridge-status', true);
+        bridgeMarker = value.marker;
         if (epoch === undefined && idle(value)) {
             // The MAIN applet can appear before the phone starts its video session.
             // Consume GET replies without binding the owner to an idle epoch.
@@ -334,7 +342,8 @@ function createFormat(options) {
                 profileRequest = undefined;
                 if (state.phase === 'active' && state.epoch === epoch && state.generation === generation &&
                     !state.uncertain && state.dirty === 1 && baseline(state) && state.setStartedNs === setStartedNs)
-                    pending.resolve(Object.freeze(Object.assign({}, profile, { setStartedNs })));
+                    pending.resolve(Object.freeze(Object.assign({}, profile,
+                        bridgeMarker === previousMarker ? previousCrop[selected] : undefined, { setStartedNs })));
                 else { pending.reject(fault('geometry-not-active')); fail('bridge-format-lost'); }
             })) throw fault('bridge-command-busy');
         } catch (error) {

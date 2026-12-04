@@ -22,7 +22,9 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
     const bounds = mapPreview || bmwMap ? composition : telemetry;
     const telemetryX = x - bounds.x, telemetryY = y - bounds.y;
     const mapSource = bmwMap === true ? createMapLoader() : bmwMap || undefined;
-    const preview = mapPreview || bmwMap ? createMapPreview(mapViewportWidth, composition.h, telemetryX - 30, mapArea.h, mapSource) : null;
+    // Both sides of the join must start fully opaque. Fade only where
+    // the map already has the matching telemetry ground underneath.
+    const preview = mapPreview || bmwMap ? createMapPreview(mapViewportWidth, composition.h, telemetryX, mapArea.h, mapSource) : null;
     const overlapWidth = preview ? mapViewportWidth - telemetryX : 0;
     const overlap = preview ? new Canvas(overlapWidth, height) : null;
     const mapOverlap = preview ? new Canvas(overlapWidth, height) : null;

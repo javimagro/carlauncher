@@ -2,13 +2,14 @@
 
 const path = require('path');
 const { fork } = require('child_process');
-const { tileId, tileOrigin, tileCorners } = require('./cockpit-nds-tiles');
+const { tileOrigin, tileParents, tileCorners } = require('./cockpit-nds-tiles');
 const { world } = require('./navigation-map');
 
 function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-worker.js'), [],
     { execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }), onChange = () => {} } = {}) {
     let child, pending, sequence = 0, retryAt = 0, loadedUntil = 0;
     let wanted = '', loaded = '', state = 'waiting', tiles = new Map(), revision = 0;
+    let version, cachedVertices = 0, currentKeys = [];
     function stop(keepTiles) {
         const previous = child;
         child = undefined;
@@ -17,6 +18,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (previous) previous.kill();
         if (!keepTiles) {
             tiles = new Map();
+            cachedVertices = 0;
+            version = undefined;
             loaded = '';
             state = 'waiting';
             retryAt = 0;
@@ -50,26 +53,48 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             } else {
                 loaded = completed.key;
                 loadedUntil = completed.now + (message.incomplete ? 5000 : 60000);
-                const next = new Map();
+                if (message.version !== version) {
+                    tiles.clear();
+                    cachedVertices = 0;
+                    version = message.version;
+                }
                 for (const [id, lines, meshes] of message.tiles) {
                     if (!lines.length && !meshes.length) continue;
-                    const unpack = line => {
+                    const unpack = (line, includeBounds) => {
                         const points = [];
+                        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
                         for (let i = 1; i + 1 < line.length; i += 2) {
                             const point = { latitude: line[i] / 1e6, longitude: line[i + 1] / 1e6 };
-                            points.push({ mercator: world(point, 0) });
+                            const mercator = world(point, 0);
+                            points.push({ mercator });
+                            if (includeBounds) {
+                                minX = Math.min(minX, mercator[0]); maxX = Math.max(maxX, mercator[0]);
+                                minY = Math.min(minY, mercator[1]); maxY = Math.max(maxY, mercator[1]);
+                            }
                         }
-                        return { kind: line[0], points };
+                        return { kind: line[0], points, bounds: includeBounds ? [minX, minY, maxX, maxY] : undefined };
                     };
-                    const terrain = meshes.map(unpack);
-                    next.set(id, { roads: lines.map(unpack), terrain, level: tileOrigin(id).level,
-                        corners: terrain.some(mesh => mesh.kind === 'land') ?
-                            tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) })) : [] });
+                    const old = tiles.get(id);
+                    // A partial reply can omit either group. Keep geometry
+                    // already decoded for the same map product.
+                    const roads = old && old.roads.length ? old.roads : lines.map(line => unpack(line, true));
+                    const terrain = old && old.terrain.length ? old.terrain : meshes.map(mesh => unpack(mesh, false));
+                    const corners = old && terrain === old.terrain ? old.corners : terrain.some(mesh => mesh.kind === 'land') ?
+                        tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) })) : [];
+                    const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
+                    if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
+                    tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices });
+                    cachedVertices += vertices;
                 }
-                // A stale request may add coverage at the edge, never replace the useful current window.
-                if (completed.key === wanted || !tiles.size) tiles = next;
-                else {
-                    for (const [id, roads] of next) if (tiles.size < 96 && !tiles.has(id)) tiles.set(id, roads);
+                // Discard distant and prefetched tiles before those in use.
+                for (const key of currentKeys) {
+                    const tile = tiles.get(key);
+                    if (tile) { tiles.delete(key); tiles.set(key, tile); }
+                }
+                while (tiles.size > 112 || cachedVertices > 114000) {
+                    const key = tiles.keys().next().value;
+                    cachedVertices -= tiles.get(key).vertices;
+                    tiles.delete(key);
                 }
                 state = tiles.size ? 'ready' : 'unavailable';
                 revision++;
@@ -81,6 +106,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
 
     function update(ids, now) {
         wanted = ids.slice().sort((a, b) => a - b).join(',');
+        currentKeys = Array.from(new Set([].concat(...ids.map(id => tileParents(id))))).reverse();
         if (pending || now < retryAt || (wanted === loaded && now < loadedUntil)) return;
         const worker = child || open(now);
         if (!worker) return;
@@ -104,10 +130,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     function selectTiles(ids, field, minimumLevel, includeAncestors) {
         const selection = new Map();
         for (const id of ids) {
-            const { x, y, level } = tileOrigin(id);
-            for (let parent = level; parent >= minimumLevel; parent -= 2) {
-                const scale = Math.pow(2, level - parent);
-                const key = tileId(parent, Math.floor(x / scale), Math.floor(y / scale));
+            for (const key of tileParents(id, minimumLevel)) {
                 const tile = tiles.get(key);
                 if (!tile || !tile[field].length) continue;
                 selection.set(key, tile);

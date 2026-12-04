@@ -207,6 +207,7 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     }
     const alpha = x => pixel(initial, x, y)[3];
     assert.equal(alpha(600), 255);
+    assert.equal(alpha(offset - 1), alpha(offset), 'the map must not become translucent just before the readings');
     assert.equal(alpha(975), 255, 'the common ground fills the fading map');
     let underlaidRoad = false;
     for (let column = offset + 10; column < offset + 68 && !underlaidRoad; column++) {
@@ -235,7 +236,17 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     trial.widget.update({ ...trace, batteryTemperature: 29 }, 3500, { ...forecast, name: 'Alcobendas' });
     assert.deepEqual(trial.operations[4].rectangles, [{ x: offset, y: top, w: width, h: bands[0][1] }]);
     assert(!trial.operations[4].data.equals(initial.data.subarray(0, width * bands[0][1] * 4)));
-    for (const { widget } of [original, trial]) widget.close();
+    const sea = record({ bmwMap: {
+        update() {}, revision: () => 1, close() {},
+        roads: () => [],
+        terrain: () => [{ corners: [{ latitude: 42, longitude: -5 }, { latitude: 42, longitude: -1 },
+            { latitude: 38, longitude: -5 }, { latitude: 38, longitude: -1 }], terrain: [] }]
+    } });
+    sea.widget.update(trace, 1000, forecast);
+    const coastal = sea.operations[1];
+    assert.deepEqual(Array.from(pixel(coastal, offset - 1, y)), [23, 107, 151, 255]);
+    assert.deepEqual(pixel(coastal, offset, y), pixel(coastal, offset - 1, y), 'sea stays continuous at the joint');
+    for (const { widget } of [original, trial, sea]) widget.close();
 });
 
 test('the wide cockpit centres readings over the full-width scales and keeps the right fade', () => {

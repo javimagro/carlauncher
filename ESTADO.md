@@ -1,5 +1,11 @@
 # Estado de BMWLauncher · 04-12-2026
 
+## Versión de prueba 0.2.50
+
+- El mapa conserva las vías al cambiar la cobertura precargada o recibir una respuesta incompleta. Los tramos cortos se transportan con el resto de su tesela. El fundido empieza donde las dos capas comparten fondo y evita la raya junto al tiempo.
+- Un toque en la barra inferior provoca una comprobación inmediata del contexto. Android Auto conserva el vídeo temporalmente con la entrada retirada. El renderer de serie aún puede ocultar la capa un instante. Queda medir el efecto en el i4.
+- La barra vertical con el formato 1.0.2 está confirmada en el i4. El perfil intermedio 1.0.3 pasa a 1608 × 792 o 1596 × 868. Queda comprobar la posición de la barra y el tamaño de letra con el teléfono conectado. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.50)
+
 ## Versión de prueba 0.2.49
 
 - Corrige la instalación de `cockpit-map-terrain.js`. Se verificó el arranque de los módulos del servicio con el kit de MGU Store descomprimido y Node 8.16.2. Queda confirmar el primer arranque en el i4. [Release y ZIP USB](https://github.com/javimagro/carlauncher/releases/tag/v0.2.49)

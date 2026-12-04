@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.50 · Estabilidad del cuadro y escala intermedia de Android Auto
+
+El mapa conserva las carreteras que ya ha leído al cambiar las teselas de alrededor, mantiene los tramos cortos de los cruces y suaviza la unión con Tiempo. Si tocar la barra inferior oculta temporalmente BMWLauncher, se comprueba enseguida el contexto de iDrive y se conserva la proyección durante esa comprobación.
+
+Actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.50** y **Formato de Android Auto para BMWLauncher** a **1.0.3**. Con el coche parado, reinicia iDrive para aplicar el perfil intermedio. Para volver al perfil que ya mostró la barra vertical, reinstala la app y el motor 0.2.49 y el formato 1.0.2, y reinicia iDrive. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.50)
+
 ## 0.2.49 · Recuperación del arranque
 
 La 0.2.49 instala el módulo de superficies del mapa. Su ausencia en la instalación de la 0.2.48 dejaba la pantalla en el título. El mapa conserva la paleta con agua y zonas urbanas.
