@@ -3,7 +3,7 @@
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { tileId, tileOrigin, tileWindow, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
+const { tileId, tileOrigin, tileWindow, mapDetailLevel, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { readIndex, memberRequests } = require('../../native/javi-carlab/cockpit-nds-source');
 const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
 const { createMapPreview } = require('../../native/javi-carlab/cockpit-map-preview');
@@ -46,6 +46,30 @@ test('the movement lookahead adds local tiles beyond the static window', () => {
     const added = moving.filter(id => !staticKeys.has(id));
     assert(added.length);
     assert(Math.min(...added.map(id => tileOrigin(id).x)) > tileOrigin(containing(position, 15)).x);
+});
+
+test('zoom near a level boundary does not repeatedly select different streets', () => {
+    let level = mapDetailLevel(15.05);
+    for (const zoom of [15.12, 15.09, 15.18, 15.02]) {
+        level = mapDetailLevel(zoom, level);
+        assert.equal(level, 13);
+    }
+    assert.equal(mapDetailLevel(15.30, level), 15);
+    assert.equal(mapDetailLevel(15.03, 15), 15);
+    assert.equal(mapDetailLevel(14.86, 15), 13);
+    assert.equal(mapDetailLevel(13.71, 13), 13);
+});
+
+test('adding prefetched tiles never drops a short roundabout from a visible road tile', () => {
+    const roundabout = { kind: 'linked', points: [malta, { latitude: 35.892, longitude: 14.463 },
+        { latitude: 35.894, longitude: 14.46 }, { latitude: 35.892, longitude: 14.457 }, malta] };
+    const longRoad = { kind: 'linked', points: Array.from({ length: 7 }, () => malta) };
+    const tile = { roads: Array(1180).fill(longRoad).concat(roundabout), terrain: [] };
+    const key = tileId(11, 164, 408);
+    const initial = pack([[key, tile]])[0][1];
+    const expanded = pack([[key, tile], [tileId(11, 165, 408), tile], [tileId(11, 163, 408), tile]]);
+    assert.deepEqual(expanded.find(row => row[0] === key)[1], initial);
+    assert.equal(initial.at(-1).length, roundabout.points.length * 2 + 1);
 });
 
 test('turned map windows cover every corner with the vehicle below the centre', () => {
@@ -110,11 +134,34 @@ test('the latest GPS window reuses overlapping data and ignores replies after hi
     assert.equal(requests.length, 2);
     worker.emit('message', { seq: requests[1].seq, tiles: [[b, [line], []], [c, [line], []]] });
     assert.equal(loader.roads([b, c]).length, 2);
-    assert.equal(loader.roads([a]).length, 0);
+    assert.equal(loader.roads([a]).length, 1, 'nearby streets remain cached beyond the current window');
     loader.suspend();
     const revision = loader.revision();
     worker.emit('message', { seq: requests[1].seq, tiles: [[a, [line], []]] });
     assert.equal(loader.revision(), revision);
+});
+
+test('a partial map reply preserves visible streets until the map product changes', t => {
+    const worker = new EventEmitter();
+    let request;
+    worker.send = value => { request = value; };
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const near = tileId(11, 164, 408), margin = tileId(11, 165, 408);
+    const points = [malta, { latitude: 35.892, longitude: 14.464 }];
+    loader.update([near], 1000);
+    worker.emit('message', { seq: request.seq, version: 'a', tiles: pack([
+        [near, { roads: [{ kind: 'linked', points }], terrain: [] }]
+    ]) });
+    const street = loader.roads([near])[0];
+    assert(street);
+    loader.update([near, margin], 2000);
+    worker.emit('message', { seq: request.seq, version: 'a', incomplete: true, tiles: [[near, [], []]] });
+    assert.equal(loader.roads([near])[0], street);
+    loader.update([near, margin], 8000);
+    worker.emit('message', { seq: request.seq, version: 'b', tiles: [[near, [], []]] });
+    assert.equal(loader.roads([near]).length, 0);
 });
 
 test('BMD terrain distinguishes land, urban ground and water and preserves strip breaks', () => {

@@ -652,6 +652,41 @@ test('an outside climate touch can restore a dismissed layer only if iDrive stil
     assert.deepEqual(visibility.slice(before), [true, false], 'a genuine departure stays hidden');
 });
 
+test('outside touches keep the live AA decoder while the same context returns and suspend touch until confirmed', t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+    const gpu = new EventEmitter(), active = [], input = [], capture = [];
+    Object.assign(gpu, { place() {}, claim() {}, frame() {}, close() {}, show() {} });
+    const aa = {
+        ready() {}, frame() {}, status: () => ({ state: 'playing', inputReady: true }),
+        setVisible(on) { active.push(on); }, setInputFocus(on) { input.push(on); }, close() {}
+    };
+    const session = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] }, aa,
+        onCaptureScreen(confirmed, reason) { capture.push([confirmed, reason]); } });
+    t.after(() => session.close());
+    gpu.emit('ready', {}, { touch: true });
+    session.show(true); gpu.emit('state', { onScreen: true });
+    assert.deepEqual(active, [true]);
+    for (let press = 0; press < 2; press++) {
+        gpu.emit('closed'); gpu.emit('state', { onScreen: false, front: true });
+        assert.deepEqual(capture.at(-1), [false, 'outside-touch']);
+        assert.equal(input.at(-1), false);
+        session.show(true);
+        assert.deepEqual(active, [true], 'redrawing during context confirmation reuses MAIN');
+        assert.equal(input.at(-1), false);
+        gpu.emit('state', { onScreen: true });
+        assert.equal(input.at(-1), true);
+    }
+    gpu.emit('closed'); session.show(false);
+    assert.deepEqual(active, [true, false], 'departing for a different iDrive context releases MAIN');
+    session.show(true); gpu.emit('state', { onScreen: true });
+    gpu.emit('closed'); gpu.emit('state', { onScreen: false, front: true });
+    t.mock.timers.tick(849);
+    assert.deepEqual(active, [true, false, true]);
+    t.mock.timers.tick(1);
+    assert.deepEqual(active, [true, false, true, false], 'a missing confirmation releases MAIN at the deadline');
+    assert.deepEqual(capture.at(-1), [false, 'outside-touch-timeout']);
+});
+
 test('iDrive context commands use only validated state and applet IDs', () => {
     const previous = parseContext('ok 420 15 -1 -1 -1');
     assert.equal(openContext(previous), 'open 420 15');

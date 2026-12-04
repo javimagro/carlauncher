@@ -105,6 +105,19 @@ function mapProjection(area, position, zoom, orientation) {
     const [centreX, centreY] = world(position, 0);
     const { cos, sin } = orientation;
     const x = area.x + orientation.x, y = area.y + orientation.y;
+    const offsetX = area.w / 2 - orientation.x, offsetY = area.h / 2 - orientation.y;
+    const centreDx = (offsetX * cos - offsetY * sin) / scale;
+    const centreDy = (offsetX * sin + offsetY * cos) / scale;
+    const extentX = (area.w * Math.abs(cos) + area.h * Math.abs(sin)) / (2 * scale);
+    const extentY = (area.w * Math.abs(sin) + area.h * Math.abs(cos)) / (2 * scale);
+    function overlaps(bounds) {
+        if (!bounds) return true;
+        const [left, top, right, bottom] = bounds;
+        if (bottom < centreY + centreDy - extentY || top > centreY + centreDy + extentY) return false;
+        if (right - left > 128) return true; // A path may straddle the antimeridian.
+        const west = (left - centreX + 384) % 256 - 128;
+        return west <= centreDx + extentX && west + (right - left) >= centreDx - extentX;
+    }
     function screen(point) {
         const [px, py] = point.mercator || world(point, 0);
         let dx = (px - centreX) * scale;
@@ -113,18 +126,18 @@ function mapProjection(area, position, zoom, orientation) {
         const dy = (py - centreY) * scale;
         return [x + dx * cos + dy * sin, y - dx * sin + dy * cos];
     }
-    return { x, y, screen };
+    return { x, y, screen, overlaps };
 }
 
 function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientation(area.w, area.h)) {
     if (!position || !Array.isArray(roads)) return;
-    const { x, y, screen } = mapProjection(area, position, zoom, orientation);
+    const { x, y, screen, overlaps } = mapProjection(area, position, zoom, orientation);
     const inBounds = p => p[0] >= area.x && p[0] <= area.x + area.w && p[1] >= area.y && p[1] <= area.y + area.h;
     for (const kind of Object.keys(roadStyle)) {
         const style = roadStyle[kind];
         if (zoom < style.minZoom) continue;
         for (const road of roads) {
-            if (road.kind !== kind || road.points.length < 2) continue;
+            if (road.kind !== kind || road.points.length < 2 || !overlaps(road.bounds)) continue;
             let previous = screen(road.points[0]);
             let previousVisible = inBounds(previous);
             for (let i = 1; i < road.points.length; i++) {

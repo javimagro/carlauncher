@@ -4,8 +4,7 @@ const { createSource } = require('./cockpit-nds-source');
 const { tileOrigin } = require('./cockpit-nds-tiles');
 
 function pack(tiles) {
-    const nonempty = tiles.filter(tile => tile[1].roads.length).length;
-    const budget = Math.floor(16000 / Math.max(1, nonempty));
+    let roadBudget = 40000;
     let terrainBudget = 36000;
     const terrainOrder = tiles.map(([id, tile], index) => ({ id, tile, index, level: tileOrigin(id).level }))
         .sort((a, b) => a.level - b.level || a.index - b.index);
@@ -15,15 +14,16 @@ function pack(tiles) {
             values.push(Math.round(latitude * 1e6), Math.round(longitude * 1e6));
         return values;
     }
-    return terrainOrder.map(({ id, tile: { roads, terrain } }) => {
-        const lines = [];
-        let left = budget;
-        const sorted = roads.slice().sort((a, b) => b.points.length - a.points.length);
-        for (const road of sorted) {
-            if (road.points.length > left) continue;
-            left -= road.points.length;
-            lines.push(coordinates(road));
-        }
+    const linesByTile = new Map();
+    for (const [id, { roads }] of tiles) {
+        const count = roads.reduce((sum, line) => sum + line.points.length, 0);
+        // Include complete road tiles, including short junction arcs.
+        if (!count || count > roadBudget) continue;
+        roadBudget -= count;
+        linesByTile.set(id, roads.map(coordinates));
+    }
+    return terrainOrder.map(({ id, tile: { terrain } }) => {
+        const lines = linesByTile.get(id) || [];
         // Never send a partial land mesh: a dropped strip would look like sea.
         const count = terrain.reduce((sum, strip) => sum + strip.points.length, 0);
         if (count > terrainBudget) return [id, lines, []];
@@ -42,7 +42,8 @@ if (require.main === module && typeof process.send === 'function') {
         active = true;
         try {
             const result = await read(request.keys);
-            if (process.connected) process.send({ seq: request.seq, tiles: pack(result.tiles), incomplete: result.incomplete });
+            if (process.connected) process.send({ seq: request.seq, tiles: pack(result.tiles), version: result.version,
+                incomplete: result.incomplete });
         } catch (_) {
             if (process.connected) process.send({ seq: request.seq, unavailable: true });
         } finally { active = false; }

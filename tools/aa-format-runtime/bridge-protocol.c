@@ -39,15 +39,14 @@ int bm_parse_command(const char *line, struct bm_command *out) {
                 !number(sequence + 1, sequence + strlen(sequence), &value.update_seq)) return 0;
         } else if (value.kind == BM_CMD_SET) {
             if (!last) return 0;
-            uint32_t vertical, left;
-            if (!strcmp(last + 1, "normal")) { vertical = 114; left = 96; }
-            else if (!strcmp(last + 1, "alto")) { vertical = 70; left = 94; }
+            uint32_t vertical, horizontal;
+            if (!strcmp(last + 1, "normal")) { vertical = 144; horizontal = 156; }
+            else if (!strcmp(last + 1, "alto")) { vertical = 106; horizontal = 162; }
             else return 0;
             for (unsigned i = 0; i < 4; ++i) value.insets.present[i] = 1;
             value.insets.value[0] = value.insets.value[1] = vertical;
             /* Both I420 crops need an even starting column. */
-            value.insets.value[2] = left;
-            value.insets.value[3] = 96;
+            value.insets.value[2] = value.insets.value[3] = horizontal;
         } else if (last) return 0;
         else last = first + strlen(first);
         if (!number(first, last, &value.epoch) || !value.epoch) return 0;

@@ -43,6 +43,9 @@ let ccuReady = false;
 let launcherVisible = false;
 let launcherContextVisible = false;
 let restoringAfterTouch = false;
+let checkTouchContext = false;
+let polling = false;
+let pollTimer;
 let lastContext;
 let returnContext;
 let homeRequest = false;
@@ -134,8 +137,13 @@ const session = createSession(gpu, {
     onCaptureScreen(confirmed, reason) {
         screenConfirmed = confirmed;
         if (!confirmed) {
-            if (reason === 'outside-touch' && underlay.holding()) restoringAfterTouch = true;
-            if (!stopping && !restoringAfterTouch) underlay.abandon();
+            if (reason === 'outside-touch') {
+                checkTouchContext = true;
+                if (!polling) schedulePoll(60);
+            } else {
+                if (reason === 'outside-touch-timeout' && underlay.holding()) restoringAfterTouch = true;
+                if (!stopping && !restoringAfterTouch) underlay.abandon();
+            }
             releaseVisibility();
         }
     },
@@ -267,8 +275,15 @@ const request = require('./hmi.js')('/var/opt/iteriodev-overlays/current/hmictl'
     shutdown(1);
 });
 
+function schedulePoll(delay) {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(poll, delay);
+}
+
 async function poll() {
     if (stopping && !underlay.holding()) return;
+    polling = true;
+    checkTouchContext = false;
     try {
         const installed = await installation();
         if (stopping && !underlay.holding()) return;
@@ -281,6 +296,8 @@ async function poll() {
         const id = installed.applet;
         const context = parseContext(await request('ctx'));
         if (!context) throw new Error('BMWLauncher: contexto de iDrive no disponible');
+        // A reply already in flight before CLOSED cannot confirm that tap.
+        if (!stopping && checkTouchContext) return;
         if (stopping) {
             // The normal UI is closed, but returning MAIN still needs live context.
             await underlay.poll(context, id, true);
@@ -289,9 +306,9 @@ async function poll() {
         contextAt = Date.now();
         androidAuto.context(context, id);
         await underlay.poll(context, id);
-        if (stopping) return;
+        if (stopping || checkTouchContext) return;
         if (restoringAfterTouch) {
-            // CLOSED already stopped AA. Keep its context owner until cleanup
+            // The recovery deadline stopped AA. Keep its context owner until cleanup
             // returns MAIN or observes that iDrive selected another screen.
             session.show(false);
             if (underlay.holding()) return;
@@ -347,7 +364,8 @@ async function poll() {
         releaseVisibility();
         session.show(false);
     } finally {
-        if (!stopping || underlay.holding()) setTimeout(poll, 400);
+        polling = false;
+        if (!stopping || underlay.holding()) schedulePoll(checkTouchContext ? 60 : 400);
     }
 }
 

@@ -32,6 +32,7 @@ module.exports = function createSession(gpu, options) {
     let canGrab = false;
     let onScreen = true;
     let dismissedByTouch = false;
+    let touchRecovery;
     let touchAvailable = false;
     let confirmedOnScreen = false;
     let mapGesture;
@@ -169,7 +170,8 @@ module.exports = function createSession(gpu, options) {
         data.vehicleDisplay = vehicleDisplay.readings(vehicle);
         if (shown && onScreen) provider.refresh(now, vehicle.location);
         assistant.setVisible(shown && onScreen);
-        aa.update(shown && onScreen && confirmedOnScreen && touchAvailable && !!area, data.diagnostics || (screenPending && !screenChosen));
+        aa.update(shown && onScreen && confirmedOnScreen && touchAvailable && !!area,
+            data.diagnostics || (screenPending && !screenChosen), !!touchRecovery);
         navigationUi.update(data.navigation, vehicle, shown && onScreen && aa.state.source === 'bmw');
         if (options.loadCockpit) data.cockpitStatus = cockpit ? cockpit.status(now) : 'Falta Cluster renderer';
         if (player && player.stats) data.playbackStats = player.stats();
@@ -181,6 +183,7 @@ module.exports = function createSession(gpu, options) {
 
     gpu.on('ready', (screen, info) => {
         dismissedByTouch = false;
+        endTouchRecovery();
         const target = options.area(screen, info);
         if (!target) { area = undefined; hidden(); gpu.show(false); return; }
         area = target;
@@ -251,7 +254,7 @@ module.exports = function createSession(gpu, options) {
         provider.suspend(cockpit && cockpit.visible());
         confirmedOnScreen = false;
         mapGesture = null;
-        aa.update(false, data.diagnostics);
+        aa.update(false, data.diagnostics, !!touchRecovery);
         navigationUi.reset(exiting);
         preconditioning.reset();
         reportScreen(reason);
@@ -260,14 +263,32 @@ module.exports = function createSession(gpu, options) {
         radio.update(Date.now(), false);
     }
     function hidden(reason) { onScreen = false; suspend(false, reason); }
+    function endTouchRecovery() {
+        clearTimeout(touchRecovery);
+        touchRecovery = undefined;
+    }
     gpu.on('closed', () => {
+        if (touchRecovery) return;
         dismissedByTouch = shown;
-        hidden('outside-touch');
+        if (shown && confirmedOnScreen) {
+            // Withdraw all input but keep the decoder through one fresh
+            // context check. CLOSED is followed by STATE(out of screen).
+            touchRecovery = setTimeout(() => {
+                touchRecovery = undefined;
+                hidden('outside-touch-timeout');
+            }, 850);
+            onScreen = confirmedOnScreen = false;
+            mapGesture = null;
+            aa.update(false, data.diagnostics, true);
+            panel.resetInput();
+            reportScreen('outside-touch');
+        } else hidden();
     });
-    gpu.on('close', () => { dismissedByTouch = false; area = undefined; hidden(); });
+    gpu.on('close', () => { dismissedByTouch = false; endTouchRecovery(); area = undefined; hidden(); });
     gpu.on('state', (state) => {
         if (state.onScreen && shown) {
             dismissedByTouch = false;
+            endTouchRecovery();
             if (!confirmedOnScreen) dirty = true;
             onScreen = true;
             confirmedOnScreen = true;
@@ -275,7 +296,7 @@ module.exports = function createSession(gpu, options) {
             reportScreen();
             focusCockpit(Date.now());
         }
-        else hidden();
+        else if (!touchRecovery) hidden();
     });
 
     const timer = setInterval(() => {
@@ -310,7 +331,7 @@ module.exports = function createSession(gpu, options) {
         if (!shown || !onScreen || !area) provider.refresh(now, vehicle.location, false, !!(cockpit && cockpit.visible()));
         if (cockpit) cockpit.update(vehicleDisplay.readings(vehicle), now, provider.weatherSnapshot(now));
         if (cockpitFocusSent) {
-            if ((shown && confirmedOnScreen) || cockpitInCall) cockpitFocusSent = cockpit.renewFocus();
+            if ((shown && (confirmedOnScreen || touchRecovery)) || cockpitInCall) cockpitFocusSent = cockpit.renewFocus();
             else releaseCockpitFocus();
         }
         if (!cockpitFocusSent) focusCockpit(now);
@@ -362,6 +383,7 @@ module.exports = function createSession(gpu, options) {
             shown = on;
             dismissedByTouch = false;
             if (!on) {
+                endTouchRecovery();
                 const restoreDuringCall = cockpitInCall && !!(cockpitFocusSent || (cockpit && cockpit.visible()));
                 suspend(true);
                 // The native telephone overlay can revoke the renderer lease.
@@ -379,6 +401,7 @@ module.exports = function createSession(gpu, options) {
         close() {
             if (closing) return closing;
             releaseCockpitFocus();
+            endTouchRecovery();
             hidden();
             clearInterval(timer);
             clearInterval(background);

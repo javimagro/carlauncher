@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { tileId, tileOrigin, decodeRoads, decodeTerrain } = require('./cockpit-nds-tiles');
+const { tileOrigin, tileParents, decodeRoads, decodeTerrain } = require('./cockpit-nds-tiles');
 
 const carMaps = '/mnt/dataro/hddata/nav/database/active';
 const maxBytes = 8 * 1024 * 1024;
@@ -75,14 +75,7 @@ function readTileReply(buffer, requested) {
 
 function ancestors(keys) {
     const all = new Set(keys);
-    for (const key of keys) {
-        const { level, x, y } = tileOrigin(key);
-        // Level 9 is a coarse land mask behind detailed coastal tiles.
-        for (let parent = level - 2; parent >= 9; parent -= 2) {
-            const scale = Math.pow(2, level - parent);
-            all.add(tileId(parent, Math.floor(x / scale), Math.floor(y / scale)));
-        }
-    }
+    for (const key of keys) for (const parent of tileParents(key)) all.add(parent);
     return all;
 }
 
@@ -151,7 +144,9 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             remember(key, tile);
             available.set(key, tile);
         }
-        return { version: catalog.version, tiles: Array.from(available), incomplete: incomplete.size > 0 };
+        // A cache hit must not move a prefetched tile ahead of the visible ones.
+        const tiles = Array.from(wanted).filter(key => available.has(key)).map(key => [key, available.get(key)]);
+        return { version: catalog.version, tiles, incomplete: incomplete.size > 0 };
     };
 }
 

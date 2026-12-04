@@ -4,7 +4,7 @@ const { Recorder, play } = require('./vendor/kit_record');
 const { Canvas } = require('./vendor/kit_canvas');
 const { geo, world } = require('./navigation-map');
 const { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation } = require('./cockpit-free-map');
-const { tileWindow } = require('./cockpit-nds-tiles');
+const { tileWindow, mapDetailLevel } = require('./cockpit-nds-tiles');
 const { drawTerrain } = require('./cockpit-map-terrain');
 const { mapGround } = require('./cockpit-view');
 
@@ -34,7 +34,7 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
     if (viewportHeight < h) background.d.fill(0, w * compositionBottom * 4);
     const area = { x: 0, y: 0, w, h: viewportHeight };
     const rgba = surface.d;
-    let position, previous, frame, bearing;
+    let position, previous, frame, bearing, detail;
     const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
         const t = i / (w - fadeStart - 1);
         return Math.round(255 * (1 - t * t * (3 - 2 * t)));
@@ -53,16 +53,18 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             } else if (position && at - position.at > 12000) {
                 position = previous = undefined;
                 course.reset();
+                bearing = detail = undefined;
             }
             if (!position) {
                 frame = undefined;
                 return 'no-position';
             }
             const orientation = mapOrientation(w, viewportHeight, bearing);
-            const ids = tileWindow(position, previous, w, viewportHeight, zoom, orientation);
+            detail = mapDetailLevel(zoom, detail);
+            const ids = tileWindow(position, previous, w, viewportHeight, zoom, orientation, detail);
             if (location) source.update(ids, at);
             const [x, y] = world(position, zoom);
-            const key = [zoom, Math.round(x / 3), Math.round(y / 3), bearing, source.revision()].join(':');
+            const key = [zoom, detail, Math.round(x / 3), Math.round(y / 3), bearing, source.revision()].join(':');
             frame = { position, zoom, ids, orientation };
             return key;
         },

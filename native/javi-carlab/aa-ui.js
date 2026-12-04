@@ -57,7 +57,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
         waitSince = undefined;
         cancel(); active = next; synchronizeTouch(); adapter.setVisible(next, keepPicture); changed();
     }
-    function update(onScreen, diagnostics) {
+    function update(onScreen, diagnostics, keepCapture) {
         if (closed) return;
         visible = !!onScreen;
         if (!visible) {
@@ -66,7 +66,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
         }
         if (adapter) {
             const useAA = !diagnostics && state.source === 'aa';
-            setActive(visible && useAA, !visible && useAA);
+            setActive(useAA && (visible || (keepCapture === true && active)), !visible && useAA);
         }
         // IPC readiness can change independently of playback state.
         checkGesture();
