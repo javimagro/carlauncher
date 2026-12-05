@@ -14,10 +14,17 @@ function createInstallation(directory, id) {
                 .find((match) => match && match[2] === id && Number(match[1]) > 0 && Number(match[1]) <= 0xffffffff);
             if (!row) throw new Error('OAP_MISSING');
             const uid = Number(row[1]);
-            const app = JSON.parse((await read(path.join(directory, 'oap_' + uid, 'rhmiData/application.json'))).replace(/^\uFEFF/, '')).application;
-            if (app.name !== id || !Number.isInteger(app.appletId)) throw new Error('OAP_INVALID');
-            value = { uid, applet: app.appletId };
-            due = Date.now() + 5000;
+            try {
+                const app = JSON.parse((await read(path.join(directory, 'oap_' + uid, 'rhmiData/application.json'))).replace(/^\uFEFF/, '')).application;
+                if (!app || app.name !== id || !Number.isInteger(app.appletId)) throw new Error('OAP_INVALID');
+                value = { uid, applet: app.appletId };
+                due = Date.now() + 5000;
+            } catch (_) {
+                // The UID is authoritative for the local data sockets even
+                // when Store is still linking the screen and its applet ID.
+                value = { uid };
+                due = Date.now() + 1000;
+            }
         }).catch(() => { value = {}; due = Date.now() + 1000; }).then(() => { pending = null; return value; });
         return pending;
     };

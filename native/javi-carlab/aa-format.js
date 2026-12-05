@@ -3,16 +3,21 @@
 // One client owns the MAIN format from acquisition through restoration.
 // The playback worker creates it once its session has focus.
 const base = '/tmp/bmwlauncher-aa-margins-13006';
-const marker = 'javi-aa-format/1.0.3';
-const previousMarker = 'javi-aa-format/1.0.2';
+const marker = 'javi-aa-format/1.0.4';
 const statusLimit = 768; // Matches the v3 native server's bounded line buffer.
 const profiles = Object.freeze({
-    normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 156, y: 144, w: 1608, h: 792, width: 1072, height: 528 }),
-    alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 162, y: 106, w: 1596, h: 868, width: 1026, height: 558 })
+    normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 230, y: 180, w: 1460, h: 720, width: 1022, height: 504 }),
+    alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 224, y: 140, w: 1472, h: 800, width: 920, height: 500 })
 });
 const previousCrop = {
-    normal: { x: 96, y: 114, w: 1728, h: 852, width: 1152, height: 568 },
-    alto: { x: 94, y: 70, w: 1730, h: 940, width: 1038, height: 564 }
+    'javi-aa-format/1.0.3': {
+        normal: { x: 156, y: 144, w: 1608, h: 792, width: 1072, height: 528 },
+        alto: { x: 162, y: 106, w: 1596, h: 868, width: 1026, height: 558 }
+    },
+    'javi-aa-format/1.0.2': {
+        normal: { x: 96, y: 114, w: 1728, h: 852, width: 1152, height: 568 },
+        alto: { x: 94, y: 70, w: 1730, h: 940, width: 1038, height: 564 }
+    }
 };
 const monotonic = () => { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1000000; };
 const fault = code => { const e = new Error(code); e.code = code; return e; };
@@ -31,7 +36,8 @@ function statIdentity(pid, text) {
 function equalIdentity(a, b) { return !!a && !!b && a.pid === b.pid && a.starttime === b.starttime; }
 const idle = value => value.phase === 'off' && !value.baseline && !value.dirty && !value.uncertain;
 function validStatus(s) {
-    return !!s && s.v === 3 && (s.marker === marker || s.marker === previousMarker) && s.rearm === 1 && s.leaseMs === 1000 && s.ackMs === 2000 &&
+    return !!s && s.v === 3 && (s.marker === marker || Object.prototype.hasOwnProperty.call(previousCrop, s.marker)) &&
+        s.rearm === 1 && s.leaseMs === 1000 && s.ackMs === 2000 &&
         typeof s.starttime === 'string' && /^\d{1,24}$/.test(s.starttime) &&
         validPid(s.pid) && Number.isSafeInteger(s.epoch) && s.epoch >= 0 &&
         Number.isSafeInteger(s.generation) && s.generation >= 0 &&
@@ -343,7 +349,7 @@ function createFormat(options) {
                 if (state.phase === 'active' && state.epoch === epoch && state.generation === generation &&
                     !state.uncertain && state.dirty === 1 && baseline(state) && state.setStartedNs === setStartedNs)
                     pending.resolve(Object.freeze(Object.assign({}, profile,
-                        bridgeMarker === previousMarker ? previousCrop[selected] : undefined, { setStartedNs })));
+                        previousCrop[bridgeMarker] && previousCrop[bridgeMarker][selected], { setStartedNs })));
                 else { pending.reject(fault('geometry-not-active')); fail('bridge-format-lost'); }
             })) throw fault('bridge-command-busy');
         } catch (error) {

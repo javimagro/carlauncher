@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · La pantalla de datos queda vacía y el mapa sin posición
+
+- El usuario observa el fallo en 0.2.51. Al simular un fallo de actualización RHMI, se comprobó que la telemetría y la navegación quedaban sin arrancar. Se inicia la lectura pasiva al recibir la inicialización de OAP y se conserva la autorización de las operaciones interactivas. Si ya hay UID registrado y Store aún no ha escrito la ficha RHMI, la telemetría puede usar ese UID. El socket reintenta un cambio de propietario fallido con el mismo UID y rechaza conexiones hasta completar el cambio. Queda confirmar en el coche qué etapa falló.
+- Los tamaños previstos del cuadro bajan un 13 % respecto a 0.2.51. Se comprobó una captura con la misma cartografía y posición de ensayo, conservando el tamaño de barras e iconos. Con Renderer estándar, se consulta el contexto sin la demora de 60 ms y se vuelve a mostrar el fotograma disponible antes de redibujar. La fila de diagnóstico distingue el parche que evita el cierre desde el propio Renderer.
+- Formato AA 1.0.4 solicita 1460 × 720 y 1472 × 800. Ambos perfiles llenan su panel en las pruebas, con recortes centrados y pares y controles táctiles referenciados al recorte. Se mantiene la compatibilidad con los formatos 1.0.2 y 1.0.3 cargados antes de reiniciar. Android Auto decide la posición de la barra. [Documentación de la barra de Android Auto](https://developers.google.com/cars/design/android-auto/product-experience/system-ui/nav-bar)
+- Pasaron 619 pruebas del emulador y 406 del puente en Windows y Linux x86-64 mediante QEMU. Se verificaron los módulos modificados con Node 8.16.2. El puente compila con avisos como errores y requiere como máximo GLIBC 2.17. El hash está en `tools/aa-format-runtime/SHA256SUMS.txt`.
+
 ## 2026-12-04 · Escala de las lecturas, climatización y retorno de la cámara
 
 - **Cuadro.** CarLauncher aplica los porcentajes de `fractions_cockpit.xml` y `fractions_cockpit_battery.xml` a la altura de su composición real. BMWLauncher usaba la altura recortada del mapa (622 px). La base pasa a 896 px, el alto anunciado para la escena 2240 × 896. Los tamaños calculados son 43 px de localidad, 107 de temperatura exterior, 54 de lluvia, 65 de temperatura HV, 66 de potencia y 50 de consumo. Cada texto puede reducirse si lo necesita para caber. Se amplía la caja del icono meteorológico y la barra de batería pasa de 4 a 6 px en su tramo fino. Se conservan el encuadre del mapa y el borde derecho del conjunto.

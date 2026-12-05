@@ -131,6 +131,21 @@ test('OAP autostart reads vehicle and navigation data without opening the last e
     assert(f.calls.some(x => x[0] === 'telemetry' && x[1] === false));
     assert(f.calls.some(x => x[0] === 'navigation' && x[1] === false));
 });
+
+test('a failed or stalled RHMI resource update leaves the read-only feeds running', async () => {
+    const f = oapFixture();
+    let reject;
+    f.state.updateResources = () => new Promise((resolve, fail) => { reject = fail; });
+    f.app.emit('initialized');
+    await delay(0);
+    assert.deepEqual(f.calls, [['telemetry', true], ['navigation', true]]);
+    reject(new Error('RHMI test failure'));
+    await delay(0);
+    assert.deepEqual(f.calls, [['telemetry', true], ['navigation', true]]);
+    f.app.emit('shutdown');
+    await delay(0);
+    assert(f.calls.some(([name, value]) => name === 'telemetry' && value === false));
+});
 test('repeating the launcher entry during Android Auto keeps the current HMI context', async () => {
     const f = oapFixture(); f.app.emit('initialized'); await delay(10);
     f.state.emit('visible', { visible: true }); await delay(0); f.calls.length = 0;

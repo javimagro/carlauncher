@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.52 · Datos del coche, cuadro y escala de Android Auto
+
+La lectura de telemetría y GPS arranca aunque todavía se esté preparando la pantalla de BMWLauncher. El cuadro mantiene sus iconos y barras y reduce un 13 % el tamaño de letra previsto. El nuevo perfil de Android Auto reduce el área proyectada para ampliar los iconos y las letras en el panel central.
+
+Actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.52** y **Formato de Android Auto para BMWLauncher** a **1.0.4**. Reinicia iDrive con el coche estacionado para cargar el nuevo formato. En **Datos del coche → Pantalla central · Renderer** se puede comprobar si está activa la protección de climatización. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.52) · [Renderer de prueba](tools/mgu-render/README.md)
+
 ## 0.2.51 · Indicadores del cuadro y retorno tras la cámara
 
 Las lecturas del tiempo, batería y potencia usan las proporciones de CarLauncher. Aumentan el icono del tiempo, los textos y el grosor de la barra de batería dentro del área existente. BMWLauncher conserva el contexto de regreso cuando iDrive cubre su capa y comprueba el retorno al volver a mostrarse.
