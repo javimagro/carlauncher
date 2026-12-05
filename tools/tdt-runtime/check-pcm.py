@@ -14,13 +14,21 @@ def check(command, directory):
         received = directory / (scenario + ".pcm")
         clock = scenario in ("clock", "no-delay", "no-api")
         env = dict(os.environ, LD_LIBRARY_PATH=str(library), PCM_TEST_OUTPUT=str(received),
-                   BMWLAUNCHER_TDT_PCM_CLOCK="1" if clock else "0")
+                   BMWLAUNCHER_TDT_PCM_CLOCK="1" if clock else "0", BMWLAUNCHER_TDT_PCM_DIAG="1")
         result = subprocess.run([*command, scenario], input=sample, capture_output=True,
                                 env=env, cwd=library, timeout=8)
         stalled = scenario in ("full", "stale")
         assert result.returncode == (8 if stalled else 0), (scenario, result.stderr)
         lines = result.stdout.splitlines()
         assert lines[0] == b"ready", scenario
+        reports = [line.split() for line in lines if line.startswith(b"alsa ")]
+        assert reports and all(len(row) == 5 for row in reports), scenario
+        _, frames, eagain, recoveries, state = reports[-1]
+        assert int(frames) == (0 if stalled else 48000) and int(state) == 3, scenario
+        assert int(recoveries) == int(scenario in ("xrun", "avail-xrun")), scenario
+        if stalled:
+            assert int(eagain) >= 100, scenario
+        lines = [line for line in lines if not line.startswith(b"alsa ")]
         if scenario == "clock":
             previous = 0
             for line in lines[1:]:

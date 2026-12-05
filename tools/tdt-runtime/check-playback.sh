@@ -71,4 +71,13 @@ for stream in master.m3u8 test.mpd; do
     test "$((video % 345600))" -eq 0
     test "$audio" -ge 153600
     test "$((audio % 4))" -eq 0
+    # The GPU branch uses this same demuxer for both outputs. Check compressed
+    # pictures (including their presentation order) and PCM from the HLS/MPD.
+    "$decoder" -nostdin -hide_banner -loglevel error -tls_verify 1 -i "https://localhost:$port/$stream" \
+        -map 0:v:0 -an -c:v copy -bsf:v h264_mp4toannexb -muxdelay 0 -f mpegts pipe:1 \
+        -map 0:a:0 -vn -t 1 -ac 2 -ar 48000 -f s16le pipe:3 >compressed.ts 3>gpu-audio.pcm
+    cmp audio.pcm gpu-audio.pcm
+    ffmpeg -v error -i compressed.ts -map 0:v:0 -f hash -hash sha256 -y actual.hash
+    ffmpeg -v error -i sample.mp4 -map 0:v:0 -f hash -hash sha256 -y expected.hash
+    cmp expected.hash actual.hash
 done
