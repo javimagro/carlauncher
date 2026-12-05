@@ -102,6 +102,7 @@ function createIntegration(gpu, options) {
         previewTimer.unref();
     }
     function retainPicture(ms) {
+        if (!retained && state.state !== 'playing') return false;
         const frame = player.frame();
         if (frame && current && (state.state === 'playing' || retained && frame !== retained.frame)) {
             retained = { frame, identity: current.identity, until: now() + ms };
@@ -154,8 +155,13 @@ function createIntegration(gpu, options) {
         const nativeError = Number.isInteger(errno) && errno > 0 && errno <= 4095 ? ' · errno ' + errno : '';
         if (!waitingConnection) log.warn('BMWLauncher AA: fallo ' + code + nativeError);
         const requiresGeometry = code === 'geometry-confirmation-required';
-        const drained = stopJob(!requiresGeometry && retainPicture(Infinity));
-        if (requiresGeometry) { clearPreview(false); update('error', { code }); return; }
+        // A worker that exited independently may already have unlinked its
+        // frame. The normal reconnect path still owns its ring.
+        const workerLost = /^(worker|worker-ipc|worker-exit|worker-parent-timeout)$/.test(code);
+        const preserveFrame = !requiresGeometry && !workerLost && retainPicture(Infinity);
+        if (!preserveFrame) clearPreview(false);
+        const drained = stopJob(preserveFrame);
+        if (requiresGeometry) { update('error', { code }); return; }
         const pending = {};
         retry = pending;
         update(waitingConnection ? 'waiting-connection' : 'retrying', { code });
