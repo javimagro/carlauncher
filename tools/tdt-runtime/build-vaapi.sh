@@ -21,13 +21,15 @@ curl -fsSL --retry 3 https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/refs/tags/
 echo '6e374ed621e48faa40639307dff48ba6fe574a509977956d2cce9669b7cc27e9  ffmpeg.tar.gz' | sha256sum -c -
 tar -xf ffmpeg.tar.gz
 cd FFmpeg-n9.0.2
+# Configure executes its test programs; Ubuntu's loader lives in /lib64.
+test -e /lib/ld-linux-x86-64.so.2 || ln -s /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-x86-64.so.2
 ./configure --arch=x86_64 --cpu=generic --disable-everything --disable-autodetect \
     --disable-network --disable-doc --disable-debug --disable-ffplay --disable-ffprobe \
     --disable-avdevice --disable-x86asm --enable-version3 --enable-vaapi \
     --enable-protocol=pipe --enable-demuxer=mpegts --enable-parser=h264 \
     --enable-decoder=h264 --enable-hwaccel=h264_vaapi --enable-muxer=rawvideo \
     --enable-encoder=rawvideo --enable-filter=fps,scale_vaapi,hwdownload,format,pad \
-    --extra-ldflags='-Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2 -Wl,-z,now'
+    --extra-ldflags='-Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2 -Wl,-z,now' || { tail -60 ffbuild/config.log; exit 1; }
 make -j "$(nproc)" ffmpeg
 install -m755 ffmpeg "$out/tdt-vaapi"
 readelf -h ffmpeg | grep 'Advanced Micro Devices X86-64'
