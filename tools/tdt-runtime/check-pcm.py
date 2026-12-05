@@ -22,8 +22,10 @@ def check(command, directory):
         lines = result.stdout.splitlines()
         assert lines[0] == b"ready", scenario
         reports = [line.split() for line in lines if line.startswith(b"alsa ")]
-        assert reports and all(len(row) == 5 for row in reports), scenario
-        _, frames, eagain, recoveries, state = reports[-1]
+        assert reports and all(len(row) == 6 for row in reports), scenario
+        times = [int(row[-1]) for row in reports]
+        assert times == sorted(times) and times[0] >= 0, scenario
+        _, frames, eagain, recoveries, state, _ = reports[-1]
         assert int(frames) == (0 if stalled else 48000) and int(state) == 3, scenario
         assert int(recoveries) == int(scenario in ("xrun", "avail-xrun")), scenario
         if stalled:

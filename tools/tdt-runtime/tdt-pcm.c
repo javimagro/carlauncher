@@ -17,6 +17,16 @@ enum {
     channels = 2, rate = 48000, frame_bytes = channels * 2
 };
 
+static void report_alsa(unsigned long long accepted, unsigned long long waits,
+                        unsigned long long recoveries, int state)
+{
+    struct timespec now;
+    long long ms = clock_gettime(CLOCK_MONOTONIC, &now) == 0
+        ? (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000 : -1;
+    printf("alsa %llu %llu %llu %d %lld\n", accepted, waits, recoveries, state, ms);
+    fflush(stdout);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) return 2;
@@ -98,8 +108,7 @@ int main(int argc, char **argv)
                 at += (pcm_frames)count;
                 accepted += (pcm_frames)count;
                 if (report_diag && accepted - last_diag >= rate / 2) {
-                    printf("alsa %llu %llu %llu %d\n", accepted, eagain, recoveries, state_pcm ? state_pcm(pcm) : -1);
-                    fflush(stdout);
+                    report_alsa(accepted, eagain, recoveries, state_pcm ? state_pcm(pcm) : -1);
                     last_diag = accepted;
                 }
                 if (delay_pcm && accepted - last_report >= rate / 20) {
@@ -137,10 +146,7 @@ int main(int argc, char **argv)
         kept = size % frame_bytes;
         for (size_t i = 0; i < kept; i++) bytes[i] = bytes[frames * frame_bytes + i];
     }
-    if (report_diag) {
-        printf("alsa %llu %llu %llu %d\n", accepted, eagain, recoveries, state_pcm ? state_pcm(pcm) : -1);
-        fflush(stdout);
-    }
+    if (report_diag) report_alsa(accepted, eagain, recoveries, state_pcm ? state_pcm(pcm) : -1);
     close_pcm(pcm);
     dlclose(alsa);
     return status;
