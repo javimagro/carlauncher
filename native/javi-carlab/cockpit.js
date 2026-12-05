@@ -70,7 +70,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             wasShown = false;
             if (layer) return;
             layer = client.image({ target: 'widget', klass: 'overlay', contend: false,
-                x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h, iw: bounds.w, ih: bounds.h, fps: 2, sampling: 'bilinear' });
+                x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h, iw: bounds.w, ih: bounds.h, fps: mapSource ? 6 : 2, sampling: 'bilinear' });
         });
         client.on('layer', (ref, state) => {
             if (renderer !== client || ref !== layer) return;
@@ -81,6 +81,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
                 wasShown = true;
             } else if (state === 'hidden' || state === 'suspended') {
                 parked = true;
+                stopAnimation();
                 if (preview) preview.suspend();
             }
         });
@@ -96,6 +97,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
                 wasShown = false;
                 parked = true;
                 visible = false;
+                stopAnimation();
                 if (preview) preview.suspend();
                 status = state === 'parked' ? 'Selecciona Cluster renderer en el cuadro' : 'El cuadro no admite el widget';
                 if (lostShownWidget) {
@@ -116,6 +118,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             if (op === 'focus_widget' || op === 'cancel_widget_focus') { focusRequested = false; return; }
             visible = false;
             parked = true;
+            stopAnimation();
             if (preview) preview.suspend();
             status = layerStatus.error;
         });
@@ -124,6 +127,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             focusRequested = false;
             status = undefined;
             visible = false;
+            stopAnimation();
             if (preview) preview.suspend();
             connectingSince = Date.now();
         });
@@ -131,6 +135,86 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             log.warn('BMWLauncher: cluster-render: ' + (error && error.code || 'protocolo'));
         });
         client.connect();
+    }
+
+    function paint(readings, currentWeather, zoom) {
+        const keys = [JSON.stringify(currentWeather),
+            JSON.stringify([readings.batteryTemperature, readings.preconditioning === true]),
+            JSON.stringify([readings.power, readings.trip.average, readings.trip.averageUnit])];
+        if (preview) keys.push(zoom);
+        if (frameKeys && keys.every((key, i) => key === frameKeys[i])) return;
+
+        const mapChanged = preview && (!frameKeys || zoom !== frameKeys[bands.length]);
+        const mapImage = mapChanged ? preview.render(zoom) : null;
+        const dirty = frameKeys ? bands.filter((_, i) => keys[i] !== frameKeys[i]) : bands;
+        const rects = [], pixels = [];
+        if (dirty.length || mapImage) {
+            if (!backgroundPixels) {
+                drawCockpitBackground(background);
+                if (ground) {
+                    drawCockpitGround(ground);
+                    overlapBackground.copyRows(background, 0, 0);
+                    background.blit(ground, 0, 0);
+                }
+            }
+            if (mapImage) {
+                overlap.copyRows(ground, 0, 0);
+                mapOverlap.clear();
+                mapOverlap.copyRows(mapImage, -telemetryX, -telemetryY);
+                overlap.blit(mapOverlap, 0, 0);
+                overlap.blit(overlapBackground, 0, 0);
+                surface.d.set(background.d);
+                surface.copyRows(overlap, 0, 0);
+                backgroundPixels = surface.d.slice();
+            } else {
+                backgroundPixels = backgroundPixels || background.d;
+                surface.d.set(backgroundPixels);
+            }
+            if (!readingsLayer || dirty.length) {
+                cv.reset();
+                drawCockpit(cv, readings, currentWeather, art);
+                if (readingsLayer) readingsLayer.clear();
+                play(cv.words(), readingsLayer || surface);
+            }
+            if (readingsLayer) surface.blit(readingsLayer, 0, 0);
+            let readingSurface = surface, readingsX = telemetryX;
+            if (mapImage) {
+                mapImage.copyRows(surface, telemetryX, telemetryY);
+                rects.push({ x: 0, y: 0, w: mapImage.w, h: mapImage.h });
+                pixels.push(Buffer.from(mapImage.d.buffer, mapImage.d.byteOffset, mapImage.d.byteLength));
+                if (dirty.length) right.copyRows(surface, -overlapWidth, 0);
+                readingSurface = right;
+                readingsX += overlapWidth;
+            }
+            const rgba = Buffer.from(readingSurface.d.buffer, readingSurface.d.byteOffset, readingSurface.d.byteLength);
+            if (!preview && dirty.length === bands.length) {
+                if (renderer.pixels(layer, null, rgba) !== false) frameKeys = keys;
+                return;
+            }
+            dirty.forEach(([y, h]) => {
+                rects.push({ x: readingsX, y: telemetryY + y, w: readingSurface.w, h });
+                pixels.push(rgba.slice(y * readingSurface.w * 4, (y + h) * readingSurface.w * 4));
+            });
+        }
+        if (renderer.pixels(layer, rects, pixels.length > 1 ? Buffer.concat(pixels) : pixels[0]) !== false) frameKeys = keys;
+    }
+
+    let animation;
+    function stopAnimation() {
+        clearTimeout(animation);
+        animation = undefined;
+    }
+
+    function animateZoom(readings, weather, at) {
+        const started = process.hrtime();
+        function step() {
+            animation = undefined;
+            if (!visible || parked || !renderer || !renderer.ready) return;
+            const elapsed = process.hrtime(started);
+            paint(readings, weather, preview.advance(at + elapsed[0] * 1000 + elapsed[1] / 1e6));
+            if (preview.animating()) animation = setTimeout(step, 160);
+        }
+        animation = setTimeout(step, 160);
     }
 
     return {
@@ -178,68 +262,13 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             }
             const currentWeather = sharedWeather ? { icon: sharedWeather.cockpitIcon,
                 name: sharedWeather.name, temp: sharedWeather.temp, probability: sharedWeather.probability } : undefined;
-            const keys = [JSON.stringify(currentWeather),
-                JSON.stringify([readings.batteryTemperature, readings.preconditioning === true]),
-                JSON.stringify([readings.power, readings.trip.average, readings.trip.averageUnit])];
-            const zoom = preview && preview.update(readings.speed, now, readings.location);
-            if (preview) keys.push(zoom);
-            if (frameKeys && keys.every((key, i) => key === frameKeys[i])) return;
-
-            const mapChanged = preview && (!frameKeys || zoom !== frameKeys[bands.length]);
-            const mapImage = mapChanged ? preview.render(zoom) : null;
-            const dirty = frameKeys ? bands.filter((_, i) => keys[i] !== frameKeys[i]) : bands;
-            const rects = [], pixels = [];
-            if (dirty.length || mapImage) {
-                if (!backgroundPixels) {
-                    drawCockpitBackground(background);
-                    if (ground) {
-                        drawCockpitGround(ground);
-                        overlapBackground.copyRows(background, 0, 0);
-                        background.blit(ground, 0, 0);
-                    }
-                }
-                if (mapImage) {
-                    overlap.copyRows(ground, 0, 0);
-                    mapOverlap.clear();
-                    mapOverlap.copyRows(mapImage, -telemetryX, -telemetryY);
-                    overlap.blit(mapOverlap, 0, 0);
-                    overlap.blit(overlapBackground, 0, 0);
-                    surface.d.set(background.d);
-                    surface.copyRows(overlap, 0, 0);
-                    backgroundPixels = surface.d.slice();
-                } else {
-                    backgroundPixels = backgroundPixels || background.d;
-                    surface.d.set(backgroundPixels);
-                }
-                if (!readingsLayer || dirty.length) {
-                    cv.reset();
-                    drawCockpit(cv, readings, currentWeather, art);
-                    if (readingsLayer) readingsLayer.clear();
-                    play(cv.words(), readingsLayer || surface);
-                }
-                if (readingsLayer) surface.blit(readingsLayer, 0, 0);
-                let readingSurface = surface, readingsX = telemetryX;
-                if (mapImage) {
-                    mapImage.copyRows(surface, telemetryX, telemetryY);
-                    rects.push({ x: 0, y: 0, w: mapImage.w, h: mapImage.h });
-                    pixels.push(Buffer.from(mapImage.d.buffer, mapImage.d.byteOffset, mapImage.d.byteLength));
-                    if (dirty.length) right.copyRows(surface, -overlapWidth, 0);
-                    readingSurface = right;
-                    readingsX += overlapWidth;
-                }
-                const rgba = Buffer.from(readingSurface.d.buffer, readingSurface.d.byteOffset, readingSurface.d.byteLength);
-                if (!preview && dirty.length === bands.length) {
-                    if (renderer.pixels(layer, null, rgba) !== false) frameKeys = keys;
-                    return;
-                }
-                dirty.forEach(([y, h]) => {
-                    rects.push({ x: readingsX, y: telemetryY + y, w: readingSurface.w, h });
-                    pixels.push(rgba.slice(y * readingSurface.w * 4, (y + h) * readingSurface.w * 4));
-                });
-            }
-            if (renderer.pixels(layer, rects, pixels.length > 1 ? Buffer.concat(pixels) : pixels[0]) !== false) frameKeys = keys;
+            const zoom = preview && preview.update(readings.speed, now, readings.location, !!(visible && mapSource));
+            stopAnimation();
+            paint(readings, currentWeather, zoom);
+            if (visible && preview && preview.animating()) animateZoom(readings, currentWeather, now);
         },
         close() {
+            stopAnimation();
             if (preview) preview.close();
             if (ownWeather) { ownWeather.close(); ownWeather = undefined; }
             if (!renderer) return;

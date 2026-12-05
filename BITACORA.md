@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · Estabilidad del zoom y estilo del cuadro de CarLauncher
+
+- CarLauncher `788be1ca` aplica una transición de 450 ms en `CockpitJourneyMapRenderer` y limita el objetivo de `CockpitFreeMapZoom` a 0,3 niveles/s. La 0.2.54 dibujaba directamente cada paso al recibir la muestra de un segundo. La 0.2.55 anima el cambio en el cuadro visible y mantiene las mismas teselas durante cada transición. La animación se cancela al ocultar el cuadro o perder su conexión.
+- Se mantiene la escala de BMWLauncher por velocidad en NDS y se añade un margen de 3 km/h sobre la última velocidad aceptada. En 60 muestras a un segundo, con arranque a 20 km/h y oscilación de 19 a 22 km/h, la 0.2.54 hizo 11 cambios y la 0.2.55 hizo cero. El ensayo cubre también un cambio real, los fotogramas intermedios, la estabilización y la retirada del cuadro.
+- El icono del tiempo gana ancho y se desplaza a la izquierda ampliando su margen de dibujo sobre el mapa. Temperatura exterior y lluvia bajan respecto a la 0.2.54. Se añade Roboto Condensed de peso 400 y 500 únicamente para tiempo, batería y potencia. Atlas preparados con `bake_fonts.py` de MGU Store y Pillow a 44, 80 y 64 px. SHA-256 de la fuente `dace262afcee68a5276f200d8026c57221735c0118ab5fda8c2c0d3dc409a8d0`. La licencia SIL OFL 1.1 está junto al atlas. [Fuente de Google Fonts fijada por revisión](https://github.com/google/fonts/tree/ae50998cbcab558ae1f047ad5c724ec7261980ca/ofl/robotocondensed)
+
 ## 2026-12-05 · Ajuste de posición y temperatura exterior en el cuadro
 
 - Respecto a 0.2.53, las lecturas arrancan en x=1245, 30 px a la izquierda. El tamaño previsto de la temperatura exterior pasa de 93 a 80 px. El fondo de potencia, sus cifras y la línea suben 10 px dentro del mismo encuadre. Se comprobó el antes y después en una captura de software con la misma cartografía y posición de ensayo y en las pruebas de geometría del cuadro.

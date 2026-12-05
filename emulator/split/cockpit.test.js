@@ -25,6 +25,36 @@ test('the cockpit consumes the shared forecast without a second network request'
     cockpit.update(readings, 2000, undefined);
     assert.equal(requests, 0); assert.equal(frames, 2); cockpit.close();
 });
+
+test('zoom schedules frames only while the real map is visible', async t => {
+    let client, uploads = 0, afterAnimation;
+    class Renderer extends EventEmitter {
+        connect() {
+            client = this;
+            this.ready = true;
+            this.backend = 'id8';
+            this.targets = 'widget:2240x896';
+            this.emit('ready');
+        }
+        image(options) { assert.equal(options.fps, 6); return 1; }
+        pixels() { uploads++; if (afterAnimation) afterAnimation(); }
+        close() {}
+    }
+    const bmwMap = { update() {}, roads: () => [], revision: () => 0, suspend() {}, close() {} };
+    const cockpit = createCockpit(Renderer, undefined, console, { bmwMap });
+    t.after(() => cockpit.close());
+    const readings = { speed: 20, location: { latitude: 40, longitude: -3 }, trip: {} };
+    cockpit.update(readings, 1000, undefined);
+    client.emit('layer', 1, 'shown');
+    const painted = new Promise(resolve => { afterAnimation = resolve; });
+    cockpit.update({ ...readings, speed: 64 }, 2000, undefined);
+    assert.equal(uploads, 1, 'the speed sample itself does not jump to the target');
+    await painted;
+    assert.equal(uploads, 2);
+    client.emit('target', 'widget', 'parked');
+    await new Promise(resolve => setTimeout(resolve, 210));
+    assert.equal(uploads, 2, 'parking cancels the rest of the animation');
+});
 const { vehicleReadings } = require('../../native/javi-carlab/vehicle-readings.js');
 
 test('cockpit focus requires a compatible renderer and its parked widget', () => {
@@ -107,9 +137,9 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.deepEqual(calls[0], { target: 'widget', klass: 'overlay', contend: false,
         ...telemetry, iw: width, ih: height, fps: 2, sampling: 'bilinear' });
     assert.deepEqual(calls[1], { rects: null, size: width * height * 4 });
-    assert.deepEqual([telemetry.x, telemetry.x + width], [1245, 1720], 'readings move left inside the same widget');
+    assert.deepEqual([telemetry.x, telemetry.x + width], [1219, 1720], 'the weather art has room at the left of the readings');
     assert.deepEqual([telemetry.y, telemetry.y + height], [185, 805]);
-    assert.equal(mapArea.x + mapArea.w, telemetry.x, 'the map fades into the telemetry without overlapping its pixels');
+    assert.equal(mapArea.x + mapArea.w - telemetry.x, 26, 'the weather artwork can extend into the map');
     for (let y = 0; y < height; y++) assert.equal(frames[0][y * width * 4 + 3], 0, 'there is no solid card over the map');
     assert(frames[0].some((value, i) => i % 4 === 3 && value > 0), 'the widget draws telemetry');
     assert.equal(cockpit.status(2000), 'Widget en espera');
@@ -276,20 +306,21 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
         const weather = temp === undefined ? undefined : { name: 'San Sebastián de los Reyes', temp,
             probability: 100, icon: 'partly_cloudy_day' };
         drawCockpit(cv, { power, batteryTemperature, preconditioning, trip: { average } }, weather, artwork);
-        const scaleCenter = (6 + 335 - 10) / 2;
+        const scaleCenter = (6 + 335 - 10) / 2 + 26;
         for (const baseline of [528, 594].concat(weather ? [37] : [])) {
             const label = labels.find(args => args[2] === baseline);
             assert.equal(label[1], scaleCenter);
             assert.equal(label[5].align, 'center');
         }
         if (weather) {
-            assert(labels.some(args => args[2] === 115 && args[0].endsWith('°') && args[3] <= 80));
-            assert(labels.some(args => args[2] === 177 && args[0] === '100%'));
-            assert(images[0][3] > 140 && images[0][4] > 130, 'the weather artwork gains visible area');
+            assert(labels.some(args => args[2] === 137 && args[0].endsWith('°') && args[3] <= 80));
+            assert(labels.some(args => args[2] === 203 && args[0] === '100%'));
+            assert(images[0][3] > 190 && images[0][4] > 170, 'the weather artwork gains visible area');
+            assert(images[0][1] > 0 && images[0][1] < 20, 'the artwork extends left while staying inside the layer');
         }
         const battery = outlines.find(args => args[1] === 272);
         assert.equal(battery[2], 54);
-        assert(lines.some(args => args[0] === 6 && args[1] === 347 && args[4] === 6), 'the battery track starts thicker');
+        assert(lines.some(args => args[0] === 32 && args[1] === 347 && args[4] === 6), 'the battery track starts thicker');
         const tempLabel = labels.find(args => args[0].endsWith(' °C') && args[2] > 280);
         const groupLeft = battery[0] - (preconditioning ? 48 : 0);
         const groupRight = tempLabel[1] + cv.textWidth(tempLabel[0], tempLabel[3], tempLabel[5]) / 2;
@@ -305,9 +336,9 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
                 assert.equal(alpha(x, y), backdrop.d[(y * w + x) * 4 + 3], 'only background extends past the readings');
             }
         }
-        assert(alpha(225, 180) > alpha(300, 180));
-        assert(alpha(300, 180) > alpha(readingEdge, 180));
-        assert(alpha(readingEdge, 180) > alpha(w - 12, 180));
+        assert(alpha(251, 232) > alpha(326, 232));
+        assert(alpha(326, 232) > alpha(readingEdge, 232));
+        assert(alpha(readingEdge, 232) > alpha(w - 12, 232));
         const divider = [];
         for (let x = 0; x < w; x++) {
             const i = (550 * w + x) * 4;

@@ -23,7 +23,8 @@ const zlib = require('zlib');
 const i18n = require('./i18n.js');
 
 const FACES = { regular: require('./font_regular.js'), semibold: require('./font_semibold.js') };
-const FAMILY = { label: 'regular', light: 'regular', bold: 'semibold', num: 'semibold', gear: 'semibold' };
+const FAMILY = { label: 'regular', light: 'regular', bold: 'semibold', num: 'semibold', gear: 'semibold',
+    'cockpit-condensed': 'condensed', 'cockpit-condensed-medium': 'condensedMedium' };
 const OWN = ['latin', 'greek', 'cyrillic', 'vietnamese', 'chinese', 'chinese-tc', 'japanese', 'korean'];
 const families = Object.create(null);
 let owned = null;                       // the language font in use: its name and atlases ({ all } or by face)
@@ -41,7 +42,8 @@ function atlas(s) {
 function family(name) {
     const face = FAMILY[name] || 'regular';
     if (!families[face]) {
-        families[face] = FACES[face].sizes.map(atlas);
+        const definition = FACES[face] || require('./font_cockpit_condensed.js')[face];
+        families[face] = definition.sizes.map(atlas);
     }
     return families[face];
 }
@@ -82,7 +84,7 @@ function ownSizes(wanted, fam) {
         return null;
     }
     owned = owned || { name, faces: load(name) };
-    return owned.faces.all || owned.faces[FAMILY[fam] || 'regular'];
+    return owned.faces.all || owned.faces[FAMILY[fam]] || owned.faces.regular;
 }
 
 /* Smallest baked size >= requested (downscaling looks better), else largest. */

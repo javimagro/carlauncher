@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 05-12-2026
 
+## Versión de prueba 0.2.55
+
+- El zoom del cuadro filtra variaciones de hasta 3 km/h alrededor de la última velocidad aceptada. Los cambios se animan durante 450 ms mientras el cuadro está visible, con los mismos límites de zoom en BMWLauncher.
+- El icono del tiempo crece hacia la izquierda. Se bajan icono, temperatura y lluvia y se aplica Roboto Condensed a tiempo, batería y potencia. Se ha comprobado el resultado en el renderizador de software. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.55)
+
 ## Versión de prueba 0.2.54
 
 - Los bloques de tiempo, batería y potencia se desplazan otros 30 px a la izquierda. La temperatura exterior se dibuja a un tamaño previsto de 80 px. Potencia, línea azul, consumo medio y su fondo suben 10 px. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.54)
