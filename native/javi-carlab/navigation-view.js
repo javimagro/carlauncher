@@ -48,40 +48,43 @@ function marker(cv, point, charging, colors) {
 }
 function vehicleArrow(cv, [x, y], bearing) {
     const angle = bearing * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
-    const points = [[0, -21], [15, 13], [0, 7], [-15, 13]].map(([dx, dy]) =>
-        [x + dx * cos - dy * sin, y + dx * sin + dy * cos]);
-    const [tip, right, base, left] = points;
-    for (const [offset, width, opacity] of [[5, 6, 32], [4, 3.5, 50]]) {
-        const shadow = points.map(([px, py]) => [px + offset, py + offset + 2]);
-        cv.triangleStrip([shadow[1], shadow[0], shadow[2], shadow[3]], [18, 19, 24, opacity]);
-        cv.polyline(shadow.concat([shadow[0]]), width, [18, 19, 24, opacity]);
+    // Rotate on the ground, then project the base, bevel and raised ridge.
+    const vertex = (dx, dy, z) => [x + dx * cos - dy * sin, y + (dx * sin + dy * cos) * .81 - z];
+    const footprint = [[0, -28], [20, 19], [0, 11], [-20, 19]];
+    const base = footprint.map(([a, b]) => vertex(a, b, 0));
+    const top = footprint.map(([a, b]) => vertex(a * .94, b * .94, 5));
+    const ridge = vertex(0, 8, 16);
+    const shadow = base.map(([a, b]) => [a + 4, b + 4]);
+    cv.triangleStrip([shadow[1], shadow[0], shadow[2], shadow[3]], [25, 21, 20, 88]);
+    cv.polyline(shadow.concat([shadow[0]]), 5, [25, 21, 20, 40]);
+    for (let i = 0; i < top.length; i++) {
+        const j = (i + 1) % top.length;
+        cv.triangleStrip([top[i], base[i], top[j], base[j]], i < 2 ? '#833515' : '#AF4A1C');
     }
-    cv.triangle([tip, base, left], '#FFE3A0', '#FFAF42', '#EC641B');
-    cv.triangle([tip, right, base], '#FFC367', '#A64215', '#FF9C32');
-    cv.polyline(points.concat([tip]), 1.7, '#733314');
+    cv.triangle([top[0], top[3], ridge], '#FFF0BB', '#E57922', '#FFD47C');
+    cv.triangle([top[0], ridge, top[1]], '#FFE3A0', '#FF9C32', '#A64116');
+    cv.triangle([top[1], ridge, top[2]], '#AA491C', '#D97025', '#873D1E');
+    cv.triangle([top[2], ridge, top[3]], '#9D491D', '#F7AB4F', '#C76829');
+    cv.line(top[0][0], top[0][1], ridge[0], ridge[1], 1.6, '#FFF0BF');
+    cv.polyline(top.concat([top[0]]), 1.2, '#7C401D');
 }
-function drawNavigation(cv, nav, vehicle, zoom, now, ui) {
+function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
     nav = nav || { state: 'unavailable', points: [], destinations: [], segments: [] };
     if (ui) {
         const s = ui.state, night = (s.theme === 'auto' ? nav.theme : s.theme) !== 'day';
+        s.roadAlertObstacles = placeAlert ? [] : null;
         const p = panels.palettes[night ? 'night' : 'day'];
         cv.roundRect(map.x, map.y, map.w, map.h, 10, p.ground);
         ui.tiles.draw(cv, night);
         const status = ui.tiles.status();
-        if (s.camera && status.ready) {
-            const box = layout.viewport(s), route = scene.routePoints(s);
+        const route = scene.routePoints(s);
+        const overview = s.panel === 'route' && route.length > 0;
+        if (s.camera && (status.ready || overview)) {
+            const box = layout.viewport(s);
             const view = mapDrawing.cameraProjection(s.camera);
             cv.clip(box.x, box.y, box.w, box.h);
             if (route.length && !(s.panel === 'search' && !s.keyboard) && s.panel !== 'detail') {
-                const points = route.map(view.ground);
-                for (let i = 1; i < points.length; i++) {
-                    const line = view.segment(points[i - 1], points[i]);
-                    const segment = line && mapDrawing.clipSegment(line[0], line[1], box);
-                    if (!segment) continue;
-                    const a = segment[0], b = segment[1];
-                    cv.line(a[0], a[1], b[0], b[1], 11, night ? '#143A5C' : '#FFFFFF');
-                    cv.line(a[0], a[1], b[0], b[1], 6, night ? '#74C0FF' : '#2375CD');
-                }
+                ui.routeLayer.draw(cv, route, s.camera, view, box, night);
             }
             scene.markers(s).forEach((m) => {
                 if (m.kind === 'origin' && vehicle.location && s.panel === 'none') return;
@@ -89,6 +92,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui) {
                 if (!xy) return;
                 const [x, y] = xy;
                 if (x < box.x + 20 || x > box.x + box.w - 20 || y < box.y + 20 || y > box.y + box.h - 20) return;
+                if (placeAlert) s.roadAlertObstacles.push({ x: x - 22, y: y - 22, w: 44, h: 44 });
                 cv.circle(x, y, s.focus === m.action ? 22 : 19, p.surface);
                 const ink = m.kind === 'destination' ? p.danger : p.primaryText;
                 if (m.kind === 'number') { cv.circle(x, y, 15, p.selected); cv.text(m.label, x, y + 6, 19, ink, center); }
@@ -97,11 +101,15 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui) {
             });
             if (vehicle.location && s.panel === 'none') {
                 const point = view.screen(vehicle.location);
-                if (point) vehicleArrow(cv, point, (s.bearing || 0) - (s.camera.bearing || 0));
+                if (point) {
+                    vehicleArrow(cv, point, (s.bearing || 0) - (s.camera.bearing || 0));
+                    if (placeAlert) s.roadAlertObstacles.push({ x: point[0] - 24, y: point[1] - 32, w: 48, h: 58 });
+                }
             }
             cv.noclip();
         }
-        if ((!s.camera || !status.ready) && !s.keyboard && s.panel !== 'detail') {
+        const lostGps = status.ready && !vehicle.location && s.follow && s.panel === 'none';
+        if ((!s.camera || !status.ready || lostGps) && !s.keyboard && s.panel !== 'detail') {
             const v = layout.viewport(s), right = v.x + v.w;
             const eta = nav.state === 'active' && s.panel === 'none' ? layout.eta() : null;
             const left = eta ? Math.max(v.x, eta.x + eta.w + 18) : v.x;
@@ -109,7 +117,14 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui) {
             if (right - left >= 360) {
                 const cx = (left + right) / 2;
                 cv.clip(left, v.y, right - left, v.h);
-                cv.text(status.issue || 'Esperando posición GPS del coche', cx, v.y + v.h / 2, 23, p.text, center);
+                const label = lostGps ? 'Última posición · esperando GPS' : status.issue || 'Esperando posición GPS del coche';
+                const y = overview || lostGps ? v.y + v.h - 19 : v.y + v.h / 2;
+                if (overview || lostGps) cv.roundRect(cx - 205, y - 26, 410, 36, 9, p.surface);
+                if (placeAlert) {
+                    const w = Math.min(right - left, Math.max(410, cv.textWidth(label, overview || lostGps ? 18 : 23)));
+                    s.roadAlertObstacles.push({ x: cx - w / 2, y: y - 26, w, h: 36 });
+                }
+                cv.text(label, cx, y, overview || lostGps ? 18 : 23, p.text, center);
                 cv.noclip();
             }
         }

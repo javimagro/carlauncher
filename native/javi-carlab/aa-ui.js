@@ -4,8 +4,8 @@ const { viewport, contains } = require('./drivehub-state');
 const { mapInputPoint } = require('./aa-frame');
 const { layout, menuActions, showsConnectionWait, showsRecovery } = require('./aa-view');
 
-function touchPoint(frame, x, y, clamp) {
-    const point = frame && frame.geometry && mapInputPoint(layout.content, x, y, clamp, frame.geometry);
+function touchPoint(frame, box, x, y, clamp) {
+    const point = frame && frame.geometry && mapInputPoint(box, x, y, clamp, frame.geometry);
     // The MAIN touch relay uses the content origin horizontally. The native
     // vertical calibration still expects a position on the decoded frame.
     return point && { x: point.contentX, y: point.y };
@@ -16,7 +16,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
     const state = { source: initial || (adapter ? 'aa' : 'bmw'), hasAA: !!adapter, menu: false, menuIndex: 0 };
     let visible = false, active = false, closed = false, inputFocused = false, gesture, lastPoint, unwatch;
     let listOpen = false;
-    let waitSince;
+    let waitSince, content = layout.content;
     let menuKnob, menuPressed = false, closing;
     changed = changed || (() => {}); notify = notify || (() => {});
     action = action || (() => {});
@@ -55,7 +55,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
     function setActive(next, keepPicture) {
         if (next === active) return;
         waitSince = undefined;
-        cancel(); active = next; synchronizeTouch(); adapter.setVisible(next, keepPicture); changed();
+        cancel(); content = layout.content; active = next; synchronizeTouch(); adapter.setVisible(next, keepPicture); changed();
     }
     function update(onScreen, diagnostics, keepCapture) {
         if (closed) return;
@@ -110,7 +110,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
             if (contains(viewport, x, y)) return false;
             if (!active || !contains(layout.content, x, y)) return false;
             const frame = adapter.frame();
-            const point = touchPoint(frame, x, y, false);
+            const point = touchPoint(frame, content, x, y, false);
             if (!point || !available()) { gesture = { type: 'ignored' }; return true; }
             synchronizeTouch();
             lastPoint = point; gesture = { type: 'content', frame }; adapter.touch('down', point); return true;
@@ -118,7 +118,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
         if (!gesture) return false;
         if (gesture.type === 'content') {
             if (!available() || gesture.frame !== adapter.frame()) { cancel(); return true; }
-            lastPoint = touchPoint(gesture.frame, x, y, true) || lastPoint;
+            lastPoint = touchPoint(gesture.frame, content, x, y, true) || lastPoint;
             if (phase === 'move' || phase === 'up' || phase === 'cancel') adapter.touch(phase, lastPoint);
         } else if (gesture.type === 'button') {
             if (gesture.action !== action) gesture.valid = false;
@@ -132,6 +132,11 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
     }
     return {
         state, status, update, touch, select,
+        setContentRect(box) {
+            if (content.x === box.x && content.y === box.y && content.w === box.w && content.h === box.h) return;
+            if (gesture && gesture.type === 'content') cancel();
+            content = box;
+        },
         dismiss() { if (state.menu) showMenu(false); },
         frame, connectionElapsed,
         recoveryAnimationActive: () => visible && active && !state.menu && showsRecovery(status()),

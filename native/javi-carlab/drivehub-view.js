@@ -3,6 +3,7 @@
 const { cards, map, energyBar, viewport, dailyChart, height } = require('./drivehub-state.js');
 const { layout: tdtLayout, playerOverlay, visibleChannels } = require('./tdtworld.js');
 const { vehicleReadings, journeyReading, staleSample, thermalStatus, tripSummary } = require('./vehicle-readings.js');
+const { bmwBox, drawSign } = require('./road-alert-view');
 const { drawNavigation, drawToggle } = require('./navigation-view.js');
 const { palettes: navigationPalettes } = require('./navigation-panels');
 const { drawPreconditioning } = require('./preconditioning-ui');
@@ -806,18 +807,22 @@ function drawToast(cv, { message, severity }) {
         size, textWidth, p.text, bold));
 }
 
-function drawHome(cv, state, scroll, data, art, now) {
+function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentRecords) {
     cv.clear(background);
     cv.roundRect(map.x, map.y, map.w, map.h, 10, '#121c25');
     cv.strokeRoundRect(map.x + 1, map.y + 1, map.w - 2, map.h - 2, 10, 1, '#263641');
-    const records = data.telemetry && new Map(data.telemetry.map((row) => [row.signal, row]));
-    const vehicle = vehicleReadings(records, now);
+    const records = currentRecords || data.telemetry && new Map(data.telemetry.map((row) => [row.signal, row]));
+    const vehicle = currentVehicle || vehicleReadings(records, now);
     const theme = data.navigationUi && data.navigationUi.state.theme;
     const night = data.diagnostics || (theme === 'auto' || !theme ? !data.navigation || data.navigation.theme !== 'day' : theme !== 'day');
     const aaVisible = !data.diagnostics && data.aaUi && data.aaUi.state.source === 'aa';
+    const alert = !data.diagnostics && !(data.aaUi && data.aaUi.state.menu) && !(data.toast && now < data.toast.until) && data.roadAlert;
     if (data.diagnostics) { diagnostics(cv, records, vehicle, now, data); drawToggle(cv); }
-    else if (aaVisible) drawAA(cv, data.aaUi, night, now);
-    else drawNavigation(cv, data.navigation, vehicle, data.mapZoom, now, data.navigationUi);
+    else if (aaVisible) drawAA(cv, data.aaUi, night, now, aaLayout.content, alert);
+    else {
+        drawNavigation(cv, data.navigation, vehicle, data.mapZoom, now, data.navigationUi, !!alert);
+        if (alert) drawSign(cv, alert, bmwBox(data.navigationUi), night);
+    }
     cards.forEach((card, index) => drawCard(cv, card, viewport.x + card.x - scroll,
         state.selected === index, data, state, art, now, vehicle));
     const currentEnergy = data.diagnostics || records || data.navigationUi ? data.vehicleDisplay || vehicle : undefined;

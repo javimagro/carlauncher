@@ -67,6 +67,14 @@ assert.strictEqual(member(ns + 'POICategoryTreeTypes.POICategoryItem', 'category
 assert.strictEqual(types[ns + 'POISearchTypes.SpecialCategoryType'].items.CHARGING_STATION, 3);
 assert.strictEqual(member(ns + 'POISearchTypes.POIResultList', 'poiResultElement'), ns + 'POISearchTypes.POIResultElement');
 assert.strictEqual(types['de.bmw.infotainment.util.ListTypes.ListKey'].dataRef, 'UInt32');
+const detailValue = ns + 'POISearchTypes.POIDetailValue';
+assert.strictEqual(member(detailValue, 'attributeValue'), ns + 'POICategoryTreeTypes.POICategoryAttribute');
+assert.strictEqual(member(detailValue, 'attributeList'), ns + 'POISearchTypes.POIAttributeList');
+assert.deepStrictEqual(poi.methods.registerPoiDetail.inputs.map(m => m.name), ['sessionID', 'poiID']);
+assert.strictEqual(poi.events.poiDetailUpdated.outputs[0].dataRef, ns + 'POISearchTypes.PoiDetailList');
+assert.strictEqual(member(ns + 'POISearchTypes.PoiDetailList', 'handle'), ns + 'NaviCommonTypes.SessionID');
+assert.strictEqual(member(ns + 'GuidingTypes.DestinationManeuver', 'chargingInfo'), ns + 'GuidingTypes.OptionalChargingStationInfo');
+assert.deepStrictEqual(types[ns + 'NavigationDataTypes.ChargingStationAvailability'].items, { AVAILABLE: 3, SCARCE: 2, UNAVAILABLE: 1, UNKNOWN: 0 });
 const rendered = catalog.interfaces[displayServices.rendered.name], gt = ns + 'GuidingTypes.';
 const voice = catalog.interfaces[contracts.guidance.name].fields.voiceGuidanceEnabled;
 assert.strictEqual(voice.dataRef, 'Bool');

@@ -26,12 +26,20 @@ function createNavigationUI(options, invalidate) {
     let presentRequest = 0, cameraSignature = '', cameraRoute;
     let displayRequest;
     let destinationHistory = [], usageRequest, plannedDestination, suggestionRequest = 0;
+    function releaseDetail() {
+        const selecting = usageRequest && usageRequest.action === 'select' && usageRequest.request === presentRequest;
+        const owner = selecting ? presentRequest : state.panel === 'detail' && state.controls && state.controls.request;
+        if (owner && options.navigationCommand) options.navigationCommand({ action: 'release-detail', request: owner });
+        if (selecting) presentRequest = 0;
+    }
     function show(panel) {
+        if (panel !== state.panel && panel !== 'detail') releaseDetail();
         if (state.panel !== panel) {
             state.stack.push({ panel: state.panel, keyboard: state.keyboard, searchKind: state.searchKind,
                 offset: state.offset, focus: state.focus, camera: state.camera, follow: state.follow, routePage: state.routePage, addingStop: state.addingStop });
             if (state.stack.length > 8) state.stack.shift();
         }
+        if (panel === 'detail') state.detailPage = 0;
         state.panel = panel; state.keyboard = false; state.offset = 0; state.focus = -1; state.buttons = [];
     }
     function syncCamera(force) {
@@ -177,6 +185,13 @@ function createNavigationUI(options, invalidate) {
         return submitted ? { status: 'requested', enabled } : { status: 'unavailable' };
     }
     function activate(id) {
+        if (id === 'detail-page' && state.panel === 'detail') {
+            const detail = state.controls && state.controls.selected;
+            const count = Math.ceil((detail && detail.details || []).length / 3);
+            state.detailPage = ((state.detailPage || 0) + 1) % Math.max(1, count);
+            invalidate(); return;
+        }
+        if (id === 'back' || id === 'close' || id === 'center') releaseDetail();
         if (id === 'audio') {
             const enabled = guidanceSetting('voiceGuidanceEnabled');
             if (typeof enabled === 'boolean') setGuidanceSetting('voiceGuidanceEnabled', !enabled);
@@ -312,8 +327,9 @@ function createNavigationUI(options, invalidate) {
         knob = event.knob;
         press = down; tilt = direction; invalidate();
     }
+    const routeLayer = require('./navigation-route-layer').createRouteLayer();
     const api = {
-        state, tiles, activate, controller, syncCamera, setGuidanceSetting,
+        state, tiles, routeLayer, activate, controller, syncCamera, setGuidanceSetting,
         assistantSearch(query, chargers) {
             if (!on || closed) return { status: 'unavailable', message: 'Abre la vista BMW de BMWLauncher para buscar' };
             if (pending || state.controls && state.controls.busy) return { status: 'busy', message: 'Espera a que termine la operación de BMW' };
@@ -334,6 +350,8 @@ function createNavigationUI(options, invalidate) {
             knob = event.knob; press = false; tilt = directions[event.tilt];
         },
         update(nav, vehicle, visible, now = Date.now()) {
+            if (on && !visible) releaseDetail();
+            if (!visible || !nav.points.length) routeLayer.clear();
             state.nav = nav; on = visible;
             state.location = vehicle.location;
             if (course && on && state.location) {
@@ -414,6 +432,8 @@ function createNavigationUI(options, invalidate) {
             return true;
         },
         reset(exiting) {
+            releaseDetail();
+            routeLayer.clear();
             gesture = null; knob = undefined; press = false; tilt = undefined; state.assistantEditor = null;
             if (course) course.reset();
             if (suggestionRequest && suggestionRequest === presentRequest) presentRequest = 0;
@@ -426,7 +446,7 @@ function createNavigationUI(options, invalidate) {
             }
             tiles.update(state.camera, false);
         },
-        close() { closed = true; releaseIcons(); tiles.close(); }
+        close() { releaseDetail(); closed = true; routeLayer.clear(); releaseIcons(); tiles.close(); }
     };
     return api;
 }

@@ -1,5 +1,13 @@
 # Navegación de BMWLauncher · MGU21
 
+## Búsqueda y detalle de los cargadores
+
+BMWLauncher obtiene la categoría de recarga de `POICategoryTree` en la MGU y solicita a `POISearch` resultados con su posición. La misma consulta `getPOIDetail` que resuelve las coordenadas alimenta las dos líneas de la lista. La ficha seleccionada admite hasta doce atributos que BMW marca como visibles. Conserva las etiquetas, unidades explícitas y opciones recibidas. Los POI sin información adicional lo indican. El catálogo del firmware identifica el servicio `navigation.charging.Charging` como gestor de reservas y contratos.
+
+Para la ficha abierta se usan `createPOIDetailSession`, `registerPoiDetail` y el evento `poiDetailUpdated`. Se filtra por sesión, identificador y origen del POI. Al cerrar o sustituir la ficha, desconectar la sesión o vencer el plazo de 60 s se desregistra el POI y se libera el identificador. La ruta y el guiado siguen a cargo de Routing, Routing2 y Guidance. Si la maniobra de llegada contiene `chargingInfo`, el panel muestra los tipos de conector y la disponibilidad indicados por BMW.
+
+En el panel central se dibuja la cartografía NDS local y una flecha con volumen. A escalas sin geometría cartográfica, la vista general puede enseñar el trazado BMW validado e indicar que hay que acercar el mapa para ver las calles. La última captura de la superficie de fábrica contenía 485.784 píxeles negros. Sigue pendiente obtener un fotograma con cartografía identificable de NavigationBasic. [Evidencia de la superficie original](MAPA-ENSAYO-LOCAL.md)
+
 ## Continuidad de la ruta en segundo plano
 
 Carlinkit separa la navegación restante de `TrayectoCompleto`, que conserva el origen, los tramos y las paradas ya completadas en `NavigationJourneyContext` y `SensorApiJourneyMapper` (`427786f4`). En MGU21 el guiado BMW conserva la autoridad. El observador de BMWLauncher sigue recibiendo destino, tiempo y distancia restantes, maniobras y previsión de batería tras cerrar la pantalla central. El detalle de la ruta usa esos datos y conserva las paradas que BMW identifica como `PASSED` dentro de la misma ruta. Si cambia la identidad de ruta, se usa su nuevo itinerario. Falta una fuente BMW validada para reconstruir el origen anterior, las fracciones de parada y el porcentaje total que publica Carlinkit. La continuidad real y los estados de parada se comprobarán en el i4.

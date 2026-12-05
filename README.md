@@ -344,6 +344,8 @@ Abre BMWLauncher desde la pantalla de iDrive a la que quieras volver. Gira la ru
 
 En la 0.2.11, Tiempo usa la posición GPS válida del coche. Sin ella muestra falta de ubicación; no recurre a Madrid ni al antiguo ajuste fijo de `drivehub.json`. La franja Ahora consume las lecturas verificadas y el asistente puede buscar entre las noticias descargadas.
 
+El catálogo local de radares de España y Canarias procede de los colaboradores de OpenStreetMap y se distribuye bajo ODbL 1.0. Los dos avisos sonoros proceden de CarLauncher para Carlinkit. [Créditos del catálogo y de los sonidos](native/javi-carlab/road-alerts.SOURCES.txt)
+
 Los fondos e iconos del tiempo y el ejemplo de Radio proceden de los recursos locales de DriveHub. Los iconos de energía proceden de los recursos locales de BMWLauncher para Carlinkit. `drivehub-art.rgba.gz` contiene versiones redimensionadas para el renderizador. Se regenera con `python tools/Preparar-ArteDriveHub.py <DriveHub> <BMWLauncher-Android>` y Pillow. Las licencias de Inter, jpeg-js y SAX se incluyen en `native/javi-carlab/vendor`.
 
 ### Vista local

@@ -4,6 +4,7 @@ const { map, home, settingsButton, energyBar } = require('./drivehub-state');
 const { palettes } = require('./navigation-panels');
 const { icon } = require('./navigation-icons');
 const { fitGeometry } = require('./aa-frame');
+const { projectionLayout, drawSign } = require('./road-alert-view');
 const { loadArtwork } = require('./drivehub-data');
 const menu = { x: map.x + (map.w - 448) / 2, y: map.y + (map.h - 266) / 2, w: 448, h: 266 };
 const layout = {
@@ -130,10 +131,14 @@ function drawMenu(cv, ui) {
         if (index === ui.state.menuIndex) cv.strokeRoundRect(box.x - 2, box.y - 2, box.w + 4, box.h + 4, 9, 2, p.accent);
     });
 }
-function drawAA(cv, ui, night, now = Date.now(), box = layout.content) {
+function drawAA(cv, ui, night, now = Date.now(), box = layout.content, alert) {
     const status = ui.status();
     const frame = ui.frame();
-    const picture = frame && fitGeometry(box, frame.geometry);
+    let picture = frame && fitGeometry(box, frame.geometry);
+    const placed = alert && !ui.state.menu && status.state === 'playing' && !showsRecovery(status) && picture && projectionLayout(box, picture);
+    const content = placed ? placed.content : box;
+    if (ui.setContentRect) ui.setContentRect(content);
+    if (content !== box) picture = fitGeometry(content, frame.geometry);
     const p = palettes[night || !picture ? 'night' : 'day'];
     const paused = status.state === 'error', waiting = showsConnectionWait(status, picture);
     cv.roundRect(box.x, box.y, box.w, box.h, 10, waiting || paused || !picture ? '#000000' : p.ground);
@@ -151,6 +156,7 @@ function drawAA(cv, ui, night, now = Date.now(), box = layout.content) {
         if (frame.image) cv.image(frame.image, picture.x, picture.y, picture.w, picture.h);
         else cv.video(frame.id, picture.x, picture.y, picture.w, picture.h);
     }
+    if (placed && placed.sign) drawSign(cv, alert, placed.sign, night);
     if (showsRecovery(status)) drawRecovery(cv, box, picture, now);
     else if (status.state === 'playing' && !status.inputReady) {
         cv.text('Controles de Android Auto no disponibles', box.x + box.w / 2, box.y + box.h - 9, 16, p.secondary, { align: 'center' });

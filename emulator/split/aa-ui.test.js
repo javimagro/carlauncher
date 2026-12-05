@@ -33,13 +33,40 @@ test('AA leaves an actionable restoration failure visible when native cleanup is
     f.ui.close();
 });
 
-function recordAA(ui, now, box = map) {
+function recordAA(ui, now, box = map, alert) {
     const draws = [], cv = new Recorder(1960, 572);
     for (const op of ['roundRect', 'arc', 'circle', 'text', 'alpha', 'image', 'video', 'card'])
         cv[op] = (...args) => draws.push([op, ...args]);
-    drawAA(cv, ui, true, now, box);
+    drawAA(cv, ui, true, now, box, alert);
     return { draws, cv };
 }
+test('a radar uses free AA margins and reserves space at full size with matching touch coordinates', () => {
+    const f = fixture();
+    f.ui.update(true, false);
+    const alert = { kind: 'fixed_speed_camera', limit: 90, speed: 96, metres: 320, speeding: true };
+    for (const dimensions of [geometry, resolveGeometry({ display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580 })]) {
+        f.frame({ id: 8, geometry: dimensions });
+        const baseline = fitGeometry(map, dimensions);
+        const { draws } = recordAA(f.ui, 1000, map, alert);
+        const [, , x, y, w, h] = draws.find(op => op[0] === 'video');
+        const [, bx, by, bw, bh] = draws.find(op => op[0] === 'card');
+        assert.ok(bx >= map.x && by >= map.y && bx + bw <= map.x + map.w && by + bh <= map.y + map.h);
+        assert.ok(by + bh <= y || bx + bw <= x, 'phone-owned pixels remain fully visible');
+        if (dimensions === geometry) assert.equal(y, baseline.y, 'preserve the original projection when the margin fits');
+        else assert.ok(y > baseline.y);
+        const before = f.calls.filter(v => v[0] === 'touch').length;
+        tap(f.ui, { x: bx, y: by, w: bw, h: bh });
+        assert.equal(f.calls.filter(v => v[0] === 'touch').length, before);
+        f.ui.touch('down', x + w / 2, y + h / 2);
+        assert.deepEqual(f.calls.at(-1), ['touch', 'down', { x: dimensions.w / 2, y: dimensions.y + dimensions.h / 2 }]);
+        recordAA(f.ui, 1001, map, alert);
+        assert.equal(f.calls.at(-1)[1], 'down');
+        recordAA(f.ui, 1002);
+        if (dimensions !== geometry) assert.equal(f.calls.at(-1)[1], 'cancel');
+        f.ui.touch('up', x + w / 2, y + h / 2);
+    }
+    f.ui.close();
+});
 const waitTitle = 'Esperando conexión con el teléfono';
 test('AA uses its introductory animation only until a projection has been shown', () => {
     const f = fixture();
