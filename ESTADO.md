@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 05-12-2026
 
+## Versión de prueba 0.2.54
+
+- Los bloques de tiempo, batería y potencia se desplazan otros 30 px a la izquierda. La temperatura exterior se dibuja a un tamaño previsto de 80 px. Potencia, línea azul, consumo medio y su fondo suben 10 px. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.54)
+
 ## Versión de prueba 0.2.53
 
 - Los tres bloques del cuadro se desplazan 30 px a la izquierda. El mapa mantiene el encuadre y el fundido comienza al llegar a las lecturas.
