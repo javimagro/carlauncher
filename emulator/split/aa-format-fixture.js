@@ -93,7 +93,8 @@ function fixture(options) {
                         fields[3] !== String(state.updateSeq)) { send('rejected'); return; }
                     assert.equal(state.phase, 'done'); assert.equal(state.dirty, 0); assert.equal(state.uncertain, 0);
                     state.phase = 'ready'; state.generation++; state.setStartedNs = '0'; send('accepted');
-                } else if (kind === 'LEASE') send('accepted');
+                } else if (kind === 'FUEL') send(options.rejectFuel ? 'rejected' : 'accepted');
+                else if (kind === 'LEASE') send('accepted');
                 else if (kind === 'RESTORE') {
                     assert.strictEqual(line, 'RESTORE ' + state.epoch + '\n');
                     state.phase = 'restoring'; send('accepted');

@@ -26,6 +26,11 @@
 struct bmw_aa_interface;
 struct bmw_aa_display;
 
+/* The sensor subobject belongs to the validated AndroidAuto interface. */
+typedef int32_t (*bmw_aa_report_fuel_fn)(void *sensor,
+    int32_t has_level, int32_t level, int32_t has_range, int32_t range,
+    int32_t has_low_warning, int32_t low_warning);
+
 /* Present is a full 32-bit value (0 or 1), not C/C++ bool.
  * Native evidence: converters 0x83190/0x82c40 and BMW logger 0x35f3b0.
  */
@@ -83,6 +88,12 @@ enum {
     BMW_AA_PRIMARY_VPTR_RVA = 0x3daf38,
     BMW_AA_PRIMARY_TYPEINFO_RVA = 0x3daad8,
     BMW_AA_GET_DISPLAY_RVA = 0x60cc0,
+    BMW_AA_SENSOR_OFFSET = 0x38,
+    BMW_AA_SENSOR_VPTR_RVA = 0x3db2a8,
+    BMW_AA_SENSOR_ADDREF_RVA = 0x65120,
+    BMW_AA_SENSOR_RELEASE_RVA = 0x651e0,
+    BMW_AA_REPORT_FUEL_SLOT = 11,
+    BMW_AA_REPORT_FUEL_RVA = 0x5cdf0,
     BMW_AA_DISPLAY_VPTR_RVA = 0x3d81f8,
     BMW_AA_DISPLAY_ADDREF_RVA = 0x65180,
     BMW_AA_DISPLAY_RELEASE_RVA = 0x65280,

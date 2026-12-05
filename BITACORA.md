@@ -8,6 +8,13 @@
 - El aviso de toque en la franja nativa permite reconocer una página de climatización que se abre sobre BMWLauncher. La página recibe el control hasta cerrarse. Si iDrive devuelve el MAIN de AA que abrió BMWLauncher, se recupera su vista. Una transición a un contexto distinto descarta la recuperación.
 - Compilación Linux en Docker sobre Ubuntu 18.04. Las 73 comprobaciones de toque pasaron, incluidas las coordenadas límite y el gesto que cruza de la barra a la app antes de levantar el dedo. El binario x86-64 usa `/lib/ld-linux-x86-64.so.2` y requiere como máximo GLIBC 2.17. SHA-256 `b872712761c42d817f417698f0f259b54ed127767a5c3cef7b0353369cb9ab8d`. Falta la comprobación física en el i4. [Compilación y pruebas](https://github.com/javimagro/carlauncher/actions/runs/47571110070)
 
+## 2026-12-05 · Batería y autonomía reales en Android Auto
+
+- El receptor BMW 23.16.5 de la MGU21 036.010.004 tiene un publicador de nivel y autonomía, pero la llamada original del daemon solo incluye el aviso de reserva. Se comprobó el ABI entre el subobjeto de sensores y la serialización nativa de los tres campos. El registro de sensores admite 1–22, por lo que no se anuncia el modelo eléctrico 23.
+- La 0.2.61 publica cada tres segundos el porcentaje mostrado y la autonomía disponible mediante Formato de Android Auto 1.0.7. Conserva el cero, omite la autonomía ausente y descarta muestras de nivel caducadas. La autorización se limita al epoch y generación del formato activo. Un rechazo del informe conserva la sesión de vídeo.
+- Se comprobó la ruta de IPC con el trabajador real y un puente simulado, incluida la retirada del formato. Pasaron 421 comprobaciones nativas en Windows y Linux x86-64 mediante QEMU. El preload ELF x86-64 se compiló con avisos como errores y requiere como máximo GLIBC 2.17. El hash está en `tools/aa-format-runtime/SHA256SUMS.txt`. Pendiente observar una ruta con recarga y la recepción del porcentaje en Google Maps en el i4.
+- El pronóstico avanzado entrega energía, distancia y potencia previstas. En el contrato comprobado faltan la identidad y las coordenadas del cargador para traspasar la parada a BMW. Consumo, capacidad útil y temperatura HV requieren un receptor compatible con el modelo avanzado. [Contratos del receptor](NAVEGACION-INTERFAZ.md#batería-y-autonomía-en-el-receptor-bmw)
+
 ## 2026-12-05 · Color y profundidad del mapa BMW
 
 - Se comparó la misma posición y encuadre con la 0.2.58. La paleta da más contraste al agua, el terreno y la zona urbana. Los bordes distinguen las vías del fondo y se rellenan después de trazar los cruces. El degradado de distancia se dibuja sobre la cartografía en perspectiva antes de la ruta, la flecha y los controles.

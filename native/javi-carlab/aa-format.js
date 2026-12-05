@@ -3,13 +3,14 @@
 // One client owns the MAIN format from acquisition through restoration.
 // The playback worker creates it once its session has focus.
 const base = '/tmp/bmwlauncher-aa-margins-13006';
-const marker = 'javi-aa-format/1.0.6';
+const marker = 'javi-aa-format/1.0.7';
 const statusLimit = 768; // Matches the v3 native server's bounded line buffer.
 const profiles = Object.freeze({
     normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 328, y: 228, w: 1264, h: 624, width: 948, height: 468 }),
     alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 330, y: 198, w: 1260, h: 684, width: 840, height: 456 })
 });
 const previousCrop = {
+    'javi-aa-format/1.0.6': profiles,
     'javi-aa-format/1.0.5': {
         normal: { x: 270, y: 200, w: 1380, h: 680, width: 966, height: 476 },
         alto: { x: 276, y: 168, w: 1368, h: 744, width: 912, height: 496 }
@@ -144,7 +145,7 @@ function createFormat(options) {
         if (writing) {
             // At most one control command waits behind one write. Periodic
             // GET/LEASE calls coalesce; RESTORE supersedes a queued SET.
-            if (kind === 'RESTORE' || (!queued && (kind === 'SET' || kind === 'REARM' || receive))) queued = command;
+            if (kind === 'RESTORE' || (!queued && (kind === 'SET' || kind === 'REARM' || kind === 'FUEL' || receive))) queued = command;
             return !!queued && queued === command;
         }
         write(command); return true;
@@ -250,7 +251,8 @@ function createFormat(options) {
         }
         if (value.writes !== 1) return fail('bridge-read-only');
         if (value.uncertain || value.phase === 'blocked') return fail('bridge-uncertain');
-        if (value.result === 'rejected') return fail(command && command.kind === 'REARM' ? 'bridge-rearm-rejected' : 'bridge-command-rejected');
+        if (value.result === 'rejected' && command.kind !== 'FUEL')
+            return fail(command.kind === 'REARM' ? 'bridge-rearm-rejected' : 'bridge-command-rejected');
         if (!setSent && ['applying', 'active', 'restoring'].indexOf(value.phase) >= 0) return fail('format-epoch-busy');
         if (setSent && ['applying', 'active'].indexOf(value.phase) < 0) return fail('bridge-format-lost');
         if (value.baseline && !baseline(value)) return fail('bridge-baseline');
@@ -366,7 +368,15 @@ function createFormat(options) {
         }
         return pending.promise;
     }
-    return { acquire, geometryProfile, close: () => beginClose('cancelled', false),
+    function reportFuel(fuel) {
+        if (bridgeMarker !== marker || !last || last.phase !== 'active' || !setAccepted ||
+            queued || expected.length > 1 || expected.some(command => command.kind === 'FUEL') ||
+            closing || !fuel ||
+            !Number.isInteger(fuel.level) || fuel.level < 0 || fuel.level > 100) return false;
+        const range = Number.isInteger(fuel.range) && fuel.range >= 0 && fuel.range < 4095 ? fuel.range : 4095;
+        return send('FUEL', 'FUEL ' + epoch + ' ' + generation + ' ' + fuel.level + ' ' + range);
+    }
+    return { acquire, geometryProfile, reportFuel, close: () => beginClose('cancelled', false),
         state: () => ({ phase: ended ? 'closed' : closing ? 'closing' : last && last.phase || 'idle',
             epoch, generation, updateSeq, pid: identity && identity.pid,
             active: !closing && !ended && !!last && last.phase === 'active' && setAccepted, failure }) };

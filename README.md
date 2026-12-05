@@ -1,10 +1,14 @@
 # BMWLauncher para iDrive 8
 
-## 0.2.60 · Barra de climatización sin cierre de BMWLauncher
+## 0.2.62 · Barra de climatización sin cierre de BMWLauncher
 
-El ZIP incorpora **Protección de climatización de BMWLauncher**, basada en Renderer 0.6.32. La capa se mantiene durante los toques de la barra y el gesto llega a iDrive. Actualiza BMWLauncher con MGU Store y reinicia iDrive con el coche estacionado. En **Datos del coche → Pantalla central · Renderer** debe aparecer **Protección de climatización activa**. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.60)
+El ZIP incorpora **Protección de climatización de BMWLauncher**, basada en Renderer 0.6.32. La capa se mantiene durante los toques de la barra y el gesto llega a iDrive. Actualiza BMWLauncher con MGU Store y reinicia iDrive con el coche estacionado. En **Datos del coche → Pantalla central · Renderer** debe aparecer **Protección de climatización activa**. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.62)
 
 Al cerrar la cámara o la pantalla nativa de climatización, BMWLauncher recupera la vista anterior cuando iDrive confirma su contexto. Las maniobras breves aprovechan la sesión de Android Auto que ya estaba activa.
+
+## 0.2.61 · Batería y autonomía en Android Auto
+
+BMWLauncher envía el porcentaje de batería y la autonomía que comunica el i4 por el sensor 6 del receptor BMW. El puente 1.0.7 queda disponible tras el siguiente arranque completo de iDrive. Falta validar que Google Maps aproveche las lecturas y proponga paradas en el coche. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.61)
 
 ## 0.2.59 · Más contraste en el mapa BMW
 

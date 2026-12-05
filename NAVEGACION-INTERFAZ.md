@@ -19,6 +19,12 @@ Referencia de solo lectura `BMWLauncher` Android, base `427786f4`. Los dos modos
 
 Se compararon ambos cuerpos byte a byte con los generados en JVM por `Sensors.SensorBatch` y `JsonCompatEnergyModelBuilder` del mismo Carlinkit. Con el activo completo del perfil eDrive40, el sensor 23 tiene 9.538 bytes y SHA-256 `efabeff74fb097879b627065886597e7ebb4c8dd4f9e7a98516effe15567f55e`. Las regresiones comparan el resultado de una plantilla sintética y cubren ausencia de autonomía y temperatura, carga cero, datos caducados e incoherentes y truncado. El ensayo cubre los cuerpos protobuf. Queda por probar su negociación y publicación en una sesión BMW, y la devolución de previsión de Maps.
 
+### Batería y autonomía en el receptor BMW
+
+El puente 1.0.7 usa el sensor 6. BMWLauncher envía el porcentaje mostrado por el coche y la autonomía en km cada tres segundos durante la proyección activa. El nivel caducado se omite. Una autonomía ausente se envía sin ese campo. La llamada conserva la alerta de reserva que ya publica la ruta BMW. No se anuncian los sensores 23 y 26, que el receptor 23.16.5 rechaza en el firmware 036.010.004. Consumo medio, temperatura HV y capacidad útil siguen disponibles en el modelo local y requieren el canal avanzado para que Maps los consuma. [Campos del sensor 6](https://github.com/mrmees/open-android-auto/blob/main/oaa/sensor/FuelLevelData.proto)
+
+La previsión eléctrica 0x8008 comunica distancias, energía esperada y potencia de la carga. El esquema comprobado no trae coordenadas, categoría de POI ni identificador de estación. El receptor BMW analizado tampoco expone esa previsión al launcher. Queda por identificar un cargador real mediante un contrato verificable del teléfono antes de pedir la preparación térmica a BMW. La sesión nueva de Android Auto exige comprobar que Maps acepta el sensor, cambia el porcentaje mostrado y calcula una parada en una ruta que requiere recargar. [Versión que habilita la previsión](https://github.com/mrmees/open-android-auto/blob/main/docs/interactions/02-version-ssl-auth.md)
+
 ## Alcance de esta revisión local (13-11-2026)
 
 Implementada la presentación de búsqueda, cargadores, ficha, favoritos, teclado, resumen de ruta, batería de llegada y paradas. Usa los contratos BMW existentes y respeta el inicio explícito del guiado. La integración cartográfica continúa **no disponible**: el proveedor instalado no dibuja ni obtiene mapas externos. La lógica de cámara, marcadores y ruta se prueba de forma aislada; esto no demuestra imagen del mapa original en el i4.

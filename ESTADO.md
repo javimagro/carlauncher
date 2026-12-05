@@ -1,9 +1,13 @@
 # Estado de BMWLauncher · 05-12-2026
 
-## Versión de prueba 0.2.60
+## Versión de prueba 0.2.62
 
-- La protección de climatización pasa a instalarse con BMWLauncher. El renderer sigue enviando el gesto de la barra inferior a iDrive y mantiene la capa. La cámara conserva la prioridad. La protección se activa con el binario oficial de Renderer 0.6.32 y queda pendiente verificar la transición en el i4. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.60)
+- La protección de climatización pasa a instalarse con BMWLauncher. El renderer sigue enviando el gesto de la barra inferior a iDrive y mantiene la capa. La cámara conserva la prioridad. La protección se activa con el binario oficial de Renderer 0.6.32 y queda pendiente verificar la transición en el i4. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.62)
 - Al retirarse la cámara o cerrarse la página de climatización, BMWLauncher recupera su vista tras validar el contexto. Las coberturas breves reutilizan la proyección de AA.
+
+## Versión de prueba 0.2.61
+
+- Formato de Android Auto 1.0.7. BMWLauncher publica porcentaje de batería y autonomía durante la proyección activa si el coche proporciona una muestra vigente. Queda comprobar en el i4 si Google Maps utiliza estos datos para proponer paradas. El enlace automático de esas paradas con la preparación térmica sigue pendiente. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.61)
 
 ## Versión de prueba 0.2.59
 

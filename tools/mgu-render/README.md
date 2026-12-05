@@ -8,7 +8,7 @@ El mensaje `X_STATE` de esa capa lleva un cuarto entero. El bit 0 informa de cob
 
 ## Instalación y reversión
 
-MGU Store instala el componente ID8 `javi-render-climate` con BMWLauncher 0.2.60. La protección entra en vigor al iniciar Renderer con su drop-in. Reinicia iDrive con el coche estacionado y comprueba **Datos del coche → Pantalla central · Renderer**. Si muestra **Renderer estándar**, el ejecutable activo carece de la extensión. La selección solo usa el binario modificado cuando el SHA-256 del ejecutable oficial coincide con el del artefacto publicado de 0.6.32. Esto preserva el arranque oficial tras instalar una revisión distinta de Renderer.
+MGU Store instala el componente ID8 `javi-render-climate` con BMWLauncher 0.2.62. La protección entra en vigor al iniciar Renderer con su drop-in. Reinicia iDrive con el coche estacionado y comprueba **Datos del coche → Pantalla central · Renderer**. Si muestra **Renderer estándar**, el ejecutable activo carece de la extensión. La selección solo usa el binario modificado cuando el SHA-256 del ejecutable oficial coincide con el del artefacto publicado de 0.6.32. Esto preserva el arranque oficial tras instalar una revisión distinta de Renderer.
 
 Para revertir la protección, vuelve a una versión de BMWLauncher que no dependa de ella, retira **Protección de climatización de BMWLauncher** en MGU Store y reinicia. El gestor retira el drop-in del complemento. Los archivos de Renderer oficial y su configuración local permanecen en su sitio.
 
