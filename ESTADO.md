@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 05-12-2026
 
+## Versión de prueba 0.2.59
+
+- Los temas claro y oscuro tienen más contraste entre el agua, las zonas urbanas y el resto del terreno. El mapa en perspectiva atenúa el color a distancia y las calles llevan contorno. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.59)
+
 ## Versión de prueba 0.2.58
 
 - El modo BMW dibuja en la pantalla central las calles, zonas urbanas y agua de la cartografía local que utiliza el cuadro. La vista recurre a una cámara inclinada, zoom de calle y posición en flecha naranja. La perspectiva se aplica a la superficie del mapa. Las listas y la vista general de ruta mantienen el encuadre cenital.

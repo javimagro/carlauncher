@@ -141,6 +141,7 @@ function drawMapRoads(cv, area, zoom, projection, roads, styles) {
     for (const kind of Object.keys(styles)) {
         const style = styles[kind];
         if (zoom < style.minZoom) continue;
+        const fills = style.edge ? [] : null;
         for (const road of roads) {
             if (road.kind !== kind || road.points.length < 2 || !overlaps(road.bounds)) continue;
             let previous = (ground || screen)(road.points[0]);
@@ -149,12 +150,19 @@ function drawMapRoads(cv, area, zoom, projection, roads, styles) {
                 const line = segment ? segment(previous, next) : [previous, next];
                 const visible = line && (inBounds(line[0]) && inBounds(line[1]) ? line : clipSegment(line[0], line[1], area));
                 if (visible) {
-                    cv.line(visible[0][0], visible[0][1], visible[1][0], visible[1][1], style.width, style.color);
+                    const [a, b] = visible;
+                    if (fills) {
+                        cv.line(a[0], a[1], b[0], b[1], style.width + 1.5, style.edge);
+                        fills.push(visible);
+                    } else cv.line(a[0], a[1], b[0], b[1], style.width, style.color);
                     visibleRoads = true;
                 }
                 previous = next;
             }
         }
+        // Fill the joins together so the outlines don't cut across streets
+        // at bends and intersections of the same network.
+        if (fills) for (const [a, b] of fills) cv.line(a[0], a[1], b[0], b[1], style.width, style.color);
     }
     return visibleRoads;
 }

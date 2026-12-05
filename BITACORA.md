@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · Color y profundidad del mapa BMW
+
+- Se comparó la misma posición y encuadre con la 0.2.58. La paleta da más contraste al agua, el terreno y la zona urbana. Los bordes distinguen las vías del fondo y se rellenan después de trazar los cruces. El degradado de distancia se dibuja sobre la cartografía en perspectiva antes de la ruta, la flecha y los controles.
+- Se generaron capturas diurna y nocturna con la muestra regional de BMW. En el encuadre de prueba de 1960 × 520, el registro de dibujo aumenta de unos 98 a 118 kB por fotograma. Queda por medir el coste y la legibilidad en el i4.
+
 ## 2026-12-05 · Mapa BMW en la pantalla central
 
 - El modo BMW mostraba un estado de indisponibilidad aunque el cuadro ya dibujaba cartografía válida. La sesión central usa el lector NDS del cuadro, con ventana propia, peticiones acotadas y cierre del auxiliar al cambiar de modo u ocultar el panel. El mapa cubre el panel izquierdo y conserva el resto de la composición.

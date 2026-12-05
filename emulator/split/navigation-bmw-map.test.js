@@ -51,9 +51,11 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
         return cv.words();
     };
     const day = frame('day');
-    assert.ok(day.includes(pack('#FDFCF8')));
+    assert.ok(day.includes(pack('#FFF5DC')));
+    assert.ok(day.includes(pack('#B5AE96')));
+    assert.ok(day.includes(pack([226, 242, 247, 140])));
     assert.ok(day.includes(pack('#FF9C32')));
-    assert.ok(frame('night').includes(pack('#647583')));
+    assert.ok(frame('night').includes(pack('#A49A82')));
     assert.equal(child.requests.length, 1);
     const centre = [map.x + map.w / 2, map.y + map.h / 2];
     ui.touch('down', ...centre);
