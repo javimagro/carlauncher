@@ -192,7 +192,7 @@ function createAAPlayer(gpu, options) {
                         (current.nextFuel === undefined || at >= current.nextFuel)) {
                         current.nextFuel = at + 3000;
                         const reading = options.vehicleReadings();
-                        if (Number.isFinite(reading.soc)) {
+                        if (reading && Number.isFinite(reading.soc)) {
                             lease.fuel = { level: Math.round(reading.soc), range: reading.range };
                         }
                     }

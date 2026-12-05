@@ -122,7 +122,7 @@ const androidAuto = createAndroidAuto(gpu, {
     formatHeight: height,
     requirement: aaRequirement,
     createFocus: underlay.acquire,
-    vehicleReadings: () => session.vehicleReadings()
+    vehicleReadings: () => session.aaVehicleReadings()
 });
 const session = createSession(gpu, {
     createNavigationMap: createBmwMap,
