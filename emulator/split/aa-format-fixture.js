@@ -49,7 +49,7 @@ function fixture(options) {
         lstat(file, done) { pathStats.push(file); Promise.resolve().then(() => done(null, stat(file))); }
     };
     const status = result => ({ v: options.version === undefined ? 3 : options.version,
-        marker: options.marker || 'javi-aa-format/1.0.5', rearm: 1, leaseMs: 1000, ackMs: 2000,
+        marker: options.marker || 'javi-aa-format/1.0.6', rearm: 1, leaseMs: 1000, ackMs: 2000,
         generation: state.generation, updateSeq: state.updateSeq, setStartedNs: state.setStartedNs,
         starttime: options.statusStarttime || '100', result, pid: 77, epoch: state.epoch, phase: state.phase, writes: state.writes,
         baseline: state.baseline, insets: state.insets.slice(), dirty: state.dirty, uncertain: state.uncertain,

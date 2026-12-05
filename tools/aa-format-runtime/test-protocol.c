@@ -10,11 +10,11 @@ static void commands(void) {
     CHECK(bm_parse_command("GET", &c) && c.kind == BM_CMD_GET);
     CHECK(bm_parse_command("CLOSE", &c) && c.kind == BM_CMD_CLOSE);
     CHECK(bm_parse_command("SET 42 normal", &c) && c.kind == BM_CMD_SET && c.epoch == 42);
-    CHECK(bm_valid(&c.insets) && c.insets.value[0] == 200 && c.insets.value[1] == 200 &&
-          c.insets.value[2] == 270 && c.insets.value[3] == 270);
+    CHECK(bm_valid(&c.insets) && c.insets.value[0] == 228 && c.insets.value[1] == 228 &&
+          c.insets.value[2] == 328 && c.insets.value[3] == 328);
     CHECK(bm_parse_command("SET 43 alto", &c) && c.epoch == 43 && bm_valid(&c.insets) &&
-          c.insets.value[0] == 168 && c.insets.value[1] == 168 &&
-          c.insets.value[2] == 276 && c.insets.value[3] == 276);
+          c.insets.value[0] == 198 && c.insets.value[1] == 198 &&
+          c.insets.value[2] == 330 && c.insets.value[3] == 330);
     CHECK(bm_parse_command("LEASE 1", &c) && c.kind == BM_CMD_LEASE);
     CHECK(bm_parse_command("RESTORE 1", &c) && c.kind == BM_CMD_RESTORE);
     CHECK(bm_parse_command("REARM 1 2 3", &c) && c.kind == BM_CMD_REARM &&
