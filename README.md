@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.59 · Más contraste en el mapa BMW
+
+El mapa de la pantalla central distingue el agua, el terreno y las zonas urbanas con colores más definidos. Las vías tienen bordes y el color se suaviza hacia el fondo en la vista inclinada. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.59)
+
 ## 0.2.58 · Mapa BMW en perspectiva
 
 Selecciona **BMW** en los ajustes de pantalla para ver la cartografía local del coche en el panel izquierdo. El mapa tiene perspectiva inclinada, flecha naranja y temas claro y oscuro. Puedes arrastrarlo, cambiar el zoom y volver a centrarlo. Instala **BMWLauncher** y **Motor gráfico de BMWLauncher** de la 0.2.58. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.58)

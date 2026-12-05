@@ -11,10 +11,20 @@ const streetZoom = 16.4;
 const minimumZoom = 10;
 const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
 const palettes = {
-    day: { land: '#E8EDE6', urban: '#E5E8E6', water: '#A8D4EA',
-        roads: { road: { color: '#FFFFFF', width: 2.4, minZoom: 14.5 }, linked: { color: '#FDFCF8', width: 3.5, minZoom: 0 } } },
-    night: { land: '#202D30', urban: '#28343F', water: '#163B54',
-        roads: { road: { color: '#465361', width: 2.3, minZoom: 14.5 }, linked: { color: '#647583', width: 3.4, minZoom: 0 } } }
+    day: {
+        land: '#D5E4C5', urban: '#F0E8DC', water: '#86C8E6', distance: [226, 242, 247, 140],
+        roads: {
+            road: { color: '#FFFDF9', edge: '#B3B7A8', width: 2.5, minZoom: 14.5 },
+            linked: { color: '#FFF5DC', edge: '#B5AE96', width: 3.8, minZoom: 0 }
+        }
+    },
+    night: {
+        land: '#253A35', urban: '#35404D', water: '#174963', distance: [42, 63, 86, 144],
+        roads: {
+            road: { color: '#6E7D89', edge: '#374450', width: 2.4, minZoom: 14.5 },
+            linked: { color: '#A49A82', edge: '#4B5360', width: 3.6, minZoom: 0 }
+        }
+    }
 };
 
 function drawMapTerrain(cv, projection, tiles, colors) {
@@ -122,6 +132,12 @@ function createBmwMap(invalidate, start) {
                 const roads = drawMapRoads(recording, area, zoom, roadProjection, source.roads(tiles), colors.roads) ||
                     drawMapRoads(recording, area, zoom, roadProjection, source.roads(tiles, true), colors.roads);
                 ready = terrain || roads;
+                if (ready && camera.perspective) {
+                    // The far ground gets a soft atmospheric tint. The route,
+                    // vehicle and controls are drawn afterwards at full contrast.
+                    recording.fillUnder([[area.x, area.y], [area.x + area.w, area.y]],
+                        area.y + area.h * 0.72, colors.distance, area.y);
+                }
                 recording.noclip();
                 renderKey = key;
             }
