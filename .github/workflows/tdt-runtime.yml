@@ -12,6 +12,19 @@ permissions:
   contents: read
 
 jobs:
+  gpu:
+    if: ${{ !inputs.pcm_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the offline AVC decoder for the MGU21 libva ABI
+        run: docker run --rm -v "$PWD:/src" -w /src ubuntu:18.04 sh tools/tdt-runtime/build-vaapi.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tdt-gpu-linux-x64
+          path: tdt-gpu-build/tdt-vaapi
+          if-no-files-found: error
   pcm:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -30,7 +43,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build static FFmpeg
-        run: docker run --rm -v "$PWD:/src" -w /src alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 sh tools/tdt-runtime/build-ffmpeg.sh
+        run: |
+          for mode in full demux; do
+            docker run --rm -v "$PWD:/src" -w /src alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 sh tools/tdt-runtime/build-ffmpeg.sh "$mode"
+          done
       - name: Build PCM output for glibc 2.27
         run: |
           docker run --rm -v "$PWD:/src" -w /src ubuntu:18.04 sh -ec '
@@ -45,6 +61,9 @@ jobs:
           readelf -h ffmpeg | grep 'Advanced Micro Devices X86-64'
           readelf -lW ffmpeg | grep -E 'GNU_STACK.*0x800000 RW '
           if readelf -d ffmpeg | grep -q NEEDED; then exit 1; fi
+          readelf -h tdt-demux | grep 'Advanced Micro Devices X86-64'
+          if readelf -d tdt-demux | grep -q NEEDED; then exit 1; fi
+          ./tdt-demux -muxers | grep ' mpegts '
           ffmpeg_path="$PWD/ffmpeg"
           "$ffmpeg_path" -version
           "$ffmpeg_path" -demuxers | grep -E ' dash +'
@@ -56,8 +75,8 @@ jobs:
           test "$(head -c 4096 /dev/zero | /lib64/ld-linux-x86-64.so.2 ./tdt-pcm null)" = 'ready'
       - name: Verify HLS and DASH playback over HTTPS
         run: |
-          command -v ffmpeg || sudo apt-get install -y --no-install-recommends ffmpeg
-          sh tools/tdt-runtime/check-playback.sh tdt-runtime-build/ffmpeg
+          command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; }
+          sh tools/tdt-runtime/check-playback.sh native/javi-carlab/bin/ffmpeg tdt-runtime-build/tdt-demux
           sh tools/tdt-runtime/check-aa-playback.sh tdt-runtime-build/ffmpeg
       - uses: actions/upload-artifact@v4
         with:

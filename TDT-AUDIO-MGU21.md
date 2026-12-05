@@ -1,5 +1,22 @@
 # Audio nativo de TDT · MGU21
 
+## Cómo localizar un corte oído en el i4
+
+Con el coche parado, anota la hora del corte con segundos, el canal y si Android Auto estaba visible. El motor registra una muestra por segundo y las transiciones de audio en `/run/javi-carlab/tdt-audio.jsonl`. Conserva las últimas 120 observaciones en RAM, incluidas las de la sintonización anterior. Guarda una copia en cuanto ocurra el corte, antes de apagar el coche o de que nuevas muestras lo desplacen. El archivo privado contiene contadores, estados y horas. El acceso a la unidad para recuperarlo requiere autorización.
+
+Desde la raíz del repositorio en el PC, sustituye la hora de ejemplo por la del corte y usa su zona horaria. El informe incluye los diez segundos anteriores y posteriores. Sin `--at` muestra toda la ventana disponible.
+
+```powershell
+node tools/tdt-runtime/Analizar-Audio-TDT.js --at "2026-12-05T18:42:10+01:00" ".\tdt-audio.jsonl"
+```
+
+| Qué observar en `timeline` | Qué permite comprobar |
+| --- | --- |
+| `pcmInputBytes`, `pcmQueuedMs`, `pcmEmptyReads`, `videoUnderruns` | Si dejó de llegar PCM al worker, se agotó la cola o también se quedó sin cuadros el vídeo. La llegada de PCM puede darse en ráfagas. |
+| `acceptedFramesPerSecond`, `alsaReportAgeMs`, `alsaDelayFrames` | El auxiliar usa su propio reloj monotónico para medir las tramas estéreo aceptadas. La salida pide 48.000/s. Compara varios intervalos de la misma generación. Una tasa `null` indica que faltan dos informes utilizables, y la antigüedad permite detectar un informe estancado. |
+| `eagain`, `recoveries`, `lastFailure`, `backpressure`, `sinkDroppedBytes` | Esperas de escritura, recuperación de ALSA, error del auxiliar y muestras descartadas. Un aumento de EAGAIN puede acompañar a una salida que sigue al ritmo solicitado. |
+| `focus`, `sinkGeneration`, `aaUnderlay`, `backend`, `videoFormat`, `gpuFallback` | Si coincidieron pérdida de foco, reapertura de ALSA, presencia de la sesión de proyección o cambio de decodificador. `aaUnderlay` refleja el estado del servicio. La anotación del ocupante indica qué estaba realmente en pantalla y cuándo dejó de oírse. |
+
 ## TDT junto a Android Auto · 30-11-2026
 
 ### Correcciones preparadas tras la prueba del i4

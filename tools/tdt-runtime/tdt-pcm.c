@@ -17,11 +17,23 @@ enum {
     channels = 2, rate = 48000, frame_bytes = channels * 2
 };
 
+static void report_alsa(unsigned long long accepted, unsigned long long waits,
+                        unsigned long long recoveries, int state)
+{
+    struct timespec now;
+    long long ms = clock_gettime(CLOCK_MONOTONIC, &now) == 0
+        ? (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000 : -1;
+    printf("alsa %llu %llu %llu %d %lld\n", accepted, waits, recoveries, state, ms);
+    fflush(stdout);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) return 2;
     const char *clock_option = getenv("BMWLAUNCHER_TDT_PCM_CLOCK");
     int report_clock = clock_option && strcmp(clock_option, "1") == 0;
+    const char *diag_option = getenv("BMWLAUNCHER_TDT_PCM_DIAG");
+    int report_diag = diag_option && strcmp(diag_option, "1") == 0;
     void *alsa = dlopen("libasound.so.2", RTLD_NOW | RTLD_LOCAL);
     if (!alsa) return 3;
 
@@ -62,6 +74,7 @@ int main(int argc, char **argv)
 
     unsigned char bytes[4096];
     unsigned long long accepted = 0, last_report = 0;
+    unsigned long long last_diag = 0, eagain = 0, recoveries = 0;
     size_t kept = 0;
     int status = 0;
     for (;;) {
@@ -79,18 +92,25 @@ int main(int argc, char **argv)
         unsigned retries = 0;
         while (at < frames) {
             pcm_result count = write_pcm(pcm, bytes + at * frame_bytes, frames - at);
+            if (count == -EAGAIN) eagain++;
             if (count == -EAGAIN && available_frames) {
                 // A nonblocking write can require more space than the current slot.
                 // Try the reported part once. The ring can change before we write.
                 pcm_result room = available_frames(pcm);
-                if (room > 0 && (pcm_frames)room < frames - at)
+                if (room > 0 && (pcm_frames)room < frames - at) {
                     count = write_pcm(pcm, bytes + at * frame_bytes, (pcm_frames)room);
+                    if (count == -EAGAIN) eagain++;
+                }
                 else if (room < 0)
                     count = room;
             }
             if (count > 0) {
                 at += (pcm_frames)count;
                 accepted += (pcm_frames)count;
+                if (report_diag && accepted - last_diag >= rate / 2) {
+                    report_alsa(accepted, eagain, recoveries, state_pcm ? state_pcm(pcm) : -1);
+                    last_diag = accepted;
+                }
                 if (delay_pcm && accepted - last_report >= rate / 20) {
                     pcm_result delay;
                     last_report = accepted;
@@ -111,6 +131,7 @@ int main(int argc, char **argv)
                     status = 7;
                     break;
                 }
+                recoveries++;
             }
             if (++retries >= 100) {
                 if (state_pcm) fprintf(stderr, "tdt-pcm: state=%d\n", state_pcm(pcm));
@@ -125,6 +146,7 @@ int main(int argc, char **argv)
         kept = size % frame_bytes;
         for (size_t i = 0; i < kept; i++) bytes[i] = bytes[frames * frame_bytes + i];
     }
+    if (report_diag) report_alsa(accepted, eagain, recoveries, state_pcm ? state_pcm(pcm) : -1);
     close_pcm(pcm);
     dlclose(alsa);
     return status;

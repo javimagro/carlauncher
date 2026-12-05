@@ -61,6 +61,26 @@
       "mode": "0755"
     },
     {
+      "path": "bin/tdt-demux",
+      "from": "bin/tdt-demux",
+      "mode": "0755"
+    },
+    {
+      "path": "bin/tdt-vaapi",
+      "from": "bin/tdt-vaapi",
+      "mode": "0755"
+    },
+    {
+      "path": "tdt-trace.js",
+      "from": "tdt-trace.js",
+      "mode": "0644"
+    },
+    {
+      "path": "tdt-vaapi.js",
+      "from": "tdt-vaapi.js",
+      "mode": "0644"
+    },
+    {
       "path": "bin/tdt-pcm",
       "from": "bin/tdt-pcm",
       "mode": "0755"

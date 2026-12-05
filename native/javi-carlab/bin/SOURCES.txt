@@ -63,3 +63,29 @@ Zstandard source archive SHA-256: eb33e51f49a15e023950cd7825ca74a4a2b43db8354825
 Linux x86-64 ELF, /lib/ld-linux-x86-64.so.2, libc and libm, GLIBC through 2.14.
 Source SHA-256 (LF): d684a812babbbaadcc92038cc2aafc8404fd959e286e92a3bd4f9666d935683
 Binary SHA-256: ab45afaddc6065dd5b36546d6bac530358ff61868bbacc44479e3e7819e65fb60
+
+TDT live AVC/NV12 and audio diagnostics, 2026-12-05
+All executables below are Linux x86-64. The software/AA ffmpeg is the
+2026-11-15 build identified above. Both new FFmpeg programs use the same
+unmodified n9.0.2 source archive and are licensed under LGPLv3.
+Recipes, binaries and HTTPS playback checks:
+https://github.com/javimagro/carlauncher/actions/runs/47574785957
+
+tdt-demux SHA-256: 5fc148008d01d86d457e23e8e2cb0e79b6c4fe3bb93c93c875619326fad74bb3
+Static musl build from tools/tdt-runtime/build-ffmpeg.sh demux. Alpine 3.23
+packages: musl 1.2.5-r24, libssl3/libcrypto3 3.5.10-r0, libxml2 2.13.9-r2,
+xz-libs 5.8.5-r0, zlib 1.4-r0. It uses the CA bundle already in the motor.
+Packaging recipes, source links and license notices are listed above.
+
+tdt-vaapi SHA-256: 330f7cdc815af55b095875d455aeb9260d172bfe0522b2e903eb08e83bd1c232
+Recipe: tools/tdt-runtime/build-vaapi.sh. Ubuntu 18.04 and public libva 1.8.3
+at build time. Runtime interpreter /lib/ld-linux-x86-64.so.2 and dependencies
+libva.so.1, libva-drm.so.1, libm, libpthread and libc, up to GLIBC_2.27.
+The device provides the VA driver and libraries. Only the pipe protocol is enabled.
+https://github.com/intel/libva/releases/tag/1.8.3
+
+tdt-pcm SHA-256: c9224f601bb00cb8cb557822ea41aa2af056dabb03ff7509e08714597b72d674
+MIT source tools/tdt-runtime/tdt-pcm.c. Built using the Zig 0.14.1 command
+above. Runtime interpreter /lib/ld-linux-x86-64.so.2, libpthread, libc and
+libdl, up to GLIBC_2.17. ALSA is loaded from the device.
+https://github.com/javimagro/carlauncher/actions/runs/47575606030

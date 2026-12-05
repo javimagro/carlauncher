@@ -8,6 +8,12 @@
 
 ## 2026-12-05 · GPU para el directo de TDTWorld y cortes de sonido
 
+- TDTWorld incorpora decodificación AVC y escalado VA-API a 640 × 360, con NV12 negociado e I420 por software para equipos o canales incompatibles. HLS y DASH comparten la misma selección de vídeo y audio en cada intento. El último cuadro permanece visible durante el cambio. `JAVI_TDT_GPU=off` permite repetir la emisión por software.
+- En Linux, `check-playback.sh` verificó PCM idéntico por ambas rutas y cuadros B en el orden original para las dos fuentes HTTPS. `check-pcm.py` comprobó ocho escenarios con el auxiliar distribuido. En el banco HLS de Windows y Node 8.16.2, `Probar-Reproduccion.js` obtuvo 250 cuadros con receptor normal y 520 con `--slow-audio`, sin vaciados y con PCM continuo desde la apertura. [Validación de transporte](https://github.com/javimagro/carlauncher/actions/runs/47574785957) · [Pruebas de ALSA](https://github.com/javimagro/carlauncher/actions/runs/47575606030)
+- Para el próximo corte se guardan en RAM 120 muestras o transiciones con hora, ritmo medido por el auxiliar ALSA, foco, descartes, estado del vídeo y contexto de AA. Queda contrastarlo con una escucha en el i4 y medir la carga de la GPU frente a software en el mismo canal. [Recogida y lectura del diagnóstico](TDT-AUDIO-MGU21.md#cómo-localizar-un-corte-oído-en-el-i4)
+
+### Investigación anterior a la implementación
+
 - El usuario sigue oyendo cortes ocasionales. BeeMTube2 acredita H.264 por GPU en iDrive 8 y TVH Player ofrece un productor de televisión en directo para iDrive 7. La revisión de `mgu-render` incluida en la protección de climatización admite NV12 negociado. TDTWorld sigue usando I420 y decodificación software.
 - En Windows, al pasar la decodificación a D3D11VA, la mediana de CPU de FFmpeg por 12 s de emisión pasó de 4,312 a 2,187 s con entrada 1080p y de 0,875 a 1,188 s con entrada 360p. El banco HLS con el receptor lento conservó la secuencia de PCM desde la apertura. Quedan por medir VPP, presentación NV12 y la entrega de audio durante un corte actual en el i4. [Fuentes, pruebas y propuesta de integración](TDT-VALIDACION-MGU21.md#gpu-para-el-directo-y-cortes-de-audio--5-de-diciembre-de-2026)
 

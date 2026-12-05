@@ -6,7 +6,7 @@ const { fork } = require('child_process');
 
 // Only control, paths and counters cross IPC; raw video stays in /dev/shm.
 function createIsolatedPlayer(gpu, options) {
-    let capable = false, job, surface, counters;
+    let capable = false, videoNv12 = false, session = 0, job, surface, counters;
     function stop() {
         const old = job;
         job = null;
@@ -23,14 +23,17 @@ function createIsolatedPlayer(gpu, options) {
         }
     }
     return {
-        ready(info) { capable = !!(info && info.video && gpu.video); },
+        ready(info) {
+            capable = !!(info && info.video && gpu.video);
+            videoNv12 = !!(capable && info.videoNv12);
+        },
         frame: () => surface,
         stats: () => counters,
         stop,
         start(sources, changed, mode) {
             stop();
             if (!capable) { changed('unavailable'); return; }
-            const current = {};
+            const current = { session: ++session };
             job = current;
             Promise.resolve().then(() => options.proxy && options.proxy()).then((network) => {
                 if (job !== current) { if (network) network.close(); return; }
@@ -62,7 +65,10 @@ function createIsolatedPlayer(gpu, options) {
                         if (message.status === 'error' || message.status === 'unavailable' || message.status === 'native-ended') stop();
                         changed(message.status, message.detail);
                     }
-                    else if (message.type === 'stats') counters = message.value;
+                    else if (message.type === 'stats') {
+                        counters = message.value;
+                        if (options.recordStats) options.recordStats(current.session, counters);
+                    }
                     else if (message.type === 'sample-dir') {
                         const base = options.directory || '/dev/shm';
                         if (!/^[a-f0-9]{16}$/.test(message.id) || message.directory !== path.join(base, 'bmw-tdt-native-' + message.id)) { fail(); return; }
@@ -83,8 +89,9 @@ function createIsolatedPlayer(gpu, options) {
                         }, () => { if (job === current && child.connected) child.send({ type: 'manifest', id: message.id }); });
                     }
                 });
-                child.send({ type: 'start', sources, mode: mode === 'bmw-sample' ? mode : 'live', network: network && { uid: network.uid, url: network.url, dashUrl: network.dashUrl },
-                    options: { ffmpeg: options.ffmpeg, caFile: options.caFile, audio: options.audio, directory: options.directory,
+                child.send({ type: 'start', sources, videoNv12, mode: mode === 'bmw-sample' ? mode : 'live', network: network && { uid: network.uid, url: network.url, dashUrl: network.dashUrl },
+                    options: { ffmpeg: options.ffmpeg, gpuDecoder: options.gpuDecoder, gpuDemux: options.gpuDemux,
+                        trace: !!options.recordStats, caFile: options.caFile, audio: options.audio, directory: options.directory,
                         bufferSeconds: options.bufferSeconds, pacedInput: options.pacedInput } });
             }).catch(() => { if (job === current) { stop(); changed('error', 'inicio multimedia'); } });
         }

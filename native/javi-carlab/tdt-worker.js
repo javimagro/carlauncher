@@ -31,7 +31,7 @@ process.on('message', (message) => {
             onStats: (value) => send({ type: 'stats', value }),
             log: { warn() {} }
         }));
-        player.ready({ video: true });
+        player.ready({ video: true, videoNv12: message.videoNv12 === true });
         player.start(message.sources, (status, detail) => send({ type: 'status', status, detail }));
     }
 });

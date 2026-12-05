@@ -24,6 +24,7 @@ test('service projects AA and restores BMWLauncher after touch timeout, camera, 
     };
     const modules = {
         path,
+        './tdt-trace': { createTrace: () => noop },
         './tdt-bmw-bridge': { createBridge: () => ({ stop: noop }) },
         './controller-lease.js': Object.assign({}, controllerLease, {
             createLease: file => (on, mode = 'all') => { leases.set(path.posix.basename(file), on ? mode : false); return on; },

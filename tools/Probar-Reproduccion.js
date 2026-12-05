@@ -39,9 +39,8 @@ if (process.argv[2] === '--server') {
         const timer = setInterval(() => {
             const now = Date.now(), budget = Math.min(100, Math.max(0, now - last)) * 36;
             last = now;
-            const frames = Math.min(budget, Math.floor(process.stdin.readableLength / 4));
-            if (!frames) return;
-            const chunk = process.stdin.read(frames * 4);
+            if (!budget) return;
+            const chunk = process.stdin.read(budget * 4);
             if (!chunk) return;
             record(chunk);
             if (process.env.BMWLAUNCHER_TDT_PCM_CLOCK === '1' && bytes / 4 - reported >= 2400) {
