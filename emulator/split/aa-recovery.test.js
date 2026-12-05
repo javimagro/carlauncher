@@ -13,7 +13,7 @@ const settleFiles = () => new Promise(resolve => setTimeout(resolve, 30));
 function fixture(t) {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aa-recovery-'));
     const natives = [], registrations = [], workers = [];
-    let acquisitions = 0, visible = false, resume, reject;
+    let acquisitions = 0, visible = false, resume, reject, clock = 100, pid = 77;
     const replacement = new Promise((yes, no) => { resume = yes; reject = no; });
     function native(file) {
         const c = new EventEmitter(); c.file = file; c.exitCode = null;
@@ -66,8 +66,8 @@ function fixture(t) {
         workers.push(c); return c;
     }
     const api = createIntegration({ video: (id, file) => registrations.push(file) }, {
-        directory, capture: 'capture', ffmpeg: 'decoder', forkProcess: forkWorker, now: () => 100,
-        inspect: async () => ({ pid: 77, starttime: '100', profile: 'mgu21-aa-20261115' }),
+        directory, capture: 'capture', ffmpeg: 'decoder', forkProcess: forkWorker, now: () => clock,
+        inspect: async () => ({ pid, starttime: '100', profile: 'mgu21-aa-20261115' }),
         createFocus(applet, changed) {
             Promise.resolve().then(() => changed({ state: 'ready' }));
             return { stop: async () => {} };
@@ -78,6 +78,7 @@ function fixture(t) {
     t.after(async () => { await api.close(); await settleFiles(); fs.rmSync(directory, { recursive: true, force: true }); });
     api.context({ state: 1, applet: 1000 }, 1000); api.ready({ video: true }); api.setVisible(true);
     return { api, natives, registrations, directory, workers, resume, reject,
+        restartReceiver() { clock += 90000; pid++; api.context({ state: 1, applet: 1000 }, 1000); },
         picture: value => natives.filter(c => c.file === 'decoder').slice(-1)[0].stdout.write(Buffer.alloc(1168 * 580 * 3 / 2, value)) };
 }
 
@@ -111,7 +112,8 @@ for (const outcome of ['replace', 'hide', 'reject']) {
             assert.equal(f.api.frame(), undefined); assert.equal(f.api.status().inputReady, false);
         } else {
             f.reject(new Error('format-rejected')); await turn();
-            assert.equal(f.api.frame(), undefined); assert.equal(f.api.status().detail, 'format-rejected');
+            assert.equal(f.api.frame(), frame); assert.equal(f.api.status().detail, 'format-rejected');
+            assert.equal(f.api.status().reconnecting, true);
         }
         await f.api.close(); await settleFiles();
         assert.equal(f.registrations[f.registrations.length - 1], null);
@@ -119,25 +121,30 @@ for (const outcome of ['replace', 'hide', 'reject']) {
     });
 }
 
-test('a live AA capture failure keeps a marked preview, suspends input and releases the old image after retry', async t => {
+test('a lost AA connection keeps one frame across the retry and a restarted receiver until fresh pixels arrive', async t => {
     const f = fixture(t); await turn(); f.picture(81); await turn();
     const file = f.registrations[0], frame = f.api.frame();
     assert(f.api.status().inputReady);
-    f.natives[0].stderr.write('{"type":"error","code":"capture-io"}\n');
+    f.natives[0].stderr.write('{"type":"error","code":"aa-connection-unavailable"}\n');
     await turn(); await settleFiles();
-    assert.equal(f.api.status().state, 'retrying');
-    assert.equal(f.api.status().detail, 'capture-io');
+    assert.equal(f.api.status().state, 'waiting-connection');
+    assert.equal(f.api.status().detail, 'aa-connection-unavailable');
     assert.equal(f.api.status().preview, true);
+    assert.equal(f.api.status().reconnecting, true);
     assert.equal(f.api.status().inputReady, false);
     assert.equal(f.api.frame(), frame);
     assert.deepEqual(f.registrations, [file]);
     assert(fs.existsSync(file));
+    f.restartReceiver();
     f.resume();
     for (let tries = 0; f.workers.length < 2 && tries < 40; tries++) await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(f.workers.length, 2);
     await turn();
+    assert.equal(f.api.frame(), frame);
+    assert.equal(f.api.status().reconnecting, true);
     f.picture(99); await turn(); await settleFiles();
     assert.equal(f.api.status().state, 'playing');
+    assert.equal(f.api.status().reconnecting, undefined);
     assert.equal(f.api.status().inputReady, true);
     assert.notEqual(f.api.frame(), frame);
     assert.equal(fs.existsSync(file), false);

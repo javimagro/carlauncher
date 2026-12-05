@@ -2,7 +2,7 @@
 
 const { viewport, contains } = require('./drivehub-state');
 const { mapInputPoint } = require('./aa-frame');
-const { layout, menuActions, showsConnectionWait } = require('./aa-view');
+const { layout, menuActions, showsConnectionWait, showsRecovery } = require('./aa-view');
 
 function touchPoint(frame, x, y, clamp) {
     const point = frame && frame.geometry && mapInputPoint(layout.content, x, y, clamp, frame.geometry);
@@ -134,6 +134,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
         state, status, update, touch, select,
         dismiss() { if (state.menu) showMenu(false); },
         frame, connectionElapsed,
+        recoveryAnimationActive: () => visible && active && !state.menu && showsRecovery(status()),
         ready(info) { if (adapter) adapter.ready(info); },
         controller(event) {
             if (closed || state.source === 'aa') return false;

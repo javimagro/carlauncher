@@ -58,7 +58,7 @@ function createIntegration(gpu, options) {
     let listeners = [], shown = false, capable = false, closed = false;
     let epoch = 0, initialProfileUsed = false;
     let current, context, applet, contextAt = -Infinity, serial = Promise.resolve(), blocked, firstFailure, waiting = false, closing;
-    let retry, retryDelay = initialRetryMs, retained, previewTimer;
+    let retry, retryDelay = initialRetryMs, retained, previewTimer, hasProjected = false;
     let state = { state: 'unavailable', inputReady: false };
     function update(next, detail, failure) {
         state = { state: next, inputReady: false, detail: diagnosticCode(detail && detail.code) };
@@ -90,21 +90,28 @@ function createIntegration(gpu, options) {
     function limitPreview(ms) {
         if (!retained) return;
         clearTimeout(previewTimer);
+        previewTimer = undefined;
         retained.until = Math.min(retained.until, now() + ms);
         const remaining = retained.until - now();
         if (remaining <= 0) { clearPreview(true); return; }
+        if (remaining === Infinity) return;
         previewTimer = setTimeout(() => {
             clearPreview(true);
             if (shown) listeners.slice().forEach(fn => fn());
         }, remaining);
         previewTimer.unref();
     }
-    function parkPicture() {
+    function retainPicture(ms) {
+        if (!retained && state.state !== 'playing') return false;
         const frame = player.frame();
-        if (frame && current && state.state === 'playing') {
-            retained = { frame, identity: current.identity, until: now() + parkedPictureMs };
-            limitPreview(parkedPictureMs);
+        if (frame && current && (state.state === 'playing' || retained && frame !== retained.frame)) {
+            retained = { frame, identity: current.identity, until: now() + ms };
+        } else if (ms === Infinity && previewFrame()) {
+            // A retry can outlast the first timeout or start a new aapd
+            // process. While the panel is visible, keep its one frozen ring.
+            retained.until = Infinity;
         }
+        limitPreview(ms);
         return !!previewFrame();
     }
     function releaseFailure(code, error) {
@@ -147,10 +154,14 @@ function createIntegration(gpu, options) {
         firstFailure = code;
         const nativeError = Number.isInteger(errno) && errno > 0 && errno <= 4095 ? ' · errno ' + errno : '';
         if (!waitingConnection) log.warn('BMWLauncher AA: fallo ' + code + nativeError);
-        if (waitingConnection || code === 'worker-parent-timeout') clearPreview(true);
-        else if (state.state === 'playing' && /^(capture|decoder|video)-/.test(code) && parkPicture()) limitPreview(previewMs);
-        const drained = stopJob(previewFrame());
-        if (code === 'geometry-confirmation-required') { update('error', { code }); return; }
+        const requiresGeometry = code === 'geometry-confirmation-required';
+        // A worker that exited independently may already have unlinked its
+        // frame. The normal reconnect path still owns its ring.
+        const workerLost = /^(worker|worker-ipc|worker-exit|worker-parent-timeout)$/.test(code);
+        const preserveFrame = !requiresGeometry && !workerLost && retainPicture(Infinity);
+        if (!preserveFrame) clearPreview(false);
+        const drained = stopJob(preserveFrame);
+        if (requiresGeometry) { update('error', { code }); return; }
         const pending = {};
         retry = pending;
         update(waitingConnection ? 'waiting-connection' : 'retrying', { code });
@@ -280,7 +291,8 @@ function createIntegration(gpu, options) {
         try {
             const identity = await (options.inspect || inspect)(options.capture);
             if (!active(job)) return;
-            if (retained && (retained.identity.pid !== identity.pid || retained.identity.starttime !== identity.starttime)) clearPreview(true);
+            if (retained && retained.until !== Infinity &&
+                (retained.identity.pid !== identity.pid || retained.identity.starttime !== identity.starttime)) clearPreview(true);
             const profile = ownsFormat ? undefined : await geometryProfile(job, identity);
             if (!active(job)) return;
             if (!await waitReady(job) || !active(job)) return;
@@ -295,7 +307,7 @@ function createIntegration(gpu, options) {
                     if (bytes !== undefined && (!Number.isInteger(bytes) || bytes < 1 || bytes > 262144)) return fail(job, 'capture-frame-limit');
                     const reason = diagnosticCode(detail && detail.code) || 'capture-gap';
                     log.warn('BMWLauncher AA: recuperación ' + reason + (bytes ? ' · bytes ' + bytes : ''));
-                    stopJob(true);
+                    stopJob(retainPicture(Infinity));
                     // A newly requested keyframe can be larger than the one
                     // that triggered recovery. Grow with bounded headroom,
                     // rather than restarting once per slightly larger frame.
@@ -307,6 +319,7 @@ function createIntegration(gpu, options) {
                 else if (value === 'playing') {
                     if (ownsFormat && (!job.focusReady || !job.configured)) return fail(job, 'geometry-not-configured');
                     clearPreview(false);
+                    if (player.frame()) hasProjected = true;
                     retryDelay = initialRetryMs;
                     update('playing');
                     // Input is enabled only by a verified transport, never by video alone.
@@ -314,7 +327,7 @@ function createIntegration(gpu, options) {
                 } else if (value === 'list') listeners.slice().forEach(fn => fn());
                 else if (value !== 'starting' || state.state !== 'waiting-connection') update(value, detail);
             };
-            const playback = { preserveFrame: job.retries > 0 || !!previewFrame() };
+            const playback = { preserveFrame: !!previewFrame() };
             if (ownsFormat) player.arm(job.identity, changed, playback);
             else player.start(job.identity, changed, profile, playback);
         } catch (error) { fail(job, error.message || 'capture'); }
@@ -349,7 +362,8 @@ function createIntegration(gpu, options) {
             if (shown) { limitPreview(previewMs); start(); } else {
                 cancelRetry();
                 retryDelay = initialRetryMs;
-                const preserveFrame = keepPicture === true && parkPicture();
+                const preserveFrame = keepPicture === true && retainPicture(parkedPictureMs);
+                if (!keepPicture) hasProjected = false;
                 if (!preserveFrame) clearPreview(false);
                 stopJob(preserveFrame); update('unavailable');
             }
@@ -359,6 +373,8 @@ function createIntegration(gpu, options) {
             const result = Object.assign({}, state, { inputReady: ready });
             if (ready && player.listOpen && player.listOpen()) result.listOpen = true;
             if (shown && state.state !== 'playing' && previewFrame()) result.preview = true;
+            if (shown && hasProjected && state.state !== 'error' && (state.state !== 'playing' || !player.frame()))
+                result.reconnecting = true;
             return result;
         },
         frame() {

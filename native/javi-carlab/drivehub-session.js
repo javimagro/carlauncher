@@ -312,7 +312,7 @@ module.exports = function createSession(gpu, options) {
         hidden('renderer-disconnected');
     });
     gpu.on('state', (state) => {
-        const climateRenderer = typeof state.covered === 'boolean' ? 'Protección de climatización activa' : 'Renderer estándar';
+        const climateRenderer = typeof state.covered === 'boolean' ? 'Protección de barra inferior activa' : 'Renderer estándar';
         if (data.climateRenderer !== climateRenderer) {
             data.climateRenderer = climateRenderer;
             dirty = true;
@@ -356,7 +356,7 @@ module.exports = function createSession(gpu, options) {
         if (tdtSelected && waitingForVideo(tdt.state.playback) && now - lastFrame >= 66) dirty = true;
         const newsLoading = onScreen && cards[panel.state.selected].id === 'news' && data.photoStatus === 'loading';
         const voiceIndicator = onScreen && !data.diagnostics && navigationUi.state.panel === 'none' && assistant.state.indicator;
-        const aaLoading = confirmedOnScreen && connectionAnimationActive(aa.connectionElapsed(now));
+        const aaLoading = confirmedOnScreen && (aa.recoveryAnimationActive() || connectionAnimationActive(aa.connectionElapsed(now)));
         if (dirty || panel.animating() || now - lastFrame >= (voiceIndicator ? 50 : aaLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
     }, 33);
 

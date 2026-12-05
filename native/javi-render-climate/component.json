@@ -1,9 +1,9 @@
 {
   "id": "javi-render-climate",
   "kind": "tool",
-  "version": "1.0.0",
-  "title": "Protección de climatización de BMWLauncher",
-  "description": "Mantiene BMWLauncher visible al tocar los mandos nativos de climatización. Se activa al reiniciar iDrive.",
+  "version": "1.0.1",
+  "title": "Protección de la barra inferior de BMWLauncher",
+  "description": "Mantiene BMWLauncher visible al tocar toda la franja nativa inferior. Se activa al reiniciar iDrive.",
   "mguHmi": ["ID8"],
   "optional": true,
   "uninstallable": true,

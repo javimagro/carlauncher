@@ -18,7 +18,6 @@ const layout = {
 };
 const menuActions = ['aa', 'bmw', 'diagnostics', 'close'];
 const modeLabels = { aa: 'Android Auto', bmw: 'BMW', diagnostics: 'Datos del coche' };
-const centered = { align: 'center' };
 const loadingTitle = { align: 'center', font: 'bold' };
 const waitTitle = 'Esperando conexión con el teléfono';
 const cycleMs = 4000;
@@ -30,9 +29,12 @@ const sparkDirections = Array.from({ length: 10 }, (_, i) => {
 });
 
 function showsConnectionWait(status, frame) {
-    if (status.state === 'error') return false;
+    if (status.state === 'error' || showsRecovery(status)) return false;
     if (status.state === 'waiting-connection' || status.state === 'unavailable') return true;
     return !frame || !(status.state === 'playing' || status.preview);
+}
+function showsRecovery(status) {
+    return status.state !== 'error' && !!(status.reconnecting || status.preview);
 }
 function connectionAnimationActive(elapsed) {
     return elapsed !== undefined && elapsed % cycleMs < pulseDurationMs;
@@ -81,6 +83,14 @@ function drawConnectionWait(cv, box, elapsed) {
     cv.image(logo, x - w / 2, y - h / 2, w, h);
     cv.alpha(1);
     cv.text(waitTitle, x, y + diameter / 2 + gap + font * 0.82, font, '#F0F5FF', loadingTitle);
+}
+function drawRecovery(cv, box, picture, now) {
+    const x = picture ? picture.x + picture.w - 39 : box.x + box.w / 2;
+    const y = picture ? picture.y + picture.h - 39 : box.y + box.h / 2;
+    const angle = now % 1050 / 1050 * 360;
+    cv.circle(x, y, 23, [13, 23, 35, 231]);
+    cv.arc(x, y, 12, 15, 0, 360, '#3F5870');
+    cv.arc(x, y, 12, 15, angle, angle + 116, '#78C4FF', { round: true });
 }
 function drawSettings(cv, ui) {
     if (!ui) return;
@@ -141,13 +151,10 @@ function drawAA(cv, ui, night, now = Date.now(), box = layout.content) {
         if (frame.image) cv.image(frame.image, picture.x, picture.y, picture.w, picture.h);
         else cv.video(frame.id, picture.x, picture.y, picture.w, picture.h);
     }
-    if (status.preview && picture) {
-        const cx = box.x + box.w / 2, y = box.y + box.h - 18;
-        cv.roundRect(cx - 165, y - 25, 330, 36, 8, palettes.night.surface);
-        cv.text('Reconectando · Última imagen', cx, y, 18, palettes.night.text, centered);
-    } else if (status.state === 'playing' && !status.inputReady) {
-        cv.text('Controles de Android Auto no disponibles', box.x + box.w / 2, box.y + box.h - 9, 16, p.secondary, centered);
+    if (showsRecovery(status)) drawRecovery(cv, box, picture, now);
+    else if (status.state === 'playing' && !status.inputReady) {
+        cv.text('Controles de Android Auto no disponibles', box.x + box.w / 2, box.y + box.h - 9, 16, p.secondary, { align: 'center' });
     }
 }
 
-module.exports = { drawAA, drawHomeButton, drawSettings, drawMenu, layout, menuActions, showsConnectionWait, connectionAnimationActive };
+module.exports = { drawAA, drawHomeButton, drawSettings, drawMenu, layout, menuActions, showsConnectionWait, showsRecovery, connectionAnimationActive };
