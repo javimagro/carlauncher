@@ -145,7 +145,7 @@ function createFormat(options) {
         if (writing) {
             // At most one control command waits behind one write. Periodic
             // GET/LEASE calls coalesce; RESTORE supersedes a queued SET.
-            if (kind === 'RESTORE' || (!queued && (kind === 'SET' || kind === 'REARM' || receive))) queued = command;
+            if (kind === 'RESTORE' || (!queued && (kind === 'SET' || kind === 'REARM' || kind === 'FUEL' || receive))) queued = command;
             return !!queued && queued === command;
         }
         write(command); return true;
@@ -370,7 +370,8 @@ function createFormat(options) {
     }
     function reportFuel(fuel) {
         if (bridgeMarker !== marker || !last || last.phase !== 'active' || !setAccepted ||
-            writing || expected.length || queued || closing || !fuel ||
+            queued || expected.length > 1 || expected.some(command => command.kind === 'FUEL') ||
+            closing || !fuel ||
             !Number.isInteger(fuel.level) || fuel.level < 0 || fuel.level > 100) return false;
         const range = Number.isInteger(fuel.range) && fuel.range >= 0 && fuel.range < 4095 ? fuel.range : 4095;
         return send('FUEL', 'FUEL ' + epoch + ' ' + generation + ' ' + fuel.level + ' ' + range);
