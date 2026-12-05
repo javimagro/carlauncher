@@ -259,9 +259,9 @@ function controls(cv, ui, nav, now = Date.now()) {
     toolbar.forEach((a, i) =>
         button(a[0], '', toolbarX, toolbarY + i * step, buttonSize, buttonSize,
             { circle: true, circleInset: 3, icon: a[1], scale: .70,
-            disabled: a[0] === 'audio' && (typeof voice !== 'boolean' || busy) || a[0] === 'assistant' && !ui.assistant || a[0] === 'center' && !ready }));
+            disabled: a[0] === 'audio' && (typeof voice !== 'boolean' || busy) || a[0] === 'assistant' && !ui.assistant || a[0] === 'center' && !s.location }));
     const zoomY = toolbarY + (toolbar.length - 1) * step + buttonSize + 8;
-    button('zoom-in', '', toolbarX, zoomY, buttonSize, 40, { icon: 'zoom-in', scale: .86, disabled: !ready });
+    button('zoom-in', '', toolbarX, zoomY, buttonSize, 40, { icon: 'zoom-in', scale: .86, disabled: !s.camera });
     button('zoom-out', '', toolbarX, zoomY + 46, buttonSize, 40, { icon: 'zoom-out', scale: .86, disabled: !ready });
     if (s.panel === 'none') {
         if (ui.assistant) assistantPanel.drawIndicator(cv, ui.assistant.state, map.x + map.w - 116, map.y + map.h / 2 - 22, now, p);

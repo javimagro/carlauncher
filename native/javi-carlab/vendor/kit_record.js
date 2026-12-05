@@ -188,6 +188,33 @@ class Recorder {
         this.u[i++] = pack(c);
         this.n = i; return this;
     }
+    /** Fill a solid triangle strip with the renderer's existing TRIS command. */
+    triangleStrip(points, color) {
+        if (points.length < 3) return this;
+        const packed = pack(color), count = points.length - 2;
+        this._grow(2 + count * 9);
+        const f = this.f, u = this.u;
+        let i = this.n;
+        u[i++] = OP.TRIS; u[i++] = count;
+        for (let last = 2; last < points.length; last++) {
+            for (let vertex = last - 2; vertex <= last; vertex++) {
+                f[i++] = points[vertex][0]; f[i++] = points[vertex][1]; u[i++] = packed;
+            }
+        }
+        this.n = i; return this;
+    }
+    /** Fill a triangle with interpolated colours at its vertices. */
+    triangle(points, first, second = first, third = first) {
+        this._grow(11);
+        const f = this.f, u = this.u, colors = [first, second, third];
+        let i = this.n;
+        u[i++] = OP.TRIS; u[i++] = 1;
+        for (let vertex = 0; vertex < 3; vertex++) {
+            f[i++] = points[vertex][0]; f[i++] = points[vertex][1];
+            u[i++] = pack(colors[vertex]);
+        }
+        this.n = i; return this;
+    }
     /** Area under a trace down to baseY, fading to transparent when topY is supplied. */
     fillUnder(pts, baseY, c, topY) {
         if (pts.length < 2) return this;

@@ -44,7 +44,7 @@ function hits(s) {
     const v = layout.viewport(s);
     return markers(s).filter((m) => m.action).map((m) => {
         const p = project(m, s.camera);
-        return { id: m.action, x: p[0] - 22, y: p[1] - 22, w: 44, h: 44 };
-    }).filter((b) => b.x >= v.x && b.y >= v.y && b.x + b.w <= v.x + v.w && b.y + b.h <= v.y + v.h);
+        return p && { id: m.action, x: p[0] - 22, y: p[1] - 22, w: 44, h: 44 };
+    }).filter((b) => b && b.x >= v.x && b.y >= v.y && b.x + b.w <= v.x + v.w && b.y + b.h <= v.y + v.h);
 }
 module.exports = { targets, frame, routePoints, stops, markers, hits };

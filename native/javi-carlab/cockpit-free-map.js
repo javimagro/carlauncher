@@ -134,34 +134,36 @@ function mapProjection(area, position, zoom, orientation) {
     return { x, y, screen, overlaps };
 }
 
-function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientation(area.w, area.h), fallbacks = []) {
-    if (!position || !Array.isArray(roads)) return -1;
-    const { x, y, screen, overlaps } = mapProjection(area, position, zoom, orientation);
+function drawMapRoads(cv, area, zoom, projection, roads, styles) {
+    const { screen, overlaps, ground, segment } = projection;
     const inBounds = p => p[0] >= area.x && p[0] <= area.x + area.w && p[1] >= area.y && p[1] <= area.y + area.h;
-    function drawRoads(candidates) {
-        let visibleRoads = false;
-        for (const kind of Object.keys(roadStyle)) {
-            const style = roadStyle[kind];
-            if (zoom < style.minZoom) continue;
-            for (const road of candidates) {
-                if (road.kind !== kind || road.points.length < 2 || !overlaps(road.bounds)) continue;
-                let previous = screen(road.points[0]);
-                let previousVisible = inBounds(previous);
-                for (let i = 1; i < road.points.length; i++) {
-                    const next = screen(road.points[i]);
-                    const nextVisible = inBounds(next);
-                    const visible = previousVisible && nextVisible ? [previous, next] : clipSegment(previous, next, area);
-                    if (visible) {
-                        cv.line(visible[0][0], visible[0][1], visible[1][0], visible[1][1], style.width, style.color);
-                        visibleRoads = true;
-                    }
-                    previous = next;
-                    previousVisible = nextVisible;
+    let visibleRoads = false;
+    for (const kind of Object.keys(styles)) {
+        const style = styles[kind];
+        if (zoom < style.minZoom) continue;
+        for (const road of roads) {
+            if (road.kind !== kind || road.points.length < 2 || !overlaps(road.bounds)) continue;
+            let previous = (ground || screen)(road.points[0]);
+            for (let i = 1; i < road.points.length; i++) {
+                const next = (ground || screen)(road.points[i]);
+                const line = segment ? segment(previous, next) : [previous, next];
+                const visible = line && (inBounds(line[0]) && inBounds(line[1]) ? line : clipSegment(line[0], line[1], area));
+                if (visible) {
+                    cv.line(visible[0][0], visible[0][1], visible[1][0], visible[1][1], style.width, style.color);
+                    visibleRoads = true;
                 }
+                previous = next;
             }
         }
-        return visibleRoads;
     }
+    return visibleRoads;
+}
+
+function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientation(area.w, area.h), fallbacks = []) {
+    if (!position || !Array.isArray(roads)) return -1;
+    const projection = mapProjection(area, position, zoom, orientation);
+    const { x, y } = projection;
+    const drawRoads = candidates => drawMapRoads(cv, area, zoom, projection, candidates, roadStyle);
     let drawn = drawRoads(roads) ? 0 : -1;
     for (let i = 0; drawn < 0 && i < fallbacks.length; i++) {
         if (drawRoads(fallbacks[i]())) drawn = i + 1;
@@ -171,4 +173,4 @@ function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientati
     return drawn;
 }
 
-module.exports = { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation, mapProjection };
+module.exports = { createFreeMapCamera, createCourse, drawFreeMap, drawMapRoads, mapOrientation, mapProjection };

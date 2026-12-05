@@ -482,7 +482,7 @@ test('all navigation modules are shipped with the OAP and native component', () 
         for (const match of imports) assert(app.modules.includes(match[1]), file + ' requires an exact module filename including .js: ' + match[1]);
     }
     const native = require('../../native/javi-carlab/component.json');
-    ['navigation-model.js', 'navigation-view.js', 'navigation-map.js', 'navigation-ui.js', 'navigation-panels.js',
+    ['navigation-model.js', 'navigation-view.js', 'navigation-map.js', 'navigation-bmw-map.js', 'navigation-ui.js', 'navigation-panels.js',
         'navigation-layout.js', 'navigation-suggestions.js', 'navigation-scene.js', 'navigation-icons.js', 'navigation-icons.rgba.gz',
         'navigation-icons.SOURCES.json'].forEach((file) => assert(native.files.some((f) => f.path === file)));
 });

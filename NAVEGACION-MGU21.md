@@ -18,22 +18,22 @@ BMW documenta relieve, tráfico y estilo de conducción en su [guía de autonom�
 
 ## Estado de la implementación
 
-La **0.2.17** conserva la base de navegación introducida en 0.2.11 y añade la previsión energética descrita arriba. El modo usa exclusivamente BMW: se han retirado teselas, lector/escritor de caché y `BMWLAUNCHER_MAP_TILES`. No hay sustitución por un proveedor externo ni descarga de mapas BMW.
+La **0.2.58** añade cartografía BMW en el panel izquierdo a la navegación y previsión energética de la 0.2.17. El lector abre en solo lectura el producto NDS activo de la MGU. La ventana se obtiene de las esquinas de la vista, proyectadas sobre el suelo. Incluye margen para desplazamientos y prioriza cobertura visible dentro del límite de 64 claves. Los comandos de fondo se regeneran al cambiar cámara, tema o geometría.
 
-**La vista cartográfica original aún no está integrada.** El panel indica «Mapa BMW no disponible», conserva búsqueda, destinos y ruta BMW y deshabilita zoom/centrado sin un mapa. No muestra una polilínea sobre un fondo vacío como si fuese cartografía. Las cachés externas antiguas permanecen sin abrir; no se necesitan para este modo.
+La cámara sigue la posición GPS y gira con el rumbo calculado cuando hay desplazamiento suficiente. El mapa libre se inclina 61° y usa zoom inicial 16,4. Las listas, fichas y la vista general de ruta conservan el encuadre en planta. La base dibuja vías, agua y suelo urbano o natural según la información decodificada. Los nombres de calles, tráfico, edificios y relieve quedan pendientes de una fuente validada.
 
 | Función | Implementación | Verificación pendiente |
 | --- | --- | --- |
-| Cartografía local BMW | Estado explícito `BMW_MAP_INSTANCE_UNAVAILABLE` | Instancia propia, salida gráfica y perfil del firmware |
+| Cartografía local BMW | NDS BMD, render de geometría con mgu-render | Cobertura y rendimiento durante un recorrido en el i4 |
 | Dirección, POI y cargadores | Adaptadores FreeTextSearch / POISearch / POICategoryTree existentes | Respuesta y cobertura offline de la unidad |
 | Destinos/favoritos | NaviContainer íntegro y almacenamiento privado | Restauración real BMW |
 | Rutas y recargas | Routing / Routing2, preferencias por ruta | Cálculo local y disponibilidad de recarga sin ConnectedDrive |
 | Guiado | Inicio explícito, maniobras BMW y geometría activa | Voz, recálculo y continuidad real al ocultar |
 | HUD y cuadro | Observación de vistas originales y cinco ajustes BMW con confirmación de lectura | Maniobras, cruces, carriles y destino real de carteles en el i4; [detalle](HUD-NAVEGACION-MGU21.md) |
-| Día/noche | Paleta de los controles BMWLauncher | No se aplica a vías/agua/vegetación mientras no haya motor integrado |
+| Día/noche | Paletas de mapa y controles, con modo automático | Cambio de tema automático en el i4 |
 | Toque/mando | Paneles existentes; no modifica mapas originales | Convivencia de ambas pantallas y exclusividad física del mando |
 
-La publicada `v0.2.10` conserva el comportamiento anterior con OSM. Esta revisión local lo elimina: no se presenta una prueba de UI como navegación BMW offline funcionando.
+Si el lector no obtiene geometría para la región, el panel muestra la indisponibilidad y mantiene los controles de búsqueda y destinos. Los mapas externos y las cachés antiguas quedan fuera del flujo BMW.
 
 ## Referencia visual y manejo
 
@@ -41,7 +41,7 @@ Referencia de solo lectura: BMWLauncher Android de Carlinkit, `view_navigation_s
 
 Se conserva el reparto del proyecto: izquierda de 1038 × 468 píxeles lógicos, energía debajo y DriveHub a la derecha. Los controles del mapa son círculos separados en el orden de Carlinkit; no son la antigua barra para lanzar aplicaciones. El buscador abre teclado/resultados. La lista estrecha, ficha amplia y resumen de ruta con subpáginas tienen geometrías propias; el encuadre usa la parte libre. El guiado usa cabecera turquesa y progreso inferior. Se conserva la casita y el acceso Datos/Mapa. Los controles de voz/asistente permanecen deshabilitados hasta validar su proveedor. [Referencia exacta, adaptación y limitaciones](NAVEGACION-INTERFAZ.md).
 
-- Tocar el panel da el foco a navegación. Arrastre, zoom y centrado quedan deshabilitados mientras la salida de mapa no esté integrada.
+- Tocar el panel da el foco a navegación. Se puede explorar con el arrastre y el zoom y regresar a la posición del coche con el botón de centrado.
 - DriveHub recibe el mando mientras el mapa no tiene un panel abierto. Al abrir un panel de navegación, giro e inclinación arriba/abajo recorren sus elementos y el botón central confirma. Al cerrarlo, el foco vuelve a DriveHub. La inclinación a la izquierda retrocede en el panel.
 - Buscar destino o lugar despliega hasta tres destinos del historial y favoritos, con la distancia en línea recta cuando hay posición válida. Al seleccionar uno se calcula su ruta. **Iniciar** solicita el guiado. Al pulsar el campo se abre el teclado y **Listo** envía la búsqueda escrita. Sin sugerencias se abre directamente el teclado.
 - El historial local registra destinos con coordenadas y NaviContainer, con el origen de una selección o inicio de ruta cuando hay posición válida. La clasificación usa los pesos de `DestinationSuggestionEngine` de BMWLauncher Android (`427786f4`), incluidas cercanía, frecuencia, antigüedad, hora/día y coincidencia de origen. La lista se calcula al abrirla. Las búsquedas antiguas de texto siguen en Recientes y carecen de coordenadas para clasificarlas como destinos.

@@ -2,7 +2,9 @@
 
 const fs = require('fs');
 const { map, home, contains } = require('./drivehub-state');
-const { createMap, world, geo, fit } = require('./navigation-map');
+const { createMap, world, geo, fit, cameraProjection } = require('./navigation-map');
+const { streetZoom, minimumZoom } = require('./navigation-bmw-map');
+const { createCourse } = require('./cockpit-free-map');
 const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
 const { loadHistory, remember, suggest } = require('./navigation-suggestions');
@@ -12,7 +14,8 @@ const directions = { 1: 'up', 2: 'up', 4: 'right', 5: 'right', 7: 'down', 8: 'do
 function createNavigationUI(options, invalidate) {
     const notify = options.notify || (() => {});
     const releaseIcons = require('./navigation-icons').preload(() => { if (!closed) invalidate(); });
-    const tiles = createMap(options, invalidate);
+    const tiles = options.createNavigationMap ? options.createNavigationMap(invalidate) : createMap();
+    const course = options.createNavigationMap && createCourse();
     const state = { panel: 'none', query: '', cursor: 0, searchKind: 'text', keyboard: false, keyboardNumbers: false, focus: -1, offset: 0, buttons: [],
         camera: null, follow: true, theme: 'auto', recent: [], favorites: [], suggestions: [], savedTab: 'recent',
         preferences: { charging: true, arrival: 10, tolls: true, motorways: true }, nav: null, controls: null,
@@ -42,7 +45,11 @@ function createNavigationUI(options, invalidate) {
         const targets = !fitPanel ? [] : state.panel === 'route' ? scene.stops(state).concat(state.location || []) : scene.targets(state);
         const signature = fitPanel ? JSON.stringify([state.panel, state.offset, targets.map((p) => [p.latitude, p.longitude])]) : '';
         if (fitPanel && (force || route !== cameraRoute || signature !== cameraSignature)) scene.frame(state);
-        else if (state.camera) state.camera = Object.assign({}, state.camera, { viewport: layout.viewport(state) });
+        else if (state.camera) {
+            const perspective = !!course && state.panel === 'none';
+            const bearing = perspective ? (state.follow ? state.bearing : state.camera.bearing) : undefined;
+            state.camera = Object.assign({}, state.camera, { viewport: layout.viewport(state), perspective, bearing });
+        }
         cameraSignature = signature; cameraRoute = route;
     }
     const validSaved = (s) => s && typeof s.name === 'string' && s.name.length <= 140 && s.address &&
@@ -238,7 +245,7 @@ function createNavigationUI(options, invalidate) {
         else if (id === 'fit') scene.frame(state);
         else if (id === 'center') { presentRequest = 0; state.panel = 'none'; state.stack = []; state.keyboard = false; state.follow = true; }
         else if (id === 'zoom-in' || id === 'zoom-out') {
-            if (state.camera) state.camera.zoom = Math.max(3, Math.min(18, state.camera.zoom + (id === 'zoom-in' ? 1 : -1)));
+            if (state.camera) state.camera.zoom = Math.max(minimumZoom, Math.min(18, state.camera.zoom + (id === 'zoom-in' ? 1 : -1)));
         } else if (id === 'theme') { changedTheme = true; state.theme = ['auto', 'day', 'night'][(['auto', 'day', 'night'].indexOf(state.theme) + 1) % 3]; save(); }
         else if (id === 'arrival-up') setPreference('arrival', Math.min(50, state.preferences.arrival + 5));
         else if (id === 'arrival-down') setPreference('arrival', Math.max(5, state.preferences.arrival - 5));
@@ -293,9 +300,13 @@ function createNavigationUI(options, invalidate) {
             if (event.knob === 65535 || event.press === 15 && event.tilt === 15) return;
             knob = event.knob; press = false; tilt = directions[event.tilt];
         },
-        update(nav, vehicle, visible) {
+        update(nav, vehicle, visible, now = Date.now()) {
             state.nav = nav; on = visible;
             state.location = vehicle.location;
+            if (course && on && state.location) {
+                const bearing = course.update(Object.assign({ at: now }, state.location), vehicle.speed);
+                if (bearing !== undefined) state.bearing = bearing;
+            }
             const c = nav.controls;
             if (c && (!pending || c.request >= pending)) {
                 if (displayRequest && c.request >= displayRequest.request && !c.busy) {
@@ -320,7 +331,7 @@ function createNavigationUI(options, invalidate) {
                             if (c.plan && savedPreferences.arrival === undefined) state.preferences.arrival = c.plan.arrival; }
                         if (c.status === 'guiding' || c.status === 'idle') {
                             state.panel = 'none'; state.stack = [];
-                            if (c.status === 'guiding') { state.follow = true; if (state.camera) state.camera.zoom = 16; }
+                            if (c.status === 'guiding') { state.follow = true; if (state.camera) state.camera.zoom = streetZoom; }
                         }
                     }
                 }
@@ -337,10 +348,13 @@ function createNavigationUI(options, invalidate) {
             } else if (!c) state.controls = null;
             if (pending && Date.now() > deadline) { pending = 0; displayRequest = undefined; notify('BMW no ha respondido. Vuelve a intentarlo.', 'warning'); }
             state.pending = !!pending;
-            if (vehicle.location && (state.follow || !state.camera)) state.camera = Object.assign({}, vehicle.location, { zoom: state.camera ? state.camera.zoom : 16 });
+            if (vehicle.location && (state.follow || !state.camera)) {
+                const zoom = Math.max(minimumZoom, state.camera ? state.camera.zoom : streetZoom);
+                state.camera = Object.assign({}, vehicle.location, { zoom, bearing: state.bearing });
+            }
             if (!state.camera && nav.points.length) state.camera = fit(nav.points);
             syncCamera();
-            tiles.update(state.camera, on);
+            tiles.update(state.camera, on, now);
         },
         touch(phase, x, y) {
             if (contains(home, x, y) && !gesture) return false;
@@ -353,8 +367,10 @@ function createNavigationUI(options, invalidate) {
             const delta = Math.hypot(x - gesture.x, y - gesture.y);
             if (delta > 10) gesture.valid = false;
             if (phase === 'move' && !gesture.action && contains(layout.viewport(state), gesture.x, gesture.y) && tiles.status().ready && gesture.camera) {
-                const w = world(gesture.camera, gesture.camera.zoom);
-                state.camera = Object.assign(geo(w[0] - (x - gesture.x), w[1] - (y - gesture.y), gesture.camera.zoom), { zoom: gesture.camera.zoom, viewport: gesture.camera.viewport });
+                const { zoom } = gesture.camera, projection = cameraProjection(gesture.camera);
+                const origin = world(gesture.camera, zoom);
+                const start = projection.toWorld([gesture.x, gesture.y]), current = projection.toWorld([x, y]);
+                state.camera = Object.assign({}, gesture.camera, geo(origin[0] + start[0] - current[0], origin[1] + start[1] - current[1], zoom));
                 state.follow = false; invalidate();
             }
             if (phase === 'up' || phase === 'cancel') {
@@ -366,6 +382,7 @@ function createNavigationUI(options, invalidate) {
         },
         reset(exiting) {
             gesture = null; knob = undefined; press = false; tilt = undefined; state.assistantEditor = null;
+            if (course) course.reset();
             if (suggestionRequest && suggestionRequest === presentRequest) presentRequest = 0;
             if (state.panel === 'assistant-edit') state.panel = 'assistant-settings';
             if (exiting) {

@@ -19,6 +19,7 @@ const { consume: consumeNavigation } = require('./navigation-model.js');
 const { appUid, authorizeApp } = require('./drivehub-uplink.js');
 const { width, height } = require('./drivehub-state.js');
 const { createCockpit } = require('./cockpit.js');
+const { createBmwMap } = require('./navigation-bmw-map');
 const { createIntegration: createAndroidAuto } = require('./aa-integration');
 const { createUnderlay } = require('./aa-underlay');
 const { createInput: createAAInput } = require('./aa-input-process');
@@ -123,6 +124,7 @@ const androidAuto = createAndroidAuto(gpu, {
     createFocus: underlay.acquire
 });
 const session = createSession(gpu, {
+    createNavigationMap: createBmwMap,
     aa: androidAuto,
     diagnostics: false,
     useOap: true,

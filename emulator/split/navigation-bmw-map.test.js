@@ -1,0 +1,154 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { createBmwMap, streetZoom } = require('../../native/javi-carlab/navigation-bmw-map');
+const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
+const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
+const { cameraProjection, geo, world } = require('../../native/javi-carlab/navigation-map');
+const { layout } = require('../../native/javi-carlab/aa-view');
+const createSession = require('../../native/javi-carlab/drivehub-session');
+const { map } = require('../../native/javi-carlab/drivehub-state');
+const { Recorder, pack } = require('../../native/javi-carlab/vendor/kit_record');
+
+const location = { latitude: 40.41, longitude: -3.70 };
+const nav = { state: 'inactive', theme: 'day', points: [], destinations: [], segments: [] };
+
+function worker() {
+    const child = new EventEmitter();
+    child.requests = [];
+    child.send = request => child.requests.push(request);
+    child.kill = () => { child.killed = true; };
+    return child;
+}
+
+function deliver(child) {
+    const request = child.requests.at(-1), key = request.keys[0];
+    child.emit('message', { seq: request.seq, version: 'test',
+        tiles: [[key, [['linked', 40410000, -3703000, 40410000, -3697000]],
+            [['urban', 40409000, -3702000, 40409000, -3698000, 40411000, -3702000]]]] });
+}
+
+test('BMW panel loads local roads by GPS, keeps day/night geometry and returns to the car after a pan', (t) => {
+    const child = worker();
+    const ui = createNavigationUI({ createNavigationMap: invalidate => createBmwMap(invalidate, () => child) }, () => {});
+    t.after(() => ui.close());
+    const vehicle = { location };
+    ui.update(nav, {}, true, 0);
+    assert.equal(ui.tiles.status().issue, 'Esperando posición GPS del coche');
+    ui.update(nav, vehicle, true, 1000);
+    assert.equal(ui.tiles.status().loading, true);
+    assert.equal(child.requests.length, 1);
+    assert.ok(child.requests[0].keys.length <= 64);
+    deliver(child);
+    assert.equal(ui.state.camera.zoom, streetZoom);
+    assert.equal(ui.state.camera.perspective, true);
+    const frame = mode => {
+        const cv = new Recorder(1960, 520);
+        drawNavigation(cv, { ...nav, theme: mode }, vehicle, 1, 2000, ui);
+        assert.equal(ui.tiles.status().ready, true);
+        return cv.words();
+    };
+    const day = frame('day');
+    assert.ok(day.includes(pack('#FDFCF8')));
+    assert.ok(day.includes(pack('#FF9C32')));
+    assert.ok(frame('night').includes(pack('#647583')));
+    assert.equal(child.requests.length, 1);
+    const centre = [map.x + map.w / 2, map.y + map.h / 2];
+    ui.touch('down', ...centre);
+    ui.touch('move', centre[0] + 70, centre[1]);
+    ui.touch('up', centre[0] + 70, centre[1]);
+    assert.ok(ui.state.camera.longitude < location.longitude);
+    ui.activate('center');
+    ui.update(nav, vehicle, true, 2100);
+    assert.equal(ui.state.camera.longitude, location.longitude);
+    ui.activate('zoom-in');
+    ui.update(nav, vehicle, true, 2150);
+    assert.equal(ui.state.camera.zoom, streetZoom + 1);
+});
+
+test('BMW map stops a pending read when left and discards the obsolete reply', (t) => {
+    const children = [];
+    const map = createBmwMap(() => {}, () => {
+        const child = worker();
+        children.push(child);
+        return child;
+    });
+    t.after(() => map.close());
+    const camera = { ...location, zoom: streetZoom };
+    const recorder = new Recorder(1960, 520);
+    map.update(camera, false, 0);
+    assert.equal(children.length, 0);
+    map.update(camera, true, 1000);
+    map.update(camera, false, 1250);
+    assert.equal(children[0].killed, true);
+    deliver(children[0]);
+    map.draw(recorder, false);
+    assert.equal(recorder.words().length, 0);
+    map.update(camera, true, 1500);
+    assert.equal(children.length, 2);
+    map.draw(recorder, false);
+    assert.equal(map.status().ready, false);
+    deliver(children[1]);
+    map.draw(recorder, false);
+    assert.equal(map.status().ready, true);
+    map.update({ ...camera, longitude: 25 }, true, 2000);
+    map.draw(recorder.reset(), false);
+    assert.equal(map.status().ready, false, 'a distant view does not reuse geometry outside its coverage');
+    assert.equal(map.status().loading, true);
+});
+
+test('perspective foreshortens distant streets and inverts touch with a rotated camera', () => {
+    const camera = { ...location, zoom: streetZoom, perspective: true, bearing: 90 };
+    const view = cameraProjection(camera);
+    const first = view.display([-100, -200]), last = view.display([100, -200]);
+    const nearLeft = view.display([-100, 200]), nearRight = view.display([100, 200]);
+    assert.ok(last[0] - first[0] < nearRight[0] - nearLeft[0]);
+    const target = { latitude: 40.4102, longitude: -3.698 };
+    const screen = view.screen(target);
+    assert.ok(screen[1] < view.screen(location)[1], 'east is ahead when following an eastbound course');
+    const resolved = geo(...view.toWorld(screen), camera.zoom);
+    assert.deepEqual(world(resolved, 0).map(Math.round), world(target, 0).map(Math.round));
+    assert.ok(Math.abs(resolved.latitude - target.latitude) < 1e-8);
+    assert.ok(Math.abs(resolved.longitude - target.longitude) < 1e-8);
+    assert.equal(view.segment([0, view.near + 1], [1, view.near + 2]), null);
+    assert.ok(view.clipTriangle([[0, 0], [1, 0], [0, view.near + 10]]).flat().every(Number.isFinite));
+});
+
+test('screen settings and renderer visibility start and stop the BMW map separately from AA', async (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+    const gpu = Object.assign(new EventEmitter(), { place() {}, claim() {}, show() {}, grab() {}, frame() {}, close() {} });
+    const children = [];
+    const aa = { ready() {}, frame() {}, status: () => ({ state: 'waiting' }), setVisible() {}, close() {} };
+    const session = createSession(gpu, { fixture: {}, aa,
+        area: () => ({ x: 0, y: 0, w: 1960, h: 520, scale: 1 }),
+        createNavigationMap: invalidate => createBmwMap(invalidate, () => {
+            const child = worker();
+            children.push(child);
+            return child;
+        })
+    });
+    t.after(() => session.close());
+    session.telemetry([{ signal: 'rawPositionData', status: 'sample', sampledAt: 1000, freshForMs: 5000,
+        fields: { 'position.coordinatesValid': true, 'position.latitude': location.latitude, 'position.longitude': location.longitude } }]);
+    session.show(true);
+    gpu.emit('ready', {}, { touch: true });
+    gpu.emit('state', { onScreen: true });
+    const select = id => {
+        for (const { x, y } of [layout.settings, layout[id]]) {
+            gpu.emit('touch', 'down', x + 8, y + 8);
+            gpu.emit('touch', 'up', x + 8, y + 8);
+        }
+        t.mock.timers.tick(33);
+    };
+    assert.equal(children.length, 0);
+    select('bmw');
+    assert.equal(children.length, 1);
+    select('aa');
+    assert.equal(children[0].killed, true);
+    select('bmw');
+    assert.equal(children.length, 2);
+    gpu.emit('state', { covered: true, onScreen: false });
+    assert.equal(children[1].killed, true);
+});

@@ -173,7 +173,7 @@ module.exports = function createSession(gpu, options) {
         assistant.setVisible(shown && onScreen);
         aa.update(shown && onScreen && confirmedOnScreen && touchAvailable && !!area,
             data.diagnostics || (screenPending && !screenChosen), !!touchRecovery);
-        navigationUi.update(data.navigation, vehicle, shown && onScreen && aa.state.source === 'bmw');
+        navigationUi.update(data.navigation, vehicle, shown && onScreen && !data.diagnostics && aa.state.source === 'bmw', now);
         if (options.loadCockpit) data.cockpitStatus = cockpit ? cockpit.status(now) : 'Falta Cluster renderer';
         if (player && player.stats) data.playbackStats = player.stats();
         drawHome(cv, panel.state, panel.position(), data, art, now);
