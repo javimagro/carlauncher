@@ -1,9 +1,9 @@
 diff --git a/native/mgu-render/src/launcher-climate.h b/native/mgu-render/src/launcher-climate.h
 new file mode 100644
-index 0000000..42a6a7a
+index 0000000..e1b7a3c
 --- /dev/null
 +++ b/native/mgu-render/src/launcher-climate.h
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,19 @@
 +/* SPDX-License-Identifier: GPL-3.0-or-later */
 +#ifndef MGU_LAUNCHER_CLIMATE_H
 +#define MGU_LAUNCHER_CLIMATE_H
@@ -15,14 +15,16 @@ index 0000000..42a6a7a
 +    return id8 && uid == 0 && !strcmp(app, "javi_carlab_frame");
 +}
 +
-+static inline int launcher_climate_touch(int x, int y)
++static inline int launcher_footer_touch(int x, int y, int border)
 +{
-+    return x >= 0 && x < 2880 && y >= 840 && y < 960;
++    /* The ID8 touch report can land on the edge of the reserved area.
++       Border applies only after the gesture has already gone to the HMI. */
++    return x >= 0 && x <= 2880 && y >= 840 - border && y <= 960;
 +}
 +
 +#endif
 diff --git a/native/mgu-render/src/main.c b/native/mgu-render/src/main.c
-index 512bb38..6a05ff5 100644
+index 512bb38..74f8967 100644
 --- a/native/mgu-render/src/main.c
 +++ b/native/mgu-render/src/main.c
 @@ -66,6 +66,7 @@
@@ -80,7 +82,7 @@ index 512bb38..6a05ff5 100644
      for (int k = 0; k < 2 * MAX_CLIENTS; k++) {           /* overlays first, wherever they claim; then the others */
          client *c = clients[k % MAX_CLIENTS];
          if (!c || !takes_input(c) || c->overlay != (k < MAX_CLIENTS) || (!c->overlay && !in_area)) continue;
-+        if (launcher_climate_layer(c) && launcher_climate_touch(x, y)) continue;
++        if (launcher_climate_layer(c) && launcher_footer_touch(x, y, 0)) continue;
          if (c->mode == MODE_EMBED) {                      /* only in the HMI's box */
              const int *b = cfg.embed_area;
              if (x < b[0] || y < b[1] || x >= b[0] + b[2] || y >= b[1] + b[3]) continue;
@@ -93,7 +95,7 @@ index 512bb38..6a05ff5 100644
      for (int i = 0; i < MAX_CLIENTS; i++) {
          client *c = clients[i];
          if (!c || !c->nclaim || c->mode != MODE_LAYER || c->dialect == DIALECT_DBR || c->overlay || !shown(c)) continue;
-+        if (launcher_climate_layer(c) && launcher_climate_touch(x, y)) {
++        if (launcher_climate_layer(c) && launcher_footer_touch(x, y, 1)) {
 +            send_launcher_state(c, 1);
 +            continue;
 +        }
@@ -126,7 +128,7 @@ index 7bd63ca..86af6ab 100644
  
  #endif
 diff --git a/native/mgu-render/test/test_touch.c b/native/mgu-render/test/test_touch.c
-index 089c16b..9612c3f 100644
+index 089c16b..f6112da 100644
 --- a/native/mgu-render/test/test_touch.c
 +++ b/native/mgu-render/test/test_touch.c
 @@ -4,21 +4,22 @@
@@ -151,11 +153,11 @@ index 089c16b..9612c3f 100644
      if (nfing < 32) { int *s = fing[nfing++]; s[0] = slot; s[1] = phase; s[2] = id; s[3] = x; s[4] = y; }
  }
 -void touch_outside(void) { outside++; }
-+void touch_outside(int x, int y) { if (launcher_climate_touch(x, y)) climate++; else outside++; }
++void touch_outside(int x, int y) { if (launcher_footer_touch(x, y, 1)) climate++; else outside++; }
  
  /* one touchscreen PDU: word type, finger count, first finger x/y, event (bits 4-5) with touch type (bits 6-7) */
  static size_t pdu(unsigned char *b, int word, int fingers, int x, int y, int ev, int ttype)
-@@ -194,6 +195,23 @@ int main(void)
+@@ -194,6 +195,28 @@ int main(void)
      n = pdu(b, 4, 1, 500, 200, UP, 1);
      CHECK(route(b, n) == (ssize_t)n, "UP outside the claim forwarded");
  
@@ -163,17 +165,22 @@ index 089c16b..9612c3f 100644
 +          !launcher_climate_client(0, 0, "javi_carlab_frame") &&
 +          !launcher_climate_client(1, 1000, "javi_carlab_frame") &&
 +          !launcher_climate_client(1, 0, "other"), "climate policy is limited to the launcher on ID8");
-+    CHECK(launcher_climate_touch(0, 840) && launcher_climate_touch(2879, 959) &&
-+          !launcher_climate_touch(10, 839) && !launcher_climate_touch(2880, 850) &&
-+          !launcher_climate_touch(10, 960), "physical climate strip");
++    CHECK(launcher_footer_touch(0, 840, 0) && launcher_footer_touch(2880, 960, 0) &&
++          !launcher_footer_touch(10, 839, 0) && launcher_footer_touch(10, 839, 1) &&
++          !launcher_footer_touch(10, 838, 1) && !launcher_footer_touch(2881, 850, 1) &&
++          !launcher_footer_touch(10, 961, 1), "full width of native footer and seam");
 +    overlay = 0;
-+    n = pdu(b, 0, 1, 1600, 840, DOWN, 2);
-+    CHECK(route(b, n) == (ssize_t)n && nsent == 0 && climate == 1 && outside == 1,
-+          "climate DOWN reached HMI and must not dismiss the launcher");
-+    n = pdu(b, 0, 1, 1600, 831, MOVE, 2);
-+    CHECK(route(b, n) == (ssize_t)n && nsent == 0, "climate MOVE crossing into the app stays with HMI");
-+    n = pdu(b, 0, 1, 1600, 831, UP, 2);
-+    CHECK(route(b, n) == (ssize_t)n && nsent == 0 && climate == 1 && outside == 1, "climate UP stays with HMI");
++    const int footer_points[][2] = { {0, 900}, {500, 839}, {1600, 840}, {2880, 960} };
++    for (int k = 0; k < 4; k++) {
++        const int x = footer_points[k][0], y = footer_points[k][1];
++        n = pdu(b, 0, 1, x, y, DOWN, 2);
++        CHECK(route(b, n) == (ssize_t)n && nsent == 0 && climate == k + 1 && outside == 1,
++              "native footer DOWN at %d,%d does not dismiss the launcher", x, y);
++        n = pdu(b, 0, 1, x, 831, MOVE, 2);
++        CHECK(route(b, n) == (ssize_t)n && nsent == 0, "footer MOVE crossing into the app stays with HMI");
++        n = pdu(b, 0, 1, x, 831, UP, 2);
++        CHECK(route(b, n) == (ssize_t)n && nsent == 0 && climate == k + 1 && outside == 1, "footer UP stays with HMI");
++    }
 +    overlay = 1;
 +
      /* no finger (count 0, e.g. the display's status words): the HMI's, even inside the claim */
