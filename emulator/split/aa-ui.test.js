@@ -86,6 +86,22 @@ test('a radar uses free AA margins and reserves space at full size with matching
     }
     f.ui.close();
 });
+test('AA control status takes space beneath the picture, leaving native controls visible', () => {
+    const f = fixture();
+    f.ui.update(true, false);
+    f.state.inputReady = false;
+    f.refresh();
+    f.frame({ id: 8, geometry: resolveGeometry({ display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580 }) });
+    const status = 'Controles de Android Auto no disponibles';
+    for (const box of [map, { ...map, h: 568 }]) {
+        const draws = recordAA(f.ui, 1000, box).draws;
+        const video = draws.find(op => op[0] === 'video'), label = draws.find(op => op[0] === 'text' && op[1] === status);
+        assert(video && label);
+        assert(label[3] - label[4] >= video[3] + video[5], 'the full label is outside the phone image');
+        assert(label[3] < box.y + box.h);
+    }
+    f.ui.close();
+});
 const waitTitle = 'Esperando conexión con el teléfono';
 test('AA uses its introductory animation only until a projection has been shown', () => {
     const f = fixture();

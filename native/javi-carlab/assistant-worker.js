@@ -11,13 +11,14 @@ function start(config, emit, dependencies) {
     const connect = protocol.connection(config), WS = dependencies.WebSocket || WebSocket;
     const socket = new WS(connect.url, { headers: connect.headers, lookup: dependencies.lookup,
         handshakeTimeout: 12000, maxPayload: 256 * 1024, perMessageDeflate: false, followRedirects: false });
-    let ended = false, ready = false, responseEnded = false, hadTools = false, count = 0, idle, timeout;
+    let ended = false, ready = false, phase = 'idle', responseEnded = false, hadTools = false, count = 0, idle, timeout;
+    let lastResponseId;
     const pending = new Map(), seen = new Set();
     function close() {
         if (ended) return; ended = true; clearTimeout(idle); clearTimeout(timeout); pending.clear();
         socket.terminate();
     }
-    function fail(code) { if (!ended) { emit({ type: 'error', code }); close(); } }
+    function fail(code, retryAfter) { if (!ended) { emit({ type: 'error', code, retryAfter }); close(); } }
     function touch() { clearTimeout(idle); idle = setTimeout(() => fail('IDLE_TIMEOUT'), 120000); }
     function send(event) {
         if (ended || socket.readyState !== WS.OPEN) return false;
@@ -26,10 +27,10 @@ function start(config, emit, dependencies) {
         catch (_) { fail('NETWORK'); return false; }
     }
     function complete() {
-        if (config.provider !== 'openai' || !responseEnded || pending.size) return;
+        if (phase !== 'waiting' || !responseEnded || pending.size) return;
         responseEnded = false;
-        if (hadTools) { hadTools = false; send({ type: 'response.create' }); }
-        else emit({ type: 'turn' });
+        if (config.provider === 'openai' && hadTools) { hadTools = false; send({ type: 'response.create' }); }
+        else { phase = 'idle'; hadTools = false; emit({ type: 'turn' }); }
     }
     socket.on('open', () => send(protocol.setup(config)));
     socket.on('error', (error) => {
@@ -39,7 +40,15 @@ function start(config, emit, dependencies) {
         else if (/^UPLINK/.test(code)) fail('UPLINK');
         else fail('NETWORK');
     });
-    socket.on('unexpected-response', (_, response) => { const code = response.statusCode; response.resume(); fail(code === 401 || code === 403 ? 'AUTH' : code === 429 ? 'QUOTA' : 'HTTP_' + code); });
+    socket.on('unexpected-response', (_, response) => {
+        const code = response.statusCode;
+        const header = response.headers && response.headers['retry-after'];
+        const retryAfter = typeof header === 'string' && /^\d{1,9}$/.test(header) ? Number(header) * 1000 :
+            typeof header === 'string' && header.length <= 60 ? Date.parse(header) - Date.now() : undefined;
+        response.resume();
+        fail(code === 401 || code === 403 ? 'AUTH' : code === 429 ? 'QUOTA' : 'HTTP_' + code,
+            Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter : undefined);
+    });
     socket.on('close', () => fail('DISCONNECTED'));
     socket.on('message', (bytes) => {
         if (ended) return;
@@ -48,21 +57,27 @@ function start(config, emit, dependencies) {
         for (const event of protocol.events(config.provider, message)) {
             if (ended) break;
             if (event.type === 'error') { fail(event.code); break; }
-            if (event.type === 'ready') { ready = true; clearTimeout(timeout); emit(event); }
+            if (event.type === 'ready') {
+                if (!ready) { ready = true; clearTimeout(timeout); emit(event); }
+            } else if (phase === 'idle' || phase === 'recording' && event.type !== 'input' && event.type !== 'interrupt') continue;
             else if (event.type === 'tool') {
-                if (!ready || typeof event.id !== 'string' || event.id.length > 200 || !event.id) { fail('PROTOCOL'); break; }
+                if (typeof event.id !== 'string' || event.id.length > 200 || !event.id) { fail('PROTOCOL'); break; }
                 if (seen.has(event.id)) continue;
                 if (++count > 32 || seen.size >= 128) { fail('TOOL_LIMIT'); break; }
                 seen.add(event.id); pending.set(event.id, event.name); hadTools = true;
                 if (!validArguments(event.name, event.args)) result(event.id, { status: 'error', message: 'Herramienta o argumentos no válidos' });
                 else emit(event);
             } else if (event.type === 'turn') {
-                if (config.provider === 'openai') { responseEnded = true; complete(); }
-                else if (!pending.size) emit(event);
+                if (typeof event.id === 'string') {
+                    if (lastResponseId === event.id) continue;
+                    lastResponseId = event.id;
+                }
+                responseEnded = true; complete();
             } else if (event.type === 'cancel') {
                 if (!Array.isArray(event.ids)) { fail('PROTOCOL'); break; }
                 const ids = event.ids.filter(id => pending.delete(id));
                 if (ids.length) emit({ type: 'cancel', ids });
+                complete();
             } else if (event.type === 'audio') {
                 if (config.audio && typeof event.data === 'string' && event.data.length <= 192000) emit(event);
             } else if (event.type === 'text' || event.type === 'input') {
@@ -77,15 +92,20 @@ function start(config, emit, dependencies) {
     }
     timeout = setTimeout(() => fail('SETUP_TIMEOUT'), 15000); touch();
     return { close, result,
-        beginAudio() { count = 0; if (config.provider === 'gemini') send({ realtimeInput: { activityStart: {} } }); },
+        beginAudio() {
+            if (!ready || ended || phase !== 'idle') return false;
+            phase = 'recording'; count = 0; touch();
+            return config.provider !== 'gemini' || send({ realtimeInput: { activityStart: {} } });
+        },
         text(value) {
-            if (!ready || ended || typeof value !== 'string' || !value.trim() || value.length > 1000) return false;
-            count = 0; touch(); protocol.textInput(config.provider, value).forEach(send); return true;
+            if (!ready || ended || phase !== 'idle' || typeof value !== 'string' || !value.trim() || value.length > 1000) return false;
+            phase = 'waiting'; count = 0; touch(); return protocol.textInput(config.provider, value).every(send);
         },
         audio(bytes, finish) {
-            if (!ready || ended) return;
+            if (!ready || ended || phase !== 'recording') return;
             if (finish) {
-                if (config.provider === 'openai') { send({ type: 'input_audio_buffer.commit' }); send({ type: 'response.create' }); }
+                phase = 'waiting';
+                if (config.provider === 'openai') { if (send({ type: 'input_audio_buffer.commit' })) send({ type: 'response.create' }); }
                 else send({ realtimeInput: { activityEnd: {} } });
             } else if (bytes && bytes.length <= 48000) {
                 const base64 = bytes.toString('base64');

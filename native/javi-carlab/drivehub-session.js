@@ -280,6 +280,7 @@ module.exports = function createSession(gpu, options) {
         panel.resetInput();
         tdt.update(Date.now(), false);
         radio.update(Date.now(), false);
+        photos.prune();
     }
     function hidden(reason) { onScreen = false; suspend(false, reason); }
     function endTouchRecovery() {
@@ -374,6 +375,7 @@ module.exports = function createSession(gpu, options) {
         const voiceIndicator = onScreen && !data.diagnostics && navigationUi.state.panel === 'none' && assistant.state.indicator;
         const aaLoading = confirmedOnScreen && (aa.recoveryAnimationActive() || connectionAnimationActive(aa.connectionElapsed(now)));
         if (dirty || panel.animating() || now - lastFrame >= (voiceIndicator ? 50 : aaLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
+        photos.prune();
     }, 33);
 
     // The head unit starts this service before the central surface is opened.
@@ -392,7 +394,7 @@ module.exports = function createSession(gpu, options) {
         if (!shown || !onScreen || !area) provider.refresh(now, vehicle.location, false, !!(cockpit && cockpit.visible()));
         if (cockpit) {
             const { theme, markerStyle } = navigationUi.state;
-            const night = (theme === 'auto' ? data.navigation && data.navigation.theme : theme) !== 'day';
+            const night = (theme === 'auto' ? navigation.theme(now) : theme) !== 'day';
             cockpit.update(vehicleDisplay.readings(vehicle), now, provider.weatherSnapshot(now), markerStyle, night);
         }
         if (cockpitFocusSent) {

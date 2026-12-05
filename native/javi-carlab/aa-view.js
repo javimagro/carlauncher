@@ -130,12 +130,18 @@ function drawMenu(cv, ui) {
 }
 function drawAA(cv, ui, night, now = Date.now(), box = layout.content, alert) {
     const status = ui.status();
-    const frame = ui.frame();
+    const frame = ui.frame(), recovery = showsRecovery(status);
     let picture = frame && fitGeometry(box, frame.geometry);
-    const placed = alert && !ui.state.menu && status.state === 'playing' && !showsRecovery(status) && picture && projectionLayout(box, picture);
-    const content = placed ? placed.content : box;
+    const inputNotice = picture && status.state === 'playing' && !recovery && !status.inputReady;
+    const noticeHeight = 32;
+    const available = inputNotice && box.h > noticeHeight && box.y + box.h - picture.y - picture.h < noticeHeight ?
+        Object.assign({}, box, { h: box.h - noticeHeight }) : box;
+    if (available !== box) picture = fitGeometry(available, frame.geometry);
+    const placed = alert && !ui.state.menu && status.state === 'playing' && !recovery && picture &&
+        projectionLayout(available, picture);
+    const content = placed ? placed.content : available;
     if (ui.setContentRect) ui.setContentRect(content);
-    if (content !== box) picture = fitGeometry(content, frame.geometry);
+    if (content !== available) picture = fitGeometry(content, frame.geometry);
     const p = palettes[night || !picture ? 'night' : 'day'];
     const paused = status.state === 'error', waiting = showsConnectionWait(status, picture);
     cv.roundRect(box.x, box.y, box.w, box.h, 10, waiting || paused || !picture ? '#000000' : p.ground);
@@ -154,9 +160,9 @@ function drawAA(cv, ui, night, now = Date.now(), box = layout.content, alert) {
         else cv.video(frame.id, picture.x, picture.y, picture.w, picture.h);
     }
     if (placed && placed.sign) drawSign(cv, alert, placed.sign, night);
-    if (showsRecovery(status)) drawRecovery(cv, box, picture, now);
-    else if (status.state === 'playing' && !status.inputReady) {
-        cv.text('Controles de Android Auto no disponibles', box.x + box.w / 2, box.y + box.h - 9, 16, p.secondary, { align: 'center' });
+    if (recovery) drawRecovery(cv, box, picture, now);
+    else if (inputNotice) {
+        cv.text('Controles de Android Auto no disponibles', box.x + box.w / 2, box.y + box.h - 9, 16, p.text, { align: 'center' });
     }
 }
 

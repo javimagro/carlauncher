@@ -557,6 +557,24 @@ test('a shown widget is requested again immediately on both HUD transitions whil
     assert.deepEqual(requests, [1000, 2500, 4000], 'departing cancels recovery');
 });
 
+test('the automatic cockpit palette follows BMW when the central screen does not draw', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+    const gpu = new EventEmitter(), themes = [];
+    let centralFrames = 0;
+    Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, frame() { centralFrames++; } });
+    const session = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] },
+        loadCockpit: async () => ({ visible: () => true, update(readings, now, forecast, marker, night) { themes.push(night); }, close() {} }) });
+    t.after(() => session.close());
+    await new Promise(setImmediate);
+    const update = theme => session.navigation({ version: 1, at: Date.now(), state: 'inactive', theme, route: null,
+        destinations: [], segments: [] });
+    update('day'); t.mock.timers.tick(1000);
+    assert.equal(themes.at(-1), false);
+    update('night'); t.mock.timers.tick(1000);
+    assert.equal(themes.at(-1), true);
+    assert.equal(centralFrames, 0);
+});
+
 test('only the observed ringing and connected phone contexts preserve cockpit ownership', () => {
     const { isPhoneOverlay } = require('../../native/javi-carlab/home-context');
     for (const state of [3, 4]) assert(isPhoneOverlay({ state, applet: 33 }));

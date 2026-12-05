@@ -18,6 +18,8 @@ const errors = { AUTH: 'API key rechazada o sin permiso para el modelo. Revísal
     SETUP_TIMEOUT: 'El asistente no ha respondido. Comprueba la conexión.', NETWORK: 'Sin conexión para el asistente.',
     NETWORK_OR_AUTH: 'No se pudo conectar. Revisa internet y la API key.', CONFIG: 'Configura primero la API key.',
     DISCONNECTED: 'La conexión del asistente se ha cerrado.', IDLE_TIMEOUT: 'Sesión cerrada por inactividad.',
+    NETWORK_BACKPRESSURE: 'La conexión no puede seguir el ritmo. Puedes volver a intentarlo.',
+    TOOL_LIMIT: 'La petición requiere demasiadas acciones. Prueba a dividirla.',
     MICROPHONE: 'No se pudo recibir el micrófono. Puedes reintentar o escribir tu petición.' };
 function createAssistant(options, execute, invalidate) {
     options = options || {}; invalidate = invalidate || (() => {});
@@ -26,7 +28,8 @@ function createAssistant(options, execute, invalidate) {
         audio: 'Micrófono y salida de voz pendientes de validar en la MGU', saving: false };
     let client, audio, audioToken, generation = 0, active = false, closed = false, pendingText, pendingListen = false, turnTimer, queue = Promise.resolve();
     let outputFailed = false, voiceSession = false, speechAt = 0;
-    const seen = new Set(), requests = new Map();
+    const seen = new Set(), requests = new Map(), retryAt = Object.create(null);
+    const now = options.assistantNow || (() => { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1e6; });
     function refresh() { state.config = config.snapshot(); invalidate(); }
     function inform(message, severity) {
         state.message = message;
@@ -41,7 +44,11 @@ function createAssistant(options, execute, invalidate) {
         state.indicator = '';
         state.busy = false; if (state.status !== 'error') state.status = 'idle'; seen.clear(); requests.clear(); queue = Promise.resolve(); invalidate();
     }
-    function fail(code) {
+    function fail(code, retryAfter) {
+        if (code === 'QUOTA' || code === 'CREDIT_BALANCE') {
+            const delay = Number.isFinite(retryAfter) ? Math.max(15000, retryAfter) : 60000;
+            retryAt[state.config.provider] = now() + delay;
+        }
         const provider = state.config.provider === 'gemini' ? 'Gemini' : 'OpenAI';
         const localAudio = ['NO_CAPTURE', 'NO_SPEECH', 'AUDIO_OUTPUT', 'MICROPHONE'].includes(code);
         const http = /^HTTP_(\d{3})$/.exec(code || '');
@@ -52,6 +59,12 @@ function createAssistant(options, execute, invalidate) {
             (errors[code] || (http ? 'El servidor devolvió HTTP ' + http[1] + '.' : 'La sesión no se ha podido completar.')), severity);
         stop();
     }
+    function mayConnect(provider) {
+        const remaining = Math.ceil((retryAt[provider] - now()) / 1000);
+        if (!(remaining > 0)) return true;
+        inform('Espera ' + remaining + ' s antes de volver a contactar con el proveedor.', 'warning');
+        return false;
+    }
     function sendText(text) {
         outputFailed = false;
         audioToken = null; if (audio) audio.close(); audio = null;
@@ -61,7 +74,7 @@ function createAssistant(options, execute, invalidate) {
     }
     function receive(event, epoch) {
         if (closed || !active || epoch !== generation) return;
-        if (event.type === 'error') { fail(event.code); return; }
+        if (event.type === 'error') { fail(event.code, event.retryAfter); return; }
         if (event.type === 'interrupt') { stop(); inform('Respuesta interrumpida. Puedes hacer otra petición.'); return; }
         if (event.type === 'ready') { state.status = 'ready'; if (pendingListen) { pendingListen = false; beginListening(); } else if (pendingText) { const text = pendingText; pendingText = null; sendText(text); } }
         else if (event.type === 'text') state.answer = (state.answer + event.text).slice(-8000);
@@ -163,6 +176,7 @@ function createAssistant(options, execute, invalidate) {
             const credentials = config.credentials();
             if (!credentials.key) { fail('CONFIG'); return false; }
             if (!options.assistantAudio.playback) { fail('AUDIO_OUTPUT'); return false; }
+            if (!mayConnect(credentials.provider)) return false;
             stop();
             voiceSession = pendingListen = true;
             state.indicator = 'connecting';
@@ -182,6 +196,7 @@ function createAssistant(options, execute, invalidate) {
             text = text.trim().slice(0, 1000);
             const credentials = config.credentials();
             if (!credentials.key) { fail('CONFIG'); return false; }
+            if (!mayConnect(credentials.provider)) return false;
             if (client && state.status === 'ready') { sendText(text); return true; }
             stop(); const epoch = generation; state.status = 'connecting'; state.busy = true; state.message = ''; pendingText = text;
             open(credentials, epoch);
@@ -193,13 +208,18 @@ function createAssistant(options, execute, invalidate) {
             if (state.busy) return false;
             if (!options.assistantAudio || !options.assistantAudio.capture) { fail('NO_CAPTURE'); return false; }
             const credentials = config.credentials(); if (!credentials.key) { fail('CONFIG'); return false; }
+            if (!mayConnect(credentials.provider)) return false;
             if (client && state.status === 'ready') { beginListening(); return true; }
             stop(); pendingListen = true; state.status = 'connecting'; state.busy = true; open(credentials, generation); invalidate(); return true;
         },
         async configure(patch) {
             if (state.saving || closed) return false;
             stop(); state.saving = true; invalidate();
-            try { await config.update(patch); state.message = ''; refresh(); return true; }
+            try {
+                await config.update(patch);
+                if (patch.key !== undefined) delete retryAt[config.snapshot().provider];
+                state.message = ''; refresh(); return true;
+            }
             catch (_) { inform('No se pudo guardar. Revisa el valor y el almacenamiento privado.', 'error'); return false; }
             finally { state.saving = false; invalidate(); }
         },

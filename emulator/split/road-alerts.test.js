@@ -64,6 +64,11 @@ test('packaged ODbL catalog reads Madrid roads and reports no coverage outside c
     const region = db.region(40.44, -3.68);
     assert.ok(region.roads.length > 0 && region.monitored.size > 0);
     assert.strictEqual(region, db.region(40.441, -3.68));
+    const neighbour = db.region(40.4399, -3.68);
+    assert.notStrictEqual(region, neighbour);
+    assert.strictEqual(region, db.region(40.441, -3.68));
+    db.region(0, 0);
+    assert.notStrictEqual(neighbour, db.region(40.4399, -3.68), 'the cache retains at most two windows');
     const alert = detect(region, { latitude: 40.4388797, longitude: -3.71027884 }, 93);
     assert.equal(alert.kind, 'red_light_camera');
     assert.ok(alert.metres > 100 && alert.metres < 250);
