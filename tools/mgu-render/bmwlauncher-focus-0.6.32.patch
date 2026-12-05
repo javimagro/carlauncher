@@ -22,7 +22,7 @@ index 0000000..42a6a7a
 +
 +#endif
 diff --git a/native/mgu-render/src/main.c b/native/mgu-render/src/main.c
-index 512bb38..e5ca00a 100644
+index 512bb38..6a05ff5 100644
 --- a/native/mgu-render/src/main.c
 +++ b/native/mgu-render/src/main.c
 @@ -66,6 +66,7 @@
@@ -42,16 +42,17 @@ index 512bb38..e5ca00a 100644
      int on_screen;          /* shown at the last update: the watchdog counts silence from the moment it shows */
      FILE *rec;
      int started;            /* a message has come: a DBR1 session is told by its first four bytes */
-@@ -481,13 +482,21 @@ static void apply_visibility(client *c) {
+@@ -481,15 +482,28 @@ static void apply_visibility(client *c) {
      ivi_controller_commit_changes(ictl);
  }
  
+-static void send_state(client *c) {
 +static int launcher_climate_layer(const client *c) {
 +    return c->dialect == DIALECT_NATIVE && c->mode == MODE_LAYER && !c->overlay &&
 +           launcher_climate_client(idrive8(), c->uid, c->app);
 +}
 +
- static void send_state(client *c) {
++static void send_launcher_state(client *c, int climate_touch) {
      if (c->dialect != DIALECT_NATIVE) return;
      int on = shown(c), front = in_front(c);
 -    if (c->st_sent && c->st_mode == c->mode && c->st_on == on && c->st_front == front) return;
@@ -60,15 +61,22 @@ index 512bb38..e5ca00a 100644
 -    send_msg(c, X_STATE, p, sizeof p);
 +    int climate = launcher_climate_layer(c);
 +    int covered = climate && c->visible && yielding;
-+    if (c->st_sent && c->st_mode == c->mode && c->st_on == on && c->st_front == front &&
++    if (!climate_touch && c->st_sent && c->st_mode == c->mode && c->st_on == on && c->st_front == front &&
 +        c->st_covered == covered) return;
 +    c->st_sent = 1; c->st_mode = c->mode; c->st_on = on; c->st_front = front; c->st_covered = covered;
-+    uint32_t p[4] = { (uint32_t)c->mode, (uint32_t)on, (uint32_t)front, (uint32_t)covered };
++    /* Bit 0 describes native coverage. Bit 1 is a single notification
++       that a gesture started on the native climate bar. */
++    uint32_t flags = (uint32_t)covered | (climate_touch ? 2u : 0u);
++    uint32_t p[4] = { (uint32_t)c->mode, (uint32_t)on, (uint32_t)front, flags };
 +    send_msg(c, X_STATE, p, climate ? sizeof p : sizeof p - sizeof p[0]);
  }
  
++static void send_state(client *c) { send_launcher_state(c, 0); }
++
  /* the newest shown embed app that is in front and has a frame holds the HMI's box */
-@@ -874,6 +883,7 @@ int touch_owner_at(int x, int y, int in_area) {
+ static void embed_update(void) {
+     client *best = NULL;
+@@ -874,6 +888,7 @@ int touch_owner_at(int x, int y, int in_area) {
      for (int k = 0; k < 2 * MAX_CLIENTS; k++) {           /* overlays first, wherever they claim; then the others */
          client *c = clients[k % MAX_CLIENTS];
          if (!c || !takes_input(c) || c->overlay != (k < MAX_CLIENTS) || (!c->overlay && !in_area)) continue;
@@ -76,7 +84,7 @@ index 512bb38..e5ca00a 100644
          if (c->mode == MODE_EMBED) {                      /* only in the HMI's box */
              const int *b = cfg.embed_area;
              if (x < b[0] || y < b[1] || x >= b[0] + b[2] || y >= b[1] + b[3]) continue;
-@@ -926,10 +936,11 @@ void touch_finger(int slot, int phase, int id, int x, int y) {
+@@ -926,10 +941,14 @@ void touch_finger(int slot, int phase, int id, int x, int y) {
  }
  
  /* the HMI was touched: layer apps that claim close (an embed app's page is the HMI's to leave) */
@@ -85,7 +93,10 @@ index 512bb38..e5ca00a 100644
      for (int i = 0; i < MAX_CLIENTS; i++) {
          client *c = clients[i];
          if (!c || !c->nclaim || c->mode != MODE_LAYER || c->dialect == DIALECT_DBR || c->overlay || !shown(c)) continue;
-+        if (launcher_climate_layer(c) && launcher_climate_touch(x, y)) continue;
++        if (launcher_climate_layer(c) && launcher_climate_touch(x, y)) {
++            send_launcher_state(c, 1);
++            continue;
++        }
          c->visible = 0;
          apply_visibility(c);
          send_msg(c, EI_CLOSED, NULL, 0);
