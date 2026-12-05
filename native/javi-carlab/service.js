@@ -46,6 +46,9 @@ let launcherVisible = false;
 let launcherContextVisible = false;
 let restoringUnderlay = false;
 let rendererCovered = false;
+let nativeReturnUntil = 0;
+let nativePage;
+let climateTouchUntil = 0;
 let coverGeneration = 0;
 let checkTouchContext = false;
 let polling = false;
@@ -142,21 +145,22 @@ const session = createSession(gpu, {
     onCockpitVisible(visible) { cockpitVisibleLease(visible); },
     onCaptureScreen(confirmed, reason) {
         screenConfirmed = confirmed;
-        const covered = reason === 'renderer-covered';
-        if (rendererCovered !== covered) {
-            rendererCovered = covered;
+        if (reason === 'renderer-covered' || reason === 'renderer-uncovered' || reason === 'renderer-disconnected') {
+            rendererCovered = reason === 'renderer-covered';
+            nativeReturnUntil = reason === 'renderer-uncovered' ? Date.now() + 600 : 0;
             coverGeneration++;
-            underlay.setCovered(covered);
+            underlay.setCovered(rendererCovered || !!nativePage);
             if (!polling) schedulePoll(60);
         }
-        if (underlay.holding() && (covered || reason === 'renderer-hidden' || reason === 'outside-touch-timeout'))
+        if (underlay.holding() && (reason === 'renderer-cover-timeout' || reason === 'renderer-hidden' ||
+            reason === 'renderer-disconnected' || reason === 'outside-touch-timeout'))
             restoringUnderlay = true;
         if (!confirmed) {
             if (reason === 'outside-touch') {
                 checkTouchContext = true;
                 if (!polling) schedulePoll(0);
             } else {
-                if (!stopping && !restoringUnderlay) underlay.abandon();
+                if (!stopping && !restoringUnderlay && !rendererCovered && !nativeReturnUntil && !nativePage) underlay.abandon();
             }
             releaseVisibility();
         }
@@ -195,6 +199,9 @@ const session = createSession(gpu, {
         if (!area) console.warn('BMWLauncher requiere el área central ID8 de 2880 x 960 y modo layer');
         return area;
     }
+});
+gpu.on('native-climate-touch', () => {
+    if (launcherVisible && screenConfirmed && !homeRequest && !homeDeadline) climateTouchUntil = Date.now() + 1600;
 });
 const input = listen('/run/javi-carlab/controller.sock', (event) => {
     if (event.back && controllerReason(Date.now()) !== 'Captura activa') return;
@@ -294,10 +301,37 @@ function schedulePoll(delay) {
     pollTimer = setTimeout(poll, delay);
 }
 
+function suspendForNativePage(context, id, now) {
+    const owned = isLauncher(context, id) || underlay.owns(context);
+    const phone = isPhoneOverlay(context);
+    if (nativePage) {
+        const samePage = nativePage.phone ? phone :
+            context.applet === nativePage.applet && context.state === nativePage.state;
+        if (!owned && samePage) return true;
+        // A different native page is an independent selection. Restore no
+        // MAIN context unless iDrive brings back the one we already owned.
+        if (!owned) underlay.abandon();
+        else nativeReturnUntil = now + 600;
+        nativePage = undefined;
+        underlay.setCovered(rendererCovered);
+        return false;
+    }
+    if (owned || !launcherContextVisible || (!phone && now >= climateTouchUntil)) return false;
+    climateTouchUntil = 0;
+    nativePage = { applet: context.applet, state: context.state, phone };
+    underlay.setCovered(true);
+    if (underlay.holding()) restoringUnderlay = true;
+    launcherVisible = false;
+    session.show(false, false, phone);
+    releaseVisibility();
+    return true;
+}
+
 async function poll() {
     if (stopping && !underlay.holding()) return;
     polling = true;
     checkTouchContext = false;
+    let settlingNativeContext = false;
     try {
         const installed = await installation();
         if (stopping && !underlay.holding()) return;
@@ -320,15 +354,26 @@ async function poll() {
             await underlay.poll(context, id, true);
             return;
         }
-        contextAt = Date.now();
+        const observedAt = Date.now();
+        if (suspendForNativePage(context, id, observedAt)) return;
+        const ownContext = isLauncher(context, id) || underlay.owns(context);
+        if (nativeReturnUntil && !ownContext && observedAt < nativeReturnUntil) {
+            // Wayland can finish the transition before Hmi8 reports MAIN.
+            // Keep the layer/input unconfirmed until a fresh sample agrees.
+            settlingNativeContext = true;
+            return;
+        }
+        contextAt = observedAt;
         androidAuto.context(context, id);
         await underlay.poll(context, id);
         if (stopping || checkTouchContext || generation !== coverGeneration) return;
         if (restoringUnderlay) {
             // The recovery deadline stopped AA. Keep its context owner until cleanup
             // returns MAIN or observes that iDrive selected another screen.
-            session.show(false);
-            if (underlay.holding()) return;
+            if (underlay.holding()) {
+                session.show(!!(nativeReturnUntil && ownContext));
+                return;
+            }
             restoringUnderlay = false;
         }
         let visible = isLauncher(context, id) || underlay.owns(context);
@@ -367,6 +412,8 @@ async function poll() {
         launcherContextVisible = visible || callOverlay;
         launcherVisible = visible;
         session.show(visible, enteringLauncher, callOverlay);
+        nativeReturnUntil = 0;
+        if (!visible) climateTouchUntil = 0;
         renewController();
     } catch (err) {
         if (stopping) return;
@@ -374,6 +421,9 @@ async function poll() {
         launcherVisible = false;
         launcherContextVisible = false;
         restoringUnderlay = false;
+        nativePage = undefined;
+        nativeReturnUntil = climateTouchUntil = 0;
+        underlay.setCovered(rendererCovered);
         underlay.abandon();
         lastContext = null;
         homeRequest = false;
@@ -382,7 +432,7 @@ async function poll() {
         session.show(false);
     } finally {
         polling = false;
-        if (!stopping || underlay.holding()) schedulePoll(checkTouchContext ? 0 : 400);
+        if (!stopping || underlay.holding()) schedulePoll(checkTouchContext ? 0 : settlingNativeContext ? 60 : 400);
     }
 }
 
@@ -399,6 +449,8 @@ const controllerTimer = setInterval(renewController, 200);
 function shutdown(code) {
     if (stopping) return;
     stopping = true;
+    nativePage = undefined;
+    underlay.setCovered(rendererCovered);
     clearInterval(controllerTimer);
     releaseVisibility();
     cockpitVisibleLease(false);

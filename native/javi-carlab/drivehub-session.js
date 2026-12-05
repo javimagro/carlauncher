@@ -34,6 +34,8 @@ module.exports = function createSession(gpu, options) {
     let dismissedByTouch = false;
     let touchRecovery;
     let rendererCovered = false;
+    let nativeCoverTimeout;
+    let waitingForNativeReturn = false;
     let touchAvailable = false;
     let confirmedOnScreen = false;
     let mapGesture;
@@ -201,7 +203,7 @@ module.exports = function createSession(gpu, options) {
         present();
     });
     gpu.on('touch', (phase, x, y) => {
-        if (!shown || !onScreen) return;
+        if (!shown || !onScreen || waitingForNativeReturn) return;
         if (aa.state.menu && aa.touch(phase, x, y)) return;
         const bmwControls = aa.state.source !== 'aa';
         const rawAction = bmwControls && actionAt(x, y, data.diagnostics, data.navigation);
@@ -244,7 +246,7 @@ module.exports = function createSession(gpu, options) {
             panel.controller(event, !!(options.aaListOwnsRotary && options.aaListOwnsRotary()));
         }
     }
-    gpu.on('ccu', (event) => { if (shown && onScreen && canGrab) controller(event); });
+    gpu.on('ccu', (event) => { if (shown && onScreen && canGrab && !waitingForNativeReturn) controller(event); });
     function suspend(exiting, reason) {
         if (exiting) {
             cockpitFocusUntil = 0;
@@ -255,7 +257,7 @@ module.exports = function createSession(gpu, options) {
         provider.suspend(cockpit && cockpit.visible());
         confirmedOnScreen = false;
         mapGesture = null;
-        aa.update(false, data.diagnostics, !!touchRecovery);
+        aa.update(false, data.diagnostics, !!(touchRecovery || nativeCoverTimeout));
         navigationUi.reset(exiting);
         preconditioning.reset();
         reportScreen(reason);
@@ -267,6 +269,20 @@ module.exports = function createSession(gpu, options) {
     function endTouchRecovery() {
         clearTimeout(touchRecovery);
         touchRecovery = undefined;
+    }
+    function endNativeCover() {
+        clearTimeout(nativeCoverTimeout);
+        nativeCoverTimeout = undefined;
+        waitingForNativeReturn = false;
+    }
+    function confirmVisibleLayer() {
+        dismissedByTouch = false;
+        endTouchRecovery();
+        if (!confirmedOnScreen) dirty = true;
+        onScreen = confirmedOnScreen = true;
+        aa.update(touchAvailable && !!area, data.diagnostics || (screenPending && !screenChosen));
+        reportScreen();
+        focusCockpit(Date.now());
     }
     gpu.on('closed', () => {
         if (touchRecovery) return;
@@ -289,8 +305,9 @@ module.exports = function createSession(gpu, options) {
         rendererCovered = dismissedByTouch = false;
         data.climateRenderer = undefined;
         endTouchRecovery();
+        endNativeCover();
         area = undefined;
-        hidden();
+        hidden('renderer-disconnected');
     });
     gpu.on('state', (state) => {
         const climateRenderer = typeof state.covered === 'boolean' ? 'Protección de climatización activa' : 'Renderer estándar';
@@ -298,31 +315,35 @@ module.exports = function createSession(gpu, options) {
             data.climateRenderer = climateRenderer;
             dirty = true;
         }
-        if (state.covered && shown && (confirmedOnScreen || rendererCovered)) {
+        if (state.covered && shown && (confirmedOnScreen || rendererCovered || waitingForNativeReturn)) {
             if (!rendererCovered) {
                 rendererCovered = true;
+                endNativeCover();
+                // Retain a ready projection through a short manoeuvre. The
+                // renderer hides the layer and the controller is released.
+                nativeCoverTimeout = setTimeout(() => {
+                    nativeCoverTimeout = undefined;
+                    aa.update(false, data.diagnostics);
+                    reportScreen('renderer-cover-timeout');
+                }, 8000);
                 hidden('renderer-covered');
             }
             return;
         }
         const wasCovered = rendererCovered;
         rendererCovered = false;
-        if (state.onScreen && shown) {
-            dismissedByTouch = false;
-            endTouchRecovery();
-            if (!confirmedOnScreen) dirty = true;
-            onScreen = true;
-            confirmedOnScreen = true;
-            aa.update(touchAvailable && !!area, data.diagnostics || (screenPending && !screenChosen));
-            reportScreen(wasCovered ? 'renderer-uncovered' : undefined);
-            focusCockpit(Date.now());
+        if (shown && (wasCovered || waitingForNativeReturn)) {
+            onScreen = state.onScreen;
+            waitingForNativeReturn = true;
+            if (wasCovered) reportScreen('renderer-uncovered');
+            return;
         }
-        else if (!touchRecovery) hidden(wasCovered ? 'renderer-uncovered' :
-            shown && confirmedOnScreen && state.mode === 'layer' && state.front ? 'renderer-hidden' : undefined);
+        if (state.onScreen && shown) confirmVisibleLayer();
+        else if (!touchRecovery) hidden(shown && confirmedOnScreen && state.mode === 'layer' && state.front ? 'renderer-hidden' : undefined);
     });
 
     const timer = setInterval(() => {
-        if (!shown || !area || !onScreen) return;
+        if (!shown || !area || !onScreen || waitingForNativeReturn) return;
         const now = Date.now();
         if (data.toast && now >= data.toast.until) { data.toast = undefined; dirty = true; }
         const radioCard = cards[1], radioX = viewport.x + radioCard.x - panel.position();
@@ -384,12 +405,17 @@ module.exports = function createSession(gpu, options) {
             if (shown && onScreen) preconditioning.receive(thermal, now);
             dirty = true;
         },
-        controller(event) { if (shown && onScreen && !canGrab) controller(event); },
+        controller(event) { if (shown && onScreen && !canGrab && !waitingForNativeReturn) controller(event); },
         show(on, enteringLauncher, callOverlay) {
             if (closing) return;
             const wasInCall = cockpitInCall;
             cockpitInCall = !on && callOverlay === true;
             if (shown === on) {
+                if (on && waitingForNativeReturn) {
+                    endNativeCover();
+                    if (onScreen) confirmVisibleLayer();
+                    else present();
+                }
                 // CLOSED clears the renderer's SHOW flag. A new iDrive poll
                 // can still confirm our context, e.g. after a climate touch.
                 if (on && dismissedByTouch) {
@@ -409,6 +435,7 @@ module.exports = function createSession(gpu, options) {
             dismissedByTouch = false;
             if (!on) {
                 endTouchRecovery();
+                endNativeCover();
                 const restoreDuringCall = cockpitInCall && !!(cockpitFocusSent || (cockpit && cockpit.visible()));
                 suspend(true);
                 // The native telephone overlay can revoke the renderer lease.
@@ -427,6 +454,7 @@ module.exports = function createSession(gpu, options) {
             if (closing) return closing;
             releaseCockpitFocus();
             endTouchRecovery();
+            endNativeCover();
             hidden();
             clearInterval(timer);
             clearInterval(background);

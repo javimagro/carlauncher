@@ -4,6 +4,8 @@
 
 El ZIP incorpora **Protección de climatización de BMWLauncher**, basada en Renderer 0.6.32. La capa se mantiene durante los toques de la barra y el gesto llega a iDrive. Actualiza BMWLauncher con MGU Store y reinicia iDrive con el coche estacionado. En **Datos del coche → Pantalla central · Renderer** debe aparecer **Protección de climatización activa**. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.60)
 
+Al cerrar la cámara o la pantalla nativa de climatización, BMWLauncher recupera la vista anterior cuando iDrive confirma su contexto. Las maniobras breves aprovechan la sesión de Android Auto que ya estaba activa.
+
 ## 0.2.59 · Más contraste en el mapa BMW
 
 El mapa de la pantalla central distingue el agua, el terreno y las zonas urbanas con colores más definidos. Las vías tienen bordes y el color se suaviza hacia el fondo en la vista inclinada. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.59)

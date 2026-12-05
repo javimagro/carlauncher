@@ -4,7 +4,7 @@ Renderer 0.6.32 cierra las capas reclamantes cuando un gesto se envía al HMI. E
 
 El parche de [Renderer 0.6.32, revisión 4e4f11c](https://github.com/robertnisipeanu/mgu-store/tree/4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d/native/mgu-render) mantiene visible la capa nativa de `javi_carlab_frame` (UID 0) en esa pantalla cuando el gesto comienza entre las filas físicas 840 y 959. iDrive sigue recibiendo el gesto entero. Los toques que salen de la capa por otras zonas conservan la lógica de cierre original. La cámara y el vídeo nativo conservan sus prioridades.
 
-El mensaje `X_STATE` de esa capa lleva un cuarto entero de cobertura por una superficie prioritaria. El cliente de BMWLauncher reconoce ese campo y conserva la lectura del protocolo de serie. El ajuste y los identificadores de las superficies nativas permanecen en la configuración original.
+El mensaje `X_STATE` de esa capa lleva un cuarto entero. El bit 0 informa de cobertura por una superficie prioritaria y el bit 1 avisa del inicio de un gesto en la barra nativa. El cliente de BMWLauncher los usa para distinguir una interrupción de una salida de la app. El resto del protocolo y la configuración de las superficies se conservan.
 
 ## Instalación y reversión
 

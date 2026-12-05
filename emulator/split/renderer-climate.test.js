@@ -21,6 +21,7 @@ test('climate builds preserve the meaning of native camera coverage on both side
     });
     const renderer = new Client();
     renderer.on('state', value => events.push(value));
+    renderer.on('native-climate-touch', () => events.push('climate'));
 
     renderer._event(stateEvent, words(1, 1, 1, 0));
     renderer._event(stateEvent, words(1, 0, 1, 1));
@@ -30,8 +31,10 @@ test('climate builds preserve the meaning of native camera coverage on both side
         { mode: 'layer', onScreen: false, front: true, covered: true },
         { mode: 'layer', onScreen: true, front: true, covered: false }
     ]);
+    renderer._event(stateEvent, words(1, 1, 1, 2));
+    assert.deepEqual(events.splice(3), ['climate', { mode: 'layer', onScreen: true, front: true, covered: false }]);
 
-    const standard = words(1, 1, 1), foreign = words(2, 1, 1, 2);
+    const standard = words(1, 1, 1), foreign = words(1, 1, 1, 4);
     renderer._event(stateEvent, words(1, 1));
     renderer._event(stateEvent, standard);
     renderer._event(stateEvent, foreign);

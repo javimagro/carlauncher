@@ -2,17 +2,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const { EventEmitter } = require('node:events');
 const { createUnderlay } = require('../../native/javi-carlab/aa-underlay');
 const { createIntegration } = require('../../native/javi-carlab/aa-integration');
 const controllerLease = require('../../native/javi-carlab/controller-lease');
 const homeContext = require('../../native/javi-carlab/home-context');
 
-test('service projects AA without the wheel and restores MAIN after touch timeout, camera or shutdown', async () => {
+test('service projects AA and restores BMWLauncher after touch timeout, camera, climate or shutdown', async () => {
     const menu = 'ok 1 11 0 0 0', launcher = 'ok 200 1000 0 0 0', aa = 'ok 1 50 0 0 0';
     const commands = [], exits = [], timers = new Map();
     const frame = { id: 7 }, leases = new Map(), controllerEvents = [];
     let context = menu, adapter, terminate, playerChanged, receive, disconnected, setAAList, dismissLayer, expireLayer;
-    let recovering = false, deferContext, resumeContext, setCamera;
+    let recovering = false, deferContext, resumeContext, setCamera, expireCamera, renderer;
     let shown = false;
     let armed = 0;
     const noop = () => {};
@@ -31,7 +32,7 @@ test('service projects AA without the wheel and restores MAIN after touch timeou
         './installation.js': { createInstallation: () => async () => ({ applet: 1000 }) },
         './home-context.js': homeContext,
         './renderer-climate': require('../../native/javi-carlab/renderer-climate'),
-        '/var/opt/mgu-render/current/mgu_render_client.js': { RenderClient: class { connect() {} } },
+        '/var/opt/mgu-render/current/mgu_render_client.js': { RenderClient: class extends EventEmitter { connect() {} } },
         './aa-underlay': { createUnderlay },
         './aa-input-process': { createInput: ({ allowed }) => ({ enable: noop, setVisible: noop, ready: allowed, close: noop }) },
         './drivehub-state.js': { width: 1960, height: 572 },
@@ -50,6 +51,7 @@ test('service projects AA without the wheel and restores MAIN after touch timeou
             return adapter;
         } },
         './drivehub-session.js': (gpu, options) => {
+            renderer = gpu;
             options.aa.ready({ video: true }); setAAList = options.onAAList;
             dismissLayer = () => {
                 recovering = true;
@@ -61,8 +63,12 @@ test('service projects AA without the wheel and restores MAIN after touch timeou
                 options.onCaptureScreen(false, 'outside-touch-timeout');
             };
             setCamera = covered => {
-                options.aa.setVisible(!covered);
-                options.onCaptureScreen(!covered, covered ? 'renderer-covered' : 'renderer-uncovered');
+                if (!covered) recovering = true;
+                options.onCaptureScreen(false, covered ? 'renderer-covered' : 'renderer-uncovered');
+            };
+            expireCamera = () => {
+                options.aa.setVisible(false);
+                options.onCaptureScreen(false, 'renderer-cover-timeout');
             };
             return {
                 show(on) {
@@ -157,16 +163,55 @@ test('service projects AA without the wheel and restores MAIN after touch timeou
     assert.equal(commands.length, pollsWhileCovered, 'do not query or open HMI through the camera');
     context = aa;
     setCamera(false); await turn(); await tick(60);
+    assert.equal(shown, true);
+    assert.equal(armed, 2, 'a brief camera visit uses the current projection');
+    assert.equal(leases.get('aa-visible.lease'), 'all');
+    assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50', 'open 200 1000', 'open 1 50']);
+
+    setCamera(true); await tick(60); expireCamera(); await turn();
+    context = 'ok 4 900 0 0 0';
+    setCamera(false); await tick(60);
+    assert.equal(leases.get('aa-visible.lease'), false, 'a transitional HMI reply cannot resume input');
+    assert.equal(commands.at(-1), 'ctx');
+    context = aa; await tick(60);
     assert.equal(commands.at(-1), 'open 200 1000');
     await tick(); await tick(); await tick();
     assert.equal(shown, true);
     assert.equal(armed, 3);
 
+    playerChanged('playing');
+    renderer.emit('native-climate-touch');
+    context = 'ok 4 901 0 0 0';
+    await tick(); await tick();
+    assert.equal(shown, false, 'let the native climate page own the screen');
+    assert.equal(leases.get('aa-visible.lease'), false);
+    assert.equal(commands.at(-1), 'ctx');
+    context = aa; await tick();
+    assert.equal(commands.at(-1), 'open 200 1000');
+    await tick(); await tick(); await tick();
+    assert.equal(shown, true);
+    assert.equal(armed, 4);
+
+    const beforeLeaving = commands.filter(command => command !== 'ctx');
+    renderer.emit('native-climate-touch');
+    context = 'ok 4 901 0 0 0';
+    await tick();
+    context = menu;
+    await tick();
+    context = aa;
+    await tick();
+    assert.equal(shown, false, 'a later manual AA start stays native after selecting another page');
+    assert.deepEqual(commands.filter(command => command !== 'ctx'), beforeLeaving);
+    context = launcher;
+    await tick(); await tick(); await tick();
+    assert.equal(armed, 5);
+
     terminate(); await turn();
     assert.deepEqual(exits, []);
     await tick(); await tick();
     assert.deepEqual(commands.filter(command => command !== 'ctx'),
-        ['open 1 50', 'open 200 1000', 'open 1 50', 'open 200 1000', 'open 1 50', 'open 200 1000']);
+        ['open 1 50', 'open 200 1000', 'open 1 50', 'open 200 1000', 'open 1 50',
+            'open 200 1000', 'open 1 50', 'open 1 50', 'open 200 1000']);
     assert.deepEqual(exits, [0]);
     assert.equal(timers.size, 0);
 });
