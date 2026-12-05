@@ -173,6 +173,36 @@
         "ExteriorTemperature": "s"
       }
     },
+    "de.bmw.infotainment.climate.climatemaster.ClimateMaster": {
+      "instances": ["1"],
+      "attributes": {
+        "statusClimateSystemOn": "rs",
+        "statusAirCondAC": "rs",
+        "statusTemperature": "rs",
+        "statusSeatClimateHeating": "rs"
+      }
+    },
+    "de.bmw.body.steeringwheelcomfort.SteeringWheelClimate": {
+      "instances": ["1"],
+      "attributes": { "heatingState": "rs" }
+    },
+    "de.bmw.body.windowmaster.WindowLifterMaster": {
+      "instances": ["1"],
+      "attributes": { "windowStatus": "rs" }
+    },
+    "de.bmw.body.doorsandwindows.WindowsRoofMaster": {
+      "instances": ["1"],
+      "attributes": {
+        "statusWindowsRoofMasterDRD": "s",
+        "statusWindowsRoofMasterDVDR": "s",
+        "statusWindowsRoofMasterPSD": "s",
+        "statusWindowsRoofMasterPSDR": "s"
+      }
+    },
+    "de.bmw.body.interiorillumination.AmbientLight": {
+      "instances": ["1"],
+      "attributes": { "ambientLightActive": "rs" }
+    },
     "de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager": {
       "instances": [
         "AndroidAutoProjectedManagerInst1"

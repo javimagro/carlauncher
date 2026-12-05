@@ -3,12 +3,57 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net');
-const { start, report } = require('../../apps/javi_carlauncher/telemetria-mgu.js');
+const { start, report, comfortSignals } = require('../../apps/javi_carlauncher/telemetria-mgu.js');
 const { createPowerProbe, service: tasu, instance: tasuInstance } = require('../../apps/javi_carlauncher/potencia-hv.js');
 const { consume } = require('../../native/javi-carlab/telemetry-input.js');
 const { drawHome } = require('../../native/javi-carlab/drivehub-view.js');
-const { vehicleReadings, createVehicleDisplay } = require('../../native/javi-carlab/vehicle-readings.js');
+const { vehicleReadings, comfortReadings, createVehicleDisplay } = require('../../native/javi-carlab/vehicle-readings.js');
 const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+test('comfort data keeps valid zones and BMW states, expires and discards late notifications', async (t) => {
+    const callbacks = new Map(), stopped = [];
+    const values = {
+        statusClimateSystemOn: [{ operationZone: 'DRIVER', airConditioningOn: true }, { operationZone: 2, airConditioningOn: false }],
+        statusAirCondAC: { statusAirCondAC: [{ operationZone: 0, acButton: false }] },
+        statusTemperature: [{ operationZone: 'DRIVER', targetTemperature: 21.5 },
+            { operationZone: 'PASSENGER', targetTemperature: 99 }, { operationZone: 7, targetTemperature: 23 }],
+        statusSeatClimateHeating: [{ operationZone: 'DRIVER', actualIntensityLevel: 2 },
+            { operationZone: 'DRIVER', actualIntensityLevel: 3 }, { operationZone: 'PASSENGER', actualIntensityLevel: 0 }],
+        heatingState: { functionalityCoded: true, availability: true, heating: false },
+        windowStatus: [{ windowId: 'PASSENGER', windowMovement: 2 }, { windowId: 'DRIVERREAR', windowMovement: 'NO_MOVEMENT' }],
+        ambientLightActive: false
+    };
+    const options = { definitions: comfortSignals };
+    const probe = start({ buildTypedProxy(service, instance) {
+        assert.equal(instance, '1');
+        const [, , fields] = comfortSignals.find(([name]) => name === service);
+        const proxy = { init() {}, waitUntilAvailable() {}, shutdown() { stopped.push(service); } };
+        for (const [field, [access]] of Object.entries(fields)) {
+            proxy[field] = {
+                subscribe(callback) { callbacks.set(field, callback); return field; },
+                unsubscribe() {},
+                getValue() { assert(access.includes('r')); return values[field]; }
+            };
+        }
+        return proxy;
+    } }, setTimeout, clearTimeout, options);
+    t.after(() => probe.stop());
+    await turn();
+    callbacks.get('statusWindowsRoofMasterDRD')({ statusPositionWindowRegulatorDRD: 'ZWISCHENSTELLUNG' });
+    callbacks.get('statusWindowsRoofMasterDVDR')({ statusPositionWindowRegulatorDRDR: 3 });
+    callbacks.get('statusWindowsRoofMasterPSD')({ statusPositionWindowRegulatorPSD: 2 });
+    const read = now => comfortReadings(new Map(probe.snapshot().map(row => [row.signal, row])), now);
+    const now = Date.now(), readings = JSON.parse(JSON.stringify(read(now)));
+    assert.deepEqual(readings, { climate: { all: { acButtonOn: false }, driver: { systemOn: true, targetCelsius: 21.5 },
+        passenger: { systemOn: false, seatHeatingLevel: 0 } }, steeringWheelHeating: false,
+        windowMovement: { passenger: 'OPENING', rearDriver: 'NO_MOVEMENT' }, windowPosition: { driver: 'partly_open', passenger: 'open' },
+        ambientLightingOn: false });
+    assert.deepEqual(JSON.parse(JSON.stringify(read(now + 31000))), { climate: {}, windowMovement: {}, windowPosition: {} });
+    assert.equal(await probe.stop(), true);
+    callbacks.get('statusClimateSystemOn')([{ operationZone: 'DRIVER', airConditioningOn: false }]);
+    assert.equal(read(now).climate.driver.systemOn, true);
+    assert.equal(stopped.length, comfortSignals.length);
+});
 
 test('the probe reads named fields only and unsubscribes when closed', async () => {
     const removed = [];

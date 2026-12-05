@@ -20,6 +20,13 @@
 - Se comprobó la ruta de IPC con el trabajador real y un puente simulado, incluida la retirada del formato. Pasaron 421 comprobaciones nativas en Windows y Linux x86-64 mediante QEMU. El preload ELF x86-64 se compiló con avisos como errores y requiere como máximo GLIBC 2.17. El hash está en `tools/aa-format-runtime/SHA256SUMS.txt`. Pendiente observar una ruta con recarga y la recepción del porcentaje en Google Maps en el i4.
 - El pronóstico avanzado entrega energía, distancia y potencia previstas. En el contrato comprobado faltan la identidad y las coordenadas del cargador para traspasar la parada a BMW. Consumo, capacidad útil y temperatura HV requieren un receptor compatible con el modelo avanzado. [Contratos del receptor](NAVEGACION-INTERFAZ.md#batería-y-autonomía-en-el-receptor-bmw)
 
+## 2026-12-05 · Asistente durante el guiado BMW y consultas de confort
+
+- Se contrastaron OpenAI y Gemini con CarLauncher Android y el adaptador vigente. El mapa BMW ofrece acceso directo a la conversación. La búsqueda solo abre resultados cuando admite la orden el transporte OAP. El guiado activo continúa y la aplicación deja la selección del destino en pantalla.
+- Las herramientas reutilizan Radio FM/DAB, los ajustes de ruta, las cinco preferencias de presentación y la voz del guiado, y el botón de preacondicionamiento HV. Se añadió lectura temporal de climatización, temperatura seleccionada, calefacción, ventanillas e iluminación ambiental. La operación HV mantiene la distinción entre solicitud y feedback del vehículo.
+- Se inventariaron 728 interfaces del catálogo privado y se contrastaron los caminos de voz de Hmi8 mediante REA y LLVM. La climatización del habitáculo y las ventanillas tienen controles BMW identificados. Queda verificar identidad y permisos OAP, equipamiento y confirmación física antes de integrarlos como órdenes de BMWLauncher. [Capacidades y evidencia](ASISTENTE-VEHICULO-MGU21.md)
+- Verificación local con 637 pruebas del emulador, sintaxis y carga de 10 módulos con Node 8.16.2, contratos de telemetría, navegación y radio, enlace OAP con 21 módulos y donante sintético, y 32 capturas en ambos tamaños y temas. Se conserva la versión del manifiesto. Pendiente comprobar conexión con los proveedores, lectura y órdenes físicas, micrófono y audio en el i4. No hubo conexión ni instalación en la unidad.
+
 ## 2026-12-05 · Color y profundidad del mapa BMW
 
 - Se comparó la misma posición y encuadre con la 0.2.58. La paleta da más contraste al agua, el terreno y la zona urbana. Los bordes distinguen las vías del fondo y se rellenan después de trazar los cruces. El degradado de distancia se dibuja sobre la cartografía en perspectiva antes de la ruta, la flecha y los controles.

@@ -75,11 +75,11 @@ function draw(surface) {
         button('assistant:voices-up', 'Anterior', x + 20, y + 353, 200, 48, { disabled: !offset });
         button('assistant:voices-down', 'Siguiente', x + w - 220, y + 353, 200, 48, { disabled: offset + 4 >= provider.voices.length });
     } else if (s.panel === 'assistant') {
-        text(({ idle: 'Listo', connecting: 'Conectando…', ready: 'Conectado', thinking: 'Consultando…', error: 'Listo', listening: 'Escuchando…' })[a.status] || a.status,
-            x + 20, y + 89, 18, p.accent);
+        text(({ idle: 'Listo', connecting: 'Conectando…', ready: 'Conectado', thinking: 'Consultando…', error: 'Revisa el aviso', listening: 'Escuchando…' })[a.status] || a.status,
+            x + 20, y + 89, 18, a.status === 'error' ? p.warn : p.accent);
         text(a.input || 'Pide una emisora, una tarjeta o los datos del coche.', x + 20, y + 124, 20, p.secondary, w - 40);
         wrap(a.answer || 'Por ejemplo: «Pon Onda Cero» o «Muéstrame el tiempo».', x + 20, y + 185, w - 40, 21, p.text, 5);
-        text(a.audio, x + 20, y + 333, 16, p.secondary, w - 40);
+        wrap(a.message || a.audio, x + 20, y + 313, w - 40, 16, a.message ? p.warn : p.secondary, 2);
         button('assistant:write', 'Escribir', x + 20, y + 350, 156, 52, { primary: true, disabled: a.busy });
         button('assistant:listen', a.status === 'listening' ? 'Terminar' : 'Hablar', x + 188, y + 350, 148, 52, { disabled: a.busy && a.status !== 'listening' });
         button('assistant:stop', 'Detener', x + 348, y + 350, 148, 52);

@@ -54,6 +54,39 @@ const signals = [
     }]
 ];
 
+const comfortSignals = [
+    ['de.bmw.infotainment.climate.climatemaster.ClimateMaster', '1', {
+        statusClimateSystemOn: ['rs', 'operationZone', 'airConditioningOn'],
+        statusAirCondAC: ['rs', 'operationZone', 'acButton'],
+        statusTemperature: ['rs', 'operationZone', 'targetTemperature'],
+        statusSeatClimateHeating: ['rs', 'operationZone', 'actualIntensityLevel']
+    }],
+    ['de.bmw.body.steeringwheelcomfort.SteeringWheelClimate', '1', {
+        heatingState: ['rs', 'functionalityCoded', 'availability', 'heating']
+    }],
+    ['de.bmw.body.windowmaster.WindowLifterMaster', '1', {
+        windowStatus: ['rs', 'windowId', 'windowMovement']
+    }],
+    ['de.bmw.body.doorsandwindows.WindowsRoofMaster', '1', {
+        statusWindowsRoofMasterDRD: ['s', 'statusPositionWindowRegulatorDRD'],
+        statusWindowsRoofMasterDVDR: ['s', 'statusPositionWindowRegulatorDRDR'],
+        statusWindowsRoofMasterPSD: ['s', 'statusPositionWindowRegulatorPSD'],
+        statusWindowsRoofMasterPSDR: ['s', 'statusPositionWindowRegulatorPSDR']
+    }],
+    ['de.bmw.body.interiorillumination.AmbientLight', '1', {
+        ambientLightActive: ['rs']
+    }]
+];
+const climateZones = ['ALL_ZONES', 'DRIVER', 'PASSENGER', 'DRIVER_2ND_TIER', 'PASSENGER_2ND_TIER', 'DRIVER_3RD_TIER', 'PASSENGER_3RD_TIER'];
+const windowZones = ['DRIVER', 'PASSENGER', 'DRIVERREAR', 'PASSENGERREAR'];
+const zonedSignals = {
+    statusClimateSystemOn: climateZones,
+    statusAirCondAC: climateZones,
+    statusTemperature: climateZones,
+    statusSeatClimateHeating: climateZones,
+    windowStatus: windowZones
+};
+
 const resetOptionIds = { DEFAULT: 0, INDIVIDUAL: 1, REFUEL: 2, CHARGE: 3, STARTOFDRIVING: 4, LONGTERM: 5, AVERAGE: 6 };
 const journeyPeriods = { 1: 'individual', 3: 'charge', 4: 'trip', 5: 'factory' };
 
@@ -73,6 +106,24 @@ function sample(value, paths) {
         const raw = result.statusVWM;
         // Hmi8 uses bit 0 for the status-bar icon and treats 61–63 as unavailable.
         result.preconditioningActive = raw >= 0 && raw < 61 ? Boolean(raw & 1) : null;
+    }
+    return Object.keys(result).length ? result : null;
+}
+
+function sampleZones(value, paths, zones, signal) {
+    const list = Array.isArray(value) ? value : value && value[signal];
+    if (!Array.isArray(list) || list.length > (zones === windowZones ? 4 : 6)) return null;
+    const [zoneField, measurement] = paths;
+    const result = {}, seen = new Set();
+    for (const entry of list) {
+        if (!entry || typeof entry !== 'object') continue;
+        const zone = Number.isInteger(entry[zoneField]) ? zones[entry[zoneField]] : entry[zoneField];
+        if (!zones.includes(zone)) continue;
+        const fields = sample(entry, [measurement]);
+        if (!fields) continue;
+        if (seen.has(zone)) delete result[zone];
+        else result[zone] = fields[measurement];
+        seen.add(zone);
     }
     return Object.keys(result).length ? result : null;
 }
@@ -183,9 +234,11 @@ function start(builders, schedule = setTimeout, cancel = clearTimeout, options =
         const active = () => session.active && !stopped;
         const receive = value => {
             if (!active()) return;
-            const fields = signal === 'bcDataAll' ? sampleJourney(value, paths) : sample(value, paths);
+            const fields = signal === 'bcDataAll' ? sampleJourney(value, paths) :
+                zonedSignals[signal] ? sampleZones(value, paths, zonedSignals[signal], signal) : sample(value, paths);
+            const expires = readable || signal.indexOf('statusWindowsRoofMaster') === 0;
             samples.set(signal, { status: fields ? 'sample' : 'empty', sampledAt: Date.now(),
-                freshForMs: readable ? period * 3 : undefined, fields });
+                freshForMs: expires ? period * 3 : undefined, fields });
         };
         const fail = phase => {
             if (active() && samples.get(signal).status !== 'sample') samples.set(signal, { status: 'error', phase });
@@ -233,7 +286,7 @@ function start(builders, schedule = setTimeout, cancel = clearTimeout, options =
             for (const name of Object.keys(fields)) observe(session, proxy[name], fields[name], name);
         } catch (_) { reconnect(session, 'proxy'); }
     }
-    for (const [service, instance, fields] of signals) connect(service, instance, fields);
+    for (const [service, instance, fields] of options.definitions || signals) connect(service, instance, fields);
     return {
         snapshot: () => Array.from(samples, ([signal, result]) => ({ signal, ...result })),
         stop() {
@@ -248,10 +301,25 @@ function start(builders, schedule = setTimeout, cancel = clearTimeout, options =
 function report(builders, endpoint = '/run/javi-carlab/telemetry.sock') {
     const power = createPowerProbe(builders, { energyPeriodMs: 30000 });
     let probe;
+    let comfort;
+    let comfortClosing = Promise.resolve(true);
     let preconditioning;
     let socket;
     let timer;
     let requested = false, interactive = false, powerRequested = false, closing = Promise.resolve(true);
+
+    function syncComfort() {
+        if (interactive && probe) {
+            if (!comfort) comfortClosing.then(safe => {
+                if (safe && interactive && probe && !comfort) {
+                    comfort = start(builders, setTimeout, clearTimeout, { definitions: comfortSignals });
+                }
+            });
+        } else if (comfort) {
+            comfortClosing = comfort.stop();
+            comfort = undefined;
+        }
+    }
 
     function send() {
         if (!probe) return;
@@ -269,7 +337,8 @@ function report(builders, endpoint = '/run/javi-carlab/telemetry.sock') {
             return;
         }
         if (!socket.connecting && !socket.destroyed && !socket.bufferSize) {
-            socket.write(JSON.stringify({ version: 1, records: probe.snapshot().concat(power.snapshot(), power.energySnapshot()),
+            const records = probe.snapshot().concat(power.snapshot(), power.energySnapshot(), comfort ? comfort.snapshot() : []);
+            socket.write(JSON.stringify({ version: 1, records,
                 preconditioning: preconditioning ? preconditioning.snapshot() : undefined }) + '\n');
         }
     }
@@ -279,6 +348,7 @@ function report(builders, endpoint = '/run/javi-carlab/telemetry.sock') {
             interactive = !!on;
             if (interactive && probe && !preconditioning) preconditioning = createPreconditioning(builders);
             if (!interactive && preconditioning) { preconditioning.stop(); preconditioning = undefined; }
+            syncComfort();
         },
         setPower(on) {
             powerRequested = !!on;
@@ -292,6 +362,7 @@ function report(builders, endpoint = '/run/javi-carlab/telemetry.sock') {
                     if (!safe || !requested || probe) return;
                     probe = start(builders);
                     if (interactive) preconditioning = createPreconditioning(builders);
+                    syncComfort();
                     power.show(powerRequested);
                     timer = setInterval(send, 1000);
                     send();
@@ -303,10 +374,11 @@ function report(builders, endpoint = '/run/javi-carlab/telemetry.sock') {
                 if (preconditioning) preconditioning.stop();
                 preconditioning = undefined;
                 probe = undefined;
+                syncComfort();
                 if (socket) { socket.destroy(); socket = undefined; }
             }
         }
     };
 }
 
-module.exports = { signals, start, report };
+module.exports = { signals, comfortSignals, start, report };
