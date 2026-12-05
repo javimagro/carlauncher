@@ -8,6 +8,8 @@ const { tileWindow, mapDetailLevel } = require('./cockpit-nds-tiles');
 const { drawTerrain } = require('./cockpit-map-terrain');
 const { mapGround } = require('./cockpit-view');
 const reframeMs = 450; // CarLauncher cockpit_route_reframe_ms at 788be1ca.
+const gpsGraceMs = 12000;
+const parkedGpsGraceMs = 120000;
 
 const samplePosition = { latitude: 0, longitude: 0 };
 const [originX, originY] = world(samplePosition, 13.5);
@@ -35,7 +37,8 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
     if (viewportHeight < h) background.d.fill(0, w * compositionBottom * 4);
     const area = { x: 0, y: 0, w, h: viewportHeight };
     const rgba = surface.d;
-    let position, previous, frame, bearing, detail, visibleRoads, targetZoom, transition;
+    let position, previous, frame, bearing, detail, visibleRoads, targetZoom, transition, lastRoadIds;
+    let holdingPosition = false;
     const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
         const t = i / (w - fadeStart - 1);
         return Math.round(255 * (1 - t * t * (3 - 2 * t)));
@@ -59,17 +62,23 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
         update(speed, at, location, animate = false) {
             const zoom = camera.update(speed, at);
             if (!source) return zoom;
-            if (location && Number.isFinite(location.latitude) && Math.abs(location.latitude) <= 90 &&
-                Number.isFinite(location.longitude) && Math.abs(location.longitude) <= 180) {
+            const hasFix = location && Number.isFinite(location.latitude) && Math.abs(location.latitude) <= 90 &&
+                Number.isFinite(location.longitude) && Math.abs(location.longitude) <= 180;
+            holdingPosition = false;
+            if (hasFix) {
                 if (!position || position.latitude !== location.latitude || position.longitude !== location.longitude) {
                     if (position) previous = position;
                 }
                 position = { latitude: location.latitude, longitude: location.longitude, at };
                 bearing = course.update(position, speed);
-            } else if (position && at - position.at > 12000) {
-                position = previous = undefined;
-                course.reset();
-                bearing = detail = undefined;
+            } else if (position && at - position.at > gpsGraceMs) {
+                holdingPosition = Number.isFinite(speed) && speed >= 0 && speed <= 0.5 &&
+                    at - position.at <= parkedGpsGraceMs;
+                if (!holdingPosition) {
+                    position = previous = lastRoadIds = undefined;
+                    course.reset();
+                    bearing = detail = undefined;
+                }
             }
             if (!position) {
                 frame = transition = undefined;
@@ -85,7 +94,7 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             const coverageZoom = transition ? Math.min(transition.from, zoom) : zoom;
             detail = mapDetailLevel(transition ? transition.from : zoom, detail);
             const ids = tileWindow(position, previous, w, viewportHeight, coverageZoom, orientation, detail);
-            if (location) source.update(ids, at);
+            if (hasFix || holdingPosition) source.update(ids, at);
             frame = { position, zoom: from, ids, orientation };
             return advance(at);
         },
@@ -95,8 +104,12 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             if (!source) drawFreeMap(commands, area, samplePosition, zoom, sampleRoads);
             else if (frame) {
                 if (source.terrain) drawTerrain(surface, area, frame.position, frame.zoom, frame.orientation, source.terrain(frame.ids));
-                visibleRoads = drawFreeMap(commands, area, frame.position, frame.zoom, source.roads(frame.ids), frame.orientation,
-                    () => source.roads(frame.ids, true));
+                const drawn = drawFreeMap(commands, area, frame.position, frame.zoom, source.roads(frame.ids), frame.orientation, [
+                    () => source.roads(frame.ids, true),
+                    () => lastRoadIds ? source.roads(lastRoadIds, true) : []
+                ]);
+                visibleRoads = drawn >= 0;
+                if (drawn === 0 || drawn === 1) lastRoadIds = frame.ids;
             }
             play(commands.words(), surface);
             for (let y = 0; y < h; y++) {
@@ -122,7 +135,8 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             if (!source) return;
             if (!frame) return 'no-position';
             const state = source.status();
-            return state === 'ready' && !visibleRoads ? 'unavailable' : state;
+            if (state === 'ready' && !visibleRoads) return 'unavailable';
+            return holdingPosition ? 'last-position' : state;
         },
         suspend() { transition = undefined; if (source) source.suspend(); },
         close() { if (source) source.close(); }

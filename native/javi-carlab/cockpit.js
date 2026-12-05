@@ -223,6 +223,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             if (visible && mapSource) {
                 const mapStatus = preview.status();
                 if (mapStatus === 'no-position') return 'Widget visible · Sin posición GPS';
+                if (mapStatus === 'last-position') return 'Widget visible · Última posición GPS';
                 if (mapStatus === 'unavailable') return 'Widget visible · Sin carreteras BMW para esta vista';
             }
             if (status) return status;

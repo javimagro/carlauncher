@@ -3,6 +3,7 @@
 ## Versión de prueba 0.2.55
 
 - El zoom del cuadro filtra variaciones de hasta 3 km/h alrededor de la última velocidad aceptada. Los cambios se animan durante 450 ms mientras el cuadro está visible, con los mismos límites de zoom en BMWLauncher.
+- En parado, la última posición válida se conserva hasta dos minutos si falta una nueva lectura GPS y la velocidad sigue indicando que el coche está detenido. Mientras se carga el nuevo detalle de mapa se aprovechan las vías BMW visibles de la ventana anterior.
 - El icono del tiempo crece hacia la izquierda. Se bajan icono, temperatura y lluvia y se aplica Roboto Condensed a tiempo, batería y potencia. Se ha comprobado el resultado en el renderizador de software. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.55)
 
 ## Versión de prueba 0.2.54
