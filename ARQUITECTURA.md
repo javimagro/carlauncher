@@ -1,5 +1,13 @@
 # Arquitectura de BMWLauncher para iDrive 8
 
+## Recursos, foco y datos de mapa desde 0.2.64
+
+La entrada OAP solo ejecuta acciones con permiso escrito, contexto reciente y toque confirmado. En espera, las muestras sincronizan los contadores de las vistas. El retorno mediante la casita retira la captura antes de solicitar el cambio al HMI. Se conserva el vencimiento nativo de 700 ms.
+
+La central y el cockpit comparten el modelo de marcador y la preferencia de navegación. Cada estilo tiene una capa reutilizable por iluminación en orientación frontal. El cargador NDS descarta ventanas obsoletas antes de proyectarlas y conserva padres que cubren la nueva vista. Las sesiones de detalle de POI tienen propietario y plazo propios. El guiado original tiene un ciclo de vida independiente.
+
+La carga de atlas se inicia al primer uso y valida su índice antes de publicar imágenes. La caché DriveHub se lee con límite y se escribe mediante sustitución atómica. Noticias cancela los tres transportes al salir de la tarjeta. El catálogo TDT puede seguir activo si el asistente mantiene una solicitud vigente. [Ensayos y mediciones](AUDITORIA-INTEGRAL-MGU21-2026-12.md)
+
 Lee este documento antes de modificar BMWLauncher. Las decisiones vigentes se mantienen aquí. La evolución, las incidencias y su verificación se registran en la [bitácora técnica](BITACORA.md).
 
 ## Producto y plataforma

@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-06 · Auditoría MGU21 y BMWLauncher 0.2.64
+
+- Desde la referencia `baa5011`, una sesión que pedía una imagen conservaba el atlas tras cerrar. Cinco ciclos retenían 39.523.225 bytes. El cierre libera el registro y la apertura de atlas es asíncrona y bajo demanda. La mediana del primer cuadro en seis aperturas calientes del banco en vacío pasó de 117,29 a 3,13 ms.
+- Se corrigieron la entrada sin permiso de captura, el rearme durante la salida a iDrive, la selección heredada al recuperar el mando, la caducidad de telemetría futura y el tratamiento de localidad anterior. Se reprodujeron y corrigieron los cierres tardíos de POI, TDT y Noticias. La espera de AA se comprueba visible y oculta mientras se conserva la sesión de vídeo.
+- `node --test emulator/split/*.test.js` pasó 683 pruebas en `8d7da2c`. `tools/Medir-Sesion.js`, `tools/Medir-Rendimiento.js`, `tools/Medir-Interaccion.js` y `tools/Medir-DibujoNavegacion.js` registran mediciones de PC. Se verificó con el kit oficial el enlace de 22 módulos OAP y el empaquetado de cinco componentes. Las tres variantes del indicador se probaron sobre NDS locales. [Informe completo, métricas, capturas y vuelta atrás](AUDITORIA-INTEGRAL-MGU21-2026-12.md)
+- Siguen pendientes en hardware la franja completa de climatización, las cámaras y testigos originales, la exclusividad de Hmi8, el uso del sensor 6 por Maps, el micrófono, la audición de TDT y los tiempos de la GPU. El sensor 23 sigue en la PR de ensayo.
+
 ## 2026-12-05 · Navegación, cargadores, radares y consumo de memoria
 
 - En la búsqueda libre, el receptor rechazaba la fase `configuration` que enviaba OAP. También se reprodujo una parada duplicada después de un fallo al calcular. El receptor admite la fase y el itinerario se actualiza al confirmar BMW el cálculo. Las respuestas tardías se comprueban contra la sesión y la identidad del POI.

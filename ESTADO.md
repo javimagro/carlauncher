@@ -1,4 +1,10 @@
-# Estado de BMWLauncher · 05-12-2026
+# Estado de BMWLauncher · 06-12-2026
+
+## Versión de prueba 0.2.64
+
+- Tres indicadores seleccionables en central y cockpit, cartografía local NDS y detalle de cargadores por los servicios BMW. El aviso de radar adapta su posición a los paneles y conserva el toque de AA.
+- El foco de mando caduca a los 700 ms. Se retira inmediatamente al pedir el retorno a iDrive. Las consultas de TDT, Noticias y POI dejan de pertenecer a la pantalla al salir. El atlas gráfico se abre bajo demanda.
+- Se verificaron 149 módulos con Node 8.16.2, nueve ELF, los cinco paquetes Store y 683 pruebas del commit de código. Pendientes en el i4 la composición con cámaras y avisos, la audición, el micrófono y el uso del sensor 6 por Maps. [Resultados de diciembre](AUDITORIA-INTEGRAL-MGU21-2026-12.md)
 
 ## Versión de prueba 0.2.63
 
