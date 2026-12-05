@@ -8,13 +8,14 @@ const { createIntegration } = require('../../native/javi-carlab/aa-integration')
 const controllerLease = require('../../native/javi-carlab/controller-lease');
 const homeContext = require('../../native/javi-carlab/home-context');
 
-test('service projects AA and restores BMWLauncher after touch timeout, camera, climate or shutdown', async () => {
+async function exerciseService(homeResult) {
     const menu = 'ok 1 11 0 0 0', launcher = 'ok 200 1000 0 0 0', aa = 'ok 1 50 0 0 0';
     const commands = [], exits = [], timers = new Map();
-    const frame = { id: 7 }, leases = new Map(), controllerEvents = [];
+    const frame = { id: 7 }, leases = new Map(), controllerEvents = [], passiveSamples = [];
     let context = menu, adapter, terminate, playerChanged, receive, disconnected, setAAList, dismissLayer, expireLayer;
     let recovering = false, deferContext, resumeContext, setCamera, expireCamera, renderer;
     let shown = false;
+    let home, completeReturn, heartbeat;
     let armed = 0;
     const noop = () => {};
     const turn = () => new Promise(resolve => setImmediate(resolve));
@@ -27,7 +28,12 @@ test('service projects AA and restores BMWLauncher after touch timeout, camera, 
         './tdt-trace': { createTrace: () => noop },
         './tdt-bmw-bridge': { createBridge: () => ({ stop: noop }) },
         './controller-lease.js': Object.assign({}, controllerLease, {
-            createLease: file => (on, mode = 'all') => { leases.set(path.posix.basename(file), on ? mode : false); return on; },
+            createLease(file) {
+                const key = path.posix.basename(file);
+                const update = (on, mode = 'all') => { leases.set(key, on ? mode : false); return on; };
+                update.current = () => !!leases.get(key);
+                return update;
+            },
             createGateProbe: () => Object.assign(async () => true, { aaReady: () => true })
         }),
         './installation.js': { createInstallation: () => async () => ({ applet: 1000 }) },
@@ -53,6 +59,7 @@ test('service projects AA and restores BMWLauncher after touch timeout, camera, 
         } },
         './drivehub-session.js': (gpu, options) => {
             renderer = gpu;
+            home = options.onExit;
             options.aa.ready({ video: true }); setAAList = options.onAAList;
             dismissLayer = () => {
                 recovering = true;
@@ -80,6 +87,7 @@ test('service projects AA and restores BMWLauncher after touch timeout, camera, 
                     options.aa.setVisible(on);
                 }, setHome: noop, setController: noop,
                 controller: event => controllerEvents.push(event),
+                trackController: event => passiveSamples.push(event),
                 close() { options.onCaptureScreen(false); return options.aa.close(); }
             };
         },
@@ -94,6 +102,9 @@ test('service projects AA and restores BMWLauncher after touch timeout, camera, 
                 deferContext = false;
                 return new Promise(resolve => { resumeContext = resolve; });
             }
+            if (homeResult && command === 'open 1 11') return new Promise(resolve => {
+                completeReturn = () => { if (homeResult === 'ok') context = menu; resolve(homeResult); };
+            });
             context = command === 'open 1 50' ? aa : launcher;
             return 'ok';
         }
@@ -103,7 +114,7 @@ test('service projects AA and restores BMWLauncher after touch timeout, camera, 
         __dirname: path.dirname(file), require: name => modules[name] || {}, console,
         process: { env: {}, once: (signal, callback) => { assert.equal(signal, 'SIGTERM'); terminate = callback; }, exit: code => exits.push(code) },
         setTimeout: (fn, ms) => { timers.set(ms, fn); return ms; }, clearTimeout: ms => timers.delete(ms),
-        setInterval: noop, clearInterval: noop
+        setInterval: (fn, ms) => { if (ms === 200) heartbeat = fn; }, clearInterval: noop
     }, { filename: file });
     await turn();
     context = launcher;
@@ -121,13 +132,41 @@ test('service projects AA and restores BMWLauncher after touch timeout, camera, 
     receive({ knob: 0, press: 0, tilt: 0 });
     await tick();
     assert.equal(leases.get('frontccu.lease'), 'aa');
+    if (homeResult) {
+        home();
+        assert.equal(leases.get('frontccu.lease'), false, 'the home tap immediately gives the wheel back to iDrive');
+        heartbeat(); assert.equal(leases.get('frontccu.lease'), false, 'between the tap and the context request');
+        await tick();
+        assert.equal(commands.at(-1), 'open 1 11', 'the original iDrive context is requested');
+        heartbeat(); assert.equal(leases.get('frontccu.lease'), false, 'while awaiting HMI confirmation');
+        receive({ knob: 11, press: 0, tilt: 0 });
+        assert.equal(controllerEvents.length, 0);
+        completeReturn(); await turn(); heartbeat();
+        assert.equal(shown, homeResult !== 'ok');
+        assert.equal(leases.get('frontccu.lease'), false, 'success and failure both leave the wheel with iDrive');
+        await tick(); heartbeat();
+        assert.equal(leases.get('frontccu.lease'), false);
+        assert.equal(commands.filter(command => command === 'open 1 11').length, 1);
+        return;
+    }
     receive({ back: true });
-    assert.equal(controllerEvents.length, 2);
+    assert.deepEqual(controllerEvents, [{ back: true }]);
+    assert.deepEqual(passiveSamples, [{ knob: 0, press: 0, tilt: 0 }]);
     disconnected();
     assert.equal(leases.get('frontccu.lease'), false);
     assert.equal(leases.get('aa-visible.lease'), 'all');
     assert.equal(adapter.status().state, 'playing');
     assert.equal(armed, 1);
+
+    // No OAP samples arrived during the disconnection. The first new wheel
+    // position restores the baseline without consuming the rotation or release.
+    receive({ knob: 21, press: 0, tilt: 0 });
+    assert.equal(passiveSamples.length, 2);
+    assert.equal(passiveSamples[1].knob, 21);
+    assert.equal(controllerEvents.length, 1);
+    await tick();
+    receive({ knob: 22, press: 0, tilt: 0 });
+    assert.equal(controllerEvents[1].knob, 22);
 
     deferContext = true;
     await tick();
@@ -215,4 +254,8 @@ test('service projects AA and restores BMWLauncher after touch timeout, camera, 
             'open 200 1000', 'open 1 50', 'open 1 50', 'open 200 1000']);
     assert.deepEqual(exits, [0]);
     assert.equal(timers.size, 0);
-});
+}
+
+test('service projects AA and restores BMWLauncher after touch timeout, camera, climate or shutdown', () => exerciseService());
+test('home releases the wheel before the service requests and confirms the return to iDrive', () => exerciseService('ok'));
+test('home keeps the wheel with iDrive when the service receives a return error', () => exerciseService('error'));

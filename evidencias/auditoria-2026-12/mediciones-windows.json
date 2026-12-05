@@ -1,0 +1,710 @@
+{
+  "platform": "Windows 11 x64",
+  "reference": "baa5011605f597e30f71f4a81d671c4328e4edd4",
+  "code": "8d7da2ca6cec185021b831a10afcb015c44e6164",
+  "base": {
+    "Medir-DibujoNavegacion": {
+      "node": "v8.16.2",
+      "samples": 200,
+      "words": 32877,
+      "p50": 10.738199,
+      "p95": 33.898201,
+      "max": 63.834999,
+      "retainedAtlasBytes": 39523225
+    },
+    "Medir-Rendimiento": {
+      "node": "v8.16.2",
+      "platform": "win32",
+      "modulesMs": 283.7352,
+      "artMs": 120.9704,
+      "drawMs": {
+        "median": 1.998701,
+        "p95": 10.738301,
+        "max": 33.8857
+      },
+      "image": {
+        "bytes": 23428,
+        "inline": {
+          "totalMs": 732.8504,
+          "maxTimerGapMs": 733.4579
+        },
+        "isolated": {
+          "totalMs": 1886.7639,
+          "maxTimerGapMs": 99.4919
+        }
+      },
+      "memory": {
+        "rss": 71880704,
+        "heapTotal": 35471360,
+        "heapUsed": 15955328,
+        "external": 31625282
+      }
+    },
+    "Medir-Interaccion": {
+      "node": "v8.16.2",
+      "platform": "win32",
+      "routePoints": 12000,
+      "navigationMs": {
+        "p50": 0.020001,
+        "p95": 0.0385,
+        "max": 0.4127
+      },
+      "stations": 1500,
+      "radioFavoritesMs": {
+        "p50": 0.0027,
+        "p95": 0.0038,
+        "max": 0.010999
+      }
+    },
+    "sesion-energia": {
+      "platform": "win32",
+      "node": "v8.16.2",
+      "cycles": 4,
+      "steps": 240,
+      "elapsedMs": 46551.50720000267,
+      "loadedMs": 172.44920098781586,
+      "firstFrameMs": [
+        109.80680099129677,
+        70.066899985075,
+        122.41709998250008,
+        54.90089997649193
+      ],
+      "inputToRecorderMs": {
+        "n": 272,
+        "p50": 47.089,
+        "p95": 49.691,
+        "max": 76.689
+      },
+      "loopDelayMs": {
+        "n": 2792,
+        "p50": 5.836,
+        "p95": 11.395,
+        "max": 137.472
+      },
+      "visibleFrameGapMs": {
+        "n": 816,
+        "p50": 47.349,
+        "p95": 51.351,
+        "max": 145.838
+      },
+      "frames": 820,
+      "words": 3626150,
+      "network": 0,
+      "hiddenFrames": 0,
+      "peakRss": 83132416,
+      "cpuMicroseconds": {
+        "user": 2797000,
+        "system": 453000
+      },
+      "memoryAfterClose": [
+        {
+          "rss": 60751872,
+          "heapTotal": 30752768,
+          "heapUsed": 9270968,
+          "external": 12364497
+        },
+        {
+          "rss": 57073664,
+          "heapTotal": 15024128,
+          "heapUsed": 8805344,
+          "external": 20269142
+        },
+        {
+          "rss": 65638400,
+          "heapTotal": 14499840,
+          "heapUsed": 8833192,
+          "external": 28173787
+        },
+        {
+          "rss": 73179136,
+          "heapTotal": 15024128,
+          "heapUsed": 8825976,
+          "external": 36078432
+        }
+      ],
+      "samples": [
+        {
+          "s": 0,
+          "rss": 57073664,
+          "heapUsed": 11860720,
+          "external": 19310800,
+          "handles": 5
+        },
+        {
+          "s": 31,
+          "rss": 68493312,
+          "heapUsed": 11659504,
+          "external": 28470215,
+          "handles": 6
+        }
+      ]
+    },
+    "atlas": [
+      {
+        "construct": 151.04,
+        "first": 215.45,
+        "loop": 444.54,
+        "rssDelta": 26.3203125,
+        "afterCloseDelta": 22.80078125,
+        "imagesAfter": 6,
+        "cpuMs": 595
+      },
+      {
+        "construct": 137.96,
+        "first": 141.6,
+        "loop": 248.37,
+        "rssDelta": 11.94140625,
+        "afterCloseDelta": 0.78515625,
+        "imagesAfter": 0,
+        "cpuMs": 250
+      },
+      {
+        "construct": 114.08,
+        "first": 122.01,
+        "loop": 177.52,
+        "rssDelta": 8.36328125,
+        "afterCloseDelta": 0.046875,
+        "imagesAfter": 0,
+        "cpuMs": 250
+      },
+      {
+        "construct": 108.66,
+        "first": 110.67,
+        "loop": 141.28,
+        "rssDelta": 8.33984375,
+        "afterCloseDelta": 0.05078125,
+        "imagesAfter": 0,
+        "cpuMs": 250
+      },
+      {
+        "construct": 115.51,
+        "first": 118.46,
+        "loop": 168.41,
+        "rssDelta": 10.984375,
+        "afterCloseDelta": -0.0625,
+        "imagesAfter": 0,
+        "cpuMs": 219
+      },
+      {
+        "construct": 109.02,
+        "first": 111.34,
+        "loop": 139.62,
+        "rssDelta": 11.15234375,
+        "afterCloseDelta": 0.4609375,
+        "imagesAfter": 0,
+        "cpuMs": 234
+      },
+      {
+        "construct": 114.17,
+        "first": 116.11,
+        "loop": 145.44,
+        "rssDelta": 8.19140625,
+        "afterCloseDelta": -0.21875,
+        "imagesAfter": 0,
+        "cpuMs": 188
+      }
+    ]
+  },
+  "final": {
+    "Medir-DibujoNavegacion": {
+      "node": "v8.16.2",
+      "samples": 200,
+      "words": 32735,
+      "p50": 0.4731,
+      "p95": 1.7882,
+      "max": 26.578201,
+      "retainedAtlasBytes": 0
+    },
+    "Medir-Rendimiento": {
+      "node": "v8.16.2",
+      "platform": "win32",
+      "modulesMs": 169.457601,
+      "artMs": 68.900401,
+      "drawMs": {
+        "median": 1.2542,
+        "p95": 4.3473,
+        "max": 18.480799
+      },
+      "image": {
+        "bytes": 23428,
+        "inline": {
+          "totalMs": 306.3684,
+          "maxTimerGapMs": 321.287799
+        },
+        "isolated": {
+          "totalMs": 635.1979,
+          "maxTimerGapMs": 46.3995
+        }
+      },
+      "memory": {
+        "rss": 75223040,
+        "heapTotal": 52248576,
+        "heapUsed": 15928432,
+        "external": 26941105
+      }
+    },
+    "Medir-Interaccion": {
+      "node": "v8.16.2",
+      "platform": "win32",
+      "routePoints": 12000,
+      "navigationMs": {
+        "p50": 0.0073,
+        "p95": 0.024601,
+        "max": 0.0985
+      },
+      "stations": 1500,
+      "radioFavoritesMs": {
+        "p50": 0.0007,
+        "p95": 0.003599,
+        "max": 0.0065
+      }
+    },
+    "sesion-energia": {
+      "platform": "win32",
+      "node": "v8.16.2",
+      "cycles": 4,
+      "steps": 240,
+      "elapsedMs": 46073.22140100598,
+      "loadedMs": 264.6992010176182,
+      "firstFrameMs": [
+        86.99919998645782,
+        5.6463010013103485,
+        3.885201007127762,
+        5.236999988555908
+      ],
+      "inputToRecorderMs": {
+        "n": 272,
+        "p50": 46.676,
+        "p95": 50.551,
+        "max": 58.325
+      },
+      "loopDelayMs": {
+        "n": 2768,
+        "p50": 5.88,
+        "p95": 13.442,
+        "max": 88.623
+      },
+      "visibleFrameGapMs": {
+        "n": 816,
+        "p50": 47.335,
+        "p95": 52.343,
+        "max": 91.306
+      },
+      "frames": 820,
+      "words": 3625850,
+      "network": 0,
+      "hiddenFrames": 0,
+      "peakRss": 68243456,
+      "cpuMicroseconds": {
+        "user": 3281000,
+        "system": 422000
+      },
+      "memoryAfterClose": [
+        {
+          "rss": 61038592,
+          "heapTotal": 30752768,
+          "heapUsed": 9419800,
+          "external": 12430033
+        },
+        {
+          "rss": 49860608,
+          "heapTotal": 15024128,
+          "heapUsed": 8997112,
+          "external": 12430033
+        },
+        {
+          "rss": 52838400,
+          "heapTotal": 18169856,
+          "heapUsed": 9025824,
+          "external": 12898511
+        },
+        {
+          "rss": 56516608,
+          "heapTotal": 21839872,
+          "heapUsed": 9018272,
+          "external": 12561105
+        }
+      ],
+      "samples": [
+        {
+          "s": 0,
+          "rss": 38965248,
+          "heapUsed": 11836656,
+          "external": 1311209,
+          "handles": 5
+        },
+        {
+          "s": 31,
+          "rss": 53202944,
+          "heapUsed": 11159016,
+          "external": 12898511,
+          "handles": 6
+        }
+      ]
+    },
+    "atlas": [
+      {
+        "construct": 82.23,
+        "first": 137.01,
+        "loop": 558.52,
+        "rssDelta": 12.2890625,
+        "afterCloseDelta": 10.69921875,
+        "imagesAfter": 0,
+        "cpuMs": 313
+      },
+      {
+        "construct": 6.54,
+        "first": 10.9,
+        "loop": 518.97,
+        "rssDelta": 2.6640625,
+        "afterCloseDelta": 2.7109375,
+        "imagesAfter": 0,
+        "cpuMs": 188
+      },
+      {
+        "construct": 0.88,
+        "first": 3.31,
+        "loop": 87.04,
+        "rssDelta": 2.59765625,
+        "afterCloseDelta": 0.2421875,
+        "imagesAfter": 0,
+        "cpuMs": 93
+      },
+      {
+        "construct": 0.89,
+        "first": 8.49,
+        "loop": 72.14,
+        "rssDelta": 2.828125,
+        "afterCloseDelta": 0.48828125,
+        "imagesAfter": 0,
+        "cpuMs": 172
+      },
+      {
+        "construct": 0.74,
+        "first": 2.94,
+        "loop": 66.47,
+        "rssDelta": 2.6171875,
+        "afterCloseDelta": 0.48046875,
+        "imagesAfter": 0,
+        "cpuMs": 47
+      },
+      {
+        "construct": 0.62,
+        "first": 2.77,
+        "loop": 53.69,
+        "rssDelta": 2.73046875,
+        "afterCloseDelta": 0.42578125,
+        "imagesAfter": 0,
+        "cpuMs": 78
+      },
+      {
+        "construct": 0.75,
+        "first": 2.81,
+        "loop": 54.38,
+        "rssDelta": 3.00390625,
+        "afterCloseDelta": 0.71875,
+        "imagesAfter": 0,
+        "cpuMs": 63
+      }
+    ]
+  },
+  "soakDuringAudit": {
+    "platform": "win32",
+    "node": "v8.16.2",
+    "cycles": 2,
+    "steps": 4200,
+    "elapsedMs": 433619.2973000109,
+    "loadedMs": 262.7410989999771,
+    "firstFrameMs": [
+      70.53519999980927,
+      5.751901000738144
+    ],
+    "inputToRecorderMs": {
+      "n": 2380,
+      "p50": 45.46,
+      "p95": 76.94,
+      "max": 375.053
+    },
+    "loopDelayMs": {
+      "n": 20448,
+      "p50": 6.131,
+      "p95": 38.03,
+      "max": 326.557
+    },
+    "visibleFrameGapMs": {
+      "n": 7140,
+      "p50": 47.382,
+      "p95": 83.747,
+      "max": 400.003
+    },
+    "frames": 7142,
+    "words": 31979242,
+    "network": 0,
+    "hiddenFrames": 0,
+    "peakRss": 61702144,
+    "cpuMicroseconds": {
+      "user": 12282000,
+      "system": 1469000
+    },
+    "memoryAfterClose": [
+      {
+        "rss": 53411840,
+        "heapTotal": 18694144,
+        "heapUsed": 9456400,
+        "external": 12430033
+      },
+      {
+        "rss": 49549312,
+        "heapTotal": 15024128,
+        "heapUsed": 9961624,
+        "external": 12430033
+      }
+    ],
+    "samples": [
+      {
+        "s": 0,
+        "rss": 38318080,
+        "heapUsed": 11841544,
+        "external": 1386501,
+        "handles": 3
+      },
+      {
+        "s": 30,
+        "rss": 50384896,
+        "heapUsed": 10930936,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 61,
+        "rss": 50339840,
+        "heapUsed": 11921216,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 92,
+        "rss": 50851840,
+        "heapUsed": 12377216,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 122,
+        "rss": 53317632,
+        "heapUsed": 11861152,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 153,
+        "rss": 53477376,
+        "heapUsed": 12314528,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 184,
+        "rss": 53518336,
+        "heapUsed": 12275280,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 214,
+        "rss": 53800960,
+        "heapUsed": 13275800,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 245,
+        "rss": 51089408,
+        "heapUsed": 10858712,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 275,
+        "rss": 51404800,
+        "heapUsed": 11116888,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 305,
+        "rss": 52985856,
+        "heapUsed": 11278424,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 335,
+        "rss": 53125120,
+        "heapUsed": 13212992,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 366,
+        "rss": 53354496,
+        "heapUsed": 12981528,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 396,
+        "rss": 52920320,
+        "heapUsed": 12236976,
+        "external": 12430033,
+        "handles": 4
+      },
+      {
+        "s": 427,
+        "rss": 49926144,
+        "heapUsed": 12373464,
+        "external": 12430033,
+        "handles": 4
+      }
+    ]
+  },
+  "soakProcessWindows": {
+    "samples": 78,
+    "peakChildrenObserved": 2,
+    "last": {
+      "s": 432,
+      "readBytes": 6569228,
+      "writeBytes": 2841,
+      "children": 1,
+      "childrenWorkingSet": 10612736.0
+    }
+  },
+  "tdtLoopback": {
+    "faults": 1,
+    "firstFrameMs": 969,
+    "ringObservedGapMs": {
+      "p50": 51,
+      "p95": 93,
+      "max": 731
+    },
+    "frames": 250,
+    "pcmBytes": 2342988,
+    "initialLoss": 71164,
+    "pcmContinuous": true,
+    "advancesWhileBlocked": 13
+  },
+  "elf": [
+    {
+      "path": "native/javi-carlab/bin/ffmpeg",
+      "mode": "0755",
+      "sha256": "5e2789d8377dbe5b9513715118b8a9d1e4be708f31771ad94b7d87678ecebf46",
+      "git_mode": "100755",
+      "interpreter": null,
+      "needed": [],
+      "max_glibc": null
+    },
+    {
+      "path": "native/javi-carlab/bin/tdt-demux",
+      "mode": "0755",
+      "sha256": "5fc148008d01d86d457e23e8e2cb0e79b6c4fe3bb93c93c875619326fad74bb3",
+      "git_mode": "100755",
+      "interpreter": null,
+      "needed": [],
+      "max_glibc": null
+    },
+    {
+      "path": "native/javi-carlab/bin/tdt-vaapi",
+      "mode": "0755",
+      "sha256": "330f7cdc815af55b095875d455aeb9260d172bfe0522b2e903eb08e83bd1c232",
+      "git_mode": "100755",
+      "interpreter": "/lib/ld-linux-x86-64.so.2",
+      "needed": [
+        "libm.so.6",
+        "libva.so.1",
+        "libva-drm.so.1",
+        "libpthread.so.0",
+        "libc.so.6"
+      ],
+      "max_glibc": "GLIBC_2.27"
+    },
+    {
+      "path": "native/javi-carlab/bin/tdt-pcm",
+      "mode": "0755",
+      "sha256": "c9224f601bb00cb8cb557822ea41aa2af056dabb03ff7509e08714597b72d674",
+      "git_mode": "100755",
+      "interpreter": "/lib/ld-linux-x86-64.so.2",
+      "needed": [
+        "libpthread.so.0",
+        "libc.so.6",
+        "libdl.so.2"
+      ],
+      "max_glibc": "GLIBC_2.17"
+    },
+    {
+      "path": "native/javi-carlab/bin/nds-read",
+      "mode": "0755",
+      "sha256": "aed6534eb3eab4d936f66dedcd48ba5caf6a0d112b9dab76b230a7cb254555b7",
+      "git_mode": "100644",
+      "interpreter": "/lib/ld-linux-x86-64.so.2",
+      "needed": [
+        "libc.so.6",
+        "libm.so.6"
+      ],
+      "max_glibc": "GLIBC_2.14"
+    },
+    {
+      "path": "native/javi-carlab/bin/aa-capture",
+      "mode": "0755",
+      "sha256": "b5a6a197ec1c6685580e39101bce155ee0b0b68ccb202f6d9a43ea7e115c55ad",
+      "git_mode": "100644",
+      "interpreter": "/lib/ld-linux-x86-64.so.2",
+      "needed": [
+        "libc.so.6"
+      ],
+      "max_glibc": "GLIBC_2.17"
+    },
+    {
+      "path": "native/javi-render-climate/mgu-render",
+      "mode": "0755",
+      "sha256": "840cde2e83b742a9b548355bd49e32626b3f52c9ffa2305f21beb6027f1b0f06",
+      "git_mode": "100644",
+      "interpreter": "/lib/ld-linux-x86-64.so.2",
+      "needed": [
+        "libwayland-client.so.0",
+        "libwayland-egl.so.1",
+        "libEGL.so.1",
+        "libGLESv2.so.2",
+        "libm.so.6",
+        "libdl.so.2",
+        "libc.so.6"
+      ],
+      "max_glibc": "GLIBC_2.17"
+    },
+    {
+      "path": "native/javi-ccu-gate/javi-ccu-gate.so",
+      "mode": null,
+      "sha256": "877a1b9d5fb47844dda549758e39fa10b7f3e2130ed54ffe1f2ee93827c7180c",
+      "git_mode": "100644",
+      "interpreter": null,
+      "needed": [
+        "libc.so.6",
+        "libdl.so.2",
+        "libpthread.so.0"
+      ],
+      "max_glibc": "GLIBC_2.17"
+    },
+    {
+      "path": "native/javi-aa-format/javi-aa-format.so",
+      "mode": null,
+      "sha256": "9acc25820dc30669942d2916354945cc2da6ccdb3968b2165f9d4a7678d34c5d",
+      "git_mode": "100644",
+      "interpreter": null,
+      "needed": [
+        "libc.so.6",
+        "libpthread.so.0",
+        "libdl.so.2"
+      ],
+      "max_glibc": "GLIBC_2.17"
+    }
+  ]
+}

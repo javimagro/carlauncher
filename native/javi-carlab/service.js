@@ -75,7 +75,9 @@ function controllerState() {
     return { visible: launcherVisible, contextAt, gate, returnContext, exitFailed, ccuReady, screenConfirmed };
 }
 
-function controllerReason(now) { return captureReason(controllerState(), now); }
+function controllerReason(now) {
+    return homeRequest || homeDeadline ? 'Volviendo a iDrive' : captureReason(controllerState(), now);
+}
 
 function aaRequirement() {
     if (!inspectGate.aaReady()) return 'aa-gate-restart-required';
@@ -168,8 +170,9 @@ const session = createSession(gpu, {
         }
     },
     onExit() {
-        if (!launcherVisible || !returnContext || homeDeadline) return;
+        if (!launcherVisible || !returnContext || homeRequest || homeDeadline) return;
         homeRequest = true;
+        releaseController();
         session.setHome('pending');
     },
     cacheFile: path.join(dataDirectory, 'drivehub-cache.json'),
@@ -209,9 +212,10 @@ gpu.on('native-climate-touch', () => {
     if (launcherVisible && screenConfirmed && !homeRequest && !homeDeadline) climateTouchUntil = Date.now() + 1600;
 });
 const input = listen('/run/javi-carlab/controller.sock', (event) => {
-    if (event.back && controllerReason(Date.now()) !== 'Captura activa') return;
     if (!event.skip && !event.back) ccuReady = true;
-    session.controller(event);
+    if (!stopping && lease.current() && controllerReason(Date.now()) === 'Captura activa') {
+        session.controller(event);
+    } else if (!event.skip && !event.back) session.trackController(event);
 }, (err) => console.warn('BMWLauncher: entrada OAP: ' + err.code), undefined, () => {
     ccuReady = false;
     releaseController();
@@ -232,7 +236,8 @@ function networkError(code) {
     return Object.assign(new Error(code), { code });
 }
 
-async function onlineApp() {
+async function onlineApp(owner) {
+    if (owner && owner.cancelled) throw networkError('CANCELLED');
     if (!fs.existsSync(uplinkLease)) throw networkError('UPLINK_OFFLINE');
     const uid = appUid(directory, launcherId);
     if (!uid || !authorizeApp({ oap: directory, uplink, id: launcherId, uid })) throw networkError('UPLINK_APP');
@@ -240,22 +245,27 @@ async function onlineApp() {
     // The upstream uplink rescans app registrations every five seconds.
     for (let i = 0; i < 7 && !fs.existsSync(lease); i++) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
+        if (owner && owner.cancelled) throw networkError('CANCELLED');
     }
     if (!fs.existsSync(uplinkLease)) throw networkError('UPLINK_OFFLINE');
     if (!fs.existsSync(lease)) throw networkError('UPLINK_APP');
     return uid;
 }
 
-async function downloadAsApp(url, limit, timeout = 36000) {
-    const uid = await onlineApp();
+async function downloadAsApp(url, limit, timeout = 36000, owner) {
+    const uid = await onlineApp(owner);
+    if (owner && owner.cancelled) throw networkError('CANCELLED');
     return new Promise((resolve, reject) => {
-        execFile(process.execPath, [path.join(__dirname, 'drivehub-network.js'), url, String(limit)], {
+        const child = execFile(process.execPath, [path.join(__dirname, 'drivehub-network.js'), url, String(limit)], {
             uid, gid: uid, encoding: 'buffer', maxBuffer: limit + 1024, timeout
         }, (err, bytes, stderr) => {
+            if (owner) owner.removeListener('cancel', cancel);
             if (!err) { resolve(bytes); return; }
             const code = String(stderr).trim();
             reject(networkError(/^[A-Z0-9_]{2,45}$/.test(code) ? code : err.killed ? 'ETIMEDOUT' : 'UPLINK_WORKER'));
         });
+        function cancel() { child.kill(); }
+        if (owner) owner.once('cancel', cancel);
     });
 }
 

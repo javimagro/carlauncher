@@ -10,7 +10,7 @@ const { cameraProjection, geo, world } = require('../../native/javi-carlab/navig
 const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
 const { map } = require('../../native/javi-carlab/drivehub-state');
-const { Recorder, pack } = require('../../native/javi-carlab/vendor/kit_record');
+const { Recorder, pack, layerById } = require('../../native/javi-carlab/vendor/kit_record');
 
 const location = { latitude: 40.41, longitude: -3.70 };
 const nav = { state: 'inactive', theme: 'day', points: [], destinations: [], segments: [] };
@@ -48,13 +48,13 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
         const cv = new Recorder(1960, 520);
         drawNavigation(cv, { ...nav, theme: mode }, vehicle, 1, 2000, ui);
         assert.equal(ui.tiles.status().ready, true);
+        assert.ok([...cv.layersUsed].some(id => layerById.get(id).words.includes(pack('#FF9C32'))), 'the frame draws the orange vehicle layer');
         return cv.words();
     };
     const day = frame('day');
     assert.ok(day.includes(pack('#FFF5DC')));
     assert.ok(day.includes(pack('#B5AE96')));
     assert.ok(day.includes(pack([226, 242, 247, 140])));
-    assert.ok(day.includes(pack('#FF9C32')));
     assert.ok(frame('night').includes(pack('#A49A82')));
     assert.equal(child.requests.length, 1);
     const centre = [map.x + map.w / 2, map.y + map.h / 2];

@@ -13,8 +13,8 @@ const thermalLabels = [
 const valid = (raw, max) => Number.isInteger(raw) && raw >= 0 && raw <= max;
 
 function staleSample(record, now) {
-    return Number.isFinite(record.sampledAt) && Number.isFinite(record.freshForMs) &&
-        now - record.sampledAt >= record.freshForMs;
+    return Number.isFinite(record.sampledAt) && (now < record.sampledAt ||
+        Number.isFinite(record.freshForMs) && now - record.sampledAt >= record.freshForMs);
 }
 
 function freshFields(records, signal, now) {
@@ -64,17 +64,19 @@ function vehicleReadings(records, now) {
     const journey = field('bcDataAll');
     const journeyRecord = records && records.get('bcDataAll');
     const energy = field('batteryEnergyHv');
+    const power = field('batteryPowerHv').kw;
+    const preconditioning = field('statusPredictiveThermalManagement').preconditioningActive;
     return {
         soc: valid(battery, 200) ? battery / 2 : undefined,
         range: valid(range, 4094) ? range : undefined,
         outside: valid(outside, 254) ? outside / 2 - 40 : undefined,
         batteryTemperature: valid(batteryTemperature, 254) ? batteryTemperature - 50 : undefined,
-        preconditioning: field('statusPredictiveThermalManagement').preconditioningActive === true,
+        preconditioning: typeof preconditioning === 'boolean' ? preconditioning : undefined,
         speed: valid(speed, 0xfffe) ? speed / 64 : undefined,
         altitude: position['position.heightValid'] === true ? position['position.height.rawLengthMeter'] : undefined,
         location: position['position.coordinatesValid'] === true && Number.isFinite(lat) && Math.abs(lat) <= 90 &&
             Number.isFinite(lon) && Math.abs(lon) <= 180 ? { latitude: lat, longitude: lon } : undefined,
-        power: field('batteryPowerHv').kw,
+        power: Number.isFinite(power) ? power : undefined,
         batteryEnergy: energy.capacityWh > 0 && valid(energy.capacityWh, 200000) && valid(energy.availableWh, energy.capacityWh)
             ? { availableWh: energy.availableWh, capacityWh: energy.capacityWh } : undefined,
         currentConsumption: currentConsumption(journey),

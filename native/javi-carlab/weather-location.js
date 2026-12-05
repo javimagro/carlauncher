@@ -22,7 +22,7 @@ function nameFor(location, get) {
         bounds.map(value => value.toFixed(6)).join(',');
     return Promise.resolve().then(() => get(url, 16 * 1024)).then((bytes) => {
         const { features } = JSON.parse(bytes.toString('utf8'));
-        if (!Array.isArray(features)) return '';
+        if (!Array.isArray(features)) return {};
         const municipalities = new Set(), provinces = new Set();
         for (const feature of features) {
             const p = feature && feature.properties;
@@ -32,17 +32,26 @@ function nameFor(location, get) {
             if (p.nationallevel.endsWith('/4thOrder')) municipalities.add(name);
             else if (p.nationallevel.endsWith('/3rdOrder')) provinces.add(name);
         }
-        if (municipalities.size === 1) return municipalities.values().next().value;
-        return provinces.size === 1 ? provinces.values().next().value : '';
-    }).catch(() => '');
+        if (municipalities.size === 1) return { name: municipalities.values().next().value, nameKind: 'municipality' };
+        return provinces.size === 1 ? { name: provinces.values().next().value, nameKind: 'province' } : {};
+    }).catch(() => ({}));
 }
 function createWeather(options, changed) {
     const clock = options.now || Date.now;
-    let cache = options.cache;
-    if (!cache || !validLocation(cache.location) || !Number.isFinite(cache.at) || !cache.value || !Number.isFinite(cache.value.temp)) cache = null;
-    if (cache && cache.nameSource !== nameSource) {
-        cache = Object.assign({}, cache, { value: Object.assign({}, cache.value, { name: '' }) });
+    let cache, classifySavedName = false;
+    function restore(item) {
+        if (cache || !item || !validLocation(item.location) || !Number.isFinite(item.at)) return;
+        const v = item.value;
+        if (!v || !Number.isFinite(v.temp) || typeof v.name !== 'string' || v.name.length > 100 ||
+            !Array.isArray(v.hours) || v.hours.length > 3 || !v.hours.every(h => h && typeof h.time === 'string') ||
+            !Array.isArray(v.dailyRain) || v.dailyRain.length > 7 || !v.dailyRain.every(day =>
+                day && typeof day.label === 'string' && Array.isArray(day.hours) && day.hours.length <= 25 &&
+                day.hours.every(h => h && typeof h.label === 'string'))) return;
+        classifySavedName = item.nameSource === nameSource && !!v.name && v.nameKind !== 'province' && v.nameKind !== 'municipality';
+        cache = item.nameSource === nameSource && !classifySavedName ? item :
+            Object.assign({}, item, { value: Object.assign({}, v, { name: '', nameKind: undefined }) });
     }
+    restore(options.cache);
     let location, active = false, closed = false, pending = false, generation = 0, checkAt = 0, retryAt = 0, failed = false;
     let value, status = 'location';
     function usable(now) {
@@ -53,6 +62,7 @@ function createWeather(options, changed) {
     }
     function publish(now) {
         const next = usable(now);
+        if (next) next.previousLocation = !location || distance(cache.location, location) >= movementKm;
         const nextStatus = failed ? 'offline' : next ? 'ready' : !location ? 'location' : 'loading';
         if (next !== value || nextStatus !== status) { value = next; status = nextStatus; changed(value, status, cache && cache.at); }
     }
@@ -72,8 +82,9 @@ function createWeather(options, changed) {
             publish(now);
             if (pending || now < retryAt || now < checkAt) return;
             checkAt = now + checkMs;
-            if (cache && cache.nameSource === nameSource && now >= cache.at &&
-                now - cache.at < refreshMs && distance(cache.location, location) < movementKm) return;
+            const recent = cache && cache.nameSource === nameSource && now >= cache.at &&
+                now - cache.at < refreshMs && distance(cache.location, location) < movementKm;
+            if (recent && !classifySavedName) return;
             const request = { location, generation };
             const valid = () => !closed && active && request.generation === generation && location && distance(request.location, location) < movementKm;
             const requestPoint = rounded(location);
@@ -81,16 +92,19 @@ function createWeather(options, changed) {
             Promise.resolve().then(() => {
                 if (!valid()) return;
                 const savedName = cache && cache.nameSource === nameSource &&
-                    distance(cache.location, request.location) < 0.025 && cache.value.name;
+                    distance(cache.location, request.location) < 0.025 && cache.value.name && cache.value.nameKind &&
+                    { name: cache.value.name, nameKind: cache.value.nameKind };
                 const name = savedName || nameFor(request.location, options.get);
-                const forecast = Promise.resolve().then(() => options.get(options.url(requestPoint), 512 * 1024))
+                const forecast = recent ? Promise.resolve(cache.value) : Promise.resolve().then(() => options.get(options.url(requestPoint), 512 * 1024))
                     .then((bytes) => valid() ? options.parse(JSON.parse(bytes.toString('utf8')), '') : undefined);
                 return Promise.all([forecast, name]);
             }).then((result) => {
                 if (!result || !valid()) return;
                 const [forecast, name] = result;
                 if (!forecast) return;
-                cache = { location: request.location, at: clock(), nameSource, value: Object.assign(forecast, { name }) };
+                cache = { location: recent ? cache.location : request.location, at: recent ? cache.at : clock(), nameSource,
+                    value: Object.assign({}, forecast, { name: name.name || '', nameKind: name.nameKind }) };
+                classifySavedName = false;
                 if (options.store) options.store(cache);
                 retryAt = 0; failed = false;
             }).catch(() => {
@@ -102,9 +116,15 @@ function createWeather(options, changed) {
                 if (!closed && active) publish(clock());
             });
         },
+        restore,
         snapshot: usable,
         suspend,
         close() { closed = true; suspend(); }
     };
 }
-module.exports = { createWeather, distance, validLocation, refreshMs, movementKm };
+function weatherPlace(weather) {
+    const place = weather.nameKind === 'province' ? 'Prov. de ' + weather.name : weather.name;
+    if (weather.previousLocation) return place ? 'Anterior · ' + place : 'Posición anterior';
+    return place;
+}
+module.exports = { createWeather, distance, validLocation, refreshMs, movementKm, weatherPlace };

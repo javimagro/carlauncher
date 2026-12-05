@@ -3,11 +3,12 @@ const { fork } = require('child_process');
 const path = require('path');
 const { createCourse } = require('./cockpit-free-map');
 const { createChime } = require('./road-alert-sound');
+const rearmAfterMs = 15000;
 
 function createRoadAlerts(options, changed) {
     const clock = options.now || Date.now, course = createCourse(), sound = options.chime || createChime(options.audio);
     let worker, seq = 0, waiting, alarm, candidate, since, lastFix, lastSent, lastRoute, lastMode;
-    let retry = 0, audible, warned, repeat = 0, overspeed = false, latestFix, confirmedAt;
+    let retry = 0, audible, warned, lastSeenWarned, repeat = 0, overspeed = false, latestFix, confirmedAt;
     function clear() {
         if (alarm || candidate) sound.stop();
         if (alarm) changed();
@@ -36,6 +37,7 @@ function createRoadAlerts(options, changed) {
             if (lastSent !== latestFix || clock() - lastSent > 4000) { clear(); return; }
             const next = m.alert;
             if (!next) { clear(); return; }
+            if (next.id === warned) lastSeenWarned = lastSent;
             if (candidate !== next.id) { clear(); candidate = next.id; since = lastSent; }
             if (lastSent - since < 1500) return;
             confirmedAt = lastSent;
@@ -44,6 +46,9 @@ function createRoadAlerts(options, changed) {
         return peer;
     }
     function update(mode, vehicle, fixAt, speedAt, nav, quiet, now) {
+        // One gong per approach. A short GPS dropout or renderer cover should
+        // not restart the same gong while the car is still near the camera.
+        if (warned !== undefined && (now < lastSeenWarned || now - lastSeenWarned >= rearmAfterMs)) warned = undefined;
         if (mode !== lastMode) { suspend(); lastMode = mode; }
         if (!mode || !vehicle.location || !(vehicle.speed >= 5) || !Number.isFinite(fixAt) || now < fixAt || now - fixAt > 4000) {
             if (worker || lastFix !== undefined) suspend();
@@ -76,7 +81,7 @@ function createRoadAlerts(options, changed) {
         if (speeding && !overspeed) repeat = 0;
         overspeed = speeding;
         if (!quiet && (speeding ? now >= repeat : warned !== alarm.id && now - since < 5500)) {
-            if (sound.play(speeding)) { warned = alarm.id; repeat = now + 1000; }
+            if (sound.play(speeding)) { warned = alarm.id; lastSeenWarned = confirmedAt; repeat = now + 1000; }
         }
         return Object.assign({ speeding, speed: freshSpeed ? Math.round(vehicle.speed) : null }, alarm);
     }

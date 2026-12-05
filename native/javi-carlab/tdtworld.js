@@ -2,8 +2,9 @@
 
 const fs = require('fs');
 const path = require('path');
+const { EventEmitter } = require('events');
 const download = require('./drivehub-network.js');
-const { loadPhoto } = require('./drivehub-data.js');
+const { loadPhoto, readCache } = require('./drivehub-data.js');
 const { dropImage } = require('./vendor/kit_record.js');
 const catalog = require('./tdt-catalog.js');
 const { createLogos } = require('./tdt-logos.js');
@@ -67,12 +68,13 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         programOffset: null, status: 'loading', guideStatus: 'loading', playback: 'idle'
     };
     let entries = [];
+    let loadedCountry, cacheRead;
     let guide;
     let fanart;
     let active = false;
     let closed = false;
     let generation = 0, guideGeneration = 0;
-    let update;
+    let update, catalogRequest, guideRequest;
     let catalogDue = 0;
     let guideDue = 0;
     let artUrl;
@@ -86,8 +88,35 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     const logos = createLogos(change);
     const guideLoader = createGuideLoader();
     const hashes = {};
-    let guideWrites = Promise.resolve();
-    const catalogWaiters = new Set();
+    let datasetWrites = Promise.resolve();
+    const catalogWaiters = new Map();
+
+    function interested() {
+        return !closed && (active || Array.from(catalogWaiters.values()).some(alive => alive()));
+    }
+    function stopRequest(owner) {
+        if (owner && !owner.cancelled) { owner.cancelled = true; owner.emit('cancel'); }
+    }
+    function cancelGuide() {
+        guideGeneration++;
+        stopRequest(guideRequest);
+        guideLoader.cancel();
+    }
+    function cancelRefresh() {
+        generation++;
+        update = null;
+        stopRequest(catalogRequest);
+        cancelGuide();
+    }
+    function getWhile(owner, current) {
+        return async (url, limit) => {
+            if (!current()) throw new Error('CANCELLED');
+            const bytes = get === download ? await get(url, limit, undefined, undefined, owner) : await get(url, limit, undefined, owner);
+            // A closed card must not parse bytes, hash a dataset or start a fallback.
+            if (!current()) throw new Error('CANCELLED');
+            return bytes;
+        };
+    }
 
     function savePrefs() { save(file('settings.json'), prefs); }
     function selected() { return state.channels[state.channel]; }
@@ -144,9 +173,9 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
                 fanart = fixture.tdtFanart;
             }
         } else {
-            const cached = loadJson(channelFile(country), []);
-            entries = Array.isArray(cached) ? catalog.orderChannels(country, cached) : [];
+            entries = [];
         }
+        loadedCountry = fixture || !channelFile(country) ? country : undefined;
         state.guideStatus = guide ? 'ready' : 'loading';
         state.status = entries.length ? 'ready' : 'loading';
         catalogDue = guideDue = 0;
@@ -154,9 +183,9 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         setChannels(prefs.resume ? prefs.last[country] : undefined);
     }
 
-    function saveGuide(cache, bytes, current) {
+    function saveDataset(cache, bytes, current) {
         const temporary = cache + '.tmp';
-        guideWrites = guideWrites.then(() => {
+        datasetWrites = datasetWrites.then(() => {
             if (!current()) return;
             return new Promise(resolve => {
                 const remove = () => fs.unlink(temporary, () => resolve());
@@ -166,10 +195,10 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
                 });
             });
         });
-        return guideWrites;
+        return datasetWrites;
     }
 
-    function loadGuide(country, current) {
+    function loadGuide(country, current, fetchGuide) {
         const slots = [
             { name: 'epg', set: (value) => { guide = value; state.guideStatus = 'ready'; } },
             { name: 'fanart', set: (value) => { fanart = value; } }
@@ -186,7 +215,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         const restored = Promise.all(slots.map((slot, i) => cached[i] && !hashes[slot.name] &&
             install(slot, cached[i]).catch(() => false)));
         // If the server is unavailable we can still display the verified local parser output.
-        return catalog.version(country, get).then(async version => {
+        return catalog.version(country, fetchGuide).then(async version => {
             await restored;
             if (!version || typeof version !== 'object') return false;
             const results = await Promise.all(slots.map(async (slot, i) => {
@@ -194,8 +223,8 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
                 const hash = i === 0 ? version.version : version.fanartVersion;
                 if ((!hash && i === 1) || (hash && hash === hashes[slot.name])) return true;
                 try {
-                    const bytes = await catalog.dataset(country, slot.name, hash, undefined, get);
-                    if (await install(slot, bytes) && cached[i]) await saveGuide(cached[i], bytes, current);
+                    const bytes = await catalog.dataset(country, slot.name, hash, undefined, fetchGuide);
+                    if (await install(slot, bytes) && cached[i]) await saveDataset(cached[i], bytes, current);
                     return true;
                 } catch (_) { return false; }
             }));
@@ -206,18 +235,42 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     function refresh(time, catalogOnly) {
         if ((!active && !catalogOnly) || fixture || update || (time < catalogDue && (catalogOnly || time < guideDue))) return;
         const country = prefs.country;
+        if (loadedCountry !== country) {
+            if (cacheRead) return;
+            const readGeneration = generation;
+            const wanted = () => interested() && country === prefs.country && generation === readGeneration;
+            cacheRead = readCache(channelFile(country), 4 * 1024 * 1024, wanted).then(cached => {
+                cacheRead = undefined;
+                if (wanted()) {
+                    loadedCountry = country;
+                    if (Array.isArray(cached)) {
+                        entries = catalog.orderChannels(country, cached.filter(item => item && typeof item.id === 'string' &&
+                            typeof item.name === 'string' && Array.isArray(item.sources)));
+                    }
+                    if (entries.length) {
+                        state.status = 'ready';
+                        setChannels(prefs.resume ? prefs.last[country] : undefined);
+                    }
+                }
+                // A country change during the read coalesces to its latest catalogue.
+                if (interested()) refresh(now(), !active);
+            });
+            return;
+        }
         const job = ++generation;
-        const current = () => !closed && job === generation;
+        const current = () => job === generation && interested();
         const tasks = [];
         if (time >= catalogDue) {
             if (!entries.length) { state.status = 'loading'; change(); }
-            tasks.push(catalog.loadCatalog(country, get).then((value) => {
+            catalogRequest = new EventEmitter();
+            tasks.push(catalog.loadCatalog(country, getWhile(catalogRequest, current)).then((value) => {
                 if (!current()) return;
                 const item = selected();
                 entries = value;
                 state.status = 'ready';
                 catalogDue = time + 6 * interval;
-                save(channelFile(country), value);
+                const cache = channelFile(country);
+                if (cache) saveDataset(cache, JSON.stringify(value), current);
                 const id = startup && prefs.resume ? prefs.last[country] : item && item.id;
                 setChannels(id);
             }, () => {
@@ -230,7 +283,8 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         if (!catalogOnly && time >= guideDue) {
             const guideJob = guideGeneration;
             const guideCurrent = () => current() && guideJob === guideGeneration;
-            tasks.push(loadGuide(country, guideCurrent).then(ok => {
+            guideRequest = new EventEmitter();
+            tasks.push(loadGuide(country, guideCurrent, getWhile(guideRequest, guideCurrent)).then(ok => {
                 if (!guideCurrent()) return;
                 if (!ok) state.guideStatus = guide ? 'cached' : 'offline';
                 guideDue = time + (ok ? interval : retry);
@@ -424,9 +478,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         const cycle = (values, current) => values[(values.indexOf(current) + direction + values.length) % values.length];
         if (index === 0) {
             prefs.country = cycle(Object.keys(catalog.countries), prefs.country);
-            generation++;
-            guideLoader.cancel();
-            update = null;
+            cancelRefresh();
             readCountry();
         }
         if (index === 1) prefs.seconds = cycle(seconds, prefs.seconds);
@@ -444,10 +496,13 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
             if (closed || !alive()) return Promise.resolve('cancelled');
             if (!countryLoaded) { readCountry(); countryLoaded = true; }
             const country = prefs.country, deadline = Date.now() + 12000;
-            refresh(now(), true);
             return new Promise((resolve) => {
                 let timer;
-                function finish(status) { clearTimeout(timer); catalogWaiters.delete(finish); resolve(status); }
+                function finish(status) {
+                    clearTimeout(timer); catalogWaiters.delete(finish);
+                    if (!interested()) cancelRefresh();
+                    resolve(status);
+                }
                 function check() {
                     if (closed || !alive() || prefs.country !== country) { finish('cancelled'); return; }
                     if (state.channels.length || state.status === 'ready' || state.status === 'cached') { finish('ready'); return; }
@@ -455,7 +510,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
                     if (Date.now() >= deadline) { finish('loading'); return; }
                     timer = setTimeout(check, 100);
                 }
-                catalogWaiters.add(finish); check();
+                catalogWaiters.set(finish, alive); refresh(now(), true); check();
             });
         },
         playNamed(id) { if (!closed) playChannel(state.channels.findIndex((c) => c.id === id)); },
@@ -475,8 +530,11 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
             if (!focused && (active || state.mode !== 'browse')) {
                 setMode('browse');
             }
-            if (active && !focused) { guideGeneration++; guideLoader.cancel(); }
+            const wasActive = active;
             active = focused;
+            if (wasActive && !focused) {
+                if (interested()) cancelGuide(); else cancelRefresh();
+            }
             if (!active) { logos.load(prefs.country, []); return; }
             if (!countryLoaded) { readCountry(); countryLoaded = true; }
             refresh(time);
@@ -556,15 +614,14 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         },
         video: () => tdtPlayer && tdtPlayer.frame(),
         close() {
-            if (closed) return guideWrites;
+            if (closed) return datasetWrites;
             closed = true;
-            catalogWaiters.forEach((finish) => finish('cancelled'));
-            generation++;
-            guideLoader.cancel();
+            for (const finish of catalogWaiters.keys()) finish('cancelled');
+            cancelRefresh();
             clearArt();
             logos.close();
             stop();
-            return guideWrites;
+            return datasetWrites;
         }
     };
 }

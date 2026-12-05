@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createWeather, refreshMs } = require('../../native/javi-carlab/weather-location');
+const { createWeather, refreshMs, weatherPlace } = require('../../native/javi-carlab/weather-location');
 const { createData, parseWeather, weatherUrl } = require('../../native/javi-carlab/drivehub-data');
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(setImmediate); };
 const point = { latitude: 40.4168, longitude: -3.7038 };
@@ -42,6 +42,7 @@ test('weather waits for valid car GPS and uses that location, never a default ci
     assert.equal(query.get('propertyName'), 'nationallevel,nameunit');
     assert.equal(f.localityRequests[0].limit, 16 * 1024);
     f.update(null); assert.equal(f.snapshot().name, 'Madrid');
+    assert.equal(weatherPlace(f.snapshot()), 'Anterior · Madrid');
     f.advance(refreshMs * 2); f.update(null); assert.equal(f.snapshot(), undefined);
     assert.equal(f.changes.at(-1).status, 'location'); f.weather.close();
 });
@@ -78,7 +79,8 @@ test('the point lookup prefers the municipality and uses a unique province at am
     assert.equal(municipality.snapshot().name, 'Pedrezuela'); municipality.weather.close();
     const province = setup(null, null, () => localities(unit('Barcelona', '3rdOrder'),
         unit('Tiana', '4thOrder'), unit('Badalona', '4thOrder')));
-    province.update(); await settle(); assert.equal(province.snapshot().name, 'Barcelona'); province.weather.close();
+    province.update(); await settle(); assert.equal(province.snapshot().name, 'Barcelona');
+    assert.equal(weatherPlace(province.snapshot()), 'Prov. de Barcelona'); province.weather.close();
     for (const getLocality of [() => locality(), () => Promise.reject(new Error('OFFLINE'))]) {
         const f = setup(null, null, getLocality);
         f.update(); await settle();
@@ -110,7 +112,9 @@ test('persistent forecasts require coordinates and age; old fixed-city caches ca
     await settle(); assert.equal(legacy.snapshot().name, 'Madrid'); assert.equal(legacy.requests.length, 1); legacy.weather.close();
     const fresh = setup(null, { at: 999999, location: point, nameSource: 'ign-wms',
         value: Object.assign({}, value, { name: 'Madrid' }) });
-    fresh.update(); await settle(); assert.equal(fresh.requests.length, 0);
+    fresh.update(); assert.equal(fresh.snapshot().name, ''); await settle();
+    assert.equal(fresh.localityRequests.length, 1); assert.equal(fresh.snapshot().nameKind, 'municipality');
+    assert.equal(fresh.requests.length, 0);
     fresh.update(moved); assert.equal(fresh.snapshot().temp, 20); fresh.advance(60000); fresh.update(moved); await settle(); assert.equal(fresh.requests.length, 1); fresh.weather.close();
     const distant = setup(null, { at: 999999, location: point, value });
     distant.update(moved); assert.equal(distant.snapshot(), undefined); await settle(); distant.weather.close();

@@ -28,8 +28,9 @@ function lookupForUplink() {
     };
 }
 
-function download(url, limit, lookup, redirects = 3) {
+function download(url, limit, lookup, redirects = 3, owner) {
     return new Promise((resolve, reject) => {
+        if (owner && owner.cancelled) { reject(new Error('CANCELLED')); return; }
         const address = new URL(url);
         if (address.protocol !== 'https:' || address.username || address.password || address.port
             || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(address.hostname)) {
@@ -48,7 +49,7 @@ function download(url, limit, lookup, redirects = 3) {
         }, (res) => {
             if (redirects && [301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
                 res.resume();
-                try { resolve(download(new URL(res.headers.location, address).href, limit, lookup, redirects - 1)); }
+                try { resolve(download(new URL(res.headers.location, address).href, limit, lookup, redirects - 1, owner)); }
                 catch (error) { reject(error); }
                 return;
             }
@@ -71,7 +72,12 @@ function download(url, limit, lookup, redirects = 3) {
         const deadline = setTimeout(() => request.destroy(Object.assign(new Error('Tiempo de espera agotado'), {
             code: 'ETIMEDOUT'
         })), 8500);
-        request.on('close', () => clearTimeout(deadline));
+        function cancel() { request.destroy(new Error('CANCELLED')); }
+        if (owner) owner.once('cancel', cancel);
+        request.on('close', () => {
+            clearTimeout(deadline);
+            if (owner) owner.removeListener('cancel', cancel);
+        });
         request.on('error', reject);
     });
 }

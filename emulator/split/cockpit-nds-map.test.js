@@ -130,11 +130,12 @@ test('the latest GPS window reuses overlapping data and ignores replies after hi
     worker.emit('message', { seq: requests[0].seq, tiles: [[a, [line], []], [b, [line], []]] });
     assert.equal(loader.roads([b, c]).length, 1);
     assert.equal(loader.roads([b, c])[0].kind, 'linked');
+    assert.equal(requests.length, 2, 'the new window is sent immediately after the obsolete reply');
     loader.update([b, c], 3000);
     assert.equal(requests.length, 2);
     worker.emit('message', { seq: requests[1].seq, tiles: [[b, [line], []], [c, [line], []]] });
     assert.equal(loader.roads([b, c]).length, 2);
-    assert.equal(loader.roads([a]).length, 1, 'nearby streets remain cached beyond the current window');
+    assert.equal(loader.roads([a]).length, 0, 'a tile no longer wanted was never materialized');
     loader.suspend();
     const revision = loader.revision();
     worker.emit('message', { seq: requests[1].seq, tiles: [[a, [line], []]] });
@@ -162,6 +163,27 @@ test('a partial map reply preserves visible streets until the map product change
     loader.update([near, margin], 8000);
     worker.emit('message', { seq: request.seq, version: 'b', tiles: [[near, [], []]] });
     assert.equal(loader.roads([near]).length, 0);
+});
+
+test('an obsolete tile is rejected before its coordinates are accessed; its shared parent stays available', t => {
+    const worker = new EventEmitter(), requests = [];
+    worker.send = value => requests.push(value); worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker }); t.after(() => loader.close());
+    const a = tileId(15, 1, 1), b = tileId(15, 2, 1), far = tileId(15, 500, 500);
+    const parent = tileId(13, 0, 0);
+    const stale = ['road', 0, 0, 1, 1];
+    Object.defineProperty(stale, 1, { get() { throw Error('Obsolete vertex accessed'); } });
+    loader.update([a], 1000); loader.update([b], 1100);
+    worker.emit('message', { seq: requests[0].seq, tiles: [[a, [stale], []], [parent, [['linked', 0,0,1,1]], []]] });
+    assert.equal(requests.length, 2);
+    assert.equal(loader.roads([b])[0].kind, 'linked');
+    loader.update([far], 1200);
+    const revision = loader.revision();
+    worker.emit('message', { seq: requests[1].seq, tiles: [[b, [stale], []]] });
+    assert.deepEqual(requests[2].keys, [far]);
+    assert.equal(loader.revision(), revision);
+    worker.emit('message', { seq: requests[2].seq, tiles: [] });
+    assert.equal(loader.loading(), false);
 });
 
 test('BMD terrain distinguishes land, urban ground and water and preserves strip breaks', () => {
@@ -257,7 +279,7 @@ test('BMW map waits for GPS, requests the current location and expires a prolong
     assert.equal(windows.length, 0);
     const visible = map.update(35, 2000, malta);
     const active = map.render(visible), centre = (160 * active.w + 200) * 4;
-    assert.deepEqual(Array.from(active.d.subarray(centre, centre + 4)), [255, 156, 50, 255]);
+    assert(active.d[centre] > active.d[centre + 2] + 60, 'the orange marker covers the GPS anchor');
     assert(windows[0].includes(containing(malta, tileOrigin(windows[0][0]).level)));
     assert.equal(map.update(35, 3000), visible);
     assert.equal(map.update(35, 15000), 'no-position');

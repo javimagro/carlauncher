@@ -24,9 +24,9 @@ const waitTitle = 'Esperando conexión con el teléfono';
 const cycleMs = 4000;
 const pulseDurationMs = 2300;
 const artwork = loadArtwork('aa-logo.rgba.gz');
-const sparkDirections = Array.from({ length: 10 }, (_, i) => {
-    const angle = (i * 36 + 12) * Math.PI / 180;
-    return { x: Math.cos(angle), y: Math.sin(angle), delay: i % 3 * 65, distance: 0.30 + i % 4 * 0.026 };
+const glintDirections = [28, 141, 259].map(degrees => {
+    const angle = degrees * Math.PI / 180;
+    return [Math.cos(angle), Math.sin(angle)];
 });
 
 function showsConnectionWait(status, frame) {
@@ -52,38 +52,35 @@ function drawConnectionWait(cv, box, elapsed) {
     const gap = 28;
     const x = box.x + box.w / 2;
     const y = box.y + (box.h - gap - font) / 2;
-    const glint = Math.sin(Math.PI * clamp(phase / 850));
+    const glint = Math.sin(Math.PI * clamp(phase / 1150));
     const glow = artwork('glow');
     cv.alpha(0.42 + 0.58 * glint);
     cv.image(glow, x - diameter / 2, y - diameter / 2, diameter, diameter);
     cv.alpha(1);
     for (let i = 0; i < 3; i++) {
-        const progress = (phase - 380 - i * 198) / 1420;
+        const progress = (phase - 210 - i * 300) / 1450;
         if (progress <= 0 || progress >= 1) continue;
-        const opacity = Math.min(1, progress * 9) * Math.pow(1 - progress, 1.65);
-        const radius = diameter * (0.23 + 0.245 * easeOut(progress));
-        cv.arc(x, y, radius - 5, radius + 5, 0, 360, [28, 110, 255, Math.round(23 * opacity)]);
-        cv.arc(x, y, radius - 2.5, radius + 2.5, 0, 360, [59, 146, 255, Math.round(67 * opacity)]);
-        cv.arc(x, y, radius - 1, radius + 1, 0, 360, [124, 197, 255, Math.round(222 * opacity)]);
-    }
-    for (const spark of sparkDirections) {
-        const progress = (phase - 395 - spark.delay) / 990;
-        if (progress <= 0 || progress >= 1) continue;
-        const radius = diameter * (0.1 + spark.distance * easeOut(progress));
-        const px = x + spark.x * radius, py = y + spark.y * radius;
-        const opacity = Math.min(1, progress * 8) * (1 - progress);
-        cv.circle(px, py, 4 * opacity + 1, [55, 148, 255, Math.round(76 * opacity)]);
-        cv.circle(px, py, 1.9 * opacity + 0.5, [199, 230, 255, Math.round(240 * opacity)]);
+        // Constant radial speed keeps successive wavefronts distinct all the way out.
+        const radius = diameter * (0.25 + 0.24 * progress);
+        const opacity = Math.sin(Math.PI * progress);
+        cv.arc(x, y, radius - 3, radius + 3, 0, 360, [45, 133, 218, Math.round(65 * opacity)]);
+        cv.arc(x, y, radius - 1, radius + 1, 0, 360, [128, 192, 244, Math.round(190 * opacity)]);
+        const [dx, dy] = glintDirections[i];
+        const color = [192, 221, 243, Math.round(212 * opacity)];
+        cv.circle(x + radius * dx, y + radius * dy, 2.4, color);
+        cv.circle(x - radius * dx, y - radius * dy, 1.8, color);
     }
 
     const arrival = elapsed === undefined ? 1 : easeOut(clamp(elapsed / 470));
     const logo = artwork('android-auto');
-    const h = diameter * 0.44 * (0.9 + 0.1 * arrival + 0.065 * glint);
-    const w = h * logo.w / logo.h;
-    cv.alpha(0.56 + 0.44 * arrival);
-    cv.image(logo, x - w / 2, y - h / 2, w, h);
+    const h = diameter * 0.44 * (0.9 + 0.1 * arrival);
+    if (logo) {
+        const w = h * logo.w / logo.h;
+        cv.alpha(0.56 + 0.44 * arrival);
+        cv.image(logo, x - w / 2, y - h / 2, w, h);
+    }
     cv.alpha(1);
-    cv.text(waitTitle, x, y + diameter / 2 + gap + font * 0.82, font, '#F0F5FF', loadingTitle);
+    cv.text(waitTitle, x, y + diameter / 2 + gap + font * 0.82, font, '#D5DFEB', loadingTitle);
 }
 function drawRecovery(cv, box, picture, now) {
     const x = picture ? picture.x + picture.w - 39 : box.x + box.w / 2;

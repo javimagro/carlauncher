@@ -39,6 +39,7 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
     const rgba = surface.d;
     let position, previous, frame, bearing, detail, visibleRoads, targetZoom, transition, lastRoadIds;
     let holdingPosition = false;
+    let markerStyle, night;
     const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
         const t = i / (w - fadeStart - 1);
         return Math.round(255 * (1 - t * t * (3 - 2 * t)));
@@ -54,12 +55,14 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
         }
         frame.zoom = zoom;
         const [x, y] = world(frame.position, zoom);
-        return [zoom, detail, Math.round(x / 3), Math.round(y / 3), bearing, source.revision()].join(':');
+        return [zoom, detail, Math.round(x / 3), Math.round(y / 3), bearing, source.revision(), markerStyle, night].join(':');
     }
     return {
         advance,
         animating: () => !!transition,
-        update(speed, at, location, animate = false) {
+        update(speed, at, location, animate = false, style = 'arrow', dark = true) {
+            markerStyle = style;
+            night = dark;
             const zoom = camera.update(speed, at);
             if (!source) return zoom;
             const hasFix = location && Number.isFinite(location.latitude) && Math.abs(location.latitude) <= 90 &&
@@ -101,13 +104,13 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
         render(zoom) {
             commands.reset();
             rgba.set(background.d);
-            if (!source) drawFreeMap(commands, area, samplePosition, zoom, sampleRoads);
+            if (!source) drawFreeMap(commands, area, samplePosition, zoom, sampleRoads, undefined, [], markerStyle, night);
             else if (frame) {
                 if (source.terrain) drawTerrain(surface, area, frame.position, frame.zoom, frame.orientation, source.terrain(frame.ids));
                 const drawn = drawFreeMap(commands, area, frame.position, frame.zoom, source.roads(frame.ids), frame.orientation, [
                     () => source.roads(frame.ids, true),
                     () => lastRoadIds ? source.roads(lastRoadIds, true) : []
-                ]);
+                ], markerStyle, night);
                 visibleRoads = drawn >= 0;
                 if (drawn === 0 || drawn === 1) lastRoadIds = frame.ids;
             }

@@ -39,18 +39,34 @@ function displayDetails(detail) {
 // One BMW detail session for the displayed POI. The initial getPOIDetail
 // remains useful when the optional update service has no data.
 function createDetailWatch() {
+    const timeoutMs = 3000;
     let active, dismissed, closing = Promise.resolve();
-    function close(request) {
-        if (request !== undefined) dismissed = request;
+    let overdue = 0;
+    // Some SDK subscriptions have no timeout argument. Keep their eventual
+    // handles tied to this proxy, even if the displayed POI has changed.
+    function bounded(call, releaseLate) {
+        return new Promise(resolve => {
+            let expired = false;
+            const timer = setTimeout(() => { expired = true; overdue++; resolve(); }, timeoutMs);
+            Promise.resolve().then(call).then(value => {
+                if (!expired) { clearTimeout(timer); resolve(value); return; }
+                return releaseLate && releaseLate(value);
+            }, () => {
+                if (!expired) { clearTimeout(timer); resolve(); }
+            }).then(() => { if (expired) overdue--; }, () => { if (expired) overdue--; });
+        });
+    }
+    function close() {
         const old = active;
-        if (!old || request !== undefined && old.request !== request) return closing;
+        if (!old) return closing;
         active = null;
         clearTimeout(old.timer);
-        async function release(fn) { try { await fn(); } catch (_) {} }
         closing = old.opened.then(async () => {
-            if (old.registered) await release(() => old.p.unregisterPoiDetail({ sessionID: old.id, poiID: old.poi }));
-            if (old.subscription !== undefined) await release(() => old.p.poiDetailUpdated.unsubscribe(old.subscription));
-            if (old.id !== undefined) await release(() => old.p.deletePOIDetailSession({ sessionID: old.id }));
+            await Promise.all([
+                old.registered && bounded(() => old.p.unregisterPoiDetail({ sessionID: old.id, poiID: old.poi }, timeoutMs)),
+                old.subscription !== undefined && bounded(() => old.p.poiDetailUpdated.unsubscribe(old.subscription))
+            ]);
+            if (old.id !== undefined) await bounded(() => old.p.deletePOIDetailSession({ sessionID: old.id }, timeoutMs));
         });
         return closing;
     }
@@ -59,28 +75,41 @@ function createDetailWatch() {
         const previous = close(), owner = { p, poi, request };
         active = owner;
         owner.opened = previous.then(async () => {
-            if (active !== owner) return;
-            const result = await p.createPOIDetailSession();
-            if (!result || ![0, 'NO_ERROR'].includes(result.NoMorePOISearchSessionsError) || !Number.isInteger(result.sessionID)) return;
+            if (active !== owner || overdue) return;
+            const created = result => result && [0, 'NO_ERROR'].includes(result.NoMorePOISearchSessionsError) &&
+                Number.isInteger(result.sessionID);
+            const result = await bounded(() => p.createPOIDetailSession(timeoutMs), late => {
+                if (created(late)) return bounded(() => p.deletePOIDetailSession({ sessionID: late.sessionID }, timeoutMs));
+            });
+            if (!created(result)) return;
             owner.id = result.sessionID;
             if (active !== owner) return;
-            owner.subscription = await p.poiDetailUpdated.subscribe(event => {
+            owner.subscription = await bounded(() => p.poiDetailUpdated.subscribe(event => {
                 if (active !== owner || !event || !Array.isArray(event.poiDetailList)) return;
                 const group = event.poiDetailList.slice(0, 64).find(item => item && item.handle === owner.id);
                 if (!group || !Array.isArray(group.poiDetail)) return;
                 const item = group.poiDetail.slice(0, 64).find(row => row && row.poiID &&
                     row.poiID.id === poi.id && row.poiID.sourceId === poi.sourceId);
                 if (item && item.detail) changed(item.detail);
-            });
-            if (active !== owner) return;
-            const ack = await p.registerPoiDetail({ sessionID: owner.id, poiID: poi });
+            }), id => id !== undefined && bounded(() => p.poiDetailUpdated.unsubscribe(id)));
+            if (active !== owner || owner.subscription === undefined) return;
+            const args = { sessionID: owner.id, poiID: poi };
+            const ack = await bounded(() => p.registerPoiDetail(args, timeoutMs), late =>
+                late && [0, 'NO_ERROR'].includes(late.POIDetailError) && bounded(() => p.unregisterPoiDetail(args, timeoutMs)));
             owner.registered = !!ack && [0, 'NO_ERROR'].includes(ack.POIDetailError);
         }).catch(() => {}).then(() => {
             if (active === owner && !owner.registered) close();
         });
-        owner.timer = setTimeout(() => close(request), 60000);
+        owner.timer = setTimeout(() => { if (active === owner) close(); }, 60000);
         if (owner.timer.unref) owner.timer.unref();
     }
-    return { open, close };
+    function dismiss(request, currentRequest) {
+        // Guidance preferences can advance the command counter without changing
+        // the selected POI. A delayed dismissal for an older selection stays inert.
+        if (request !== currentRequest && (!active || request < active.request || request > currentRequest)) return closing;
+        dismissed = request;
+        return close();
+    }
+    return { open, close, dismiss };
 }
 module.exports = { clean, displayDetails, createDetailWatch };

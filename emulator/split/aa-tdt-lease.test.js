@@ -3,6 +3,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { fork } = require('node:child_process');
+const { PassThrough } = require('node:stream');
 const { createIntegration } = require('../../native/javi-carlab/aa-integration');
 const { createTdt } = require('../../native/javi-carlab/tdtworld');
 const { simulatedFormat, monotonic } = require('./aa-format-worker-fixture');
@@ -74,32 +75,18 @@ function scenario(t, owner, mode) {
     return { api, workers, surfaces, states, directory, trace, sequence, playing };
 }
 
-function openTdt(directory, delay) {
-    const cache = path.join(directory, 'tdt-es-domestic-channels.json');
-    fs.writeFileSync(cache, JSON.stringify([{ id: 'test', name: 'Canal de prueba' }]));
-    const tdt = createTdt({ tdtDirectory: directory, get: () => Promise.reject(new Error('offline')) }, () => {});
-    const read = fs.readFileSync;
-    let start, end;
-    fs.readFileSync = function(file) {
-        if (file === cache) {
-            start = monotonic(); pause(delay); end = monotonic();
-        }
-        return read.apply(this, arguments);
-    };
-    try {
-        tdt.update(Date.now(), true);
-        assert.equal(tdt.state.channels[0].id, 'test');
-    } finally { fs.readFileSync = read; tdt.close(); }
-    assert(end >= start + delay);
-    return { start, end };
+function blockUi(delay) {
+    const start = monotonic();
+    pause(delay);
+    return { start, end: monotonic() };
 }
 
-test('a slow TDT catalogue read leaves a single AA format and video surface in the worker', async t => {
+test('a blocked UI leaves a single AA format and video surface in the worker', async t => {
     for (const owner of process.env.BMW_TEST_AA_REFERENCE ? ['ui', 'worker'] : ['worker']) {
         const s = scenario(t, owner);
         await s.playing();
         const before = s.sequence();
-        const { start, end } = openTdt(s.directory, 1100);
+        const { start, end } = blockUi(1100);
         const frames = s.sequence() - before;
         const renewals = s.trace().filter(e => e.command === 'LEASE' && e.at >= start && e.at <= end);
         if (owner === 'ui') {
@@ -126,9 +113,41 @@ test('a slow TDT catalogue read leaves a single AA format and video surface in t
     }
 });
 
+test('opening TDT with a slow catalogue cache leaves the UI and projection running', async t => {
+    const s = scenario(t, 'worker'); await s.playing();
+    const cache = path.join(s.directory, 'tdt-es-domestic-channels.json');
+    const stream = new PassThrough(), read = fs.createReadStream;
+    let requested = 0;
+    t.mock.method(fs, 'createReadStream', function(file, options) {
+        if (file !== cache) return read.call(this, file, options);
+        requested++;
+        return stream;
+    });
+    const tdt = createTdt({ tdtDirectory: s.directory, get: async () => { throw Error('offline'); } }, () => {});
+    try {
+        const before = s.sequence(), start = monotonic();
+        tdt.update(Date.now(), true);
+        assert.equal(requested, 1);
+        assert.equal(tdt.selected(), undefined);
+        await new Promise(resolve => setTimeout(resolve, 2200));
+        assert(s.sequence() > before);
+        assert.equal(s.api.status().state, 'playing');
+        assert.equal(s.surfaces.length, 1);
+        assert(!s.trace().some(e => e.command === 'RESTORE'));
+        stream.end(JSON.stringify([{ id: 'test', name: 'Canal de prueba', sources: [] }]));
+        await until(() => tdt.selected());
+        assert.equal(tdt.selected().id, 'test');
+        t.diagnostic('Delayed catalogue ' + (monotonic() - start).toFixed(1) + ' ms, ' +
+            (s.sequence() - before) + ' synthetic frames, one AA surface');
+    } finally {
+        await tdt.close();
+        s.api.setVisible(false); await s.api.close();
+    }
+});
+
 test('a longer UI stall makes the worker restore autonomously and release its surface', async t => {
     const s = scenario(t, 'worker'); await s.playing();
-    const { start, end } = openTdt(s.directory, 2200);
+    const { start, end } = blockUi(2200);
     const trace = s.trace(), restore = trace.find(e => e.command === 'RESTORE');
     assert(restore && restore.at > start && restore.at < end);
     assert.deepEqual(trace.slice(trace.indexOf(restore)).map(e => e.command), ['RESTORE', 'CLOSE']);

@@ -105,3 +105,32 @@ test('BMW and AA require distinct recent GPS fixes, suppress stale speed and rel
     }
     assert.ok(cues.includes(true) && cues.includes(false));
 });
+
+test('the same camera rings on a new approach and stays quiet after a short GPS dropout', t => {
+    let now, peer, gongs = 0;
+    const manager = createRoadAlerts({ now: () => now, start() {
+        peer = new EventEmitter();
+        peer.send = msg => { peer.seq = msg.seq; };
+        peer.kill = () => {};
+        return peer;
+    }, chime: { play() { gongs++; return true; }, stop() {} } }, () => {});
+    t.after(() => manager.suspend());
+    const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 300 };
+    const update = (at, x) => {
+        now = at;
+        return manager.update('bmw', { location: x === undefined ? null : xy(x), speed: 40 }, at, at, null, false, now);
+    };
+    function approach(start) {
+        update(start, 0);
+        update(start + 1000, 12);
+        peer.emit('message', { seq: peer.seq, alert: hit });
+        update(start + 2700, 32);
+        peer.emit('message', { seq: peer.seq, alert: hit });
+        assert.equal(update(start + 2700, 32).id, 'camera');
+    }
+    approach(1000); assert.equal(gongs, 1);
+    update(4000);
+    approach(8000); assert.equal(gongs, 1);
+    manager.suspend();
+    approach(35000); assert.equal(gongs, 2);
+});

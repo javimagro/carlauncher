@@ -102,7 +102,7 @@ const captureReasons = {
 
 function projectionBlocker(state, now) {
     if (!state.visible) return 'launcher-hidden';
-    if (now - state.contextAt > 800) return 'context-unavailable';
+    if (!Number.isFinite(state.contextAt) || now < state.contextAt || now - state.contextAt > 800) return 'context-unavailable';
     if (!state.gate) return 'aa-gate-restart-required';
     if (!state.returnContext) return 'return-context-unavailable';
     if (state.exitFailed) return 'launcher-exit-failed';
@@ -116,8 +116,8 @@ function captureBlocker(state, now) {
 
 function captureReason(state, now) { return captureReasons[captureBlocker(state, now)] || 'Captura activa'; }
 
-function createLease(file, failed) {
-    let active = false;
+function createLease(file, failed, clock = () => { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1e6; }) {
+    let active = false, grantedAt;
     function remove() {
         try { fs.unlinkSync(file); } catch (err) { if (err.code !== 'ENOENT') failed(err); }
     }
@@ -134,11 +134,13 @@ function createLease(file, failed) {
             return false;
         }
         const pending = path.join(path.dirname(file), '.frontccu-' + process.pid);
+        const started = clock();
         try {
             // Empty retains the original all-input gate; 2 bytes permit AA rotary/push.
             fs.writeFileSync(pending, mode === 'aa' ? 'aa' : '', { mode: 0o600, flag: 'wx' });
             fs.renameSync(pending, file);
             active = true;
+            grantedAt = started;
             return true;
         } catch (err) {
             try { fs.unlinkSync(pending); } catch (_) { /* It may not have been created. */ }
@@ -147,6 +149,7 @@ function createLease(file, failed) {
             return false;
         }
     }
+    update.current = () => active && clock() - grantedAt < 700;
     return update;
 }
 

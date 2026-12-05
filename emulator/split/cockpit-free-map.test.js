@@ -55,15 +55,18 @@ test('map shows the car at its own position with clipped roads and hides local s
     const position = { latitude: 0, longitude: 179.99 };
     const points = [{ latitude: 0, longitude: 179 }, { latitude: 0, longitude: -179 }];
     const lines = [], markers = [];
-    const cv = { line: (...args) => lines.push(args), image: (...args) => markers.push(args) };
+    const cv = { line: (...args) => lines.push(args), blit: (...args) => markers.push(args) };
     drawFreeMap(cv, map, position, 11.1, [{ kind: 'local', points }, { kind: 'highway', points }]);
     assert.deepEqual(lines.map(line => line.slice(0, 4).map(Math.round)), [[10, 220, 610, 220]]);
     assert.equal(markers.length, 1);
     const [icon, ...placement] = markers[0];
-    assert.deepEqual(placement, [286, 196, 48, 48]);
-    const rgba = (x, y) => Array.from(icon.data.subarray((y * 48 + x) * 4, (y * 48 + x + 1) * 4));
-    assert.deepEqual(rgba(24, 22), [255, 156, 50, 255]);
-    assert.equal(rgba(24, 43)[3], 0, 'the bottom centre is cut out');
+    assert.deepEqual(placement, [310 - icon.w / 2, 220 - icon.h / 2]);
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const { play } = require('../../native/javi-carlab/vendor/kit_record');
+    const sample = new Canvas(icon.w, icon.h); play(icon.words, sample);
+    const rgba = (x, y) => Array.from(sample.d.subarray((y * icon.w + x) * 4, (y * icon.w + x + 1) * 4));
+    assert(rgba(32, 32)[0] > rgba(32, 32)[2] + 60, 'the orange marker covers the GPS anchor');
+    assert.equal(rgba(32, 55)[3], 0, 'the bottom centre is cut out');
     assert.equal(rgba(1, 1)[3], 0, 'the marker has no circular background');
 });
 
@@ -74,7 +77,7 @@ test('the installed cockpit preview preserves the fractional camera steps', () =
     assert(Math.abs(preview.update(130, 1500) - 14.35) < 1e-10);
     const frame = preview.render(14.35);
     const centre = (160 * frame.w + 200) * 4;
-    assert.deepEqual(Array.from(frame.d.subarray(centre, centre + 4)), [255, 156, 50, 255]);
+    assert(frame.d[centre] > frame.d[centre + 2] + 60);
 });
 
 test('the course crosses the antimeridian and ignores stationary drift and GPS jumps', () => {
@@ -95,7 +98,7 @@ test('heading east puts the road ahead above the marker and uses the CarLauncher
     const orientation = mapOrientation(box.w, box.h, 90);
     const points = [position, { latitude: 0, longitude: 0.01 }];
     const lines = [], markers = [];
-    drawFreeMap({ line: (...args) => lines.push(args), image: (...args) => markers.push(args) },
+    drawFreeMap({ line: (...args) => lines.push(args), blit: (...args) => markers.push(args) },
         box, position, 13.9, [{ kind: 'linked', points }], orientation);
     const [[x, y, nextX, nextY, width, color]] = lines;
     assert.equal(x, nextX);
@@ -103,5 +106,16 @@ test('heading east puts the road ahead above the marker and uses the CarLauncher
     assert(nextY < y);
     assert.equal(color, '#a6c6db');
     assert.equal(width, 1.7);
-    assert.equal(markers[0][2] + 24, y);
+    assert.equal(markers[0][2] + markers[0][0].h / 2, y);
+});
+
+test('the first fresh GPS fix after an interruption clears the stale course', () => {
+    const course = createCourse();
+    const sample = (longitude, at) => course.update({ longitude, latitude: 0, at }, 80);
+    sample(0, 1000);
+    assert.equal(sample(.0002, 2000), 90);
+    assert.equal(sample(-.0002, 1900), 90, 'an older sample cannot replace the anchor');
+    assert.equal(sample(.0004, 3000), 90);
+    assert.equal(sample(.001, 17000), undefined);
+    assert.equal(sample(.0008, 18000), -90);
 });
