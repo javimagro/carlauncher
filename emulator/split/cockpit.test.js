@@ -107,7 +107,7 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.deepEqual(calls[0], { target: 'widget', klass: 'overlay', contend: false,
         ...telemetry, iw: width, ih: height, fps: 2, sampling: 'bilinear' });
     assert.deepEqual(calls[1], { rects: null, size: width * height * 4 });
-    assert.deepEqual([telemetry.x, telemetry.x + width], [1275, 1720], 'readings move left inside the same widget');
+    assert.deepEqual([telemetry.x, telemetry.x + width], [1245, 1720], 'readings move left inside the same widget');
     assert.deepEqual([telemetry.y, telemetry.y + height], [185, 805]);
     assert.equal(mapArea.x + mapArea.w, telemetry.x, 'the map fades into the telemetry without overlapping its pixels');
     for (let y = 0; y < height; y++) assert.equal(frames[0][y * width * 4 + 3], 0, 'there is no solid card over the map');
@@ -258,7 +258,7 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
     const backgroundAlpha = y => backdrop.d[(y * w + 230) * 4 + 3];
     assert(backgroundAlpha(90) < backgroundAlpha(260), 'the weather has a lighter background than the battery');
     assert(backgroundAlpha(260) < backgroundAlpha(430), 'both backgrounds are more transparent than the power band');
-    for (const y of [510, 560, 604]) assert.equal(backgroundAlpha(y), 179, 'power has a 70% scrim');
+    for (const y of [500, 550, 594]) assert.equal(backgroundAlpha(y), 179, 'power has a 70% scrim');
     for (let y = 169; y <= 390; y++) assert(Math.abs(backgroundAlpha(y) - backgroundAlpha(y - 1)) <= 1, 'no abrupt join');
     for (const [temp, batteryTemperature, power, average, preconditioning] of [
         [16, 31, 12, 16.4, false], [-12, -12, -48, 16.4, true],
@@ -277,13 +277,13 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
             probability: 100, icon: 'partly_cloudy_day' };
         drawCockpit(cv, { power, batteryTemperature, preconditioning, trip: { average } }, weather, artwork);
         const scaleCenter = (6 + 335 - 10) / 2;
-        for (const baseline of [538, 604].concat(weather ? [37] : [])) {
+        for (const baseline of [528, 594].concat(weather ? [37] : [])) {
             const label = labels.find(args => args[2] === baseline);
             assert.equal(label[1], scaleCenter);
             assert.equal(label[5].align, 'center');
         }
         if (weather) {
-            assert(labels.some(args => args[2] === 115 && args[0].endsWith('°')));
+            assert(labels.some(args => args[2] === 115 && args[0].endsWith('°') && args[3] <= 80));
             assert(labels.some(args => args[2] === 177 && args[0] === '100%'));
             assert(images[0][3] > 140 && images[0][4] > 130, 'the weather artwork gains visible area');
         }
@@ -298,7 +298,7 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
         play(cv.words(), canvas);
         const alpha = (x, y) => canvas.d[(y * w + x) * 4 + 3];
         for (let x = 0; x < w; x++) assert.equal(alpha(x, 0) + alpha(x, h - 1), 0);
-        const readingEdge = 1610 - telemetry.x;
+        const readingEdge = 1580 - telemetry.x;
         for (let y = 0; y < h; y++) {
             assert.equal(alpha(0, y) + alpha(w - 1, y), 0);
             for (let x = readingEdge; x < w; x++) {
@@ -310,13 +310,13 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
         assert(alpha(readingEdge, 180) > alpha(w - 12, 180));
         const divider = [];
         for (let x = 0; x < w; x++) {
-            const i = (560 * w + x) * 4;
+            const i = (550 * w + x) * 4;
             if (canvas.d[i] === 75 && canvas.d[i + 1] === 157 && canvas.d[i + 2] === 224 && canvas.d[i + 3] === 255) {
                 divider.push(telemetry.x + x);
             }
         }
         assert.equal(divider.length, 323);
-        assert.equal(divider[0], 1279);
-        assert.equal(divider[divider.length - 1], 1601);
+        assert.equal(divider[0], 1249);
+        assert.equal(divider[divider.length - 1], 1571);
     }
 });

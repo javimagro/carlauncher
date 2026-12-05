@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.54 · Ajuste de posición de las lecturas del cuadro
+
+Las lecturas se desplazan otros 30 píxeles a la izquierda. La cifra de temperatura exterior baja de 93 a 80 píxeles de tamaño previsto. El bloque de potencia, incluida la línea azul y el consumo medio, sube 10 píxeles. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.54)
+
 ## 0.2.53 · Cuadro en parado y controles de Android Auto
 
 Tiempo, batería y potencia se desplazan 30 píxeles a la izquierda. Si las vías de mayor detalle quedan fuera del mapa visible, el cuadro prueba las vías disponibles de un nivel BMW más general, conservando el zoom. Android Auto ajusta el área útil a 1380 × 680 o 1368 × 744 para aumentar el tamaño de su interfaz.

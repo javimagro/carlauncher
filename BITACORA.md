@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · Ajuste de posición y temperatura exterior en el cuadro
+
+- Respecto a 0.2.53, las lecturas arrancan en x=1245, 30 px a la izquierda. El tamaño previsto de la temperatura exterior pasa de 93 a 80 px. El fondo de potencia, sus cifras y la línea suben 10 px dentro del mismo encuadre. Se comprobó el antes y después en una captura de software con la misma cartografía y posición de ensayo y en las pruebas de geometría del cuadro.
+
 ## 2026-12-05 · Indicadores a la izquierda y carreteras al detener el coche
 
 - **Cuadro.** Las lecturas de tiempo, batería y potencia empiezan en x=1275 en vez de x=1305. El conjunto conserva el viewport de 1320 × 672. Se verificaron los extremos de la línea azul y las capturas del mismo punto con cartografía BMW.

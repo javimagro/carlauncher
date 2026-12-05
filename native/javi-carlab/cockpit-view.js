@@ -5,19 +5,20 @@ const mapGround = '#102839';
 // ID8 widget pixels. Preserve the map projection within the wide composition.
 // The shorter map image makes room for the readings in the same widget.
 const mapHeight = 622;
-const powerOffset = 50;
-const composition = { x: 400, y: 143, w: 1320, h: mapHeight + powerOffset };
+const powerOffset = 40;
+const composition = { x: 400, y: 143, w: 1320, h: 672 };
 const mapViewportWidth = 1025;
-const readingsShiftLeft = 150;
+const readingsShiftLeft = 180;
 const mapArea = { x: composition.x, y: composition.y, w: mapViewportWidth - readingsShiftLeft, h: mapHeight };
-const telemetry = { x: mapArea.x + mapArea.w, y: 185, w: composition.w - mapArea.w, h: 570 + powerOffset };
+const telemetry = { x: mapArea.x + mapArea.w, y: 185, w: composition.w - mapArea.w, h: 620 };
 const readableWidth = 335;
-const bands = [[0, 190], [190, 176], [366, 204 + powerOffset]];
+const bands = [[0, 190], [190, 176], [366, telemetry.h - 366]];
 // CarLauncher sizes its typography against the full composition, independently
 // of the map crop. This renderer draws directly in the 2240 × 896 widget.
 const widgetHeight = 896;
 const size = (fraction) => Math.round(widgetHeight * fraction);
 const textSize = (fraction) => size(fraction * .87);
+const weatherTempSize = textSize(.102);
 const scaleLeft = 6;
 const scaleRight = readableWidth - 10;
 const readingsX = (scaleLeft + scaleRight) / 2;
@@ -175,7 +176,7 @@ function drawCockpit(cv, readings, weather, art) {
             const artWidth = icon.w * scale, artHeight = icon.h * scale * (clouds ? .85 : 1);
             cv.image(icon, weatherArtX - artWidth / 2, 91 - artHeight / 2, artWidth, artHeight);
         }
-        fitText(cv, text(weather.temp) + '°', weatherTextX, 115, textSize(.119), foreground, centered, weatherWidth);
+        fitText(cv, text(weather.temp) + '°', weatherTextX, 115, weatherTempSize, foreground, centered, weatherWidth);
         const probability = text(weather.probability) + '%';
         const iconWidth = size(.075), gap = size(.018), rainSize = textSize(.06);
         const rainWidth = iconWidth + gap + cv.textWidth(probability, rainSize);
@@ -183,7 +184,7 @@ function drawCockpit(cv, readings, weather, art) {
         rain(cv, rainLeft, 130);
         cv.text(probability, rainLeft + iconWidth + gap, 177, rainSize, blue);
     } else {
-        fitText(cv, '– °C', weatherTextX, 115, textSize(.119), '#8da3b5', centered, weatherWidth);
+        fitText(cv, '– °C', weatherTextX, 115, weatherTempSize, '#8da3b5', centered, weatherWidth);
     }
     battery(cv, readings.batteryTemperature, readings.preconditioning);
     const power = Math.abs(readings.power) < 0.05 ? 0 : readings.power;
