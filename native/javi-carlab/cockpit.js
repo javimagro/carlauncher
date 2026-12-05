@@ -6,7 +6,7 @@ const { loadArtwork, parseWeather, weatherUrl } = require('./drivehub-data.js');
 const { drawCockpitBackground, drawCockpitGround, drawCockpit, composition, mapArea, mapViewportWidth, telemetry, bands } = require('./cockpit-view.js');
 const { createMapPreview } = require('./cockpit-map-preview.js');
 const { createMapLoader } = require('./cockpit-map-loader.js');
-const { createWeather } = require('./weather-location.js');
+const { createWeather, weatherPlace } = require('./weather-location.js');
 
 const layerStatus = {
     shown: 'Widget visible',
@@ -44,7 +44,9 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
     let focusRenewed = false;
     let connectingSince;
     let ownWeather, weatherTime;
-    const art = loadArtwork('cockpit-weather.rgba.gz');
+    const art = loadArtwork('cockpit-weather.rgba.gz', () => {
+        if (frameKeys && frameKeys[0]) frameKeys[0] = null;
+    });
     const cv = new Recorder(width, height);
     const surface = new Canvas(width, height);
     const readingsLayer = preview ? new Canvas(width, height) : null;
@@ -246,7 +248,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             if (focusRequested) renderer.cancelWidgetFocus(layer);
             focusRequested = false;
         },
-        update(readings, now, sharedWeather) {
+        update(readings, now, sharedWeather, markerStyle, night) {
             if (!renderer) open(now);
             if (!renderer.ready || !supported || !layer) return;
             if (parked && frameKeys) {
@@ -262,8 +264,8 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
                 sharedWeather = ownWeather.snapshot(now);
             }
             const currentWeather = sharedWeather ? { icon: sharedWeather.cockpitIcon,
-                name: sharedWeather.name, temp: sharedWeather.temp, probability: sharedWeather.probability } : undefined;
-            const zoom = preview && preview.update(readings.speed, now, readings.location, !!(visible && mapSource));
+                name: weatherPlace(sharedWeather), temp: sharedWeather.temp, probability: sharedWeather.probability } : undefined;
+            const zoom = preview && preview.update(readings.speed, now, readings.location, !!(visible && mapSource), markerStyle, night);
             stopAnimation();
             paint(readings, currentWeather, zoom);
             if (visible && preview && preview.animating()) animateZoom(readings, currentWeather, now);

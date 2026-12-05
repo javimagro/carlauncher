@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { EventEmitter } = require('events');
 const { URL } = require('url');
 const download = require('./drivehub-network.js');
 const sax = require('./vendor/sax.js');
@@ -143,9 +144,14 @@ function parseFeed(xml, source) {
     return articles;
 }
 
-async function loadNews(get = download) {
+async function loadNews(get = download, owner) {
     const results = await Promise.all(feeds.map(async ([source, url]) => {
-        try { return { articles: parseFeed((await get(url, 2 * 1024 * 1024)).toString('utf8'), source) }; }
+        try {
+            const limit = 2 * 1024 * 1024;
+            const bytes = get === download ? await download(url, limit, undefined, undefined, owner) :
+                await get(url, limit, undefined, owner);
+            return { articles: owner && owner.cancelled ? [] : parseFeed(bytes.toString('utf8'), source) };
+        }
         catch (error) { return { articles: [], error }; }
     }));
     const seen = new Set();
@@ -162,12 +168,78 @@ async function loadNews(get = download) {
     return articles;
 }
 
-function loadArtwork(file = 'drivehub-art.rgba.gz') {
-    let raw = zlib.gunzipSync(fs.readFileSync(path.join(__dirname, file)));
-    const start = 4 + raw.readUInt32LE(0);
-    const entries = JSON.parse(raw.toString('utf8', 4, start));
+function loadArtwork(file = 'drivehub-art.rgba.gz', onReady) {
+    const source = path.resolve(__dirname, file);
+    let raw, start, entries, cancel;
+    const headerLimit = 64 * 1024, pixelLimit = 12 * 1024 * 1024;
+    function readIndex(bytes) {
+        start = 4 + bytes.readUInt32LE(0);
+        if (start > bytes.length || start > headerLimit) return;
+        let index;
+        try { index = JSON.parse(bytes.toString('utf8', 4, start)); } catch (_) { return; }
+        if (!index || typeof index !== 'object' || Array.isArray(index)) return;
+        let size = start;
+        for (const key of Object.keys(index)) {
+            const item = index[key];
+            if (!Array.isArray(item) || item.length !== 3 || !item.every(Number.isSafeInteger)) return;
+            const [w, h, offset] = item;
+            if (w < 1 || w > 1024 || h < 1 || h > 1024 || offset < 0) return;
+            size = Math.max(size, start + offset + w * h * 4);
+        }
+        if (size <= pixelLimit) return { index, size };
+    }
+    function openAsync() {
+        // The installed main and cockpit atlases expand to 7.6 MiB and 0.82 MiB.
+        const input = fs.createReadStream(source, { end: 4 * 1024 * 1024 });
+        const inflate = zlib.createGunzip({ chunkSize: 65536 });
+        let prefix = Buffer.alloc(0), pixels, directory, length = 0;
+        cancel = () => {
+            cancel = null;
+            prefix = pixels = directory = null;
+            input.destroy();
+            inflate.destroy();
+        };
+        function failed() { if (cancel) cancel(); }
+        input.on('error', failed);
+        inflate.on('error', failed);
+        inflate.on('data', chunk => {
+            if (!cancel) return;
+            if (!pixels) {
+                prefix = prefix.length ? Buffer.concat([prefix, chunk]) : chunk;
+                if (prefix.length < 4) return;
+                const header = 4 + prefix.readUInt32LE(0);
+                if (header > headerLimit) { failed(); return; }
+                if (prefix.length < header) return;
+                directory = readIndex(prefix);
+                if (!directory) { failed(); return; }
+                pixels = Buffer.allocUnsafe(directory.size);
+                chunk = prefix;
+                prefix = null;
+            }
+            if (length + chunk.length > pixels.length) { failed(); return; }
+            chunk.copy(pixels, length);
+            length += chunk.length;
+        });
+        inflate.on('end', () => {
+            if (!cancel) return;
+            cancel = null;
+            if (!pixels || pixels.length !== length) return;
+            raw = pixels;
+            entries = directory.index;
+            onReady();
+        });
+        input.pipe(inflate);
+    }
+    let waiting = !!onReady;
+    if (!waiting) {
+        try {
+            const bytes = zlib.gunzipSync(fs.readFileSync(source)), directory = readIndex(bytes);
+            if (directory && directory.size === bytes.length) { raw = bytes; entries = directory.index; }
+        } catch (_) { /* Optional artwork. */ }
+    }
     function artwork(name) {
-        const entry = raw && entries[name];
+        if (waiting) { waiting = false; openAsync(); }
+        const entry = entries && Object.prototype.hasOwnProperty.call(entries, name) && entries[name];
         if (!entry) return null;
         if (!entry.image) {
             const [w, h, offset] = entry;
@@ -176,11 +248,10 @@ function loadArtwork(file = 'drivehub-art.rgba.gz') {
         return entry.image;
     }
     artwork.close = () => {
-        for (const key of Object.keys(entries)) {
-            const entry = entries[key];
-            if (entry.image) { dropImage(entry.image); delete entry.image; }
-        }
-        raw = null;
+        waiting = false;
+        if (cancel) cancel();
+        if (entries) Object.keys(entries).forEach(key => { if (entries[key].image) dropImage(entries[key].image); });
+        entries = raw = null;
     };
     return artwork;
 }
@@ -195,10 +266,19 @@ async function loadPhoto(url, get, w = 528, h = 297, contain = false, current = 
     return makeImage(w, h, await require('./photo-worker.js')(bytes, w, h, contain));
 }
 
-function readJson(file) {
-    if (!file) return null;
-    try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
-    catch (_) { return null; }
+function readCache(file, limit = 256 * 1024, current = () => true) {
+    return new Promise(resolve => {
+        const chunks = [];
+        let length = 0;
+        const input = fs.createReadStream(file, { end: limit });
+        input.on('error', () => resolve(null));
+        input.on('data', chunk => { length += chunk.length; chunks.push(chunk); });
+        input.on('end', () => {
+            if (length > limit || !current()) return resolve(null);
+            try { resolve(JSON.parse(Buffer.concat(chunks, length).toString('utf8'))); }
+            catch (_) { resolve(null); }
+        });
+    });
 }
 
 function networkDetail(code) {
@@ -213,13 +293,13 @@ function networkDetail(code) {
 }
 
 function createData({ cacheFile, fixture, get = download, photo = loadPhoto, now: clock = Date.now }, changed) {
-    const saved = readJson(cacheFile);
-    const cache = saved || {};
+    const cache = {};
+    let restoring = !!cacheFile && !fixture, deferred, writing, saveAgain = false, newsJob;
     const data = { energy: mockEnergy,
         weather: fixture ? fixture.weather : undefined,
-        news: fixture ? fixture.news : cache.news && cache.news.value,
+        news: fixture ? fixture.news : undefined,
         weatherStatus: fixture ? 'ready' : 'location', newsStatus: 'loading', photo: null, photoStatus: 'unavailable' };
-    const next = { news: 0 };
+    let nextNews = 0;
     let photoUrl;
     let photoRequest = 0;
     let closed = false;
@@ -233,51 +313,80 @@ function createData({ cacheFile, fixture, get = download, photo = loadPhoto, now
 
     function save() {
         if (!cacheFile) return;
-        try {
-            const temporary = cacheFile + '.tmp';
-            fs.writeFileSync(temporary, JSON.stringify(cache), { mode: 0o600 });
-            fs.renameSync(temporary, cacheFile);
-        } catch (_) { /* A failed cache write leaves the in-memory data usable. */ }
-    }
-
-    function refreshItem(name, interval, load, now) {
-        if (now < next[name]) return;
-        const item = cache[name];
-        if (item && now < item.at + interval) {
-            next[name] = item.at + interval;
-            data[name + 'Status'] = 'ready';
-            return;
-        }
-        next[name] = Infinity;
-        load().then((value) => {
-            if (closed) return;
-            cache[name] = { at: Date.now(), value };
-            data[name] = value;
-            data[name + 'Status'] = 'ready';
-            data[name + 'Detail'] = '';
-            next[name] = Date.now() + interval;
-            save();
-            changed(name);
-        }).catch((err) => {
-            if (closed) return;
-            const code = String(err.code || '');
-            data[name + 'Status'] = 'offline';
-            data[name + 'Detail'] = networkDetail(code);
-            console.warn('BMWLauncher: ' + name + ' ' + (/^[A-Z0-9_]{2,45}$/.test(code) ? code : 'SOURCE'));
-            next[name] = Date.now() + retryInterval;
-            changed(name);
+        if (writing) { saveAgain = true; return; }
+        saveAgain = false;
+        const tmp = cacheFile + '.tmp';
+        const snapshot = JSON.stringify(cache);
+        writing = new Promise(resolve => fs.writeFile(tmp, snapshot, { mode: 0o600 }, err => {
+            if (err) resolve(); else fs.rename(tmp, cacheFile, resolve);
+        })).then(() => {
+            writing = undefined;
+            if (saveAgain) { save(); return writing; }
         });
     }
 
+    function cancelNews() {
+        if (!newsJob) return;
+        newsJob.cancelled = true;
+        newsJob.emit('cancel');
+        newsJob = undefined;
+    }
+
+    function refresh(now, location, newsVisible = true, weatherVisible = newsVisible) {
+        if (fixture || closed) return;
+        if (restoring) { deferred = [location, newsVisible, weatherVisible]; return; }
+        weather.update(location, now, weatherVisible);
+        if (!newsVisible) { cancelNews(); return; }
+        if (newsJob || now < nextNews) return;
+        const job = new EventEmitter();
+        newsJob = job;
+        loadNews(get, job).then(value => {
+            if (newsJob !== job) return;
+            newsJob = undefined;
+            cache.news = { at: clock(), value };
+            data.news = value;
+            data.newsStatus = 'ready';
+            data.newsDetail = '';
+            nextNews = cache.news.at + newsInterval;
+            save();
+            changed('news');
+        }, err => {
+            if (newsJob !== job) return;
+            newsJob = undefined;
+            const code = String(err.code || '');
+            data.newsStatus = 'offline';
+            data.newsDetail = networkDetail(code);
+            nextNews = clock() + retryInterval;
+            changed('news');
+        });
+    }
+
+    const ready = restoring ? readCache(cacheFile, undefined, () => !closed).then(saved => {
+        restoring = false;
+        if (closed) return;
+        if (saved) {
+            const item = saved.news, now = clock();
+            if (item && Number.isFinite(item.at) && item.at <= now && Array.isArray(item.value) && item.value.length <= 20 &&
+                item.value.every(row => row && ['title', 'summary', 'url', 'source'].every(k => typeof row[k] === 'string'))) {
+                data.news = item.value;
+                data.newsStatus = 'ready';
+                cache.news = item;
+                nextNews = item.at + newsInterval;
+                changed('news');
+            }
+            cache.weather = saved.weather;
+            weather.restore(saved.weather);
+        }
+        if (deferred) refresh(clock(), deferred[0], deferred[1], deferred[2]);
+        deferred = undefined;
+    }) : Promise.resolve();
+
     return {
-        data,
-        refresh(now, location, visible = true, weatherVisible = visible) {
-            if (fixture) return;
-            weather.update(location, now, weatherVisible);
-            if (visible && !closed) refreshItem('news', newsInterval, () => loadNews(get), now);
-        },
+        data, ready, refresh,
         weatherSnapshot: weather.snapshot,
         suspend(keepWeather) {
+            cancelNews();
+            if (deferred) { deferred[1] = false; deferred[2] = !!keepWeather; }
             if (!keepWeather) weather.suspend();
             if (data.photoStatus === 'loading') { photoRequest++; photoUrl = undefined; data.photoStatus = 'unavailable'; }
         },
@@ -301,10 +410,12 @@ function createData({ cacheFile, fixture, get = download, photo = loadPhoto, now
         },
         close() {
             closed = true;
+            cancelNews();
             weather.close();
-            if (data.photo) dropImage(data.photo);
+            if (data.photo) { dropImage(data.photo); data.photo = null; }
+            return writing || ready;
         }
     };
 }
 
-module.exports = { createData, loadArtwork, loadNews, loadPhoto, parseFeed, parseWeather, weatherUrl, networkDetail };
+module.exports = { createData, readCache, loadArtwork, loadNews, loadPhoto, parseFeed, parseWeather, weatherUrl, networkDetail };

@@ -17,12 +17,12 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
     let visible = false, active = false, closed = false, inputFocused = false, gesture, lastPoint, unwatch;
     let listOpen = false;
     let waitSince, content = layout.content;
-    let menuKnob, menuPressed = false, closing;
+    let menuKnob, menuPressed = false, ignoreMenuPress = false, closing;
     changed = changed || (() => {}); notify = notify || (() => {});
     action = action || (() => {});
     function status() { return adapter && adapter.status() || { state: 'unavailable', inputReady: false }; }
     function frame() { return active && adapter.frame(); }
-    function showingConnectionWait() { return active && !state.menu && showsConnectionWait(status(), frame()); }
+    function showingConnectionWait() { return visible && active && !state.menu && showsConnectionWait(status(), frame()); }
     function connectionElapsed(now) {
         if (!showingConnectionWait()) { waitSince = undefined; return undefined; }
         if (waitSince === undefined || now < waitSince) waitSince = now;
@@ -61,6 +61,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
         if (closed) return;
         visible = !!onScreen;
         if (!visible) {
+            waitSince = undefined;
             cancel();
             if (state.menu) showMenu(false);
         }
@@ -84,7 +85,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
     }
     function showMenu(open) {
         waitSince = undefined;
-        cancel(); state.menu = open; menuKnob = undefined; menuPressed = false;
+        cancel(); state.menu = open; menuKnob = undefined; menuPressed = ignoreMenuPress = false;
         if (open) state.menuIndex = menuActions.indexOf(state.source);
         synchronizeTouch(); changed();
     }
@@ -141,6 +142,13 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
         frame, connectionElapsed,
         recoveryAnimationActive: () => visible && active && !state.menu && showsRecovery(status()),
         ready(info) { if (adapter) adapter.ready(info); },
+        trackInput(event) {
+            if (!state.menu || !Number.isInteger(event.knob) || event.knob < 0 || event.knob >= 65535 ||
+                event.press === 15 && event.tilt === 15) return;
+            menuKnob = event.knob;
+            menuPressed = false;
+            ignoreMenuPress = event.press === 1 || event.press === 2;
+        },
         controller(event) {
             if (closed || state.source === 'aa') return false;
             if (state.menu) {
@@ -152,7 +160,8 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
                     if (!pressed && menuPressed) perform(menuActions[state.menuIndex]);
                 }
                 if (valid) menuKnob = event.knob;
-                menuPressed = pressed;
+                if (!pressed) ignoreMenuPress = false;
+                menuPressed = pressed && !ignoreMenuPress;
                 return true;
             }
             return false;

@@ -6,6 +6,7 @@ const panels = require('./navigation-panels');
 const scene = require('./navigation-scene');
 const layout = require('./navigation-layout');
 const { icon } = require('./navigation-icons');
+const { drawVehicleMarker } = require('./map-vehicle-marker');
 const controls = [
     { id: 'zoom-in', label: '+', x: map.x + map.w - 68, y: map.y + 156, w: 52, h: 48 },
     { id: 'zoom-out', label: '−', x: map.x + map.w - 68, y: map.y + 212, w: 52, h: 48 },
@@ -46,28 +47,6 @@ function marker(cv, point, charging, colors) {
         cv.polyline([[x + 1, y - 9], [x - 5, y + 1], [x + 1, y + 1], [x - 1, y + 9], [x + 6, y - 2], [x, y - 2]], 3, colors.charge);
     } else cv.roundRect(x - 6, y - 6, 12, 12, 6, colors.route);
 }
-function vehicleArrow(cv, [x, y], bearing) {
-    const angle = bearing * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
-    // Rotate on the ground, then project the base, bevel and raised ridge.
-    const vertex = (dx, dy, z) => [x + dx * cos - dy * sin, y + (dx * sin + dy * cos) * .81 - z];
-    const footprint = [[0, -28], [20, 19], [0, 11], [-20, 19]];
-    const base = footprint.map(([a, b]) => vertex(a, b, 0));
-    const top = footprint.map(([a, b]) => vertex(a * .94, b * .94, 5));
-    const ridge = vertex(0, 8, 16);
-    const shadow = base.map(([a, b]) => [a + 4, b + 4]);
-    cv.triangleStrip([shadow[1], shadow[0], shadow[2], shadow[3]], [25, 21, 20, 88]);
-    cv.polyline(shadow.concat([shadow[0]]), 5, [25, 21, 20, 40]);
-    for (let i = 0; i < top.length; i++) {
-        const j = (i + 1) % top.length;
-        cv.triangleStrip([top[i], base[i], top[j], base[j]], i < 2 ? '#833515' : '#AF4A1C');
-    }
-    cv.triangle([top[0], top[3], ridge], '#FFF0BB', '#E57922', '#FFD47C');
-    cv.triangle([top[0], ridge, top[1]], '#FFE3A0', '#FF9C32', '#A64116');
-    cv.triangle([top[1], ridge, top[2]], '#AA491C', '#D97025', '#873D1E');
-    cv.triangle([top[2], ridge, top[3]], '#9D491D', '#F7AB4F', '#C76829');
-    cv.line(top[0][0], top[0][1], ridge[0], ridge[1], 1.6, '#FFF0BF');
-    cv.polyline(top.concat([top[0]]), 1.2, '#7C401D');
-}
 function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
     nav = nav || { state: 'unavailable', points: [], destinations: [], segments: [] };
     if (ui) {
@@ -101,9 +80,10 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
             });
             if (vehicle.location && s.panel === 'none') {
                 const point = view.screen(vehicle.location);
-                if (point) {
-                    vehicleArrow(cv, point, (s.bearing || 0) - (s.camera.bearing || 0));
-                    if (placeAlert) s.roadAlertObstacles.push({ x: point[0] - 24, y: point[1] - 32, w: 48, h: 58 });
+                if (point && point[0] + 32 > box.x && point[0] - 32 < box.x + box.w &&
+                    point[1] + 32 > box.y && point[1] - 32 < box.y + box.h) {
+                    drawVehicleMarker(cv, s.markerStyle, point[0], point[1], (s.bearing || 0) - (s.camera.bearing || 0), night);
+                    if (placeAlert) s.roadAlertObstacles.push({ x: point[0] - 32, y: point[1] - 32, w: 64, h: 64 });
                 }
             }
             cv.noclip();

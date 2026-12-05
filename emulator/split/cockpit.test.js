@@ -170,7 +170,9 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     const weatherBand = band(0);
     assert.deepEqual(calls[3], weatherBand);
     cockpit.update({ ...moving, location: undefined }, 6000);
-    assert.equal(calls.length, 4, 'a brief GPS loss keeps the weather band intact');
+    assert.deepEqual(calls[4], weatherBand, 'GPS loss marks the retained forecast as previous');
+    cockpit.update({ ...moving, location: undefined }, 6500);
+    assert.equal(calls.length, 5, 'an unchanged previous forecast does not upload more pixels');
     await new Promise(setImmediate);
     assert.equal(requests.length, 1);
     const preconditioning = new Map([['statusPredictiveThermalManagement', {
@@ -180,13 +182,13 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     const [batteryY, batteryHeight] = bands[1];
     const batteryWithoutIcon = frames[0].subarray(batteryY * width * 4, (batteryY + batteryHeight) * width * 4);
     cockpit.update({ ...moving, location: undefined, preconditioning: vehicleReadings(preconditioning, 7000).preconditioning }, 7000);
-    assert.deepEqual(calls[4], batteryBand);
-    assert(!frames[3].equals(batteryWithoutIcon), 'a fresh active sample draws the icon');
-    cockpit.update({ ...moving, location: undefined, preconditioning: vehicleReadings(preconditioning, 37000).preconditioning }, 37000);
     assert.deepEqual(calls[5], batteryBand);
-    assert(frames[4].equals(batteryWithoutIcon), 'the icon disappears when the sample expires');
+    assert(!frames[4].equals(batteryWithoutIcon), 'a fresh active sample draws the icon');
+    cockpit.update({ ...moving, location: undefined, preconditioning: vehicleReadings(preconditioning, 37000).preconditioning }, 37000);
+    assert.deepEqual(calls[6], batteryBand);
+    assert(frames[5].equals(batteryWithoutIcon), 'the icon disappears when the sample expires');
     cockpit.close();
-    assert.equal(calls[6], 'closed');
+    assert.equal(calls[7], 'closed');
     assert.equal(cockpit.visible(), false);
 });
 

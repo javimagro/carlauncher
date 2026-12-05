@@ -26,8 +26,8 @@ module.exports = function createSession(gpu, options) {
     const photos = createPhotoLoader();
     options = Object.assign({}, options, { photo: photos.load, notify });
     const cv = new Recorder(width, height);
-    const art = loadArtwork();
     let dirty = true;
+    const art = loadArtwork(undefined, () => { dirty = true; });
     let shown = false;
     let area;
     let canGrab = false;
@@ -165,17 +165,22 @@ module.exports = function createSession(gpu, options) {
     }
 
     function frame(now) {
-        if (shown && onScreen && panel.state.selected === 3) {
+        const selectedCard = cards[panel.state.selected].id;
+        const scroll = panel.position(), weatherCard = cards[2];
+        const weatherVisible = weatherCard.x < scroll + viewport.w && weatherCard.x + weatherCard.w > scroll;
+        const newsVisible = shown && onScreen && selectedCard === 'news';
+        if (newsVisible) {
             const item = data.news && data.news[panel.state.article];
             lastArticle = item && item.url;
             provider.showPhoto(item && item.image);
-        }
+        } else provider.showPhoto(undefined);
         cv.reset();
         data.navigation = navigation.snapshot(now);
         const vehicle = currentVehicle(now);
         data.tripSummary = vehicleDisplay.summary(vehicle);
         data.vehicleDisplay = vehicleDisplay.readings(vehicle);
-        if (shown && onScreen) provider.refresh(now, vehicle.location);
+        if (shown && onScreen) provider.refresh(now, vehicle.location, newsVisible,
+            weatherVisible || !!(cockpit && cockpit.visible()) || navigationUi.state.panel.indexOf('assistant') === 0);
         assistant.setVisible(shown && onScreen && !data.diagnostics && aa.state.source === 'bmw');
         aa.update(shown && onScreen && confirmedOnScreen && touchAvailable && !!area,
             data.diagnostics || (screenPending && !screenChosen), !!touchRecovery);
@@ -187,7 +192,7 @@ module.exports = function createSession(gpu, options) {
         const alertMode = shown && onScreen && confirmedOnScreen && !data.diagnostics && aa.state.source;
         data.roadAlert = roadAlerts.update(alertMode, vehicle, fix && fix.sampledAt, speed && speed.sampledAt,
             data.navigation, !!assistant.state.indicator || tdt.state.mode === 'player', now);
-        drawHome(cv, panel.state, panel.position(), data, art, now, vehicle, telemetryRecords);
+        drawHome(cv, panel.state, scroll, data, art, now, vehicle, telemetryRecords);
         gpu.frame(cv);
         lastFrame = now;
         dirty = false;
@@ -385,7 +390,11 @@ module.exports = function createSession(gpu, options) {
         }
         const vehicle = currentVehicle(now);
         if (!shown || !onScreen || !area) provider.refresh(now, vehicle.location, false, !!(cockpit && cockpit.visible()));
-        if (cockpit) cockpit.update(vehicleDisplay.readings(vehicle), now, provider.weatherSnapshot(now));
+        if (cockpit) {
+            const { theme, markerStyle } = navigationUi.state;
+            const night = (theme === 'auto' ? data.navigation && data.navigation.theme : theme) !== 'day';
+            cockpit.update(vehicleDisplay.readings(vehicle), now, provider.weatherSnapshot(now), markerStyle, night);
+        }
         if (cockpitFocusSent) {
             if ((shown && (confirmedOnScreen || touchRecovery)) || cockpitInCall) cockpitFocusSent = cockpit.renewFocus();
             else releaseCockpitFocus();
@@ -429,7 +438,8 @@ module.exports = function createSession(gpu, options) {
             if (shown && onScreen) preconditioning.receive(thermal, now);
             dirty = true;
         },
-        controller(event) { if (shown && onScreen && !canGrab && !waitingForNativeReturn) controller(event); },
+        trackController(event) { panel.trackInput(event); navigationUi.trackInput(event); aa.trackInput(event); },
+        controller(event) { if (shown && confirmedOnScreen && touchAvailable && !canGrab && !waitingForNativeReturn) controller(event); },
         show(on, enteringLauncher, callOverlay) {
             if (closing) return;
             const wasInCall = cockpitInCall;
@@ -483,11 +493,11 @@ module.exports = function createSession(gpu, options) {
             clearInterval(timer);
             clearInterval(background);
             if (cockpit) cockpit.close();
-            provider.close();
+            const cacheWrite = provider.close();
             photos.close();
-            navigationUi.close();
+            const navigationWrite = navigationUi.close();
             assistant.close();
-            closing = Promise.all([aa.close(), radio.close(), tdt.close(), tripHistory.close(), screenWrite]);
+            closing = Promise.all([aa.close(), radio.close(), tdt.close(), tripHistory.close(), screenWrite, cacheWrite, navigationWrite]);
             gpu.close();
             art.close();
             return closing;

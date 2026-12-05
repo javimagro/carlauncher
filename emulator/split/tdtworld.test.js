@@ -314,6 +314,113 @@ test('changing country replaces the displayed catalogue and ignores a late respo
     assert.deepEqual(live.state.channels.map((channel) => channel.name), ['RTP 1']);
 });
 
+test('a late disk catalogue follows the latest country and waits for focus before restoring', async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdt-country-'));
+    const reads = [], original = fs.createReadStream;
+    t.mock.method(fs, 'createReadStream', function(file, options) {
+        if (!file.endsWith('-channels.json')) return original.call(this, file, options);
+        const stream = new PassThrough();
+        reads.push({ file: path.basename(file), stream });
+        return stream;
+    });
+    const tdt = createTdt({ tdtDirectory: dir, get: async () => { throw new Error('offline'); } }, () => {});
+    t.after(async () => { await tdt.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+    tdt.update(1000, true);
+    tdt.press(true);
+    tdt.press(false);
+    tdt.update(1010, true);
+    tdt.press(false);
+    tdt.update(1020, true);
+    assert.deepEqual(reads.map(read => read.file), ['tdt-es-domestic-channels.json']);
+    reads[0].stream.end(JSON.stringify([first]));
+    await eventually(() => reads.length === 2);
+    assert.equal(reads[1].file, 'tdt-de-channels.json');
+    assert.equal(tdt.selected(), undefined);
+    tdt.update(1030, false);
+    reads[1].stream.end(JSON.stringify([second]));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(tdt.selected(), undefined);
+    tdt.update(1040, true);
+    assert.equal(reads.length, 3);
+    const german = { id: 'daserste', name: 'Das Erste', sources: [] };
+    reads[2].stream.end(JSON.stringify([null, { id: 'incomplete' }, german]));
+    await eventually(() => tdt.selected());
+    assert.deepEqual(tdt.state.channels, [german]);
+});
+
+test('TDT retires its catalogue and guide before processing late bytes or starting a fallback', async t => {
+    const calls = [];
+    const tdt = createTdt({ get(url, limit, timeout, owner) {
+        return new Promise((resolve, reject) => calls.push({ url, owner, resolve, reject }));
+    } }, () => {});
+    t.after(() => tdt.close());
+    tdt.update(1000, true);
+    const old = calls.slice();
+    assert.equal(old.length, 2);
+    tdt.update(1010, false);
+    assert.ok(old.every(job => job.owner.cancelled));
+    tdt.update(1020, true);
+    assert.equal(calls.length, 4);
+    let reads = 0;
+    for (const job of old) job.resolve({ toString() { reads++; return '{}'; } });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(reads, 0); assert.equal(calls.length, 4); assert.equal(tdt.state.status, 'loading');
+    await tdt.close();
+    for (const job of calls.slice(2)) job.reject(Error('offline'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, 4);
+});
+
+test('the assistant keeps only the TDT catalogue it still needs when the card is hidden', async t => {
+    for (const stillWaiting of [true, false]) {
+        let alive = true, parsed = 0;
+        const calls = [];
+        const tdt = createTdt({ get(url, limit, timeout, owner) {
+            return new Promise(resolve => calls.push({ url, owner, resolve }));
+        } }, () => {});
+        t.after(() => tdt.close());
+        tdt.update(1000, true);
+        const request = tdt.prepareChannels(() => alive);
+        tdt.update(1010, false);
+        const channels = calls.find(job => job.url.endsWith('/tv.json'));
+        const guide = calls.find(job => job.url.endsWith('/version.json'));
+        assert.ok(!channels.owner.cancelled); assert.equal(guide.owner.cancelled, true);
+        alive = stillWaiting;
+        channels.resolve({ toString() {
+            parsed++;
+            return JSON.stringify({ countries: [{ name: 'Spain', ambits: [{ name: 'Generalistas',
+                channels: [{ name: 'La 1', options: [] }] }] }] });
+        } });
+        assert.equal(await request, stillWaiting ? 'ready' : 'cancelled');
+        assert.equal(parsed, stillWaiting ? 1 : 0);
+        assert.equal(calls.length, 2);
+        if (!stillWaiting) assert.equal(channels.owner.cancelled, true);
+    }
+});
+
+test('hiding TDT aborts direct HTTPS and redirects without starting the fallback', async t => {
+    const calls = [];
+    t.mock.method(require('node:https'), 'get', (options, response) => {
+        const request = new (require('node:events').EventEmitter)();
+        request.destroy = error => {
+            request.destroyed = true;
+            request.emit('error', error); request.emit('close');
+        };
+        calls.push({ request, options, response });
+        return request;
+    });
+    const tdt = createTdt({}, () => {});
+    t.after(() => tdt.close());
+    tdt.update(1000, true);
+    assert.equal(calls.length, 2);
+    calls[0].response({ statusCode: 302, headers: { location: 'https://example.invalid/catalog' }, resume() {} });
+    assert.equal(calls.length, 3);
+    tdt.update(1010, false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(calls.every(({ request }) => request.destroyed));
+    assert.equal(calls.length, 3);
+});
+
 test('the current catalogue and an old cache use the default Carlinkit order', async (t) => {
     const names = ['La 1', 'La 2', 'Antena 3', 'Cuatro', 'Telecinco', 'laSexta', '24h',
         'Neox', 'Nova', 'Mega', 'FDF', 'Divinity', 'Energy', 'Be Mad', 'Local B', 'Local A', 'Atreseries'];
@@ -356,6 +463,7 @@ test('Cuatro requests the official emission when selected and discards it if the
     }, () => {});
     t.after(() => { tdt.close(); fs.rmSync(dir, { recursive: true, force: true }); });
     tdt.update(Date.now(), true);
+    await eventually(() => tdt.selected());
     assert.equal(requests.length, 0);
     tdt.press(false);
     assert.equal(requests.length, 1);

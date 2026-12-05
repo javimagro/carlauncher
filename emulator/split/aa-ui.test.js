@@ -24,6 +24,25 @@ function fixture() {
 }
 const tap = (ui, box) => { ui.touch('down', box.x + box.w / 2, box.y + box.h / 2); ui.touch('up', box.x + box.w / 2, box.y + box.h / 2); };
 const choose = (ui, action) => { if (!ui.state.menu) tap(ui, layout.settings); tap(ui, layout[action]); };
+test('source selection ignores rotation and button releases from outside the controller lease', () => {
+    const f = fixture();
+    f.ui.update(true, false);
+    choose(f.ui, 'bmw'); tap(f.ui, layout.settings);
+    const initial = f.ui.state.menuIndex;
+    const sample = (knob, press) => ({ knob, press, tilt: 0 });
+    f.ui.controller(sample(20, 0));
+    f.ui.controller(sample(20, 1));
+    // After a socket reconnect the first physical sample only synchronizes the menu.
+    f.ui.trackInput(sample(32, 0));
+    f.ui.controller(sample(32, 0));
+    assert.equal(f.ui.state.menu, true); assert.equal(f.ui.state.menuIndex, initial);
+    f.ui.trackInput(sample(33, 1));
+    f.ui.controller(sample(33, 1)); f.ui.controller(sample(33, 0));
+    assert.equal(f.ui.state.menu, true); assert.equal(f.ui.state.menuIndex, initial);
+    f.ui.controller(sample(34, 0)); f.ui.controller(sample(34, 1)); f.ui.controller(sample(34, 0));
+    assert.equal(f.ui.state.menu, false); assert.equal(f.ui.state.source, 'diagnostics');
+    f.ui.close();
+});
 test('AA leaves an actionable restoration failure visible when native cleanup is uncertain', () => {
     const f = fixture(); f.frame(undefined);
     const labels = [], cv = { roundRect() {}, text(label) { labels.push(label); } };
@@ -141,15 +160,20 @@ test('AA centres the original emblem and label with three waves, sparks and a pa
         assert.equal(label[2], box.x + box.w / 2);
         assert(cv.textWidth(label[1], label[4], label[6]) < box.w - 32);
         assert.equal(Math.round(label[3] - label[4] * 0.82 - (glow[3] + glow[5])), 28);
-        assert.equal(draws.filter(d => d[0] === 'arc').length, 9, 'three waves with edges and halos');
-        assert(draws.some(d => d[0] === 'circle'), 'sparks');
+        const radii = draws.filter(d => d[0] === 'arc').filter((_, i) => i % 2 === 0).map(d => d[3]);
+        assert.equal(radii.length, 3);
+        assert(radii[0] - radii[1] > 12 && radii[1] - radii[2] > 12, 'separate wavefronts');
+        assert.equal(draws.filter(d => d[0] === 'circle').length, 6, 'two glints per wavefront');
         assert(!draws.some(d => d[0] === 'video' || d[0] === 'card'));
         const still = recordAA(f.ui, 2600, box).draws;
         assert(!still.some(d => d[0] === 'arc' || d[0] === 'circle'));
         assert(!connectionAnimationActive(f.ui.connectionElapsed(2600)));
         assert(connectionAnimationActive(f.ui.connectionElapsed(4050)));
-        assert.equal(recordAA(f.ui, 5050, box).draws.filter(d => d[0] === 'arc').length, 9);
-        f.ui.update(false, false);
+        const repeated = recordAA(f.ui, 5050, box).draws;
+        assert.equal(repeated.filter(d => d[0] === 'arc').length, 6);
+        assert.deepEqual(still.filter(d => d[0] === 'image').at(-1), repeated.filter(d => d[0] === 'image').at(-1),
+            'after entry only the signal moves');
+        f.ui.update(false, false, true);
         assert.equal(f.ui.connectionElapsed(5200), undefined);
         assert(!connectionAnimationActive(f.ui.connectionElapsed(5300)));
         f.ui.update(true, false);

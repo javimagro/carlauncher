@@ -9,7 +9,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     { execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }), onChange = () => {} } = {}) {
     let child, pending, sequence = 0, retryAt = 0, loadedUntil = 0;
     let wanted = '', loaded = '', state = 'waiting', tiles = new Map(), revision = 0;
-    let version, cachedVertices = 0, currentKeys = [];
+    let version, cachedVertices = 0, currentKeys = [], latestIds, latestAt;
     function stop(keepTiles) {
         const previous = child;
         child = undefined;
@@ -47,6 +47,15 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             const completed = pending;
             clearTimeout(completed.timeout);
             pending = undefined;
+            const stale = completed.key !== wanted;
+            // The worker can also return coarser tiles shared by the two windows.
+            // Decide what is useful before converting a single coordinate.
+            const useful = stale ? new Set(currentKeys) : null;
+            if (stale && (!Array.isArray(message.tiles) ||
+                !message.tiles.some(tile => useful.has(tile[0]) && (tile[1].length || tile[2].length)))) {
+                request(latestIds, latestAt);
+                return;
+            }
             if (message.unavailable || !Array.isArray(message.tiles)) {
                 state = 'unavailable';
                 retryAt = completed.now + 5000;
@@ -59,7 +68,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     version = message.version;
                 }
                 for (const [id, lines, meshes] of message.tiles) {
-                    if (!lines.length && !meshes.length) continue;
+                    if ((useful && !useful.has(id)) || (!lines.length && !meshes.length)) continue;
                     const unpack = (line, includeBounds) => {
                         const points = [];
                         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -99,14 +108,13 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 state = tiles.size ? 'ready' : 'unavailable';
                 revision++;
             }
+            if (stale) request(latestIds, latestAt);
             onChange();
         });
         return current;
     }
 
-    function update(ids, now) {
-        wanted = ids.slice().sort((a, b) => a - b).join(',');
-        currentKeys = Array.from(new Set([].concat(...ids.map(id => tileParents(id))))).reverse();
+    function request(ids, now) {
         if (pending || now < retryAt || (wanted === loaded && now < loadedUntil)) return;
         const worker = child || open(now);
         if (!worker) return;
@@ -125,6 +133,17 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 onChange();
             }
         });
+    }
+
+    function update(ids, now) {
+        const key = ids.slice().sort((a, b) => a - b).join(',');
+        if (key !== wanted) {
+            wanted = key;
+            currentKeys = Array.from(new Set([].concat(...ids.map(id => tileParents(id))))).reverse();
+        }
+        latestIds = ids;
+        latestAt = now;
+        request(ids, now);
     }
 
     function selectTiles(ids, field, minimumLevel, includeAncestors) {

@@ -123,8 +123,10 @@ function createActions(builders, options) {
     }
     function finishClose() {
         if (closing) return closing;
-        closing = watch.close().then(clearSearch).then(clearPlan).then(() => Promise.all(Object.keys(proxies).map((key) =>
-            proxies[key].then((p) => {
+        const detailClosed = watch.close();
+        closing = clearSearch().then(clearPlan).then(() => Promise.all(Object.keys(proxies).map((key) =>
+            proxies[key].then(async (p) => {
+                if (key === 'poi') await detailClosed;
                 const shutdown = p.shutdown || p.dispose;
                 return typeof shutdown === 'function' ? ignore(() => shutdown.call(p)) : undefined;
             }, () => {}))));
@@ -371,9 +373,11 @@ function createActions(builders, options) {
                 search.listSize > 0 && !rows.length && now() - search.finishedAt > 5000) update({ status: 'error', error: 'BMW_LIST_NOT_RECEIVED' });
             return Object.assign({}, state, { busy });
         },
-        releaseDetail() { return watch.close(state.request); },
+        releaseDetail() { return watch.dismiss(state.request, state.request); },
         async command(command) {
-            if (command && command.action === 'release-detail' && command.request === state.request) return watch.close(command.request);
+            if (command && command.action === 'release-detail' && Number.isInteger(command.request)) {
+                return watch.dismiss(command.request, state.request);
+            }
             if (closed || busy || !command || !Number.isInteger(command.request) || command.request <= state.request) return;
             const action = command.action;
             if (!['search', 'chargers', 'select', 'restore', 'route', 'add-stop', 'recalculate', 'start', 'stop', 'cancel', 'itinerary', 'guidance-setting'].includes(action)) return;
@@ -382,7 +386,7 @@ function createActions(builders, options) {
             const token = ++generation; busy = true;
             update({ request: command.request, error: '', status: action === 'guidance-setting' ? state.status : ['route', 'add-stop', 'recalculate'].includes(action) ? 'calculating' : 'loading' });
             try {
-                if (action !== 'guidance-setting') await watch.close();
+                if (action !== 'guidance-setting') watch.close();
                 alive(token);
                 if (action === 'guidance-setting') {
                     const p = await proxy('guidance'); alive(token);

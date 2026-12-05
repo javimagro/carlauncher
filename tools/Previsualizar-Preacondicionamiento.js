@@ -7,7 +7,7 @@ const { Canvas } = require('../native/javi-carlab/vendor/kit_canvas');
 const { drawHome } = require('../native/javi-carlab/drivehub-view');
 const { createPreconditioningUI } = require('../native/javi-carlab/preconditioning-ui');
 const { width, height } = require('../native/javi-carlab/drivehub-state');
-const output = path.resolve('dist/preconditioning-preview');
+const output = path.resolve(height === 572 ? 'dist/preconditioning-preview-tall' : 'dist/preconditioning-preview');
 fs.mkdirSync(output, { recursive: true });
 for (const theme of ['day', 'night']) for (const state of ['off', 'active', 'pending', 'unavailable', 'restricted', 'diagnostics']) {
     let toast, sent;

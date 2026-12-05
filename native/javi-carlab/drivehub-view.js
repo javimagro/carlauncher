@@ -1,5 +1,7 @@
 'use strict';
 
+const { weatherPlace } = require('./weather-location');
+
 const { cards, map, energyBar, viewport, dailyChart, height } = require('./drivehub-state.js');
 const { layout: tdtLayout, playerOverlay, visibleChannels } = require('./tdtworld.js');
 const { vehicleReadings, journeyReading, staleSample, thermalStatus, tripSummary } = require('./vehicle-readings.js');
@@ -709,7 +711,10 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
     let title = card.title;
     const journey = card.id === 'trip' && (data.tripSummary || tripSummary(vehicle));
     if (journey && journey.stale) title += ' · Última lectura';
-    if (card.id === 'weather' && data.weather && data.weather.name) title += ' - ' + data.weather.name;
+    if (card.id === 'weather' && data.weather) {
+        const place = weatherPlace(data.weather);
+        if (place) title += ' - ' + place;
+    }
     fit(cv, title, x + w / 2, y + 25, 19, w - 35, primary, { align: 'center', spacing: 2 });
     cv.rampRect(x + 8, y + 35, w - 16, 2, 0, ['#17383e', '#239696', '#17383e']);
 

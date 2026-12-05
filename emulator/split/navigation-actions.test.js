@@ -370,6 +370,106 @@ test('leaving while a selected charger is loading prevents a late detail subscri
     await f.engine.stop();
 });
 
+test('a stalled POI detail call cannot hold guidance commands or unrelated proxy shutdown', async () => {
+    const f = fixture(), p = f.proxies.poi;
+    let create;
+    p.createPOIDetailSession = () => new Promise(resolve => { create = resolve; });
+    await f.engine.command({ request: 1, action: 'chargers' }); f.results(true);
+    await f.engine.command({ request: 2, action: 'select', id: '11:3' }); await flush();
+    const stopGuidance = f.engine.command({ request: 3, action: 'stop' });
+    await flush();
+    assert.equal(f.engine.snapshot().busy, false);
+    assert.ok(f.calls.some(([method]) => method === 'stopGuidance'));
+    const closed = f.engine.stop();
+    await flush();
+    assert.ok(f.calls.some(([method, name]) => method === 'dispose' && name === 'guidance'));
+    assert.ok(!f.calls.some(([method, name]) => method === 'dispose' && name === 'poi'));
+    create({ NoMorePOISearchSessionsError: 0, sessionID: 84 });
+    await Promise.all([closed, stopGuidance]);
+    const deleted = f.calls.findIndex(([method, args]) => method === 'deletePOIDetailSession' && args.sessionID === 84);
+    assert.ok(deleted >= 0 && deleted < f.calls.findIndex(([method, name]) => method === 'dispose' && name === 'poi'));
+});
+
+test('timed-out POI handles are released when they arrive and no second watch accumulates', async t => {
+    const { createDetailWatch } = require('../../apps/javi_carlauncher/navegacion-detalle');
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    for (const stall of ['create', 'subscribe', 'register']) {
+        const watch = createDetailWatch(), poi = { id: '123', sourceId: 1 };
+        const released = [];
+        let resume, creations = 0;
+        const result = (stage, value) => stage === stall ? new Promise(resolve => { resume = () => resolve(value); }) : value;
+        const p = {
+            createPOIDetailSession() { creations++; return result('create', { NoMorePOISearchSessionsError: 0, sessionID: 84 }); },
+            deletePOIDetailSession(args) { released.push(['delete', args.sessionID]); },
+            poiDetailUpdated: {
+                subscribe() { return result('subscribe', 47); },
+                unsubscribe(id) { released.push(['unsubscribe', id]); }
+            },
+            registerPoiDetail() { return result('register', { POIDetailError: 0 }); },
+            unregisterPoiDetail(args) { released.push(['unregister', args.sessionID]); }
+        };
+        watch.open(p, poi, 1, () => assert.fail('retired detail was displayed'));
+        await flush();
+        assert.equal(typeof resume, 'function');
+        const closed = watch.dismiss(1, 1);
+        t.mock.timers.tick(3000); await closed;
+        watch.open(p, poi, 2, () => {});
+        await flush();
+        assert.equal(creations, 1);
+        resume(); await flush();
+        assert.deepEqual(released.filter(([op]) => op === 'delete'), [['delete', 84]]);
+        assert.deepEqual(released.filter(([op]) => op === 'unsubscribe'), stall === 'create' ? [] : [['unsubscribe', 47]]);
+        assert.deepEqual(released.filter(([op]) => op === 'unregister'), stall === 'register' ? [['unregister', 84]] : []);
+        await watch.close();
+    }
+});
+
+test('the POI detail TTL detaches the callback and deletes the session even if unregister stalls', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const f = fixture(), p = f.proxies.poi;
+    let unregister;
+    p.createPOIDetailSession = async () => ({ NoMorePOISearchSessionsError: 0, sessionID: 84 });
+    p.registerPoiDetail = async () => ({ POIDetailError: 0 });
+    p.unregisterPoiDetail = () => new Promise(resolve => { unregister = resolve; });
+    await f.engine.command({ request: 1, action: 'chargers' }); f.results(true);
+    await f.engine.command({ request: 2, action: 'select', id: '11:3' }); await flush();
+    t.mock.timers.tick(59999); await flush();
+    assert.equal(typeof f.events['poi.poiDetailUpdated'], 'function');
+    t.mock.timers.tick(1); await flush();
+    assert.equal(typeof unregister, 'function');
+    assert.equal(f.events['poi.poiDetailUpdated'], undefined);
+    const closed = f.engine.stop();
+    t.mock.timers.tick(3000); await closed;
+    assert.ok(f.calls.some(([method]) => method === 'deletePOIDetailSession'));
+    assert.ok(f.calls.some(([method, name]) => method === 'dispose' && name === 'poi'));
+    unregister(); await flush();
+    assert.equal(f.calls.filter(([method]) => method === 'deletePOIDetailSession').length, 1);
+});
+
+test('changing guidance voice preserves POI ownership on release, disconnect and late native updates', async () => {
+    for (const release of ['displayed-request', 'selection-request', 'disconnect']) {
+        const f = fixture(), p = f.proxies.poi;
+        p.createPOIDetailSession = async () => ({ NoMorePOISearchSessionsError: 0, sessionID: 84 });
+        p.registerPoiDetail = async () => ({ POIDetailError: 0 });
+        p.unregisterPoiDetail = async () => { throw Error('native client disconnected'); };
+        f.proxies.guidance.voiceGuidanceEnabled = { setValue: async () => {}, getValue: async () => false };
+        await f.engine.command({ request: 1, action: 'chargers' }); f.results(true);
+        await f.engine.command({ request: 2, action: 'select', id: '11:3' }); await flush();
+        const late = f.events['poi.poiDetailUpdated'];
+        await f.engine.command({ request: 3, action: 'guidance-setting', setting: 'voiceGuidanceEnabled', enabled: false });
+        await f.engine.command({ request: 1, action: 'release-detail' });
+        assert.strictEqual(f.events['poi.poiDetailUpdated'], late);
+        if (release === 'disconnect') await f.engine.releaseDetail();
+        else await f.engine.command({ request: release === 'displayed-request' ? 3 : 2, action: 'release-detail' });
+        assert.equal(f.events['poi.poiDetailUpdated'], undefined);
+        late({ poiDetailList: [{ handle: 84, poiDetail: [{ poiID: { id: '123', sourceId: 1 },
+            detail: { details: [{ isDisplayable: true, value: { stringValue: 'late' } }] } }] }] });
+        assert.deepEqual(f.engine.snapshot().selected.details, []);
+        assert.equal(f.calls.filter(([method]) => method === 'deletePOIDetailSession').length, 1);
+        await f.engine.stop();
+    }
+});
+
 test('BMW identifies a charging arrival and reports connectors only for that maneuver', () => {
     const item = { chargingInfo: { value: { availability: 3, plugTypes: [7, 'TYPE2', 255, 7] } } };
     assert.deepEqual(instruction({ maneuver: { destinationManeuver: item } }).charging, { availability: 'AVAILABLE', plugs: ['COMBO2', 'TYPE2'] });

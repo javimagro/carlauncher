@@ -393,8 +393,8 @@ test('the visible session requests startup radio once, only after leaving TDTWor
         session.radio(frame({ canActivate: true }));
         t.mock.timers.tick(40);
         assert.equal(commands.filter(c => c.op === 'activate').length, 0);
-        input(0); input(1); input(2); input(3); input(4);
         gpu.emit('state', { onScreen: true });
+        input(0); input(1); input(2); input(3); input(4);
         t.mock.timers.tick(140);
         assert.equal(commands.filter(c => c.op === 'activate').length, 0);
         session.controller({ knob: 4, press: 0, tilt: 10 });
@@ -483,6 +483,7 @@ test('navigation borrows the knob and the first turn after closing leaves the ra
         radioCommand(command) { if (command.op === 'tune') commands.push(command); return true; } });
     t.after(() => session.close());
     gpu.emit('ready', {}, { touch: true }); session.show(true);
+    gpu.emit('state', { onScreen: true });
     session.radio(frame({ stations: [sample(), sample(13)] })); t.mock.timers.tick(33);
     const input = (knob, tilt = 0, press = 0) => session.controller({ knob, press, tilt });
     input(10); input(11);

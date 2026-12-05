@@ -1,8 +1,7 @@
 'use strict';
 
 const { world, clipSegment } = require('./navigation-map');
-const { Canvas } = require('./vendor/kit_canvas');
-const { makeImage } = require('./vendor/kit_record');
+const { drawVehicleMarker } = require('./map-vehicle-marker');
 
 // CarLauncher at 788be1ca. The units are km/h and Web Mercator zoom levels.
 // Keep the scale in town and limit how far the BMW vector map zooms out.
@@ -16,18 +15,6 @@ const roadStyle = {
     highway: { color: '#c3dcec', width: 2, minZoom: 0 }
 };
 
-function createVehicleIcon() {
-    // CarLauncher ic_cockpit_vehicle.xml, cockpit_palette.xml and dimens_cockpit.xml at 788be1ca.
-    const icon = new Canvas(48, 48);
-    const scale = icon.w / 28;
-    const points = [[14, 2], [25, 25], [14, 20], [3, 25]].map(([x, y]) => [x * scale, y * scale]);
-    icon.triangle([points[0], points[1], points[2]], '#ff9c32');
-    icon.triangle([points[0], points[2], points[3]], '#ff9c32');
-    icon.polyline(points.concat([points[0]]), 1.4 * scale, '#28150a');
-    return makeImage(icon.w, icon.h, icon.d);
-}
-
-let vehicleIcon;
 
 function zoomForSpeed(speed) {
     for (let i = 0; i < speedZoom.length; i++) {
@@ -84,10 +71,18 @@ function mapOrientation(w, h, bearing) {
 }
 
 function createCourse() {
-    let origin, bearing;
+    let origin, bearing, lastAt;
     return {
         update(position, speed) {
-            if (!origin || position.at - origin.at > 12000 || !(speed >= 5)) {
+            if (!Number.isFinite(position.at) || (lastAt !== undefined && position.at <= lastAt)) return bearing;
+            const gap = position.at - lastAt;
+            lastAt = position.at;
+            if (!origin || gap > 12000) {
+                origin = position;
+                bearing = undefined;
+                return bearing;
+            }
+            if (!(speed >= 5)) {
                 origin = position;
                 return bearing;
             }
@@ -101,7 +96,7 @@ function createCourse() {
             bearing = Math.round(Math.atan2(east, -south) * 90 / Math.PI) * 2;
             return bearing;
         },
-        reset() { origin = bearing = undefined; }
+        reset() { origin = bearing = lastAt = undefined; }
     };
 }
 
@@ -167,7 +162,7 @@ function drawMapRoads(cv, area, zoom, projection, roads, styles) {
     return visibleRoads;
 }
 
-function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientation(area.w, area.h), fallbacks = []) {
+function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientation(area.w, area.h), fallbacks = [], markerStyle, night = true) {
     if (!position || !Array.isArray(roads)) return -1;
     const projection = mapProjection(area, position, zoom, orientation);
     const { x, y } = projection;
@@ -176,8 +171,7 @@ function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientati
     for (let i = 0; drawn < 0 && i < fallbacks.length; i++) {
         if (drawRoads(fallbacks[i]())) drawn = i + 1;
     }
-    if (!vehicleIcon) vehicleIcon = createVehicleIcon();
-    cv.image(vehicleIcon, x - vehicleIcon.w / 2, y - vehicleIcon.h / 2, vehicleIcon.w, vehicleIcon.h);
+    drawVehicleMarker(cv, markerStyle, x, y, 0, night);
     return drawn;
 }
 
