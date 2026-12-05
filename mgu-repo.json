@@ -10,15 +10,21 @@
         "ID8"
       ],
       "requires": {
-        "javi-carlab": "0.2.61",
+        "javi-carlab": "0.2.62",
         "javi-ccu-gate": "1.1.0",
-        "javi-aa-format": "1.0.7"
+        "javi-aa-format": "1.0.7",
+        "javi-render-climate": "1.0.0"
       }
     },
     {
       "id": "javi-carlab",
       "kind": "tool",
       "path": "native/javi-carlab"
+    },
+    {
+      "id": "javi-render-climate",
+      "kind": "tool",
+      "path": "native/javi-render-climate"
     },
     {
       "id": "javi-ccu-gate",

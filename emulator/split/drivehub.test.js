@@ -687,6 +687,41 @@ test('outside touches keep the live AA decoder while the same context returns an
     assert.deepEqual(capture.at(-1), [false, 'outside-touch-timeout']);
 });
 
+test('native cover preserves a short AA projection and waits for Hmi8 before re-enabling input', t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+    const gpu = new EventEmitter(), active = [], input = [], capture = [];
+    Object.assign(gpu, { place() {}, claim() {}, frame() {}, close() {}, show() {} });
+    const aa = {
+        ready() {}, frame() {}, status: () => ({ state: 'playing', inputReady: true }),
+        setVisible(on) { active.push(on); }, setInputFocus(on) { input.push(on); }, close() {}
+    };
+    const session = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] }, aa,
+        onCaptureScreen(confirmed, reason) { capture.push([confirmed, reason]); } });
+    t.after(() => session.close());
+    gpu.emit('ready', {}, { touch: true });
+    session.show(true);
+    gpu.emit('state', { onScreen: true, covered: false });
+    gpu.emit('state', { onScreen: false, covered: true });
+    assert.deepEqual(capture.at(-1), [false, 'renderer-covered']);
+    assert.equal(input.at(-1), false);
+    t.mock.timers.tick(1000);
+    gpu.emit('state', { onScreen: true, covered: false });
+    assert.deepEqual(capture.at(-1), [false, 'renderer-uncovered']);
+    assert.equal(input.at(-1), false, 'a compositor event alone cannot regain control');
+    assert.deepEqual(active, [true], 'camera does not restart the decoder during a short cover');
+    session.show(true);
+    assert.equal(input.at(-1), true);
+    assert.deepEqual(capture.at(-1), [true, undefined]);
+
+    gpu.emit('state', { onScreen: false, covered: true });
+    t.mock.timers.tick(8000);
+    assert.deepEqual(active, [true, false]);
+    assert.deepEqual(capture.at(-1), [false, 'renderer-cover-timeout']);
+    gpu.emit('state', { onScreen: true, covered: false });
+    session.show(false);
+    assert.deepEqual(active, [true, false], 'another confirmed page must not restart AA');
+});
+
 test('iDrive context commands use only validated state and applet IDs', () => {
     const previous = parseContext('ok 420 15 -1 -1 -1');
     assert.equal(openContext(previous), 'open 420 15');

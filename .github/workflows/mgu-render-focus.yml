@@ -16,29 +16,28 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Apply the patch to Renderer 0.6.15
+      - name: Apply the patch to Renderer 0.6.32
         run: |
-          git clone --depth 1 --branch mgu-render@0.6.15 https://github.com/robertnisipeanu/mgu-store.git "$RUNNER_TEMP/mgu-store"
-          test "$(git -C "$RUNNER_TEMP/mgu-store" rev-parse HEAD)" = 54c656a79f08db3385393417a93b5608778fa571
-          git -C "$RUNNER_TEMP/mgu-store" apply --check "$PWD/tools/mgu-render/bmwlauncher-focus-0.6.15.patch"
-          git -C "$RUNNER_TEMP/mgu-store" apply "$PWD/tools/mgu-render/bmwlauncher-focus-0.6.15.patch"
+          git clone --depth 1 --branch mgu-render@0.6.32 https://github.com/robertnisipeanu/mgu-store.git "$RUNNER_TEMP/mgu-store"
+          test "$(git -C "$RUNNER_TEMP/mgu-store" rev-parse HEAD)" = 4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d
+          git -C "$RUNNER_TEMP/mgu-store" apply --check "$PWD/tools/mgu-render/bmwlauncher-focus-0.6.32.patch"
+          git -C "$RUNNER_TEMP/mgu-store" apply "$PWD/tools/mgu-render/bmwlauncher-focus-0.6.32.patch"
       - name: Run renderer tests and build for iDrive
         run: |
           cd "$RUNNER_TEMP/mgu-store/native/mgu-render"
           make test
           make check-target
-      - name: Archive the tested executable and protocol client
+      - name: Archive the tested executable
         run: |
           cd "$RUNNER_TEMP/mgu-store/native/mgu-render"
           artifact="$GITHUB_WORKSPACE/mgu-render-build"
           mkdir -p "$artifact"
-          cp build/target/mgu-render js/mgu_render_client.js LICENSE.mgu-renderd "$artifact/"
-          cp "$GITHUB_WORKSPACE/tools/mgu-render/"* "$artifact/"
+          cp build/target/mgu-render LICENSE.mgu-renderd "$artifact/"
           cd "$artifact"
           readelf -h -lW -d -V mgu-render > elf.txt
-          sha256sum mgu-render mgu_render_client.js > SHA256SUMS
+          sha256sum mgu-render > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: mgu-render-bmwlauncher-focus-0.6.15
+          name: mgu-render-bmwlauncher-focus-0.6.32
           path: mgu-render-build/
           if-no-files-found: error

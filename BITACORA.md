@@ -1,5 +1,13 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · La barra de climatización ocultaba la capa
+
+- El equipo seguía viendo un destello al tocar la barra. El Renderer oficial 0.6.32 todavía cierra las capas reclamantes desde el primer toque fuera de la zona de la app. El cambio anterior para Renderer 0.6.15 se distribuía por separado. La recuperación de JS actúa después de ocultar la capa y por sí sola puede acortar el destello.
+- La protección de 0.6.32 conserva la capa al iniciar el gesto en la franja nativa de iDrive 8. Mantiene el encaminamiento de todo el gesto y la prioridad de las superficies de cámara y vídeo. MGU Store instala el complemento con un drop-in propio. El lanzador compara la huella del Renderer oficial antes de usar el binario modificado y conserva la ruta oficial si cambia de versión.
+- Al retirar la cámara, la capa podía recibir visibilidad antes de que Hmi8 devolviera el contexto. Una muestra transitoria ajena podía invalidar el propietario de MAIN. Se conservan el fotograma y la sesión en coberturas de hasta ocho segundos, con el mando retirado. Si la cobertura dura más, se libera el decodificador y se conserva el retorno hasta comprobar el contexto. Se ensayaron la reapertura, los cambios de orden entre renderer e Hmi8 y una selección deliberada de otro menú.
+- El aviso de toque en la franja nativa permite reconocer una página de climatización que se abre sobre BMWLauncher. La página recibe el control hasta cerrarse. Si iDrive devuelve el MAIN de AA que abrió BMWLauncher, se recupera su vista. Una transición a un contexto distinto descarta la recuperación.
+- Compilación Linux en Docker sobre Ubuntu 18.04. Las 73 comprobaciones de toque pasaron, incluidas las coordenadas límite y el gesto que cruza de la barra a la app antes de levantar el dedo. El binario x86-64 usa `/lib/ld-linux-x86-64.so.2` y requiere como máximo GLIBC 2.17. SHA-256 `b872712761c42d817f417698f0f259b54ed127767a5c3cef7b0353369cb9ab8d`. Falta la comprobación física en el i4. [Compilación y pruebas](https://github.com/javimagro/carlauncher/actions/runs/47571110070)
+
 ## 2026-12-05 · Batería y autonomía reales en Android Auto
 
 - El receptor BMW 23.16.5 de la MGU21 036.010.004 tiene un publicador de nivel y autonomía, pero la llamada original del daemon solo incluye el aviso de reserva. Se comprobó el ABI entre el subobjeto de sensores y la serialización nativa de los tres campos. El registro de sensores admite 1–22, por lo que no se anuncia el modelo eléctrico 23.
