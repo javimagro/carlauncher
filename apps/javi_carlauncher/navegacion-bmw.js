@@ -253,7 +253,11 @@ function report(builders, endpoint = '/run/javi-carlab/navigation.sock') {
             });
             peer.on('error', () => {});
             peer.on('connect', () => { if (socket === peer) send(); });
-            peer.on('close', () => { if (socket === peer) socket = null; });
+            peer.on('close', () => {
+                if (socket !== peer) return;
+                socket = null;
+                if (actions) actions.releaseDetail();
+            });
         } else if (!socket.connecting && !socket.destroyed && !socket.bufferSize) {
             const frame = probe.snapshot();
             if (actions) {

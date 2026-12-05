@@ -8,6 +8,7 @@ const { drawHome } = require('./drivehub-view.js');
 const { createTdt, waitingForVideo } = require('./tdtworld.js');
 const { createPlayer } = require('./tdt-player.js');
 const { createIsolatedPlayer } = require('./tdt-process.js');
+const { createRoadAlerts } = require('./road-alerts');
 const { createPhotoLoader } = require('./photo-loader.js');
 const { createRadioUI } = require('./radio-ui.js');
 const { createNavigation } = require('./navigation-model.js');
@@ -81,6 +82,7 @@ module.exports = function createSession(gpu, options) {
     data.navigationUi = navigationUi;
     data.preconditioning = preconditioning;
     data.aaUi = aa;
+    const roadAlerts = createRoadAlerts({ audio: options.assistantAudio }, () => { dirty = true; });
     let telemetryRecords;
     const currentVehicle = (now = Date.now()) => vehicleReadings(telemetryRecords, now);
     const vehicleDisplay = createVehicleDisplay();
@@ -180,7 +182,12 @@ module.exports = function createSession(gpu, options) {
         navigationUi.update(data.navigation, vehicle, shown && onScreen && !data.diagnostics && aa.state.source === 'bmw', now);
         if (options.loadCockpit) data.cockpitStatus = cockpit ? cockpit.status(now) : 'Falta Cluster renderer';
         if (player && player.stats) data.playbackStats = player.stats();
-        drawHome(cv, panel.state, panel.position(), data, art, now);
+        const fix = telemetryRecords && telemetryRecords.get('rawPositionData');
+        const speed = telemetryRecords && telemetryRecords.get('statusCarSpeed2');
+        const alertMode = shown && onScreen && confirmedOnScreen && !data.diagnostics && aa.state.source;
+        data.roadAlert = roadAlerts.update(alertMode, vehicle, fix && fix.sampledAt, speed && speed.sampledAt,
+            data.navigation, !!assistant.state.indicator || tdt.state.mode === 'player', now);
+        drawHome(cv, panel.state, panel.position(), data, art, now, vehicle, telemetryRecords);
         gpu.frame(cv);
         lastFrame = now;
         dirty = false;
@@ -255,6 +262,8 @@ module.exports = function createSession(gpu, options) {
             if (!cockpitInCall) releaseCockpitFocus();
         }
         data.toast = undefined;
+        data.roadAlert = null;
+        roadAlerts.suspend();
         assistant.setVisible(false);
         provider.suspend(cockpit && cockpit.visible());
         confirmedOnScreen = false;
@@ -297,6 +306,8 @@ module.exports = function createSession(gpu, options) {
                 hidden('outside-touch-timeout');
             }, 850);
             onScreen = confirmedOnScreen = false;
+            roadAlerts.suspend();
+            data.roadAlert = null;
             mapGesture = null;
             aa.update(false, data.diagnostics, true);
             panel.resetInput();
@@ -478,6 +489,7 @@ module.exports = function createSession(gpu, options) {
             assistant.close();
             closing = Promise.all([aa.close(), radio.close(), tdt.close(), tripHistory.close(), screenWrite]);
             gpu.close();
+            art.close();
             return closing;
         }
     };

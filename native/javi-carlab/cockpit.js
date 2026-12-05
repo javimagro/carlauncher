@@ -269,6 +269,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             if (visible && preview && preview.animating()) animateZoom(readings, currentWeather, now);
         },
         close() {
+            art.close();
             stopAnimation();
             if (preview) preview.close();
             if (ownWeather) { ownWeather.close(); ownWeather = undefined; }

@@ -70,6 +70,49 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     assert.equal(ui.state.camera.zoom, streetZoom + 1);
 });
 
+test('route recorder reuses the projection and invalidates on camera, route, viewport and theme', () => {
+    const layer = require('../../native/javi-carlab/navigation-route-layer').createRouteLayer();
+    const cv = new Recorder(1960, 520), box = { x: 0, y: 0, w: 100, h: 100 };
+    const camera = { ...location, zoom: 16, viewport: box };
+    const points = [{latitude: 10, longitude: 10}, {latitude: 20, longitude: 20}];
+    let calls = 0;
+    const projection = { ground(p) { calls++; return [p.latitude, p.longitude]; }, segment(a, b) { return [a, b]; } };
+    const frame = (route, day) => { cv.reset(); layer.draw(cv, route, camera, projection, box, !day); return Array.from(cv.words()); };
+    const first = frame(points, true); assert.deepEqual(frame(points, true), first); assert.equal(calls, 2);
+    camera.bearing = 60; frame(points, true); assert.equal(calls, 4);
+    camera.viewport = { ...box, w: 99 }; frame(points, true); assert.equal(calls, 6);
+    assert.notDeepEqual(frame(points, false), first); assert.equal(calls, 8);
+    frame(points.slice(), false); assert.equal(calls, 10);
+    layer.clear(); frame(points, false); assert.equal(calls, 12);
+});
+
+test('overview retains BMW route without road tiles and a lost GPS fix is labelled in follow mode', t => {
+    let ready = false;
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready, issue: 'Acerca el mapa para ver la cartografía BMW' }) }) }, () => {});
+    t.after(() => ui.close());
+    const route = { ...nav, state: 'active', points: [location, { latitude: 37.39, longitude: -5.99 }] };
+    ui.state.panel = 'route'; ui.update(route, { location }, true, 0);
+    const cv = new Recorder(1960, 520), messages = [];
+    const text = cv.text.bind(cv); cv.text = (value, ...args) => { messages.push(value); return text(value, ...args); };
+    drawNavigation(cv, route, { location }, 1, 0, ui);
+    assert.ok(ui.state.camera.zoom < 10); assert.ok(cv.words().includes(pack('#2375CD')));
+    assert.ok(messages.includes('Acerca el mapa para ver la cartografía BMW'));
+    ui.state.panel = 'none'; ui.state.follow = true; ready = true;
+    ui.update(nav, {}, true, 45000); drawNavigation(cv.reset(), nav, {}, 1, 45000, ui);
+    assert.ok(messages.includes('Última posición · esperando GPS'));
+});
+
+test('closing independent artwork owners releases the registered pixel buffers', () => {
+    const { loadArtwork } = require('../../native/javi-carlab/drivehub-data');
+    const { imageById } = require('../../native/javi-carlab/vendor/kit_record');
+    const old = imageById.size, first = loadArtwork(), second = loadArtwork();
+    const a = first('range'), b = second('range');
+    assert.ok(imageById.has(a.imageId) && imageById.has(b.imageId));
+    first.close(); assert.equal(imageById.has(a.imageId), false); assert.equal(second('range'), b);
+    first.close(); second.close(); assert.equal(imageById.size, old);
+});
+
 test('BMW map stops a pending read when left and discards the obsolete reply', (t) => {
     const children = [];
     const map = createBmwMap(() => {}, () => {

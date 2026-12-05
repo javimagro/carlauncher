@@ -54,10 +54,11 @@ function validControls(c) {
         !['idle', 'loading', 'results', 'detail', 'calculating', 'preview', 'guiding', 'error'].includes(c.status) ||
         !text(c.error, 140) || !text(c.query, 140) || !Array.isArray(c.results) || c.results.length > 32 ||
         !Array.isArray(c.stops) || c.stops.length > 24) return false;
-    if (c.searchPhase !== undefined && !['idle', 'session', 'location', 'categories', 'search', 'view', 'results', 'finished'].includes(c.searchPhase)) return false;
+    if (c.searchPhase !== undefined && !['idle', 'session', 'location', 'categories', 'configuration', 'search', 'view', 'results', 'finished'].includes(c.searchPhase)) return false;
     if (c.results.some((r) => !r || !text(r.id, 32) || !/^\d+:\d+$/.test(r.id) || !text(r.name, 140) ||
         !['charger', 'poi', 'address'].includes(r.type) || r.metres !== null && (!Number.isFinite(r.metres) || r.metres < 0) ||
         (r.latitude !== undefined || r.longitude !== undefined) && !validPoint(r) ||
+        r.details !== undefined && (!Array.isArray(r.details) || r.details.length > 2 || r.details.some(s => !text(s, 140))) ||
         r.positionState !== undefined && !['pending', 'ready', 'unavailable'].includes(r.positionState))) return false;
     if (c.stops.some((s) => !s || !text(s.name, 140) || !validPoint(s))) return false;
     if (c.selected !== null && (!validPoint(c.selected) || !text(c.selected.name, 140) || !text(c.selected.phone, 140))) return false;
@@ -67,7 +68,7 @@ function validControls(c) {
         const a = c.selected.address, p = a.optionPOILocation || a.optionLocation || a.contactLocation;
         if (!validPoint(p) || p.coordinatesValid !== true || Buffer.byteLength(JSON.stringify(a)) > 24000) return false;
     }
-    if (c.selected && c.selected.details !== undefined && (!Array.isArray(c.selected.details) || c.selected.details.length > 3 || c.selected.details.some((s) => !text(s, 140)))) return false;
+    if (c.selected && c.selected.details !== undefined && (!Array.isArray(c.selected.details) || c.selected.details.length > 12 || c.selected.details.some((s) => !text(s, 140)))) return false;
     return c.plan === null || c.plan && typeof c.plan.charging === 'boolean' && Number.isInteger(c.plan.arrival) && c.plan.arrival >= 0 && c.plan.arrival <= 100 &&
         (c.plan.key === undefined || text(c.plan.key, 32) && /^\d+:\d+$/.test(c.plan.key)) &&
         (c.plan.metres === undefined || Number.isFinite(c.plan.metres) && c.plan.metres >= 0 && c.plan.metres < 50000000) &&
@@ -91,6 +92,11 @@ function validate(frame) {
     if (turn != null && (!['intersection', 'roundabout', 'branch', 'destinationManeuver'].includes(turn.kind) ||
         typeof turn.direction !== 'string' || turn.direction.length > 20 || typeof turn.road !== 'string' || turn.road.length > 140 ||
         turn.metres !== null && (!Number.isFinite(turn.metres) || turn.metres < 0) || turn.exit !== null && (!Number.isInteger(turn.exit) || turn.exit < 0 || turn.exit > 255))) return false;
+    if (turn && turn.charging !== undefined) {
+        const c = turn.charging;
+        if (turn.kind !== 'destinationManeuver' || !c || !['UNKNOWN', 'UNAVAILABLE', 'SCARCE', 'AVAILABLE'].includes(c.availability) ||
+            !Array.isArray(c.plugs) || c.plugs.length > 7 || c.plugs.some(v => !['TYPE1', 'TYPE2', 'GBT_AC', 'GBT_DC', 'CHADEMO', 'COMBO1', 'COMBO2'].includes(v))) return false;
+    }
     if (frame.destinations.some((d) => !d || (d.position !== null && !validPoint(d.position)) ||
         typeof d.charging !== 'boolean' || typeof d.final !== 'boolean' ||
         (d.seconds !== null && (!Number.isFinite(d.seconds) || d.seconds < 0 || d.seconds > 604800)) ||

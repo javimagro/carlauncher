@@ -16,6 +16,61 @@
   },
   "files": [
     {
+      "path": "navigation-route-layer.js",
+      "from": "navigation-route-layer.js",
+      "mode": "0644"
+    },
+    {
+      "path": "road-alerts.js",
+      "from": "road-alerts.js",
+      "mode": "0644"
+    },
+    {
+      "path": "road-alert-detector.js",
+      "from": "road-alert-detector.js",
+      "mode": "0644"
+    },
+    {
+      "path": "road-alert-worker.js",
+      "from": "road-alert-worker.js",
+      "mode": "0644"
+    },
+    {
+      "path": "road-alert-catalog.js",
+      "from": "road-alert-catalog.js",
+      "mode": "0644"
+    },
+    {
+      "path": "road-alert-view.js",
+      "from": "road-alert-view.js",
+      "mode": "0644"
+    },
+    {
+      "path": "road-alert-sound.js",
+      "from": "road-alert-sound.js",
+      "mode": "0644"
+    },
+    {
+      "path": "road-alerts.dat",
+      "from": "road-alerts.dat",
+      "mode": "0644"
+    },
+    {
+      "path": "road-alerts.SOURCES.txt",
+      "from": "road-alerts.SOURCES.txt",
+      "mode": "0644"
+    },
+    {
+      "path": "radar_bell.wav",
+      "from": "radar_bell.wav",
+      "mode": "0644"
+    },
+    {
+      "path": "radar_speed_warning.wav",
+      "from": "radar_speed_warning.wav",
+      "mode": "0644"
+    },
+    {
       "path": "renderer-climate.js",
       "from": "renderer-climate.js",
       "mode": "0644"

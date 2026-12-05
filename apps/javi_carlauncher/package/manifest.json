@@ -321,13 +321,18 @@
         "startPOISearch",
         "cancelPOISearch",
         "getPOIDetail",
+        "createPOIDetailSession",
+        "deletePOIDetailSession",
+        "registerPoiDetail",
+        "unregisterPoiDetail",
         "createViewByIndex",
         "destroyView"
       ],
       "broadcasts": [
         "resultList",
         "searchStatus",
-        "changedViewInfo"
+        "changedViewInfo",
+        "poiDetailUpdated"
       ]
     },
     "de.bmw.infotainment.navigation.poicategorytree.POICategoryTree": {

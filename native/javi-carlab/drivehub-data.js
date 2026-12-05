@@ -163,18 +163,26 @@ async function loadNews(get = download) {
 }
 
 function loadArtwork(file = 'drivehub-art.rgba.gz') {
-    const raw = zlib.gunzipSync(fs.readFileSync(path.join(__dirname, file)));
+    let raw = zlib.gunzipSync(fs.readFileSync(path.join(__dirname, file)));
     const start = 4 + raw.readUInt32LE(0);
     const entries = JSON.parse(raw.toString('utf8', 4, start));
-    return (name) => {
-        const entry = entries[name];
+    function artwork(name) {
+        const entry = raw && entries[name];
         if (!entry) return null;
         if (!entry.image) {
             const [w, h, offset] = entry;
             entry.image = makeImage(w, h, raw.subarray(start + offset, start + offset + w * h * 4));
         }
         return entry.image;
+    }
+    artwork.close = () => {
+        for (const key of Object.keys(entries)) {
+            const entry = entries[key];
+            if (entry.image) { dropImage(entry.image); delete entry.image; }
+        }
+        raw = null;
     };
+    return artwork;
 }
 
 async function loadPhoto(url, get, w = 528, h = 297, contain = false, current = () => true) {

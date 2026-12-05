@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { Recorder, play } = require('../emulator/split/software-renderer');
+const { Recorder, play, makeImage, dropImage } = require('../emulator/split/software-renderer');
 const { Canvas } = require('../native/javi-carlab/vendor/kit_canvas');
 const { drawHome } = require('../native/javi-carlab/drivehub-view');
 const { energyBar, height, viewport, width } = require('../native/javi-carlab/drivehub-state');
@@ -28,7 +28,7 @@ const vehicle = vehicleReadings(new Map(telemetry.map((r) => [r.signal, r])), 10
 const address = { optionPOILocation: Object.assign({ coordinatesValid: true, name: 'Destino de prueba' }, point) };
 const controls = { request: 1, busy: false, status: 'results', query: 'MADRID', error: '', selected: Object.assign({ name: 'Destino de prueba', address, phone: '', details: [] }, point),
     results: Array.from({ length: 8 }, (_, i) => ({ id: '1:' + i, name: 'Estación de prueba ' + (i + 1), metres: 1000 * (i + 1), type: 'charger',
-        latitude: point.latitude + .02 * i, longitude: point.longitude + .04 * i, positionState: 'ready' })),
+        latitude: point.latitude + .02 * i, longitude: point.longitude + .04 * i, positionState: 'ready', details: ['Conector · CCS2', 'Potencia (kW) · 150'] })),
     stops: [{ name: 'Cargador de prueba', charging: true, latitude: 40.45, longitude: -3.65 }, { name: 'Destino de prueba', charging: false, latitude: 40.51, longitude: -3.53 }],
     plan: { key: '80:3', charging: true, arrival: 15, metres: 50400, seconds: 2399 } };
 const nav = { state: 'inactive', points: [], destinations: [], segments: [], theme: 'day', controls };
@@ -36,18 +36,20 @@ const ui = createNavigationUI({}, () => {});
 const data = { telemetry, home: 'ready', navigation: nav, navigationUi: ui, energy: [{ label: 'Ahora' }, { label: 'En la parada' }, { label: 'Tras recarga' }, { label: 'En destino' }] };
 const art = loadArtwork();
 async function main() {
+    let aaImage;
     try {
         await new Promise((resolve) => require('../native/javi-carlab/navigation-icons').preload(resolve));
         ui.update(nav, vehicle, true);
         let reference;
         const energyReferences = new Map();
         const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta',
-            'hud-cuadro', 'hud-cuadro-noche', 'hud-cuadro-sin-datos', 'hud-cuadro-error', 'voz-activa', 'voz-silenciada', 'guiado-noche', 'guiado-sin-bateria'];
+            'hud-cuadro', 'hud-cuadro-noche', 'hud-cuadro-sin-datos', 'hud-cuadro-error', 'voz-activa', 'voz-silenciada', 'guiado-noche', 'guiado-sin-bateria', 'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-cargadores', 'radar-bmw-teclado', 'radar-aa-noche', 'radar-aa-completo'];
         const realStatus = ui.tiles.status, realDraw = ui.tiles.draw;
         for (const scenario of scenarios) {
             Object.assign(nav, { state: 'inactive', points: [], route: null, instruction: null, destinations: [], segments: [], presentation: undefined, energy: undefined });
             ui.tiles.status = realStatus; ui.tiles.draw = realDraw;
-            ui.state.offset = 0; ui.state.routePage = 'summary'; ui.state.camera = null; ui.state.follow = true; data.toast = undefined;
+            data.roadAlert = data.aaUi = undefined;
+            ui.state.offset = 0; ui.state.routePage = 'summary'; ui.state.camera = Object.assign({ zoom: 16 }, point); ui.state.follow = true; data.toast = undefined;
             ui.state.panel = ({ teclado: 'search', resultados: 'search', detalle: 'detail', ruta: 'route', ajustes: 'settings', guardados: 'recent' })[scenario] || 'none';
             ui.state.theme = scenario.indexOf('noche') >= 0 ? 'night' : 'day'; ui.state.query = 'MADRID'; ui.state.cursor = 6; ui.state.keyboard = scenario === 'teclado';
             ui.state.recent = ['Destino de prueba', 'Madrid']; ui.state.controls = Object.assign({}, controls, { status: scenario === 'ruta' ? 'preview' : 'results' });
@@ -87,7 +89,40 @@ async function main() {
                 ui.state.panel = 'route'; ui.state.routePage = 'stops'; nav.state = 'active'; nav.route = { key: '80:3' };
                 nav.points = [point, { latitude: 40.43, longitude: -3.73 }, controls.stops[0], { latitude: 40.48, longitude: -3.69 }, controls.stops[1]];
             }
-            if (scenario.indexOf('ensayo-') === 0) {
+            if (scenario.indexOf('ensayo-flecha') === 0 || scenario.indexOf('radar-') === 0) {
+                // Representative geometry for visual regression, never used in the installed app.
+                const night = ui.state.theme === 'night', { map } = require('../native/javi-carlab/drivehub-state');
+                ui.tiles.status = () => ({ ready: true });
+                ui.tiles.draw = cv => {
+                    cv.fillRect(map.x, map.y, map.w, map.h, night ? '#34404C' : '#F0E8DC');
+                    const centerX = 553, lane = night ? '#8B9399' : '#FFFCF0', edge = night ? '#283746' : '#C4BCA8';
+                    for (const [a, b] of [[[centerX - 74, 8], [centerX + 74, map.h]], [[90, 360], [934, 168]], [[410, 10], [710, 495]]]) {
+                        cv.polyline([a, b], 18, edge); cv.polyline([a, b], 13, lane);
+                    }
+                };
+                if (scenario.indexOf('radar-') === 0) data.roadAlert = { kind: 'fixed_speed_camera', limit: 90, speed: night ? 94 : 82, metres: 320, speeding: night };
+                if (scenario === 'radar-bmw-giro') {
+                    nav.state = 'active';
+                    nav.instruction = { kind: 'intersection', direction: 'RIGHT', road: 'Vía de prueba', metres: 200 };
+                }
+                if (scenario === 'radar-bmw-cargadores' || scenario === 'radar-bmw-teclado') {
+                    ui.state.panel = 'search'; ui.state.searchKind = 'chargers'; ui.state.keyboard = scenario === 'radar-bmw-teclado';
+                }
+                if (scenario.indexOf('radar-aa') === 0) {
+                    if (aaImage) dropImage(aaImage);
+                    const sample = new Canvas(520, 258), projected = new Recorder(520, 258);
+                    projected.fillRect(0, 0, 520, 258, '#34404C');
+                    for (const lane of [[[104, 0], [160, 258]], [[0, 180], [520, 85]], [[230, 0], [405, 258]]])
+                        projected.polyline(lane, 7, '#88969E');
+                    projected.roundRect(14, 12, 161, 48, 6, '#15585B'); projected.text('Gira a la derecha', 26, 42, 14, '#FFFFFF');
+                    play(projected.words(), sample);
+                    aaImage = makeImage(520, 258, Buffer.from(sample.d));
+                    const aaFrame = require('../native/javi-carlab/aa-frame');
+                    const geometry = scenario === 'radar-aa-completo' ? aaFrame.resolveGeometry({ display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580 }) : aaFrame.geometry;
+                    data.aaUi = { state: { source: 'aa' }, status: () => ({ state: 'playing', inputReady: true }),
+                        frame: () => ({ image: aaImage, geometry }) };
+                }
+            } else if (scenario.indexOf('ensayo-') === 0) {
                 // Test fixture ONLY. Production createMap remains unavailable; no streets or map provider are invented.
                 ui.tiles.status = () => ({ ready: true });
                 ui.tiles.draw = (cv) => cv.text('ENSAYO GEOMÉTRICO · SIN CARTOGRAFÍA', 525, 90, 17, '#506278');
@@ -96,20 +131,22 @@ async function main() {
             const cv = new Recorder(width, height), surface = new Canvas(width, height);
             drawHome(cv, { selected: 0, article: 0 }, 0, data, art, 1000); play(cv.words(), surface);
             if (!reference) reference = new Uint8Array(surface.d);
-            const energyState = JSON.stringify([nav.state === 'active', nav.energy]);
+            const energyState = JSON.stringify([nav.state === 'active', nav.energy, !!data.aaUi]);
             if (!energyReferences.has(energyState)) energyReferences.set(energyState, new Uint8Array(surface.d.subarray(energyBar.y * width * 4)));
             for (let y = 0; y < height; y++) {
                 const row = y * width * 4;
-                assert.deepEqual(surface.d.subarray(row + viewport.x * 4, row + width * 4), reference.subarray(row + viewport.x * 4, row + width * 4), 'DriveHub cambia al abrir ' + scenario);
-                if (y >= energyBar.y) {
-                    const start = row - energyBar.y * width * 4, end = (energyBar.x + energyBar.w) * 4;
-                    assert.deepEqual(surface.d.subarray(row, row + end), energyReferences.get(energyState).subarray(start, start + end), 'La barra cambia con la misma previsión al abrir ' + scenario);
+                if (y < energyBar.y) {
+                    const start = row + viewport.x * 4;
+                    assert.deepEqual(surface.d.subarray(start, row + width * 4), reference.subarray(start, row + width * 4), 'DriveHub cambia al abrir ' + scenario);
+                } else {
+                    const left = energyBar.x * 4, right = (energyBar.x + energyBar.w) * 4, ref = row - energyBar.y * width * 4;
+                    assert.deepEqual(surface.d.subarray(row + left, row + right), energyReferences.get(energyState).subarray(ref + left, ref + right), 'La barra cambia con la misma previsión al abrir ' + scenario);
                 }
             }
             fs.writeFileSync(path.join(output, scenario + '.png'), surface.png(6));
         }
         ui.tiles.status = realStatus; ui.tiles.draw = realDraw;
         console.log(scenarios.length + ' capturas a ' + width + '×' + height + '; DriveHub y barra inferior sin cambios de píxeles para el mismo estado de energía. Mapa: ' + JSON.stringify(ui.tiles.status()));
-    } finally { ui.close(); }
+    } finally { ui.close(); art.close(); if (aaImage) dropImage(aaImage); }
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

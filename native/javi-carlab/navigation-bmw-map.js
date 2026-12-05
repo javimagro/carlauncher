@@ -82,7 +82,7 @@ function roadBounds(projection, box) {
 
 function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
-    const recording = new Recorder(map.x + map.w, map.y + map.h);
+    let recording;
     let camera, projection, window, level, windowKey, tiles, renderKey, nextReadAt = 0, active = false;
     let ready = false;
     function signature(c) {
@@ -92,11 +92,11 @@ function createBmwMap(invalidate, start) {
     }
     function suspend() {
         if (!active) return;
-        source.suspend();
+        source.close();
         active = ready = false;
         windowKey = renderKey = tiles = window = projection = undefined;
         nextReadAt = 0;
-        recording.reset();
+        recording = undefined;
     }
     return {
         update(next, visible, now = Date.now()) {
@@ -124,7 +124,7 @@ function createBmwMap(invalidate, start) {
             const key = windowKey + ':' + source.revision() + ':' + night;
             if (key !== renderKey) {
                 const colors = palettes[night ? 'night' : 'day'], zoom = camera.zoom;
-                recording.reset();
+                if (recording) recording.reset(); else recording = new Recorder(map.x + map.w, map.y + map.h);
                 recording.clip(area.x, area.y, area.w, area.h);
                 recording.fillRect(area.x, area.y, area.w, area.h, colors.land);
                 const terrain = drawMapTerrain(recording, projection, source.terrain(tiles), colors);
@@ -150,7 +150,7 @@ function createBmwMap(invalidate, start) {
                     loading ? 'Cargando mapa BMW…' : 'Mapa BMW no disponible en esta zona';
             return { source: 'bmw-local', ready, loading, issue };
         },
-        close() { suspend(); source.close(); }
+        close: suspend
     };
 }
 

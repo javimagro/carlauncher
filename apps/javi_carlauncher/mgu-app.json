@@ -18,6 +18,7 @@
     "potencia-hv.js",
     "navegacion-bmw.js",
     "navegacion-acciones.js",
+    "navegacion-detalle.js",
     "navegacion-indicaciones.js",
     "navegacion-pantallas.js",
     "radio-bmw.js",

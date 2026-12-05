@@ -187,6 +187,10 @@ Los paneles Carlinkit comparten geometría con la cámara y los hitboxes en `nav
 
 El modo Navegación BMW solo admite cartografía local instalada en la MGU. `navigation-bmw-map.js` usa el lector regional NDS del cuadro en un proceso propio que se suspende al dejar de verse el mapa central. La perspectiva define la ventana de lectura, el recorte de superficies y la conversión inversa para arrastrar. La caché cartográfica es volátil y el grabador reutiliza los comandos de geometría mientras la vista permanece estable. El cálculo y el guiado siguen en BMW. La geometría activa se valida contra el destino y las previsiones ausentes se indican con guiones. [Diseño y verificación](NAVEGACION-MGU21.md).
 
+Las sesiones OAP de búsqueda, cálculo y detalle tienen propietarios independientes. La ficha de cargador seleccionada abre una sola suscripción privada a POISearch. Cada evento debe corresponder a su sesión y al identificador completo del POI. El dibujo guarda los comandos de la ruta por geometría y cámara. El atlas y los registros de imagen se liberan al cerrar la sesión que los creó.
+
+Los dos modos comparten el detector de radares. Lee un catálogo regional en un auxiliar Node 8 separado, con una sola búsqueda pendiente. La sesión visible recibe el aviso y gestiona el reproductor multimedia. En BMW, el cartel se coloca con los límites dibujados de los controles, las tarjetas y los marcadores. En Android Auto, el rectángulo reservado para la proyección se utiliza tanto en el compositor como en la transformación táctil. [Datos, límites y pruebas](RADARES-SERVICIOS-BMW.md)
+
 La investigación previa de una instancia de MapViewerControlExt creó superficies propias de NavigationBasic sin recibir fotogramas. Se conserva como referencia para servicios y capas adicionales del navegador BMW. [Resultados del ensayo](NAVEGACION-MGU21.md#ensayo-temporal-con-bmwlauncher-y-cockpit-visibles).
 
 Android Auto presenta la proyección del teléfono en el mismo espacio del panel izquierdo. Su superficie de vídeo y su ciclo de vida son independientes del lector cartográfico local.

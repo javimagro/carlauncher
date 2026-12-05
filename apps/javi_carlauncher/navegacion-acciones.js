@@ -1,10 +1,11 @@
 'use strict';
 
 // Commands use private search/routing sessions. Opening a panel never changes guidance.
+const { clean, displayDetails, createDetailWatch } = require('./navegacion-detalle.js');
 const ns = 'de.bmw.infotainment.navigation.';
 const contracts = {
     search: { name: ns + 'freetextsearch.FreeTextSearch', methods: ['createSession', 'deleteSession', 'setCCPLocation', 'setConfiguration', 'startSearch', 'cancelSearch', 'getValidatedLocation', 'createViewByIndex', 'destroyView'], broadcasts: ['resultList', 'searchStatus', 'changedViewInfo'] },
-    poi: { name: ns + 'poisearch.POISearch', methods: ['createPOISearchSession', 'deletePOISearchSession', 'setCCPLocation', 'setCategories', 'setSearchConfiguration', 'startPOISearch', 'cancelPOISearch', 'getPOIDetail', 'createViewByIndex', 'destroyView'], broadcasts: ['resultList', 'searchStatus', 'changedViewInfo'] },
+    poi: { name: ns + 'poisearch.POISearch', methods: ['createPOISearchSession', 'deletePOISearchSession', 'setCCPLocation', 'setCategories', 'setSearchConfiguration', 'startPOISearch', 'cancelPOISearch', 'getPOIDetail', 'createPOIDetailSession', 'deletePOIDetailSession', 'registerPoiDetail', 'unregisterPoiDetail', 'createViewByIndex', 'destroyView'], broadcasts: ['resultList', 'searchStatus', 'changedViewInfo', 'poiDetailUpdated'] },
     categories: { name: ns + 'poicategorytree.POICategoryTree', attributes: { specialCategoryList: 'r' } },
     routing: { name: ns + 'routing.Routing', methods: ['createRoutingSession', 'deleteSession', 'calculateRoute', 'getTripDefinition', 'requestRouteInfoUpdate', 'stopRouteInfoUpdate'], attributes: { userCommonOptions: 'r', routeSummary: 'r' }, broadcasts: ['routeInfoUpdate'] },
     trips: { name: ns + 'routing2.Routing2', attributes: { currentTrips: 'r' } },
@@ -13,7 +14,6 @@ const contracts = {
         additionalInformationEnabled: 'rw', guidingPopupsEnabled: 'rw', signboardPopupsEnabled: 'rw', voiceGuidanceEnabled: 'rw'
     } }
 };
-const clean = (s) => typeof s === 'string' ? s.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 140) : '';
 const clone = (v) => JSON.parse(JSON.stringify(v, (key, item) => key === 'internalData' && item instanceof Uint8Array ?
     { type: 'Buffer', data: Array.from(item) } : item), (key, item) => {
     if (key === 'internalData' && item && item.type === 'Buffer' && Array.isArray(item.data) && item.data.length <= 24000 &&
@@ -43,6 +43,9 @@ function resultLabel(row) {
     const values = (row.textDescription || row.highlightTextDescription || {}).textDescription || {};
     const entries = Object.keys(values).map((k) => clean(values[k] && values[k].text && values[k].text.orthography)).filter(Boolean);
     return entries.filter((v, i) => entries.indexOf(v) === i).join(', ').slice(0, 140) || clean(row.takeoverSearchString);
+}
+function rowIdentity(row) {
+    return row.poiID ? JSON.stringify(row.poiID) : resultLabel(row);
 }
 function routeOptions(base, prefs) {
     if (!base || !base.eRoutePreference || !Array.isArray(base.routePreferences)) throw new Error('BMW_ROUTE_OPTIONS');
@@ -82,8 +85,9 @@ function createActions(builders, options) {
     const now = options.now || Date.now;
     const sleep = options.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     const proxies = {}, subscriptions = [];
+    const watch = createDetailWatch();
     let closed = false, busy = false, generation = 0, search, selected, plan, routeSession, closing;
-    let stops = [], rows = [], categoryIds = [];
+    let stops = [], rows = [];
     let state = { status: 'idle', request: 0, query: '', results: [], selected: null, stops: [], plan: null, error: '', searchPhase: 'idle' };
     const update = (values) => { if (!closed) state = Object.assign({}, state, values); };
     async function proxy(key) {
@@ -119,7 +123,7 @@ function createActions(builders, options) {
     }
     function finishClose() {
         if (closing) return closing;
-        closing = Promise.resolve().then(clearSearch).then(clearPlan).then(() => Promise.all(Object.keys(proxies).map((key) =>
+        closing = watch.close().then(clearSearch).then(clearPlan).then(() => Promise.all(Object.keys(proxies).map((key) =>
             proxies[key].then((p) => {
                 const shutdown = p.shutdown || p.dispose;
                 return typeof shutdown === 'function' ? ignore(() => shutdown.call(p)) : undefined;
@@ -128,10 +132,14 @@ function createActions(builders, options) {
     }
     function detail(owner, row) {
         const key = String(row.key);
-        if (!owner.details[key]) owner.details[key] = call(owner.p, owner.poi ? 'getPOIDetail' : 'getValidatedLocation',
-            owner.poi ? { poiID: row.poiID } : { sessionID: owner.id, key: row.key }).catch((error) => {
-            delete owner.details[key]; throw error;
-        });
+        if (!owner.details[key]) {
+            const pending = call(owner.p, owner.poi ? 'getPOIDetail' : 'getValidatedLocation',
+                owner.poi ? { poiID: row.poiID } : { sessionID: owner.id, key: row.key }).catch(error => {
+                if (owner.details[key] === pending) delete owner.details[key];
+                throw error;
+            });
+            owner.details[key] = pending;
+        }
         return owner.details[key];
     }
     async function locateResults(owner) {
@@ -141,17 +149,18 @@ function createActions(builders, options) {
         const row = rows.find((r) => !owner.attempted[r.key]);
         if (!row || owner.lookups >= 64) return;
         owner.locating = true; owner.attempted[row.key] = true; owner.lookups++;
-        const identity = row.poiID && JSON.stringify(row.poiID);
+        const identity = rowIdentity(row);
+        const currentRow = () => rows.some(r => r.key === row.key && rowIdentity(r) === identity);
         try {
             const result = await detail(owner, row);
             if (closed || search !== owner || owner.destroyed) return;
-            const current = rows.find((r) => r.key === row.key);
-            if (!current || (current.poiID && JSON.stringify(current.poiID)) !== identity) return;
+            if (!currentRow()) return;
             const point = location(result.address || result.validatedLocation);
-            update({ results: state.results.map((r) => r.id !== owner.id + ':' + row.key ? r : Object.assign({}, r,
-                point ? { latitude: point.latitude, longitude: point.longitude, positionState: 'ready' } : { positionState: 'unavailable' })) });
+            const fields = point ? { latitude: point.latitude, longitude: point.longitude, positionState: 'ready' } : { positionState: 'unavailable' };
+            if (owner.poi) fields.details = displayDetails(result.detail).slice(0, 2);
+            update({ results: state.results.map(r => r.id === owner.id + ':' + row.key ? Object.assign({}, r, fields) : r) });
         } catch (_) {
-            if (!closed && search === owner && !owner.destroyed) update({ results: state.results.map((r) =>
+            if (!closed && search === owner && !owner.destroyed && currentRow()) update({ results: state.results.map((r) =>
                 r.id === owner.id + ':' + row.key ? Object.assign({}, r, { positionState: 'unavailable' }) : r) });
         } finally {
             owner.locating = false;
@@ -173,7 +182,7 @@ function createActions(builders, options) {
         });
         const values = { results: rows.map((r) => {
             const oldRow = previous.find((p) => p.key === r.key);
-            const same = oldRow && JSON.stringify(oldRow.poiID) === JSON.stringify(r.poiID);
+            const same = oldRow && rowIdentity(oldRow) === rowIdentity(r);
             const old = same && state.results.find((p) => p.id === owner.id + ':' + r.key);
             if (!same) { delete owner.details[r.key]; delete owner.attempted[r.key]; }
             return Object.assign({}, old || {}, { id: String(owner.id) + ':' + r.key, name: resultLabel(r),
@@ -237,7 +246,7 @@ function createActions(builders, options) {
             const c = await proxy('categories');
             const list = await c.specialCategoryList.getValue(); alive(token);
             const group = Array.isArray(list) && list.find((g) => [3, 'CHARGING_STATION'].includes(g.type));
-            categoryIds = group && Array.isArray(group.categories) ? group.categories.map((g) => g.categoryId) : [];
+            const categoryIds = group && Array.isArray(group.categories) ? group.categories.map((g) => g.categoryId) : [];
             if (!categoryIds.length) throw new Error('BMW_CHARGER_CATEGORY');
             await call(p, 'setCategories', { sessionID: owner.id, categoryList: categoryIds, excludedCategoryList: [] }); alive(token);
             await call(p, 'setSearchConfiguration', { sessionID: owner.id, searchRadius: 50000, maxNumberOfResult: 32 }); alive(token);
@@ -271,20 +280,27 @@ function createActions(builders, options) {
         if (!row) throw new Error('RESULT_EXPIRED');
         const result = await detail(owner, row);
         alive(token);
+        if (owner.destroyed || !rows.some(r => r.key === row.key && rowIdentity(r) === rowIdentity(row))) throw new Error('RESULT_EXPIRED');
         const address = result.address || result.validatedLocation;
         const point = location(address);
         if (!point) throw new Error('BMW_DESTINATION');
         selected = { name: resultLabel(row), address, latitude: point.latitude, longitude: point.longitude };
-        const info = result.detail && result.detail.details;
         update({ status: 'detail', selected: { id: command.id, type: owner.poi ? 'charger' : [2, 'POI'].includes(row.type) ? 'poi' : 'address',
             metres: metres(row.distanceToEntry || row.distanceToPOI), name: selected.name, latitude: point.latitude, longitude: point.longitude,
             address: Buffer.byteLength(JSON.stringify(address)) <= 24000 ? clone(address) : null,
             phone: clean(result.detail && result.detail.telefonNumber),
-            details: Array.isArray(info) ? info.filter((r) => r.isDisplayable === true && r.value && typeof r.value.stringValue === 'string')
-                .slice(0, 3).map((r) => clean(r.value.stringValue)) : [] } });
+            details: displayDetails(result.detail) } });
+        if (owner.poi && row.poiID) watch.open(owner.p, row.poiID, command.request, value => {
+            if (closed || !state.selected || state.selected.id !== command.id || state.status !== 'detail') return;
+            const details = displayDetails(value);
+            const samePoi = rows.some(r => r.key === row.key && rowIdentity(r) === rowIdentity(row));
+            update({ selected: Object.assign({}, state.selected, { phone: clean(value.telefonNumber), details }),
+                results: samePoi ? state.results.map(r => r.id === command.id ? Object.assign({}, r, { details: details.slice(0, 2) }) : r) : state.results });
+        });
     }
     async function calculate(command, token) {
         if (!selected && !stops.length) throw new Error('NO_DESTINATION');
+        let candidateStops = stops;
         if (command.action === 'add-stop') {
             if (!selected) throw new Error('NO_DESTINATION');
             let remaining = stops;
@@ -302,13 +318,13 @@ function createActions(builders, options) {
             }
             if (remaining.length >= 12) throw new Error('STOP_LIMIT');
             // Insert before the final destination; manual stops are not automatic charging stops.
-            stops = remaining.slice();
-            stops.splice(Math.max(0, stops.length - 1), 0, selected);
-        } else if (command.action === 'route') stops = [selected];
+            candidateStops = remaining.slice();
+            candidateStops.splice(Math.max(0, candidateStops.length - 1), 0, selected);
+        } else if (command.action === 'route') candidateStops = [selected];
         await clearPlan(); alive(token);
         const p = await proxy('routing');
         const prefs = routeOptions(await p.userCommonOptions.getValue(), command.preferences); alive(token);
-        const created = await call(p, 'createRoutingSession', { tripDefinition: tripDefinition(stops, prefs) });
+        const created = await call(p, 'createRoutingSession', { tripDefinition: tripDefinition(candidateStops, prefs) });
         if (!Number.isInteger(created.sessionID)) throw new Error('BMW_SESSION');
         routeSession = { p, id: created.sessionID, started: false }; alive(token);
         const result = await call(p, 'calculateRoute', { sessionID: created.sessionID }); alive(token);
@@ -322,6 +338,7 @@ function createActions(builders, options) {
             const progress = item && item.routeStatus && item.routeStatus.routeCalculationStatus && item.routeStatus.routeCalculationStatus.calculationProgress;
             if ([5, 'CALCULATION_FAILED'].includes(progress)) throw new Error('BMW_CALCULATION');
             if (item && item.validity === true && [4, 'ROUTE_FULLY_AVAILABLE'].includes(progress)) {
+                stops = candidateStops;
                 plan = { route: result.routeIdentifier, options: prefs };
                 let displayStops = stops;
                 try { const trip = await call(p, 'getTripDefinition', { sessionID: created.sessionID }); alive(token); const found = tripStops(trip.tripDefinition); if (found.length) displayStops = found; } catch (_) { alive(token); }
@@ -354,7 +371,9 @@ function createActions(builders, options) {
                 search.listSize > 0 && !rows.length && now() - search.finishedAt > 5000) update({ status: 'error', error: 'BMW_LIST_NOT_RECEIVED' });
             return Object.assign({}, state, { busy });
         },
+        releaseDetail() { return watch.close(state.request); },
         async command(command) {
+            if (command && command.action === 'release-detail' && command.request === state.request) return watch.close(command.request);
             if (closed || busy || !command || !Number.isInteger(command.request) || command.request <= state.request) return;
             const action = command.action;
             if (!['search', 'chargers', 'select', 'restore', 'route', 'add-stop', 'recalculate', 'start', 'stop', 'cancel', 'itinerary', 'guidance-setting'].includes(action)) return;
@@ -363,6 +382,8 @@ function createActions(builders, options) {
             const token = ++generation; busy = true;
             update({ request: command.request, error: '', status: action === 'guidance-setting' ? state.status : ['route', 'add-stop', 'recalculate'].includes(action) ? 'calculating' : 'loading' });
             try {
+                if (action !== 'guidance-setting') await watch.close();
+                alive(token);
                 if (action === 'guidance-setting') {
                     const p = await proxy('guidance'); alive(token);
                     const attribute = p[command.setting];

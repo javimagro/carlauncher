@@ -112,6 +112,10 @@ test('confirming a written destination waits for BMW HAPTIC/FTS session configur
     };
     const pending = f.engine.command({ request: 1, action: 'search', query: 'Calle Mayor' });
     await flush();
+    const frame = { version: 1, at: 100, controls: f.engine.snapshot(), state: 'inactive', theme: 'day',
+        destinations: [], segments: [], electricRouting: null, destinationsKnown: true, route: null };
+    const consume = require('../../native/javi-carlab/navigation-model').consume;
+    assert.equal(consume(() => {})(Buffer.from(JSON.stringify(frame) + '\n')), true);
     assert.deepEqual(configuration, { sessionID: 11, searchConfigurations: {
         INPUTMETHOD: { stringParam: 'HAPTIC' }, FEATURE: { stringParam: 'FTS' }, USECASE: { stringParam: 'HMI-FTS' }
     } });
@@ -304,6 +308,72 @@ test('preview waits for BMW calculation, starts only on command, and hiding pres
     await f.engine.stop();
     assert.equal(f.calls.some((c) => c[0] === 'stopGuidance'), false);
     assert.equal(f.calls.some((c) => c[0] === 'deleteSession' && c[1].sessionID === 80), false);
+});
+
+test('failed add-stop retries the same trip without duplicating the charger', async () => {
+    const f = fixture(); await select(f);
+    await f.engine.command({ request: 3, action: 'route' });
+    await f.engine.command({ request: 4, action: 'restore', bookmark: { name: 'Carga', address } });
+    const calculate = f.proxies.routing.calculateRoute;
+    f.proxies.routing.calculateRoute = async () => ({ CalculateRouteError: 'INVALID_TRIP' });
+    await f.engine.command({ request: 5, action: 'add-stop' });
+    assert.equal(f.engine.snapshot().status, 'error');
+    f.proxies.routing.calculateRoute = calculate;
+    await f.engine.command({ request: 6, action: 'add-stop' });
+    assert.equal(f.engine.snapshot().status, 'preview');
+    const lengths = f.calls.filter(c => c[0] === 'createRoutingSession').map(c => c[1].tripDefinition.tripSegment.length);
+    assert.deepEqual(lengths, [1, 2, 2]);
+    await f.engine.stop();
+});
+
+test('charger details follow BMW attributes and updates for just the selected POI and session', async () => {
+    const f = fixture(), p = f.proxies.poi;
+    p.getPOIDetail = async () => ({ POIDetailError: 0, validatedLocation: address, detail: { details: [
+        { isDisplayable: true, value: { attributeList: { attributeValues: [
+            { integerAttribute: { name: 'Potencia (kW)', defaultValue: 150 } },
+            { freeTextAttribute: { name: 'Conector', defaultText: 'CCS2' } }] } } },
+        { isDisplayable: true, value: { attributeValue: { boolAttribute: { name: 'Abierto', defaultValue: false } } } },
+        { isDisplayable: false, value: { stringValue: 'Oculto' } },
+        { isDisplayable: true, key: 'PICTURE_URL', value: { stringValue: 'https://invalid' } }] } });
+    p.createPOIDetailSession = async () => ({ NoMorePOISearchSessionsError: 0, sessionID: 84 });
+    p.registerPoiDetail = async () => ({ POIDetailError: 0 });
+    await f.engine.command({ request: 1, action: 'chargers' }); f.results(true);
+    await f.engine.command({ request: 2, action: 'select', id: '11:3' }); await flush();
+    assert.deepEqual(f.engine.snapshot().selected.details, ['Potencia (kW) · 150', 'Conector · CCS2', 'Abierto · No']);
+    assert.deepEqual(f.engine.snapshot().results[0].details, ['Potencia (kW) · 150', 'Conector · CCS2']);
+    const listener = f.events['poi.poiDetailUpdated'];
+    function update(handle, id, name) {
+        listener({ poiDetailList: [{ handle, poiDetail: [{ poiID: { id, sourceId: 1 }, detail: {
+            details: [{ isDisplayable: true, value: { stringValue: name } }] } }] }] });
+    }
+    update(80, '123', 'Ajeno'); update(84, 'otro', 'Ajeno');
+    assert.equal(f.engine.snapshot().selected.details.length, 3);
+    update(84, '123', '4 conectores libres'); assert.deepEqual(f.engine.snapshot().selected.details, ['4 conectores libres']);
+    assert.deepEqual(f.engine.snapshot().results[0].details, ['4 conectores libres']);
+    await f.engine.command({ action: 'release-detail', request: 2 }); update(84, '123', 'Antiguo');
+    assert.deepEqual(f.engine.snapshot().selected.details, ['4 conectores libres']);
+    assert.ok(f.calls.some(c => c[0] === 'deletePOIDetailSession' && c[1].sessionID === 84));
+    await f.engine.stop();
+});
+
+test('leaving while a selected charger is loading prevents a late detail subscription', async () => {
+    const f = fixture(), p = f.proxies.poi;
+    let pending;
+    p.getPOIDetail = () => new Promise(resolve => { pending = resolve; });
+    await f.engine.command({ request: 1, action: 'chargers' }); f.results(true);
+    const selection = f.engine.command({ request: 2, action: 'select', id: '11:3' });
+    await flush();
+    await f.engine.command({ request: 2, action: 'release-detail' });
+    pending({ POIDetailError: 0, validatedLocation: address });
+    await selection; await flush();
+    assert.equal(f.calls.some(c => c[0] === 'createPOIDetailSession'), false);
+    await f.engine.stop();
+});
+
+test('BMW identifies a charging arrival and reports connectors only for that maneuver', () => {
+    const item = { chargingInfo: { value: { availability: 3, plugTypes: [7, 'TYPE2', 255, 7] } } };
+    assert.deepEqual(instruction({ maneuver: { destinationManeuver: item } }).charging, { availability: 'AVAILABLE', plugs: ['COMBO2', 'TYPE2'] });
+    assert.equal(instruction({ maneuver: { intersection: item } }).charging, undefined);
 });
 
 test('explicit stop releases our started route after stopping BMW guidance', async () => {

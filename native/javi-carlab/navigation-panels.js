@@ -27,7 +27,7 @@ function searchMessage(data, busy, chargers) {
         return 'No se ha podido completar la búsqueda en BMW';
     }
     if (busy || data.status === 'loading') return ({ session: 'Conectando con la búsqueda de BMW…', location: 'Obteniendo la posición del coche…',
-        categories: 'Consultando las categorías de BMW…', view: 'Abriendo la lista de resultados…', results: 'Esperando los resultados de BMW…' })[data.searchPhase] || 'Buscando en BMW Maps…';
+        configuration: 'Preparando la búsqueda en BMW…', categories: 'Consultando las categorías de BMW…', view: 'Abriendo la lista de resultados…', results: 'Esperando los resultados de BMW…' })[data.searchPhase] || 'Buscando en BMW Maps…';
     return chargers ? 'No se han encontrado cargadores en la zona' : 'No se ha encontrado ningún destino';
 }
 function controls(cv, ui, nav, now = Date.now()) {
@@ -110,14 +110,11 @@ function controls(cv, ui, nav, now = Date.now()) {
             icon(cv, 'next', x + w - 38, yy + 28, p.secondary, p.surface, .8);
             text(distance(item.metres) + ' · línea recta', x + 24, yy + 62, 17, p.secondary, w - 62);
             if (chargers) {
-                text('Llegada: — %', x + 24, yy + 86, 17, p.secondary);
-                icon(cv, 'battery', x + w - 56, yy + 79, p.secondary, p.surface, .75);
-                text('Potencia máx.: — kW', x + 24, yy + 111, 19, p.text);
-                cv.line(x + 24, yy + 120, x + w - 38, yy + 120, 1, p.line);
-                [['check', 'Disp. —', p.good], ['clock', 'Ocup. —', p.warn], ['close', 'Aver. —', p.danger]].forEach((a, k) => {
-                    icon(cv, a[0], x + 31 + k * 124, yy + 135, a[2], p.surface, .65);
-                    text(a[1], x + 46 + k * 124, yy + 140, 15, a[2]);
-                });
+                cv.line(x + 24, yy + 75, x + w - 38, yy + 75, 1, p.line);
+                const lines = item.details || [];
+                if (lines.length) lines.slice(0, 2).forEach((line, k) => text(line, x + 24, yy + 102 + k * 26, 18, p.text, w - 64));
+                else text(item.positionState === 'pending' ? 'Consultando la ficha BMW…' : 'Sin información adicional de BMW',
+                    x + 24, yy + 111, 17, p.secondary, w - 64);
             }
         });
     }
@@ -152,11 +149,13 @@ function controls(cv, ui, nav, now = Date.now()) {
         if (!s.addingStop) button('add-stop', 'Añadir parada', actionX, y + 200, 214, 50, { disabled: busy || !(data.stops || []).length });
         cv.line(x + 20, y + 184, actionX - 24, y + 184, 1, p.line);
         text('Información', x + 20, y + 218, 21, p.text, 440, true);
-        if (selected.details && selected.details.length) selected.details.slice(0, 3).forEach((v, i) => text(v, x + 20, y + 248 + i * 26, 18, p.secondary, 450));
+        const details = selected.details || [], pages = Math.ceil(details.length / 3);
+        const page = Math.min(s.detailPage || 0, Math.max(0, pages - 1));
+        if (pages > 1) button('detail-page', 'Detalles ' + (page + 1) + '/' + pages, actionX, y + 291, 214, 49, { size: 18 });
+        if (details.length) details.slice(page * 3, page * 3 + 3).forEach((v, i) => text(v, x + 20, y + 248 + i * 26, 18, p.secondary, 450));
         else text('Sin información adicional de BMW', x + 20, y + 248, 18, p.secondary);
         if (selected.phone) text('Teléfono: ' + selected.phone, x + 20, y + 330, 19, p.text, 460);
         if (Number.isFinite(selected.latitude)) text(selected.latitude.toFixed(5) + ', ' + selected.longitude.toFixed(5), x + 20, y + 362, 17, p.secondary);
-        if (charger) { text('Recarga', actionX, y + 300, 22, p.text, 214, true); text('Potencia: — kW', actionX, y + 332, 19, p.secondary); text('Disponibilidad: —', actionX, y + 362, 19, p.secondary); }
     }
     function route() {
         const active = !data.plan && nav.state === 'active';
@@ -214,6 +213,7 @@ function controls(cv, ui, nav, now = Date.now()) {
     function etaPanel() {
         // CarLauncher guidance card, inset to leave the MGU map toolbar accessible.
         const day = p === palettes.day, { x: start, y: top, w: width, h: height } = layout.eta();
+        if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x: start, y: top, w: width + 5, h: height + 4 });
         const radius = 15, left = start + 19, right = start + width - 12;
         cv.roundRect(start + 5, top + 4, width, height, radius, [91, 100, 112, 51]);
         if (day) cv.card(start, top, width, height, radius, [[0, p.card], [1, p.ground]]);
@@ -264,16 +264,25 @@ function controls(cv, ui, nav, now = Date.now()) {
     button('zoom-in', '', toolbarX, zoomY, buttonSize, 40, { icon: 'zoom-in', scale: .86, disabled: !s.camera });
     button('zoom-out', '', toolbarX, zoomY + 46, buttonSize, 40, { icon: 'zoom-out', scale: .86, disabled: !ready });
     if (s.panel === 'none') {
+        if (s.roadAlertObstacles && ui.assistant && ui.assistant.state.indicator)
+            s.roadAlertObstacles.push({ x: map.x + map.w - 210, y: map.y + map.h / 2 - 60, w: 188, h: 114 });
         if (ui.assistant) assistantPanel.drawIndicator(cv, ui.assistant.state, map.x + map.w - 116, map.y + map.h / 2 - 22, now, p);
         button('search', 'Buscar destino o lugar', x, y, 440, 52);
         if (ui.assistant) button('assistant:open-text', 'Asistente', x + 574, y, 168, 52, { card: true });
         if (nav.state === 'active') {
             const turn = nav.instruction;
             if (turn) {
-                const labels = { LEFT: 'Gira a la izquierda', RIGHT: 'Gira a la derecha', STRAIGHT_ON: 'Continúa recto', SLIGHT_LEFT: 'Mantente a la izquierda', SLIGHT_RIGHT: 'Mantente a la derecha' };
+                const labels = { LEFT: 'Gira a la izquierda', RIGHT: 'Gira a la derecha', STRAIGHT_ON: 'Continúa recto', SLIGHT_LEFT: 'Mantente a la izquierda', SLIGHT_RIGHT: 'Mantente a la derecha', HARD_LEFT: 'Giro cerrado a la izquierda', HARD_RIGHT: 'Giro cerrado a la derecha',
+                    UTURN_LEFT: 'Cambio de sentido a la izquierda', UTURN_RIGHT: 'Cambio de sentido a la derecha' };
+                if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x, y, w: 560, h: 88 });
                 cv.roundRect(x, y, 560, 88, 12, '#008A92');
-                text(turn.kind === 'roundabout' ? 'Rotonda · salida ' + (turn.exit || '—') : labels[turn.direction] || 'Continúa por la ruta', x + 18, y + 34, 24, '#FFFFFF', 400, true);
-                text(turn.road, x + 18, y + 65, 20, '#FFFFFF', 410);
+                const heading = turn.kind === 'destinationManeuver' ? (turn.charging ? 'Llegada al cargador' : 'Llegada al destino') :
+                    turn.kind === 'roundabout' ? 'Rotonda · salida ' + (turn.exit || '—') : labels[turn.direction] || 'Continúa por la ruta';
+                text(heading, x + 18, y + 34, 24, '#FFFFFF', 400, true);
+                const status = { AVAILABLE: 'Disponible', SCARCE: 'Disponibilidad limitada', UNAVAILABLE: 'Sin disponibilidad' };
+                const plugs = { TYPE1: 'Tipo 1', TYPE2: 'Tipo 2', COMBO1: 'CCS1', COMBO2: 'CCS2', GBT_AC: 'GB/T AC', GBT_DC: 'GB/T DC', CHADEMO: 'CHAdeMO' };
+                const chargingLine = turn.charging && [status[turn.charging.availability]].concat(turn.charging.plugs.map(v => plugs[v])).filter(Boolean).join(' · ');
+                text(chargingLine || turn.road, x + 18, y + 65, 20, '#FFFFFF', 410);
                 text(turn.metres == null ? '' : turn.metres < 1000 ? turn.metres + ' m' : distance(turn.metres), x + 438, y + 34, 22, '#FFFFFF', 110);
                 s.buttons = s.buttons.filter((a) => a.id !== 'search');
             }

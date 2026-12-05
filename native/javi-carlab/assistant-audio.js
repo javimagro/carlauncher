@@ -39,7 +39,7 @@ function createAudio(options, emit, dependencies) {
         sink = playAudio(process.stdout, (status) => {
             if (status === 'audio-focus-wait') emit({ type: 'audio-status', message: 'Esperando la salida multimedia de BMW' });
             else if (status !== 'audio-ready' && status !== 'audio-connecting') outputError();
-            else if (status === 'audio-ready') emit({ type: 'audio-status', message: 'Voz enviada a la salida multimedia; sonido pendiente de confirmar' });
+            else if (status === 'audio-ready') emit({ type: 'audio-status', ready: true, message: 'Voz enviada a la salida multimedia; sonido pendiente de confirmar' });
         }, queue, Object.assign({}, options.playback, { maxRetries: 0 }), launch, { warn() {} });
         if (failed || stopped) { sink.close(); sink = null; return; }
         timer = setInterval(() => {
