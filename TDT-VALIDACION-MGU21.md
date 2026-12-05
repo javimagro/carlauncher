@@ -1,5 +1,36 @@
 # TDTWorld · validación local y prueba pendiente en MGU21
 
+## GPU para el directo y cortes de audio · 5 de diciembre de 2026
+
+TDTWorld ya dibuja el vídeo con la GPU mediante la operación 19 de `mgu-render`. En la 0.2.62, FFmpeg decodifica y escala por software a 640 × 360 y el worker publica I420 en MGVF. El histórico del i4 aporta dos mediciones distintas. La sonda Intel decodificó 100 de 100 cuadros AVC a NV12, con acceso al dispositivo limitado al proceso de ensayo. En una resintonización con cortes audibles, cuatro auxiliares PCM entregaron entre 35.855 y 36.238 tramas/s a ALSA para una salida de 48.000. El foco seguía concedido durante los intentos. Falta una traza de los cortes actuales con la versión instalada. [Sonda del i4](#hardware-primera-vía-investigada) · [Mediciones de ALSA y correcciones posteriores](TDT-AUDIO-MGU21.md#aviso-permanente-al-resintonizar)
+
+| Referencia | Qué se puede aprovechar |
+| --- | --- |
+| BeeMTube2, beta 5 del 26 de noviembre | El autor confirma imagen y sonido en M2 G87 y M3 G80 con iDrive 8. `ytdec` decodifica H.264 con Intel Media SDK, escala con VPP y entrega I420 al renderer. Ordena por tiempo de presentación y usa la posición del audio. Su entrada es un archivo con índice y su audio lo reproduce BMW desde un archivo. [Versión probada](https://github.com/waliworld/iDrive8-RideTube/releases/tag/beta5) · [Contrato de ytdec en esa revisión](https://github.com/waliworld/iDrive8-RideTube/blob/4fe5be806da5d650ebb9ad23592184dce66f500d/native/ytdec/README.md) |
+| TVH Player 1.0.4, iDrive 7 | Es una referencia para TV en directo. Recibe MPEG-TS de Tvheadend, separa las pistas, conserva el orden de presentación y publica I420 en tres ranuras MGVF. Su entrada de audio es CarLife de SmartX en ID7. El reproductor se distribuye como GPL-3.0-or-later. [Reproductor y licencia](https://github.com/aurelmarius/bmw-apps/blob/51147ed1bb1a2eff1968c242d4a85564d5bf5f99/native/tvh-player/README.md) · [Decodificador Intel](https://github.com/aurelmarius/bmw-apps/blob/51147ed1bb1a2eff1968c242d4a85564d5bf5f99/native/tvh-player/src/decoder_msdk.cpp) |
+| Bimmerpost, 18–19 de noviembre | En una prueba de streaming para iDrive 8, dapharsyde oyó el sonido escribiendo un WAV creciente para el reproductor BMW. Estimó un retraso inferior a un segundo. Es una observación del autor sobre esa salida. [Mensaje original](https://g80.bimmerpost.com/forums/showpost.php?p=33074888&postcount=74) |
+
+Desde `mgu-render` 0.6.24, el cliente puede negociar **NV12** con `info.videoNv12` (bit 256 de `X_READY`). La revisión 0.6.32 usada por BMWLauncher contiene ese soporte. El productor puede escribir los planos Y y UV contiguos sin relleno, indicando formato 1 en la palabra 9 de MGVF. Así se evita separar U y V en CPU. Sigue habiendo transferencia de la imagen a memoria compartida y carga de texturas en el renderer. Para un prototipo hay que propagar la capacidad al worker, que hoy solo recibe la señal genérica de vídeo. Con clientes anteriores corresponde I420. [Cambio de protocolo y shader](https://github.com/robertnisipeanu/mgu-store/commit/1464a358b25bd85260cc8d0bb884616af8c76c7e) · [Protocolo de la revisión 0.6.32](https://github.com/robertnisipeanu/mgu-store/blob/4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d/native/mgu-render/PROTOCOL.md#video)
+
+### Comparación de decodificación en Windows
+
+FFmpeg 9.0.2, dos muestras locales de 12 s H.264 Baseline a 25 fps con AAC estéreo. Se compararon la decodificación por software y D3D11VA. Ambas produjeron 240 cuadros I420 a 640 × 360 y 20 fps, y audio S16LE estéreo a 48 kHz con la misma huella SHA-256. Se descartó una pasada de calentamiento por ruta y se alternó el orden en las tres pasadas medidas. La tabla recoge la mediana de segundos de CPU del proceso FFmpeg (usuario + sistema).
+
+| Entrada | Software | D3D11VA con copia a RAM |
+| --- | ---: | ---: |
+| 640 × 360 | 0,875 s | 1,188 s |
+| 1920 × 1080 | 4,312 s | 2,187 s |
+
+El filtro de la ruta software fue `fps=20,scale=640:360:force_original_aspect_ratio=decrease:out_color_matrix=bt709,pad=640:360:(ow-iw)/2:(oh-ih)/2,format=yuv420p`. La ruta D3D11VA usó `-hwaccel d3d11va -hwaccel_output_format d3d11` e insertó `hwdownload,format=nv12` tras el filtro de frecuencia. El escalado se hizo en CPU en las dos rutas. Los ensayos de escalado con `scale_d3d11` y `vpp_qsv` fallaron al configurar la salida en este PC. La comparación excluye el renderer y la latencia de los altavoces.
+
+En el banco HLS del proyecto, `node tools/Probar-Reproduccion.js RUTA_FFMPEG --slow-audio` con Node 24.12.0 simuló un receptor de 36.000 tramas/s, un error HTTP 503 y un bloqueo de 650 ms en la interfaz. Se publicaron 520 cuadros, con cero vaciados. Los 4.969.872 bytes de PCM a partir de la apertura del receptor coincidieron con la secuencia de referencia. Hubo cero desbordamientos, descartes por retraso de vídeo y fallos del auxiliar. El receptor es simulado.
+
+### Aplicación a TDTWorld
+
+El primer ensayo de integración sería mantener una sola recepción HLS/DASH, el audio PCM y su reloj actuales, y entregar solo los paquetes AVC con sus marcas de presentación a un auxiliar Intel. El escalado VPP a la resolución de la tarjeta antes de copiar NV12 es la parte que queda por medir. TVH sirve de referencia para un flujo continuo con cuadros B. El FFmpeg que distribuimos solo habilita salida de vídeo crudo y PCM, de modo que el suministro de paquetes comprimidos requiere adaptar la demultiplexación. Los perfiles incompatibles y la falta de acceso de producción a la GPU requieren la ruta software existente. [Compilación de FFmpeg](tools/tdt-runtime/build-ffmpeg.sh)
+
+En una prueba física autorizada, comparar la misma muestra por ambas rutas con y sin Android Auto visible. Marcar el instante del primer corte oído y cotejarlo con el ritmo de tramas aceptadas, el retardo de ALSA, los descartes de PCM, el foco, los vaciados de vídeo y el uso de CPU. Medir también el primer cuadro, el desfase A/V y la recuperación al resintonizar. Esto permitiría distinguir cuánto trabajo ahorra la GPU y si cambia el síntoma que se oye.
+
 ## Resultado vigente · selección al retunar en 0.2.14
 
 La 0.2.13 sí contenía el adaptador probado, pero La Sexta abría primero varias fuentes HLS antiguas, incluida una duplicada, antes de alcanzar el DASH adaptado. Se verificó por lectura de los procesos mientras el usuario cambiaba de canal: reinicios y pausas hasta 11,55 s; el último decodificador DASH se mantuvo al menos 95 s. ALSA vuelve a intentarse con cada nuevo decodificador, por lo que la coincidencia temporal no establece que el audio cause sus reinicios.
