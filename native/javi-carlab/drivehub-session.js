@@ -13,7 +13,7 @@ const { createRadioUI } = require('./radio-ui.js');
 const { createNavigation } = require('./navigation-model.js');
 const { actionAt } = require('./navigation-view.js');
 const { createNavigationUI } = require('./navigation-ui');
-const { vehicleReadings, createVehicleDisplay } = require('./vehicle-readings');
+const { vehicleReadings, comfortReadings, createVehicleDisplay } = require('./vehicle-readings');
 const { createTripHistory } = require('./trip-history');
 const { createPreconditioningUI } = require('./preconditioning-ui');
 const { createAssistant } = require('./assistant');
@@ -85,7 +85,8 @@ module.exports = function createSession(gpu, options) {
     const currentVehicle = (now = Date.now()) => vehicleReadings(telemetryRecords, now);
     const vehicleDisplay = createVehicleDisplay();
     const assistant = createAssistant(options, createCommands({ panel, radio, tdt, navigation: navigationUi, data,
-        vehicle: currentVehicle, weather: () => provider.weatherSnapshot(Date.now()) }), () => { dirty = true; });
+        vehicle: currentVehicle, weather: () => provider.weatherSnapshot(Date.now()),
+        comfort: () => comfortReadings(telemetryRecords, Date.now()), preconditioning }), () => { dirty = true; });
     navigationUi.assistant = assistant;
     panel.setArticleCount((data.news || []).length);
     if (screenPending) fs.readFile(options.screenFile, 'utf8', (error, value) => {
@@ -102,6 +103,7 @@ module.exports = function createSession(gpu, options) {
 
     function screenSelected(mode, save) {
         data.diagnostics = mode === 'diagnostics';
+        if (mode !== 'bmw') assistant.setVisible(false);
         if (!data.diagnostics) lastMap = mode;
         dirty = true;
         if (!save || !options.screenFile) return;
@@ -172,7 +174,7 @@ module.exports = function createSession(gpu, options) {
         data.tripSummary = vehicleDisplay.summary(vehicle);
         data.vehicleDisplay = vehicleDisplay.readings(vehicle);
         if (shown && onScreen) provider.refresh(now, vehicle.location);
-        assistant.setVisible(shown && onScreen);
+        assistant.setVisible(shown && onScreen && !data.diagnostics && aa.state.source === 'bmw');
         aa.update(shown && onScreen && confirmedOnScreen && touchAvailable && !!area,
             data.diagnostics || (screenPending && !screenChosen), !!touchRecovery);
         navigationUi.update(data.navigation, vehicle, shown && onScreen && !data.diagnostics && aa.state.source === 'bmw', now);

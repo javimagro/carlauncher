@@ -24,6 +24,24 @@ function createPreconditioningUI(send, changed, notify = () => {}) {
         return { available: !!available, selected: !!(available && (frame.active || frame.mode === 1 || frame.mode === 3)),
             pending: !!request || !!(frame && now - at < 5000 && frame.pending) };
     }
+    function setEnabled(enabled, now) {
+        const current = state(now);
+        if (typeof enabled !== 'boolean') return { status: 'invalid' };
+        if (current.pending) return { status: 'busy' };
+        if (!current.available) {
+            notify('Esperando el estado de preacondicionamiento de BMW', 'info', now);
+            return { status: 'unavailable' };
+        }
+        if (enabled === current.selected) return { status: 'unchanged', selected: current.selected, active: frame.active };
+        const command = { id: prefix + (++sequence), op: 'precondition', enabled };
+        if (!send || !send(command)) {
+            notify('Sin conexión con el control de batería BMW', 'warning', now);
+            return { status: 'unavailable' };
+        }
+        request = { id: command.id, enabled, at: now };
+        notify(enabled ? 'Solicitando preacondicionamiento HV…' : 'Desactivando preacondicionamiento HV…', 'info', now);
+        return { status: 'requested', enabled };
+    }
     return { state,
         receive(value, now) {
             frame = valid(value) ? value : null; at = now;
@@ -40,15 +58,8 @@ function createPreconditioningUI(send, changed, notify = () => {}) {
             }
             changed();
         },
-        toggle(now) {
-            const current = state(now);
-            if (current.pending) return;
-            if (!current.available) { notify('Esperando el estado de preacondicionamiento de BMW', 'info', now); return; }
-            const command = { id: prefix + (++sequence), op: 'precondition', enabled: !current.selected };
-            if (!send || !send(command)) { notify('Sin conexión con el control de batería BMW', 'warning', now); return; }
-            request = { id: command.id, enabled: command.enabled, at: now };
-            notify(command.enabled ? 'Solicitando preacondicionamiento HV…' : 'Desactivando preacondicionamiento HV…', 'info', now);
-        },
+        setEnabled,
+        toggle(now) { setEnabled(!state(now).selected, now); },
         reset() { request = null; frame = null; changed(); }
     };
 }

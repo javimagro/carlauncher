@@ -266,6 +266,7 @@ function controls(cv, ui, nav, now = Date.now()) {
     if (s.panel === 'none') {
         if (ui.assistant) assistantPanel.drawIndicator(cv, ui.assistant.state, map.x + map.w - 116, map.y + map.h / 2 - 22, now, p);
         button('search', 'Buscar destino o lugar', x, y, 440, 52);
+        if (ui.assistant) button('assistant:open-text', 'Asistente', x + 574, y, 168, 52, { card: true });
         if (nav.state === 'active') {
             const turn = nav.instruction;
             if (turn) {

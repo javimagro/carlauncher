@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · GPU para el directo de TDTWorld y cortes de sonido
+
+- El usuario sigue oyendo cortes ocasionales. BeeMTube2 acredita H.264 por GPU en iDrive 8 y TVH Player ofrece un productor de televisión en directo para iDrive 7. La revisión de `mgu-render` incluida en la protección de climatización admite NV12 negociado. TDTWorld sigue usando I420 y decodificación software.
+- En Windows, al pasar la decodificación a D3D11VA, la mediana de CPU de FFmpeg por 12 s de emisión pasó de 4,312 a 2,187 s con entrada 1080p y de 0,875 a 1,188 s con entrada 360p. El banco HLS con el receptor lento conservó la secuencia de PCM desde la apertura. Quedan por medir VPP, presentación NV12 y la entrega de audio durante un corte actual en el i4. [Fuentes, pruebas y propuesta de integración](TDT-VALIDACION-MGU21.md#gpu-para-el-directo-y-cortes-de-audio--5-de-diciembre-de-2026)
+
 ## 2026-12-05 · La barra de climatización ocultaba la capa
 
 - El equipo seguía viendo un destello al tocar la barra. El Renderer oficial 0.6.32 todavía cierra las capas reclamantes desde el primer toque fuera de la zona de la app. El cambio anterior para Renderer 0.6.15 se distribuía por separado. La recuperación de JS actúa después de ocultar la capa y por sí sola puede acortar el destello.
@@ -14,6 +19,13 @@
 - La 0.2.61 publica cada tres segundos el porcentaje mostrado y la autonomía disponible mediante Formato de Android Auto 1.0.7. Conserva el cero, omite la autonomía ausente y descarta muestras de nivel caducadas. La autorización se limita al epoch y generación del formato activo. Un rechazo del informe conserva la sesión de vídeo.
 - Se comprobó la ruta de IPC con el trabajador real y un puente simulado, incluida la retirada del formato. Pasaron 421 comprobaciones nativas en Windows y Linux x86-64 mediante QEMU. El preload ELF x86-64 se compiló con avisos como errores y requiere como máximo GLIBC 2.17. El hash está en `tools/aa-format-runtime/SHA256SUMS.txt`. Pendiente observar una ruta con recarga y la recepción del porcentaje en Google Maps en el i4.
 - El pronóstico avanzado entrega energía, distancia y potencia previstas. En el contrato comprobado faltan la identidad y las coordenadas del cargador para traspasar la parada a BMW. Consumo, capacidad útil y temperatura HV requieren un receptor compatible con el modelo avanzado. [Contratos del receptor](NAVEGACION-INTERFAZ.md#batería-y-autonomía-en-el-receptor-bmw)
+
+## 2026-12-05 · Asistente durante el guiado BMW y consultas de confort
+
+- Se contrastaron OpenAI y Gemini con CarLauncher Android y el adaptador vigente. El mapa BMW ofrece acceso directo a la conversación. La búsqueda solo abre resultados cuando admite la orden el transporte OAP. El guiado activo continúa y la aplicación deja la selección del destino en pantalla.
+- Las herramientas reutilizan Radio FM/DAB, los ajustes de ruta, las cinco preferencias de presentación y la voz del guiado, y el botón de preacondicionamiento HV. Se añadió lectura temporal de climatización, temperatura seleccionada, calefacción, ventanillas e iluminación ambiental. La operación HV mantiene la distinción entre solicitud y feedback del vehículo.
+- Se inventariaron 728 interfaces del catálogo privado y se contrastaron los caminos de voz de Hmi8 mediante REA y LLVM. La climatización del habitáculo y las ventanillas tienen controles BMW identificados. Queda verificar identidad y permisos OAP, equipamiento y confirmación física antes de integrarlos como órdenes de BMWLauncher. [Capacidades y evidencia](ASISTENTE-VEHICULO-MGU21.md)
+- Verificación local con 637 pruebas del emulador, sintaxis y carga de 10 módulos con Node 8.16.2, contratos de telemetría, navegación y radio, enlace OAP con 21 módulos y donante sintético, y 32 capturas en ambos tamaños y temas. Se conserva la versión del manifiesto. Pendiente comprobar conexión con los proveedores, lectura y órdenes físicas, micrófono y audio en el i4. No hubo conexión ni instalación en la unidad.
 
 ## 2026-12-05 · Color y profundidad del mapa BMW
 
