@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 05-12-2026
 
+## Versión de prueba 0.2.63
+
+- La protección abarca toda la franja inferior de iDrive, incluidos extremos y borde de separación. El complemento 1.0.1 se activa con el binario oficial de Renderer 0.6.32.
+- Si se interrumpe Android Auto tras haber mostrado el mapa, el panel conserva su último fotograma y muestra un indicador circular sin texto durante la reconexión. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.63)
+
 ## Versión de prueba 0.2.62
 
 - La protección de climatización pasa a instalarse con BMWLauncher. El renderer sigue enviando el gesto de la barra inferior a iDrive y mantiene la capa. La cámara conserva la prioridad. La protección se activa con el binario oficial de Renderer 0.6.32 y queda pendiente verificar la transición en el i4. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.62)

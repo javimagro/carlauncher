@@ -312,7 +312,7 @@ module.exports = function createSession(gpu, options) {
         hidden('renderer-disconnected');
     });
     gpu.on('state', (state) => {
-        const climateRenderer = typeof state.covered === 'boolean' ? 'Protección de climatización activa' : 'Renderer estándar';
+        const climateRenderer = typeof state.covered === 'boolean' ? 'Protección de barra inferior activa' : 'Renderer estándar';
         if (data.climateRenderer !== climateRenderer) {
             data.climateRenderer = climateRenderer;
             dirty = true;

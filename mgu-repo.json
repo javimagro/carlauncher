@@ -10,10 +10,10 @@
         "ID8"
       ],
       "requires": {
-        "javi-carlab": "0.2.62",
+        "javi-carlab": "0.2.63",
         "javi-ccu-gate": "1.1.0",
         "javi-aa-format": "1.0.7",
-        "javi-render-climate": "1.0.0"
+        "javi-render-climate": "1.0.1"
       }
     },
     {

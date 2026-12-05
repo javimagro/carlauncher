@@ -153,8 +153,9 @@ function createIntegration(gpu, options) {
         firstFailure = code;
         const nativeError = Number.isInteger(errno) && errno > 0 && errno <= 4095 ? ' · errno ' + errno : '';
         if (!waitingConnection) log.warn('BMWLauncher AA: fallo ' + code + nativeError);
-        const drained = stopJob(retainPicture(Infinity));
-        if (code === 'geometry-confirmation-required') { update('error', { code }); return; }
+        const requiresGeometry = code === 'geometry-confirmation-required';
+        const drained = stopJob(!requiresGeometry && retainPicture(Infinity));
+        if (requiresGeometry) { clearPreview(false); update('error', { code }); return; }
         const pending = {};
         retry = pending;
         update(waitingConnection ? 'waiting-connection' : 'retrying', { code });
@@ -366,7 +367,8 @@ function createIntegration(gpu, options) {
             const result = Object.assign({}, state, { inputReady: ready });
             if (ready && player.listOpen && player.listOpen()) result.listOpen = true;
             if (shown && state.state !== 'playing' && previewFrame()) result.preview = true;
-            if (shown && hasProjected && state.state !== 'playing' && state.state !== 'error') result.reconnecting = true;
+            if (shown && hasProjected && state.state !== 'error' && (state.state !== 'playing' || !player.frame()))
+                result.reconnecting = true;
             return result;
         },
         frame() {
