@@ -12,7 +12,7 @@
 #define BM_SOCKET_DIRECTORY "bmwlauncher-aa-margins-13006"
 #define BM_SOCKET_BASE BM_SOCKET_PARENT "/" BM_SOCKET_DIRECTORY
 #define BM_PROTOCOL_VERSION 3
-#define BM_MARKER "javi-aa-format/1.0.4"
+#define BM_MARKER "javi-aa-format/1.0.5"
 #define BM_CLIENT_IDLE_MS 2000
 static inline int bm_profile_parent(uint32_t mode, uint32_t uid, uint32_t gid) {
     return (mode & 0170000u) == 0040000u && (mode & 07777u) == 01777u &&

@@ -3,7 +3,7 @@
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { tileId, tileOrigin, tileWindow, mapDetailLevel, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
+const { tileId, tileOrigin, tileParents, tileWindow, mapDetailLevel, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { readIndex, memberRequests } = require('../../native/javi-carlab/cockpit-nds-source');
 const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
 const { createMapPreview } = require('../../native/javi-carlab/cockpit-map-preview');
@@ -204,6 +204,29 @@ test('detailed terrain can coexist with roads from a coarser tile', t => {
     const [, area] = terrains;
     assert.equal(area.terrain[0].kind, 'land');
     assert.equal(area.corners.length, 4);
+});
+
+test('a stopped cockpit draws parent roads when detailed roads miss the visible map', t => {
+    const worker = new EventEmitter();
+    let request;
+    worker.send = value => { request = value; };
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    const map = createMapPreview(400, 320, 300, 320, loader);
+    t.after(() => map.close());
+    const zoom = 16.5, [x, y] = world(malta, zoom);
+    const street = (left, right) => ({ roads: [{ kind: 'linked',
+        points: [geo(x + left, y - 40, zoom), geo(x + right, y - 40, zoom)] }], terrain: [] });
+    const margin = street(230, 240), visible = street(-100, 100);
+    map.update(0, 1000, malta);
+    assert.equal(tileOrigin(request.keys[0]).level, 15);
+    const parent = tileParents(request.keys[0])[1];
+    worker.emit('message', { seq: request.seq, tiles: pack(
+        request.keys.map(key => [key, margin]).concat([[parent, visible]])) });
+    const canvas = map.render(map.update(0, 2000, malta));
+    const pixel = (120 * canvas.w + 110) * 4;
+    assert(canvas.d[pixel] > 120, 'a visible BMW road was drawn from the parent tile');
+    assert.equal(map.status(), 'ready');
 });
 
 test('terrain fills water and urban land without triangle seams or painting uncovered tiles', () => {

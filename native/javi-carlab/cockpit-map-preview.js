@@ -34,7 +34,7 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
     if (viewportHeight < h) background.d.fill(0, w * compositionBottom * 4);
     const area = { x: 0, y: 0, w, h: viewportHeight };
     const rgba = surface.d;
-    let position, previous, frame, bearing, detail;
+    let position, previous, frame, bearing, detail, visibleRoads;
     const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
         const t = i / (w - fadeStart - 1);
         return Math.round(255 * (1 - t * t * (3 - 2 * t)));
@@ -74,7 +74,8 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             if (!source) drawFreeMap(commands, area, samplePosition, zoom, sampleRoads);
             else if (frame) {
                 if (source.terrain) drawTerrain(surface, area, frame.position, frame.zoom, frame.orientation, source.terrain(frame.ids));
-                drawFreeMap(commands, area, frame.position, frame.zoom, source.roads(frame.ids), frame.orientation);
+                visibleRoads = drawFreeMap(commands, area, frame.position, frame.zoom, source.roads(frame.ids), frame.orientation,
+                    () => source.roads(frame.ids, true));
             }
             play(commands.words(), surface);
             for (let y = 0; y < h; y++) {
@@ -96,7 +97,12 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             }
             return surface;
         },
-        status() { return source && source.status(); },
+        status() {
+            if (!source) return;
+            if (!frame) return 'no-position';
+            const state = source.status();
+            return state === 'ready' && !visibleRoads ? 'unavailable' : state;
+        },
         suspend() { if (source) source.suspend(); },
         close() { if (source) source.close(); }
     };

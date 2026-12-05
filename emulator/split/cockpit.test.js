@@ -107,7 +107,7 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.deepEqual(calls[0], { target: 'widget', klass: 'overlay', contend: false,
         ...telemetry, iw: width, ih: height, fps: 2, sampling: 'bilinear' });
     assert.deepEqual(calls[1], { rects: null, size: width * height * 4 });
-    assert.deepEqual([telemetry.x, telemetry.x + width], [1305, 1720], 'readings keep the same outer bounds');
+    assert.deepEqual([telemetry.x, telemetry.x + width], [1275, 1720], 'readings move left inside the same widget');
     assert.deepEqual([telemetry.y, telemetry.y + height], [185, 805]);
     assert.equal(mapArea.x + mapArea.w, telemetry.x, 'the map fades into the telemetry without overlapping its pixels');
     for (let y = 0; y < height; y++) assert.equal(frames[0][y * width * 4 + 3], 0, 'there is no solid card over the map');
@@ -298,7 +298,7 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
         play(cv.words(), canvas);
         const alpha = (x, y) => canvas.d[(y * w + x) * 4 + 3];
         for (let x = 0; x < w; x++) assert.equal(alpha(x, 0) + alpha(x, h - 1), 0);
-        const readingEdge = 1640 - telemetry.x;
+        const readingEdge = 1610 - telemetry.x;
         for (let y = 0; y < h; y++) {
             assert.equal(alpha(0, y) + alpha(w - 1, y), 0);
             for (let x = readingEdge; x < w; x++) {
@@ -316,7 +316,7 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
             }
         }
         assert.equal(divider.length, 323);
-        assert.equal(divider[0], 1309);
-        assert.equal(divider[divider.length - 1], 1631);
+        assert.equal(divider[0], 1279);
+        assert.equal(divider[divider.length - 1], 1601);
     }
 });

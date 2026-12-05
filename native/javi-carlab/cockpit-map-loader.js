@@ -142,7 +142,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
 
     return {
         update,
-        roads: ids => [].concat(...selectTiles(ids, 'roads', 11, false).map(tile => tile.roads)),
+        roads: (ids, includeAncestors = false) => [].concat(...selectTiles(ids, 'roads', 11, includeAncestors).map(tile => tile.roads)),
         terrain: ids => selectTiles(ids, 'terrain', 9, true).sort((a, b) => a.level - b.level),
         status: () => state, revision: () => revision, suspend: () => stop(true), close: () => stop(false)
     };

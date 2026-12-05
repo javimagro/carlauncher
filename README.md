@@ -1,5 +1,11 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.53 · Cuadro en parado y controles de Android Auto
+
+Tiempo, batería y potencia se desplazan 30 píxeles a la izquierda. Si las vías de mayor detalle quedan fuera del mapa visible, el cuadro prueba las vías disponibles de un nivel BMW más general, conservando el zoom. Android Auto ajusta el área útil a 1380 × 680 o 1368 × 744 para aumentar el tamaño de su interfaz.
+
+Actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.53** y **Formato de Android Auto para BMWLauncher** a **1.0.5**. Reinicia iDrive con el coche estacionado para cargar el formato. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.53)
+
 ## 0.2.52 · Datos del coche, cuadro y escala de Android Auto
 
 La lectura de telemetría y GPS arranca aunque todavía se esté preparando la pantalla de BMWLauncher. El cuadro mantiene sus iconos y barras y reduce un 13 % el tamaño de letra previsto. El nuevo perfil de Android Auto reduce el área proyectada para ampliar los iconos y las letras en el panel central.

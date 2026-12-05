@@ -3,13 +3,17 @@
 // One client owns the MAIN format from acquisition through restoration.
 // The playback worker creates it once its session has focus.
 const base = '/tmp/bmwlauncher-aa-margins-13006';
-const marker = 'javi-aa-format/1.0.4';
+const marker = 'javi-aa-format/1.0.5';
 const statusLimit = 768; // Matches the v3 native server's bounded line buffer.
 const profiles = Object.freeze({
-    normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 230, y: 180, w: 1460, h: 720, width: 1022, height: 504 }),
-    alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 224, y: 140, w: 1472, h: 800, width: 920, height: 500 })
+    normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 270, y: 200, w: 1380, h: 680, width: 966, height: 476 }),
+    alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 276, y: 168, w: 1368, h: 744, width: 912, height: 496 })
 });
 const previousCrop = {
+    'javi-aa-format/1.0.4': {
+        normal: { x: 230, y: 180, w: 1460, h: 720, width: 1022, height: 504 },
+        alto: { x: 224, y: 140, w: 1472, h: 800, width: 920, height: 500 }
+    },
     'javi-aa-format/1.0.3': {
         normal: { x: 156, y: 144, w: 1608, h: 792, width: 1072, height: 528 },
         alto: { x: 162, y: 106, w: 1596, h: 868, width: 1026, height: 558 }

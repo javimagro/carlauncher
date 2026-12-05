@@ -136,7 +136,11 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
     return {
         visible: () => visible,
         status(now) {
-            if (visible && mapSource && preview.status() === 'unavailable') return 'Widget visible · Mapa BMW no disponible';
+            if (visible && mapSource) {
+                const mapStatus = preview.status();
+                if (mapStatus === 'no-position') return 'Widget visible · Sin posición GPS';
+                if (mapStatus === 'unavailable') return 'Widget visible · Sin carreteras BMW para esta vista';
+            }
             if (status) return status;
             return now - connectingSince >= 5000 ? 'Cluster renderer no responde' : 'Conectando al cuadro…';
         },
