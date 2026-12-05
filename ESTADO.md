@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 05-12-2026
 
+## Versión de prueba 0.2.56
+
+- El bloque de temperatura de la batería baja 41 píxeles. En el renderizador de software quedan 57 píxeles de margen entre el bloque con lectura y cada uno de los límites de tiempo y potencia. Pendiente comprobar la posición en el i4. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.56)
+
 ## Versión de prueba 0.2.55
 
 - El zoom del cuadro filtra variaciones de hasta 3 km/h alrededor de la última velocidad aceptada. Los cambios se animan durante 450 ms mientras el cuadro está visible, con los mismos límites de zoom en BMWLauncher.

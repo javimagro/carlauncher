@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · Centrado de la temperatura de batería en el cuadro
+
+- En las capturas de la 0.2.55, el bloque con lectura dejaba 16 píxeles de margen respecto al tiempo y 98 respecto a la potencia. Se desplazan 41 píxeles hacia abajo el icono, la cifra, el testigo de precalentamiento, la escala y su aguja. Se amplía la banda de actualización parcial para enviar el bloque completo.
+- Las capturas con lectura, de día y de noche con precalentamiento, dejan 57 píxeles arriba y abajo. La captura sin lectura conserva la posición del icono y de la escala. La regresión mide los márgenes y comprueba que las actualizaciones parciales cubren todos los píxeles del bloque. Pasaron las 623 pruebas del emulador y se verificaron sintaxis y carga en Node.js 8.16.2. Pendiente comprobar el encuadre en el i4.
+
 ## 2026-12-05 · Estabilidad del zoom y estilo del cuadro de CarLauncher
 
 - CarLauncher `788be1ca` aplica una transición de 450 ms en `CockpitJourneyMapRenderer` y limita el objetivo de `CockpitFreeMapZoom` a 0,3 niveles/s. La 0.2.54 dibujaba directamente cada paso al recibir la muestra de un segundo. La 0.2.55 anima el cambio en el cuadro visible y mantiene las mismas teselas durante cada transición. La animación se cancela al ocultar el cuadro o perder su conexión.
