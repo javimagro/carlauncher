@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT. No commands other than two MAIN profiles. */
+/* SPDX-License-Identifier: MIT. Private MAIN format and fuel reporting. */
 #include "bridge-private.h"
 #include "bridge-protocol.h"
 #include <errno.h>
@@ -56,6 +56,8 @@ static int command(int client, uint64_t *owned_epoch, char *line) {
     if (!bm_parse_command(line, &cmd)) return 0;
     if (cmd.kind == BM_CMD_GET) return send_status(client, "ok");
     if (cmd.kind == BM_CMD_CLOSE) return 0;
+    if (cmd.kind == BM_CMD_FUEL)
+        return send_status(client, bm_send_fuel(*owned_epoch, &cmd) ? "accepted" : "rejected");
     pthread_mutex_lock(&bm.state_lock);
     int ok = bm_control(&bm.state, owned_epoch, &cmd,
                         BM_ENABLE_WRITES && !bm.disabled, bm_clock());

@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.61 · Batería y autonomía en Android Auto
+
+BMWLauncher envía el porcentaje de batería y la autonomía que comunica el i4 por el sensor 6 del receptor BMW. El puente 1.0.7 queda disponible tras el siguiente arranque completo de iDrive. Falta validar que Google Maps aproveche las lecturas y proponga paradas en el coche. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.61)
+
 ## 0.2.59 · Más contraste en el mapa BMW
 
 El mapa de la pantalla central distingue el agua, el terreno y las zonas urbanas con colores más definidos. Las vías tienen bordes y el color se suaviza hacia el fondo en la vista inclinada. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.59)

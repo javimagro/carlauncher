@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 05-12-2026
 
+## Versión de prueba 0.2.61
+
+- Formato de Android Auto 1.0.7. BMWLauncher publica porcentaje de batería y autonomía durante la proyección activa si el coche proporciona una muestra vigente. Queda comprobar en el i4 si Google Maps utiliza estos datos para proponer paradas. El enlace automático de esas paradas con la preparación térmica sigue pendiente. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.61)
+
 ## Versión de prueba 0.2.59
 
 - Los temas claro y oscuro tienen más contraste entre el agua, las zonas urbanas y el resto del terreno. El mapa en perspectiva atenúa el color a distancia y las calles llevan contorno. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.59)

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT. Pinned MAIN format adapter.
  * No code patching, ptrace, memory-file access or IC setter. */
 #include "bridge-private.h"
+#include "bridge-protocol.h"
 #include <dlfcn.h>
 #include <errno.h>
 #include <string.h>
@@ -49,22 +50,53 @@ static void start_worker_locked(void) {
     if (failed) { bm.disabled = 1; bm_diag(BM_D_WORKER_FAILED); }
     else { bm.worker_started = 1; bm_diag(BM_D_WORKER_READY); }
 }
+static void release_fuel_sensor(void *sensor) {
+    if (sensor) ((bmw_aa_ref_fn)(bm.aa_base + BMW_AA_SENSOR_RELEASE_RVA))(sensor);
+}
+
+/* Begin is called by the native owner. Hold the sensor through this epoch
+ * so the control worker never borrows a pointer from a retired session. */
+static void *begin_fuel_session(void) {
+    void *previous = bm.fuel_sensor;
+    bm.fuel_sensor = NULL;
+    bm.fuel_sent_at = 0;
+    if (BM_ENABLE_WRITES && !bm.disabled) {
+        void *sensor = (char *)bm.owner + BMW_AA_SENSOR_OFFSET;
+        void **table = *(void ***)sensor;
+        if ((uintptr_t)table == bm.aa_base + BMW_AA_SENSOR_VPTR_RVA &&
+            (uintptr_t)table[BMW_AA_ADDREF_SLOT] == bm.aa_base + BMW_AA_SENSOR_ADDREF_RVA &&
+            (uintptr_t)table[BMW_AA_RELEASE_SLOT] == bm.aa_base + BMW_AA_SENSOR_RELEASE_RVA &&
+            (uintptr_t)table[BMW_AA_REPORT_FUEL_SLOT] == bm.aa_base + BMW_AA_REPORT_FUEL_RVA) {
+            ((bmw_aa_ref_fn)table[BMW_AA_ADDREF_SLOT])(sensor);
+            bm.fuel_sensor = sensor;
+        }
+    }
+    return previous;
+}
 static int32_t observed_begin(void *self) {
     int saved = errno;
     pthread_mutex_lock(&bm.operation_lock);
     pthread_mutex_lock(&bm.state_lock);
     uint64_t epoch = bm_begin(&bm.state);
+    void *previous = begin_fuel_session();
     memset(&bm.observed, 0, sizeof(bm.observed));
     bm.theme_present = 0;
     pthread_mutex_unlock(&bm.state_lock);
     pthread_mutex_unlock(&bm.operation_lock);
+    release_fuel_sensor(previous);
     errno = saved;
     int32_t result = bm.begin(self);
     saved = errno;
     bm_diag(result ? BM_D_SESSION_REJECTED : BM_D_SESSION_ACCEPTED);
     pthread_mutex_lock(&bm.state_lock);
     bm_begin_result(&bm.state, epoch, result);
+    void *failed = NULL;
+    if (result && bm.state.epoch == epoch) {
+        failed = bm.fuel_sensor;
+        bm.fuel_sensor = NULL;
+    }
     pthread_mutex_unlock(&bm.state_lock);
+    release_fuel_sensor(failed);
     errno = saved;
     return result;
 }
@@ -75,11 +107,14 @@ static int32_t observed_end(void *self, uint32_t reason) {
     pthread_mutex_lock(&bm.operation_lock);
     pthread_mutex_lock(&bm.state_lock);
     bm_end(&bm.state);
+    void *sensor = bm.fuel_sensor;
+    bm.fuel_sensor = NULL;
     bm_diag(BM_D_SESSION_ENDED);
     memset(&bm.observed, 0, sizeof(bm.observed));
     bm.theme_present = 0;
     pthread_mutex_unlock(&bm.state_lock);
     pthread_mutex_unlock(&bm.operation_lock);
+    release_fuel_sensor(sensor);
     errno = saved;
     return bm.end(self, reason);
 }
@@ -215,6 +250,25 @@ static int32_t observed_display(struct bmw_aa_interface *self,
     }
     errno = saved;
     return result;
+}
+int bm_send_fuel(uint64_t owned_epoch, const struct bm_command *command) {
+    int ok = 0;
+    pthread_mutex_lock(&bm.operation_lock);
+    pthread_mutex_lock(&bm.state_lock);
+    uint64_t now = bm_clock();
+    void *sensor = bm.fuel_sensor;
+    int allowed = BM_ENABLE_WRITES && !bm.disabled && sensor &&
+        bm_fuel_allowed(&bm.state, owned_epoch, command, now) && now - bm.fuel_sent_at >= 1000;
+    if (allowed) bm.fuel_sent_at = now;
+    pthread_mutex_unlock(&bm.state_lock);
+    if (allowed) {
+        int has_range = command->range != BM_FUEL_RANGE_UNKNOWN;
+        bmw_aa_report_fuel_fn report = (bmw_aa_report_fuel_fn)(bm.aa_base + BMW_AA_REPORT_FUEL_RVA);
+        ok = report(sensor, 1, (int32_t)command->level, has_range,
+                            has_range ? (int32_t)command->range : 0, 0, 0) == BMW_AA_SUCCESS;
+    }
+    pthread_mutex_unlock(&bm.operation_lock);
+    return ok;
 }
 void bm_perform(void) {
     struct bm_insets value;

@@ -54,8 +54,10 @@ const watch = setInterval(parentAlive, 250);
 process.on('message', message => {
     if (closing || !message) return;
     if (!parentAlive()) return;
-    if (message.type === 'lease') parentLease = now();
-    else if (message.type === 'stop') close(message.preserveFrame === true);
+    if (message.type === 'lease') {
+        parentLease = now();
+        if (armed && format && message.fuel) format.reportFuel(message.fuel);
+    } else if (message.type === 'stop') close(message.preserveFrame === true);
     else if ((message.type === 'arm' || message.type === 'start') && !player) {
         parentLease = now(); session = message.session;
         player = createPlayer(Object.assign({}, message.options, { supervised: true }), playback);

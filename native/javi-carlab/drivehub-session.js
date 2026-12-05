@@ -374,6 +374,17 @@ module.exports = function createSession(gpu, options) {
             if (status === 'error') notify('No se ha podido volver a iDrive', 'error');
             dirty = true;
         },
+        aaVehicleReadings() {
+            const now = Date.now();
+            const recent = signal => {
+                const record = telemetryRecords && telemetryRecords.get(signal);
+                return record && record.status === 'sample' && Number.isFinite(record.sampledAt) &&
+                    Number.isFinite(record.freshForMs) && now >= record.sampledAt && now - record.sampledAt < record.freshForMs;
+            };
+            if (!recent('statusChargeOfBatteryHybrid')) return undefined;
+            const vehicle = currentVehicle(now);
+            return { soc: vehicle.soc, range: recent('displayRangeElectricVehicle') ? vehicle.range : undefined };
+        },
         telemetry(records, thermal) {
             data.telemetry = records;
             telemetryRecords = records && new Map(records.map(row => [row.signal, row]));
