@@ -134,8 +134,8 @@ function mapProjection(area, position, zoom, orientation) {
     return { x, y, screen, overlaps };
 }
 
-function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientation(area.w, area.h), fallbackRoads) {
-    if (!position || !Array.isArray(roads)) return;
+function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientation(area.w, area.h), fallbacks = []) {
+    if (!position || !Array.isArray(roads)) return -1;
     const { x, y, screen, overlaps } = mapProjection(area, position, zoom, orientation);
     const inBounds = p => p[0] >= area.x && p[0] <= area.x + area.w && p[1] >= area.y && p[1] <= area.y + area.h;
     function drawRoads(candidates) {
@@ -162,11 +162,13 @@ function drawFreeMap(cv, area, position, zoom, roads, orientation = mapOrientati
         }
         return visibleRoads;
     }
-    let visibleRoads = drawRoads(roads);
-    if (!visibleRoads && fallbackRoads) visibleRoads = drawRoads(fallbackRoads());
+    let drawn = drawRoads(roads) ? 0 : -1;
+    for (let i = 0; drawn < 0 && i < fallbacks.length; i++) {
+        if (drawRoads(fallbacks[i]())) drawn = i + 1;
+    }
     if (!vehicleIcon) vehicleIcon = createVehicleIcon();
     cv.image(vehicleIcon, x - vehicleIcon.w / 2, y - vehicleIcon.h / 2, vehicleIcon.w, vehicleIcon.h);
-    return visibleRoads;
+    return drawn;
 }
 
 module.exports = { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation, mapProjection };
