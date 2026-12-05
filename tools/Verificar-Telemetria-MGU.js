@@ -4,12 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const assert = require('assert');
-const { signals } = require('../apps/javi_carlauncher/telemetria-mgu.js');
+const { signals, comfortSignals } = require('../apps/javi_carlauncher/telemetria-mgu.js');
 const { service: tasu, instance: tasuInstance } = require('../apps/javi_carlauncher/potencia-hv.js');
 const manifest = require('../apps/javi_carlauncher/package/manifest.json');
 
 function verifyCatalog(catalog) {
-    for (const [service, instance, fields] of signals) {
+    for (const [service, instance, fields] of signals.concat(comfortSignals)) {
         const definition = catalog.interfaces[service];
         const instanceId = catalog.instanceIDs[service] && catalog.instanceIDs[service][instance];
         if (!definition || !Number.isInteger(instanceId)) {
@@ -41,6 +41,18 @@ function verifyCatalog(catalog) {
             }
         }
     }
+    for (const [service, instance, fields] of comfortSignals) {
+        const definition = catalog.interfaces[service];
+        assert.strictEqual(catalog.instanceIDs[service][instance], 1, service);
+        assert.deepStrictEqual(manifest.proxies[service], { instances: [instance],
+            attributes: Object.fromEntries(Object.entries(fields).map(([field, [access]]) => [field, access])) }, service);
+        Object.keys(fields).filter(name => service.endsWith('.ClimateMaster') || name === 'windowStatus').forEach(name => {
+            assert.strictEqual(definition.fields[name].dimension, 1, name);
+            assert.strictEqual(definition.fields[name].arrayMaxLength, name === 'windowStatus' ? 4 : 6, name);
+        });
+    }
+    const position = catalog.datatypes['de.bmw.body.doorsandwindowstypes.DoorsAndWindowsTypes.PositionWindowRegulator'];
+    assert.deepStrictEqual(position.items, { FENSTER_GESCHLOSSEN: 0, FENSTER_OFFEN: 2, SIGNAL_UNGUELTIG: 3, ZWISCHENSTELLUNG: 1 });
     const { methods, events } = catalog.interfaces[tasu];
     assert.strictEqual(catalog.instanceIDs[tasu][tasuInstance], 128);
     assert.strictEqual(methods.sendTasuRequest.methodId, 1);

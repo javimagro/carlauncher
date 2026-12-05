@@ -15,7 +15,7 @@ function consume(receive) {
             let frame;
             try { frame = JSON.parse(line); }
             catch (_) { return false; }
-            if (!frame || frame.version !== 1 || !Array.isArray(frame.records) || frame.records.length > 24) return false;
+            if (!frame || frame.version !== 1 || !Array.isArray(frame.records) || frame.records.length > 32) return false;
             if (frame.records.some((row) => !row || typeof row.signal !== 'string' ||
                 !['no-sample', 'empty', 'error', 'sample'].includes(row.status))) return false;
             if (frame.preconditioning !== undefined && !validPreconditioning(frame.preconditioning)) return false;

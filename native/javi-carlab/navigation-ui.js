@@ -103,8 +103,11 @@ function createNavigationUI(options, invalidate) {
         });
     }
     function setPreference(key, value) {
+        if (!Object.prototype.hasOwnProperty.call(state.preferences, key)) return false;
+        if (key === 'arrival' ? !Number.isInteger(value) || value < 5 || value > 50 : typeof value !== 'boolean') return false;
         state.preferences[key] = savedPreferences[key] = value;
         save();
+        return true;
     }
     function send(action, extra) {
         if (pending || state.controls && state.controls.busy) { notify('Espera a que termine BMW'); return; }
@@ -145,34 +148,55 @@ function createNavigationUI(options, invalidate) {
         state.searchKind = 'text'; state.keyboard = !state.suggestions.length;
         state.cursor = state.query.length; state.addingStop = addingStop;
     }
-    function search(query) {
-        state.query = query.trim().slice(0, 140); state.searchKind = 'text';
-        state.cursor = state.query.length;
-        if (!state.query) return;
-        state.keyboard = false; state.offset = 0; state.focus = -1; state.panel = 'search';
-        state.recent = [state.query].concat(state.recent.filter((s) => s !== state.query)).slice(0, 12); save();
-        send('search', { query: state.query });
+    function search(query, chargers = false) {
+        query = query.trim().slice(0, 140);
+        if (!chargers && !query) return false;
+        if (!send(chargers ? 'chargers' : 'search', chargers ? undefined : { query })) return false;
+        show('search');
+        state.searchKind = chargers ? 'chargers' : 'text';
+        if (!chargers) {
+            state.query = query;
+            state.cursor = query.length;
+            state.recent = [query].concat(state.recent.filter((s) => s !== query)).slice(0, 12);
+            save();
+        }
+        return true;
+    }
+    function guidanceSetting(setting) {
+        const presentation = state.nav && state.nav.presentation;
+        return presentation && presentation.options[setting];
+    }
+    function setGuidanceSetting(setting, enabled) {
+        if (setting !== 'voiceGuidanceEnabled' && !displayPanel.settings.some(s => s[0] === setting)) return { status: 'unavailable' };
+        const current = guidanceSetting(setting);
+        if (!on || closed || typeof enabled !== 'boolean' || typeof current !== 'boolean') return { status: 'unavailable' };
+        if (pending || state.controls && state.controls.busy) return { status: 'busy' };
+        if (enabled === current) return { status: 'unchanged', enabled };
+        const submitted = send('guidance-setting', { setting, enabled });
+        invalidate();
+        return submitted ? { status: 'requested', enabled } : { status: 'unavailable' };
     }
     function activate(id) {
         if (id === 'audio') {
-            const presentation = state.nav && state.nav.presentation;
-            const enabled = presentation && presentation.options.voiceGuidanceEnabled;
-            if (on && !closed && typeof enabled === 'boolean') send('guidance-setting', { setting: 'voiceGuidanceEnabled', enabled: !enabled });
-            invalidate(); return;
+            const enabled = guidanceSetting('voiceGuidanceEnabled');
+            if (typeof enabled === 'boolean') setGuidanceSetting('voiceGuidanceEnabled', !enabled);
+            return;
         }
         if (id === 'assistant' && api.assistant) {
             if (state.panel !== 'none') activate('close');
-            api.assistant.toggleVoice();
+            if (!api.assistant.toggleVoice() && api.assistant.state.status === 'error') {
+                show('assistant');
+                syncCamera();
+                invalidate();
+            }
             return;
         }
         if ((id === 'close' && state.panel.indexOf('assistant') === 0 || id === 'back' && state.panel === 'assistant') && api.assistant) api.assistant.stop();
         if (id.indexOf('assistant:') === 0 && assistantPanel.action(api, id, show, invalidate)) { invalidate(); return; }
         if (id.indexOf('guidance-setting:') === 0) {
-            const setting = id.slice('guidance-setting:'.length), data = state.nav && state.nav.presentation;
-            if (on && !closed && displayPanel.settings.some((s) => s[0] === setting) && data && typeof data.options[setting] === 'boolean') {
-                send('guidance-setting', { setting, enabled: !data.options[setting] });
-            }
-            invalidate(); return;
+            const setting = id.slice('guidance-setting:'.length), current = guidanceSetting(setting);
+            if (typeof current === 'boolean') setGuidanceSetting(setting, !current);
+            return;
         }
         if (['back', 'close'].includes(id) && state.assistantEditor) { state.assistantEditor.draft = ''; state.assistantEditor = null; }
         const commandAction = ['chargers', 'keyboard-done', 'route-panel', 'route', 'add-stop', 'recalculate', 'start', 'confirm-stop'].includes(id) ||
@@ -188,7 +212,7 @@ function createNavigationUI(options, invalidate) {
         else if (id === 'guidance-displays') show('guidance-displays');
         else if (id === 'recent') show('recent');
         else if (id === 'route-panel') { show('route'); state.routePage = 'summary'; send('itinerary'); }
-        else if (id === 'chargers') { show('search'); state.searchKind = 'chargers'; send('chargers'); }
+        else if (id === 'chargers') search('', true);
         else if (id === 'close' || id === 'back' && state.panel === 'search' && state.keyboard) { presentRequest = 0; state.stack = []; state.panel = 'none'; state.keyboard = false; state.focus = -1; state.addingStop = false; }
         else if (id === 'back') {
             presentRequest = 0;
@@ -289,11 +313,20 @@ function createNavigationUI(options, invalidate) {
         press = down; tilt = direction; invalidate();
     }
     const api = {
-        state, tiles, activate, controller, syncCamera,
+        state, tiles, activate, controller, syncCamera, setGuidanceSetting,
         assistantSearch(query, chargers) {
-            if (!on || closed || pending || state.controls && state.controls.busy) return { status: 'unavailable' };
-            if (chargers) activate('chargers'); else search(query);
-            invalidate(); return { status: pending ? 'requested' : 'error', message: 'Selecciona un resultado para ver y calcular su ruta' };
+            if (!on || closed) return { status: 'unavailable', message: 'Abre la vista BMW de BMWLauncher para buscar' };
+            if (pending || state.controls && state.controls.busy) return { status: 'busy', message: 'Espera a que termine la operación de BMW' };
+            if (!search(query, chargers)) return { status: 'unavailable', message: 'Sin conexión con la búsqueda de BMW Maps' };
+            state.addingStop = false;
+            syncCamera();
+            invalidate();
+            return { status: 'requested', message: 'Selecciona un resultado para ver y calcular su ruta' };
+        },
+        setRoutePreference(key, value) {
+            if (closed || !setPreference(key, value)) return false;
+            invalidate();
+            return true;
         },
         setTheme(theme) { if (['auto', 'day', 'night'].includes(theme)) { changedTheme = true; state.theme = theme; save(); invalidate(); } },
         trackInput(event) {

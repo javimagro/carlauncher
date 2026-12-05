@@ -84,6 +84,44 @@ function vehicleReadings(records, now) {
     };
 }
 
+function comfortReadings(records, now) {
+    function fresh(signal) {
+        const row = records && records.get(signal);
+        if (!row || !Number.isFinite(row.sampledAt) || row.sampledAt > now ||
+            !Number.isFinite(row.freshForMs) || row.freshForMs <= 0) return {};
+        return freshFields(records, signal, now);
+    }
+    const system = fresh('statusClimateSystemOn'), ac = fresh('statusAirCondAC'), temperature = fresh('statusTemperature');
+    const heatedSeats = fresh('statusSeatClimateHeating'), wheel = fresh('heatingState'), windows = fresh('windowStatus');
+    const climate = {}, windowMovement = {}, windowPosition = {};
+    const bool = (value) => typeof value === 'boolean' ? value : undefined;
+    const movement = ['NO_MOVEMENT', 'CLOSING', 'OPENING'];
+    const zones = { ALL_ZONES: 'all', DRIVER: 'driver', PASSENGER: 'passenger', DRIVER_2ND_TIER: 'rearDriver',
+        PASSENGER_2ND_TIER: 'rearPassenger', DRIVER_3RD_TIER: 'thirdRowDriver', PASSENGER_3RD_TIER: 'thirdRowPassenger' };
+    for (const zone of Object.keys(zones)) {
+        const target = temperature[zone];
+        const readings = { systemOn: bool(system[zone]), acButtonOn: bool(ac[zone]),
+            targetCelsius: Number.isFinite(target) && target >= 10 && target <= 40 ? target : undefined,
+            seatHeatingLevel: valid(heatedSeats[zone], 3) ? heatedSeats[zone] : undefined };
+        if (Object.values(readings).some(value => value !== undefined)) climate[zones[zone]] = readings;
+    }
+    const windowSources = [
+        ['DRIVER', 'driver', 'DRD', 'DRD'], ['PASSENGER', 'passenger', 'PSD', 'PSD'],
+        ['DRIVERREAR', 'rearDriver', 'DVDR', 'DRDR'], ['PASSENGERREAR', 'rearPassenger', 'PSDR', 'PSDR']
+    ];
+    const positions = ['FENSTER_GESCHLOSSEN', 'ZWISCHENSTELLUNG', 'FENSTER_OFFEN'];
+    for (const [seat, label, signal, field] of windowSources) {
+        const raw = windows[seat], state = Number.isInteger(raw) ? movement[raw] : raw;
+        if (movement.includes(state)) windowMovement[label] = state;
+        const reported = fresh('statusWindowsRoofMaster' + signal)['statusPositionWindowRegulator' + field];
+        const index = Number.isInteger(reported) ? reported : positions.indexOf(reported);
+        if (valid(index, 2)) windowPosition[label] = ['closed', 'partly_open', 'open'][index];
+    }
+    const wheelHeating = wheel.functionalityCoded === true && wheel.availability === true ? bool(wheel.heating) : undefined;
+    return { climate, steeringWheelHeating: wheelHeating, windowMovement, windowPosition,
+        ambientLightingOn: bool(fresh('ambientLightActive').value) };
+}
+
 function tripSummary(vehicle) {
     const { trip, factory } = vehicle;
     const compatible = (trip.distanceUnit === 'km' && trip.averageUnit === 'kWh/100 km') ||
@@ -169,4 +207,4 @@ function createVehicleDisplay() {
     };
 }
 
-module.exports = { vehicleReadings, journeyReading, staleSample, thermalStatus, tripSummary, distanceReset, createVehicleDisplay };
+module.exports = { vehicleReadings, comfortReadings, journeyReading, staleSample, thermalStatus, tripSummary, distanceReset, createVehicleDisplay };

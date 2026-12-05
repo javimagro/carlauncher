@@ -6,6 +6,8 @@ Implementación local del 14-11-2026, basada en CarLauncher Android/Carlinkit. N
 
 El engranaje abre **Ajustes → Asistente** con proveedor, voz y API key. Los ajustes se guardan al cambiarlos. **Oír voz** reproduce la muestra en ese mismo panel cuando hay salida de audio. **Escribir** abre la alternativa de texto.
 
+En la vista **BMW** de BMWLauncher, **Asistente** abre la conversación junto al mapa incluso con guiado activo. El micrófono abre esa misma conversación si falla la entrada de voz. Desde **Escribir** se pueden pedir búsquedas en BMW, lecturas de confort y los controles descritos en el [listado de órdenes y contratos del vehículo](ASISTENTE-VEHICULO-MGU21.md).
+
 El micrófono del mapa inicia y cancela la sesión por voz. El indicador a la derecha muestra conexión y procesamiento en violeta, escucha en naranja y respuesta de voz en azul. La captura se envía por turnos con detección local de pausa. Tras entregar el audio, el asistente vuelve a escuchar. Ocultar la app o perder la superficie cancela la sesión y sus acciones pendientes.
 
 Se conservan los modelos de la referencia (`gpt-realtime-2.1`, `gemini-3.8-live`) y voces iniciales Marin/Kore. Cambiar configuración cierra la sesión anterior. No hay conexión de pago al arrancar: requiere una petición del usuario y una clave configurada.
@@ -18,17 +20,20 @@ Se conservan los modelos de la referencia (`gpt-realtime-2.1`, `gemini-3.8-live`
 | Elegir canal TV | Busca el canal en TDTWorld y solicita reproducción. No declara imagen/sonido confirmado al enviar la orden. |
 | Consultar coche y ubicación | Modelo compartido de lecturas vigentes, unidades y GPS disponible; no sustituye ausencias por ceros. |
 | Destinos/POI/cargadores | Abre la búsqueda BMW. El usuario selecciona resultado y calcula la ruta desde la interfaz. No inicia guiado automáticamente. |
-| Estado de ruta | Estado real, destinos y resultados de BMW disponibles. |
+| Estado de ruta | Distancia y duración restantes, previsión de batería, próxima indicación y resultados cuando BMW los facilita. |
 | Tiempo | Pronóstico vigente de la posición actual compartido con DriveHub. |
 | Noticias | Búsqueda entre noticias descargadas y selección de coincidencia. No es búsqueda web general. |
-| Ajustes | Consulta preferencias y cambia tema auto/día/noche. No altera ajustes del coche ni credenciales. |
+| Ajustes | Consulta preferencias y cambia tema, peajes, autopistas, paradas de carga y batería mínima para el siguiente cálculo. |
+| Guiado | Solicita activar o silenciar avisos y cambiar las cinco opciones de presentación del panel HUD y cuadro. |
+| Confort | Consulta climatización, temperatura seleccionada, calefacción de asientos y volante, iluminación ambiental y ventanillas según datos vigentes. |
+| Batería HV | Solicita el preacondicionamiento de la batería del i4 por la misma vía del botón HV. |
 
 La referencia Android también tiene búsqueda web general, tiempo de otra localidad, creación de favoritos de navegación y lanzamiento en pantalla virtual. Esas capacidades no se anuncian al modelo: no tienen aquí el mismo proveedor/contrato, y se descartó la pantalla virtual de apps. Esta entrega no es una réplica completa de esas funciones adicionales.
 
 ## Componentes
 
 - `assistant-config.js`: carga asíncrona, escrituras serializadas y atómicas, cifrado y estado público sin secretos. Una clave de cifrado ausente o un almacén corrupto impide sobrescribirlo silenciosamente.
-- `assistant.js`: sesión, plazos, cola de herramientas, IDs deduplicados y cancelación por generación. `assistant-tools.js` declara la lista permitida; `assistant-drivehub.js` la conecta a controladores existentes. No hay shell, URL arbitraria, control HVAC ni acceso a claves por herramientas.
+- `assistant.js` controla la sesión, los plazos, las llamadas pendientes y la cancelación por generación. `assistant-tools.js` declara las herramientas y `assistant-drivehub.js` las conecta a los controladores de BMWLauncher. La sesión se cancela al salir de la vista BMW o perder visibilidad.
 - `assistant-client.js`/`assistant-worker.js`: WebSocket aislado del dibujo, con UID OAP/uplink. TLS normal, hosts fijos, sin redirecciones/compresión; mensaje máximo 256 KiB, colas y llamadas limitadas. No hay reintento automático de acciones. Los errores no muestran cuerpos del proveedor ni URL con credenciales.
 - `assistant-protocol.js`: OpenAI Realtime/Gemini Live. OpenAI espera `response.done` antes de continuar tras herramientas. Textos de terceros se tratan como datos, no instrucciones.
 - `assistant-audio.js`: otro auxiliar con conversión nativa FFmpeg de PCM mono 24 kHz a estéreo 48 kHz y entrega acotada a `tdt-pcm`. Un fallo de salida conserva texto/herramientas y no reabre por cada fragmento.
@@ -93,6 +98,6 @@ node tools/Previsualizar-Asistente.js
 node tools/Probar-AudioAsistente.js RUTA_COMPLETA_FFMPEG_WINDOWS
 ```
 
-La prueba PCM exige convertir 96000 bytes mono a 24 kHz en 384000 bytes estéreo a 48 kHz recibidos por un proceso de prueba. No son altavoces. La previsualización genera diez capturas simuladas de día/noche y verifica que DriveHub y la franja inferior permanecen iguales.
+La prueba PCM exige convertir 96000 bytes mono a 24 kHz en 384000 bytes estéreo a 48 kHz recibidos por un proceso de prueba. No son altavoces. La previsualización genera 16 capturas simuladas de día y noche durante una ruta y verifica DriveHub y la franja inferior píxel a píxel.
 
 Reversión: restaurar el motor anterior mediante el procedimiento habitual de versiones, conservando IDs. No se modificó el coche ni la referencia Android. El almacén privado es independiente del componente: conservarlo o eliminarlo expresamente, nunca incluirlo en una publicación.

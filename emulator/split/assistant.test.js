@@ -79,8 +79,99 @@ test('tool allowlist rejects arbitrary actions and matching preserves ambiguous 
     assert(!validArguments('shell', { command: 'x' }));
     assert(!validArguments('set_radio_station', { station: 'Onda Cero', command: 'x' }));
     assert(!validArguments('set_bmwlauncher_setting', { theme: 'secret' }));
+    assert(validArguments('set_arrival_charge', { percent: 15 }));
+    for (const percent of [0, 51, 15.5, '15']) assert(!validArguments('set_arrival_charge', { percent }));
+    assert(!validArguments('set_route_preference', { option: 'ferries', enabled: false }));
+    assert(!validArguments('set_guidance_display', { setting: 'voiceGuidanceEnabled', enabled: false }));
+    assert(!validArguments('set_hv_preconditioning', { enabled: true, zone: 'habitación' }));
+    assert(!validArguments('move_window', { position: 100 }));
     assert.equal(matching([{ name: 'Radio Nacional' }, { name: 'Radio Nacional Clásica' }], 'radio').length, 2);
     assert.deepEqual(matching([{ name: 'Clásica' }], 'clasica'), [{ name: 'Clásica' }]);
+});
+
+test('the BMW map exposes text, keeps active guidance during an assistant search and leaves failed requests in the conversation', async (t) => {
+    const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
+    const { controls } = require('../../native/javi-carlab/navigation-panels');
+    const { Recorder } = require('../../emulator/split/software-renderer');
+    const sent = [];
+    let connected = false;
+    const ui = createNavigationUI({ navigationCommand(cmd) { if (connected) sent.push(cmd); return connected; } }, () => {});
+    const assistant = createAssistant({}, async () => ({}));
+    const commands = createCommands({ navigation: ui });
+    t.after(() => { assistant.close(); ui.close(); });
+    await assistant.ready; assistant.setVisible(true); ui.assistant = assistant;
+    const nav = { state: 'active', theme: 'night', destinations: [{ final: true, metres: 2100, seconds: 300 }],
+        instruction: { kind: 'intersection', direction: 'LEFT', road: 'Ejemplo', metres: 100 }, points: [], energy: { destinationSoc: 28 } };
+    ui.update(nav, {}, true);
+    controls(new Recorder(1960, 520), ui, nav);
+    const button = ui.state.buttons.find(b => b.id === 'assistant:open-text');
+    assert(button);
+    for (const phase of ['down', 'up']) ui.touch(phase, button.x + button.w / 2, button.y + button.h / 2);
+    assert.equal(ui.state.panel, 'assistant');
+    assert.equal((await commands('navigate_to', { destination: 'Avenida de la Paz' }, () => true)).status, 'unavailable');
+    assert.equal(ui.state.panel, 'assistant');
+    assert.deepEqual(ui.state.recent, []);
+    connected = true;
+    assert.equal((await commands('navigate_to', { destination: 'Avenida de la Paz' }, () => true)).status, 'requested');
+    assert.deepEqual(sent.map(c => [c.action, c.query]), [['search', 'Avenida de la Paz']]);
+    assert.equal(ui.state.panel, 'search');
+    assert.equal(ui.state.pending, true);
+    assert.equal((await commands('find_chargers', {}, () => true)).status, 'busy');
+    assert.equal(ui.state.nav, nav);
+    const status = await commands('get_navigation_status', {}, () => true);
+    assert.deepEqual(status.remaining, { distanceMetres: 2100, durationSeconds: 300 });
+    assert.equal(status.arrivalChargePercent, 28);
+    ui.update(Object.assign({}, nav, { controls: { request: sent[0].request, status: 'results', results: [] } }), {}, true);
+    ui.activate('back');
+    assert.equal(ui.state.panel, 'assistant');
+    assert.equal((await commands('find_chargers', {}, () => true)).status, 'requested');
+    assert.deepEqual(sent.map(c => c.action), ['search', 'chargers']);
+    assert.equal(ui.state.searchKind, 'chargers');
+});
+
+test('the voice icon falls back to the assistant panel when the car has no microphone path', async (t) => {
+    const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
+    const ui = createNavigationUI({}, () => {});
+    const assistant = createAssistant({ assistantConnect() { assert.fail('cloud session without a microphone'); } }, async () => ({}));
+    t.after(() => { assistant.close(); ui.close(); });
+    await assistant.ready; assistant.setVisible(true); ui.assistant = assistant;
+    ui.activate('assistant');
+    assert.equal(ui.state.panel, 'assistant');
+    assert.match(assistant.state.message, /Escribir/);
+});
+
+test('assistant uses typed guidance and HV actions, and persists route preferences without recalculating', async (t) => {
+    const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
+    const { createPreconditioningUI } = require('../../native/javi-carlab/preconditioning-ui');
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-assistant-route-'));
+    const navigationFile = path.join(root, 'navigation.json');
+    const sent = [], thermal = [];
+    const ui = createNavigationUI({ navigationFile, navigationCommand(cmd) { sent.push(cmd); return true; } }, () => {});
+    t.after(async () => { ui.close(); await fs.rm(root, { recursive: true, force: true }); });
+    const hv = createPreconditioningUI(cmd => { thermal.push(cmd); return true; }, () => {});
+    const commands = createCommands({ navigation: ui, preconditioning: hv });
+    const nav = { state: 'active', points: [], presentation: { options: { voiceGuidanceEnabled: true, guidingPopupsEnabled: true } } };
+    ui.update(nav, {}, true);
+    assert.equal((await commands('set_route_preference', { option: 'tolls', enabled: false }, () => true)).status, 'updated');
+    assert.equal((await commands('set_arrival_charge', { percent: 25 }, () => true)).status, 'updated');
+    assert.deepEqual(sent, []);
+    assert.equal(ui.state.preferences.tolls, false);
+    await until(() => require('node:fs').existsSync(navigationFile) &&
+        JSON.parse(require('node:fs').readFileSync(navigationFile)).preferences.arrival === 25);
+    assert.equal((await commands('set_guidance_voice', { enabled: false }, () => true)).status, 'requested');
+    assert.equal(sent[0].action, 'guidance-setting');
+    assert.equal(sent[0].setting, 'voiceGuidanceEnabled');
+    assert.equal((await commands('set_guidance_display', { setting: 'guidingPopupsEnabled', enabled: false }, () => true)).status, 'busy');
+    ui.update(Object.assign({}, nav, { controls: { request: sent[0].request, status: 'idle' } }), {}, true);
+    assert.equal((await commands('set_guidance_display', { setting: 'guidingPopupsEnabled', enabled: false }, () => true)).status, 'requested');
+    assert.equal(sent[1].setting, 'guidingPopupsEnabled');
+    assert.equal((await commands('set_hv_preconditioning', { enabled: true }, () => true)).status, 'unavailable');
+    hv.receive({ available: true, active: false, mode: 0, pending: false, requestId: null, result: null, restriction: 0 }, Date.now());
+    assert.equal((await commands('set_hv_preconditioning', { enabled: true }, () => true)).status, 'requested');
+    assert.equal((await commands('set_hv_preconditioning', { enabled: true }, () => true)).status, 'busy');
+    assert.equal((await commands('set_hv_preconditioning', { enabled: false }, () => false)).status, 'cancelled');
+    assert.equal(thermal.length, 1);
+    assert.equal(thermal[0].enabled, true);
 });
 
 test('assistant invalidates queued tool calls and late responses when hidden; reconnection never replays actions', async () => {
@@ -128,6 +219,12 @@ test('provider protocols carry voices, text and audio separately, and do not lab
     assert.equal(protocol.setup({ provider: 'gemini', voice: 'Kore' }).setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Kore');
     assert.equal(protocol.events('openai', { type: 'response.function_call_arguments.done', call_id: '1', name: 'x', arguments: '{' })[0].args, null);
     assert.equal(protocol.events('gemini', { toolCall: { functionCalls: [{ id: '2', name: 'get_vehicle_status', args: {} }] } })[0].name, 'get_vehicle_status');
+    const openAiTools = protocol.setup(c).session.tools;
+    const geminiTools = protocol.setup({ provider: 'gemini', voice: 'Kore' }).setup.tools[0].functionDeclarations;
+    for (const name of ['get_vehicle_comfort', 'find_chargers', 'set_arrival_charge', 'set_guidance_display', 'set_hv_preconditioning']) {
+        assert(openAiTools.some(t => t.name === name));
+        assert(geminiTools.some(t => t.name === name));
+    }
 });
 
 test('real WebSocket transport completes OpenAI tool round only after response.done and rejects duplicates', async () => {
