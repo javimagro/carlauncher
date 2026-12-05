@@ -50,6 +50,7 @@ const diagnosticRows = [
     ['Android Auto · vídeo', 'isVideoStreaming', 'value'],
     ['Velocidad del coche', 'statusCarSpeed2', 'speedVehicleCentreOfGravity'],
     ['Cockpit · Cluster renderer', null, 'cockpitStatus'],
+    ['Pantalla central · Renderer', null, 'climateRenderer'],
     ['Mando · captura exclusiva', null, 'controllerStatus'],
     ['TDT · fotogramas / cola / pausas', null, 'playbackStats']
 ];

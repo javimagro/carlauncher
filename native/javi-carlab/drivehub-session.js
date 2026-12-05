@@ -287,11 +287,17 @@ module.exports = function createSession(gpu, options) {
     });
     gpu.on('close', () => {
         rendererCovered = dismissedByTouch = false;
+        data.climateRenderer = undefined;
         endTouchRecovery();
         area = undefined;
         hidden();
     });
     gpu.on('state', (state) => {
+        const climateRenderer = typeof state.covered === 'boolean' ? 'Protección de climatización activa' : 'Renderer estándar';
+        if (data.climateRenderer !== climateRenderer) {
+            data.climateRenderer = climateRenderer;
+            dirty = true;
+        }
         if (state.covered && shown && (confirmedOnScreen || rendererCovered)) {
             if (!rendererCovered) {
                 rendererCovered = true;
@@ -388,7 +394,10 @@ module.exports = function createSession(gpu, options) {
                 // can still confirm our context, e.g. after a climate touch.
                 if (on && dismissedByTouch) {
                     dismissedByTouch = false;
-                    present();
+                    // CLOSED left a complete frame in the renderer. Show it
+                    // immediately after the fresh context check, before drawing.
+                    if (touchRecovery) gpu.show(true);
+                    else present();
                 }
                 if (wasInCall && !cockpitInCall) {
                     releaseCockpitFocus();

@@ -126,14 +126,14 @@ test('service projects AA without the wheel and restores MAIN after touch timeou
     dismissLayer(); resumeContext(aa); await turn();
     assert.equal(recovering, true, 'a context reply begun before the touch cannot restore the layer');
     assert.equal(leases.get('aa-visible.lease'), false);
-    await tick(60);
+    await tick(0);
     assert.equal(recovering, false);
     assert.equal(leases.get('aa-visible.lease'), 'all');
     assert.equal(armed, 1);
     assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50']);
 
     dismissLayer(); expireLayer(); await turn();
-    await tick(60);
+    await tick(0);
     assert.equal(shown, false);
     assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50', 'open 200 1000']);
     await tick(); await tick(); await tick();

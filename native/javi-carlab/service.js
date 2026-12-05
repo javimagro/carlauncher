@@ -150,7 +150,7 @@ const session = createSession(gpu, {
         if (!confirmed) {
             if (reason === 'outside-touch') {
                 checkTouchContext = true;
-                if (!polling) schedulePoll(60);
+                if (!polling) schedulePoll(0);
             } else {
                 if (!stopping && !restoringUnderlay) underlay.abandon();
             }
@@ -378,7 +378,7 @@ async function poll() {
         session.show(false);
     } finally {
         polling = false;
-        if (!stopping || underlay.holding()) schedulePoll(checkTouchContext ? 60 : 400);
+        if (!stopping || underlay.holding()) schedulePoll(checkTouchContext ? 0 : 400);
     }
 }
 

@@ -23,6 +23,7 @@ function consume(receive) {
 
 function listen(endpoint, receive, stopped, readFrom = consume, disconnected = () => {}) {
     let owner = 0;
+    let appliedOwner;
     let peer;
     let ready = false;
     try {
@@ -32,6 +33,7 @@ function listen(endpoint, receive, stopped, readFrom = consume, disconnected = (
     function restrict() {
         fs.chmodSync(endpoint, 0o600);
         fs.chownSync(endpoint, owner, 0);
+        appliedOwner = owner;
     }
     function dropPeer() {
         if (!peer) return;
@@ -40,6 +42,7 @@ function listen(endpoint, receive, stopped, readFrom = consume, disconnected = (
         disconnected();
     }
     const server = net.createServer((socket) => {
+        if (appliedOwner !== owner) { socket.destroy(); return; }
         dropPeer();
         peer = socket;
         const read = readFrom(receive);
@@ -63,10 +66,11 @@ function listen(endpoint, receive, stopped, readFrom = consume, disconnected = (
             return true;
         },
         setOwner(uid) {
-            if (uid === owner) return;
-            owner = uid;
-            dropPeer();
-            if (ready) restrict();
+            if (uid !== owner) {
+                owner = uid;
+                dropPeer();
+            }
+            if (ready && owner !== appliedOwner) restrict();
         },
         close() { dropPeer(); server.close(); }
     };

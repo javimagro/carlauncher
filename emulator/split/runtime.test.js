@@ -9,6 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const vm = require('node:vm');
 const { createPhotoLoader } = require('../../native/javi-carlab/photo-loader');
 const { loadPhoto } = require('../../native/javi-carlab/drivehub-data');
 const { captureReason, createGateProbe } = require('../../native/javi-carlab/controller-lease');
@@ -152,6 +153,38 @@ test('installation and gate discovery use the actual OAP identity and invalidate
     assert.equal(await probe(), true);
     fs.writeFileSync(path.join(directory, '42/comm'), 'another-process\n');
     assert.equal(await probe(), false);
+    fs.unlinkSync(path.join(directory, 'oap_13330/rhmiData/application.json'));
+    assert.deepEqual(await createInstallation(directory, 'javi_carlauncher')(), { uid: 13330 },
+        'the data socket can use the registered UID while rebuilding RHMI');
+});
+
+test('the data socket retries the same registered UID after a transient ownership failure', () => {
+    const module = { exports: {} };
+    const server = new EventEmitter();
+    server.listen = (endpoint, done) => done();
+    server.close = () => {};
+    let accept;
+    const netMock = { createServer(callback) { accept = callback; return server; } };
+    const changes = [];
+    const fsMock = {
+        lstatSync: () => ({ isSocket: () => false }),
+        chmodSync() {},
+        chownSync(endpoint, uid) {
+            changes.push(uid);
+            if (changes.length === 2) throw new Error('one failed chown');
+        }
+    };
+    const source = fs.readFileSync(path.resolve(__dirname, '../../native/javi-carlab/controller-input.js'), 'utf8');
+    vm.runInNewContext(source, { module, Buffer, require: id => id === 'fs' ? fsMock : netMock });
+    const link = module.exports.listen('telemetry.sock', () => {}, assert.fail);
+    assert.throws(() => link.setOwner(13330), /failed chown/);
+    let rejected = false;
+    accept({ destroy() { rejected = true; } });
+    assert.equal(rejected, true);
+    link.setOwner(13330);
+    link.setOwner(13330);
+    assert.deepEqual(changes, [0, 13330, 13330]);
+    link.close();
 });
 
 test('installing BMWLauncher requests its ID8 controller filter and every worker is packaged', () => {

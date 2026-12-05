@@ -1,4 +1,10 @@
-# Estado de BMWLauncher · 04-12-2026
+# Estado de BMWLauncher · 05-12-2026
+
+## Versión de prueba 0.2.52
+
+- Los datos y el GPS arrancan antes del registro de la pantalla RHMI. Se reintentan los permisos del socket y se conserva la identidad registrada mientras Store prepara el applet.
+- El cuadro usa un tamaño de letra previsto un 13 % menor. Android Auto usa el formato 1.0.4 para ampliar los controles, con el mismo encuadre del vídeo.
+- Renderer estándar recupera su último fotograma tras una comprobación inmediata de contexto si un toque exterior cierra la capa. La protección directa de climatización sigue en el parche de Renderer 0.6.15. El diagnóstico indica qué Renderer está activo. La recepción en el i4, la ausencia de destello y la posición de la barra de AA pendientes de prueba física. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.52)
 
 ## Versión de prueba 0.2.51
 

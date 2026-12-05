@@ -10,9 +10,9 @@
         "ID8"
       ],
       "requires": {
-        "javi-carlab": "0.2.51",
+        "javi-carlab": "0.2.52",
         "javi-ccu-gate": "1.1.0",
-        "javi-aa-format": "1.0.3"
+        "javi-aa-format": "1.0.4"
       }
     },
     {
@@ -48,7 +48,7 @@
       "id": "javi-aa-format",
       "kind": "tool",
       "path": "native/javi-aa-format",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "title": "Formato de Android Auto para BMWLauncher",
       "description": "Adapta Android Auto al panel izquierdo. Se activa al reiniciar iDrive después de instalarlo.",
       "mguHmi": ["ID8"],

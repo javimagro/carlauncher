@@ -17,6 +17,7 @@ const bands = [[0, 190], [190, 176], [366, 204 + powerOffset]];
 // of the map crop. This renderer draws directly in the 2240 × 896 widget.
 const widgetHeight = 896;
 const size = (fraction) => Math.round(widgetHeight * fraction);
+const textSize = (fraction) => size(fraction * .87);
 const scaleLeft = 6;
 const scaleRight = readableWidth - 10;
 const readingsX = (scaleLeft + scaleRight) / 2;
@@ -72,7 +73,7 @@ function battery(cv, value, preconditioning) {
     const preconditioningSpace = preconditioning === true ? fanWidth + fanGap : 0;
     const iconWidth = preconditioningSpace + batteryWidth + temperatureGap;
     const maxLabelWidth = scaleWidth - iconWidth;
-    const preferredSize = size(.072);
+    const preferredSize = textSize(.072);
     const fontSize = Math.min(preferredSize, preferredSize * maxLabelWidth / cv.textWidth(label, preferredSize, bold));
     const labelWidth = cv.textWidth(label, fontSize, bold);
     const rowWidth = iconWidth + labelWidth;
@@ -166,7 +167,7 @@ function drawCockpit(cv, readings, weather, art) {
     const weatherWidth = 2 * (scaleRight - weatherTextX);
     if (weather) {
         if (weather.name) fitText(cv, weather.name.toUpperCase(), readingsX, 37,
-            size(.048), foreground, centered, scaleWidth);
+            textSize(.048), foreground, centered, scaleWidth);
         const icon = art(weather.icon);
         if (icon) {
             const scale = Math.min(weatherArtWidth / icon.w, 155 / icon.h);
@@ -174,26 +175,26 @@ function drawCockpit(cv, readings, weather, art) {
             const artWidth = icon.w * scale, artHeight = icon.h * scale * (clouds ? .85 : 1);
             cv.image(icon, weatherArtX - artWidth / 2, 91 - artHeight / 2, artWidth, artHeight);
         }
-        fitText(cv, text(weather.temp) + '°', weatherTextX, 115, size(.119), foreground, centered, weatherWidth);
+        fitText(cv, text(weather.temp) + '°', weatherTextX, 115, textSize(.119), foreground, centered, weatherWidth);
         const probability = text(weather.probability) + '%';
-        const iconWidth = size(.075), gap = size(.018), rainSize = size(.06);
+        const iconWidth = size(.075), gap = size(.018), rainSize = textSize(.06);
         const rainWidth = iconWidth + gap + cv.textWidth(probability, rainSize);
         const rainLeft = Math.min(weatherTextX - rainWidth / 2, readableWidth - rainWidth - 6);
         rain(cv, rainLeft, 130);
         cv.text(probability, rainLeft + iconWidth + gap, 177, rainSize, blue);
     } else {
-        fitText(cv, '– °C', weatherTextX, 115, size(.119), '#8da3b5', centered, weatherWidth);
+        fitText(cv, '– °C', weatherTextX, 115, textSize(.119), '#8da3b5', centered, weatherWidth);
     }
     battery(cv, readings.batteryTemperature, readings.preconditioning);
     const power = Math.abs(readings.power) < 0.05 ? 0 : readings.power;
     const powerColor = !Number.isFinite(power) ? foreground : power < 0 ? '#70c5f1' :
         power >= 80 ? '#e65059' : power >= 30 ? yellow : green;
     const powerText = text(power, Math.abs(power) < 10 ? 1 : 0).replace(/,0$/, '');
-    fitText(cv, powerText + ' kW', readingsX, 488 + powerOffset, size(.0731), powerColor, bold, scaleWidth);
+    fitText(cv, powerText + ' kW', readingsX, 488 + powerOffset, textSize(.0731), powerColor, bold, scaleWidth);
     cv.line(scaleLeft, 510 + powerOffset, scaleRight, 510 + powerOffset, size(.006), '#4b9de0');
     const unit = readings.trip.averageUnit || 'kWh/100 km';
     const average = text(readings.trip.average, 1) + ' ' + unit;
-    fitText(cv, average, readingsX, 554 + powerOffset, size(.0561), '#ffffff', centered, scaleWidth);
+    fitText(cv, average, readingsX, 554 + powerOffset, textSize(.0561), '#ffffff', centered, scaleWidth);
 }
 
 module.exports = { mapGround, drawCockpitBackground, drawCockpitGround, drawCockpit, preconditioningIcon,

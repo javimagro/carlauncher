@@ -31,7 +31,7 @@ module.exports = function run() {
     let visibilityGeneration = 0;
     let pending, opening;
 
-    function updatePower() { if (ready && !closed) telemetry.setPower(visible || cockpitVisible); }
+    function updatePower() { if (!closed) telemetry.setPower((ready && visible) || cockpitVisible); }
 
     function registerHmiVisibility() {
         hmiRegistration = hmiRegistration.then(async () => {
@@ -114,6 +114,10 @@ module.exports = function run() {
     app.on('initialized', async () => {
         try {
             if (closed) return;
+            // The OAP runtime is ready. Read-only data does not depend on
+            // resources, tiles or the foreground registration of the RHMI page.
+            telemetry.show(true);
+            navigation.show(true);
             const rhmi = app.rhmiApplication;
             if (!rhmi) { await app.initialized(); return; }
             const state = rhmi.getByName('ST_CarLab');
@@ -132,8 +136,6 @@ module.exports = function run() {
             await app.initialized();
             if (closed) return;
             ready = true;
-            telemetry.show(true);
-            navigation.show(true);
             publish(true);
             await open(pending || (interactiveStart && app.getLastExecutedEntryPointUuid && app.getLastExecutedEntryPointUuid()));
         } catch (err) { console.error('CarLab: ' + err.message); }

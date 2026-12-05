@@ -53,7 +53,8 @@ function listInFrame(frame, geometry) {
     const w = geometry.width, h = geometry.height;
     const reference = w === width && h === height;
     const scaled = (w === 1038 && (h === 512 || h === 564)) || (w === 1152 && h === 568) ||
-        (w === 1072 && h === 528) || (w === 1026 && h === 558);
+        (w === 1072 && h === 528) || (w === 1026 && h === 558) ||
+        (w === 1022 && h === 504) || (w === 920 && h === 500);
     if ((!reference && !scaled) || frame.length < w * h) return false;
     const pixel = reference ? (x, y) => frame[y * width + x] :
         (x, y) => frame[Math.floor((y + 0.5) * h / height) * w + Math.floor((x + 0.5) * w / width)];
