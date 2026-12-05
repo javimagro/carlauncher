@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const playAudio = require('./tdt-audio.js');
+const vaapi = require('./tdt-vaapi');
 const { mediaUrl } = require('./tdt-catalog');
 const { makeImage, dropImage } = require('./vendor/kit_record.js');
 
@@ -56,6 +57,7 @@ function videoFailure(stderr, fallback) {
 function decoderFailureKind(stderr) {
     if (/Stream map[^\n]*a:0[^\n]*matches no streams/i.test(stderr)) return 'audio-missing';
     if (/Stream map[^\n]*matches no streams/i.test(stderr)) return 'stream-map';
+    if (/not supported by the bitstream filter|Codec .* is not supported by.*h264_mp4toannexb/i.test(stderr)) return 'codec';
     if (/(?:HTTP error |Server returned )(?:429|5\d{2})|timed out|Connection (?:reset|refused)|End of file|Temporary failure in name resolution|Network is unreachable|TLS handshake/i.test(stderr)) return 'network';
     return 'decoder';
 }
@@ -68,12 +70,12 @@ function write(fd, bytes, offset) {
     }
 }
 
-function createRing(directory, w, h) {
+function createRing(directory, w, h, nv12) {
     const file = directory + '/mgu-video-bmwlauncher-' + crypto.randomBytes(8).toString('hex');
     const fd = fs.openSync(file, 'wx', 0o600);
     const size = w * h * 3 / 2;
     const header = Buffer.alloc(headerSize);
-    [0x4656474d, 1, w, h, 0, 0, slots, 1, 0].forEach((value, i) => header.writeUInt32LE(value, i * 4));
+    [0x4656474d, 1, w, h, 0, 0, slots, 1, 0, nv12 ? 1 : 0].forEach((value, i) => header.writeUInt32LE(value, i * 4));
     const cursor = Buffer.alloc(4);
     let seq = 0;
     let slot = 0;
@@ -85,7 +87,7 @@ function createRing(directory, w, h) {
         write(fd, header, 0);
     } catch (error) { close(); throw error; }
     return {
-        file, close,
+        file, close, nv12: !!nv12,
         push(frame) {
             slot = (slot + 1) % slots;
             write(fd, frame, headerSize + slot * size);
@@ -202,9 +204,9 @@ function monotonicMs() {
     return t[0] * 1000 + t[1] / 1e6;
 }
 
-function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory = '/dev/shm', preview = false,
+function createPlayer(gpu, { ffmpeg = 'ffmpeg', gpuDecoder, gpuDemux, deviceGroup = vaapi.deviceGroup, caFile, proxy, audio, directory = '/dev/shm', preview = false,
     bufferSeconds = preview ? 0 : 2, pacedInput = preview, get, log = console, spawnProcess = spawn,
-    clock = monotonicMs, onStats = () => {} } = {}) {
+    clock = monotonicMs, onStats = () => {}, trace = false } = {}) {
     const w = preview ? 320 : 640;
     const h = preview ? 180 : 360;
     const fps = preview ? 8 : 20;
@@ -213,6 +215,7 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
     const maxFrames = 2 * prebuffer;
     const pcmSize = 48000 * 4 / fps;
     let capable = preview;
+    let nv12Available = false;
     let job;
     let surface;
 
@@ -222,9 +225,11 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
         clearInterval(current.pcmTimer);
         current.pcmTimer = null;
         clearInterval(current.statsTimer);
+        if (current.report && trace) current.report('end');
+        current.report = null;
         const video = current.video;
         current.video = null;
-        if (current.closeAudio) { current.closeAudio(); current.closeAudio = null; }
+        if (current.closeAudio) { current.focusRelease = current.closeAudio(); current.closeAudio = null; }
         if (video) {
             video.kill();
             // A paused pipe must still close after cancellation; its callbacks
@@ -268,23 +273,32 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
         return args;
     }
 
-    function decodeProcess(args, network, withAudio) {
+    function decodeProcess(executable, args, network, withAudio) {
         const options = { stdio: withAudio ? ['ignore', 'pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'] };
         options.env = Object.assign({}, process.env, { no_proxy: '127.0.0.1' });
         if (caFile) options.env.SSL_CERT_FILE = caFile;
         if (network && network.uid) { options.uid = network.uid; options.gid = network.uid; }
-        return spawnProcess(ffmpeg, args, options);
+        return spawnProcess(executable, args, options);
     }
 
     function decode(current, source, program, withAudio, failed, changed) {
         const scale = 'fps=' + fps + ',scale=' + w + ':' + h
             + ':force_original_aspect_ratio=decrease:out_color_matrix=bt709,pad=' + w + ':' + h + ':(ow-iw)/2:(oh-ih)/2';
         const selector = program === undefined ? '0:' : '0:p:' + program + ':';
-        const args = input(source, current.network).concat([
-            '-map', selector + 'v:0', '-an', '-vf', scale, '-pix_fmt', preview ? 'rgba' : 'yuv420p', '-f', 'rawvideo', 'pipe:1'
-        ]);
+        const hardware = !!current.videoGroup;
+        const args = input(source, current.network).concat(['-map', selector + 'v:0', '-an'], hardware
+            ? ['-c:v', 'copy', '-bsf:v', 'h264_mp4toannexb', '-muxdelay', '0', '-f', 'mpegts', 'pipe:1']
+            : ['-vf', scale, '-pix_fmt', preview ? 'rgba' : 'yuv420p', '-f', 'rawvideo', 'pipe:1']);
         if (withAudio) args.push('-map', selector + 'a:0', '-vn', '-ac', '2', '-ar', '48000', '-f', 's16le', 'pipe:3');
-        const video = decodeProcess(args, current.network, withAudio);
+        let transport;
+        try { transport = decodeProcess(hardware ? gpuDemux : ffmpeg, args, current.network, withAudio); }
+        catch (err) {
+            if (!hardware) throw err;
+            current.stats.gpuFallback = 'demux';
+            current.videoGroup = null;
+            return decode(current, source, program, withAudio, failed, changed);
+        }
+        const video = hardware ? vaapi.decodeNv12(transport, spawnProcess, gpuDecoder, current.network.uid, current.videoGroup, w, h, fps) : transport;
         current.video = video;
         const frames = [];
         const spareFrames = [];
@@ -305,7 +319,11 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
         let output, pcmPlayout;
         if (withAudio) {
             const receiver = queue && { push(bytes) { queue.push(bytes); updatePcmFlow(); } };
-            output = playAudio(video.stdio[3], changed, receiver, audio, spawnProcess, log, clock);
+            const audioState = (state, detail) => {
+                changed(state, detail);
+                if (trace && current.report && job === current && current.video === video) current.report(state);
+            };
+            output = playAudio(video.stdio[3], audioState, receiver, audio, spawnProcess, log, clock, current.focusRelease);
             if (queue) pcmPlayout = createPcmPlayout(queue, output, clock, maxFrames * pcmSize);
             current.closeAudio = output.close;
         }
@@ -324,21 +342,30 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
         const stats = current.stats;
         let lastDecoded = 0;
         stats.attempts++;
+        stats.backend = hardware ? 'vaapi-start' : 'software';
+        stats.format = null;
         stats.audioEnabled = !!withAudio;
-        current.statsTimer = setInterval(() => onStats(Object.assign({}, stats, { queued: frames.length, fps,
+        current.report = phase => onStats(Object.assign({}, stats, { monoMs: Math.round(clock()), at: Date.now(),
+            phase, queued: frames.length, fps,
             pcmQueue: queue ? Object.assign(queue.stats(), { producerPaused: pcmPaused, producerPauses: pcmPauses }) : null,
-            audio: output ? output.stats() : null })), 5000);
+            audio: output ? output.stats() : null }));
+        current.statsTimer = setInterval(() => current.report('sample'), trace ? 1000 : 5000);
         function present(bytes) {
             try {
                 if (preview) {
                     if (surface) dropImage(surface.image);
                     surface = { image: makeImage(w, h, Buffer.from(bytes)) };
                 } else {
-                    if (!current.ring) {
-                        current.ring = createRing(directory, w, h);
-                        gpu.video(videoId, current.ring.file);
-                    }
-                    current.ring.push(bytes);
+                    if (!current.ring || current.ring.nv12 !== hardware) {
+                        const old = current.ring;
+                        const ring = createRing(directory, w, h, hardware);
+                        try { ring.push(bytes); gpu.video(videoId, ring.file); }
+                        catch (err) { ring.close(); throw err; }
+                        current.ring = ring;
+                        if (old) old.close();
+                    } else current.ring.push(bytes);
+                    stats.backend = hardware ? 'vaapi' : 'software';
+                    stats.format = hardware ? 'nv12' : 'i420';
                     surface = { id: videoId };
                 }
             } catch (_) { failed(video, 'unavailable'); return; }
@@ -453,7 +480,7 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
     }
 
     return {
-        ready(info) { capable = preview || !!(info && info.video && gpu.video); },
+        ready(info) { capable = preview || !!(info && info.video && gpu.video); nv12Available = !!(info && info.videoNv12); },
         frame: () => surface,
         stop,
         start(sources, changed, mode) {
@@ -497,7 +524,16 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
                 }
                 const fail = (video, status, decoded, detail, kind) => {
                     if (current !== job || current.video !== video) return;
+                    const retrySoftware = current.videoGroup && kind !== 'network' && kind !== 'stream-map' && kind !== 'audio-missing' &&
+                        (video.gpuFailure || kind === 'timeout' || (!decoded && status === 'error'));
+                    if (retrySoftware)
+                        current.stats.gpuFallback = kind === 'codec' ? kind : video.gpuFailure || (kind === 'timeout' ? 'timeout' : 'stream');
                     clearDecoder(current);
+                    if (retrySoftware) {
+                        current.videoGroup = null;
+                        attempt(candidate, withAudio, retry);
+                        return;
+                    }
                     if (detail) log.warn('TDTWorld: vídeo: ' + detail);
                     const interrupted = decoded || kind === 'network' || kind === 'timeout';
                     if (status === 'error' && interrupted && fallback) {
@@ -517,11 +553,21 @@ function createPlayer(gpu, { ffmpeg = 'ffmpeg', caFile, proxy, audio, directory 
                     }
                     else { stop(); changed(status, detail); }
                 };
-                decode(current, url, program, withAudio, fail, changed);
+                try { decode(current, url, program, withAudio, fail, changed); }
+                catch (_) { if (job === current) { stop(); changed('unavailable', 'inicio del decodificador'); } }
             }
-            Promise.resolve().then(() => proxy && proxy()).then((network) => {
+            Promise.resolve().then(() => proxy && proxy()).then(async (network) => {
                 if (job !== current) { if (network) network.close(); return; }
                 current.network = network;
+                if (!preview && gpuDecoder && gpuDemux) {
+                    if (!nv12Available) current.stats.gpuFallback = 'renderer';
+                    else if (!network || !Number.isSafeInteger(network.uid) || network.uid <= 0) current.stats.gpuFallback = 'identity';
+                    else {
+                        current.videoGroup = await deviceGroup();
+                        if (job !== current) return;
+                        if (!current.videoGroup) current.stats.gpuFallback = 'device';
+                    }
+                }
                 return nextSource();
             }).catch(() => {
                 if (job === current) { stop(); changed('error'); }

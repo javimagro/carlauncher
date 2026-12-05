@@ -2,7 +2,8 @@
 set -eu
 
 decoder=$(realpath "$1")
-demux=$(realpath "$2")
+demux=''
+if [ -n "${2:-}" ]; then demux=$(realpath "$2"); fi
 work=$(mktemp -d)
 cd "$work"
 server=''
@@ -74,6 +75,7 @@ for stream in master.m3u8 test.mpd; do
     test "$((audio % 4))" -eq 0
     # The GPU branch uses this same demuxer for both outputs. Check compressed
     # pictures (including their presentation order) and PCM from the HLS/MPD.
+    test -n "$demux" || continue
     "$demux" -nostdin -hide_banner -loglevel error -tls_verify 1 -i "https://localhost:$port/$stream" \
         -map 0:v:0 -an -c:v copy -bsf:v h264_mp4toannexb -muxdelay 0 -f mpegts pipe:1 \
         -map 0:a:0 -vn -t 1 -ac 2 -ar 48000 -f s16le pipe:3 >compressed.ts 3>gpu-audio.pcm

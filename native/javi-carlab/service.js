@@ -27,6 +27,7 @@ const { climateClient } = require('./renderer-climate');
 const { RenderClient } = require('/var/opt/mgu-render/current/mgu_render_client.js');
 const nativeAudio = require('./tdt-bmw-bridge');
 const bmwAudio = nativeAudio.createBridge((message) => audio.send(message));
+const recordTdt = require('./tdt-trace').createTrace('/run/javi-carlab/tdt-audio.jsonl', console);
 
 const launcherId = 'javi_carlauncher';
 const directory = '/var/opt/public/oap';
@@ -189,6 +190,9 @@ const session = createSession(gpu, {
     tdtPlayback: {
         nativeAudio: bmwAudio,
         ffmpeg: process.env.JAVI_TDT_FFMPEG || path.join(__dirname, 'bin/ffmpeg'),
+        gpuDecoder: process.env.JAVI_TDT_GPU === 'off' ? null : path.join(__dirname, 'bin/tdt-vaapi'),
+        gpuDemux: path.join(__dirname, 'bin/tdt-demux'),
+        recordStats: (session, stats) => recordTdt(session, stats, underlay.holding()),
         caFile: path.join(__dirname, 'bin/ca-certificates.crt'),
         proxy: startTdtProxy,
         get: downloadAsApp,

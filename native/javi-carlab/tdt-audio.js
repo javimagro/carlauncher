@@ -2,10 +2,11 @@
 const { createFocus } = require('./tdt-audio-focus');
 
 // Audio failure never pauses FFmpeg's PCM pipe or restarts its video decoder.
-function playAudio(pcm, changed, queue, audio, spawn, log, clock) {
+function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus) {
     const stats = { receivedBytes: 0, submittedBytes: 0, droppedBytes: 0,
         notReadyBytes: 0, blockedBytes: 0, backpressure: 0, failures: 0, fifoRetirements: 0,
-        lastDeviceFrames: null, lastDeviceDelayFrames: null };
+        lastDeviceFrames: null, lastDeviceDelayFrames: null, generation: 0, lastFailure: null,
+        alsa: null, focus: audio.bmwFocus ? 'waiting' : 'unused' };
     let sink, ready = false, blocked = false, stopped = false;
     let timer, stalled, retry, draining;
     let failures = 0;
@@ -43,11 +44,12 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock) {
     function fail(peer, reason, detail) {
         if (stopped || sink !== peer) return;
         stats.failures++;
+        stats.lastFailure = detail || reason;
         release();
         log.warn('TDTWorld: salida de audio: ' + reason + (detail ? ' (' + detail + ')' : ''));
         changed('audio-' + reason, detail);
         if (failures++ < maxRetries && !stopped) retry = setTimeout(() => { retry = null; open(); }, retryMs * failures);
-        else if (focus) { focusFailed = true; focusReady = false; focus.close(); }
+        else if (focus) { focusFailed = true; focusReady = false; stats.focus = 'released'; focus.close(); }
     }
     function open() {
         if (stopped || sink) return;
@@ -58,22 +60,30 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock) {
             const lost = (reason) => {
                 if (stopped) return;
                 focusFailed = true; focusReady = false;
+                stats.focus = ['lost', 'read', 'busy', 'lease'].includes(reason) ? reason : 'error';
                 clearTimeout(retry); retry = null; release();
                 if (focus) focus.close();
                 changed(reason === 'lost' ? 'audio-focus-lost' : reason === 'read' ? 'audio-focus-read' : 'audio-focus-error');
             };
-            focus = (audio.createFocus || createFocus)(lost);
-            focus.start().then(() => {
+            const acquire = () => {
+                if (stopped) return;
+                focus = (audio.createFocus || createFocus)(lost);
+                return focus.start();
+            };
+            const acquired = previousFocus ? previousFocus.then(acquire) : acquire();
+            acquired.then(() => {
                 focusPending = false;
-                if (stopped || focusFailed) { focus.close(); return; }
-                focusReady = true; open();
-            }, () => { focusPending = false; lost('error'); });
+                if (stopped || focusFailed) { if (focus) focus.close(); return; }
+                stats.focus = 'held'; focusReady = true; open();
+            }, err => { focusPending = false; lost(err && err.message); });
             return;
         }
         let peer;
         const options = { stdio: ['pipe', audio.handshake ? 'pipe' : 'ignore', 'pipe'] };
         if (clock && queue && audio.handshake)
-            options.env = Object.assign({}, process.env, { BMWLAUNCHER_TDT_PCM_CLOCK: '1' });
+            options.env = Object.assign({}, process.env, { BMWLAUNCHER_TDT_PCM_CLOCK: '1', BMWLAUNCHER_TDT_PCM_DIAG: '1' });
+        stats.generation++;
+        stats.alsa = null; stats.lastDeviceFrames = stats.lastDeviceDelayFrames = null;
         try { peer = spawn(audio.command, audio.args, options); }
         catch (_) { fail(sink, 'unavailable'); return; }
         sink = peer;
@@ -116,13 +126,17 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock) {
         peer.stdout.on('data', (chunk) => {
             if (sink !== peer) return;
             const lines = (reply + String(chunk)).split('\n');
-            reply = lines.pop().slice(-64);
+            reply = lines.pop().slice(-96);
             for (const line of lines) {
                 if (sink !== peer) break;
                 if (!ready && line === 'ready') {
                     clearTimeout(timer);
                     ready = true;
                     changed('audio-ready');
+                } else if (clock && line.indexOf('alsa ') === 0) {
+                    const sample = /^alsa (\d{1,15}) (\d{1,15}) (\d{1,15}) (-1|[0-8]) (-1|\d{1,15})$/.exec(line);
+                    if (sample) stats.alsa = { frames: Number(sample[1]), eagain: Number(sample[2]),
+                        recoveries: Number(sample[3]), state: Number(sample[4]), nativeMs: Number(sample[5]), monoMs: Math.round(clock()) };
                 } else if (clock && mediaOrigin !== undefined) {
                     const match = /^pcm (\d{1,15}) (\d{1,5})$/.exec(line);
                     if (!match) continue;
@@ -193,7 +207,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock) {
             if (!pending.length) peer.stdin.end();
         },
         stats: () => Object.assign({}, stats, { ready, blocked, pendingBytes }),
-        close() { stopped = true; clearTimeout(retry); release(); if (focus) focus.close(); }
+        close() { stopped = true; clearTimeout(retry); release(); return focus ? focus.close() : previousFocus; }
     };
 }
 
