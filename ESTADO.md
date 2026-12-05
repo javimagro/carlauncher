@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 05-12-2026
 
+## Versión de prueba 0.2.60
+
+- La protección de climatización pasa a instalarse con BMWLauncher. El renderer sigue enviando el gesto de la barra inferior a iDrive y mantiene la capa. La cámara conserva la prioridad. La protección se activa con el binario oficial de Renderer 0.6.32 y queda pendiente verificar la transición en el i4. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.60)
+
 ## Versión de prueba 0.2.59
 
 - Los temas claro y oscuro tienen más contraste entre el agua, las zonas urbanas y el resto del terreno. El mapa en perspectiva atenúa el color a distancia y las calles llevan contorno. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.59)

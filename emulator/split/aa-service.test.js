@@ -30,6 +30,7 @@ test('service projects AA without the wheel and restores MAIN after touch timeou
         }),
         './installation.js': { createInstallation: () => async () => ({ applet: 1000 }) },
         './home-context.js': homeContext,
+        './renderer-climate': require('../../native/javi-carlab/renderer-climate'),
         '/var/opt/mgu-render/current/mgu_render_client.js': { RenderClient: class { connect() {} } },
         './aa-underlay': { createUnderlay },
         './aa-input-process': { createInput: ({ allowed }) => ({ enable: noop, setVisible: noop, ready: allowed, close: noop }) },

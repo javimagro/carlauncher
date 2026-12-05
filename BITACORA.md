@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · La barra de climatización ocultaba la capa
+
+- El equipo seguía viendo un destello al tocar la barra. El Renderer oficial 0.6.32 todavía cierra las capas reclamantes desde el primer toque fuera de la zona de la app. El cambio anterior para Renderer 0.6.15 se distribuía por separado. La recuperación de JS actúa después de ocultar la capa y por sí sola puede acortar el destello.
+- La protección de 0.6.32 conserva la capa al iniciar el gesto en la franja nativa de iDrive 8. Mantiene el encaminamiento de todo el gesto y la prioridad de las superficies de cámara y vídeo. MGU Store instala el complemento con un drop-in propio. El lanzador compara la huella del Renderer oficial antes de usar el binario modificado y conserva la ruta oficial si cambia de versión.
+- Compilación Linux en Docker sobre Ubuntu 18.04. Las 73 comprobaciones de toque pasaron, incluidas las coordenadas límite y el gesto que cruza de la barra a la app antes de levantar el dedo. El binario x86-64 usa `/lib/ld-linux-x86-64.so.2` y requiere como máximo GLIBC 2.17. SHA-256 `f0f2d8d5a01123d825003dcef0a654e317c992f5463012f94e489fe5d44a6a18`. Falta la comprobación física de los mandos de climatización en el i4. [Compilación y pruebas](https://github.com/javimagro/carlauncher/actions/runs/47570176761)
+
 ## 2026-12-05 · Color y profundidad del mapa BMW
 
 - Se comparó la misma posición y encuadre con la 0.2.58. La paleta da más contraste al agua, el terreno y la zona urbana. Los bordes distinguen las vías del fondo y se rellenan después de trazar los cruces. El degradado de distancia se dibuja sobre la cartografía en perspectiva antes de la ruta, la flecha y los controles.

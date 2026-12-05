@@ -23,6 +23,7 @@ const { createBmwMap } = require('./navigation-bmw-map');
 const { createIntegration: createAndroidAuto } = require('./aa-integration');
 const { createUnderlay } = require('./aa-underlay');
 const { createInput: createAAInput } = require('./aa-input-process');
+const { climateClient } = require('./renderer-climate');
 const { RenderClient } = require('/var/opt/mgu-render/current/mgu_render_client.js');
 const nativeAudio = require('./tdt-bmw-bridge');
 const bmwAudio = nativeAudio.createBridge((message) => audio.send(message));
@@ -107,7 +108,8 @@ function loadCockpit(onParked) {
     }));
 }
 
-const gpu = new RenderClient('javi_carlab_frame', console, { kit: record });
+const LauncherRenderer = climateClient(RenderClient);
+const gpu = new LauncherRenderer('javi_carlab_frame', console, { kit: record });
 const underlay = createUnderlay({
     request(line) { return request(line); },
     allowed: () => aaRequirement() === null,

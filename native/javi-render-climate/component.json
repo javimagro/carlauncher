@@ -1,0 +1,22 @@
+{
+  "id": "javi-render-climate",
+  "kind": "tool",
+  "version": "1.0.0",
+  "title": "Protección de climatización de BMWLauncher",
+  "description": "Mantiene BMWLauncher visible al tocar los mandos nativos de climatización. Se activa al reiniciar iDrive.",
+  "mguHmi": ["ID8"],
+  "optional": true,
+  "uninstallable": true,
+  "requires": { "mgu-render": "0.6.32", "mgu-deploy": "0.7.0" },
+  "files": [
+    { "path": "mgu-render", "from": "mgu-render", "mode": "0755" },
+    { "path": "start.sh", "from": "start.sh", "mode": "0755" },
+    { "path": "LICENSE", "from": "LICENSE", "mode": "0644" },
+    { "path": "LICENSE.mgu-renderd", "from": "LICENSE.mgu-renderd", "mode": "0644" }
+  ],
+  "dropins": [
+    { "unit": "mgu-render.service", "name": "70-bmwlauncher-climate.conf", "from": "70-bmwlauncher-climate.conf" }
+  ],
+  "restart": ["mgu-render.service"],
+  "keepRunning": true
+}
