@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · Indicadores a la izquierda y carreteras al detener el coche
+
+- **Cuadro.** Las lecturas de tiempo, batería y potencia empiezan en x=1275 en vez de x=1305. El conjunto conserva el viewport de 1320 × 672. Se verificaron los extremos de la línea azul y las capturas del mismo punto con cartografía BMW.
+- **Mapa.** A zoom 16,5 se reprodujo una tesela detallada con vías fuera del recorte que impedía usar las vías visibles de su tesela anterior. El compositor comprueba por recorte si pudo dibujar alguna vía y consulta los niveles BMW en caché solo cuando el primer trazado queda vacío. Conserva el zoom y el rumbo. Si falta posición o ninguna de las vías disponibles cruza el recorte, el diagnóstico distingue ambos casos. Se ensayó el arranque en parado y el paso por otras teselas con las muestras locales de Malta y Jersey. Falta comparar la base y cobertura exactas del i4.
+- **Android Auto.** Formato 1.0.5 con área útil de 1380 × 680 y 1368 × 744 y búferes de 966 × 476 y 912 × 496. Los controles ganan aproximadamente un 6–8 % de escala sobre 1.0.4 si el teléfono mantiene el diseño. Se preserva el encuadre completo, el toque y la compatibilidad con los formatos 1.0.2 a 1.0.4 antes de reiniciar. Android Auto decide la posición de su barra.
+- **Verificación.** Suite del emulador, sintaxis Node 8.16.2, 406 comprobaciones nativas en Windows y Linux x86-64 mediante QEMU y verificación del ELF del formato. SHA-256 del puente en `tools/aa-format-runtime/SHA256SUMS.txt`.
+
 ## 2026-12-05 · La pantalla de datos queda vacía y el mapa sin posición
 
 - El usuario observa el fallo en 0.2.51. Al simular un fallo de actualización RHMI, se comprobó que la telemetría y la navegación quedaban sin arrancar. Se inicia la lectura pasiva al recibir la inicialización de OAP y se conserva la autorización de las operaciones interactivas. Si ya hay UID registrado y Store aún no ha escrito la ficha RHMI, la telemetría puede usar ese UID. El socket reintenta un cambio de propietario fallido con el mismo UID y rechaza conexiones hasta completar el cambio. Queda confirmar en el coche qué etapa falló.

@@ -1,5 +1,11 @@
 # Estado de BMWLauncher · 05-12-2026
 
+## Versión de prueba 0.2.53
+
+- Los tres bloques del cuadro se desplazan 30 px a la izquierda. El mapa mantiene el encuadre y el fundido comienza al llegar a las lecturas.
+- Si el trazado detallado no cruza la vista, el mapa comprueba las vías BMW de los niveles anteriores con el mismo zoom. El diagnóstico distingue falta de GPS de falta de calles disponibles.
+- Android Auto 1.0.5 reduce el área proyectada a 1380 × 680 o 1368 × 744. Comprobados el encuadre y el toque en el emulador. Quedan por validar la posición de la barra y el mapa en parado en el i4. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.53)
+
 ## Versión de prueba 0.2.52
 
 - Los datos y el GPS arrancan antes del registro de la pantalla RHMI. Se reintentan los permisos del socket y se conserva la identidad registrada mientras Store prepara el applet.

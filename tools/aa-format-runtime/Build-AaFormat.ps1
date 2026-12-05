@@ -43,7 +43,7 @@ if ($LASTEXITCODE -ne 0) { throw "Model tests failed: $bridgeTestOutput" }
 New-Item -ItemType Directory -Force -Path ([System.IO.Path]::GetDirectoryName($bridgeOutput)) | Out-Null
 if ($bridgeBinary -ne $bridgeOutput) { Copy-Item -LiteralPath $bridgeBinary -Destination $bridgeOutput -Force }
 $bridgeReportText | Set-Content -LiteralPath "$PSScriptRoot/ELF-CHECK.txt" -Encoding ascii
-@("BM_DAEMON_UID=13006", "BM_DAEMON_GID=13006", "BM_ENABLE_WRITES=$bridgeEnabled", 'PROTOCOL=3', 'MARKER=javi-aa-format/1.0.4') | Set-Content -LiteralPath "$bridgeBuild/PROFILE.txt" -Encoding ascii
+@("BM_DAEMON_UID=13006", "BM_DAEMON_GID=13006", "BM_ENABLE_WRITES=$bridgeEnabled", 'PROTOCOL=3', 'MARKER=javi-aa-format/1.0.5') | Set-Content -LiteralPath "$bridgeBuild/PROFILE.txt" -Encoding ascii
 $bridgeTestOutput | Set-Content -LiteralPath "$bridgeBuild/TESTS.txt" -Encoding ascii
 $bridgeHashes = @($bridgeOutput) + ($bridgeFiles + $bridgeTests | ForEach-Object { "$PSScriptRoot/$_" }) + @("$bridgeOwnSources/aa-sha256.c", "$bridgeOwnSources/aa-capture.h") + @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.h' | Sort-Object Name | ForEach-Object { $_.FullName })
 $bridgeLines = foreach ($bridgePath in $bridgeHashes) {
