@@ -41,6 +41,7 @@ function providerError(error, fallback) {
 
 function events(provider, message) {
     const out = [];
+    if (!message || typeof message !== 'object' || Array.isArray(message)) return [{ type: 'error', code: 'PROTOCOL' }];
     if (message.error) return [{ type: 'error', code: providerError(message.error, 'PROVIDER_ERROR') }];
     if (provider === 'openai') {
         if (message.type === 'session.updated') out.push({ type: 'ready' });
@@ -53,7 +54,8 @@ function events(provider, message) {
         if (message.type === 'response.done') {
             const response = message.response;
             if (response && response.status === 'failed') out.push({ type: 'error', code: providerError(response.status_details && response.status_details.error, 'RESPONSE_FAILED') });
-            else out.push({ type: 'turn' });
+            else if (response && response.status === 'cancelled') out.push({ type: 'interrupt' });
+            else out.push({ type: 'turn', id: response && response.id });
         }
     } else {
         if (message.setupComplete || message.setup_complete) out.push({ type: 'ready' });
@@ -62,12 +64,15 @@ function events(provider, message) {
         if (content.outputTranscription && content.outputTranscription.text) out.push({ type: 'text', text: content.outputTranscription.text });
         if (content.inputTranscription && content.inputTranscription.text) out.push({ type: 'input', text: content.inputTranscription.text });
         const parts = content.modelTurn && content.modelTurn.parts || [];
+        if (!Array.isArray(parts)) return [{ type: 'error', code: 'PROTOCOL' }];
         parts.slice(0, 32).forEach((p) => {
-            if (p.inlineData && /^audio\/pcm(;rate=24000)?$/.test(p.inlineData.mimeType)) out.push({ type: 'audio', data: p.inlineData.data, rate: 24000 });
+            if (p && p.inlineData && /^audio\/pcm(;rate=24000)?$/.test(p.inlineData.mimeType)) out.push({ type: 'audio', data: p.inlineData.data, rate: 24000 });
             // Audio transcription is canonical; model text may duplicate it or contain internal reasoning.
         });
         const calls = message.toolCall && message.toolCall.functionCalls || [];
+        if (!Array.isArray(calls)) return [{ type: 'error', code: 'PROTOCOL' }];
         if (calls.length > 8) return [{ type: 'error', code: 'TOOL_LIMIT' }];
+        if (calls.some(c => !c || typeof c !== 'object')) return [{ type: 'error', code: 'PROTOCOL' }];
         calls.forEach((c) => out.push({ type: 'tool', id: c.id, name: c.name, args: c.args }));
         if (message.toolCallCancellation) out.push({ type: 'cancel', ids: message.toolCallCancellation.ids || [] });
         if (content.turnComplete) out.push({ type: 'turn' });

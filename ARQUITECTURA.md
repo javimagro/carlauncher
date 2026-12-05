@@ -1,5 +1,11 @@
 # Arquitectura de BMWLauncher para iDrive 8
 
+## Límites del asistente y de las imágenes
+
+El trabajador de conversación distingue reposo, captura y respuesta. Un turno termina cuando finaliza el proveedor y se han resuelto sus acciones. La sesión aplica la espera de cuota por proveedor. La cola IPC hacia el trabajador está limitada a 24 envíos en vuelo.
+
+La sesión visual invalida las imágenes obsoletas al perder su consumidor. El cargador compartido aborta descarga o decodificador y espera el cierre del hijo antes de ceder la plaza. El cuadro consulta el tema BMW vigente directamente en el modelo de navegación. El auxiliar del radar conserva hasta dos regiones indexadas. [Auditoría y regresiones](AUDITORIA-PROFUNDA-MGU21-2026-12.md)
+
 ## Recursos, foco y datos de mapa desde 0.2.64
 
 La entrada OAP solo ejecuta acciones con permiso escrito, contexto reciente y toque confirmado. En espera, las muestras sincronizan los contadores de las vistas. El retorno mediante la casita retira la captura antes de solicitar el cambio al HMI. Se conserva el vencimiento nativo de 700 ms.

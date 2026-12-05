@@ -130,7 +130,9 @@ function consume(receive) {
 function createNavigation() {
     let data, receivedAt, geometry = [], encoded, endpointKey, geometryError;
     let itinerary, itineraryKey, itineraryAt;
+    const fresh = now => data && now >= receivedAt && now - receivedAt <= 5000 && now >= data.at && now - data.at <= 5000;
     return {
+        theme(now) { return fresh(now) ? data.theme : 'auto'; },
         receive(frame, now) {
             data = frame; receivedAt = now;
             if (frame && frame.state === 'inactive') { itinerary = undefined; itineraryKey = undefined; }
@@ -153,7 +155,7 @@ function createNavigation() {
             catch (err) { geometry = []; geometryError = err.message; }
         },
         snapshot(now) {
-            if (!data || now < receivedAt || now - receivedAt > 5000 || now < data.at || now - data.at > 5000) return { state: 'unavailable', points: [], destinations: [], segments: [], theme: 'auto' };
+            if (!fresh(now)) return { state: 'unavailable', points: [], destinations: [], segments: [], theme: 'auto' };
             const current = data.route && now >= data.route.at && now - data.route.at < 60000;
             const stops = itinerary && data.state === 'active' && itineraryKey === data.routeKey &&
                 now >= itineraryAt && now - itineraryAt < 15000 ? itinerary : data.segments;
