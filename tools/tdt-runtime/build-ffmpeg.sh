@@ -24,7 +24,7 @@ cd FFmpeg-n9.0.2
     --enable-demuxer=hls,dash,mpegts,mov,aac,mp3,matroska,flv,webvtt,h264 \
     --enable-decoder=h264,hevc,mpeg2video,aac,aac_latm,mp3,mp2,ac3,eac3,opus,vorbis,vp8,vp9,av1,rawvideo,pcm_s16le,webvtt \
     --enable-parser=h264,hevc,mpegvideo,aac,aac_latm,mpegaudio,ac3,opus,vorbis,vp8,vp9,av1 \
-    --enable-muxer=rawvideo,pcm_s16le \
+    --enable-muxer=rawvideo,pcm_s16le,mpegts --enable-bsf=h264_mp4toannexb \
     --enable-encoder=rawvideo,pcm_s16le \
     --enable-filter=fps,scale,crop,pad,format,aformat,aresample,anull,null,trim,atrim,setpts,asetpts
 make -j "$(nproc)" ffmpeg

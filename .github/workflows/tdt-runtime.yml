@@ -12,6 +12,19 @@ permissions:
   contents: read
 
 jobs:
+  gpu:
+    if: ${{ !inputs.pcm_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the offline AVC decoder for the MGU21 libva ABI
+        run: docker run --rm -v "$PWD:/src" -w /src ubuntu:18.04 sh tools/tdt-runtime/build-vaapi.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tdt-gpu-linux-x64
+          path: tdt-gpu-build/tdt-vaapi
+          if-no-files-found: error
   pcm:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
