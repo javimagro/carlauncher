@@ -1,0 +1,141 @@
+'use strict';
+
+const { map } = require('./drivehub-state');
+const { world, geo, cameraProjection } = require('./navigation-map');
+const { createMapLoader } = require('./cockpit-map-loader');
+const { mapDetailLevel, tileWindow } = require('./cockpit-nds-tiles');
+const { drawMapRoads } = require('./cockpit-free-map');
+const { Recorder } = require('./vendor/kit_record');
+
+const streetZoom = 16.4;
+const minimumZoom = 10;
+const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
+const palettes = {
+    day: { land: '#E8EDE6', urban: '#E5E8E6', water: '#A8D4EA',
+        roads: { road: { color: '#FFFFFF', width: 2.4, minZoom: 14.5 }, linked: { color: '#FDFCF8', width: 3.5, minZoom: 0 } } },
+    night: { land: '#202D30', urban: '#28343F', water: '#163B54',
+        roads: { road: { color: '#465361', width: 2.3, minZoom: 14.5 }, linked: { color: '#647583', width: 3.4, minZoom: 0 } } }
+};
+
+function drawMapTerrain(cv, projection, tiles, colors) {
+    const kinds = ['land', 'urban', 'water'];
+    let visible = false;
+    function paint(points, color) {
+        if (points.length < 3) return;
+        const left = area.x, right = left + area.w, top = area.y, bottom = top + area.h;
+        if (points.every(p => p[0] < left) || points.every(p => p[0] > right) ||
+            points.every(p => p[1] < top) || points.every(p => p[1] > bottom)) return;
+        cv.triangleStrip(points, color);
+        visible = true;
+    }
+    function strip(points, color) {
+        if (points.length < 3) return;
+        const ground = points.map(projection.ground);
+        if (ground.every(p => p[1] <= projection.near)) paint(ground.map(projection.display), color);
+        else if (ground.some(p => p[1] <= projection.near)) {
+            for (let i = 2; i < ground.length; i++) {
+                paint(projection.clipTriangle([ground[i - 2], ground[i - 1], ground[i]]), color);
+            }
+        }
+    }
+    for (const tile of tiles) {
+        strip(tile.corners, colors.water);
+        for (const kind of kinds) {
+            for (const mesh of tile.terrain) {
+                if (kind === mesh.kind) strip(mesh.points, colors[kind]);
+            }
+        }
+    }
+    return visible;
+}
+
+function coverage(projection) {
+    const right = area.x + area.w, bottom = area.y + area.h;
+    const corners = [[area.x, area.y], [right, area.y], [area.x, bottom], [right, bottom]].map(projection.toWorld);
+    const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+}
+
+function roadBounds(projection, box) {
+    const { scale } = projection, half = (box.right - box.left) / (2 * scale);
+    const cx = (box.left + box.right) / (2 * scale), top = box.top / scale, bottom = box.bottom / scale;
+    return bounds => {
+        if (!bounds) return true;
+        const [west, north, east, south] = bounds;
+        if (south < top || north > bottom) return false;
+        const width = east - west;
+        if (width > 128) return true;
+        const left = (west - cx + 384) % 256 - 128;
+        return left <= half && left + width >= -half;
+    };
+}
+
+function createBmwMap(invalidate, start) {
+    const source = createMapLoader({ start, onChange: invalidate });
+    const recording = new Recorder(map.x + map.w, map.y + map.h);
+    let camera, projection, window, level, windowKey, tiles, renderKey, nextReadAt = 0, active = false;
+    let ready = false;
+    function signature(c) {
+        const [x, y] = world(c, c.zoom);
+        const box = c.viewport || map;
+        return [c.zoom, Math.round(x / 2), Math.round(y / 2), box.x, box.y, box.w, box.h, c.perspective, c.bearing].join(',');
+    }
+    function suspend() {
+        if (!active) return;
+        source.suspend();
+        active = ready = false;
+        windowKey = renderKey = tiles = window = projection = undefined;
+        nextReadAt = 0;
+        recording.reset();
+    }
+    return {
+        update(next, visible, now = Date.now()) {
+            camera = visible && next;
+            if (!camera || camera.zoom < minimumZoom) { suspend(); return; }
+            active = true;
+            const key = signature(camera);
+            if (key !== windowKey) {
+                const zoom = camera.zoom;
+                projection = cameraProjection(camera);
+                window = coverage(projection);
+                const { left, right, top, bottom } = window;
+                const centre = geo((left + right) / 2, (top + bottom) / 2, zoom);
+                level = mapDetailLevel(zoom, level);
+                tiles = tileWindow(centre, null, right - left, bottom - top, zoom, undefined, level);
+                windowKey = key;
+            }
+            if (now >= nextReadAt) {
+                nextReadAt = now + 250;
+                source.update(tiles, now);
+            }
+        },
+        draw(cv, night) {
+            if (!active) return;
+            const key = windowKey + ':' + source.revision() + ':' + night;
+            if (key !== renderKey) {
+                const colors = palettes[night ? 'night' : 'day'], zoom = camera.zoom;
+                recording.reset();
+                recording.clip(area.x, area.y, area.w, area.h);
+                recording.fillRect(area.x, area.y, area.w, area.h, colors.land);
+                const terrain = drawMapTerrain(recording, projection, source.terrain(tiles), colors);
+                const roadProjection = Object.assign({ overlaps: roadBounds(projection, window) }, projection);
+                const roads = drawMapRoads(recording, area, zoom, roadProjection, source.roads(tiles), colors.roads) ||
+                    drawMapRoads(recording, area, zoom, roadProjection, source.roads(tiles, true), colors.roads);
+                ready = terrain || roads;
+                recording.noclip();
+                renderKey = key;
+            }
+            if (ready) cv.append(recording);
+        },
+        status() {
+            const loading = active && !ready && source.loading();
+            const issue = ready ? undefined : !camera ? 'Esperando posición GPS del coche' :
+                camera.zoom < minimumZoom ? 'Acerca el mapa para ver la cartografía BMW' :
+                    loading ? 'Cargando mapa BMW…' : 'Mapa BMW no disponible en esta zona';
+            return { source: 'bmw-local', ready, loading, issue };
+        },
+        close() { suspend(); source.close(); }
+    };
+}
+
+module.exports = { createBmwMap, streetZoom, minimumZoom };

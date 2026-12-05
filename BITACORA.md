@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · Mapa BMW en la pantalla central
+
+- El modo BMW mostraba un estado de indisponibilidad aunque el cuadro ya dibujaba cartografía válida. La sesión central usa el lector NDS del cuadro, con ventana propia, peticiones acotadas y cierre del auxiliar al cambiar de modo u ocultar el panel. El mapa cubre el panel izquierdo y conserva el resto de la composición.
+- Las calles y el agua se dibujan en perspectiva a 61° con zoom inicial 16,4 y rumbo calculado por desplazamiento GPS. La flecha naranja tiene dos caras en degradado y sombra. Las vistas de búsqueda y de ruta completa conservan la cámara en planta.
+- Se verificaron ambos perfiles de pantalla y los temas día/noche con cartografía real de una muestra local, posición simulada y el lector regional. Las regresiones cubren la inversión del toque inclinado, los cambios de tema y zoom, los cambios BMW/AA y la cancelación de respuestas al ocultar el panel. Queda por comprobar en el i4 la cobertura, la fluidez y el seguimiento del rumbo.
+
 ## 2026-12-05 · Android Auto con controles más grandes
 
 - El formato 1.0.6 reduce MAIN a 1264 × 624 y 1260 × 684, con recortes centrados y pares y búferes de 948 × 468 y 840 × 456. La escala geométrica aumenta un 9,2 % en vista normal y un 8,6 % en vista alta respecto a 1.0.5. El cliente acepta los recortes anteriores si el puente sigue cargado antes del reinicio. El teléfono sigue eligiendo la posición de la barra.

@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 05-12-2026
 
+## Versión de prueba 0.2.58
+
+- El modo BMW dibuja en la pantalla central las calles, zonas urbanas y agua de la cartografía local que utiliza el cuadro. La vista recurre a una cámara inclinada, zoom de calle y posición en flecha naranja. La perspectiva se aplica a la superficie del mapa. Las listas y la vista general de ruta mantienen el encuadre cenital.
+- Se han comprobado ambos temas y perfiles de pantalla con una muestra regional BMW y GPS simulado. Falta comprobar la cobertura de la base instalada y el seguimiento en marcha en el i4. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.58)
+
 ## Versión de prueba 0.2.57
 
 - El formato de Android Auto 1.0.6 reduce el área útil a 1264 × 624 y 1260 × 684 para ampliar el texto y los controles. Se han verificado el ajuste al panel y el toque. Queda comprobar la posición de la barra con el teléfono conectado. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.57)

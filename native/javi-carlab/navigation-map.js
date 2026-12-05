@@ -11,13 +11,56 @@ function geo(x, y, zoom) {
     return { longitude: ((x / scale * 360) % 360 + 360) % 360 - 180,
         latitude: Math.atan(Math.sinh(Math.PI * (1 - 2 * clamp(y / scale, 0, 1)))) * 180 / Math.PI };
 }
-function project(point, camera) {
-    const a = world(point, camera.zoom), c = world(camera, camera.zoom), size = 256 * Math.pow(2, camera.zoom);
-    let dx = a[0] - c[0];
-    if (dx > size / 2) dx -= size;
-    if (dx < -size / 2) dx += size;
+function cameraProjection(camera) {
     const box = camera.viewport || map;
-    return [box.x + box.w / 2 + dx, box.y + box.h / 2 + a[1] - c[1]];
+    const zoom = camera.zoom, scale = Math.pow(2, zoom), size = 256 * scale;
+    const [cx, cy] = world(camera, zoom);
+    const x = box.x + box.w / 2, y = box.y + box.h * (camera.perspective ? 0.67 : 0.5);
+    const tilt = camera.perspective ? 61 * Math.PI / 180 : 0;
+    const vertical = Math.cos(tilt), depth = Math.sin(tilt) / map.h / 2;
+    // Clip the ground geometry before the perspective divide, including
+    // coarse coastal meshes whose vertices can extend behind the camera.
+    const near = depth ? 0.9 / depth : Infinity;
+    const heading = (camera.bearing || 0) * Math.PI / 180;
+    const cos = Math.cos(heading), sin = Math.sin(heading);
+    function ground(point) {
+        const [px, py] = point.mercator || world(point, 0);
+        const dx = (px * scale - cx + size * 1.5) % size - size / 2, dy = py * scale - cy;
+        return [dx * cos + dy * sin, dy * cos - dx * sin];
+    }
+    function display([across, down]) {
+        const weight = 1 - down * depth;
+        return [x + across / weight, y + down * vertical / weight];
+    }
+    function toWorld([sx, sy]) {
+        const down = (sy - y) / (vertical + (sy - y) * depth);
+        const across = (sx - x) * (1 - down * depth);
+        return [cx + across * cos - down * sin, cy + across * sin + down * cos];
+    }
+    function screen(point) {
+        const g = ground(point);
+        return g[1] > near ? null : display(g);
+    }
+    function atNear(a, b) {
+        return [a[0] + (b[0] - a[0]) * (near - a[1]) / (b[1] - a[1]), near];
+    }
+    function segment(a, b) {
+        if (a[1] > near && b[1] > near) return null;
+        return [display(a[1] > near ? atNear(a, b) : a), display(b[1] > near ? atNear(b, a) : b)];
+    }
+    function clipTriangle(points) {
+        const polygon = [];
+        for (let i = 0; i < 3; i++) {
+            const a = points[(i + 2) % 3], b = points[i];
+            if ((a[1] > near) !== (b[1] > near)) polygon.push(atNear(a, b));
+            if (b[1] <= near) polygon.push(b);
+        }
+        return (polygon.length === 4 ? [polygon[0], polygon[1], polygon[3], polygon[2]] : polygon).map(display);
+    }
+    return { ground, near, display, toWorld, screen, segment, clipTriangle, scale };
+}
+function project(point, camera) {
+    return cameraProjection(camera).screen(point);
 }
 function clipSegment(a, b, box) {
     // Liang-Barsky: keep software previews and GPU coordinates bounded at street zoom.
@@ -45,9 +88,7 @@ function fit(points, viewport) {
         zoom: points.length === 1 ? 16 : clamp(Math.floor(Math.log2(Math.min((box.w - 64) / Math.max(r - l, 0.0001), (box.h - 64) / Math.max(b - t, 0.0001)))), 1, 18),
         viewport: viewport || map });
 }
-// No raster provider or external cache is reachable from BMW navigation.
-// A native MapViewer instance must be verified before this capability is enabled.
-// Keep this explicit: route geometry is not a replacement for BMW cartography.
+// Sessions without a local NDS source have no cartography capability.
 function createMap() {
     return {
         update() {},
@@ -56,10 +97,10 @@ function createMap() {
             return { source: 'bmw-local', ready: false, loading: false,
                 code: 'BMW_MAP_INSTANCE_UNAVAILABLE',
                 issue: 'Mapa BMW no disponible',
-                detail: 'La vista del mapa local todavía no está integrada',
+                detail: 'No hay una fuente de cartografía BMW disponible',
                 palette: 'unavailable', profile: null, mapVersion: null };
         },
         close() {}
     };
 }
-module.exports = { world, geo, project, fit, createMap, clipSegment };
+module.exports = { world, geo, project, fit, createMap, clipSegment, cameraProjection };

@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.58 · Mapa BMW en perspectiva
+
+Selecciona **BMW** en los ajustes de pantalla para ver la cartografía local del coche en el panel izquierdo. El mapa tiene perspectiva inclinada, flecha naranja y temas claro y oscuro. Puedes arrastrarlo, cambiar el zoom y volver a centrarlo. Instala **BMWLauncher** y **Motor gráfico de BMWLauncher** de la 0.2.58. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.58)
+
 ## 0.2.57 · Controles de Android Auto más grandes
 
 El formato 1.0.6 reduce el área útil de Android Auto a 1264 × 624 en vista normal y a 1260 × 684 en vista alta. La escala geométrica aumenta alrededor de un 9 %. Actualiza **BMWLauncher**, **Motor gráfico de BMWLauncher** y **Formato de Android Auto para BMWLauncher** y reinicia iDrive con el coche estacionado. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.57)
