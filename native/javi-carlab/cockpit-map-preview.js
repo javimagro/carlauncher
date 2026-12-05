@@ -7,6 +7,7 @@ const { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation } = requi
 const { tileWindow, mapDetailLevel } = require('./cockpit-nds-tiles');
 const { drawTerrain } = require('./cockpit-map-terrain');
 const { mapGround } = require('./cockpit-view');
+const reframeMs = 450; // CarLauncher cockpit_route_reframe_ms at 788be1ca.
 
 const samplePosition = { latitude: 0, longitude: 0 };
 const [originX, originY] = world(samplePosition, 13.5);
@@ -34,13 +35,28 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
     if (viewportHeight < h) background.d.fill(0, w * compositionBottom * 4);
     const area = { x: 0, y: 0, w, h: viewportHeight };
     const rgba = surface.d;
-    let position, previous, frame, bearing, detail, visibleRoads;
+    let position, previous, frame, bearing, detail, visibleRoads, targetZoom, transition;
     const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
         const t = i / (w - fadeStart - 1);
         return Math.round(255 * (1 - t * t * (3 - 2 * t)));
     });
+    function advance(at) {
+        if (!frame) return 'no-position';
+        let zoom = targetZoom;
+        if (transition) {
+            const t = Math.max(0, Math.min(1, (at - transition.start) / reframeMs));
+            const eased = t * t * (3 - 2 * t);
+            zoom = transition.from + (targetZoom - transition.from) * eased;
+            if (t === 1) transition = undefined;
+        }
+        frame.zoom = zoom;
+        const [x, y] = world(frame.position, zoom);
+        return [zoom, detail, Math.round(x / 3), Math.round(y / 3), bearing, source.revision()].join(':');
+    }
     return {
-        update(speed, at, location) {
+        advance,
+        animating: () => !!transition,
+        update(speed, at, location, animate = false) {
             const zoom = camera.update(speed, at);
             if (!source) return zoom;
             if (location && Number.isFinite(location.latitude) && Math.abs(location.latitude) <= 90 &&
@@ -56,17 +72,22 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
                 bearing = detail = undefined;
             }
             if (!position) {
-                frame = undefined;
+                frame = transition = undefined;
                 return 'no-position';
             }
             const orientation = mapOrientation(w, viewportHeight, bearing);
-            detail = mapDetailLevel(zoom, detail);
-            const ids = tileWindow(position, previous, w, viewportHeight, zoom, orientation, detail);
+            const from = frame ? frame.zoom : zoom;
+            if (!animate) transition = undefined;
+            else if (zoom !== targetZoom && from !== zoom) transition = { from, start: at };
+            targetZoom = zoom;
+            // Keep one tile selection through each animation, covering the
+            // widest of the two views. The normal sample loop loads it once.
+            const coverageZoom = transition ? Math.min(transition.from, zoom) : zoom;
+            detail = mapDetailLevel(transition ? transition.from : zoom, detail);
+            const ids = tileWindow(position, previous, w, viewportHeight, coverageZoom, orientation, detail);
             if (location) source.update(ids, at);
-            const [x, y] = world(position, zoom);
-            const key = [zoom, detail, Math.round(x / 3), Math.round(y / 3), bearing, source.revision()].join(':');
-            frame = { position, zoom, ids, orientation };
-            return key;
+            frame = { position, zoom: from, ids, orientation };
+            return advance(at);
         },
         render(zoom) {
             commands.reset();
@@ -103,7 +124,7 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             const state = source.status();
             return state === 'ready' && !visibleRoads ? 'unavailable' : state;
         },
-        suspend() { if (source) source.suspend(); },
+        suspend() { transition = undefined; if (source) source.suspend(); },
         close() { if (source) source.close(); }
     };
 }

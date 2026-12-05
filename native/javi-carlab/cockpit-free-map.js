@@ -7,6 +7,7 @@ const { makeImage } = require('./vendor/kit_record');
 // CarLauncher at 788be1ca. The units are km/h and Web Mercator zoom levels.
 // Keep the scale in town and limit how far the BMW vector map zooms out.
 const speedZoom = [[10, 16.5], [35, 14.5], [70, 13.9], [100, 13.4], [130, 13]];
+const speedDeadband = 3;
 const roadStyle = {
     local: { color: '#86a8be', width: 1.35, minZoom: 14 },
     road: { color: '#668ea7', width: 1.25, minZoom: 0 },
@@ -42,7 +43,7 @@ function zoomForSpeed(speed) {
 
 function createFreeMapCamera() {
     let zoom = 13.5;
-    let lastAt, closerSince;
+    let lastAt, closerSince, acceptedSpeed;
     return {
         update(speed, at) {
             if (!Number.isFinite(at) || at < 0 || (lastAt !== undefined && at <= lastAt)) return zoom;
@@ -53,7 +54,11 @@ function createFreeMapCamera() {
                 closerSince = undefined;
                 return zoom;
             }
-            const target = zoomForSpeed(speed);
+            // Hold the speed used for zoom across small changes around the
+            // last accepted reading. A stop still selects the close range.
+            if (acceptedSpeed === undefined || Math.abs(speed - acceptedSpeed) > speedDeadband ||
+                (speed <= speedZoom[0][0] && acceptedSpeed > speedZoom[0][0])) acceptedSpeed = speed;
+            const target = zoomForSpeed(acceptedSpeed);
             if (first) return (zoom = target);
             if (Math.abs(target - zoom) < 0.08) {
                 closerSince = undefined;

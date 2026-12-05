@@ -24,6 +24,32 @@ test('zoom opens gradually on acceleration and waits for sustained slowing befor
     assert.equal(camera.update(130, 32000), 14.2, 'a sampling gap cannot jump the zoom');
 });
 
+test('small changes in town do not move the zoom while substantial speed changes do', () => {
+    const camera = createFreeMapCamera();
+    const initial = camera.update(20, 1000);
+    for (let second = 2; second <= 60; second++) {
+        assert.equal(camera.update(second % 12 < 6 ? 22 : 19, second * 1000), initial);
+    }
+    assert(camera.update(28, 61000) < initial);
+});
+
+test('the real map eases a zoom over the CarLauncher reframe interval without reloading tiles per frame', () => {
+    const position = { latitude: 40, longitude: -3 };
+    const requests = [];
+    const source = { update: ids => requests.push(ids), roads: () => [], revision: () => 0 };
+    const preview = createMapPreview(400, 320, 300, 320, source);
+    const zoom = key => Number(key.split(':')[0]);
+    const first = zoom(preview.update(35, 1000, position, true));
+    assert.equal(zoom(preview.update(64, 2000, position, true)), first);
+    const snapshots = [2000, 2150, 2300, 2450].map(at => zoom(preview.advance(at)));
+    const steps = snapshots.slice(1).map((value, i) => snapshots[i] - value);
+    assert(steps.every(step => step > 0 && step < .15), 'no frame applies the entire sample step');
+    assert(steps[0] < steps[1] && steps[2] < steps[1], 'both ends ease into place');
+    assert.equal(snapshots.at(-1), 14.2);
+    assert.equal(requests.length, 2);
+    assert.equal(preview.animating(), false);
+});
+
 test('map shows the car at its own position with clipped roads and hides local streets at low zoom', () => {
     const map = { x: 10, y: 20, w: 600, h: 400 };
     const position = { latitude: 0, longitude: 179.99 };

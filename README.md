@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.55 · Zoom suave del cuadro y tipografía condensada
+
+El mapa amortigua las oscilaciones leves de velocidad y anima los cambios de zoom durante 450 ms, como CarLauncher. El cuadro usa Roboto Condensed en tiempo, batería y potencia. El icono del tiempo es más grande y queda más a la izquierda, con la temperatura exterior y la lluvia más bajas. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.55)
+
 ## 0.2.54 · Ajuste de posición de las lecturas del cuadro
 
 Las lecturas se desplazan otros 30 píxeles a la izquierda. La cifra de temperatura exterior baja de 93 a 80 píxeles de tamaño previsto. El bloque de potencia, incluida la línea azul y el consumo medio, sube 10 píxeles. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.54)
