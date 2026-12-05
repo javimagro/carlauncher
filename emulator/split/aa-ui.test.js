@@ -41,7 +41,7 @@ function recordAA(ui, now, box = map) {
     return { draws, cv };
 }
 const waitTitle = 'Esperando conexión con el teléfono';
-test('AA shows one waiting message through startup and returns to it after losing projection', () => {
+test('AA uses its introductory animation only until a projection has been shown', () => {
     const f = fixture();
     f.ui.update(true, false);
     f.frame(undefined);
@@ -60,28 +60,39 @@ test('AA shows one waiting message through startup and returns to it after losin
     assert(playing.some(d => d[0] === 'video' && d[1] === 8));
     assert(!playing.some(d => d[0] === 'image' || d[0] === 'text'));
     assert.equal(f.ui.connectionElapsed(1500), undefined);
-    f.state.state = 'retrying'; f.state.detail = 'video-lost'; f.refresh();
-    expectWait(1600);
-    assert.equal(f.ui.connectionElapsed(1620), 20);
+    f.state.state = 'retrying'; f.state.detail = 'video-lost'; f.state.reconnecting = true;
+    f.frame(undefined); f.refresh();
+    const recovering = recordAA(f.ui, 1600).draws;
+    assert(!recovering.some(d => d[0] === 'text' || d[0] === 'image' || d[0] === 'video'));
+    assert.equal(recovering.filter(d => d[0] === 'arc').length, 2);
+    assert.equal(f.ui.connectionElapsed(1620), undefined);
+    assert(f.ui.recoveryAnimationActive());
+    delete f.state.reconnecting;
     f.state.state = 'playing'; f.frame({ id: 9, geometry }); f.refresh();
     assert(recordAA(f.ui, 2000).draws.some(d => d[0] === 'video' && d[1] === 9));
     f.ui.close();
 });
-test('a retained AA picture is shown immediately with a reconnection notice and no touch', () => {
-    const f = fixture(), draws = [];
+test('a retained AA picture and spinning ring stay visible without a label or touch during reconnection', () => {
+    const f = fixture();
     f.adapter.setVisible = (on, keepPicture) => f.calls.push(['visible', on, keepPicture]);
     f.ui.update(true, false);
     f.ui.update(false, false);
     assert.deepEqual(f.calls.filter(call => call[0] === 'visible').at(-1), ['visible', false, true]);
-    f.state.state = 'starting'; f.state.preview = true;
     f.ui.update(true, false);
-    const cv = { roundRect() {}, text(label) { draws.push(label); }, video(id) { draws.push(id); } };
-    drawAA(cv, f.ui, true);
-    assert.deepEqual(draws, [7, 'Reconectando · Última imagen']);
+    for (const [i, state] of ['starting', 'retrying', 'waiting-connection', 'armed'].entries()) {
+        f.state.state = state; f.state.preview = true; f.refresh();
+        const { draws } = recordAA(f.ui, 1200 + i * 70);
+        assert.deepEqual(draws.filter(d => d[0] === 'video').map(d => d[1]), [7]);
+        assert(!draws.some(d => d[0] === 'text' || d[0] === 'image'));
+        const arcs = draws.filter(d => d[0] === 'arc');
+        assert.equal(arcs.length, 2);
+        assert.notEqual(arcs[1][5], recordAA(f.ui, 1233 + i * 70).draws.filter(d => d[0] === 'arc')[1][5]);
+    }
     tap(f.ui, layout.content);
     assert(!f.calls.some(call => call[0] === 'touch'));
     choose(f.ui, 'bmw');
     assert.deepEqual(f.calls.filter(call => call[0] === 'visible').at(-1), ['visible', false, undefined]);
+    assert.equal(f.ui.recoveryAnimationActive(), false);
     f.ui.close();
 });
 
@@ -89,7 +100,6 @@ test('AA centres the original emblem and label with three waves, sparks and a pa
     for (const box of [map, { ...map, w: 1952, h: 516 }]) {
         const f = fixture();
         f.state.state = 'waiting-connection';
-        f.state.preview = true;
         f.ui.update(true, false);
         const first = recordAA(f.ui, 0, box).draws;
         assert.deepEqual(first[0], ['roundRect', box.x, box.y, box.w, box.h, 10, '#000000']);

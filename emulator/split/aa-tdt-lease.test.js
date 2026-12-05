@@ -135,6 +135,7 @@ test('a longer UI stall makes the worker restore autonomously and release its su
     await until(() => s.states.some(v => v.state === 'retrying'));
     t.diagnostic('Parent after the long pause: ' + s.states.find(v => v.state === 'retrying').detail);
     assert.equal(s.api.frame(), undefined);
+    assert.equal(s.api.status().reconnecting, true);
     s.api.setVisible(false); await s.api.close();
 });
 

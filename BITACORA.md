@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · Franja inferior y continuidad de Android Auto
+
+- La protección del Renderer se aplica de extremo a extremo en la franja inferior de iDrive. Incluye la fila de separación si el gesto ya corresponde al HMI. El toque que pertenece a BMWLauncher sigue en su panel. Se probaron izquierda, centro, derecha y el movimiento que cruza al panel sin levantar el dedo. [82 comprobaciones de toque y compilación Linux](https://github.com/javimagro/carlauncher/actions/runs/47572871163)
+- Una pérdida de conexión con AA podía invalidar el último fotograma o sustituirlo por la animación inicial. El panel activo mantiene un solo anillo hasta recibir el nuevo fotograma y muestra un círculo animado sin texto. La regresión reproduce la desconexión, el reinicio del receptor, un reintento de más de un minuto y la liberación del anillo anterior.
+- El binario x86-64 usa `/lib/ld-linux-x86-64.so.2` y requiere como máximo GLIBC 2.17. SHA-256 `840cde2e83b742a9b548355bd49e32626b3f52c9ffa2305f21beb6027f1b0f06`. Queda verificar la franja y la reconexión en el i4.
+
 ## 2026-12-05 · GPU para el directo de TDTWorld y cortes de sonido
 
 - TDTWorld incorpora decodificación AVC y escalado VA-API a 640 × 360, con NV12 negociado e I420 por software para equipos o canales incompatibles. HLS y DASH comparten la misma selección de vídeo y audio en cada intento. El último cuadro permanece visible durante el cambio. `JAVI_TDT_GPU=off` permite repetir la emisión por software.

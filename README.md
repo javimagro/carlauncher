@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.63 · Barra inferior y reconexión de Android Auto
+
+La protección cubre de extremo a extremo la franja inferior de iDrive. Android Auto conserva el último mapa y muestra un círculo animado durante la reconexión. Actualiza con MGU Store y reinicia iDrive con el coche estacionado. En **Datos del coche → Pantalla central · Renderer** debe aparecer **Protección de barra inferior activa**. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.63)
+
 ## 0.2.62 · Barra de climatización sin cierre de BMWLauncher
 
 El ZIP incorpora **Protección de climatización de BMWLauncher**, basada en Renderer 0.6.32. La capa se mantiene durante los toques de la barra y el gesto llega a iDrive. Actualiza BMWLauncher con MGU Store y reinicia iDrive con el coche estacionado. En **Datos del coche → Pantalla central · Renderer** debe aparecer **Protección de climatización activa**. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.62)
