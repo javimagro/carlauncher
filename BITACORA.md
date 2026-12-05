@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · Comprobación de paradas de Android Auto
+
+- Se contrastaron dos sesiones históricas de Carlinkit, el código del visor y el catálogo de la MGU21. En una sesión el teléfono solicitó el sensor 23 y la única previsión registrada estaba vacía. En la otra, el visor identificó la primera parada como carga. Queda pendiente observar el destino en el receptor BMW.
+- Se añadió una sonda de lectura de los destinos proyectados y se verificaron sus getters contra el catálogo `036.010.004`. Las pruebas cubren guiado inactivo, ausencia o pérdida de metadatos, error de lectura y protección de los datos de ubicación. El receptor BMW sigue usando el sensor 6. [Evidencia, alcance y uso de la sonda](NAVEGACION-INTERFAZ.md#parada-de-carga-en-el-guiado-proyectado)
+- Sobre `2e966be` pasaron las 636 pruebas de `node --test --test-concurrency=2 emulator/split/*.test.js`, la verificación del catálogo y la comprobación de sintaxis y carga de la sonda con Node.js 8.16.2. El i4 no estaba disponible.
+
 ## 2026-12-05 · La barra de climatización ocultaba la capa
 
 - El equipo seguía viendo un destello al tocar la barra. El Renderer oficial 0.6.32 todavía cierra las capas reclamantes desde el primer toque fuera de la zona de la app. El cambio anterior para Renderer 0.6.15 se distribuía por separado. La recuperación de JS actúa después de ocultar la capa y por sí sola puede acortar el destello.

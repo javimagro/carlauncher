@@ -41,6 +41,25 @@ const routing = catalog.interfaces[services.routing.name];
 assert.deepStrictEqual(routing.methods.exportActiveRoute.inputs.map((p) => p.name), ['referencingMethod']);
 assert.strictEqual(routing.events.routeExported.outputs.find((p) => p.name === 'encodedRoute').dataRef, 'ByteBuffer');
 const types = catalog.datatypes;
+const aaProbe = require('./Observar-Parada-AA');
+const aaManager = catalog.interfaces[aaProbe.projection];
+assert.strictEqual(catalog.instanceIDs[aaProbe.projection].AndroidAutoProjectedManagerInst1, 128);
+for (const name of ['projectedGuidanceActive', 'projectedGuidanceMetadataAvailable']) {
+    assert(aaManager.fields[name].getter);
+    assert.strictEqual(aaManager.fields[name].dataRef, 'Bool');
+}
+const waypoints = catalog.interfaces[aaProbe.guiding].fields.waypoints;
+assert.strictEqual(catalog.instanceIDs[aaProbe.guiding].Main_Instance, 128);
+assert(waypoints.getter);
+assert.strictEqual(waypoints.dimension, 1);
+const waypointMembers = types[waypoints.dataRef].members;
+for (const name of ['isChargingStation', 'isCheckeredFlag']) {
+    assert(waypointMembers.some(m => m.name === name && m.dataRef === 'Bool'));
+}
+const positionMembers = types[waypointMembers.find(m => m.name === 'position').dataRef].members;
+for (const [name, type] of [['coordinatesValid', 'Bool'], ['latitude', 'Double'], ['longitude', 'Double']]) {
+    assert(positionMembers.some(m => m.name === name && m.dataRef === type));
+}
 const ns = 'de.bmw.infotainment.navigation.';
 assert.strictEqual(types[ns + 'RoutingTypes.ReferencingMethod'].items.POLYLINE, 3);
 assert(types[ns + 'RoutingTypes2.RouteTripDefinition'].members.some((m) => m.name === 'routeIdentifer'));
