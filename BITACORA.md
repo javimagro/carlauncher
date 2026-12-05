@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · Android Auto con controles más grandes
+
+- El formato 1.0.6 reduce MAIN a 1264 × 624 y 1260 × 684, con recortes centrados y pares y búferes de 948 × 468 y 840 × 456. La escala geométrica aumenta un 9,2 % en vista normal y un 8,6 % en vista alta respecto a 1.0.5. El cliente acepta los recortes anteriores si el puente sigue cargado antes del reinicio. El teléfono sigue eligiendo la posición de la barra.
+- Se verificaron el encuadre, los extremos táctiles, la detección de listas y el cierre del formato en el emulador. El puente compila con avisos como errores y pasó 406 comprobaciones en Windows y Linux x86-64 mediante QEMU. Su ELF conserva un requisito máximo de GLIBC 2.17. El hash está en `tools/aa-format-runtime/SHA256SUMS.txt`. Pendiente de prueba física con el teléfono.
+
 ## 2026-12-05 · Centrado de la temperatura de batería en el cuadro
 
 - En las capturas de la 0.2.55, el bloque con lectura dejaba 16 píxeles de margen respecto al tiempo y 98 respecto a la potencia. Se desplazan 41 píxeles hacia abajo el icono, la cifra, el testigo de precalentamiento, la escala y su aguja. Se amplía la banda de actualización parcial para enviar el bloque completo.

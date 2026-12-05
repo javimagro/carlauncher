@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 05-12-2026
 
+## Versión de prueba 0.2.57
+
+- El formato de Android Auto 1.0.6 reduce el área útil a 1264 × 624 y 1260 × 684 para ampliar el texto y los controles. Se han verificado el ajuste al panel y el toque. Queda comprobar la posición de la barra con el teléfono conectado. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.57)
+
 ## Versión de prueba 0.2.56
 
 - El bloque de temperatura de la batería baja 41 píxeles. En el renderizador de software quedan 57 píxeles de margen entre el bloque con lectura y cada uno de los límites de tiempo y potencia. Pendiente comprobar la posición en el i4. [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.56)
