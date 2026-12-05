@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · GPU para el directo de TDTWorld y cortes de sonido
+
+- El usuario sigue oyendo cortes ocasionales. BeeMTube2 acredita H.264 por GPU en iDrive 8 y TVH Player ofrece un productor de televisión en directo para iDrive 7. La revisión de `mgu-render` incluida en la protección de climatización admite NV12 negociado. TDTWorld sigue usando I420 y decodificación software.
+- En Windows, al pasar la decodificación a D3D11VA, la mediana de CPU de FFmpeg por 12 s de emisión pasó de 4,312 a 2,187 s con entrada 1080p y de 0,875 a 1,188 s con entrada 360p. El banco HLS con el receptor lento conservó la secuencia de PCM desde la apertura. Quedan por medir VPP, presentación NV12 y la entrega de audio durante un corte actual en el i4. [Fuentes, pruebas y propuesta de integración](TDT-VALIDACION-MGU21.md#gpu-para-el-directo-y-cortes-de-audio--5-de-diciembre-de-2026)
+
 ## 2026-12-05 · La barra de climatización ocultaba la capa
 
 - El equipo seguía viendo un destello al tocar la barra. El Renderer oficial 0.6.32 todavía cierra las capas reclamantes desde el primer toque fuera de la zona de la app. El cambio anterior para Renderer 0.6.15 se distribuía por separado. La recuperación de JS actúa después de ocultar la capa y por sí sola puede acortar el destello.
