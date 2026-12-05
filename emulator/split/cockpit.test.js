@@ -224,7 +224,7 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     const rightWidth = bounds.w - map.w;
     assert.deepEqual(initial.rectangles, [map, ...bands.map(([y, h]) => ({ x: map.w, y: top + y, w: rightWidth, h }))]);
     assert.equal(initial.data.length, (map.w * map.h + rightWidth * height) * 4);
-    const readingY = 319;
+    const readingY = 360;
     const y = top + readingY;
     function pixel(frame, x, at) {
         let offset = 0;
@@ -318,15 +318,29 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
             assert(images[0][3] > 190 && images[0][4] > 170, 'the weather artwork gains visible area');
             assert(images[0][1] > 0 && images[0][1] < 20, 'the artwork extends left while staying inside the layer');
         }
-        const battery = outlines.find(args => args[1] === 272);
-        assert.equal(battery[2], 54);
-        assert(lines.some(args => args[0] === 32 && args[1] === 347 && args[4] === 6), 'the battery track starts thicker');
+        const battery = outlines.find(args => args[2] === 54);
+        assert(battery, 'the battery icon is visible');
+        assert(lines.some(args => args[0] === 32 && args[1] === 388 && args[4] === 6), 'the battery track starts thicker');
         const tempLabel = labels.find(args => args[0].endsWith(' °C') && args[2] > 280);
         const groupLeft = battery[0] - (preconditioning ? 48 : 0);
         const groupRight = tempLabel[1] + cv.textWidth(tempLabel[0], tempLabel[3], tempLabel[5]) / 2;
         assert(Math.abs((groupLeft + groupRight) / 2 - scaleCenter) < 0.001);
         canvas.d.set(backdrop.d);
         play(cv.words(), canvas);
+        const batteryRows = [];
+        for (let y = 250; y < 460; y++) {
+            const start = y * w * 4;
+            if (canvas.d.subarray(start, start + w * 4).some((value, i) => value !== backdrop.d[start + i])) {
+                batteryRows.push(y);
+            }
+        }
+        const firstBatteryRow = batteryRows[0], lastBatteryRow = batteryRows[batteryRows.length - 1];
+        const [batteryY, batteryHeight] = bands[1];
+        assert(firstBatteryRow >= batteryY && lastBatteryRow < batteryY + batteryHeight,
+            'partial battery updates include the full temperature block');
+        if (batteryTemperature === 31) {
+            assert.equal(firstBatteryRow - 250, 459 - lastBatteryRow, 'the block is centred between weather and power');
+        }
         const alpha = (x, y) => canvas.d[(y * w + x) * 4 + 3];
         for (let x = 0; x < w; x++) assert.equal(alpha(x, 0) + alpha(x, h - 1), 0);
         const readingEdge = 1580 - telemetry.x;

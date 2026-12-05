@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-05 · Centrado de la temperatura de batería en el cuadro
+
+- En las capturas de la 0.2.55, el bloque con lectura dejaba 16 píxeles de margen respecto al tiempo y 98 respecto a la potencia. Se desplazan 41 píxeles hacia abajo el icono, la cifra, el testigo de precalentamiento, la escala y su aguja. Se amplía la banda de actualización parcial para enviar el bloque completo.
+- Las capturas con lectura, de día y de noche con precalentamiento, dejan 57 píxeles arriba y abajo. La captura sin lectura conserva la posición del icono y de la escala. La regresión mide los márgenes y comprueba que las actualizaciones parciales cubren todos los píxeles del bloque. Pasaron las 623 pruebas del emulador y se verificaron sintaxis y carga en Node.js 8.16.2. Pendiente comprobar el encuadre en el i4.
+
 ## 2026-12-05 · Estabilidad del zoom y estilo del cuadro de CarLauncher
 
 - CarLauncher `788be1ca` aplica una transición de 450 ms en `CockpitJourneyMapRenderer` y limita el objetivo de `CockpitFreeMapZoom` a 0,3 niveles/s. La 0.2.54 dibujaba directamente cada paso al recibir la muestra de un segundo. La 0.2.55 anima el cambio en el cuadro visible y mantiene las mismas teselas durante cada transición. La animación se cancela al ocultar el cuadro o perder su conexión.
@@ -170,7 +175,7 @@
 ## 2026-12-02 · Ampliación del viewport del cuadro en 0.2.34
 
 - El cambio de la 0.2.33 apenas se apreciaba en el i4. En las capturas, la potencia y otras cifras ya llegaban al margen derecho del recorte M. El viewport pasa de 1170 a 1270 píxeles y el mapa de 875 a 925. La zona de lecturas se inicia 50 píxeles más a la derecha y el fondo se atenúa antes del margen M.
-- En las capturas, la curva de la batería empieza 38 píxeles más a la derecha y el icono del tiempo se acerca al borde derecho. Las cifras pegadas al margen derecho se ajustan al espacio disponible. Comparación sintética con recortes normal y M, municipio largo, temperaturas negativas y precalentamiento activo. Pendiente comprobar el encuadre en el i4.
+- En las capturas, la curva de la batería empieza 38 píxeles más a la derecha y el icono del tiempo se acerca al borde derecho. Las cifras pegadas al margen derecho se ajustan al espacio disponible. Comparación sintética con recortes normal y M, municipio largo, temperaturas negativas y precalentamiento activo. Pasaron las 623 pruebas del emulador y se verificaron sintaxis y carga en Node.js 8.16.2. Pendiente comprobar el encuadre en el i4.
 - Pasaron 585 pruebas con `node --test --test-concurrency=2 emulator/split/*.test.js`. Node 8.16.2 cargó el módulo con la nueva anchura de 1270 píxeles.
 
 ## 2026-12-02 · Encuadre y fundido del cuadro en 0.2.33

@@ -6,6 +6,7 @@ const mapGround = '#102839';
 // The shorter map image makes room for the readings in the same widget.
 const mapHeight = 622;
 const powerOffset = 40;
+const batteryOffset = 41;
 const composition = { x: 400, y: 143, w: 1320, h: 672 };
 const mapViewportWidth = 1025;
 const readingsShiftLeft = 180;
@@ -13,7 +14,8 @@ const weatherBleed = 26;
 const mapArea = { x: composition.x, y: composition.y, w: mapViewportWidth - readingsShiftLeft, h: mapHeight };
 const telemetry = { x: mapArea.x + mapArea.w - weatherBleed, y: 185, w: composition.w - mapArea.w + weatherBleed, h: 620 };
 const readableWidth = 335 + weatherBleed;
-const bands = [[0, 250], [250, 116], [366, telemetry.h - 366]];
+const batteryBandEnd = 366 + batteryOffset;
+const bands = [[0, 250], [250, batteryBandEnd - 250], [batteryBandEnd, telemetry.h - batteryBandEnd]];
 // CarLauncher sizes its typography against the full composition, independently
 // of the map crop. This renderer draws directly in the 2240 × 896 widget.
 const widgetHeight = 896;
@@ -72,7 +74,7 @@ function battery(cv, value, preconditioning) {
         value < 25 || (value > 40 && value <= 45) ? yellow : value > 45 ? orange : green;
     const label = text(value) + ' °C';
     const fanGap = 10, temperatureGap = 24;
-    const batteryWidth = 54, fanWidth = 38, rowCenterY = 287;
+    const batteryWidth = 54, fanWidth = 38, rowCenterY = 287 + batteryOffset;
     const preconditioningSpace = preconditioning === true ? fanWidth + fanGap : 0;
     const iconWidth = preconditioningSpace + batteryWidth + temperatureGap;
     const maxLabelWidth = scaleWidth - iconWidth;
@@ -94,7 +96,7 @@ function battery(cv, value, preconditioning) {
     cv.text(label, labelX + labelWidth / 2, rowCenterY + fontSize * .36, fontSize, tint, bold);
 
     const stops = [[0, red], [10, yellow], [25, green], [40, green], [45, yellow], [50, orange], [70, red]];
-    const gaugeY = 347;
+    const gaugeY = 347 + batteryOffset;
     const point = (t) => [scaleLeft + scaleWidth * t, gaugeY - 33 * Math.pow(t, 7)];
     for (let i = 0; i < 70; i++) {
         const upper = stops.findIndex(([temp]) => temp > i);
