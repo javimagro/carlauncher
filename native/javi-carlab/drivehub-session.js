@@ -374,6 +374,7 @@ module.exports = function createSession(gpu, options) {
             if (status === 'error') notify('No se ha podido volver a iDrive', 'error');
             dirty = true;
         },
+        vehicleReadings: currentVehicle,
         telemetry(records, thermal) {
             data.telemetry = records;
             telemetryRecords = records && new Map(records.map(row => [row.signal, row]));

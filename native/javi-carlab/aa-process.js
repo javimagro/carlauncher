@@ -187,7 +187,16 @@ function createAAPlayer(gpu, options) {
                     // separate cold-start allowance before the first reply.
                     if (lastContact === undefined && at - launchedAt > 10000) return fail('worker-start-timeout');
                     if (lastContact !== undefined && at - lastContact > 2500) return fail('worker-stale');
-                    send({ type: 'lease' });
+                    const lease = { type: 'lease' };
+                    if (current.playing && options.vehicleReadings &&
+                        (current.nextFuel === undefined || at >= current.nextFuel)) {
+                        current.nextFuel = at + 3000;
+                        const reading = options.vehicleReadings();
+                        if (Number.isFinite(reading.soc)) {
+                            lease.fuel = { level: Math.round(reading.soc), range: reading.range };
+                        }
+                    }
+                    send(lease);
                 }, 250);
             } catch (_) { fail('worker-start'); }
         }

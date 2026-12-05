@@ -26,6 +26,30 @@ test('one SET alto, fresh identity/GET profile, leases and observed done on clos
     assert.deepStrictEqual(f.errors, []);
 });
 
+test('fuel is scoped to the current bridge and its rejection leaves MAIN active', async () => {
+    const f = fixture({ marker: 'javi-aa-format/1.0.7', rejectFuel: true });
+    assert.equal(f.client.reportFuel({ level: 50, range: 300 }), false);
+    await f.active();
+    assert.equal(f.client.reportFuel({ level: 101, range: 300 }), false);
+    assert.equal(f.client.reportFuel({ level: 0, range: 0 }), true);
+    assert(f.commands.includes('FUEL 7 1 0 0'));
+    assert.equal(f.client.reportFuel({ level: 80, range: 345 }), false, 'no second command while a reply is pending');
+    await turn();
+    assert.equal(f.client.reportFuel({ level: 80 }), true);
+    assert(f.commands.includes('FUEL 7 1 80 4095'));
+    await turn();
+    assert.equal(f.client.state().active, true);
+    assert.deepEqual(f.errors, []);
+    const closing = f.client.close();
+    assert.equal(f.client.reportFuel({ level: 80 }), false);
+    await turn(); await f.clock.advance(100); await closing;
+    const older = fixture({ marker: 'javi-aa-format/1.0.6' });
+    await older.active();
+    assert.equal(older.client.reportFuel({ level: 33, range: 130 }), false);
+    const oldClosing = older.client.close();
+    await turn(); await older.clock.advance(100); await oldClosing;
+});
+
 test('cancel before security checks completes never connects or writes', async () => {
     const f = fixture(), pending = f.acquiring(), closing = f.client.close();
     await rejects(pending, 'cancelled'); assert.strictEqual((await closing).restoration, 'not-required');
@@ -302,7 +326,8 @@ test('real integration, format client and worker preserve SET boundary through I
     const { PassThrough } = require('node:stream');
     const { createIntegration } = require('../../native/javi-carlab/aa-integration');
     const { createPlayer } = require('../../native/javi-carlab/aa-player');
-    const bridge = fixture({ phase: 'done', generation: 2, updateSeq: 4, setStartedNs: '1000000000' });
+    const bridge = fixture({ phase: 'done', generation: 2, updateSeq: 4, setStartedNs: '1000000000',
+        marker: 'javi-aa-format/1.0.7' });
     const natives = [], workers = [], registrations = [], lifecycle = [], pictures = [];
     const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     function native(file, args) {
@@ -358,6 +383,7 @@ test('real integration, format client and worker preserve SET boundary through I
         capture: 'capture', ffmpeg: 'decoder', forkProcess: forkWorker, now: bridge.clock.now,
         inspect: async () => ({ pid: 77, starttime: '100', profile: 'mgu21-aa-20261115' }),
         formatHeight: 572,
+        vehicleReadings: () => ({ soc: 74.5, range: 261, batteryTemperature: 31 }),
         createFocus(applet, changed) {
             Promise.resolve().then(() => changed({ state: 'ready' }));
             return { stop() {
@@ -395,6 +421,9 @@ test('real integration, format client and worker preserve SET boundary through I
     decoder.stdout.write(Buffer.alloc(840 * 456 * 3 / 2, 81)); await turn();
     assert.equal(api.status().state, 'playing'); assert.equal(api.status().inputReady, true);
     assert.equal(api.frame().geometry.w, 1260); assert.equal(pictures.length, 1);
+    const fuelCommand = 'FUEL 7 3 75 261';
+    for (let tries = 0; tries < 25 && !bridge.commands.includes(fuelCommand); tries++) await delay(20);
+    assert.deepEqual(bridge.commands.filter(command => command.startsWith('FUEL ')), [fuelCommand]);
     api.setVisible(false, true); await turn();
     assert.equal(visible, false);
     assert.equal(api.frame(), undefined);

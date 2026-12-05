@@ -28,10 +28,22 @@ int bm_parse_command(const char *line, struct bm_command *out) {
         else if (length == 5 && !memcmp(line, "LEASE", 5)) value.kind = BM_CMD_LEASE;
         else if (length == 7 && !memcmp(line, "RESTORE", 7)) value.kind = BM_CMD_RESTORE;
         else if (length == 5 && !memcmp(line, "REARM", 5)) value.kind = BM_CMD_REARM;
+        else if (length == 4 && !memcmp(line, "FUEL", 4)) value.kind = BM_CMD_FUEL;
         else return 0;
         ++first;
         const char *last = strchr(first, ' ');
-        if (value.kind == BM_CMD_REARM) {
+        if (value.kind == BM_CMD_FUEL) {
+            uint64_t level, range;
+            if (!last) return 0;
+            const char *level_at = strchr(last + 1, ' ');
+            const char *range_at = level_at ? strchr(level_at + 1, ' ') : NULL;
+            if (!range_at || !number(last + 1, level_at, &value.generation) || !value.generation ||
+                !number(level_at + 1, range_at, &level) || level > 100 ||
+                !number(range_at + 1, range_at + strlen(range_at), &range) || range > BM_FUEL_RANGE_UNKNOWN)
+                return 0;
+            value.level = (uint32_t)level;
+            value.range = (uint32_t)range;
+        } else if (value.kind == BM_CMD_REARM) {
             if (!last) return 0;
             const char *sequence = strchr(last + 1, ' ');
             if (!sequence || !number(last + 1, sequence, &value.generation) ||
@@ -88,6 +100,13 @@ int bm_control(struct bm_state *state, uint64_t *owned_epoch,
         ok = 1;
     }
     return ok;
+}
+int bm_fuel_allowed(const struct bm_state *state, uint64_t owned_epoch,
+                    const struct bm_command *command, uint64_t now) {
+    return command->kind == BM_CMD_FUEL && owned_epoch && command->epoch == owned_epoch &&
+           owned_epoch == state->epoch && command->generation == state->generation &&
+           state->phase == BM_ACTIVE && !state->stop && !state->uncertain &&
+           now < state->lease_until;
 }
 void bm_disconnect(struct bm_state *state, uint64_t *owned_epoch) {
     if (*owned_epoch && *owned_epoch == state->epoch) bm_stop(state);

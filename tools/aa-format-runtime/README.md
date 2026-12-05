@@ -1,6 +1,6 @@
 # Puente de formato MAIN de Android Auto
 
-El puente `javi-aa-format/1.0.6` usa el protocolo 3. Interpone la fábrica original, conserva su resultado y observa exclusivamente el display MAIN que pide `aapd`. El cliente root puede solicitar dos perfiles de márgenes y restaurar los márgenes iniciales observados.
+El puente `javi-aa-format/1.0.7` usa el protocolo 3. Interpone la fábrica original, conserva su resultado y observa exclusivamente el display MAIN que pide `aapd`. El cliente root puede solicitar dos perfiles de márgenes y restaurar los márgenes iniciales observados.
 
 Otra adquisición en la misma sesión requiere restauración limpia, conexión nueva y REARM explícito de la observación exacta. La [reentrada por convergencia](REENTRY.md) está comprobada en modelo; la prueba física conjunta sigue pendiente.
 
@@ -38,11 +38,12 @@ Entrada ASCII, una orden por línea, máximo127 bytes antes de LF. Sin JSON entr
 | `LEASE <epoch>` | Renueva1000ms si sigue vigente y pertenece al cliente. |
 | `RESTORE <epoch>` | Solicita restauración; `accepted` no acredita que termine. |
 | `REARM <epoch> <generation> <updateSeq>` | Solo desde conexión nueva y DONE limpio; coincidencia exacta o rechazo sin mutación. Al aceptar: READY, generation+1. |
+| `FUEL <epoch> <generation> <level> <range>` | Publica el nivel 0–100 y la autonomía en km. El valor 4095 omite la autonomía. Requiere que el cliente posea el formato activo y tenga permiso vigente. |
 | `CLOSE` | Cierra; si era propietario solicita restauración. |
 
 El cliente renueva cada250ms. La conexión tiene2s de inactividad máxima; solo una orden completa la renueva. EOF, sintaxis inválida, respuesta parcial/error o vencimiento cierran la conexión y solicitan restaurar si tenía propiedad. Las colas son acotadas:128 bytes de entrada y una respuesta de menos de768 bytes enviada sin bloqueo; no se conserva una cola de respuestas.
 
-Cada respuesta es una línea JSON con `v:3`, `marker:"javi-aa-format/1.0.6"`, `starttime` string, `pid`, `epoch`, `generation`, `updateSeq`, `setStartedNs` string, `rearm:1`, `leaseMs:1000`, `ackMs:2000`, `result`, `phase`, `writes`, `baseline`, `insets`, `dirty`, `uncertain`, contadores y metadatos escalares de configuración. Se envía `hello` al aceptar y `state` al cambiar fase/epoch. `insets` describe siempre los márgenes originales. El orden de los campos es arriba, abajo, izquierda y derecha.
+Cada respuesta es una línea JSON con `v:3`, `marker:"javi-aa-format/1.0.7"`, `starttime` string, `pid`, `epoch`, `generation`, `updateSeq`, `setStartedNs` string, `rearm:1`, `leaseMs:1000`, `ackMs:2000`, `result`, `phase`, `writes`, `baseline`, `insets`, `dirty`, `uncertain`, contadores y metadatos escalares de configuración. Se envía `hello` al aceptar y `state` al cambiar fase/epoch. `insets` describe siempre los márgenes originales. El orden de los campos es arriba, abajo, izquierda y derecha.
 
 Begin inicia generation1; updateSeq cuenta actualizaciones MAIN de márgenes no vacíos. El cliente fija generación hasta restaurar/cerrar y rechaza epoch, identidad o secuencia incoherentes. Después de REARM debe drenar respuestas anteriores y comprobar READY fresco antes de SET. Un rechazo no autoriza un reintento oculto. setStartedNs empieza en0, se toma en CLOCK_MONOTONIC al iniciar el setter y se conserva hasta DONE; REARM lo borra. Puede compararse con frame_id de AAF1 para retener el GOP iniciado durante la espera del update.
 

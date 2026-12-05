@@ -20,11 +20,16 @@ static void commands(void) {
     CHECK(bm_parse_command("REARM 1 2 3", &c) && c.kind == BM_CMD_REARM &&
           c.epoch == 1 && c.generation == 2 && c.update_seq == 3);
     CHECK(bm_parse_command("REARM 1 1 0", &c) && !c.update_seq);
+    CHECK(bm_parse_command("FUEL 1 2 0 4095", &c) && c.kind == BM_CMD_FUEL &&
+          c.epoch == 1 && c.generation == 2 && !c.level && c.range == BM_FUEL_RANGE_UNKNOWN);
+    CHECK(bm_parse_command("FUEL 1 2 100 0", &c) && c.level == 100 && !c.range);
     const char *bad[] = {"", "GET 1", "CLOSE 1", "SET 0 alto", "SET -1 alto",
         "SET 1", "SET 1 ic", "SET 1 MAIN", "SET 1 alto extra", "SET  1 alto",
         "SET 18446744073709551616 alto", "SET 1\talto", "LEASE 1 alto", "REARM",
         "RESTORE 1 ", "RESTORE +1", "LEASE 1\n", "SET 1 376 250",
-        "REARM 1", "REARM 1 0 0", "REARM 1 1 -1", "REARM 1 1 0 extra"};
+        "REARM 1", "REARM 1 0 0", "REARM 1 1 -1", "REARM 1 1 0 extra",
+        "FUEL 0 2 0 0", "FUEL 1 0 0 0", "FUEL 1 2 -1 0", "FUEL 1 2 101 0", "FUEL 1 2 0 4096",
+        "FUEL 1 2 0", "FUEL 1 2 0 0 extra"};
     for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); ++i)
         CHECK(!bm_parse_command(bad[i], &c));
     char oversized[129]; memset(oversized, '1', sizeof(oversized)); oversized[128] = 0;
@@ -67,6 +72,12 @@ static void connection_ownership(void) {
     bm_call_result(&state, epoch, 0, 10);
     bm_ack(&state, 0, 1, &out, 20);
     CHECK(state.phase == BM_ACTIVE);
+    CHECK(bm_parse_command("FUEL 1 1 80 300", &cmd));
+    CHECK(bm_fuel_allowed(&state, owner, &cmd, 20));
+    CHECK(!bm_fuel_allowed(&state, observer, &cmd, 20));
+    CHECK(!bm_fuel_allowed(&state, owner, &cmd, state.lease_until));
+    CHECK(bm_parse_command("FUEL 1 2 80 300", &cmd));
+    CHECK(!bm_fuel_allowed(&state, owner, &cmd, 20));
     bm_disconnect(&state, &observer);
     CHECK(!state.stop && state.phase == BM_ACTIVE);
     CHECK(bm_parse_command("RESTORE 1", &cmd));
