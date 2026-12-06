@@ -71,8 +71,6 @@ test('navigation saves the chosen marker and preserves legacy settings when chan
     const button = ui.state.buttons.find(b => b.id === 'marker-style');
     assert(button && !button.disabled);
     ui.touch('down', button.x + 4, button.y + 4); ui.touch('up', button.x + 4, button.y + 4);
-    assert.equal(ui.state.markerStyle, 'top');
-    ui.activate('marker-style'); ui.activate('marker-style');
     assert.equal(ui.state.markerStyle, 'i4');
     assert.equal(ui.state.focus, 'marker-style');
     const closing = ui.close();

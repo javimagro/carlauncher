@@ -6,7 +6,7 @@ const panels = require('./navigation-panels');
 const scene = require('./navigation-scene');
 const layout = require('./navigation-layout');
 const { icon } = require('./navigation-icons');
-const { drawPanelWait } = require('./panel-wait');
+const { drawMapWait } = require('./panel-wait');
 const { drawVehicleMarker } = require('./map-vehicle-marker');
 const controls = [
     { id: 'zoom-in', label: '+', x: map.x + map.w - 68, y: map.y + 156, w: 52, h: 48 },
@@ -18,9 +18,6 @@ const palettes = {
     night: { ground: '#202a35', surface: '#293747', text: '#f0f4f8', muted: '#b9c9d8', route: '#8ab4f8', edge: '#124b8b', charge: '#81c995', line: '#46576a' }
 };
 const center = { align: 'center' };
-function navigationGlyph(cv, x, y, height) {
-    icon(cv, 'center', x, y + height * 0.06, '#92D6FF', '#000000', height / 28);
-}
 function button(cv, box, label, colors) {
     cv.roundRect(box.x, box.y, box.w, box.h, 8, colors.surface);
     cv.text(label, box.x + box.w / 2, box.y + box.h / 2 + 7, 18, colors.text, center);
@@ -98,7 +95,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 const point = view.screen(vehicle.location);
                 if (point && point[0] + 32 > box.x && point[0] - 32 < box.x + box.w &&
                     point[1] + 32 > box.y && point[1] - 32 < box.y + box.h) {
-                    drawVehicleMarker(cv, s.markerStyle || 'i4', point[0], point[1], (s.bearing || 0) - (s.camera.bearing || 0), night);
+                    drawVehicleMarker(cv, s.markerStyle, point[0], point[1], (s.bearing || 0) - (s.camera.bearing || 0), night);
                     if (placeAlert) s.roadAlertObstacles.push({ x: point[0] - 32, y: point[1] - 32, w: 64, h: 64 });
                 }
             }
@@ -110,7 +107,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
             cv.roundRect(map.x, map.y, map.w, map.h, 10, '#000000');
             const left = nav.state !== 'active' && s.quickDestinations.length ? layout.panel(s).x + layout.searchWidth + 18 : map.x;
             const box = { x: left, y: map.y, w: map.x + map.w - left, h: map.h };
-            drawPanelWait(cv, box, waiting, status.issue || 'Cargando mapa BMW…', navigationGlyph);
+            drawMapWait(cv, box, waiting, status.issue || 'Cargando mapa BMW…');
         } else if ((!s.camera || !status.ready || lostGps) && !s.keyboard && s.panel !== 'detail') {
             const v = layout.viewport(s), right = v.x + v.w;
             const eta = nav.state === 'active' && s.panel === 'none' ? layout.eta() : null;

@@ -385,7 +385,7 @@ module.exports = function createSession(gpu, options) {
         const voiceIndicator = onScreen && !data.diagnostics && navigationUi.state.panel === 'none' && assistant.state.indicator;
         const aaLoading = confirmedOnScreen && (aa.recoveryAnimationActive() || connectionAnimationActive(aa.connectionElapsed(now)));
         const bmwLoading = confirmedOnScreen && !data.diagnostics && aa.state.source === 'bmw' &&
-            connectionAnimationActive(navigationUi.mapWaitElapsed(now));
+            navigationUi.mapWaitElapsed(now) !== undefined;
         const mapMoving = navigationUi.animating() && now - lastFrame >= 50;
         if (dirty || panel.animating() || mapMoving || now - lastFrame >= (voiceIndicator ? 50 : aaLoading || bmwLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
         photos.prune();
