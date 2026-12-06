@@ -19,9 +19,10 @@ function duration(seconds) {
     const n = Math.ceil(seconds / 60);
     return n >= 60 ? Math.floor(n / 60) + ' h y ' + n % 60 + ' min' : n + ' min';
 }
-function searchMessage(data, busy, chargers) {
+function searchMessage(data, busy, chargers, parking) {
     if (data.status === 'error') {
         if (data.error === 'BMW_CHARGER_CATEGORY') return 'BMW no ha facilitado la categoría de cargadores';
+        if (data.error === 'BMW_PARKING_CATEGORY') return 'BMW no ha facilitado la categoría de aparcamientos';
         if (/INVALID_POSITION|BAD_LOCATION/.test(data.error)) return 'BMW no dispone de una posición válida para buscar';
         if (data.error === 'BMW_SEARCH_TIMEOUT') return 'BMW no ha enviado resultados';
         if (data.error === 'BMW_LIST_NOT_RECEIVED') return 'BMW encontró lugares, pero no se recibió la lista';
@@ -30,7 +31,8 @@ function searchMessage(data, busy, chargers) {
     }
     if (busy || data.status === 'loading') return ({ session: 'Conectando con la búsqueda de BMW…', location: 'Obteniendo la posición del coche…',
         configuration: 'Preparando la búsqueda en BMW…', categories: 'Consultando las categorías de BMW…', view: 'Abriendo la lista de resultados…', results: 'Esperando los resultados de BMW…' })[data.searchPhase] || 'Buscando en BMW Maps…';
-    return chargers ? 'No se han encontrado cargadores en la zona' : 'No se ha encontrado ningún destino';
+    return chargers ? 'No se han encontrado cargadores en la zona' :
+        parking ? 'No se han encontrado aparcamientos en la zona' : 'No se ha encontrado ningún destino';
 }
 function controls(cv, ui, nav, now = Date.now()) {
     const s = ui.state, data = s.controls || {}, p = palettes[s.theme === 'auto' ? nav.theme === 'day' ? 'day' : 'night' : s.theme];
@@ -96,11 +98,11 @@ function controls(cv, ui, nav, now = Date.now()) {
         }
     }
     function list() {
-        const chargers = s.searchKind === 'chargers', results = data.results || [], count = layout.pageSize(s);
+        const chargers = s.searchKind === 'chargers', parking = s.searchKind === 'parking', results = data.results || [], count = layout.pageSize(s);
         paging(results.length, count);
         if (!results.length) {
-            icon(cv, chargers ? 'chargers' : 'search', x + w / 2, y + 133, p.secondary, p.surface, 1.4);
-            wrap(searchMessage(data, busy, chargers), x + 28, y + 190, w - 56, 21, p.secondary);
+            icon(cv, chargers ? 'chargers' : parking ? 'parking' : 'search', x + w / 2, y + 133, p.secondary, p.surface, 1.4);
+            wrap(searchMessage(data, busy, chargers, parking), x + 28, y + 190, w - 56, 21, p.secondary);
             return;
         }
         results.slice(s.offset, s.offset + count).forEach((item, i) => {
@@ -273,6 +275,11 @@ function controls(cv, ui, nav, now = Date.now()) {
         if (ui.assistant) assistantPanel.drawIndicator(cv, ui.assistant.state, map.x + map.w - 116, map.y + map.h / 2 - 22, now, p);
         button('search', 'Buscar destino o lugar', x, y, 440, 52);
         if (ui.assistant) button('assistant:open-text', 'Asistente', x + 574, y, 168, 52, { card: true });
+        const controlX = map.x + map.w - 184, controlY = map.y + map.h - 108;
+        button('parking', 'Aparcamientos', controlX, controlY, 162, 46, { size: 18, disabled: busy });
+        const orientation = { perspective: 'Rumbo 3D', heading: 'Rumbo 2D', north: 'Norte arriba' }[s.orientation];
+        button('orientation', orientation, controlX, controlY + 52, 162, 46, { size: 18 });
+        if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x: controlX, y: controlY, w: 162, h: 98 });
         if (nav.state === 'active') {
             const turn = nav.instruction;
             if (turn) {
@@ -291,6 +298,13 @@ function controls(cv, ui, nav, now = Date.now()) {
                 s.buttons = s.buttons.filter((a) => a.id !== 'search');
             }
             etaPanel();
+            if (ready && s.follow && s.location && nav.currentRoad) {
+                const left = layout.eta().x + layout.eta().w + 18, width = controlX - left - 12;
+                const bottom = map.y + map.h - 20;
+                cv.roundRect(left, bottom - 36, width, 36, 8, p.surface);
+                text(nav.currentRoad, left + 14, bottom - 12, 19, p.text, width - 28, true);
+                if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x: left, y: bottom - 36, w: width, h: 36 });
+            }
         }
     } else if (s.panel === 'suggestions') {
         button('query', 'Buscar destino o lugar', x, y, w - 54, 52);
@@ -304,7 +318,8 @@ function controls(cv, ui, nav, now = Date.now()) {
         });
         button('close', '', x + w - 46, y, 46, 52, { icon: 'close', scale: .86 });
     } else {
-        const titles = { search: s.keyboard ? 'Buscar' : s.searchKind === 'chargers' ? 'Estaciones de carga' : s.query || 'Resultados', detail: 'Información del lugar', route: s.routePage === 'stops' ? 'Detalles de la ruta' : s.routePage === 'battery' ? 'Batería al llegar' : 'Navegación', settings: 'Ajustes de navegación', recent: 'Destinos guardados', stop: 'Finalizar navegación' };
+        const searchTitle = { chargers: 'Estaciones de carga', parking: 'Aparcamientos' }[s.searchKind];
+        const titles = { search: s.keyboard ? 'Buscar' : searchTitle || s.query || 'Resultados', detail: 'Información del lugar', route: s.routePage === 'stops' ? 'Detalles de la ruta' : s.routePage === 'battery' ? 'Batería al llegar' : 'Navegación', settings: 'Ajustes de navegación', recent: 'Destinos guardados', stop: 'Finalizar navegación' };
         Object.assign(titles, { settings: 'Ajustes', 'route-settings': 'Ajustes de navegación', assistant: 'Asistente', 'assistant-settings': 'Configurar asistente', 'assistant-edit': 'Asistente', 'assistant-voices': 'Voces del asistente' });
         titles['guidance-displays'] = 'HUD y cuadro';
         header(titles[s.panel] || 'Navegación');

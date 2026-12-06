@@ -50,6 +50,23 @@ test('the real map eases a zoom over the CarLauncher reframe interval without re
     assert.equal(preview.animating(), false);
 });
 
+test('a stopped cockpit starts with detailed tiles before the first speed sample and eases the first turn', () => {
+    const { tileOrigin } = require('../../native/javi-carlab/cockpit-nds-tiles');
+    const requests = [];
+    const source = { update: ids => requests.push(ids), roads: () => [], revision: () => 0 };
+    const preview = createMapPreview(400, 320, 300, 320, source);
+    const location = { latitude: 40, longitude: -3 };
+    const first = preview.update(undefined, 1000, location, true);
+    assert.equal(Number(first.split(':')[0]), 16.5);
+    assert.equal(tileOrigin(requests[0][0]).level, 15);
+    assert(preview.update(25, 2000, { ...location, longitude: -2.9998 }, true));
+    const heading = at => Number(preview.advance(at).split(':')[4]) / 2;
+    assert.equal(heading(2000), 0);
+    assert.equal(heading(2360), 45);
+    assert.equal(heading(2720), 90);
+    assert.equal(requests.length, 2, 'animation frames do not drive requests');
+});
+
 test('map shows the car at its own position with clipped roads and hides local streets at low zoom', () => {
     const map = { x: 10, y: 20, w: 600, h: 400 };
     const position = { latitude: 0, longitude: 179.99 };

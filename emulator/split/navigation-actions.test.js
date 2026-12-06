@@ -70,6 +70,27 @@ test('SDK methods without inputs receive no parameter object as their timeout', 
     }
 });
 
+test('parking uses the BMW parking category and resolves coordinates without classifying results as chargers', async () => {
+    const f = fixture();
+    const parking = { id: '11223344556677889', sourceId: 1 };
+    f.proxies.categories.specialCategoryList.getValue = async () => [
+        { type: 'CHARGING_STATION', categories: [{ categoryId: { id: '9', sourceId: 1 } }] },
+        { type: 1, categories: [{ categoryId: parking }] }
+    ];
+    await f.engine.command({ request: 1, action: 'parking' });
+    assert.deepEqual(f.calls.find(([m]) => m === 'setCategories')[1].categoryList, [parking]);
+    assert.equal(f.calls.find(([m]) => m === 'setSearchConfiguration')[1].searchRadius, 6000);
+    f.results(true);
+    await flush();
+    const [result] = f.engine.snapshot().results;
+    assert.equal(result.type, 'parking');
+    assert.equal(result.positionState, 'ready');
+    await f.engine.command({ request: 2, action: 'select', id: result.id });
+    assert.equal(f.engine.snapshot().selected.type, 'parking');
+    await f.engine.stop();
+    assert(f.calls.some(([m]) => m === 'deletePOISearchSession'));
+});
+
 test('search cleanup uses the SDK shutdown after deleting owned views and sessions', async () => {
     const f = fixture();
     delete f.proxies.search.dispose;

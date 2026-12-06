@@ -86,13 +86,15 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const old = tiles.get(id);
                     // A partial reply can omit either group. Keep geometry
                     // already decoded for the same map product.
-                    const roads = old && old.roads.length ? old.roads : lines.map(line => unpack(line, true));
-                    const terrain = old && old.terrain.length ? old.terrain : meshes.map(mesh => unpack(mesh, false));
+                    const complete = !message.incomplete && !stale;
+                    const replace = complete && old && !old.complete;
+                    const roads = old && old.roads.length && !(replace && lines.length) ? old.roads : lines.map(line => unpack(line, true));
+                    const terrain = old && old.terrain.length && !(replace && meshes.length) ? old.terrain : meshes.map(mesh => unpack(mesh, false));
                     const corners = old && terrain === old.terrain ? old.corners : terrain.some(mesh => mesh.kind === 'land') ?
                         tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) })) : [];
                     const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
                     if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
-                    tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices });
+                    tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices, complete: complete || old && old.complete });
                     cachedVertices += vertices;
                 }
                 // Discard distant and prefetched tiles before those in use.

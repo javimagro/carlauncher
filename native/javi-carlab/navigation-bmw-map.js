@@ -88,7 +88,7 @@ function createBmwMap(invalidate, start) {
     function signature(c) {
         const [x, y] = world(c, c.zoom);
         const box = c.viewport || map;
-        return [c.zoom, Math.round(x / 2), Math.round(y / 2), box.x, box.y, box.w, box.h, c.perspective, c.bearing].join(',');
+        return [c.zoom, Math.round(x / 2), Math.round(y / 2), box.x, box.y, box.w, box.h, c.perspective, c.pitch, c.bearing].join(',');
     }
     function suspend() {
         if (!active) return;
@@ -109,17 +109,17 @@ function createBmwMap(invalidate, start) {
                 window = coverage(projection);
                 windowKey = key;
             }
-            const zoom = widestZoom === undefined ? camera.zoom : widestZoom;
-            const survey = zoom === camera.zoom ? camera : Object.assign({}, camera, { zoom });
-            const nextTileKey = signature(survey);
-            if (tileKey !== nextTileKey) {
-                const { left, right, top, bottom } = survey === camera ? window : coverage(cameraProjection(survey));
-                const centre = geo((left + right) / 2, (top + bottom) / 2, zoom);
-                level = mapDetailLevel(zoom, level);
-                tiles = tileWindow(centre, null, right - left, bottom - top, zoom, undefined, level);
-                tileKey = nextTileKey;
-            }
             if (now >= nextReadAt) {
+                const zoom = widestZoom === undefined ? camera.zoom : widestZoom;
+                const survey = zoom === camera.zoom ? camera : Object.assign({}, camera, { zoom });
+                const nextTileKey = signature(survey);
+                if (tileKey !== nextTileKey) {
+                    const { left, right, top, bottom } = survey === camera ? window : coverage(cameraProjection(survey));
+                    const centre = geo((left + right) / 2, (top + bottom) / 2, zoom);
+                    level = mapDetailLevel(zoom, level);
+                    tiles = tileWindow(centre, null, right - left, bottom - top, zoom, undefined, level);
+                    tileKey = nextTileKey;
+                }
                 nextReadAt = now + 250;
                 source.update(tiles, now);
             }
@@ -140,8 +140,9 @@ function createBmwMap(invalidate, start) {
                 if (ready && camera.perspective) {
                     // The far ground gets a soft atmospheric tint. The route,
                     // vehicle and controls are drawn afterwards at full contrast.
-                    recording.fillUnder([[area.x, area.y], [area.x + area.w, area.y]],
-                        area.y + area.h * 0.72, colors.distance, area.y);
+                    const tint = colors.distance.slice();
+                    if (camera.pitch !== undefined) tint[3] = Math.round(tint[3] * camera.pitch / 66);
+                    recording.fillUnder([[area.x, area.y], [area.x + area.w, area.y]], area.y + area.h * 0.72, tint, area.y);
                 }
                 recording.noclip();
                 renderKey = key;

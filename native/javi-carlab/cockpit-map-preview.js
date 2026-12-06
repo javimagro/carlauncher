@@ -2,12 +2,13 @@
 
 const { Recorder, play } = require('./vendor/kit_record');
 const { Canvas } = require('./vendor/kit_canvas');
-const { geo, world } = require('./navigation-map');
+const { geo, world, angleDelta } = require('./navigation-map');
 const { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation } = require('./cockpit-free-map');
 const { tileWindow, mapDetailLevel } = require('./cockpit-nds-tiles');
 const { drawTerrain } = require('./cockpit-map-terrain');
 const { mapGround } = require('./cockpit-view');
 const reframeMs = 450; // CarLauncher cockpit_route_reframe_ms at 788be1ca.
+const rotationMs = 720;
 const gpsGraceMs = 12000;
 const parkedGpsGraceMs = 120000;
 
@@ -27,7 +28,7 @@ road('highway', [[-125, -1860], [300, -850], [466, -380], [541, 24], [775, 420],
 road('highway', [[-960, -1610], [-860, -656], [-550, -120], [-468, 334], [-590, 760], [-1001, 1550]]);
 
 function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
-    const camera = createFreeMapCamera();
+    const camera = createFreeMapCamera(source ? 16.5 : undefined);
     const course = createCourse();
     const commands = new Recorder(w, h);
     const surface = new Canvas(w, h);
@@ -37,7 +38,7 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
     if (viewportHeight < h) background.d.fill(0, w * compositionBottom * 4);
     const area = { x: 0, y: 0, w, h: viewportHeight };
     const rgba = surface.d;
-    let position, previous, frame, bearing, detail, visibleRoads, targetZoom, transition, lastRoadIds;
+    let position, previous, frame, bearing, detail, visibleRoads, targetZoom, transition, rotation, lastRoadIds;
     let holdingPosition = false, stationary = false;
     let markerStyle, night;
     const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
@@ -54,12 +55,21 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             if (t === 1) transition = undefined;
         }
         frame.zoom = zoom;
+        if (rotation) {
+            const t = Math.max(0, Math.min(1, (at - rotation.start) / rotationMs));
+            const eased = t * t * (3 - 2 * t);
+            frame.heading = rotation.from + rotation.turn * eased;
+            frame.follow = rotation.follow + (1 - rotation.follow) * eased;
+            frame.orientation = mapOrientation(w, viewportHeight, frame.heading, frame.follow);
+            if (t === 1) rotation = undefined;
+        }
         const [x, y] = world(frame.position, zoom);
-        return [zoom, detail, Math.round(x / 3), Math.round(y / 3), bearing, source.revision(), markerStyle, night].join(':');
+        return [zoom, detail, Math.round(x / 3), Math.round(y / 3), Math.round(frame.heading * 2),
+            Math.round(frame.follow * 100), source.revision(), markerStyle, night].join(':');
     }
     return {
         advance,
-        animating: () => !!transition,
+        animating: () => !!(transition || rotation),
         update(speed, at, location, animate = false, style = 'arrow', dark = true) {
             markerStyle = style;
             night = dark;
@@ -74,7 +84,8 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
                     if (position) previous = position;
                 }
                 position = { latitude: location.latitude, longitude: location.longitude, at };
-                bearing = course.update(position, speed);
+                const nextBearing = course.update(position, speed);
+                if (Number.isFinite(nextBearing)) bearing = nextBearing;
             } else if (position && at - position.at > gpsGraceMs) {
                 holdingPosition = stationary && at - position.at <= parkedGpsGraceMs;
                 if (!holdingPosition) {
@@ -84,10 +95,21 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
                 }
             }
             if (!position) {
-                frame = transition = undefined;
+                frame = transition = rotation = undefined;
                 return 'no-position';
             }
-            const orientation = mapOrientation(w, viewportHeight, bearing);
+            let heading = frame ? frame.heading : bearing || 0;
+            let follow = frame ? frame.follow : bearing === undefined ? 0 : 1;
+            if (!animate) {
+                rotation = undefined;
+                heading = bearing || 0;
+                follow = bearing === undefined ? 0 : 1;
+            } else if (bearing !== undefined && (!rotation || rotation.to !== bearing)) {
+                const turn = angleDelta(heading, bearing);
+                if (Math.abs(turn) >= 1 || follow < 1) rotation = { from: heading, to: bearing, turn, follow, start: at };
+                else rotation = undefined;
+            }
+            const orientation = mapOrientation(w, viewportHeight, heading, follow);
             const from = frame ? frame.zoom : zoom;
             if (!animate) transition = undefined;
             else if (zoom !== targetZoom && from !== zoom) transition = { from, start: at };
@@ -95,10 +117,18 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             // Keep one tile selection through each animation, covering the
             // widest of the two views. The normal sample loop loads it once.
             const coverageZoom = transition ? Math.min(transition.from, zoom) : zoom;
-            detail = mapDetailLevel(transition ? transition.from : zoom, detail);
+            detail = mapDetailLevel(zoom, detail);
             const ids = tileWindow(position, previous, w, viewportHeight, coverageZoom, orientation, detail);
+            if (rotation) {
+                const destination = mapOrientation(w, viewportHeight, bearing);
+                const ahead = tileWindow(position, previous, w, viewportHeight, coverageZoom, destination, detail);
+                for (const id of ahead) {
+                    if (ids.length >= 64) break;
+                    if (!ids.includes(id)) ids.push(id);
+                }
+            }
             if (hasFix || holdingPosition) source.update(ids, at);
-            frame = { position, zoom: from, ids, orientation };
+            frame = { position, zoom: from, ids, orientation, heading, follow };
             return advance(at);
         },
         render(zoom) {
@@ -141,7 +171,7 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             if (state === 'ready' && !visibleRoads) return 'unavailable';
             return holdingPosition ? 'last-position' : state;
         },
-        suspend() { transition = undefined; if (source) source.suspend(); },
+        suspend() { transition = rotation = undefined; if (source) source.suspend(); },
         close() { if (source) source.close(); }
     };
 }

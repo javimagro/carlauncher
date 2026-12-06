@@ -189,7 +189,7 @@ function createActions(builders, options) {
             if (!same) { delete owner.details[r.key]; delete owner.attempted[r.key]; }
             return Object.assign({}, old || {}, { id: String(owner.id) + ':' + r.key, name: resultLabel(r),
             metres: metres(r.distanceToEntry || r.distanceToPOI),
-            type: owner.poi ? 'charger' : [2, 'POI'].includes(r.type) ? 'poi' : 'address', positionState: old && old.positionState || 'pending' });
+            type: owner.poi || ([2, 'POI'].includes(r.type) ? 'poi' : 'address'), positionState: old && old.positionState || 'pending' });
         }) };
         // Search notifications can keep arriving while detail or routing owns the UI.
         if (state.request === owner.request) {
@@ -224,12 +224,12 @@ function createActions(builders, options) {
     }
     async function startSearch(command, token) {
         await clearSearch(); alive(token);
-        const isPoi = command.action === 'chargers';
+        const parking = command.action === 'parking', isPoi = parking || command.action === 'chargers';
         update({ searchPhase: 'session' });
         const p = await proxy(isPoi ? 'poi' : 'search'); alive(token);
         const result = await call(p, isPoi ? 'createPOISearchSession' : 'createSession');
         if (!Number.isInteger(result.sessionID)) throw new Error('BMW_SESSION');
-        const owner = { p, id: result.sessionID, poi: isPoi, request: command.request, view: null, at: now(), waiting: true,
+        const owner = { p, id: result.sessionID, poi: isPoi ? (parking ? 'parking' : 'charger') : null, request: command.request, view: null, at: now(), waiting: true,
             details: Object.create(null), attempted: Object.create(null), locating: false, lookups: 0 };
         search = owner; alive(token);
         for (const name of ['resultList', 'searchStatus', 'changedViewInfo']) {
@@ -247,11 +247,12 @@ function createActions(builders, options) {
             update({ searchPhase: 'categories' });
             const c = await proxy('categories');
             const list = await c.specialCategoryList.getValue(); alive(token);
-            const group = Array.isArray(list) && list.find((g) => [3, 'CHARGING_STATION'].includes(g.type));
+            const types = parking ? [1, 'PARKING_ASSISTANT'] : [3, 'CHARGING_STATION'];
+            const group = Array.isArray(list) && list.find((g) => types.includes(g.type));
             const categoryIds = group && Array.isArray(group.categories) ? group.categories.map((g) => g.categoryId) : [];
-            if (!categoryIds.length) throw new Error('BMW_CHARGER_CATEGORY');
+            if (!categoryIds.length) throw new Error(parking ? 'BMW_PARKING_CATEGORY' : 'BMW_CHARGER_CATEGORY');
             await call(p, 'setCategories', { sessionID: owner.id, categoryList: categoryIds, excludedCategoryList: [] }); alive(token);
-            await call(p, 'setSearchConfiguration', { sessionID: owner.id, searchRadius: 50000, maxNumberOfResult: 32 }); alive(token);
+            await call(p, 'setSearchConfiguration', { sessionID: owner.id, searchRadius: parking ? 6000 : 50000, maxNumberOfResult: 32 }); alive(token);
             update({ searchPhase: 'search' });
             await call(p, 'startPOISearch', { sessionID: owner.id, inputString: '' });
         } else {
@@ -287,7 +288,7 @@ function createActions(builders, options) {
         const point = location(address);
         if (!point) throw new Error('BMW_DESTINATION');
         selected = { name: resultLabel(row), address, latitude: point.latitude, longitude: point.longitude };
-        update({ status: 'detail', selected: { id: command.id, type: owner.poi ? 'charger' : [2, 'POI'].includes(row.type) ? 'poi' : 'address',
+        update({ status: 'detail', selected: { id: command.id, type: owner.poi || ([2, 'POI'].includes(row.type) ? 'poi' : 'address'),
             metres: metres(row.distanceToEntry || row.distanceToPOI), name: selected.name, latitude: point.latitude, longitude: point.longitude,
             address: Buffer.byteLength(JSON.stringify(address)) <= 24000 ? clone(address) : null,
             phone: clean(result.detail && result.detail.telefonNumber),
@@ -380,7 +381,8 @@ function createActions(builders, options) {
             }
             if (closed || busy || !command || !Number.isInteger(command.request) || command.request <= state.request) return;
             const action = command.action;
-            if (!['search', 'chargers', 'select', 'restore', 'route', 'add-stop', 'recalculate', 'start', 'stop', 'cancel', 'itinerary', 'guidance-setting'].includes(action)) return;
+            const isSearch = ['search', 'chargers', 'parking'].includes(action);
+            if (!isSearch && !['select', 'restore', 'route', 'add-stop', 'recalculate', 'start', 'stop', 'cancel', 'itinerary', 'guidance-setting'].includes(action)) return;
             if (action === 'search' && (typeof command.query !== 'string' || !command.query.trim() || command.query.length > 140)) return;
             if (action === 'guidance-setting' && (!Object.prototype.hasOwnProperty.call(contracts.guidance.attributes, command.setting) || typeof command.enabled !== 'boolean')) return;
             const token = ++generation; busy = true;
@@ -398,9 +400,10 @@ function createActions(builders, options) {
                     alive(token);
                     if (typeof value === 'boolean' && options.onGuidanceSetting) options.onGuidanceSetting(command.setting, value);
                     if (value !== command.enabled) throw new Error('BMW_GUIDANCE_SETTING_REJECTED');
-                } else if (action === 'search' || action === 'chargers') {
+                } else if (isSearch) {
                     selected = null;
-                    update({ query: action === 'chargers' ? 'Cargadores cercanos' : clean(command.query), results: [], selected: null });
+                    update({ query: action === 'parking' ? 'Aparcamientos cercanos' :
+                        action === 'chargers' ? 'Cargadores cercanos' : clean(command.query), results: [], selected: null });
                     await startSearch(command, token);
                 } else if (action === 'select') await choose(command, token);
                 else if (action === 'restore') {
@@ -433,7 +436,7 @@ function createActions(builders, options) {
                 } else { await clearSearch(); await clearPlan(); update({ status: 'idle', results: [], plan: null }); }
             } catch (error) {
                 update({ status: action === 'guidance-setting' ? state.status : 'error', error: clean(error.message) });
-                if (action === 'search' || action === 'chargers') await clearSearch();
+                if (isSearch) await clearSearch();
                 if (['route', 'add-stop', 'recalculate'].includes(action)) await clearPlan();
             } finally {
                 busy = false;

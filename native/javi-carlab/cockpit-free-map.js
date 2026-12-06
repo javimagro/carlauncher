@@ -28,8 +28,8 @@ function zoomForSpeed(speed) {
     return speedZoom[speedZoom.length - 1][1];
 }
 
-function createFreeMapCamera() {
-    let zoom = 13.5;
+function createFreeMapCamera(initialZoom = 13.5) {
+    let zoom = initialZoom;
     let lastAt, closerSince, acceptedSpeed;
     return {
         update(speed, at) {
@@ -51,22 +51,22 @@ function createFreeMapCamera() {
                 closerSince = undefined;
                 return zoom;
             }
-            if (target > zoom) {
+            if (target > zoom && speed > 0.5) {
                 if (closerSince === undefined) closerSince = at;
                 if (at - closerSince < 4000) return zoom;
             } else {
                 closerSince = undefined;
             }
-            const step = 0.3 * elapsed / 1000;
+            const step = (speed <= 0.5 ? 0.48 : 0.3) * elapsed / 1000;
             zoom += Math.min(step, Math.max(-step, target - zoom));
             return zoom;
         }
     };
 }
 
-function mapOrientation(w, h, bearing) {
+function mapOrientation(w, h, bearing, follow = bearing === undefined ? 0 : 1) {
     const radians = (bearing || 0) * Math.PI / 180;
-    return { x: w / 2, y: h * (bearing === undefined ? 0.5 : 0.68),
+    return { x: w / 2, y: h * (0.5 + 0.18 * follow),
         cos: Math.cos(radians), sin: Math.sin(radians) };
 }
 

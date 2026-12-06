@@ -139,8 +139,13 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             }
         }
         for (const key of missing) {
-            if (incomplete.has(key)) continue;
             const tile = associated.has(key) && found.get(key) || { roads: [], terrain: [] };
+            if (incomplete.has(key)) {
+                // A tile can straddle two database members. Show the region
+                // that answered and retry the missing member on the next read.
+                if (tile.roads.length || tile.terrain.length) available.set(key, tile);
+                continue;
+            }
             remember(key, tile);
             available.set(key, tile);
         }

@@ -207,16 +207,16 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
         animation = undefined;
     }
 
-    function animateZoom(readings, weather, at) {
+    function animateMap(readings, weather, at) {
         const started = process.hrtime();
         function step() {
             animation = undefined;
             if (!visible || parked || !renderer || !renderer.ready) return;
             const elapsed = process.hrtime(started);
             paint(readings, weather, preview.advance(at + elapsed[0] * 1000 + elapsed[1] / 1e6));
-            if (preview.animating()) animation = setTimeout(step, 160);
+            if (preview.animating()) animation = setTimeout(step, 95);
         }
-        animation = setTimeout(step, 160);
+        animation = setTimeout(step, 95);
     }
 
     return {
@@ -268,7 +268,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             const zoom = preview && preview.update(readings.speed, now, readings.location, !!(visible && mapSource), markerStyle, night);
             stopAnimation();
             paint(readings, currentWeather, zoom);
-            if (visible && preview && preview.animating()) animateZoom(readings, currentWeather, now);
+            if (visible && preview && preview.animating()) animateMap(readings, currentWeather, now);
         },
         close() {
             art.close();

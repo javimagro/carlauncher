@@ -207,6 +207,8 @@ El modo Navegación BMW solo admite cartografía local instalada en la MGU. `nav
 
 Las sesiones OAP de búsqueda, cálculo y detalle tienen propietarios independientes. La ficha de cargador seleccionada abre una sola suscripción privada a POISearch. Cada evento debe corresponder a su sesión y al identificador completo del POI. El dibujo guarda los comandos de la ruta por geometría y cámara. El atlas y los registros de imagen se liberan al cerrar la sesión que los creó.
 
+La cámara central guarda su orientación en las preferencias de BMWLauncher y aplica zoom por velocidad durante el seguimiento. El cuadro mantiene una interpolación independiente. Una lectura regional incompleta publica la geometría válida sin dar la tesela por completa. Una lectura posterior puede completar sus calles y terreno dentro del mismo producto NDS.
+
 Los dos modos comparten el detector de radares. Lee un catálogo regional en un auxiliar Node 8 separado, con una sola búsqueda pendiente. La sesión visible recibe el aviso y gestiona el reproductor multimedia. En BMW, el cartel se coloca con los límites dibujados de los controles, las tarjetas y los marcadores. En Android Auto, el rectángulo reservado para la proyección se utiliza tanto en el compositor como en la transformación táctil. [Datos, límites y pruebas](RADARES-SERVICIOS-BMW.md)
 
 La investigación previa de una instancia de MapViewerControlExt creó superficies propias de NavigationBasic sin recibir fotogramas. Se conserva como referencia para servicios y capas adicionales del navegador BMW. [Resultados del ensayo](NAVEGACION-MGU21.md#ensayo-temporal-con-bmwlauncher-y-cockpit-visibles).

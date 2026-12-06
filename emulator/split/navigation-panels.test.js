@@ -51,7 +51,8 @@ test('ETA shows CarLauncher actions and reads arrival time and zero battery from
     cv.text = (label, ...args) => { labels.push(label); return text(label, ...args); };
     controls(cv, r.ui, r.nav);
     const eta = layout.eta();
-    const actions = r.ui.state.buttons.filter((b) => b.x >= eta.x && b.y >= eta.y);
+    const actions = r.ui.state.buttons.filter((b) => b.x >= eta.x && b.x < eta.x + eta.w &&
+        b.y >= eta.y && b.y < eta.y + eta.h);
     assert.deepEqual(actions.map((b) => [b.id, b.h]), [['stop', 46], ['add-stop-search', 46], ['route-panel', 46]]);
     assert(actions.every((b) => b.x + b.w <= eta.x + eta.w && b.y + b.h <= eta.y + eta.h));
     assert.deepEqual(r.ui.state.buttons.filter((b) => b.id === 'settings').map((b) => [b.w, b.h]), [[50, 50]]);

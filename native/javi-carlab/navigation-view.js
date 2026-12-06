@@ -72,14 +72,15 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 if (!xy) return;
                 const [x, y] = xy;
                 if (x < box.x + 20 || x > box.x + box.w - 20 || y < box.y + 20 || y > box.y + box.h - 20) return;
-                if (m.kind === 'charge' && s.camera.perspective && y >= box.y + 50) {
+                const glyph = m.kind === 'charge' ? 'chargers' : m.kind === 'parking' ? 'parking' : 'destination';
+                if (glyph !== 'destination' && s.camera.perspective && y >= box.y + 50) {
                     if (raised.some(p => Math.hypot(x - p[0], y - p[1]) < 40)) return;
                     raised.push(xy);
                     if (placeAlert) s.roadAlertObstacles.push({ x: x - 20, y: y - 50, w: 40, h: 54 });
                     cv.circle(x, y, 4, p.accent);
                     cv.polyline([[x, y - 2], [x, y - 22]], 2, p.accent);
                     cv.circle(x, y - 30, 18, p.surface);
-                    icon(cv, 'chargers', x, y - 30, p.accent, p.surface, .76);
+                    icon(cv, glyph, x, y - 30, p.text, p.surface, .76);
                     return;
                 }
                 if (placeAlert) s.roadAlertObstacles.push({ x: x - 22, y: y - 22, w: 44, h: 44 });
@@ -87,7 +88,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 const ink = m.kind === 'destination' ? p.danger : p.primaryText;
                 if (m.kind === 'number') { cv.circle(x, y, 15, p.selected); cv.text(m.label, x, y + 6, 19, ink, center); }
                 else if (m.kind === 'origin') { cv.circle(x, y, 9, p.accent); cv.circle(x, y, 4, p.surface); }
-                else icon(cv, m.kind === 'charge' ? 'chargers' : 'destination', x, y, ink, p.surface, .8);
+                else icon(cv, glyph, x, y, ink, p.surface, .8);
             });
             if (vehicle.location && s.panel === 'none') {
                 const point = view.screen(vehicle.location);
