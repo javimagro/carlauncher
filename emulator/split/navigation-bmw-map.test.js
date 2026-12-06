@@ -52,10 +52,10 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
         return cv.words();
     };
     const day = frame('day');
-    assert.ok(day.includes(pack('#FFF5DC')));
-    assert.ok(day.includes(pack('#B5AE96')));
-    assert.ok(day.includes(pack([226, 242, 247, 140])));
-    assert.ok(frame('night').includes(pack('#A49A82')));
+    assert.ok(day.includes(pack('#F0F2F4')));
+    assert.ok(day.includes(pack('#929EA9')));
+    assert.ok(day.includes(pack([233, 239, 244, 154])));
+    assert.ok(frame('night').includes(pack('#ADB2B7')));
     assert.equal(child.requests.length, 1);
     const centre = [map.x + map.w / 2, map.y + map.h / 2];
     ui.touch('down', ...centre);
@@ -238,6 +238,10 @@ test('perspective foreshortens distant streets and inverts touch with a rotated 
     const first = view.display([-100, -200]), last = view.display([100, -200]);
     const nearLeft = view.display([-100, 200]), nearRight = view.display([100, 200]);
     assert.ok(last[0] - first[0] < nearRight[0] - nearLeft[0]);
+    assert.ok(view.strokeScale(first[1]) < view.strokeScale(nearLeft[1]));
+    assert.equal(view.strokeScale(view.screen(location)[1]), 1);
+    const flat = cameraProjection({ ...camera, perspective: false });
+    assert.equal(flat.strokeScale(first[1]), flat.strokeScale(nearLeft[1]));
     const target = { latitude: 40.4102, longitude: -3.698 };
     const screen = view.screen(target);
     assert.ok(screen[1] < view.screen(location)[1], 'east is ahead when following an eastbound course');

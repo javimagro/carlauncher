@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-06 · Acabado del mapa central y primera malla NDS
+
+- El mapa central usa terreno neutro, agua azul y una bruma más clara de día. En perspectiva, el grosor de las calles sigue la profundidad de cámara, con límites para que las del fondo sigan siendo legibles. La vista cenital y el mapa plano del cuadro conservan su proyección y grosor.
+- En el laboratorio se reconstruyeron 3.909 triángulos de siete grupos de un cuerpo de Europe JOY. Se comprobó el final del flujo y que cada índice referenciaba un vértice válido. Un grupo de 845 triángulos se dibujó con luz y sombra en un visor aislado. [Formato observado y pendientes](NAVEGACION-MGU21.md#ensayo-local-de-mallas-3d).
+- Pasaron 701 pruebas con `node --test emulator/split/*.test.js` y la carga de los tres módulos modificados con Node 8.16.2. Se capturó el mapa central en PC en ambos temas sobre la cartografía local de muestra. El 3D del ensayo aún no se incluye en el mapa instalado y la prueba en la MGU sigue pendiente.
+
 ## 2026-12-06 · Cámara, detalle del cuadro y POI BMW
 
 - Si el primer GPS precedía a la velocidad, el cuadro pedía nivel 11 a zoom 13,5. Con el mismo punto de muestra local y sin esa lectura de velocidad, ahora pide nivel 15 a zoom 16,5. Al detenerse acelera el retorno a escala de calle sin aplicar el salto en un solo fotograma. La rotación interpola el arco más corto en 720 ms y el cuadro solicita cuadros intermedios cada 95 ms mientras dura el cambio.

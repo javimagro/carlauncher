@@ -12,17 +12,17 @@ const minimumZoom = 10;
 const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
 const palettes = {
     day: {
-        land: '#D5E4C5', urban: '#F0E8DC', water: '#86C8E6', distance: [226, 242, 247, 140],
+        land: '#D6DEDA', urban: '#E8EAEB', water: '#92BBD0', distance: [233, 239, 244, 154],
         roads: {
-            road: { color: '#FFFDF9', edge: '#B3B7A8', width: 2.5, minZoom: 14.5 },
-            linked: { color: '#FFF5DC', edge: '#B5AE96', width: 3.8, minZoom: 0 }
+            road: { color: '#F5F6F6', edge: '#BDC5C8', width: 2.5, minZoom: 14.5 },
+            linked: { color: '#F0F2F4', edge: '#929EA9', width: 3.8, minZoom: 0 }
         }
     },
     night: {
-        land: '#253A35', urban: '#35404D', water: '#174963', distance: [42, 63, 86, 144],
+        land: '#283635', urban: '#35404D', water: '#1C455E', distance: [42, 63, 86, 144],
         roads: {
             road: { color: '#6E7D89', edge: '#374450', width: 2.4, minZoom: 14.5 },
-            linked: { color: '#A49A82', edge: '#4B5360', width: 3.6, minZoom: 0 }
+            linked: { color: '#ADB2B7', edge: '#525D6B', width: 3.6, minZoom: 0 }
         }
     }
 };

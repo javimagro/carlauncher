@@ -1,5 +1,13 @@
 # Navegación de BMWLauncher · MGU21
 
+## Ensayo local de mallas 3D
+
+Las bases `LME19EI9`, `LME93EI9` y `MCE81EI9` de Europe JOY 2026-4 pasaron CRC del ZIP y `PRAGMA quick_check` tras recuperar las páginas ZV-zstd. Las tres contienen árboles espaciales y 24 registros de geometría en total, uno sin malla. La cartografía y los binarios originales se conservan fuera del repositorio.
+
+El lector de `bodyGeometryBlobTable` de `libnav_ndslib.so` del i4 (`37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce`) se contrastó en Ghidra desde `0x260d50`. El flujo está empaquetado del bit más significativo al menos significativo. La cabecera indica dos anchos de 5 bits, dos bytes de modo, el origen XYZ con signo en campos de 32 bits y el número de grupos. En la variante de triángulos de tipo 1, se observaron vértices XYZ, atributos por vértice y grupos de índices. Cada cara usa tres índices cuyo ancho depende del número de vértices. Quedan variantes con atributos de textura explícitos sin decoder comprobado.
+
+El cuerpo 4099 de `LME19EI9` llegó hasta los dos bits finales de relleno con 3.909 caras e índices dentro de rango. La vista de laboratorio aplica iluminación y sombra propias a uno de sus grupos. Algunos orígenes más desplazamientos XY apuntan a poblaciones coherentes al convertirlos a coordenadas NDS. La altura absoluta, la asociación de cada cuerpo con su posición y la cobertura de edificios urbanos requieren todavía contraste contra el árbol espacial y teselas de la misma zona. El mapa de la aplicación sigue cargando solo superficies y vías BMD. [Capas de visualización NDS](https://nds-association.org/nds-international-navigation-challenges-1/).
+
 ## Búsqueda y detalle de los cargadores
 
 BMWLauncher obtiene la categoría de recarga de `POICategoryTree` en la MGU y solicita a `POISearch` resultados con su posición. La misma consulta `getPOIDetail` que resuelve las coordenadas alimenta las dos líneas de la lista. La ficha seleccionada admite hasta doce atributos que BMW marca como visibles. Conserva las etiquetas, unidades explícitas y opciones recibidas. Los POI sin información adicional lo indican. El catálogo del firmware identifica el servicio `navigation.charging.Charging` como gestor de reservas y contratos.
