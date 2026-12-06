@@ -6,7 +6,8 @@ const { EventEmitter } = require('node:events');
 const { createPreconditioning, consumeCommands, service } = require('../../apps/javi_carlauncher/preconditioning-bmw');
 const { createPreconditioningUI } = require('../../native/javi-carlab/preconditioning-ui');
 const { consume } = require('../../native/javi-carlab/telemetry-input');
-const { preconditioningButton: box, settingsButton, diagnosticsButton, home, map, energyBar, height } = require('../../native/javi-carlab/drivehub-state');
+const { preconditioningButton: box, settingsButton, home, map, energyBar, height } = require('../../native/javi-carlab/drivehub-state');
+const { layout: screenLayout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { controls } = require('../../native/javi-carlab/navigation-panels');
@@ -226,8 +227,10 @@ test('HV touch requires a completed tap, works beside Datos and never writes whi
     gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'cancel', x, y); assert.equal(sent.length, 0);
     gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); assert.equal(sent[0].enabled, true);
     session.telemetry([], status({ mode: 1, active: true, result: 'confirmed', requestId: sent[0].id }));
-    gpu.emit('touch', 'down', diagnosticsButton.x + 5, diagnosticsButton.y + 5);
-    gpu.emit('touch', 'up', diagnosticsButton.x + 5, diagnosticsButton.y + 5);
+    for (const target of [settingsButton, screenLayout.diagnostics]) {
+        gpu.emit('touch', 'down', target.x + 5, target.y + 5);
+        gpu.emit('touch', 'up', target.x + 5, target.y + 5);
+    }
     gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); assert.equal(sent[1].enabled, false);
     session.show(false); gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); assert.equal(sent.length, 2);
 });
@@ -263,7 +266,9 @@ test('assistant, HV and exit share a centered multiline toast with severity colo
     tap(box.x + 20, box.y + 20);
     assert(labels.some((line) => line.startsWith('Esperando el estado')));
     assert(toast('#8DC8FF').h > 84);
-    tap(map.x + 37, map.y + 310);
+    const navigationLayout = require('../../native/javi-carlab/navigation-layout');
+    const search = navigationLayout.panel({ panel: 'none', keyboard: false });
+    tap(search.x + navigationLayout.searchWidth - 27, search.y + 26);
     assert(!labels.some((line) => line.startsWith('Esperando el estado')));
     assert(labels.some((line) => line.startsWith('El micrófono del coche')));
     assert(toast('#FFD166').h > 84);

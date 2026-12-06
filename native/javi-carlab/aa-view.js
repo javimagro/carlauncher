@@ -5,7 +5,7 @@ const { palettes } = require('./navigation-panels');
 const { icon } = require('./navigation-icons');
 const { fitGeometry } = require('./aa-frame');
 const { projectionLayout, drawSign } = require('./road-alert-view');
-const { loadArtwork } = require('./drivehub-data');
+const { drawPanelWait, connectionAnimationActive } = require('./panel-wait');
 const menu = { x: map.x + (map.w - 448) / 2, y: map.y + (map.h - 266) / 2, w: 448, h: 266 };
 const layout = {
     settings: settingsButton,
@@ -21,13 +21,6 @@ const menuActions = ['aa', 'bmw', 'diagnostics', 'close'];
 const modeLabels = { aa: 'Android Auto', bmw: 'BMW', diagnostics: 'Datos del coche' };
 const loadingTitle = { align: 'center', font: 'bold' };
 const waitTitle = 'Esperando conexión con el teléfono';
-const cycleMs = 4000;
-const pulseDurationMs = 2300;
-const artwork = loadArtwork('aa-logo.rgba.gz');
-const glintDirections = [28, 141, 259].map(degrees => {
-    const angle = degrees * Math.PI / 180;
-    return [Math.cos(angle), Math.sin(angle)];
-});
 
 function showsConnectionWait(status, frame) {
     if (status.state === 'error' || showsRecovery(status)) return false;
@@ -36,51 +29,6 @@ function showsConnectionWait(status, frame) {
 }
 function showsRecovery(status) {
     return status.state !== 'error' && !!(status.reconnecting || status.preview);
-}
-function connectionAnimationActive(elapsed) {
-    return elapsed !== undefined && elapsed % cycleMs < pulseDurationMs;
-}
-
-const clamp = (n) => Math.min(1, Math.max(0, n));
-const easeOut = (p) => 1 - Math.pow(1 - p, 3);
-
-function drawConnectionWait(cv, box, elapsed) {
-    const phase = elapsed === undefined ? pulseDurationMs : elapsed % cycleMs;
-    const diameter = Math.min(276, box.h * 0.57, box.w * 0.7);
-    const preferred = Math.min(38, box.h * 0.08);
-    const font = Math.min(preferred, preferred * (box.w - 32) / cv.textWidth(waitTitle, preferred, loadingTitle));
-    const gap = 28;
-    const x = box.x + box.w / 2;
-    const y = box.y + (box.h - gap - font) / 2;
-    const glint = Math.sin(Math.PI * clamp(phase / 1150));
-    const glow = artwork('glow');
-    cv.alpha(0.42 + 0.58 * glint);
-    cv.image(glow, x - diameter / 2, y - diameter / 2, diameter, diameter);
-    cv.alpha(1);
-    for (let i = 0; i < 3; i++) {
-        const progress = (phase - 210 - i * 300) / 1450;
-        if (progress <= 0 || progress >= 1) continue;
-        // Constant radial speed keeps successive wavefronts distinct all the way out.
-        const radius = diameter * (0.25 + 0.24 * progress);
-        const opacity = Math.sin(Math.PI * progress);
-        cv.arc(x, y, radius - 3, radius + 3, 0, 360, [45, 133, 218, Math.round(65 * opacity)]);
-        cv.arc(x, y, radius - 1, radius + 1, 0, 360, [128, 192, 244, Math.round(190 * opacity)]);
-        const [dx, dy] = glintDirections[i];
-        const color = [192, 221, 243, Math.round(212 * opacity)];
-        cv.circle(x + radius * dx, y + radius * dy, 2.4, color);
-        cv.circle(x - radius * dx, y - radius * dy, 1.8, color);
-    }
-
-    const arrival = elapsed === undefined ? 1 : easeOut(clamp(elapsed / 470));
-    const logo = artwork('android-auto');
-    const h = diameter * 0.44 * (0.9 + 0.1 * arrival);
-    if (logo) {
-        const w = h * logo.w / logo.h;
-        cv.alpha(0.56 + 0.44 * arrival);
-        cv.image(logo, x - w / 2, y - h / 2, w, h);
-    }
-    cv.alpha(1);
-    cv.text(waitTitle, x, y + diameter / 2 + gap + font * 0.82, font, '#D5DFEB', loadingTitle);
 }
 function drawRecovery(cv, box, picture, now) {
     const x = picture ? picture.x + picture.w - 39 : box.x + box.w / 2;
@@ -146,7 +94,7 @@ function drawAA(cv, ui, night, now = Date.now(), box = layout.content, alert) {
     const paused = status.state === 'error', waiting = showsConnectionWait(status, picture);
     cv.roundRect(box.x, box.y, box.w, box.h, 10, waiting || paused || !picture ? '#000000' : p.ground);
     if (waiting) {
-        drawConnectionWait(cv, box, ui.connectionElapsed(now));
+        drawPanelWait(cv, box, ui.connectionElapsed(now), waitTitle);
         return;
     }
     if (paused) {

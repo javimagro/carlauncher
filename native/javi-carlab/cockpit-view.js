@@ -3,17 +3,16 @@
 const { mix, rgba } = require('./vendor/kit_canvas.js');
 const mapGround = '#102839';
 // ID8 widget pixels. Preserve the map projection within the wide composition.
-// The shorter map image makes room for the readings in the same widget.
-const mapHeight = 622;
 const powerOffset = 40;
 const batteryOffset = 41;
 const composition = { x: 400, y: 143, w: 1320, h: 672 };
+const mapHeight = composition.h - 10;
 const mapViewportWidth = 1025;
-const readingsShiftLeft = 180;
+const readingsShiftLeft = 200;
 const weatherBleed = 26;
 const mapArea = { x: composition.x, y: composition.y, w: mapViewportWidth - readingsShiftLeft, h: mapHeight };
 const telemetry = { x: mapArea.x + mapArea.w - weatherBleed, y: 185, w: composition.w - mapArea.w + weatherBleed, h: 620 };
-const readableWidth = 335 + weatherBleed;
+const readableWidth = 355 + weatherBleed;
 const batteryBandEnd = 366 + batteryOffset;
 const bands = [[0, 250], [250, batteryBandEnd - 250], [batteryBandEnd, telemetry.h - batteryBandEnd]];
 // CarLauncher sizes its typography against the full composition, independently
@@ -29,6 +28,7 @@ const scaleWidth = scaleRight - scaleLeft;
 const weatherArtX = 114;
 const weatherArtWidth = 225;
 const weatherTextX = 251 + weatherBleed;
+const rainColumnStart = Math.ceil(weatherArtX + weatherArtWidth / 2) + 8;
 const foreground = '#f2f5f7';
 const blue = '#79c9ec';
 const green = '#7bd88f';
@@ -41,7 +41,7 @@ const bold = { align: 'center', font: 'cockpit-condensed-medium' };
 const rainText = { font: 'cockpit-condensed' };
 const groundRgb = rgba(mapGround).slice(0, 3);
 const background = [0, 55, 108, 136, 136, 115, 66, 8, 0].map(alpha => groundRgb.concat(alpha));
-const powerGround = groundRgb.concat(Math.round(255 * 0.7));
+const powerGround = rgba('#234359').slice(0, 3).concat(Math.round(255 * 0.7));
 const text = (value, decimals = 0) => Number.isFinite(value)
     ? value.toFixed(decimals).replace('.', ',') : '–';
 
@@ -115,12 +115,12 @@ function battery(cv, value, preconditioning) {
     }
 }
 
-function rain(cv, left, top) {
+function rain(cv, left, top, width) {
     const cloud = [[7, 16], [5, 15], [4.6, 13], [5.2, 11.1], [6.6, 10.1],
         [6.9, 7.7], [8.7, 5.8], [11, 5], [13.4, 5.8], [15.6, 4.6],
         [18.3, 4.7], [20.4, 6], [21.6, 7.7], [21.8, 9.5], [24, 10.7],
         [24.9, 12.7], [24.1, 14.8], [21.5, 16], [7, 16]];
-    const scale = size(.075) / 30;
+    const scale = width / 30;
     for (const path of [cloud, [[8, 20], [5, 25]], [[14, 20], [11, 25]], [[20, 20], [17, 25]]]) {
         for (let i = 1; i < path.length; i++) {
             const [x0, y0] = path[i - 1], [x1, y1] = path[i];
@@ -182,10 +182,12 @@ function drawCockpit(cv, readings, weather, art) {
         }
         fitText(cv, text(weather.temp) + '°', weatherTextX, 137, weatherTempSize, foreground, centered, weatherWidth);
         const probability = text(weather.probability) + '%';
-        const iconWidth = size(.075), gap = size(.018), rainSize = textSize(.06);
+        const iconWidth = 52, gap = 8, preferred = textSize(.06);
+        const labelWidth = scaleRight - rainColumnStart - iconWidth - gap;
+        const rainSize = Math.min(preferred, preferred * labelWidth / cv.textWidth(probability, preferred, rainText));
         const rainWidth = iconWidth + gap + cv.textWidth(probability, rainSize, rainText);
-        const rainLeft = Math.min(weatherTextX - rainWidth / 2, readableWidth - rainWidth - 6);
-        rain(cv, rainLeft, 156);
+        const rainLeft = Math.max(rainColumnStart, Math.min(weatherTextX - rainWidth / 2, scaleRight - rainWidth));
+        rain(cv, rainLeft, 164, iconWidth);
         cv.text(probability, rainLeft + iconWidth + gap, 203, rainSize, blue, rainText);
     } else {
         fitText(cv, '– °C', weatherTextX, 137, weatherTempSize, '#8da3b5', centered, weatherWidth);

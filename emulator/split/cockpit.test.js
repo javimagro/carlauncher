@@ -137,7 +137,8 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     assert.deepEqual(calls[0], { target: 'widget', klass: 'overlay', contend: false,
         ...telemetry, iw: width, ih: height, fps: 2, sampling: 'bilinear' });
     assert.deepEqual(calls[1], { rects: null, size: width * height * 4 });
-    assert.deepEqual([telemetry.x, telemetry.x + width], [1219, 1720], 'the weather art has room at the left of the readings');
+    assert.deepEqual([telemetry.x, telemetry.x + width], [1199, 1720], 'readings extend 20 px to the left without moving the right edge');
+    assert.equal(mapArea.h, composition.h - 10, 'the map reaches the bottom fade inside the existing widget');
     assert.deepEqual([telemetry.y, telemetry.y + height], [185, 805]);
     assert.equal(mapArea.x + mapArea.w - telemetry.x, 26, 'the weather artwork can extend into the map');
     for (let y = 0; y < height; y++) assert.equal(frames[0][y * width * 4 + 3], 0, 'there is no solid card over the map');
@@ -252,6 +253,11 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     assert(underlaidRoad, 'streets remain visible behind the left edge of the readings');
     const rightX = 1050;
     assert.deepEqual(Array.from(pixel(initial, rightX, y)), [16, 40, 57, 255], 'the tone continues beyond the map');
+    const powerY = top + 476;
+    const powerLeft = pixel(initial, map.w - 1, powerY);
+    const powerRight = pixel(initial, map.w, powerY);
+    assert.deepEqual(powerLeft, powerRight, 'the power panel keeps its fill across the map edge');
+    assert(powerRight[2] > 57, 'the power fill is visible to the right of the map');
 
     trial.widget.update(trace, 1500, forecast);
     assert.equal(trial.operations.length, 2, 'identical pictures are not sent twice');
@@ -291,6 +297,8 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
     assert(backgroundAlpha(90) < backgroundAlpha(260), 'the weather has a lighter background than the battery');
     assert(backgroundAlpha(260) < backgroundAlpha(430), 'both backgrounds are more transparent than the power band');
     for (const y of [500, 550, 594]) assert.equal(backgroundAlpha(y), 179, 'power has a 70% scrim');
+    assert.deepEqual(Array.from(backdrop.d.subarray((500 * w + 230) * 4, (500 * w + 230) * 4 + 3)),
+        [35, 67, 89], 'the power block has a distinct blue fill');
     for (let y = 169; y <= 390; y++) assert(Math.abs(backgroundAlpha(y) - backgroundAlpha(y - 1)) <= 1, 'no abrupt join');
     for (const [temp, batteryTemperature, power, average, preconditioning] of [
         [16, 31, 12, 16.4, false], [-12, -12, -48, 16.4, true],
@@ -308,7 +316,7 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
         const weather = temp === undefined ? undefined : { name: 'San Sebastián de los Reyes', temp,
             probability: 100, icon: 'partly_cloudy_day' };
         drawCockpit(cv, { power, batteryTemperature, preconditioning, trip: { average } }, weather, artwork);
-        const scaleCenter = (6 + 335 - 10) / 2 + 26;
+        const scaleCenter = (6 + 355 - 10) / 2 + 26;
         for (const baseline of [528, 594].concat(weather ? [37] : [])) {
             const label = labels.find(args => args[2] === baseline);
             assert.equal(label[1], scaleCenter);
@@ -319,6 +327,9 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
             assert(labels.some(args => args[2] === 203 && args[0] === '100%'));
             assert(images[0][3] > 190 && images[0][4] > 170, 'the weather artwork gains visible area');
             assert(images[0][1] > 0 && images[0][1] < 20, 'the artwork extends left while staying inside the layer');
+            const rainLines = lines.filter(args => args[5] === '#79c9ec' && args[1] < 250);
+            assert(rainLines.length && rainLines.every(([x0, , x1]) => Math.min(x0, x1) > images[0][1] + images[0][3] + 8),
+                'the rain glyph stays clear of the weather artwork');
         }
         const battery = outlines.find(args => args[2] === 54);
         assert(battery, 'the battery icon is visible');
@@ -362,8 +373,8 @@ test('the wide cockpit centres readings over the full-width scales and keeps the
                 divider.push(telemetry.x + x);
             }
         }
-        assert.equal(divider.length, 323);
-        assert.equal(divider[0], 1249);
+        assert.equal(divider.length, 343);
+        assert.equal(divider[0], 1229);
         assert.equal(divider[divider.length - 1], 1571);
     }
 });

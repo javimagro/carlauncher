@@ -6,6 +6,7 @@ const panels = require('./navigation-panels');
 const scene = require('./navigation-scene');
 const layout = require('./navigation-layout');
 const { icon } = require('./navigation-icons');
+const { drawPanelWait } = require('./panel-wait');
 const { drawVehicleMarker } = require('./map-vehicle-marker');
 const controls = [
     { id: 'zoom-in', label: '+', x: map.x + map.w - 68, y: map.y + 156, w: 52, h: 48 },
@@ -17,6 +18,9 @@ const palettes = {
     night: { ground: '#202a35', surface: '#293747', text: '#f0f4f8', muted: '#b9c9d8', route: '#8ab4f8', edge: '#124b8b', charge: '#81c995', line: '#46576a' }
 };
 const center = { align: 'center' };
+function navigationGlyph(cv, x, y, height) {
+    icon(cv, 'center', x, y + height * 0.06, '#92D6FF', '#000000', height / 28);
+}
 function button(cv, box, label, colors) {
     cv.roundRect(box.x, box.y, box.w, box.h, 8, colors.surface);
     cv.text(label, box.x + box.w / 2, box.y + box.h / 2 + 7, 18, colors.text, center);
@@ -101,7 +105,13 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
             cv.noclip();
         }
         const lostGps = status.ready && !vehicle.location && s.follow && s.panel === 'none';
-        if ((!s.camera || !status.ready || lostGps) && !s.keyboard && s.panel !== 'detail') {
+        const waiting = ui.mapWaitElapsed(now, status);
+        if (waiting !== undefined) {
+            cv.roundRect(map.x, map.y, map.w, map.h, 10, '#000000');
+            const left = nav.state !== 'active' && s.quickDestinations.length ? layout.panel(s).x + layout.searchWidth + 18 : map.x;
+            const box = { x: left, y: map.y, w: map.x + map.w - left, h: map.h };
+            drawPanelWait(cv, box, waiting, status.issue || 'Cargando mapa BMW…', navigationGlyph);
+        } else if ((!s.camera || !status.ready || lostGps) && !s.keyboard && s.panel !== 'detail') {
             const v = layout.viewport(s), right = v.x + v.w;
             const eta = nav.state === 'active' && s.panel === 'none' ? layout.eta() : null;
             const left = eta ? Math.max(v.x, eta.x + eta.w + 18) : v.x;
@@ -121,7 +131,6 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
             }
         }
         panels.controls(cv, ui, nav, now);
-        button(cv, toggle, 'Datos', { surface: p.surface, text: p.text });
         return;
     }
     const colors = palettes[nav.theme === 'day' ? 'day' : 'night'];
@@ -165,11 +174,10 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
     cv.text(nav.electricRouting === true ? 'Ruta eléctrica activada' : nav.electricRouting === false ? 'Ruta eléctrica desactivada' :
         'Ruta eléctrica: sin dato', map.x + map.w - 22, y + 29, 17, colors.text, { align: 'right' });
     if (pref && pref.arrivalMinimum !== null) cv.text('Mínimo al destino: ' + pref.arrivalMinimum + '%', map.x + map.w - 22, y + 60, 17, colors.muted, { align: 'right' });
-    button(cv, toggle, 'Datos', colors);
 }
 function drawToggle(cv) { button(cv, toggle, 'Mapa', palettes.night); }
 function actionAt(x, y, diagnostics, nav) {
-    if (contains(toggle, x, y)) return 'toggle';
+    if (diagnostics && contains(toggle, x, y)) return 'toggle';
     if (!diagnostics && nav && nav.points.length) {
         const item = controls.find((b) => contains(b, x, y));
         return item ? item.id : null;

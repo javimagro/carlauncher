@@ -12,6 +12,7 @@ const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
 const { map } = require('../../native/javi-carlab/drivehub-state');
 const { Recorder, pack, play, layerById } = require('../../native/javi-carlab/vendor/kit_record');
+const { connectionAnimationActive } = require('../../native/javi-carlab/panel-wait');
 
 const location = { latitude: 40.41, longitude: -3.70 };
 const nav = { state: 'inactive', theme: 'day', points: [], destinations: [], segments: [] };
@@ -98,6 +99,36 @@ test('BMW panel distinguishes road widths at the same camera depth in both theme
         const fills = colors.map(color => widths.get(pack(color)));
         assert.ok(fills.every((width, i) => width > (i === 0 ? 0 : fills[i - 1])));
     }
+});
+
+test('BMW panel pulses while waiting for GPS and the first map, and stops when ready or hidden', (t) => {
+    const child = worker(), ui = createNavigationUI({ createNavigationMap: invalidate => createBmwMap(invalidate, () => child) }, () => {});
+    t.after(() => ui.close());
+    const messages = [];
+    function frame(vehicle, now) {
+        const cv = new Recorder(1960, 520), drawText = cv.text.bind(cv);
+        messages.length = 0;
+        cv.text = (label, ...args) => { messages.push(label); drawText(label, ...args); };
+        drawNavigation(cv, nav, vehicle, 1, now, ui);
+        return cv.words();
+    }
+    ui.update(nav, {}, true, 1000);
+    assert(frame({}, 1000).includes(pack('#92D6FF')), 'the BMW navigation arrow is drawn');
+    assert(messages.includes('Esperando posición GPS del coche'));
+    assert(connectionAnimationActive(ui.mapWaitElapsed(1800)));
+    assert(!connectionAnimationActive(ui.mapWaitElapsed(3600)), 'the pulse pauses between cycles');
+    const vehicle = { location };
+    ui.update(nav, vehicle, true, 5000);
+    assert(frame(vehicle, 5850).includes(pack('#92D6FF')));
+    assert(messages.includes('Cargando mapa BMW…'));
+    ui.update(nav, vehicle, false, 5900);
+    assert.equal(ui.mapWaitElapsed(6000), undefined);
+    ui.update(nav, vehicle, true, 6200);
+    assert.equal(ui.mapWaitElapsed(6200), 0);
+    deliver(child);
+    assert(!frame(vehicle, 6250).includes(pack('#92D6FF')));
+    assert.equal(ui.mapWaitElapsed(6250), undefined);
+    assert(!messages.includes('Cargando mapa BMW…'));
 });
 
 test('route recorder reuses the projection and invalidates on camera, route, viewport and theme', () => {
@@ -199,8 +230,11 @@ test('camera moves smoothly between orientations and keeps manual zoom until rec
     assert.equal(ui.state.camera.pitch, 0);
     assert.equal(ui.state.camera.bearing, 90);
     ui.activate('orientation');
-    for (let at = 4200; at <= 5900; at += 100) ui.update(nav, moving, true, at);
+    ui.update(nav, moving, true, 4200);
+    assert(ui.state.camera.pitch > 0 && ui.state.camera.pitch < 66);
+    for (let at = 4300; at <= 5900; at += 100) ui.update(nav, moving, true, at);
     assert.equal(ui.state.camera.bearing, 0);
+    assert.equal(ui.state.camera.pitch, 66);
     assert.equal(ui.state.orientation, 'north');
     ui.activate('zoom-in');
     for (let at = 6000; at <= 6500; at += 100) ui.update(nav, moving, true, at);

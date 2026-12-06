@@ -33,7 +33,7 @@ test('road and direction proof excludes opposite flow, passed cameras, parallels
 });
 
 test('BMW radar follows occupied map panels and moves into the narrow free area beside the keyboard', () => {
-    const { map, diagnosticsButton, viewport } = require('../../native/javi-carlab/drivehub-state');
+    const { map, viewport } = require('../../native/javi-carlab/drivehub-state');
     const layout = require('../../native/javi-carlab/navigation-layout');
     const { bmwBox } = require('../../native/javi-carlab/road-alert-view');
     const state = { panel: 'none', keyboard: false, buttons: [] }, ui = { state };
@@ -50,7 +50,7 @@ test('BMW radar follows occupied map panels and moves into the narrow free area 
     for (const keyboard of [false, true]) {
         state.panel = 'search'; state.keyboard = keyboard;
         const box = bmwBox(ui);
-        assert.ok(box && !overlaps(box, layout.panel(state)) && !overlaps(box, diagnosticsButton));
+        assert.ok(box && !overlaps(box, layout.panel(state)));
         assert.ok(box.x >= map.x && box.y >= map.y && box.x + box.w <= map.x + map.w && box.y + box.h <= map.y + map.h);
         assert.ok(!overlaps(box, viewport));
     }

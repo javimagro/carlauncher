@@ -1,6 +1,6 @@
 'use strict';
 
-const { map, diagnosticsButton } = require('./drivehub-state');
+const { map } = require('./drivehub-state');
 const layout = require('./navigation-layout');
 const gap = 8, full = { w: 378, h: 72 }, compact = { w: 184, h: 58 };
 const labels = { fixed_speed_camera: 'Radar fijo', red_light_camera: 'Radar de semáforo', average_speed_camera: 'Radar de tramo' };
@@ -18,7 +18,7 @@ function bmwBox(ui) {
     const drawer = s.panel !== 'none';
     const buttons = (s.buttons || []).filter(b => !drawer || b.x < panel.x || b.y < panel.y ||
         b.x + b.w > panel.x + panel.w || b.y + b.h > panel.y + panel.h);
-    const occupied = [diagnosticsButton].concat(s.roadAlertObstacles || [], buttons);
+    const occupied = (s.roadAlertObstacles || []).concat(buttons);
     if (drawer) occupied.push(panel);
     const xs = Array.from(new Set([panel.x].concat(occupied.map(b => b.x + b.w + gap)))).sort((a, b) => a - b);
     const ys = Array.from(new Set([panel.y].concat(occupied.map(b => b.y + b.h + gap)))).sort((a, b) => a - b);

@@ -1,6 +1,7 @@
 'use strict';
 
 const { map } = require('./drivehub-state');
+const searchWidth = 440;
 // Carlinkit panel proportions, adapted to the 1038 x 468 logical map surface.
 // Drawing, touch and camera padding share these bounds.
 function panel(state) {
@@ -27,4 +28,4 @@ function visibleResults(state) {
     const offset = Math.max(0, Math.min(state.offset, Math.max(0, list.length - pageSize(state))));
     return list.slice(offset, offset + pageSize(state)).map((item, i) => Object.assign({ number: offset + i + 1 }, item));
 }
-module.exports = { panel, viewport, eta, pageSize, listBounds, visibleResults };
+module.exports = { panel, viewport, eta, pageSize, listBounds, visibleResults, searchWidth };

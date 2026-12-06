@@ -60,6 +60,25 @@ function icon(cv, name, x, y, ink, surface, scale) {
         path([[-4, 8], [-4, -8], [3, -8], [6, -6], [6, -2], [3, 0], [-4, 0]]);
     } else if (name === 'battery') {
         cv.strokeRoundRect(x - 14 * scale, y - 7 * scale, 26 * scale, 14 * scale, 2 * scale, 2 * scale, ink); path([[15, -3], [15, 3]], 3);
+    } else if (name === 'camera-car' || name === 'camera-north') {
+        const polygon = (points, color) => {
+            const vertices = points.map(([dx, dy]) => [x + dx * scale, y + dy * scale]);
+            if (vertices.length === 3) cv.triangle(vertices, color);
+            else cv.quad(vertices, color);
+        };
+        if (name === 'camera-north') {
+            polygon([[0, -17], [-9, -2], [0, -2]], '#FF7378');
+            polygon([[0, -17], [9, -2], [0, -2]], '#BD3F4C');
+            polygon([[-9, 2], [0, 17], [0, 2]], ink);
+            polygon([[0, 17], [9, 2], [0, 2]], '#7F9FC6');
+        } else {
+            polygon([[-9, -4], [-6, -12], [6, -12], [9, -4]], '#70B9EF');
+            polygon([[-7, -4], [-4.5, -9], [4.5, -9], [7, -4]], '#213952');
+            polygon([[-9, -4], [9, -4], [14, 4], [-14, 4]], '#509DD9');
+            polygon([[-14, 4], [14, 4], [12, 12], [-12, 12]], '#265B87');
+            cv.line(x - 11 * scale, y + 6 * scale, x - 5 * scale, y + 6 * scale, 2.4 * scale, '#FF7378');
+            cv.line(x + 5 * scale, y + 6 * scale, x + 11 * scale, y + 6 * scale, 2.4 * scale, '#FF7378');
+        }
     } else if (name === 'center') {
         cv.quad([[x, y - 16 * scale], [x + 11 * scale, y + 12 * scale], [x, y + 6 * scale], [x, y - 16 * scale]], ink);
         cv.quad([[x, y - 16 * scale], [x, y + 6 * scale], [x - 11 * scale, y + 12 * scale], [x, y - 16 * scale]], '#7F9FC6');

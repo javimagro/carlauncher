@@ -156,7 +156,11 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
                 if (ground) {
                     drawCockpitGround(ground);
                     overlapBackground.copyRows(background, 0, 0);
-                    background.blit(ground, 0, 0);
+                    // Compose the same tint over the ground on both sides
+                    // of the map edge, including the whole power panel.
+                    surface.copyRows(background, 0, 0);
+                    background.copyRows(ground, 0, 0);
+                    background.blit(surface, 0, 0);
                 }
             }
             if (mapImage) {
