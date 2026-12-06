@@ -44,6 +44,11 @@ function cameraProjection(camera) {
         const across = (sx - x) * (1 - down * depth);
         return [cx + across * cos - down * sin, cy + across * sin + down * cos];
     }
+    // On the ground plane, inverse depth varies linearly with screen height.
+    // Keep distant streets readable and bound the stroke near the camera.
+    function strokeScale(screenY) {
+        return clamp(1 + (screenY - y) * depth / vertical, 0.55, 1.35);
+    }
     function screen(point) {
         const g = ground(point);
         return g[1] > near ? null : display(g);
@@ -64,7 +69,7 @@ function cameraProjection(camera) {
         }
         return (polygon.length === 4 ? [polygon[0], polygon[1], polygon[3], polygon[2]] : polygon).map(display);
     }
-    return { ground, groundWorld, near, display, toWorld, screen, segment, clipTriangle, scale };
+    return { ground, groundWorld, near, display, toWorld, screen, segment, clipTriangle, scale, strokeScale };
 }
 function project(point, camera) {
     return cameraProjection(camera).screen(point);

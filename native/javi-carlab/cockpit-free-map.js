@@ -130,7 +130,7 @@ function mapProjection(area, position, zoom, orientation) {
 }
 
 function drawMapRoads(cv, area, zoom, projection, roads, styles) {
-    const { screen, overlaps, ground, segment } = projection;
+    const { screen, overlaps, ground, segment, strokeScale } = projection;
     const inBounds = p => p[0] >= area.x && p[0] <= area.x + area.w && p[1] >= area.y && p[1] <= area.y + area.h;
     let visibleRoads = false;
     for (const kind of Object.keys(styles)) {
@@ -146,10 +146,12 @@ function drawMapRoads(cv, area, zoom, projection, roads, styles) {
                 const visible = line && (inBounds(line[0]) && inBounds(line[1]) ? line : clipSegment(line[0], line[1], area));
                 if (visible) {
                     const [a, b] = visible;
+                    const scale = strokeScale ? strokeScale((a[1] + b[1]) / 2) : 1;
+                    const width = style.width * scale;
                     if (fills) {
-                        cv.line(a[0], a[1], b[0], b[1], style.width + 1.5, style.edge);
-                        fills.push(visible);
-                    } else cv.line(a[0], a[1], b[0], b[1], style.width, style.color);
+                        cv.line(a[0], a[1], b[0], b[1], width + 1.5 * scale, style.edge);
+                        fills.push([a, b, width]);
+                    } else cv.line(a[0], a[1], b[0], b[1], width, style.color);
                     visibleRoads = true;
                 }
                 previous = next;
@@ -157,7 +159,7 @@ function drawMapRoads(cv, area, zoom, projection, roads, styles) {
         }
         // Fill the joins together so the outlines don't cut across streets
         // at bends and intersections of the same network.
-        if (fills) for (const [a, b] of fills) cv.line(a[0], a[1], b[0], b[1], style.width, style.color);
+        if (fills) for (const [a, b, width] of fills) cv.line(a[0], a[1], b[0], b[1], width, style.color);
     }
     return visibleRoads;
 }
