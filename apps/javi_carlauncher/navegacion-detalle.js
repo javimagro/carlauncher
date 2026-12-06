@@ -36,6 +36,27 @@ function displayDetails(detail) {
     return lines;
 }
 
+// Only the documented image field, never an arbitrary website in the POI record.
+function detailFields(detail) {
+    const pictures = [];
+    for (const row of detail && Array.isArray(detail.details) ? detail.details.slice(0, 64) : []) {
+        if (!row || row.isDisplayable !== true || ![3, 'PICTURE_URL'].includes(row.key) || !row.value) continue;
+        const url = row.value.stringValue;
+        if (typeof url === 'string' && url.length <= 2048 &&
+            /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s\\]*)?$/i.test(url) &&
+            !pictures.includes(url) && pictures.length < 4) pictures.push(url);
+    }
+    return { details: displayDetails(detail), phone: clean(detail && detail.telefonNumber), pictures };
+}
+function poiId(p) {
+    if (!p || !Number.isInteger(p.sourceId) || p.sourceId < 0 || p.sourceId > 0xffff) return undefined;
+    const raw = typeof p.id === 'number' && Number.isSafeInteger(p.id) ? String(p.id) : p.id;
+    if (typeof raw !== 'string' || !/^\d{1,20}$/.test(raw)) return undefined;
+    const id = raw.replace(/^0+/, '');
+    if (!id || id.length === 20 && id > '18446744073709551615') return undefined;
+    return { id, sourceId: p.sourceId };
+}
+
 // One BMW detail session for the displayed POI. The initial getPOIDetail
 // remains useful when the optional update service has no data.
 function createDetailWatch() {
@@ -112,4 +133,4 @@ function createDetailWatch() {
     }
     return { open, close, dismiss };
 }
-module.exports = { clean, displayDetails, createDetailWatch };
+module.exports = { clean, displayDetails, detailFields, poiId, createDetailWatch };

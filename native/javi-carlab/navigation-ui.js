@@ -5,6 +5,7 @@ const { map, home, contains } = require('./drivehub-state');
 const { createMap, world, geo, fit, cameraProjection, angleDelta } = require('./navigation-map');
 const { streetZoom, minimumZoom } = require('./navigation-bmw-map');
 const { createCourse } = require('./cockpit-free-map');
+const { dropImage } = require('./vendor/kit_record');
 const { styles: markerStyles } = require('./map-vehicle-marker');
 const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
@@ -36,6 +37,7 @@ function createNavigationUI(options, invalidate) {
     const savedPreferences = {};
     let presentRequest = 0, cameraSignature = '', cameraRoute;
     let zoomMotion, mapWaitSince;
+    let pictureKey, pictureOwner, pictureIndex = 0;
     let viewHeading = 0, viewPitch = 66, viewAt, movingView = false, autoScale = true, acceptedSpeed;
     let displayRequest;
     let destinationHistory = [], usageRequest, plannedDestination, suggestionRequest = 0;
@@ -43,6 +45,55 @@ function createNavigationUI(options, invalidate) {
     let carSample, replanKey, replanSince, replanReason, lastReplan;
     const validPreference = (key, value) => key === 'arrival' ? Number.isInteger(value) && value >= 5 && value <= 50 :
         key === 'minPower' ? [50, 100, 150].includes(value) : key === 'operator' ? typeof value === 'string' && value.length <= 40 : typeof value === 'boolean';
+    function clearPicture() {
+        pictureKey = pictureOwner = undefined;
+        if (state.picture !== undefined) dropImage(state.picture);
+        state.picture = undefined;
+    }
+    function releasePoint() {
+        const card = state.pointCard;
+        if (!card) return;
+        state.pointCard = undefined;
+        clearPicture();
+        if (card.request && options.navigationCommand)
+            options.navigationCommand({ action: 'release-point-detail', request: card.request });
+    }
+    function showPoint(id) {
+        const point = scene.itinerary(state).find(item => item.action === id);
+        if (!point) return;
+        releasePoint();
+        state.routeFocus = id;
+        zoomMotion = undefined;
+        const card = { point, route: state.controls && state.controls.plan && state.controls.plan.key || state.nav && state.nav.routeKey, page: 0 };
+        if (point.poiId && options.navigationCommand) {
+            request = Math.max(request + 1, Date.now());
+            if (options.navigationCommand({ action: 'point-detail', request, poiId: point.poiId })) card.request = request;
+        }
+        state.pointCard = card;
+        state.focus = 'point-close';
+    }
+    function updatePicture() {
+        const card = state.pointCard, selected = state.panel === 'detail' && state.controls && state.controls.selected;
+        const detail = card ? card.detail : selected;
+        const owner = card ? card.request || card.point.action : selected && state.controls.request;
+        if (owner !== pictureOwner) { clearPicture(); pictureOwner = owner; pictureIndex = 0; }
+        const pictures = detail && detail.pictures || [];
+        if (pictureIndex >= pictures.length) pictureIndex = 0;
+        state.pictureIndex = pictureIndex;
+        const url = on && pictures[pictureIndex];
+        if (!url || !options.photo || !options.get) { if (pictureKey) clearPicture(); return; }
+        const key = owner + ':' + url;
+        if (pictureKey === key) return;
+        const previous = state.picture;
+        state.picture = undefined;
+        if (previous !== undefined) dropImage(previous);
+        pictureKey = key;
+        const current = () => !closed && on && pictureKey === key;
+        options.photo(url, options.get, 320, 180, false, current).then(image => {
+            if (current()) { state.picture = image; invalidate(); }
+            else dropImage(image);
+        }, () => {});
+    }
     function releaseDetail() {
         const selecting = usageRequest && usageRequest.action === 'select' && usageRequest.request === presentRequest;
         const owner = selecting ? presentRequest : state.panel === 'detail' && state.controls && state.controls.request;
@@ -50,6 +101,7 @@ function createNavigationUI(options, invalidate) {
         if (selecting) presentRequest = 0;
     }
     function show(panel) {
+        if (panel !== state.panel) { releasePoint(); clearPicture(); }
         if (panel !== state.panel && panel !== 'detail') releaseDetail();
         if (state.panel !== panel) {
             zoomMotion = undefined;
@@ -244,6 +296,20 @@ function createNavigationUI(options, invalidate) {
     }
     function activate(id) {
         if (closed) return;
+        if (id === 'point-card') return;
+        if (id === 'point-close' || id === 'back' && state.pointCard) {
+            releasePoint(); state.focus = state.routeFocus || -1; invalidate(); return;
+        }
+        if (id === 'point-page' && state.pointCard) {
+            const card = state.pointCard;
+            card.page = card.pages ? (card.page + 1) % card.pages : 0;
+            invalidate(); return;
+        }
+        if (id === 'place-photo') { pictureIndex++; updatePicture(); invalidate(); return; }
+        if (state.panel === 'route' && id.indexOf('marker:itinerary:') === 0) {
+            showPoint(id.slice(7)); syncCamera(true); invalidate(); return;
+        }
+        if (state.pointCard) releasePoint();
         if (['fit', 'center', 'close', 'back'].includes(id)) zoomMotion = undefined;
         if (id === 'detail-page' && state.panel === 'detail') {
             const detail = state.controls && state.controls.selected;
@@ -356,8 +422,9 @@ function createNavigationUI(options, invalidate) {
         else if (id === 'confirm-stop') send('stop');
         else if (id.indexOf('itinerary:') === 0 && state.panel === 'route') {
             if (scene.itinerary(state).some(stop => stop.action === id)) {
-                state.routeFocus = state.routeFocus === id ? null : id;
+                state.routeFocus = id;
                 zoomMotion = undefined;
+                syncCamera(true);
             }
         }
         else if (id.indexOf('route-page:') === 0) { state.routePage = id.slice(11); state.routeFocus = null; state.offset = 0; }
@@ -441,7 +508,7 @@ function createNavigationUI(options, invalidate) {
             const move = deflected && direction === 'up' ? -1 : deflected && direction === 'down' ? 1 :
                 !deflected && Math.abs(delta) <= 64 ? Math.sign(delta) : 0;
             const panelX = layout.panel(state).x;
-            const buttons = state.buttons.filter((b) => !b.disabled && b.x >= panelX);
+            const buttons = state.buttons.filter((b) => !b.disabled && b.x >= panelX && b.id !== 'point-card');
             if (move && buttons.length) {
                 const results = state.panel === 'search' && !state.keyboard && !state.pending && !(state.controls && state.controls.busy) ? state.controls && state.controls.results || [] : [];
                 const first = buttons.findIndex((b) => b.id.indexOf('result:') === 0);
@@ -492,7 +559,7 @@ function createNavigationUI(options, invalidate) {
             knob = event.knob; press = false; tilt = directions[event.tilt];
         },
         update(nav, vehicle, visible, now = Date.now()) {
-            if (on && !visible) releaseDetail();
+            if (on && !visible) { releaseDetail(); releasePoint(); clearPicture(); }
             if (!visible || !nav.points.length && !nav.preview) routeLayer.clear();
             if (!visible) zoomMotion = mapWaitSince = undefined;
             state.nav = nav; on = visible;
@@ -547,6 +614,16 @@ function createNavigationUI(options, invalidate) {
                     }
                 }
             } else if (!c) state.controls = null;
+            if (state.pointCard) {
+                const card = state.pointCard;
+                const currentRoute = c && c.plan && c.plan.key || nav.routeKey;
+                const same = state.panel === 'route' && card.route === currentRoute &&
+                    scene.itinerary(state).some(p => p.action === card.point.action &&
+                        p.latitude === card.point.latitude && p.longitude === card.point.longitude);
+                if (!same) releasePoint();
+                else if (c && c.pointDetail && c.pointDetail.request === card.request) card.detail = c.pointDetail;
+            }
+            updatePicture();
             if (on && !gesture && state.panel === 'none' && nav.state !== 'active') refreshQuickDestinations(now);
             if (pending && Date.now() > deadline) { pending = 0; displayRequest = undefined; notify('BMW no ha respondido. Vuelve a intentarlo.', 'warning'); }
             state.pending = !!pending;
@@ -594,7 +671,7 @@ function createNavigationUI(options, invalidate) {
             return true;
         },
         reset(exiting) {
-            releaseDetail();
+            releaseDetail(); releasePoint(); clearPicture();
             routeLayer.clear();
             zoomMotion = mapWaitSince = undefined;
             movingView = false; viewAt = undefined;
@@ -612,7 +689,7 @@ function createNavigationUI(options, invalidate) {
         },
         close() {
             if (!closed) {
-                releaseDetail(); closed = true; routeLayer.clear(); releaseIcons(); tiles.close();
+                releaseDetail(); releasePoint(); clearPicture(); closed = true; routeLayer.clear(); releaseIcons(); tiles.close();
                 if (saving || saveAgain) closeWrite = new Promise(resolve => { finishClose = resolve; });
             }
             return closeWrite;

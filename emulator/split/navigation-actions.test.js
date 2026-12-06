@@ -372,6 +372,43 @@ test('validated calculated geometry reaches the route panel while guidance is st
     }
 });
 
+test('route marker details use the native POI identifier without replacing or starting the plan', async () => {
+    const f = fixture();
+    await select(f);
+    await f.engine.command({ request: 3, action: 'route', origin: { latitude: 40.4, longitude: -3.7 } });
+    const plan = f.engine.snapshot().plan, calls = [];
+    let complete;
+    f.proxies.poi.getPOIDetail = ({ poiID }) => {
+        calls.push(poiID);
+        if (poiID.id === '100') return new Promise(resolve => { complete = resolve; });
+        return Promise.resolve({ POIDetailError: 0, detail: { telefonNumber: '', details: [
+            { key: 'ATTRIBUTE', isDisplayable: true, value: { attributeValue: { priceAttribute: { name: 'Precio', price: { value: 0.45, currencyCode: 'EUR' } } } } },
+            { key: 'DESCRIPTION', isDisplayable: true, value: { stringValue: 'Horario · 24 horas' } },
+            { key: 'PICTURE_URL', isDisplayable: true, value: { stringValue: 'https://example.org/station.jpg' } },
+            { key: 'PICTURE_URL', isDisplayable: true, value: { stringValue: 'http://example.org/other.jpg' } },
+            { key: 'URL', isDisplayable: true, value: { stringValue: 'https://example.org/about.jpg' } }
+        ] } });
+    };
+    await f.engine.command({ action: 'point-detail', request: 200, poiId: { id: '100', sourceId: 1 } });
+    await flush();
+    await f.engine.command({ action: 'point-detail', request: 201, poiId: { id: '101', sourceId: 1 } });
+    await f.engine.command({ action: 'point-detail', request: 202, poiId: { id: '102', sourceId: 1 } });
+    complete({ POIDetailError: 0, detail: { telefonNumber: 'ANTIGUO' } });
+    await flush();
+    await f.engine.command({ action: 'release-point-detail', request: 200 });
+    const state = f.engine.snapshot();
+    assert.deepEqual(calls.map(id => id.id), ['100', '102']);
+    assert.equal(state.request, 3);
+    assert.equal(state.status, 'preview');
+    assert.deepEqual(state.plan, plan);
+    assert.deepEqual(state.pointDetail, { request: 202, status: 'ready', phone: '',
+        details: ['Precio · 0.45 EUR', 'Horario · 24 horas'], pictures: ['https://example.org/station.jpg'] });
+    assert.equal(f.calls.some(([m]) => m === 'startGuidance'), false);
+    await f.engine.command({ action: 'release-point-detail', request: 202 });
+    assert.equal(f.engine.snapshot().pointDetail, undefined);
+    await f.engine.stop();
+});
+
 test('failed add-stop retries the same trip without duplicating the charger', async () => {
     const f = fixture(); await select(f);
     await f.engine.command({ request: 3, action: 'route' });

@@ -47,6 +47,11 @@ function routeGeometry(encoded, destination) {
     return candidates[0];
 }
 
+const validPoiId = p => p === undefined || p && typeof p.id === 'string' && /^[1-9]\d{0,19}$/.test(p.id) &&
+    (p.id.length < 20 || p.id <= '18446744073709551615') && Number.isInteger(p.sourceId) && p.sourceId >= 0 && p.sourceId <= 0xffff;
+const validPictures = v => v === undefined || Array.isArray(v) && v.length <= 4 && v.every(url =>
+    typeof url === 'string' && url.length <= 2048 && /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s\\]*)?$/i.test(url));
+
 function validControls(c) {
     if (c === undefined) return true;
     const text = (s, max) => typeof s === 'string' && s.length <= max;
@@ -61,7 +66,7 @@ function validControls(c) {
         r.details !== undefined && (!Array.isArray(r.details) || r.details.length > 2 || r.details.some(s => !text(s, 140))) ||
         r.positionState !== undefined && !['pending', 'ready', 'unavailable'].includes(r.positionState))) return false;
     const soc = v => v === undefined || v === null || Number.isInteger(v) && v >= 0 && v <= 100;
-    const stop = s => s && text(s.name, 140) && validPoint(s) &&
+    const stop = s => s && text(s.name, 140) && validPoint(s) && validPoiId(s.poiId) &&
         soc(s.arrivalSoc) && soc(s.departureSoc) &&
         (s.powerKw === undefined || Number.isFinite(s.powerKw) && s.powerKw >= 0 && s.powerKw <= 400) &&
         (s.chargeSeconds === undefined || Number.isFinite(s.chargeSeconds) && s.chargeSeconds >= 0 && s.chargeSeconds < 604800) &&
@@ -69,7 +74,7 @@ function validControls(c) {
     if (c.stops.some(s => !stop(s))) return false;
     if (c.managed !== undefined && (!c.managed || !/^\d+:\d+$/.test(c.managed.key) || !text(c.managed.key, 32) ||
         typeof c.managed.charging !== 'boolean' || !soc(c.managed.reserve) ||
-        c.managed.stop !== undefined && !validPoint(c.managed.stop) ||
+        c.managed.stop !== undefined && !validPoint(c.managed.stop) || c.managed.origin !== undefined && !validPoint(c.managed.origin) ||
         !Array.isArray(c.managed.stations) || c.managed.stations.length > 12 ||
         c.managed.stations.some(s => !stop(s) || !Number.isSafeInteger(s.id)))) return false;
     if (c.selected !== null && (!validPoint(c.selected) || !text(c.selected.name, 140) || !text(c.selected.phone, 140))) return false;
@@ -79,6 +84,13 @@ function validControls(c) {
         const a = c.selected.address, p = a.optionPOILocation || a.optionLocation || a.contactLocation;
         if (!validPoint(p) || p.coordinatesValid !== true || Buffer.byteLength(JSON.stringify(a)) > 24000) return false;
     }
+    if (c.pointDetail !== undefined) {
+        const d = c.pointDetail;
+        if (!d || !Number.isSafeInteger(d.request) || !['loading', 'ready', 'unavailable'].includes(d.status) ||
+            !text(d.phone, 140) || !Array.isArray(d.details) || d.details.length > 12 ||
+            !d.details.every(s => text(s, 140)) || !validPictures(d.pictures)) return false;
+    }
+    if (c.selected && !validPictures(c.selected.pictures)) return false;
     if (c.selected && c.selected.details !== undefined && (!Array.isArray(c.selected.details) || c.selected.details.length > 12 || c.selected.details.some((s) => !text(s, 140)))) return false;
     return c.plan === null || c.plan && typeof c.plan.charging === 'boolean' && Number.isInteger(c.plan.arrival) && c.plan.arrival >= 0 && c.plan.arrival <= 100 &&
         (c.plan.key === undefined || text(c.plan.key, 32) && /^\d+:\d+$/.test(c.plan.key)) &&
@@ -117,7 +129,7 @@ function validate(frame) {
         typeof d.charging !== 'boolean' || typeof d.final !== 'boolean' ||
         (d.seconds !== null && (!Number.isFinite(d.seconds) || d.seconds < 0 || d.seconds > 604800)) ||
         (d.metres !== null && (!Number.isFinite(d.metres) || d.metres < 0 || d.metres > 50000000)))) return false;
-    if (frame.segments.some((s) => !s || typeof s.name !== 'string' || s.name.length > 100 || typeof s.charging !== 'boolean' ||
+    if (frame.segments.some((s) => !s || typeof s.name !== 'string' || s.name.length > 100 || typeof s.charging !== 'boolean' || !validPoiId(s.poiId) ||
         (s.latitude !== undefined || s.longitude !== undefined) && !validPoint(s) ||
         (s.id !== undefined && (!Number.isSafeInteger(s.id) || s.id < 0)) ||
         (s.completed !== undefined && typeof s.completed !== 'boolean') ||

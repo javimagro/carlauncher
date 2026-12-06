@@ -176,7 +176,15 @@ function controls(cv, ui, nav, now = Date.now()) {
         text('Información', x + 20, y + 218, 21, p.text, 440, true);
         const details = selected.details || [], pages = Math.ceil(details.length / 3);
         const page = Math.min(s.detailPage || 0, Math.max(0, pages - 1));
-        if (pages > 1) button('detail-page', 'Detalles ' + (page + 1) + '/' + pages, actionX, y + 291, 214, 49, { size: 18 });
+        if (pages > 1) button('detail-page', 'Detalles ' + (page + 1) + '/' + pages, actionX,
+            y + (s.picture !== undefined ? 402 : 291), 214, 44, { size: 18 });
+        if (s.picture !== undefined) {
+            cv.image(s.picture, actionX, y + 255, 214, 120);
+            if (selected.pictures && selected.pictures.length > 1) button('place-photo',
+                'Foto ' + (s.pictureIndex + 1) + '/' + selected.pictures.length, actionX + 108, y + 333, 106, 42, { size: 17 });
+        } else if (selected.pictures && selected.pictures.length > 1) {
+            button('place-photo', 'Cambiar foto', actionX, y + 349, 214, 44, { size: 18 });
+        }
         if (details.length) details.slice(page * 3, page * 3 + 3).forEach((v, i) => text(v, x + 20, y + 248 + i * 26, 18, p.secondary, 450));
         else text('Sin información adicional de BMW', x + 20, y + 248, 18, p.secondary);
         if (selected.phone) text('Teléfono: ' + selected.phone, x + 20, y + 330, 19, p.text, 460);
@@ -198,7 +206,7 @@ function controls(cv, ui, nav, now = Date.now()) {
             row('operator-filter', s.preferences.operator || 'Cualquier operador', y + 298, 'chargers');
             button('recalculate', 'Aplicar', x + 20, y + h - 64, w - 40, 50, { primary: true, disabled: busy || !stops.length });
         } else {
-            const itinerary = scene.itinerary(s), picked = scene.selectedStop(s);
+            const itinerary = scene.itinerary(s);
             const chargeMessages = { planning: 'Buscando cargadores en la ruta…', ready: 'Parada de carga propuesta',
                 safe: 'No hace falta parar a cargar', unavailable: 'Plan de carga no disponible', 'no-stop': 'Sin cargador compatible verificado' };
             const msg = chargeMessages[plan.chargeStatus] || (busy && !active ? 'Calculando ruta…' : '');
@@ -220,17 +228,9 @@ function controls(cv, ui, nav, now = Date.now()) {
                 text(k.completed ? 'Parada completada' : [Number.isFinite(soc) ? 'Llegada ' + soc + ' %' : label,
                     Number.isFinite(k.chargeSeconds) && duration(k.chargeSeconds)].filter(Boolean).join(' · '), x + 55, yy + 42, 16, p.secondary, w - 75);
             }
-            if (picked) {
-                const v = layout.viewport(s), left = v.x + 12, top = v.y + v.h - 94;
-                raised(left, top, v.w - 24, 90, 12, p.surface);
-                text(picked.name, left + 14, top + 32, 23, p.text, v.w - 155, true);
-                const info = [Number.isFinite(picked.powerKw) && picked.powerKw + ' kW',
-                    Number.isFinite(picked.arrivalSoc) && 'Llegada ' + picked.arrivalSoc + ' %',
-                    Number.isFinite(picked.departureSoc) && 'Salida ' + picked.departureSoc + ' %',
-                    picked.details && picked.details[0]].filter(Boolean).join(' · ');
-                text(info || ({ origin: 'Origen del trayecto', charge: 'Estación de carga', destination: 'Destino final', number: 'Parada intermedia' })[picked.kind],
-                    left + 14, top + 63, 18, p.secondary, v.w - 48);
-                button('fit', 'Ver ruta', v.x + v.w - 124, top + 10, 104, 42, { size: 17 });
+            if (s.routeFocus && !s.pointCard) {
+                const v = layout.viewport(s);
+                button('fit', 'Ver ruta', v.x + v.w - 118, v.y + v.h - 40, 108, 40, { size: 17 });
             }
             button('route-page:battery', s.preferences.arrival + ' % mín.', x + 14, y + h - 112, 137, 42, { size: 17 });
             if (itinerary.length > count) {
@@ -242,6 +242,38 @@ function controls(cv, ui, nav, now = Date.now()) {
             else button('start', plan.replacement ? 'Cambiar parada' : 'Iniciar', x + 184, y + h - 62, w - 198, 50,
                 { primary: true, disabled: busy || !data.plan || data.status !== 'preview' });
         }
+    }
+    function routePoint() {
+        const card = s.pointCard, point = card.point, d = card.detail || {};
+        const v = layout.viewport(s), left = v.x + 12, wide = v.w - 24, h = 200, top = v.y + v.h - h + 26;
+        const photo = s.picture !== undefined;
+        const label = { origin: 'Origen del trayecto', charge: 'Estación de carga', destination: 'Destino', number: 'Parada intermedia' };
+        const facts = (d.details && d.details.length ? d.details : point.details || []).slice(0, 12);
+        if (d.phone && facts.length < 12) facts.push('Teléfono · ' + d.phone);
+        if (Number.isFinite(point.powerKw) && !facts.some(fact => /\bkw\b/i.test(fact))) facts.unshift('Potencia · ' + point.powerKw + ' kW');
+        const pages = Math.max(1, Math.ceil(facts.length / 4));
+        const page = Math.min(card.page, pages - 1);
+        card.pages = pages;
+        raised(left, top, wide, h, 12, p.surface);
+        text(point.name, left + 15, top + 32, 23, p.text, wide - 77, true);
+        button('point-close', '', left + wide - 53, top + 9, 44, 44, { icon: 'close', scale: .86 });
+        text(label[point.kind], left + 15, top + 58, 17, p.secondary, wide - 75);
+        if (facts.length) {
+            facts.slice(page * 4, page * 4 + 4).forEach((value, i) =>
+                text(value, left + 15, top + 84 + 23 * i, 17, p.text, wide - (photo ? 194 : 30)));
+        } else {
+            const status = card.request && !card.detail || d.status === 'loading' ? 'Consultando detalles en BMW…' :
+                d.status === 'unavailable' ? 'BMW no ha facilitado más detalles' :
+                    point.poiId ? 'Sin información adicional de BMW' : point.latitude.toFixed(5) + ', ' + point.longitude.toFixed(5);
+            text(status, left + 15, top + 91, 18, p.secondary, wide - 30);
+        }
+        if (photo) cv.image(s.picture, left + wide - 173, top + 59, 158, 89);
+        if (pages > 1) button('point-page', 'Detalles ' + (page + 1) + '/' + pages, left + 14, top + 158, 123, 36, { size: 16 });
+        if (d.pictures && d.pictures.length > 1) button('place-photo', 'Foto ' + (s.pictureIndex + 1) + '/' + d.pictures.length,
+            left + wide - 220, top + 158, 96, 36, { size: 16 });
+        button('fit', 'Ver ruta', left + wide - 116, top + 158, 104, 36, { size: 16 });
+        s.buttons.push({ id: 'point-card', x: left, y: top, w: wide, h });
+        if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x: left, y: top, w: wide, h });
     }
     function settings() {
         [['charging', 'Añadir paradas de carga'], ['tolls', 'Utilizar peajes'], ['motorways', 'Utilizar autopistas']].forEach(([key, label], i) => {
@@ -368,7 +400,7 @@ function controls(cv, ui, nav, now = Date.now()) {
         header(titles[s.panel] || 'Navegación');
         if (s.panel === 'search') { if (s.keyboard) keyboard(); else list(); }
         else if (s.panel === 'detail') detail();
-        else if (s.panel === 'route') route();
+        else if (s.panel === 'route') { route(); if (s.pointCard) routePoint(); }
         else if (s.panel === 'settings') {
             row('route-settings', 'Navegación', y + 86, 'route-panel', 'Ruta, recargas y aspecto');
             row('assistant:settings', 'Asistente', y + 162, 'assistant', 'Proveedor, voz y API key', !ui.assistant);

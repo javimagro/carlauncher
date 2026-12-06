@@ -3,6 +3,7 @@
 // Read-only route observer. User commands live separately in navegacion-acciones.
 const net = require('net');
 const { StringDecoder } = require('string_decoder');
+const { poiId } = require('./navegacion-detalle.js');
 const { createActions } = require('./navegacion-acciones.js');
 const { instruction, description } = require('./navegacion-indicaciones.js');
 const { createDisplays } = require('./navegacion-pantallas.js');
@@ -50,7 +51,7 @@ function tripSummary(trips, route) {
         return Object.assign({ name: locationName(s.destination), charging: s.isERouteTripSegment === true,
             id: Number.isSafeInteger(s.tripSegmentID) && s.tripSegmentID >= 0 ? s.tripSegmentID : undefined,
             completed: s.destinationStatus === 'PASSED',
-            destinationType: s.destinationType, preferences: preferences ? {
+            destinationType: s.destinationType, poiId: poiId(point && point.poiID), preferences: preferences ? {
                 enabled: preferences.eRoutesOn === true,
                 arrivalMinimum: Number.isInteger(preferences.minSoCAtFinalDestination) && preferences.minSoCAtFinalDestination <= 100
                     ? preferences.minSoCAtFinalDestination : null

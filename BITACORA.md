@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-07 · Fichas de puntos del itinerario
+
+- Comparado el flujo de Carlinkit en la revisión 788be1ca. Un toque en una fila del itinerario encuadra el punto sin abrir la ficha. Tocar el marcador abre los detalles sobre el mapa y conserva el itinerario. Se puede cerrar la ficha o recuperar la vista general. En un guiado iniciado por BMWLauncher se conserva el origen conocido.
+- La ficha conserva el identificador de POI de BMW para consultar cualquier categoría. Muestra los datos marcados como visibles y las imágenes HTTPS facilitadas en el campo de fotos. Usa el auxiliar de imágenes existente. Cerrar, cambiar de punto o perder la vista cancela la espera y evita sustituir la ficha actual por una respuesta vieja. Para una dirección o un origen sin POI asociado se muestran las coordenadas.
+- Se verifica en simulador la diferencia entre tocar fila y marcador, conservación de ruta, respuestas tardías y cancelación de imágenes. Queda probar en el i4 qué campos devuelve BMW. Para volver al comportamiento anterior, reinstala la app y el motor de la [0.2.73](https://github.com/javimagro/carlauncher/releases/tag/v0.2.73).
+
 ## 2026-12-07 · Perfil intermedio de Android Auto y ensayo del trazado previo
 
 - La 0.2.71 y la 0.2.72 comparten el mismo perfil MAIN. El puente 1.0.8 usa una ventana intermedia entre los dos perfiles distintos más recientes, de 1340 × 660 en pantalla de 520 px y 1312 × 712 en la de 572 px. Se conserva el flujo 1920 × 1080 y el recorte exacto de imagen y toque. El perfil se activa al cargar el puente actualizado. La ubicación de la barra la decide el teléfono y queda por confirmar en el i4.
