@@ -493,7 +493,7 @@ function createNavigationUI(options, invalidate) {
         },
         update(nav, vehicle, visible, now = Date.now()) {
             if (on && !visible) releaseDetail();
-            if (!visible || !nav.points.length) routeLayer.clear();
+            if (!visible || !nav.points.length && !nav.preview) routeLayer.clear();
             if (!visible) zoomMotion = mapWaitSince = undefined;
             state.nav = nav; on = visible;
             state.location = vehicle.location;

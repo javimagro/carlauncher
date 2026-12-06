@@ -3,14 +3,17 @@
 // One client owns the MAIN format from acquisition through restoration.
 // The playback worker creates it once its session has focus.
 const base = '/tmp/bmwlauncher-aa-margins-13006';
-const marker = 'javi-aa-format/1.0.7';
+const marker = 'javi-aa-format/1.0.8';
 const statusLimit = 768; // Matches the v3 native server's bounded line buffer.
 const profiles = Object.freeze({
-    normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 328, y: 228, w: 1264, h: 624, width: 948, height: 468 }),
-    alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 330, y: 198, w: 1260, h: 684, width: 840, height: 456 })
+    normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 290, y: 210, w: 1340, h: 660, width: 938, height: 462 }),
+    alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 304, y: 184, w: 1312, h: 712, width: 984, height: 534 })
 });
 const previousCrop = {
-    'javi-aa-format/1.0.6': profiles,
+    'javi-aa-format/1.0.7': {
+        normal: { x: 328, y: 228, w: 1264, h: 624, width: 948, height: 468 },
+        alto: { x: 330, y: 198, w: 1260, h: 684, width: 840, height: 456 }
+    },
     'javi-aa-format/1.0.5': {
         normal: { x: 270, y: 200, w: 1380, h: 680, width: 966, height: 476 },
         alto: { x: 276, y: 168, w: 1368, h: 744, width: 912, height: 496 }
@@ -28,6 +31,7 @@ const previousCrop = {
         alto: { x: 94, y: 70, w: 1730, h: 940, width: 1038, height: 564 }
     }
 };
+previousCrop['javi-aa-format/1.0.6'] = previousCrop['javi-aa-format/1.0.7'];
 const monotonic = () => { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1000000; };
 const fault = code => { const e = new Error(code); e.code = code; return e; };
 const validPid = pid => Number.isInteger(pid) && pid > 1 && pid <= 2147483647;
@@ -369,7 +373,7 @@ function createFormat(options) {
         return pending.promise;
     }
     function reportFuel(fuel) {
-        if (bridgeMarker !== marker || !last || last.phase !== 'active' || !setAccepted ||
+        if (![marker, 'javi-aa-format/1.0.7'].includes(bridgeMarker) || !last || last.phase !== 'active' || !setAccepted ||
             queued || expected.length > 1 || expected.some(command => command.kind === 'FUEL') ||
             closing || !fuel ||
             !Number.isInteger(fuel.level) || fuel.level < 0 || fuel.level > 100) return false;

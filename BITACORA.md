@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-07 · Perfil intermedio de Android Auto y ensayo del trazado previo
+
+- La 0.2.71 y la 0.2.72 comparten el mismo perfil MAIN. El puente 1.0.8 usa una ventana intermedia entre los dos perfiles distintos más recientes, de 1340 × 660 en pantalla de 520 px y 1312 × 712 en la de 572 px. Se conserva el flujo 1920 × 1080 y el recorte exacto de imagen y toque. El perfil se activa al cargar el puente actualizado. La ubicación de la barra la decide el teléfono y queda por confirmar en el i4.
+- El trazado previo tiene entrada validada y pruebas de sesión en el simulador. Se ha corregido el dibujo del borde blanco que podía tapar el tramo azul en rutas con muchos puntos. Sigue pendiente validar la consulta interna de puntos en la unidad. [Contrato y límites de la vista previa](NAVEGACION-MGU21.md#trazado-antes-de-iniciar-el-guiado--0273).
+- Los ensayos locales comprueban encuadre y toque en ambas alturas con `node --test emulator/split/*.test.js`, capturas con `node tools/Previsualizar-Navegacion.js` y la compilación del puente con NDK 28.2, sysroot GNU y Zig 0.14.1. Para volver al perfil anterior, reinstala la app, el motor y el puente de la [0.2.72](https://github.com/javimagro/carlauncher/releases/tag/v0.2.72).
+
 ## 2026-12-06 · Itinerario BMW y cálculo local de paradas
 
 - Comparado el panel de ruta de CarLauncher Android y contrastados con el catálogo MGU21 los contratos de búsqueda por ruta, posición lateral, información de tramos y modificación de guiado. Se integra un planificador con sesiones propias y una vista dividida con selección de puntos. El exportador del firmware exige guiado activo para entregar el trazado.

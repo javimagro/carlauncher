@@ -1,5 +1,11 @@
 # Navegación de BMWLauncher · MGU21
 
+## Trazado antes de iniciar el guiado · 0.2.73
+
+- En la revisión local de NavController y GeniviAdapter, el exportador OAP `exportActiveRoute` sigue exigiendo guiado. El método interno `getWgsPositionsOnRoute` de `org.genivi.navigation.routingext.RoutingExt:v12_2` (servicio `0xfa8b`, instancia `1`, método `0x0013` en el proxy local) recibe un identificador de ruta interno y distancias hasta el destino. `GeniviAdapter::executeGetWgsPositionsOnRoute` comprueba que la ruta exista y esté calculada. La API nativa es candidata para obtener la geometría antes de iniciar el guiado.
+- El catálogo OAP disponible no anuncia ese servicio. Queda por validar en el i4 el acceso del cliente con los permisos de fábrica y la correspondencia entre el identificador de la sesión OAP propia y el handle de RoutingExt. La versión instalada no hace esa consulta. En la MGU el itinerario sigue mostrando las paradas y el trazado llega al iniciar el guiado si lo entrega el exportador.
+- Se ha probado en el simulador una entrada acotada de hasta 960 posiciones. Comprueba identidad, proximidad al origen y al destino, pasos por las paradas y cobertura. Una respuesta tardía de una sesión cerrada se descarta. El mapa encuadra el trazado completo antes de pulsar Iniciar y al seleccionar una parada amplía su posición y muestra su información. La captura usa coordenadas de prueba y no contiene cartografía.
+
 ## Jerarquía de vías BMD
 
 El lector de `libnav_ndslib.so` en `0x24ff70` carga una tabla de palabras de 17 bits. Para las líneas de tipo 1, la rama de `0x24fd1c` y `0x241360` lee un índice de esa tabla o la palabra de 17 bits directamente. En la muestra completa `NHE19EI9` de Europe JOY 2026-4, el valor desplazado 13 bits distingue la red principal de las vías de detalle. En ventanas de Lorca y Cartagena, el valor 0 recorre los ejes de autopista, los valores 2 y 3 aparecen en la red principal, el 4 en colectoras y el 5 domina en el callejero de nivel 11. El 6 aparece en vías menores. El nivel 5 de la misma región conserva los valores 0, 2 y 3.

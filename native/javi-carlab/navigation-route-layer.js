@@ -21,6 +21,7 @@ function createRouteLayer() {
         if (lastKey !== key) {
             recording = recording || new Recorder(cv.w, cv.h);
             recording.reset();
+            const visibleSegments = [];
             let previous = projection.groundWorld(points[0], points[1]), next = [0, 0];
             for (let i = 2; i < points.length; i += 2) {
                 projection.groundWorld(points[i], points[i + 1], next);
@@ -28,10 +29,13 @@ function createRouteLayer() {
                 previous = next; next = reused;
                 const visible = line && clipSegment(line[0], line[1], box);
                 if (!visible) continue;
-                const [a, b] = visible;
-                recording.line(a[0], a[1], b[0], b[1], 11, night ? '#143A5C' : '#FFFFFF');
-                recording.line(a[0], a[1], b[0], b[1], 6, night ? '#74C0FF' : '#2375CD');
+                visibleSegments.push(visible);
             }
+            // Draw the whole outline first so the next short segment cannot cover the blue stroke.
+            for (const [a, b] of visibleSegments)
+                recording.line(a[0], a[1], b[0], b[1], 11, night ? '#143A5C' : '#FFFFFF');
+            for (const [a, b] of visibleSegments)
+                recording.line(a[0], a[1], b[0], b[1], 6, night ? '#74C0FF' : '#2375CD');
             lastKey = key;
         }
         cv.append(recording);

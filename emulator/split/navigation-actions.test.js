@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { createActions, contracts, tripDefinition, routeOptions } = require('../../apps/javi_carlauncher/navegacion-acciones');
+const { createNavigation, distance } = require('../../native/javi-carlab/navigation-model');
+const scene = require('../../native/javi-carlab/navigation-scene');
 const { instruction } = require('../../apps/javi_carlauncher/navegacion-indicaciones');
 const { world, geo, project, fit, clipSegment, createMap } = require('../../native/javi-carlab/navigation-map');
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
@@ -16,7 +18,7 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
 const address = { optionPOILocation: { coordinatesValid: true, heightValid: false, latitude: 40.4168, longitude: -3.7038, name: 'Museo de prueba', naviLocation: { opaque: 'kept' } } };
 const defaults = { costModel: 'FASTEST', routePreferences: [{ type: 'FERRIES', action: 'AVOID' }], detourPreference: 'AUTOMATIC',
     eRoutePreference: { eRoutesOn: true, minSoCAtChargingStation: 10, minSoCAtFinalDestination: 10, preferBmwChargingStations: false } };
-function fixture() {
+function fixture(options) {
     const calls = [], events = {}, proxies = {}; let time = 0, session = 10, definition;
     function event(name) { return { subscribe: async (fn) => { events[name] = fn; return name; }, unsubscribe: async () => { delete events[name]; calls.push(['unsubscribe', name]); } }; }
     Object.keys(contracts).forEach((key) => {
@@ -41,7 +43,7 @@ function fixture() {
     proxies.routing.getTripDefinition = async () => ({ GenericRouteSessionError: 0, tripDefinition: definition });
     proxies.trips.currentTrips = { getValue: async () => [] };
     const builders = { buildAndInitTypedProxy: async (name) => proxies[Object.keys(contracts).find((k) => contracts[k].name === name)] };
-    const engine = createActions(builders, { now: () => time, sleep: async (n) => { time += n; } });
+    const engine = createActions(builders, Object.assign({ now: () => time, sleep: async (n) => { time += n; } }, options));
     function results(poi, id) {
         const sessionID = id || session;
         const row = { key: 3, poiName: 'Museo de prueba', type: 'POI', poiID: { id: '123', sourceId: 1 }, distanceToPOI: { unit: 'KM', displayLength: 1.2, rawLengthMeter: 1200 } };
@@ -329,6 +331,45 @@ test('preview waits for BMW calculation, starts only on command, and hiding pres
     await f.engine.stop();
     assert.equal(f.calls.some((c) => c[0] === 'stopGuidance'), false);
     assert.equal(f.calls.some((c) => c[0] === 'deleteSession' && c[1].sessionID === 80), false);
+});
+
+test('validated calculated geometry reaches the route panel while guidance is still inactive', async () => {
+    const origin = { latitude: 40.4068, longitude: -3.7038 }, final = address.optionPOILocation;
+    const metres = Math.round(distance(origin, final));
+    const query = (route, offsets) => ({ route, points: offsets.map(offset => ({
+        latitude: final.latitude + offset / metres * (origin.latitude - final.latitude), longitude: final.longitude
+    })) });
+    for (const change of ['none', 'foreign', 'closed']) {
+        let reply;
+        const f = fixture({ previewQuery: (route, offsets) => new Promise(resolve => {
+            reply = () => resolve(query(change === 'foreign' ? { sessionID: 81, routeHandle: route.routeHandle } : route, offsets));
+        }) });
+        await select(f);
+        await f.engine.command({ request: 3, action: 'route', origin });
+        f.events['routing.routeInfoUpdate']({ routeInfoList: [{ routeIdentifier: { sessionID: 80, routeHandle: 3 }, routeInfos: [{
+            key: 'ROUTE_INFO', value: { sectionInfo: { length: { rawLengthMeter: metres }, duration: { timebase: 'SECONDS', duration: 80 } } }
+        }] }] });
+        await flush();
+        assert.equal(typeof reply, 'function');
+        if (change === 'closed') await f.engine.command({ request: 4, action: 'cancel' });
+        reply();
+        await flush();
+        const controls = f.engine.snapshot(), model = createNavigation();
+        model.receive({ at: 1000, state: 'inactive', route: null, segments: [], controls }, 1000);
+        const nav = model.snapshot(1000);
+        const route = scene.routePoints({ nav, controls, panel: 'route' });
+        if (change === 'none') {
+            assert.equal(controls.status, 'preview');
+            assert.equal(nav.state, 'inactive');
+            assert(route.length > 10);
+            assert.deepEqual(route[0], origin);
+            assert.equal(f.calls.some(([method]) => method === 'startGuidance'), false);
+        } else {
+            assert.equal(route.length, 0);
+            assert.equal(nav.preview, undefined);
+        }
+        await f.engine.stop();
+    }
 });
 
 test('failed add-stop retries the same trip without duplicating the charger', async () => {
