@@ -249,7 +249,7 @@ function createNavigationUI(options, invalidate) {
             if (typeof enabled === 'boolean') setGuidanceSetting('voiceGuidanceEnabled', !enabled);
             return;
         }
-        if (id === 'assistant' && api.assistant) {
+        if ((id === 'assistant' || id === 'search-voice') && api.assistant) {
             if (state.panel !== 'none') activate('close');
             if (!api.assistant.toggleVoice() && api.assistant.state.status === 'error')
                 notify(api.assistant.state.message, 'warning');

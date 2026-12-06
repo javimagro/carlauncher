@@ -89,7 +89,7 @@ test('tool allowlist rejects arbitrary actions and matching preserves ambiguous 
     assert.deepEqual(matching([{ name: 'Clásica' }], 'clasica'), [{ name: 'Clásica' }]);
 });
 
-test('the BMW map exposes text, keeps active guidance during an assistant search and leaves failed requests in the conversation', async (t) => {
+test('assistant text remains in settings and searches preserve active guidance', async (t) => {
     const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
     const { controls } = require('../../native/javi-carlab/navigation-panels');
     const { Recorder } = require('../../emulator/split/software-renderer');
@@ -104,9 +104,13 @@ test('the BMW map exposes text, keeps active guidance during an assistant search
         instruction: { kind: 'intersection', direction: 'LEFT', road: 'Ejemplo', metres: 100 }, points: [], energy: { destinationSoc: 28 } };
     ui.update(nav, {}, true);
     controls(new Recorder(1960, 520), ui, nav);
-    const button = ui.state.buttons.find(b => b.id === 'assistant:open-text');
-    assert(button);
-    for (const phase of ['down', 'up']) ui.touch(phase, button.x + button.w / 2, button.y + button.h / 2);
+    assert(!ui.state.buttons.some(b => b.id === 'assistant:open-text'));
+    for (const id of ['settings', 'assistant:settings', 'assistant:open-text']) {
+        controls(new Recorder(1960, 520), ui, nav);
+        const button = ui.state.buttons.find(b => b.id === id);
+        assert(button);
+        for (const phase of ['down', 'up']) ui.touch(phase, button.x + button.w / 2, button.y + button.h / 2);
+    }
     assert.equal(ui.state.panel, 'assistant');
     assert.equal((await commands('navigate_to', { destination: 'Avenida de la Paz' }, () => true)).status, 'unavailable');
     assert.equal(ui.state.panel, 'assistant');

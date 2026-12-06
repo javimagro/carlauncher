@@ -273,16 +273,17 @@ function controls(cv, ui, nav, now = Date.now()) {
     const showSearch = s.panel === 'none' && (nav.state !== 'active' || !nav.instruction);
     const orientationIcon = { perspective: 'camera-car', heading: 'center', north: 'camera-north' }[s.orientation];
     const toolbar = [['settings', 'settings'], ['audio', voice === false ? 'audio-muted' : 'audio'],
-        ['chargers', 'chargers'], ['recent', 'recent'], ['orientation', orientationIcon]];
-    if (!showSearch) toolbar.push(['assistant', 'assistant']);
+        ['chargers', 'chargers'], ['recent', 'recent'], ['orientation', orientationIcon], ['assistant', 'assistant']];
     const toolbarX = map.x + 12, toolbarY = map.y + 10, buttonSize = 50, step = 56;
     toolbar.forEach((a, i) =>
         button(a[0], '', toolbarX, toolbarY + i * step, buttonSize, buttonSize,
             { circle: true, circleInset: 3, icon: a[1], scale: .70,
             disabled: a[0] === 'audio' && (typeof voice !== 'boolean' || busy) || a[0] === 'assistant' && !ui.assistant }));
-    const zoomY = toolbarY + (toolbar.length - 1) * step + buttonSize + 8;
-    button('zoom-in', '', toolbarX, zoomY, buttonSize, 40, { icon: 'zoom-in', scale: .86, disabled: !s.camera });
-    button('zoom-out', '', toolbarX, zoomY + 46, buttonSize, 40, { icon: 'zoom-out', scale: .86, disabled: !ready });
+    const zoomOutY = map.y + map.h - buttonSize - 18;
+    button('zoom-in', '', toolbarX, zoomOutY - buttonSize - 12, buttonSize, buttonSize,
+        { circle: true, circleInset: 3, icon: 'zoom-in', scale: .86, disabled: !s.camera });
+    button('zoom-out', '', toolbarX, zoomOutY, buttonSize, buttonSize,
+        { circle: true, circleInset: 3, icon: 'zoom-out', scale: .86, disabled: !ready });
     if (s.panel === 'none') {
         if (s.roadAlertObstacles && ui.assistant && ui.assistant.state.indicator)
             s.roadAlertObstacles.push({ x: map.x + map.w - 210, y: map.y + map.h / 2 - 60, w: 188, h: 114 });
@@ -294,11 +295,10 @@ function controls(cv, ui, nav, now = Date.now()) {
             s.buttons[s.buttons.length - 1].w -= voiceWidth;
             icon(cv, 'search', x + 27, y + 26, p.secondary, p.control, .86);
             text('Buscar destino o lugar', x + 53, y + 33, 23, p.text);
-            s.buttons.push({ id: 'assistant', x: micX, y, w: voiceWidth, h: 52, disabled: !ui.assistant });
+            s.buttons.push({ id: 'search-voice', x: micX, y, w: voiceWidth, h: 52, disabled: !ui.assistant });
             icon(cv, 'assistant', micX + voiceWidth / 2, y + 26, ui.assistant ? p.text : p.secondary, p.control, .9);
             if (nav.state !== 'active') destinationRows(s.quickDestinations, searchWidth);
         }
-        if (ui.assistant) button('assistant:open-text', 'Asistente', x + 574, y, 168, 52, { card: true });
         if (ready && ui.canRecenter()) {
             const view = layout.viewport(s);
             const left = nav.state === 'active' ? layout.eta().x + layout.eta().w : view.x;
