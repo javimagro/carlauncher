@@ -7,6 +7,7 @@ const { createBmwMap, streetZoom } = require('../../native/javi-carlab/navigatio
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
 const { cameraProjection, clipSegment, geo, world } = require('../../native/javi-carlab/navigation-map');
+const { degrees } = require('../../native/javi-carlab/navigation-nds-mesh');
 const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
 const { map } = require('../../native/javi-carlab/drivehub-state');
@@ -251,6 +252,34 @@ test('perspective foreshortens distant streets and inverts touch with a rotated 
     assert.ok(Math.abs(resolved.longitude - target.longitude) < 1e-8);
     assert.equal(view.segment([0, view.near + 1], [1, view.near + 2]), null);
     assert.ok(view.clipTriangle([[0, 0], [1, 0], [0, view.near + 10]]).flat().every(Number.isFinite));
+});
+
+test('BMW map draws first without models and only adds them in the perspective view', (t) => {
+    const child = worker(), bmw = createBmwMap(() => {}, () => child);
+    t.after(() => bmw.close());
+    const cv = new Recorder(1960, 520);
+    const camera = { ...location, zoom: streetZoom, perspective: true };
+    bmw.update(camera, true, 0);
+    assert.equal(child.requests[0].models, undefined);
+    deliver(child);
+    bmw.draw(cv, false);
+    const ground = cv.words().length;
+    bmw.update(camera, true, 300);
+    const detail = child.requests[1];
+    assert.equal(detail.models, true);
+    const east = Math.round(location.longitude / degrees), north = Math.round(location.latitude / degrees);
+    child.emit('message', { seq: detail.seq, version: 'test', tiles: [], models: [{
+        points: [[east, north, 1700], [east + 3000, north, 1700], [east, north + 3000, 1700]],
+        indices: [0, 1, 2]
+    }] });
+    bmw.draw(cv.reset(), false);
+    const roof = pack([241, 246, 251, 255]);
+    assert.ok(cv.words().length > ground, 'adds the elevated roof to the frame');
+    assert.ok(cv.words().includes(roof));
+    bmw.update({ ...camera, perspective: false }, true, 600);
+    bmw.draw(cv.reset(), false);
+    assert.ok(!cv.words().includes(roof));
+    assert.equal(child.requests.at(-1).models, undefined);
 });
 
 test('screen settings and renderer visibility start and stop the BMW map separately from AA', async (t) => {

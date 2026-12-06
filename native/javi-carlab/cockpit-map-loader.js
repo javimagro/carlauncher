@@ -10,6 +10,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let child, pending, sequence = 0, retryAt = 0, loadedUntil = 0;
     let wanted = '', loaded = '', state = 'waiting', tiles = new Map(), revision = 0;
     let version, cachedVertices = 0, currentKeys = [], latestIds, latestAt;
+    let models = [], relief = [], details = {};
     function stop(keepTiles) {
         const previous = child;
         child = undefined;
@@ -19,6 +20,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (!keepTiles) {
             tiles = new Map();
             cachedVertices = 0;
+            models = [];
+            relief = [];
             version = undefined;
             loaded = '';
             state = 'waiting';
@@ -65,8 +68,12 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 if (message.version !== version) {
                     tiles.clear();
                     cachedVertices = 0;
+                    models = [];
+                    relief = [];
                     version = message.version;
                 }
+                if (!stale && completed.models) models = Array.isArray(message.models) ? message.models : [];
+                if (!stale && completed.relief) relief = Array.isArray(message.relief) ? message.relief : [];
                 for (const [id, lines, meshes] of message.tiles) {
                     if ((useful && !useful.has(id)) || (!lines.length && !meshes.length)) continue;
                     const unpack = (line, includeBounds) => {
@@ -121,13 +128,16 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         const worker = child || open(now);
         if (!worker) return;
         const seq = ++sequence;
-        pending = { seq, key: wanted, now, timeout: setTimeout(() => {
+        pending = { seq, key: wanted, now, models: details.models, relief: details.relief, timeout: setTimeout(() => {
             retryAt = now + 12000;
             state = 'unavailable';
             stop(true);
             onChange();
         }, 6500) };
-        worker.send({ seq, keys: ids }, error => {
+        const message = { seq, keys: ids };
+        if (details.models) message.models = true;
+        if (details.relief) message.relief = details.relief;
+        worker.send(message, error => {
             if (error && child === worker && pending && pending.seq === seq) {
                 retryAt = now + 5000;
                 state = 'unavailable';
@@ -137,12 +147,14 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         });
     }
 
-    function update(ids, now) {
-        const key = ids.slice().sort((a, b) => a - b).join(',');
+    function update(ids, now, layers = {}) {
+        const key = ids.slice().sort((a, b) => a - b).join(',') + (layers.models ? ':models' : '') +
+            (layers.relief ? ':relief:' + layers.relief.slice().sort((a, b) => a - b).join(',') : '');
         if (key !== wanted) {
             wanted = key;
             currentKeys = Array.from(new Set([].concat(...ids.map(id => tileParents(id))))).reverse();
         }
+        details = layers;
         latestIds = ids;
         latestAt = now;
         request(ids, now);
@@ -165,6 +177,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         update,
         roads: (ids, includeAncestors = false) => [].concat(...selectTiles(ids, 'roads', 11, includeAncestors).map(tile => tile.roads)),
         terrain: ids => selectTiles(ids, 'terrain', 9, true).sort((a, b) => a.level - b.level),
+        models: () => models,
+        relief: () => relief,
         status: () => state, loading: () => !!pending, revision: () => revision,
         suspend: () => stop(true), close: () => stop(false)
     };

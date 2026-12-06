@@ -8,6 +8,20 @@ El lector de `bodyGeometryBlobTable` de `libnav_ndslib.so` del i4 (`37d89e92fc37
 
 El cuerpo 4099 de `LME19EI9` llegó hasta los dos bits finales de relleno con 3.909 caras e índices dentro de rango. La vista de laboratorio aplica iluminación y sombra propias a uno de sus grupos. Algunos orígenes más desplazamientos XY apuntan a poblaciones coherentes al convertirlos a coordenadas NDS. La altura absoluta, la asociación de cada cuerpo con su posición y la cobertura de edificios urbanos requieren todavía contraste contra el árbol espacial y teselas de la misma zona. El mapa de la aplicación sigue cargando solo superficies y vías BMD. [Capas de visualización NDS](https://nds-association.org/nds-international-navigation-challenges-1/).
 
+### Integración de los objetos en 0.2.68
+
+Se siguió el lector del árbol espacial desde `0x261696`. Una hoja de detalle define un rectángulo orientado en torno a un centro, un intervalo de alturas y referencias a grupos dentro de cuerpos. Se compararon 183 grupos con el rectángulo horizontal de sus hojas en seis miembros completos y los 183 coinciden. El lector entiende los atributos observados 243, 248 y 249. Comprobó los índices de 121.764 caras en 34 cuerpos. El mapa carga solo los miembros LME y MCE de las regiones visibles y verifica también los límites verticales antes de dibujar cada grupo.
+
+El panel central solicita primero el mapa BMD. En perspectiva, a partir de zoom 16,25, solicita los modelos locales en el auxiliar NDS. El sombreado usa las normales de las caras calculadas con los vértices. La altura de cada modelo parte del límite inferior de su hoja y el suelo de BMD se mantiene plano. La disponibilidad depende de los modelos que incluya cada región. Se dibujaron mallas reales en Lorca y Praga sobre una base de calles sintética en el emulador.
+
+### Relieve de Europe JOY en 0.2.68
+
+`ROOT.NDS` declara el producto europeo DTM en `TE__/0TE__EI9.NDS`. Se descargaron las 50 piezas de Europe JOY 2026-4 necesarias para extraer el catálogo y `TE__/NDE__BC4.NDS`. Ambos pasaron el CRC del ZIP. El miembro de 404.160.512 bytes tiene SHA-256 `0c73c4ee1f1cc373f0b600e270d97982f8309ce34315b1d9c32ea78d4a6d7a9a`. Se conserva fuera del repositorio. [Documentación de la descarga BMW](https://bmw-digital.my.site.com/bmwspain/s/article/Gu%C3%ADa-BMW-How-To-Actualizaci%C3%B3n-de-mapas-Actualizaci%C3%B3n-manual-de-mapas-Download-Manager-DLM20-Guardar-mapa-en-memoria-USB-PvKNz).
+
+La biblioteca nativa consulta `dtmBdamTileTable` con sus patrones de tesela. En el producto comprobado, cada vértice utiliza coordenadas NDS respecto al centro de la tesela y altura en metros respecto a `tileAltitude`. Dos particiones triangulares ocupan toda la tesela. Las otras cuatro repiten la superficie con recortes para transiciones de nivel. BMWLauncher valida la cobertura de las dos primeras y utiliza sus pendientes para sombrear la base, con iluminación interpolada entre vértices. Los edificios tienen volumen. El sombreado del terreno conserva la posición de las calles, del vehículo y de la ruta.
+
+Se leyeron 525 teselas de niveles 9, 10 y 11 de siete zonas, con 84.913 caras. Los ejemplos de validación incluyen el Teide, Guadarrama y el Mediterráneo. El lector de producción se limita a este formato validado de teselas completas sin patrón separado. Un miembro ausente o incompatible conserva el dibujo BMD. La cobertura y la fluidez en el i4 quedan pendientes.
+
 ## Búsqueda y detalle de los cargadores
 
 BMWLauncher obtiene la categoría de recarga de `POICategoryTree` en la MGU y solicita a `POISearch` resultados con su posición. La misma consulta `getPOIDetail` que resuelve las coordenadas alimenta las dos líneas de la lista. La ficha seleccionada admite hasta doce atributos que BMW marca como visibles. Conserva las etiquetas, unidades explícitas y opciones recibidas. Los POI sin información adicional lo indican. El catálogo del firmware identifica el servicio `navigation.charging.Charging` como gestor de reservas y contratos.

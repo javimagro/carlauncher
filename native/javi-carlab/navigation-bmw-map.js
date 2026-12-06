@@ -5,14 +5,19 @@ const { world, geo, cameraProjection } = require('./navigation-map');
 const { createMapLoader } = require('./cockpit-map-loader');
 const { mapDetailLevel, tileWindow } = require('./cockpit-nds-tiles');
 const { drawMapRoads } = require('./cockpit-free-map');
+const { prepareMesh, prepareRelief, drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
+const { reliefKeys } = require('./navigation-nds-relief');
 const { Recorder } = require('./vendor/kit_record');
 
 const streetZoom = 16.4;
 const minimumZoom = 10;
+const buildingZoom = 16.25;
 const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
 const palettes = {
     day: {
         land: '#D6DEDA', urban: '#E8EAEB', water: '#92BBD0', distance: [233, 239, 244, 154],
+        buildings: { roof: [223, 228, 233], wall: [161, 174, 186], contrast: 24 },
+        relief: { shade: [50, 64, 77], light: [255, 254, 240] },
         roads: {
             road: { color: '#F5F6F6', edge: '#BDC5C8', width: 2.5, minZoom: 14.5 },
             linked: { color: '#F0F2F4', edge: '#929EA9', width: 3.8, minZoom: 0 }
@@ -20,6 +25,8 @@ const palettes = {
     },
     night: {
         land: '#283635', urban: '#35404D', water: '#1C455E', distance: [42, 63, 86, 144],
+        buildings: { roof: [83, 103, 120], wall: [50, 67, 82], contrast: 18 },
+        relief: { shade: [9, 20, 32], light: [104, 123, 140] },
         roads: {
             road: { color: '#6E7D89', edge: '#374450', width: 2.4, minZoom: 14.5 },
             linked: { color: '#ADB2B7', edge: '#525D6B', width: 3.6, minZoom: 0 }
@@ -83,6 +90,7 @@ function roadBounds(projection, box) {
 function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
     let recording;
+    let rawModels, buildings, rawRelief, relief;
     let camera, projection, window, level, windowKey, tileKey, tiles, renderKey, nextReadAt = 0, active = false;
     let ready = false;
     function signature(c) {
@@ -97,6 +105,7 @@ function createBmwMap(invalidate, start) {
         windowKey = tileKey = renderKey = tiles = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
+        rawModels = buildings = rawRelief = relief = undefined;
     }
     return {
         update(next, visible, now = Date.now(), widestZoom) {
@@ -121,7 +130,10 @@ function createBmwMap(invalidate, start) {
                     tileKey = nextTileKey;
                 }
                 nextReadAt = now + 250;
-                source.update(tiles, now);
+                const detailed = ready && camera.perspective;
+                source.update(tiles, now, detailed ? {
+                    models: camera.zoom >= buildingZoom, relief: reliefKeys(tiles, zoom)
+                } : undefined);
             }
         },
         draw(cv, night) {
@@ -133,10 +145,26 @@ function createBmwMap(invalidate, start) {
                 recording.clip(area.x, area.y, area.w, area.h);
                 recording.fillRect(area.x, area.y, area.w, area.h, colors.land);
                 const terrain = drawMapTerrain(recording, projection, source.terrain(tiles), colors);
+                if (camera.perspective) {
+                    const ground = source.relief();
+                    if (ground !== rawRelief) {
+                        relief = prepareRelief(ground);
+                        rawRelief = ground;
+                    }
+                    drawMapRelief(recording, area, projection, relief, colors.relief);
+                }
                 const roadProjection = Object.assign({ overlaps: roadBounds(projection, window) }, projection);
                 const roads = drawMapRoads(recording, area, zoom, roadProjection, source.roads(tiles), colors.roads) ||
                     drawMapRoads(recording, area, zoom, roadProjection, source.roads(tiles, true), colors.roads);
                 ready = terrain || roads;
+                if (ready && camera.perspective && zoom >= buildingZoom) {
+                    const models = source.models();
+                    if (models !== rawModels) {
+                        buildings = models.map(({ points, indices }) => prepareMesh(points, indices));
+                        rawModels = models;
+                    }
+                    drawMapMeshes(recording, area, projection, buildings, 0, colors.buildings);
+                }
                 if (ready && camera.perspective) {
                     // The far ground gets a soft atmospheric tint. The route,
                     // vehicle and controls are drawn afterwards at full contrast.

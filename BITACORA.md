@@ -1,5 +1,13 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-06 · Objetos urbanos y relieve de Europe JOY
+
+- La vista central podía dibujar las superficies BMD, pero no leía los objetos con volumen. Ahora consulta el árbol espacial del miembro regional bajo demanda. Cada hoja selecciona los grupos visibles de un cuerpo y el mapa dibuja sus cubiertas y fachadas. Conserva el primer fotograma de calles sin esperarlos. La vista cenital y el cuadro conservan el mapa plano.
+- El lector se compiló con el NDK 28.2, avisos como errores para el fuente propio, ELF x86-64 y GLIBC hasta 2.14. SHA-256 `e8fc07d8aa1b9adbe309ff522d60558192b15b50468be6cad520e6327a552ffe`. En Linux bajo QEMU leyó una tesela BMD, 5.846 bytes de árboles espaciales, 58.696 del cuerpo seleccionado, 114 del catálogo DTM y 2.203 de relieve, incluidas las cabeceras IPC.
+- En Windows se verificó la carga con Node 8.16.2. La prueba de extremo a extremo pintó dos grupos de Lorca y uno de Praga sobre una base de calles sintética. Para 2.568 caras visibles de Praga, la preparación de órdenes en PC dio p50 de 3,14 ms y p95 de 4,02 ms en 200 repeticiones. La misma llamada con la capa vacía dio p95 de 0,008 ms. Estas cifras excluyen la reproducción por la GPU.
+- Se descargó y verificó el miembro DTM de Europe JOY. La capa de relieve difumina las pendientes reales entre vértices, se carga en paralelo con los edificios y conserva calles y ruta legibles. Se contrastaron 525 teselas de siete zonas y se verificó la escena completa en el emulador con el Teide. [Contrato y datos verificados](NAVEGACION-MGU21.md#relieve-de-europe-joy-en-0268).
+- Sigue pendiente medir cobertura y rendimiento en el i4. Para revertir, reinstala la app y el motor de la [0.2.67](https://github.com/javimagro/carlauncher/releases/tag/v0.2.67).
+
 ## 2026-12-06 · Acabado del mapa central y primera malla NDS
 
 - El mapa central usa terreno neutro, agua azul y una bruma más clara de día. En perspectiva, el grosor de las calles sigue la profundidad de cámara, con límites para que las del fondo sigan siendo legibles. La vista cenital y el mapa plano del cuadro conservan su proyección y grosor.
