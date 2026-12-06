@@ -9,6 +9,8 @@ const { Canvas } = require('../native/javi-carlab/vendor/kit_canvas');
 const { drawHome } = require('../native/javi-carlab/drivehub-view');
 const { energyBar, height, viewport, width } = require('../native/javi-carlab/drivehub-state');
 const { loadArtwork } = require('../native/javi-carlab/drivehub-data');
+const { readPreview } = require('../apps/javi_carlauncher/navegacion-previa');
+const { createNavigation, consume, distance } = require('../native/javi-carlab/navigation-model');
 const { createNavigationUI } = require('../native/javi-carlab/navigation-ui');
 const { vehicleReadings } = require('../native/javi-carlab/vehicle-readings');
 const output = path.resolve(height === 572 ? 'dist/navigation-preview-tall' : 'dist/navigation-preview');
@@ -35,6 +37,27 @@ const nav = { state: 'inactive', points: [], destinations: [], segments: [], the
 const ui = createNavigationUI({}, () => {});
 const data = { telemetry, home: 'ready', navigation: nav, navigationUi: ui, energy: [{ label: 'Ahora' }, { label: 'En la parada' }, { label: 'Tras recarga' }, { label: 'En destino' }] };
 const art = loadArtwork();
+async function previewFixture() {
+    const route = { sessionID: 80, routeHandle: 3 };
+    const vertices = [point, { latitude: 40.421, longitude: -3.69 }, { latitude: 40.423, longitude: -3.68 },
+        { latitude: 40.437, longitude: -3.66 }, controls.stops[0], { latitude: 40.455, longitude: -3.635 },
+        { latitude: 40.468, longitude: -3.635 }, { latitude: 40.477, longitude: -3.615 },
+        { latitude: 40.487, longitude: -3.588 }, { latitude: 40.499, longitude: -3.574 }, controls.stops[1]];
+    const distances = vertices.map((p, i) => i ? distance(vertices[i - 1], p) : 0);
+    const metres = distances.reduce((sum, d) => sum + d, 0);
+    function at(offset) {
+        let passed = metres - offset;
+        for (let i = 1; i < vertices.length; i++) {
+            if (passed > distances[i]) { passed -= distances[i]; continue; }
+            const a = vertices[i - 1], b = vertices[i], t = passed / distances[i];
+            return { latitude: a.latitude + t * (b.latitude - a.latitude), longitude: a.longitude + t * (b.longitude - a.longitude) };
+        }
+        return vertices[vertices.length - 1];
+    }
+    const geometry = await readPreview((id, offsets) => ({ route: id, points: offsets.map(at) }), route, point, controls.stops, metres);
+    assert.ok(geometry);
+    return { geometry, metres };
+}
 async function main() {
     let aaImage;
     try {
@@ -45,8 +68,9 @@ async function main() {
         const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada',
             'hud-cuadro', 'hud-cuadro-noche', 'hud-cuadro-sin-datos', 'hud-cuadro-error', 'voz-activa', 'voz-silenciada', 'guiado-noche', 'guiado-sin-bateria', 'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-cargadores', 'radar-bmw-teclado', 'radar-aa-noche', 'radar-aa-completo', 'radar-aa-controles'];
         const realStatus = ui.tiles.status, realDraw = ui.tiles.draw;
+        const fixture = await previewFixture();
         for (const scenario of scenarios) {
-            Object.assign(nav, { state: 'inactive', points: [], route: null, instruction: null, destinations: [], segments: [], presentation: undefined, energy: undefined });
+            Object.assign(nav, { state: 'inactive', points: [], route: null, preview: undefined, instruction: null, destinations: [], segments: [], presentation: undefined, energy: undefined });
             ui.tiles.status = realStatus; ui.tiles.draw = realDraw;
             data.roadAlert = data.aaUi = undefined;
             ui.state.offset = 0; ui.state.routeFocus = null; ui.state.routePage = 'summary'; ui.state.camera = Object.assign({ zoom: 16 }, point); ui.state.follow = true; data.toast = undefined;
@@ -86,13 +110,18 @@ async function main() {
                 if (scenario !== 'guiado-sin-bateria') nav.energy = { source: 'bmw', destinationSoc: 17 };
             }
             if (['ensayo-ruta', 'ensayo-parada'].includes(scenario)) {
-                ui.state.panel = 'route'; ui.state.routePage = 'stops'; nav.state = 'active'; nav.route = { key: '80:3' };
-                nav.points = [point, { latitude: 40.43, longitude: -3.73 }, controls.stops[0], { latitude: 40.48, longitude: -3.69 }, controls.stops[1]];
-                ui.tiles.status = () => ({ ready: true });
-                if (scenario === 'ensayo-parada') {
-                    ui.state.routeFocus = 'itinerary:0';
-                    ui.state.controls.stops = [Object.assign({ arrivalSoc: 18, departureSoc: 64, powerKw: 150, chargeSeconds: 1270 }, controls.stops[0]), controls.stops[1]];
-                }
+                ui.state.panel = 'route'; ui.state.routePage = 'stops';
+                ui.state.controls = Object.assign({}, ui.state.controls, { status: 'preview', plan: Object.assign({}, controls.plan,
+                    { origin: point, geometry: fixture.geometry, metres: fixture.metres, seconds: 1555, chargeStatus: 'ready' }) });
+                ui.state.controls.stops = [Object.assign({ arrivalSoc: 18, departureSoc: 64, powerKw: 150, chargeSeconds: 1270 },
+                    controls.stops[0]), controls.stops[1]];
+                const model = createNavigation();
+                const read = consume(frame => model.receive(frame, 1000));
+                assert.equal(read(Buffer.from(JSON.stringify({ version: 1, at: 1000, state: 'inactive', route: null,
+                    theme: 'day', electricRouting: null, destinationsKnown: true, destinations: [], segments: [], controls: ui.state.controls }) + '\n')), true);
+                Object.assign(nav, model.snapshot(1000));
+                assert.ok(nav.preview.points.length > 10);
+                if (scenario === 'ensayo-parada') ui.state.routeFocus = 'itinerary:0';
             }
             if (scenario.indexOf('ensayo-flecha') === 0 || scenario.indexOf('radar-') === 0) {
                 // Representative geometry for visual regression, never used in the installed app.
@@ -132,7 +161,12 @@ async function main() {
             } else if (scenario.indexOf('ensayo-') === 0) {
                 // Test fixture ONLY. Production createMap remains unavailable; no streets or map provider are invented.
                 ui.tiles.status = () => ({ ready: true });
-                ui.tiles.draw = (cv) => cv.text('ENSAYO GEOMÉTRICO · SIN CARTOGRAFÍA', 525, 90, 17, '#506278');
+                ui.tiles.draw = (cv) => {
+                    const route = scenario === 'ensayo-ruta' || scenario === 'ensayo-parada';
+                    const box = require('../native/javi-carlab/navigation-layout').viewport(ui.state);
+                    cv.text(route ? 'SIMULACIÓN · ANTES DE INICIAR' : 'ENSAYO GEOMÉTRICO · SIN CARTOGRAFÍA',
+                        box.x + box.w / 2, 60, 16, '#506278', { align: 'center' });
+                };
             }
             ui.state.nav = nav; ui.syncCamera(true);
             const cv = new Recorder(width, height), surface = new Canvas(width, height);

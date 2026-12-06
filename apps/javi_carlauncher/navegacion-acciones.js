@@ -3,6 +3,7 @@
 // Commands use private search/routing sessions. Opening a panel never changes guidance.
 const { clean, displayDetails, createDetailWatch } = require('./navegacion-detalle.js');
 const charge = require('./navegacion-carga.js');
+const { readPreview } = require('./navegacion-previa.js');
 const ns = 'de.bmw.infotainment.navigation.';
 const contracts = {
     search: { name: ns + 'freetextsearch.FreeTextSearch', methods: ['createSession', 'deleteSession', 'setCCPLocation', 'setConfiguration', 'startSearch', 'cancelSearch', 'getValidatedLocation', 'createViewByIndex', 'destroyView'], broadcasts: ['resultList', 'searchStatus', 'changedViewInfo'] },
@@ -342,6 +343,15 @@ function createActions(builders, options) {
             if (!primary && !successful) await discard(owner);
         }
     }
+    function preview(owner, view) {
+        if (!options.previewQuery || owner.previewStarted || !view || !view.origin || !Number.isFinite(view.metres)) return;
+        owner.previewStarted = true;
+        readPreview(options.previewQuery, owner.route, view.origin, owner.displayStops, view.metres).then(geometry => {
+            if (!geometry || closed || routeSession !== owner || owner.started || state.status !== 'preview' ||
+                !state.plan || state.plan.key !== geometry.key) return;
+            update({ plan: Object.assign({}, state.plan, { geometry }) });
+        }, () => {});
+    }
     function discard(owner) {
         return ignore(() => owner.p.deleteSession({ sessionID: owner.id }, 2000));
     }
@@ -467,6 +477,7 @@ function createActions(builders, options) {
         if (proposed) Object.assign(view, { metres: proposed.metres, seconds: proposed.seconds,
             detourSeconds: proposal.detourSeconds });
         update({ status: 'preview', plan: view, stops: displayStops.map(publicStop) });
+        preview(owner, view);
         if (proposed) return;
         try {
             owner.infoSubscription = await p.routeInfoUpdate.subscribe(event => {
@@ -475,8 +486,10 @@ function createActions(builders, options) {
                 const value = info && Array.isArray(info.routeInfos) && info.routeInfos.find(r => [1, 'ROUTE_INFO'].includes(r.key));
                 const section = value && value.value && value.value.sectionInfo;
                 const length = section && metres(section.length), duration = section && seconds(section.duration);
-                if (length !== null && duration !== null && length < 50000000 && duration < 604800)
+                if (length !== null && duration !== null && length < 50000000 && duration < 604800) {
                     update({ plan: Object.assign({}, state.plan, { metres: length, seconds: duration }) });
+                    preview(owner, state.plan);
+                }
             }); alive(token);
             await call(p, 'requestRouteInfoUpdate', { useNextDestination: false, routeIdentifier: owner.route, routeInfoKeyList: ['ROUTE_INFO'] }); alive(token);
         } catch (_) { alive(token); }

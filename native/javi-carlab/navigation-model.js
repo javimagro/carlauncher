@@ -83,6 +83,8 @@ function validControls(c) {
     return c.plan === null || c.plan && typeof c.plan.charging === 'boolean' && Number.isInteger(c.plan.arrival) && c.plan.arrival >= 0 && c.plan.arrival <= 100 &&
         (c.plan.key === undefined || text(c.plan.key, 32) && /^\d+:\d+$/.test(c.plan.key)) &&
         (c.plan.origin === undefined || validPoint(c.plan.origin)) &&
+        (c.plan.geometry === undefined || validPoint(c.plan.origin) && c.stops.length > 0 && c.plan.geometry && c.plan.geometry.key === c.plan.key &&
+            text(c.plan.geometry.encoded, 16000) && /^[?-~]+$/.test(c.plan.geometry.encoded)) &&
         (c.plan.chargeStatus === undefined || ['planning', 'ready', 'safe', 'unavailable', 'no-stop'].includes(c.plan.chargeStatus)) &&
         (c.plan.replacement === undefined || typeof c.plan.replacement === 'boolean') &&
         (c.plan.metres === undefined || Number.isFinite(c.plan.metres) && c.plan.metres >= 0 && c.plan.metres < 50000000) &&
@@ -144,12 +146,26 @@ function consume(receive) {
 }
 function createNavigation() {
     let data, receivedAt, geometry = [], encoded, endpointKey, geometryError;
-    let itinerary, itineraryKey, itineraryAt;
+    let itinerary, itineraryKey, itineraryAt, preview, previewEncoded, previewKey;
     const fresh = now => data && now >= receivedAt && now - receivedAt <= 5000 && now >= data.at && now - data.at <= 5000;
     return {
         theme(now) { return fresh(now) ? data.theme : 'auto'; },
         receive(frame, now) {
             data = frame; receivedAt = now;
+            const candidate = frame && frame.controls && frame.controls.status === 'preview' && frame.controls.plan;
+            const proposed = candidate && candidate.geometry;
+            if (!proposed) { preview = previewEncoded = previewKey = undefined; }
+            else if (previewEncoded !== proposed.encoded || previewKey !== proposed.key) {
+                previewEncoded = proposed.encoded; previewKey = proposed.key; preview = undefined;
+                const stops = frame.controls.stops;
+                try {
+                    const end = stops[stops.length - 1];
+                    const path = decodePolyline(proposed.encoded);
+                    if (path.length <= 960 && validPoint(candidate.origin) && validPoint(end) &&
+                        distance(path[0], candidate.origin) <= 400 && distance(path[path.length - 1], end) <= 200)
+                        preview = { key: proposed.key, points: path };
+                } catch (_) {}
+            }
             if (frame && frame.state === 'inactive') { itinerary = undefined; itineraryKey = undefined; }
             if (frame && frame.state === 'active' && frame.routeKey) {
                 if (itineraryKey !== frame.routeKey) { itinerary = undefined; itineraryKey = frame.routeKey; }
@@ -174,7 +190,7 @@ function createNavigation() {
             const current = data.route && now >= data.route.at && now - data.route.at < 60000;
             const stops = itinerary && data.state === 'active' && itineraryKey === data.routeKey &&
                 now >= itineraryAt && now - itineraryAt < 15000 ? itinerary : data.segments;
-            return Object.assign({}, data, { points: current ? geometry : [], geometryError, segments: stops });
+            return Object.assign({}, data, { points: current ? geometry : [], geometryError, segments: stops, preview });
         }
     };
 }

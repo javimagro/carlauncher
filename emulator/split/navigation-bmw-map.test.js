@@ -170,14 +170,12 @@ test('moving route emits the same clipped lines as geographic projection in both
         const camera = { ...location, bearing: night ? 110 : 20, zoom: 15, perspective: true, viewport: map };
         const projection = cameraProjection(camera);
         const expected = new Recorder(1960, 520), actual = new Recorder(1960, 520);
-        for (let i = 1; i < route.length; i++) {
-            const line = projection.segment(projection.ground(route[i - 1]), projection.ground(route[i]));
-            const clipped = line && clipSegment(line[0], line[1], map);
-            if (!clipped) continue;
-            const [a, b] = clipped;
-            expected.line(...a, ...b, 11, night ? '#143A5C' : '#FFFFFF');
-            expected.line(...a, ...b, 6, night ? '#74C0FF' : '#2375CD');
-        }
+        const segments = route.slice(1).map((point, i) => {
+            const line = projection.segment(projection.ground(route[i]), projection.ground(point));
+            return line && clipSegment(line[0], line[1], map);
+        }).filter(Boolean);
+        for (const [a, b] of segments) expected.line(...a, ...b, 11, night ? '#143A5C' : '#FFFFFF');
+        for (const [a, b] of segments) expected.line(...a, ...b, 6, night ? '#74C0FF' : '#2375CD');
         assert.ok(expected.words().length > 0);
         layer.draw(actual, route, camera, projection, map, night);
         assert.deepEqual(actual.words(), expected.words());

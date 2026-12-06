@@ -13,6 +13,7 @@ function routePoints(s) {
     const nav = s.nav || {}, plan = s.controls && s.controls.plan;
     // An active route export must never stand in for a different calculated preview.
     if (s.panel === 'route' && (switching(s) || s.controls && s.controls.status === 'calculating')) return noPoints;
+    if (s.panel === 'route' && plan && nav.preview && nav.preview.key === plan.key) return nav.preview.points;
     return s.panel !== 'route' || !plan || nav.route && plan.key === nav.route.key ? nav.points || noPoints : noPoints;
 }
 function stops(s) {

@@ -52,8 +52,8 @@ int bm_parse_command(const char *line, struct bm_command *out) {
         } else if (value.kind == BM_CMD_SET) {
             if (!last) return 0;
             uint32_t vertical, horizontal;
-            if (!strcmp(last + 1, "normal")) { vertical = 228; horizontal = 328; }
-            else if (!strcmp(last + 1, "alto")) { vertical = 198; horizontal = 330; }
+            if (!strcmp(last + 1, "normal")) { vertical = 210; horizontal = 290; }
+            else if (!strcmp(last + 1, "alto")) { vertical = 184; horizontal = 304; }
             else return 0;
             for (unsigned i = 0; i < 4; ++i) value.insets.present[i] = 1;
             value.insets.value[0] = value.insets.value[1] = vertical;
