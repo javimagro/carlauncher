@@ -3,6 +3,7 @@
 const { geo, world } = require('./navigation-map');
 const { mapOrientation } = require('./cockpit-free-map');
 const levels = [11, 13, 15];
+const roadClasses = ['highway', 'highway', 'arterial', 'arterial', 'collector', 'local', 'service', 'service'];
 
 function tileId(level, x, y) {
     let id = Math.pow(2, level + 16) | 0;
@@ -158,17 +159,20 @@ function decodeRoads(blob, id) {
     const group = bmdGroup(blob, 0x20);
     if (!group) return [];
     const { read, signed, var15 } = group;
-    const references = var15();
-    group.skip(references * 17);
+    const references = new Uint32Array(var15());
+    for (let i = 0; i < references.length; i++) references[i] = read(17);
     const paths = [], layers = read(8);
     let vertices = 0;
     for (let layer = 0; layer < layers; layer++) {
         const type = read(8), lines = read(16);
         for (let line = 0; line < lines; line++) {
             if (read(1)) read(8);
+            let kind = 'road';
             if (type === 1) {
-                if (read(1)) read(17);
-                else var15();
+                const attributes = read(1) ? read(17) : references[var15()];
+                // The BMD road hierarchy occupies the high bits of the same
+                // attribute word in both the palette and the inline form.
+                kind = attributes === undefined ? 'linked' : roadClasses[attributes >>> 13] || 'linked';
             }
             const count = group.count();
             vertices += count;
@@ -180,7 +184,7 @@ function decodeRoads(blob, id) {
                 if (Math.abs(east) > 2048 || Math.abs(north) > 2048) throw Error('BMD coordinates');
                 coordinates.push(point(level, x, y, east, north));
             }
-            if (coordinates.length > 1) paths.push({ kind: type === 1 ? 'linked' : 'road', points: coordinates });
+            if (coordinates.length > 1) paths.push({ kind, points: coordinates });
         }
     }
     group.end();

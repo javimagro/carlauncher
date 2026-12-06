@@ -1,5 +1,11 @@
 # Navegación de BMWLauncher · MGU21
 
+## Jerarquía de vías BMD
+
+El lector de `libnav_ndslib.so` en `0x24ff70` carga una tabla de palabras de 17 bits. Para las líneas de tipo 1, la rama de `0x24fd1c` y `0x241360` lee un índice de esa tabla o la palabra de 17 bits directamente. En la muestra completa `NHE19EI9` de Europe JOY 2026-4, el valor desplazado 13 bits distingue la red principal de las vías de detalle. En ventanas de Lorca y Cartagena, el valor 0 recorre los ejes de autopista, los valores 2 y 3 aparecen en la red principal, el 4 en colectoras y el 5 domina en el callejero de nivel 11. El 6 aparece en vías menores. El nivel 5 de la misma región conserva los valores 0, 2 y 3.
+
+Ambas vistas usan esta jerarquía para elegir el grosor de trazo. La pantalla central modula cada ancho por la perspectiva; el cuadro mantiene una proyección plana. Los grosores son de estilo y no representan metros de calzada ni número de carriles. El auxiliar mantiene el mismo formato de mensajes y carga las mismas teselas. No se incluyen los datos originales de BMW en el paquete.
+
 ## Ensayo local de mallas 3D
 
 Las bases `LME19EI9`, `LME93EI9` y `MCE81EI9` de Europe JOY 2026-4 pasaron CRC del ZIP y `PRAGMA quick_check` tras recuperar las páginas ZV-zstd. Las tres contienen árboles espaciales y 24 registros de geometría en total, uno sin malla. La cartografía y los binarios originales se conservan fuera del repositorio.

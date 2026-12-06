@@ -101,7 +101,9 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) })) : [];
                     const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
                     if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
-                    tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices, complete: complete || old && old.complete });
+                    tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices,
+                        hasRoadNetwork: roads === (old && old.roads) ? old.hasRoadNetwork : roads.some(road => road.kind !== 'road'),
+                        complete: complete || old && old.complete });
                     cachedVertices += vertices;
                 }
                 // Discard distant and prefetched tiles before those in use.
@@ -167,7 +169,9 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 const tile = tiles.get(key);
                 if (!tile || !tile[field].length) continue;
                 selection.set(key, tile);
-                if (!includeAncestors) break;
+                // A detailed tile with only auxiliary lines does not replace
+                // the street network in its parent.
+                if (!includeAncestors && (field !== 'roads' || tile.hasRoadNetwork)) break;
             }
         }
         return Array.from(selection.values());

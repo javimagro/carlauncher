@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-06 · Jerarquía de vías en los dos mapas
+
+- El lector BMD agrupaba todas las vías del tipo 1 como `linked`. En el mapa central y en el cuadro compartían un solo grosor. Ahora se lee la jerarquía de la palabra de atributos tanto si viene directamente en el tramo como si se referencia por índice. Cada vista pinta cinco grosores, de los accesos locales a las autopistas, y conserva un estilo base para valores no reconocidos.
+- En la captura del cuadro parado en Lorca, una tesela de detalle contenía una línea auxiliar y ocultaba las calles de la tesela base. Ambos mapas conservan esas líneas y buscan el callejero en la tesela superior cuando falte en el nivel de detalle.
+- Se contrastaron la distribución por nivel y la geometría con teselas de Europe JOY 2026-4 de Lorca y Cartagena. Se capturaron el cuadro y el panel central de PC, este último en ambos temas. Pasaron 709 pruebas con `node --test emulator/split/*.test.js` y la carga de los cuatro módulos modificados con Node 8.16.2. Las regresiones verifican las dos codificaciones, la propagación por el auxiliar, el orden de grosores al mismo nivel de zoom y la conservación del callejero con líneas auxiliares. Queda probar el resultado en el i4. Para volver atrás, reinstala la app y el motor de la [0.2.68](https://github.com/javimagro/carlauncher/releases/tag/v0.2.68).
+
 ## 2026-12-06 · Objetos urbanos y relieve de Europe JOY
 
 - La vista central podía dibujar las superficies BMD, pero no leía los objetos con volumen. Ahora consulta el árbol espacial del miembro regional bajo demanda. Cada hoja selecciona los grupos visibles de un cuerpo y el mapa dibuja sus cubiertas y fachadas. Conserva el primer fotograma de calles sin esperarlos. La vista cenital y el cuadro conservan el mapa plano.

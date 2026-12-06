@@ -11,7 +11,7 @@ const { degrees } = require('../../native/javi-carlab/navigation-nds-mesh');
 const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
 const { map } = require('../../native/javi-carlab/drivehub-state');
-const { Recorder, pack, layerById } = require('../../native/javi-carlab/vendor/kit_record');
+const { Recorder, pack, play, layerById } = require('../../native/javi-carlab/vendor/kit_record');
 
 const location = { latitude: 40.41, longitude: -3.70 };
 const nav = { state: 'inactive', theme: 'day', points: [], destinations: [], segments: [] };
@@ -78,6 +78,26 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     ui.activate('zoom-out');
     ui.update(nav, vehicle, false, 2600);
     assert.equal(ui.animating(), false);
+});
+
+test('BMW panel distinguishes road widths at the same camera depth in both themes', (t) => {
+    const child = worker(), panel = createBmwMap(() => {}, () => child);
+    t.after(() => panel.close());
+    panel.update({ ...location, bearing: 0, zoom: streetZoom, perspective: true, viewport: map }, true, 1000);
+    const request = child.requests[0];
+    const kinds = ['service', 'local', 'collector', 'arterial', 'highway'];
+    const lines = kinds.map(kind => [kind, 40410000, -3701000, 40410000, -3699000]);
+    child.emit('message', { seq: request.seq, tiles: [[request.keys[0], lines, []]], version: 'test' });
+    for (const [night, colors] of [[false, ['#D5DBDF', '#F5F6F6', '#F3F4F5', '#F6F3E9', '#F4E4C0']],
+        [true, ['#697B89', '#A0ABB5', '#AEBBC7', '#BEC3C4', '#D3C4A5']]]) {
+        const widths = new Map(), cv = new Recorder(1960, 520);
+        panel.draw(cv, night);
+        const output = new Recorder(1960, 520);
+        output.line = (x1, y1, x2, y2, width, color) => widths.set(pack(color), width);
+        play(cv.words(), output);
+        const fills = colors.map(color => widths.get(pack(color)));
+        assert.ok(fills.every((width, i) => width > (i === 0 ? 0 : fills[i - 1])));
+    }
 });
 
 test('route recorder reuses the projection and invalidates on camera, route, viewport and theme', () => {

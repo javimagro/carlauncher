@@ -8,11 +8,13 @@ const { drawVehicleMarker } = require('./map-vehicle-marker');
 const speedZoom = [[10, 16.5], [35, 14.5], [70, 13.9], [100, 13.4], [130, 13]];
 const speedDeadband = 3;
 const roadStyle = {
-    local: { color: '#86a8be', width: 1.35, minZoom: 14 },
-    road: { color: '#668ea7', width: 1.25, minZoom: 0 },
+    service: { color: '#7699b2', width: 0.9, minZoom: 12 },
+    road: { color: '#668ea7', width: 1.15, minZoom: 0 },
+    local: { color: '#92b2c8', width: 1.3, minZoom: 12 },
     linked: { color: '#a6c6db', width: 1.7, minZoom: 0 },
-    arterial: { color: '#a6c6db', width: 1.7, minZoom: 12 },
-    highway: { color: '#c3dcec', width: 2, minZoom: 0 }
+    collector: { color: '#a6c6db', width: 1.9, minZoom: 0 },
+    arterial: { color: '#b5d2e5', width: 2.6, minZoom: 0 },
+    highway: { color: '#d3e6f4', width: 3.6, minZoom: 0 }
 };
 
 
