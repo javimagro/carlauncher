@@ -3,6 +3,7 @@
 const layout = require('./navigation-layout');
 const { fit, project } = require('./navigation-map');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
+const poiKinds = { charger: 'charge', parking: 'parking' };
 const noPoints = [];
 function routePoints(s) {
     const nav = s.nav || {}, plan = s.controls && s.controls.plan;
@@ -32,7 +33,7 @@ function markers(s) {
         Object.assign({}, r, { action: 'result:' + r.id, kind: 'number', label: String(r.number) }));
     if (s.panel === 'detail') {
         const selected = s.controls && s.controls.selected;
-        return valid(selected) ? [Object.assign({}, selected, { kind: selected.type === 'charger' ? 'charge' : 'destination' })] : [];
+        return valid(selected) ? [Object.assign({}, selected, { kind: poiKinds[selected.type] || 'destination' })] : [];
     }
     const list = stops(s).filter(valid).map((p, i, all) => Object.assign({}, p,
         { kind: p.charging ? 'charge' : i === all.length - 1 ? 'destination' : 'number', label: String(i + 1) }));
@@ -41,9 +42,10 @@ function markers(s) {
     // Search results can otherwise still contain just a name and a distance.
     if (s.panel === 'none' && s.camera && s.camera.zoom >= 14) {
         const results = s.controls && s.controls.results || [];
-        for (const result of results.filter(p => p.type === 'charger' && p.positionState === 'ready' && valid(p)).slice(0, 10)) {
-            if (!list.some(p => p.kind === 'charge' && p.latitude === result.latitude && p.longitude === result.longitude))
-                list.push(Object.assign({ kind: 'charge' }, result));
+        for (const result of results.filter(p => poiKinds[p.type] && p.positionState === 'ready' && valid(p)).slice(0, 10)) {
+            const kind = poiKinds[result.type];
+            if (!list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
+                list.push(Object.assign({ kind }, result));
         }
     }
     return list;

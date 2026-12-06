@@ -165,6 +165,24 @@ test('a partial map reply preserves visible streets until the map product change
     assert.equal(loader.roads([near]).length, 0);
 });
 
+test('a later complete tile adds roads to a previously partial read across regions', t => {
+    let request;
+    const worker = new EventEmitter();
+    worker.send = value => { request = value; };
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const id = tileId(15, 2638, 6541);
+    const roads = [['linked', 35890000, 14461000, 35892000, 14464000],
+        ['road', 35890000, 14462000, 35892000, 14465000]];
+    loader.update([id], 1000);
+    worker.emit('message', { seq: request.seq, version: 'test', incomplete: true, tiles: [[id, roads.slice(0, 1), []]] });
+    assert.equal(loader.roads([id]).length, 1);
+    loader.update([id], 6000);
+    worker.emit('message', { seq: request.seq, version: 'test', tiles: [[id, roads, []]] });
+    assert.deepEqual(loader.roads([id]).map(road => road.kind), ['linked', 'road']);
+});
+
 test('an obsolete tile is rejected before its coordinates are accessed; its shared parent stays available', t => {
     const worker = new EventEmitter(), requests = [];
     worker.send = value => requests.push(value); worker.kill = () => {};

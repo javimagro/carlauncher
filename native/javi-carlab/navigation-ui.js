@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const { map, home, contains } = require('./drivehub-state');
-const { createMap, world, geo, fit, cameraProjection } = require('./navigation-map');
+const { createMap, world, geo, fit, cameraProjection, angleDelta } = require('./navigation-map');
 const { streetZoom, minimumZoom } = require('./navigation-bmw-map');
 const { createCourse } = require('./cockpit-free-map');
 const { styles: markerStyles } = require('./map-vehicle-marker');
@@ -13,21 +13,27 @@ const assistantPanel = require('./assistant-panel');
 const displayPanel = require('./navigation-displays');
 const directions = { 1: 'up', 2: 'up', 4: 'right', 5: 'right', 7: 'down', 8: 'down', 10: 'left', 11: 'left' };
 const zoomDuration = 440;
+const orientations = ['perspective', 'heading', 'north'];
+function approach(value, target, elapsed, milliseconds, precision) {
+    const delta = target - value;
+    return Math.abs(delta) <= precision ? target : value - delta * Math.expm1(-elapsed / milliseconds);
+}
 function createNavigationUI(options, invalidate) {
     const notify = options.notify || (() => {});
     const releaseIcons = require('./navigation-icons').preload(() => { if (!closed) invalidate(); });
     const tiles = options.createNavigationMap ? options.createNavigationMap(invalidate) : createMap();
     const course = options.createNavigationMap && createCourse();
     const state = { panel: 'none', query: '', cursor: 0, searchKind: 'text', keyboard: false, keyboardNumbers: false, focus: -1, offset: 0, buttons: [],
-        camera: null, follow: true, theme: 'auto', markerStyle: null, recent: [], favorites: [], suggestions: [], savedTab: 'recent',
+        camera: null, follow: true, orientation: 'perspective', theme: 'auto', markerStyle: null, recent: [], favorites: [], suggestions: [], savedTab: 'recent',
         preferences: { charging: true, arrival: 10, tolls: true, motorways: true }, nav: null, controls: null,
         stack: [], routePage: 'summary', addingStop: false };
     let gesture, knob, press = false, tilt, request = 0, pending = 0, deadline = 0, on = false, closed = false, saving = false, saveAgain = false;
-    let loadedState = !options.navigationFile, changedTheme = false, changedMarker = false;
+    let loadedState = !options.navigationFile, changedTheme = false, changedMarker = false, changedOrientation = false;
     let closeWrite, finishClose;
     const savedPreferences = {};
     let presentRequest = 0, cameraSignature = '', cameraRoute;
     let zoomMotion;
+    let viewHeading = 0, viewPitch = 66, viewAt, movingView = false, autoScale = true, acceptedSpeed;
     let displayRequest;
     let destinationHistory = [], usageRequest, plannedDestination, suggestionRequest = 0;
     function releaseDetail() {
@@ -59,11 +65,30 @@ function createNavigationUI(options, invalidate) {
         const signature = fitPanel ? JSON.stringify([state.panel, state.offset, targets.map((p) => [p.latitude, p.longitude])]) : '';
         if (fitPanel && (force || route !== cameraRoute || signature !== cameraSignature)) scene.frame(state);
         else if (state.camera) {
-            const perspective = !!course && state.panel === 'none';
-            const bearing = perspective ? (state.follow ? state.bearing : state.camera.bearing) : undefined;
-            state.camera = Object.assign({}, state.camera, { viewport: layout.viewport(state), perspective, bearing });
+            const free = !!course && state.panel === 'none';
+            const pitch = free ? viewPitch : 0;
+            state.camera = Object.assign({}, state.camera, { viewport: layout.viewport(state), perspective: pitch > 0, pitch,
+                bearing: free ? viewHeading : undefined });
         }
         cameraSignature = signature; cameraRoute = route;
+    }
+    function moveCamera(now, speed) {
+        movingView = false;
+        if (!course || !on || !state.camera || state.panel !== 'none') { viewAt = undefined; return; }
+        const elapsed = viewAt === undefined ? 0 : Math.min(120, Math.max(0, now - viewAt));
+        viewAt = now;
+        const targetHeading = state.orientation === 'north' ? 0 :
+            state.follow && Number.isFinite(state.bearing) ? state.bearing : viewHeading;
+        const turn = angleDelta(viewHeading, targetHeading);
+        const pitch = state.orientation === 'perspective' ? 66 : 0;
+        viewHeading = (approach(viewHeading, viewHeading + turn, elapsed, 230, 0.3) + 360) % 360;
+        viewPitch = approach(viewPitch, pitch, elapsed, 210, 0.3);
+        movingView = Math.abs(angleDelta(viewHeading, targetHeading)) > 0.001 || viewPitch !== pitch;
+        if (!autoScale || !state.follow || !state.location || !Number.isFinite(speed) || speed < 0 || speed > 350) return;
+        if (acceptedSpeed === undefined || Math.abs(speed - acceptedSpeed) >= 4 || (speed <= 1 && acceptedSpeed > 1)) acceptedSpeed = speed;
+        const targetZoom = Math.max(14.9, streetZoom - Math.max(0, acceptedSpeed - 12) * 0.013);
+        state.camera.zoom = approach(state.camera.zoom, targetZoom, elapsed, 960, 0.015);
+        movingView = movingView || state.camera.zoom !== targetZoom;
     }
     const validSaved = (s) => s && typeof s.name === 'string' && s.name.length <= 140 && s.address &&
         typeof s.address === 'object' && Buffer.byteLength(JSON.stringify(s.address)) <= 24000;
@@ -78,6 +103,10 @@ function createNavigationUI(options, invalidate) {
             destinationHistory = loadHistory(saved.destinationHistory, destinationHistory);
             if (!changedTheme && ['auto', 'day', 'night'].includes(saved.theme)) state.theme = saved.theme;
             if (!changedMarker && markerStyles.some(s => s.id === saved.markerStyle)) state.markerStyle = saved.markerStyle;
+            if (!changedOrientation && orientations.includes(saved.orientation)) {
+                state.orientation = saved.orientation;
+                if (!on) viewPitch = state.orientation === 'perspective' ? 66 : 0;
+            }
             if (saved.preferences) Object.keys(state.preferences).forEach((key) => {
                 const value = saved.preferences[key];
                 if (Object.prototype.hasOwnProperty.call(savedPreferences, key)) return;
@@ -99,7 +128,7 @@ function createNavigationUI(options, invalidate) {
         if (saving || !loadedState) { saveAgain = true; return; }
         saving = true;
         const content = JSON.stringify({ recent: state.recent, favorites: state.favorites, destinationHistory,
-            theme: state.theme, markerStyle: state.markerStyle, preferences: savedPreferences });
+            theme: state.theme, markerStyle: state.markerStyle, orientation: state.orientation, preferences: savedPreferences });
         function done(error) {
             saving = false;
             if (error && !closed) notify('No se han podido guardar los ajustes y destinos', 'error');
@@ -135,7 +164,7 @@ function createNavigationUI(options, invalidate) {
         pending = request; state.pending = true; deadline = Date.now() + 90000;
         presentRequest = action === 'guidance-setting' ? 0 : request;
         if (action === 'guidance-setting') displayRequest = { request, setting: command.setting, enabled: command.enabled };
-        if (action === 'search' || action === 'chargers') state.controls = null;
+        if (['search', 'chargers', 'parking'].includes(action)) state.controls = null;
         if (['select', 'restore', 'route', 'start'].includes(action)) {
             usageRequest = { request, action, at: Date.now(), origin: state.location, addingStop: state.addingStop,
                 destination: action === 'start' ? plannedDestination : state.controls && state.controls.selected };
@@ -165,13 +194,14 @@ function createNavigationUI(options, invalidate) {
         state.searchKind = 'text'; state.keyboard = !state.suggestions.length;
         state.cursor = state.query.length; state.addingStop = addingStop;
     }
-    function search(query, chargers = false) {
+    function search(query, action = 'search') {
         query = query.trim().slice(0, 140);
-        if (!chargers && !query) return false;
-        if (!send(chargers ? 'chargers' : 'search', chargers ? undefined : { query })) return false;
+        const textSearch = action === 'search';
+        if (textSearch && !query) return false;
+        if (!send(action, textSearch ? { query } : undefined)) return false;
         show('search');
-        state.searchKind = chargers ? 'chargers' : 'text';
-        if (!chargers) {
+        state.searchKind = textSearch ? 'text' : action;
+        if (textSearch) {
             state.query = query;
             state.cursor = query.length;
             state.recent = [query].concat(state.recent.filter((s) => s !== query)).slice(0, 12);
@@ -222,7 +252,7 @@ function createNavigationUI(options, invalidate) {
             return;
         }
         if (['back', 'close'].includes(id) && state.assistantEditor) { state.assistantEditor.draft = ''; state.assistantEditor = null; }
-        const commandAction = ['chargers', 'keyboard-done', 'route-panel', 'route', 'add-stop', 'recalculate', 'start', 'confirm-stop'].includes(id) ||
+        const commandAction = ['chargers', 'parking', 'keyboard-done', 'route-panel', 'route', 'add-stop', 'recalculate', 'start', 'confirm-stop'].includes(id) ||
             id.indexOf('result:') === 0 || id.indexOf('favorite:') === 0 || id.indexOf('history:') === 0 ||
             id.indexOf('suggestion:') === 0;
         if (commandAction && (pending || state.controls && state.controls.busy)) {
@@ -235,7 +265,7 @@ function createNavigationUI(options, invalidate) {
         else if (id === 'guidance-displays') show('guidance-displays');
         else if (id === 'recent') show('recent');
         else if (id === 'route-panel') { show('route'); state.routePage = 'summary'; send('itinerary'); }
-        else if (id === 'chargers') search('', true);
+        else if (id === 'chargers' || id === 'parking') search('', id);
         else if (id === 'close' || id === 'back' && state.panel === 'search' && state.keyboard) { presentRequest = 0; state.stack = []; state.panel = 'none'; state.keyboard = false; state.focus = -1; state.addingStop = false; }
         else if (id === 'back') {
             presentRequest = 0;
@@ -290,9 +320,11 @@ function createNavigationUI(options, invalidate) {
         else if (id === 'page-up') state.offset = Math.max(0, state.offset - layout.pageSize(state));
         else if (id === 'page-down') state.offset += layout.pageSize(state);
         else if (id === 'fit') scene.frame(state);
-        else if (id === 'center') { presentRequest = 0; state.panel = 'none'; state.stack = []; state.keyboard = false; state.follow = true; }
+        else if (id === 'center') { presentRequest = 0; state.panel = 'none'; state.stack = []; state.keyboard = false; state.follow = true; autoScale = true; }
+        else if (id === 'orientation') { changedOrientation = true; state.orientation = orientations[(orientations.indexOf(state.orientation) + 1) % orientations.length]; save(); }
         else if (id === 'zoom-in' || id === 'zoom-out') {
             if (state.camera) {
+                if (state.panel === 'none') autoScale = false;
                 const from = state.camera.zoom;
                 const target = Math.max(minimumZoom, Math.min(18, (zoomMotion ? zoomMotion.target : from) + (id === 'zoom-in' ? 1 : -1)));
                 zoomMotion = from !== target ? { from, target } : undefined;
@@ -347,11 +379,11 @@ function createNavigationUI(options, invalidate) {
     const routeLayer = require('./navigation-route-layer').createRouteLayer();
     const api = {
         state, tiles, routeLayer, activate, controller, syncCamera, setGuidanceSetting,
-        animating: () => !!zoomMotion,
+        animating: () => !!zoomMotion || movingView,
         assistantSearch(query, chargers) {
             if (!on || closed) return { status: 'unavailable', message: 'Abre la vista BMW de BMWLauncher para buscar' };
             if (pending || state.controls && state.controls.busy) return { status: 'busy', message: 'Espera a que termine la operación de BMW' };
-            if (!search(query, chargers)) return { status: 'unavailable', message: 'Sin conexión con la búsqueda de BMW Maps' };
+            if (!search(query, chargers ? 'chargers' : 'search')) return { status: 'unavailable', message: 'Sin conexión con la búsqueda de BMW Maps' };
             state.addingStop = false;
             syncCamera();
             invalidate();
@@ -426,6 +458,7 @@ function createNavigationUI(options, invalidate) {
                 state.camera = Object.assign({}, vehicle.location, { zoom, bearing: state.bearing });
             }
             if (!state.camera && nav.points.length) state.camera = fit(nav.points);
+            moveCamera(now, vehicle.speed);
             syncCamera();
             let coverageZoom;
             if (zoomMotion && state.camera) {
@@ -467,6 +500,7 @@ function createNavigationUI(options, invalidate) {
             releaseDetail();
             routeLayer.clear();
             zoomMotion = undefined;
+            movingView = false; viewAt = undefined;
             gesture = null; knob = undefined; press = false; tilt = undefined; state.assistantEditor = null;
             if (course) { course.reset(); state.bearing = undefined; }
             if (suggestionRequest && suggestionRequest === presentRequest) presentRequest = 0;

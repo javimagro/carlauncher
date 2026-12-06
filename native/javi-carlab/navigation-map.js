@@ -2,6 +2,7 @@
 
 const { map } = require('./drivehub-state');
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const angleDelta = (from, to) => ((to - from + 180) % 360 + 360) % 360 - 180;
 function world(point, zoom) {
     const scale = 256 * Math.pow(2, zoom), lat = clamp(point.latitude, -85.05112878, 85.05112878) * Math.PI / 180;
     return [(point.longitude + 180) / 360 * scale, (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * scale];
@@ -15,8 +16,9 @@ function cameraProjection(camera) {
     const box = camera.viewport || map;
     const zoom = camera.zoom, scale = Math.pow(2, zoom), size = 256 * scale;
     const [cx, cy] = world(camera, zoom);
-    const x = box.x + box.w / 2, y = box.y + box.h * (camera.perspective ? 0.67 : 0.5);
-    const tilt = camera.perspective ? 66 * Math.PI / 180 : 0;
+    const pitch = camera.perspective ? (camera.pitch === undefined ? 66 : camera.pitch) : 0;
+    const x = box.x + box.w / 2, y = box.y + box.h * (0.5 + 0.17 * pitch / 66);
+    const tilt = pitch * Math.PI / 180;
     const vertical = Math.cos(tilt), depth = Math.sin(tilt) / map.h / 2;
     // Clip the ground geometry before the perspective divide, including
     // coarse coastal meshes whose vertices can extend behind the camera.
@@ -108,4 +110,4 @@ function createMap() {
         close() {}
     };
 }
-module.exports = { world, geo, project, fit, createMap, clipSegment, cameraProjection };
+module.exports = { world, geo, project, fit, createMap, clipSegment, cameraProjection, angleDelta };

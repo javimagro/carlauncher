@@ -1,5 +1,12 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.66
+
+- Mapa BMW con rumbo 3D, rumbo 2D y norte arriba. Se interpolan orientación, inclinación y escala. Al pulsar Centrar se recupera el zoom por velocidad tras un ajuste manual.
+- Aparcamientos obtenidos de la categoría nativa de BMW, marcadores elevados con posición confirmada y nombre de la calle que BMW comunica durante el guiado.
+- El cuadro pide teselas detalladas si el GPS llega antes que la velocidad. Los giros interpolan el rumbo. Si un miembro regional tarda o falla, se dibujan las calles recibidas y se completa la tesela al recuperar los datos.
+- El análisis identifica un bloque NDS de objetos 3D y el proveedor urbano original. Sigue pendiente decodificar una malla y contrastar su posición y altura con una captura de referencia.
+
 ## Versión de prueba 0.2.65
 
 - Los cambios breves de contexto de AA y las coberturas de cámara o climatización conservan el vídeo. La entrada vuelve tras confirmar la pantalla. El cuadro mantiene el foco durante una cobertura breve y conserva la última posición durante una pérdida acotada de GPS con el coche detenido.

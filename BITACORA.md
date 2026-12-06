@@ -1,5 +1,13 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-06 · Cámara, detalle del cuadro y POI BMW
+
+- Si el primer GPS precedía a la velocidad, el cuadro pedía nivel 11 a zoom 13,5. Con el mismo punto de muestra local y sin esa lectura de velocidad, ahora pide nivel 15 a zoom 16,5. Al detenerse acelera el retorno a escala de calle sin aplicar el salto en un solo fotograma. La rotación interpola el arco más corto en 720 ms y el cuadro solicita cuadros intermedios cada 95 ms mientras dura el cambio.
+- Si una tesela dependía de dos miembros regionales y uno fallaba, el lector omitía ambas partes. Ahora pinta la parte recibida y reintenta la lectura. Cuando llega la versión completa, incorpora las calles pendientes. Se verificaron tanto la recuperación como la retirada de una respuesta obsoleta en el emulador.
+- La pantalla central guarda rumbo 3D, rumbo 2D o norte arriba en BMWLauncher. El autozoom usa velocidad y tolerancia de 4 km/h. Un ajuste manual dura hasta pulsar Centrar. Se reutilizan las sesiones de POI para aparcamientos y se dibuja la calle comunicada por BMW durante el guiado.
+- El contrato se contrastó con el catálogo de la MGU21 y se inspeccionó la pantalla central en ambos temas y tamaños con cartografía real de muestra de Malta y POI simulados. La copia NDS de objetos 3D se contrastó mediante CRC y SQLite. REA identificó el ELF, su proveedor profundo no estaba disponible y se contrastaron símbolos, consultas y referencias con LLVM y Capstone. [Capas, contratos y límites](NAVEGACION-MGU21.md#capas-y-cámara-observadas-en-bmw-maps)
+- Las pruebas de emulador no miden el encuadre, la cobertura de calles, los POI vivos ni la fluidez en el i4. Queda validar los edificios y la geometría elevada. Para volver atrás, reinstala la app y el motor de la [0.2.65](https://github.com/javimagro/carlauncher/releases/tag/v0.2.65).
+
 ## 2026-12-06 · Continuidad de Android Auto y mapa BMW
 
 - En el emulador, una respuesta de contexto incompleta cerraba el vídeo aunque el siguiente sondeo siguiera en AA. Una página nativa breve de climatización también cerraba la proyección y obligaba a abrir MAIN de nuevo. Se reconsulta durante un máximo de 650 ms ante contexto incompleto o transición en el applet AA. La cámara y el clima conservan el vídeo hasta ocho segundos, con el mando y el toque retirados. La entrada se recupera con el contexto y la capa confirmados. Un cambio a otro menú cede el foco.

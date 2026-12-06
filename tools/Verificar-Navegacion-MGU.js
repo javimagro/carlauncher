@@ -66,6 +66,9 @@ assert.strictEqual(types[ns + 'NaviCommonTypes.SearchStatus'].items.FINISHED, 3)
 assert.strictEqual(member(ns + 'POICategoryTreeTypes.POICategoryItem', 'categoryId'), ns + 'NavigationDataTypes.PoiCategoryId');
 assert.strictEqual(types[ns + 'POISearchTypes.SpecialCategoryType'].items.CHARGING_STATION, 3);
 assert.strictEqual(member(ns + 'POISearchTypes.POIResultList', 'poiResultElement'), ns + 'POISearchTypes.POIResultElement');
+assert.strictEqual(types[ns + 'POISearchTypes.SpecialCategoryType'].items.PARKING_ASSISTANT, 1);
+assert.strictEqual(types[ns + 'POISearchTypes.SpecialCategoryType'].items.CHARGING_STATION, 3);
+assert.strictEqual(catalog.interfaces[services.guidance.name].fields.currentRoad.dataRef, ns + 'GuidingTypes.Description');
 assert.strictEqual(types['de.bmw.infotainment.util.ListTypes.ListKey'].dataRef, 'UInt32');
 const detailValue = ns + 'POISearchTypes.POIDetailValue';
 assert.strictEqual(member(detailValue, 'attributeValue'), ns + 'POICategoryTreeTypes.POICategoryAttribute');

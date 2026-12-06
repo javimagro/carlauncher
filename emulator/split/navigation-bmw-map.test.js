@@ -139,14 +139,16 @@ test('overview retains BMW route without road tiles and a lost GPS fix is labell
     assert.ok(messages.includes('Última posición · esperando GPS'));
 });
 
-test('street view plots only verified BMW charging positions and keeps the marker above the ground', t => {
+test('street view plots only verified BMW charging and parking positions above the ground', t => {
     const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
         status: () => ({ ready: true }) }) }, () => {});
     t.after(() => ui.close());
     const charger = { id: 'charger', type: 'charger', positionState: 'ready',
         latitude: location.latitude + .001, longitude: location.longitude - .001 };
     const unresolved = { ...charger, id: 'unresolved', positionState: 'pending', longitude: location.longitude + .001 };
-    const snapshot = { ...nav, controls: { results: [charger, unresolved] } };
+    const parking = { id: 'parking', type: 'parking', positionState: 'ready',
+        latitude: location.latitude - .0005, longitude: location.longitude + .0013 };
+    const snapshot = { ...nav, controls: { results: [charger, unresolved, parking] } };
     const vehicle = { location };
     ui.update(snapshot, vehicle, true, 1000);
     const cv = new Recorder(1960, 520);
@@ -155,6 +157,38 @@ test('street view plots only verified BMW charging positions and keeps the marke
     assert.ok(ui.state.roadAlertObstacles.some(box => box.x === x - 20 && box.y === y - 50 && box.h === 54));
     const [unresolvedX] = cameraProjection(ui.state.camera).screen(unresolved);
     assert.ok(!ui.state.roadAlertObstacles.some(box => box.x === unresolvedX - 20 && box.h === 54));
+    const [parkingX, parkingY] = cameraProjection(ui.state.camera).screen(parking);
+    assert.ok(ui.state.roadAlertObstacles.some(box => box.x === parkingX - 20 && box.y === parkingY - 50 && box.h === 54));
+});
+
+test('camera moves smoothly between orientations and keeps manual zoom until recentered', t => {
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    const first = { location, speed: 58 };
+    const moving = { location: { ...location, longitude: location.longitude + .0002 }, speed: 58 };
+    ui.update(nav, first, true, 1000);
+    ui.update(nav, moving, true, 2000);
+    assert(ui.state.camera.bearing > 0 && ui.state.camera.bearing < 90);
+    assert(ui.state.camera.zoom < streetZoom && ui.state.camera.zoom > 15.8);
+    ui.activate('orientation');
+    ui.update(nav, moving, true, 2100);
+    assert(ui.state.camera.pitch < 66 && ui.state.camera.pitch > 0);
+    for (let at = 2200; at <= 4100; at += 100) ui.update(nav, moving, true, at);
+    assert.equal(ui.state.camera.pitch, 0);
+    assert.equal(ui.state.camera.bearing, 90);
+    ui.activate('orientation');
+    for (let at = 4200; at <= 5900; at += 100) ui.update(nav, moving, true, at);
+    assert.equal(ui.state.camera.bearing, 0);
+    assert.equal(ui.state.orientation, 'north');
+    ui.activate('zoom-in');
+    for (let at = 6000; at <= 6500; at += 100) ui.update(nav, moving, true, at);
+    const manual = ui.state.camera.zoom;
+    ui.update(nav, { ...moving, speed: 100 }, true, 6600);
+    assert.equal(ui.state.camera.zoom, manual);
+    ui.activate('center');
+    ui.update(nav, { ...moving, speed: 100 }, true, 6700);
+    assert(ui.state.camera.zoom < manual);
 });
 
 test('closing independent artwork owners releases the registered pixel buffers', () => {

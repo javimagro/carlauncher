@@ -56,13 +56,13 @@ function validControls(c) {
         !Array.isArray(c.stops) || c.stops.length > 24) return false;
     if (c.searchPhase !== undefined && !['idle', 'session', 'location', 'categories', 'configuration', 'search', 'view', 'results', 'finished'].includes(c.searchPhase)) return false;
     if (c.results.some((r) => !r || !text(r.id, 32) || !/^\d+:\d+$/.test(r.id) || !text(r.name, 140) ||
-        !['charger', 'poi', 'address'].includes(r.type) || r.metres !== null && (!Number.isFinite(r.metres) || r.metres < 0) ||
+        !['charger', 'parking', 'poi', 'address'].includes(r.type) || r.metres !== null && (!Number.isFinite(r.metres) || r.metres < 0) ||
         (r.latitude !== undefined || r.longitude !== undefined) && !validPoint(r) ||
         r.details !== undefined && (!Array.isArray(r.details) || r.details.length > 2 || r.details.some(s => !text(s, 140))) ||
         r.positionState !== undefined && !['pending', 'ready', 'unavailable'].includes(r.positionState))) return false;
     if (c.stops.some((s) => !s || !text(s.name, 140) || !validPoint(s))) return false;
     if (c.selected !== null && (!validPoint(c.selected) || !text(c.selected.name, 140) || !text(c.selected.phone, 140))) return false;
-    if (c.selected && (c.selected.type !== undefined && !['charger', 'poi', 'address'].includes(c.selected.type) ||
+    if (c.selected && (c.selected.type !== undefined && !['charger', 'parking', 'poi', 'address'].includes(c.selected.type) ||
         c.selected.id !== undefined && (!text(c.selected.id, 32) || !/^\d+:\d+$/.test(c.selected.id)))) return false;
     if (c.selected && c.selected.address != null) {
         const a = c.selected.address, p = a.optionPOILocation || a.optionLocation || a.contactLocation;
