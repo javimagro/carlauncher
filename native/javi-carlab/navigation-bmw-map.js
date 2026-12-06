@@ -19,8 +19,13 @@ const palettes = {
         buildings: { roof: [223, 228, 233], wall: [161, 174, 186], contrast: 24 },
         relief: { shade: [50, 64, 77], light: [255, 254, 240] },
         roads: {
+            service: { color: '#D5DBDF', width: 1.6, minZoom: 0 },
             road: { color: '#F5F6F6', edge: '#BDC5C8', width: 2.5, minZoom: 14.5 },
-            linked: { color: '#F0F2F4', edge: '#929EA9', width: 3.8, minZoom: 0 }
+            local: { color: '#F5F6F6', edge: '#AAB4BC', width: 2.2, minZoom: 0 },
+            linked: { color: '#F0F2F4', edge: '#929EA9', width: 3.8, minZoom: 0 },
+            collector: { color: '#F3F4F5', edge: '#929EA9', width: 3.5, minZoom: 0 },
+            arterial: { color: '#F6F3E9', edge: '#9B988E', width: 5.0, minZoom: 0 },
+            highway: { color: '#F4E4C0', edge: '#9C8B6D', width: 6.8, minZoom: 0 }
         }
     },
     night: {
@@ -28,8 +33,13 @@ const palettes = {
         buildings: { roof: [83, 103, 120], wall: [50, 67, 82], contrast: 18 },
         relief: { shade: [9, 20, 32], light: [104, 123, 140] },
         roads: {
+            service: { color: '#697B89', width: 1.6, minZoom: 0 },
             road: { color: '#6E7D89', edge: '#374450', width: 2.4, minZoom: 14.5 },
-            linked: { color: '#ADB2B7', edge: '#525D6B', width: 3.6, minZoom: 0 }
+            local: { color: '#A0ABB5', edge: '#475665', width: 2.1, minZoom: 0 },
+            linked: { color: '#ADB2B7', edge: '#525D6B', width: 3.6, minZoom: 0 },
+            collector: { color: '#AEBBC7', edge: '#515F6C', width: 3.4, minZoom: 0 },
+            arterial: { color: '#BEC3C4', edge: '#5D656B', width: 4.8, minZoom: 0 },
+            highway: { color: '#D3C4A5', edge: '#6F6657', width: 6.5, minZoom: 0 }
         }
     }
 };

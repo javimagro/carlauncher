@@ -8,7 +8,7 @@ const { readIndex, memberRequests } = require('../../native/javi-carlab/cockpit-
 const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
 const { createMapPreview } = require('../../native/javi-carlab/cockpit-map-preview');
 const { geo, world } = require('../../native/javi-carlab/navigation-map');
-const { mapOrientation } = require('../../native/javi-carlab/cockpit-free-map');
+const { drawFreeMap, mapOrientation } = require('../../native/javi-carlab/cockpit-free-map');
 const { pack } = require('../../native/javi-carlab/cockpit-nds-worker');
 const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
 const { drawTerrain } = require('../../native/javi-carlab/cockpit-map-terrain');
@@ -112,6 +112,58 @@ test('BMD lines decode signed deltas and reject an out-of-range group', () => {
     assert(road.points[1].longitude > road.points[0].longitude && road.points[1].latitude < road.points[0].latitude);
     header.writeUInt32BE(50, 1);
     assert.throws(() => decodeRoads(Buffer.concat([header, payload]), id), /BMD offsets/);
+});
+
+test('BMD road classes survive both attribute encodings and control cockpit stroke width', () => {
+    const palette = [[0x0080, 17], [0xa184, 17], [0x8100, 17]];
+    const attributeWords = [
+        [[0, 1], [1, 8]],                 // local street from the palette
+        [[1, 1], [0xc180, 17]],           // service road with inline attributes
+        [[0, 1], [2, 8]],                 // collector road from the palette
+        [[1, 1], [0x6180, 17]],           // arterial with inline attributes
+        [[0, 1], [0, 8]],                 // highway from the palette
+        [[0, 1], [3, 8]],                 // out-of-range palette entry
+        [[1, 1], [0x1e000, 17]]           // unrecognised attribute value
+    ];
+    const bits = [[3, 8], ...palette, [1, 8], [1, 8], [attributeWords.length, 16]];
+    attributeWords.forEach((attribute, index) => {
+        bits.push([0, 1], ...attribute, [2, 4], [0, 13], [index * 10, 13], [5, 4], [20, 6], [0, 6]);
+    });
+    const binary = bits.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    const raw = Buffer.concat([Buffer.from([0x40, 0, 0, 0, 5]),
+        Buffer.from(binary.padEnd(Math.ceil(binary.length / 8) * 8, '0').match(/.{8}/g).map(value => parseInt(value, 2)))]);
+    const id = tileId(11, 164, 408);
+    const roads = decodeRoads(raw, id);
+    const kinds = ['local', 'service', 'collector', 'arterial', 'highway', 'linked', 'linked'];
+    assert.deepEqual(roads.map(road => road.kind), kinds);
+    assert.deepEqual(pack([[id, { roads, terrain: [] }]])[0][1].map(road => road[0]), kinds);
+    const widths = [];
+    const cv = { line(x1, y1, x2, y2, width) { widths.push(width); }, blit() {} };
+    const area = { x: 0, y: 0, w: 600, h: 400 };
+    for (const zoom of [13, 16.5]) {
+        widths.length = 0;
+        const ordered = [roads[1], roads[0], roads[2], roads[3], roads[4]];
+        for (const road of ordered) {
+            assert.equal(drawFreeMap(cv, area, road.points[0], zoom, [road]), 0);
+        }
+        assert.equal(widths.length, ordered.length);
+        assert.ok(widths.every((width, i) => i === 0 || width > widths[i - 1]));
+    }
+});
+
+test('a detail tile with auxiliary lines also shows the parent street network', t => {
+    const worker = new EventEmitter();
+    let request;
+    worker.send = value => { request = value; };
+    worker.kill = () => worker.emit('exit');
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const id = containing(malta, 15), [, parent, base] = tileParents(id);
+    const line = kind => [kind, 35890000, 14460000, 35892000, 14464000];
+    loader.update([id], 1000);
+    worker.emit('message', { seq: request.seq, version: 'test',
+        tiles: [[id, [line('road')], []], [parent, [line('road')], []], [base, [line('local'), line('arterial')], []]] });
+    assert.deepEqual(loader.roads([id]).map(road => road.kind), ['road', 'road', 'local', 'arterial']);
 });
 
 test('the latest GPS window reuses overlapping data and ignores replies after hiding', t => {
