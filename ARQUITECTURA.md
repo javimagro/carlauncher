@@ -10,7 +10,9 @@ La sesión visual invalida las imágenes obsoletas al perder su consumidor. El c
 
 La entrada OAP solo ejecuta acciones con permiso escrito, contexto reciente y toque confirmado. En espera, las muestras sincronizan los contadores de las vistas. El retorno mediante la casita retira la captura antes de solicitar el cambio al HMI. Se conserva el vencimiento nativo de 700 ms.
 
-La central y el cockpit comparten el modelo de marcador y la preferencia de navegación. Cada estilo tiene una capa reutilizable por iluminación en orientación frontal. El cargador NDS descarta ventanas obsoletas antes de proyectarlas y conserva padres que cubren la nueva vista. Las sesiones de detalle de POI tienen propietario y plazo propios. El guiado original tiene un ciclo de vida independiente.
+La central y el cockpit comparten el modelo de marcador y respetan un estilo guardado. Sin preferencia guardada, la central usa el coche visto desde atrás y el cuadro conserva la flecha. Cada estilo tiene una capa reutilizable por iluminación en orientación frontal. El cargador NDS descarta ventanas obsoletas antes de proyectarlas y conserva padres que cubren la nueva vista. Las sesiones de detalle de POI tienen propietario y plazo propios. El guiado original tiene un ciclo de vida independiente.
+
+Un contexto de iDrive incompleto o transitorio de Android Auto congela la entrada sin desmontar el vídeo durante 650 ms. Una cobertura de cámara o una página nativa identificada desde la franja de climatización conserva la proyección hasta ocho segundos, con el control cedido a iDrive. En el retorno se comprueban tanto contexto como capa. El cuadro puede seguir renovando su foco durante la cobertura. Nunca se reabre MAIN por la simple aparición de un menú distinto.
 
 La carga de atlas se inicia al primer uso y valida su índice antes de publicar imágenes. La caché DriveHub se lee con límite y se escribe mediante sustitución atómica. Noticias cancela los tres transportes al salir de la tarjeta. El catálogo TDT puede seguir activo si el asistente mantiene una solicitud vigente. [Ensayos y mediciones](AUDITORIA-INTEGRAL-MGU21-2026-12.md)
 

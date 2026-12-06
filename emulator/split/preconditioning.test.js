@@ -265,7 +265,7 @@ test('assistant, HV and exit share a centered multiline toast with severity colo
     assert(toast('#8DC8FF').h > 84);
     tap(map.x + 37, map.y + 310);
     assert(!labels.some((line) => line.startsWith('Esperando el estado')));
-    assert(labels.some((line) => line.startsWith('Micrófono pendiente')));
+    assert(labels.some((line) => line.startsWith('El micrófono del coche')));
     assert(toast('#FFD166').h > 84);
     session.setHome('error'); t.mock.timers.tick(33);
     assert(labels.includes('No se ha podido volver a iDrive'));

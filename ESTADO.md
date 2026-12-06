@@ -1,5 +1,11 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.65
+
+- Los cambios breves de contexto de AA y las coberturas de cámara o climatización conservan el vídeo. La entrada vuelve tras confirmar la pantalla. El cuadro mantiene el foco durante una cobertura breve y conserva la última posición durante una pérdida acotada de GPS con el coche detenido.
+- El mapa central BMW inclina la cartografía local a 66°, interpola el zoom y dibuja el coche desde atrás y los cargadores resueltos por BMW. Queda por validar una fuente para el nombre de la calle actual, aparcamientos y geometría elevada de la cartografía.
+- El micro del mapa muestra un aviso cuando la entrada no está disponible. Queda pendiente integrar una captura utilizable desde el micrófono del i4.
+
 ## Versión de prueba 0.2.64
 
 - Tres indicadores seleccionables en central y cockpit, cartografía local NDS y detalle de cargadores por los servicios BMW. El aviso de radar adapta su posición a los paneles y conserva el toque de AA.

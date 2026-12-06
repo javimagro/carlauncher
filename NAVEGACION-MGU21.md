@@ -28,7 +28,7 @@ BMW documenta relieve, tráfico y estilo de conducción en su [guía de autonom�
 
 La **0.2.58** añade cartografía BMW en el panel izquierdo a la navegación y previsión energética de la 0.2.17. El lector abre en solo lectura el producto NDS activo de la MGU. La ventana se obtiene de las esquinas de la vista, proyectadas sobre el suelo. Incluye margen para desplazamientos y prioriza cobertura visible dentro del límite de 64 claves. Los comandos de fondo se regeneran al cambiar cámara, tema o geometría.
 
-La cámara sigue la posición GPS y gira con el rumbo calculado cuando hay desplazamiento suficiente. El mapa libre se inclina 61° y usa zoom inicial 16,4. Las listas, fichas y la vista general de ruta conservan el encuadre en planta. La base dibuja vías, agua y suelo urbano o natural según la información decodificada. Los nombres de calles, tráfico, edificios y relieve quedan pendientes de una fuente validada.
+La cámara sigue la posición GPS y gira con el rumbo calculado cuando hay desplazamiento suficiente. El mapa libre se inclina 66° y usa zoom inicial 16,4. Los cambios manuales de zoom duran 440 ms y mantienen la cobertura del encuadre más amplio durante la transición. Las listas, fichas y la vista general de ruta conservan el encuadre en planta. La base dibuja vías, agua y suelo urbano o natural según la información decodificada. Los cargadores de ruta y de resultados BMW con posición resuelta se dibujan ligeramente elevados. El nombre de la calle actual, los aparcamientos, el tráfico, los edificios y el relieve quedan pendientes de una fuente validada.
 
 | Función | Implementación | Verificación pendiente |
 | --- | --- | --- |
