@@ -60,7 +60,18 @@ function validControls(c) {
         (r.latitude !== undefined || r.longitude !== undefined) && !validPoint(r) ||
         r.details !== undefined && (!Array.isArray(r.details) || r.details.length > 2 || r.details.some(s => !text(s, 140))) ||
         r.positionState !== undefined && !['pending', 'ready', 'unavailable'].includes(r.positionState))) return false;
-    if (c.stops.some((s) => !s || !text(s.name, 140) || !validPoint(s))) return false;
+    const soc = v => v === undefined || v === null || Number.isInteger(v) && v >= 0 && v <= 100;
+    const stop = s => s && text(s.name, 140) && validPoint(s) &&
+        soc(s.arrivalSoc) && soc(s.departureSoc) &&
+        (s.powerKw === undefined || Number.isFinite(s.powerKw) && s.powerKw >= 0 && s.powerKw <= 400) &&
+        (s.chargeSeconds === undefined || Number.isFinite(s.chargeSeconds) && s.chargeSeconds >= 0 && s.chargeSeconds < 604800) &&
+        (s.details === undefined || Array.isArray(s.details) && s.details.length <= 4 && s.details.every(d => text(d, 140)));
+    if (c.stops.some(s => !stop(s))) return false;
+    if (c.managed !== undefined && (!c.managed || !/^\d+:\d+$/.test(c.managed.key) || !text(c.managed.key, 32) ||
+        typeof c.managed.charging !== 'boolean' || !soc(c.managed.reserve) ||
+        c.managed.stop !== undefined && !validPoint(c.managed.stop) ||
+        !Array.isArray(c.managed.stations) || c.managed.stations.length > 12 ||
+        c.managed.stations.some(s => !stop(s) || !Number.isSafeInteger(s.id)))) return false;
     if (c.selected !== null && (!validPoint(c.selected) || !text(c.selected.name, 140) || !text(c.selected.phone, 140))) return false;
     if (c.selected && (c.selected.type !== undefined && !['charger', 'parking', 'poi', 'address'].includes(c.selected.type) ||
         c.selected.id !== undefined && (!text(c.selected.id, 32) || !/^\d+:\d+$/.test(c.selected.id)))) return false;
@@ -71,6 +82,9 @@ function validControls(c) {
     if (c.selected && c.selected.details !== undefined && (!Array.isArray(c.selected.details) || c.selected.details.length > 12 || c.selected.details.some((s) => !text(s, 140)))) return false;
     return c.plan === null || c.plan && typeof c.plan.charging === 'boolean' && Number.isInteger(c.plan.arrival) && c.plan.arrival >= 0 && c.plan.arrival <= 100 &&
         (c.plan.key === undefined || text(c.plan.key, 32) && /^\d+:\d+$/.test(c.plan.key)) &&
+        (c.plan.origin === undefined || validPoint(c.plan.origin)) &&
+        (c.plan.chargeStatus === undefined || ['planning', 'ready', 'safe', 'unavailable', 'no-stop'].includes(c.plan.chargeStatus)) &&
+        (c.plan.replacement === undefined || typeof c.plan.replacement === 'boolean') &&
         (c.plan.metres === undefined || Number.isFinite(c.plan.metres) && c.plan.metres >= 0 && c.plan.metres < 50000000) &&
         (c.plan.seconds === undefined || Number.isFinite(c.plan.seconds) && c.plan.seconds >= 0 && c.plan.seconds < 604800);
 }
@@ -102,6 +116,7 @@ function validate(frame) {
         (d.seconds !== null && (!Number.isFinite(d.seconds) || d.seconds < 0 || d.seconds > 604800)) ||
         (d.metres !== null && (!Number.isFinite(d.metres) || d.metres < 0 || d.metres > 50000000)))) return false;
     if (frame.segments.some((s) => !s || typeof s.name !== 'string' || s.name.length > 100 || typeof s.charging !== 'boolean' ||
+        (s.latitude !== undefined || s.longitude !== undefined) && !validPoint(s) ||
         (s.id !== undefined && (!Number.isSafeInteger(s.id) || s.id < 0)) ||
         (s.completed !== undefined && typeof s.completed !== 'boolean') ||
         (s.preferences !== null && (!s.preferences || typeof s.preferences.enabled !== 'boolean' ||

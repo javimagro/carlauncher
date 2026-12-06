@@ -126,7 +126,7 @@ test('route settings save during loading even if the first replacement is tempor
     while (restored.state.preferences.arrival !== 25 && Date.now() < loadDeadline) {
         await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    assert.deepEqual(restored.state.preferences, { charging: true, tolls: false, arrival: 25, motorways: false });
+    assert.deepEqual(restored.state.preferences, { charging: true, tolls: false, arrival: 25, minPower: 50, operator: '', motorways: false });
 });
 test('charger list frames only its visible numbered rows beside the panel, including after scrolling', () => {
     const r = rig(); r.ui.activate('chargers'); r.receive(); r.draw();
@@ -373,4 +373,32 @@ test('closing a preview restores the active BMW route, not the private preview s
     assert.deepEqual(scene.routePoints(r.ui.state), []);
     r.ui.activate('close'); assert.deepEqual(scene.routePoints(r.ui.state), r.nav.points);
     assert.equal(scene.stops(r.ui.state)[0].latitude, results[1].latitude); r.ui.close();
+});
+
+test('preview shows the itinerary immediately and focusing a charger fits its position', t => {
+    const r = rig(); t.after(() => r.ui.close());
+    r.ui.state.panel = 'route';
+    const charger = { latitude: 40.55, longitude: -3.09, name: 'Área del mismo sentido', charging: true, arrivalSoc: 23, powerKw: 150 };
+    const destination = { latitude: 40.78, longitude: -2.52, name: 'Destino final' };
+    r.receive({ status: 'preview', stops: [charger, destination],
+        plan: { key: '2:1', charging: true, arrival: 12, origin, chargeStatus: 'ready' } });
+    insideFrame(r.ui.state, [origin, charger, destination]);
+    r.tap('itinerary:0');
+    assert.equal(r.ui.state.camera.zoom, 16);
+    assert.deepEqual(scene.targets(r.ui.state).map(p => [p.latitude, p.longitude]), [[charger.latitude, charger.longitude]]);
+    assert.equal(r.sent.length, 0);
+    r.tap('fit');
+    insideFrame(r.ui.state, [origin, charger, destination]);
+});
+test('a sustained low estimate offers a replan and never starts guidance', t => {
+    const r = rig(); t.after(() => r.ui.close());
+    const location = origin, stop = { latitude: 40.75, longitude: -3.6, charging: true };
+    const car = { location, trip: { averageUnit: 'kWh/100 km', average: 20 }, batteryEnergy: { availableWh: 15000, capacityWh: 80000 } };
+    Object.assign(r.nav, { state: 'active', routeKey: '2:3', destinations: [{ position: stop, metres: 45000 }],
+        controls: { ...r.nav.controls, managed: { key: '2:3', charging: true, reserve: 10, stop } } });
+    r.ui.update(r.nav, car, true, 1000);
+    r.ui.update(r.nav, car, true, 20000);
+    assert.equal(r.sent.length, 0);
+    r.ui.update(r.nav, car, true, 37000);
+    assert.deepEqual(r.sent.map(c => [c.action, c.reason, c.routeKey]), [['charge-replan', 'low', '2:3']]);
 });

@@ -238,6 +238,7 @@
       },
       "methods": [
         "startGuidance",
+        "startGuidance2",
         "stopGuidance"
       ]
     },
@@ -252,11 +253,14 @@
         "calculateRoute",
         "getTripDefinition",
         "requestRouteInfoUpdate",
-        "stopRouteInfoUpdate"
+        "stopRouteInfoUpdate",
+          "requestRouteInfoUpdateForTripSegments",
+          "stopRouteInfoUpdateForTripSegments"
       ],
       "broadcasts": [
         "routeExported",
-        "routeInfoUpdate"
+        "routeInfoUpdate",
+          "routeInfoUpdateForTripSegments"
       ],
       "attributes": {
         "userCommonOptions": "r",
@@ -316,6 +320,7 @@
         "createPOISearchSession",
         "deletePOISearchSession",
         "setCCPLocation",
+          "setRoute",
         "setCategories",
         "setSearchConfiguration",
         "startPOISearch",

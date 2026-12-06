@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-06 · Itinerario BMW y cálculo local de paradas
+
+- Comparado el panel de ruta de CarLauncher Android y contrastados con el catálogo MGU21 los contratos de búsqueda por ruta, posición lateral, información de tramos y modificación de guiado. Se integra un planificador con sesiones propias y una vista dividida con selección de puntos. El exportador del firmware exige guiado activo para entregar el trazado.
+- El simulador cubre compatibilidad, potencia y operador, coste de desvío, insuficiencia de energía, batería fría, filtrado de resultados de otra sesión, cierre y confirmación de una ruta alternativa. Prueba en el i4 pendiente. [Detalle y límites](NAVEGACION-MGU21.md#itinerario-y-propuestas-de-carga-locales--0272).
+
 ## 2026-12-06 · Estela del indicador de carga BMW
 
 - La estela crece de 1,6 a 8,4 px con una curva suave y un remate redondeado del mismo grosor. El color y la transparencia se interpolan por vértice, de modo que no hay un salto al unirse a la cabeza. La prueba comprueba la progresión y el final de la animación al aparecer el mapa.
