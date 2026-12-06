@@ -41,9 +41,11 @@ if (require.main === module && typeof process.send === 'function') {
             request.keys.length > 64 || request.keys.some(key => !Number.isInteger(key) || (key | 0) !== key)) return;
         active = true;
         try {
-            const result = await read(request.keys);
+            const relief = Array.isArray(request.relief) && request.relief.length <= 24 &&
+                request.relief.every(key => Number.isInteger(key) && (key | 0) === key) ? request.relief : undefined;
+            const result = await read(request.keys, { models: request.models === true, relief });
             if (process.connected) process.send({ seq: request.seq, tiles: pack(result.tiles), version: result.version,
-                incomplete: result.incomplete });
+                models: result.models, relief: result.relief, incomplete: result.incomplete });
         } catch (_) {
             if (process.connected) process.send({ seq: request.seq, unavailable: true });
         } finally { active = false; }

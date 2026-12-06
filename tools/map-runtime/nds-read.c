@@ -151,34 +151,97 @@ static int read_index(sqlite3 *db) {
     return ok && rc == SQLITE_DONE;
 }
 
-static int read_tiles(sqlite3 *db, int count, char **args) {
+static void put32(unsigned char *bytes, uint32_t value) {
+    for (unsigned j = 0; j < 4; ++j) bytes[j] = (unsigned char)(value >> (j * 8));
+}
+
+static int write_header(uint32_t id, size_t bytes, size_t *written) {
+    if (bytes > 2 * 1024 * 1024 || *written + bytes + 8 > MAX_BYTES) return 0;
+    unsigned char header[8];
+    put32(header, id);
+    put32(header + 4, (uint32_t)bytes);
+    *written += bytes + 8;
+    return fwrite(header, 1, 8, stdout) == 8;
+}
+
+static int write_blob(sqlite3_stmt *row, int column, uint32_t id, size_t *written) {
+    size_t bytes = (size_t)sqlite3_column_bytes(row, column);
+    return bytes <= 1 || (write_header(id, bytes, written) &&
+        fwrite(sqlite3_column_blob(row, column), 1, bytes, stdout) == bytes);
+}
+
+static int read_blobs(sqlite3 *db, int count, char **args, const char *sql, int map_tiles) {
     sqlite3_stmt *tile = NULL;
-    int ok = count > 0 && count <= MAX_TILES &&
-        sqlite3_prepare_v2(db, "SELECT ndsData FROM bmdTileTable WHERE id=?1", -1, &tile, NULL) == SQLITE_OK;
+    int ok = count > 0 && count <= MAX_TILES && sqlite3_prepare_v2(db, sql, -1, &tile, NULL) == SQLITE_OK;
+    size_t written = 0;
+    int64_t minimum = map_tiles ? INT32_MIN : 0;
+    int64_t maximum = map_tiles ? (int64_t)INT32_MAX : (int64_t)UINT32_MAX;
+    for (int i = 0; ok && i < count; ++i) {
+        char *end;
+        long long id = strtoll(args[i], &end, 10);
+        if (end == args[i] || *end || id < minimum || id > maximum) { ok = 0; break; }
+        sqlite3_bind_int64(tile, 1, id);
+        int step = sqlite3_step(tile);
+        if (step == SQLITE_ROW) ok = write_blob(tile, 0, (uint32_t)id, &written);
+        else if (step != SQLITE_DONE) ok = 0;
+        if (sqlite3_reset(tile) != SQLITE_OK) ok = 0;
+    }
+    sqlite3_finalize(tile);
+    return ok;
+}
+
+static int read_trees(sqlite3 *db) {
+    const char *sql = "SELECT spatialSubTreeId,spatialTreeBlob FROM spatialSubTreeTable ORDER BY spatialSubTreeId LIMIT 256";
+    sqlite3_stmt *rows = NULL;
+    int ok = sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK, rc = SQLITE_ERROR;
+    size_t written = 0;
+    if (ok) while ((rc = sqlite3_step(rows)) == SQLITE_ROW) {
+        sqlite3_int64 id = sqlite3_column_int64(rows, 0);
+        if (id < 0 || id > UINT32_MAX || !write_blob(rows, 1, (uint32_t)id, &written)) break;
+    }
+    sqlite3_finalize(rows);
+    return ok && rc == SQLITE_DONE;
+}
+
+static int read_relief_metadata(sqlite3 *db) {
+    const char *sql = "SELECT u.buildingBlockId,u.buildingBlockMetadata FROM urBuildingBlockVersionTable u "
+        "JOIN buildingBlockTable b USING(buildingBlockId) WHERE u.updateAreaId=-1 AND b.buildingBlockType=8 LIMIT 1";
+    sqlite3_stmt *row = NULL;
+    size_t written = 0;
+    int ok = sqlite3_prepare_v2(db, sql, -1, &row, NULL) == SQLITE_OK && sqlite3_step(row) == SQLITE_ROW &&
+        write_blob(row, 1, (uint32_t)sqlite3_column_int(row, 0), &written);
+    sqlite3_finalize(row);
+    return ok;
+}
+
+static int read_relief(sqlite3 *db, int count, char **args) {
+    const char *sql =
+        "SELECT t.tileAltitude,t.tilePatternType,t.ndsData,p.ndsData FROM dtmBdamTileTable t "
+        "LEFT JOIN dtmBdamTilePatternTable p ON t.tilePatternId=p.id "
+        "WHERE t.id=?1 ORDER BY t.dtmUsageType LIMIT 1";
+    sqlite3_stmt *row = NULL;
+    int ok = count > 0 && count <= MAX_TILES && sqlite3_prepare_v2(db, sql, -1, &row, NULL) == SQLITE_OK;
     size_t written = 0;
     for (int i = 0; ok && i < count; ++i) {
         char *end;
         long long id = strtoll(args[i], &end, 10);
-        if (end == args[i] || *end || id < INT32_MIN || id > INT32_MAX) { ok = 0; break; }
-        sqlite3_bind_int64(tile, 1, id);
-        int step = sqlite3_step(tile);
-        if (step == SQLITE_ROW) {
-            size_t bytes = (size_t)sqlite3_column_bytes(tile, 0);
-            if (bytes > 1) {
-                if (bytes > 2 * 1024 * 1024 || written + bytes + 8 > MAX_BYTES) { ok = 0; break; }
-                unsigned char header[8];
-                for (unsigned j = 0; j < 4; ++j) {
-                    header[j] = (unsigned char)((uint32_t)id >> (j * 8));
-                    header[4 + j] = (unsigned char)(bytes >> (j * 8));
-                }
-                ok = fwrite(header, 1, 8, stdout) == 8 &&
-                     fwrite(sqlite3_column_blob(tile, 0), 1, bytes, stdout) == bytes;
-                written += bytes + 8;
-            }
-        } else if (step != SQLITE_DONE) ok = 0;
-        if (sqlite3_reset(tile) != SQLITE_OK) ok = 0;
+        if (end == args[i] || *end || id < 0 || id > INT32_MAX) { ok = 0; break; }
+        sqlite3_bind_int64(row, 1, id);
+        int rc = sqlite3_step(row);
+        if (rc == SQLITE_ROW) {
+            size_t main_size = (size_t)sqlite3_column_bytes(row, 2), pattern_size = (size_t)sqlite3_column_bytes(row, 3);
+            unsigned char metadata[12];
+            put32(metadata, (uint32_t)sqlite3_column_int(row, 0));
+            put32(metadata + 4, (uint32_t)sqlite3_column_int(row, 1));
+            put32(metadata + 8, (uint32_t)main_size);
+            ok = write_header((uint32_t)id, sizeof(metadata) + main_size + pattern_size, &written) &&
+                fwrite(metadata, 1, sizeof(metadata), stdout) == sizeof(metadata) &&
+                (!main_size || fwrite(sqlite3_column_blob(row, 2), 1, main_size, stdout) == main_size) &&
+                (!pattern_size || fwrite(sqlite3_column_blob(row, 3), 1, pattern_size, stdout) == pattern_size);
+        } else if (rc != SQLITE_DONE) ok = 0;
+        if (sqlite3_reset(row) != SQLITE_OK) ok = 0;
     }
-    sqlite3_finalize(tile);
+    sqlite3_finalize(row);
     return ok;
 }
 
@@ -201,7 +264,13 @@ int main(int argc, char **argv) {
                           NULL, NULL, NULL) == SQLITE_OK;
     if (ok) {
         if (argc == 3 && !strcmp(argv[1], "index")) ok = read_index(db);
-        else if (!strcmp(argv[1], "tiles")) ok = read_tiles(db, argc - 3, argv + 3);
+        else if (!strcmp(argv[1], "tiles")) ok = read_blobs(db, argc - 3, argv + 3,
+            "SELECT ndsData FROM bmdTileTable WHERE id=?1", 1);
+        else if (argc == 3 && !strcmp(argv[1], "trees")) ok = read_trees(db);
+        else if (!strcmp(argv[1], "bodies")) ok = read_blobs(db, argc - 3, argv + 3,
+            "SELECT bodyGeometryBlob FROM bodyGeometryBlobTable WHERE blobId=?1", 0);
+        else if (argc == 3 && !strcmp(argv[1], "relief-metadata")) ok = read_relief_metadata(db);
+        else if (!strcmp(argv[1], "relief")) ok = read_relief(db, argc - 3, argv + 3);
         else ok = 0;
     }
     sqlite3_close(db);

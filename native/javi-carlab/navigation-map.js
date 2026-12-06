@@ -19,7 +19,9 @@ function cameraProjection(camera) {
     const pitch = camera.perspective ? (camera.pitch === undefined ? 66 : camera.pitch) : 0;
     const x = box.x + box.w / 2, y = box.y + box.h * (0.5 + 0.17 * pitch / 66);
     const tilt = pitch * Math.PI / 180;
-    const vertical = Math.cos(tilt), depth = Math.sin(tilt) / map.h / 2;
+    const vertical = Math.cos(tilt), sinTilt = Math.sin(tilt), depth = sinTilt / map.h / 2;
+    const heightDepth = vertical / map.h / 2;
+    const pixelsPerMetre = size / (40075017 * Math.cos(camera.latitude * Math.PI / 180));
     // Clip the ground geometry before the perspective divide, including
     // coarse coastal meshes whose vertices can extend behind the camera.
     const near = depth ? 0.9 / depth : Infinity;
@@ -49,27 +51,38 @@ function cameraProjection(camera) {
     function strokeScale(screenY) {
         return clamp(1 + (screenY - y) * depth / vertical, 0.55, 1.35);
     }
+    function elevated(point, metres) {
+        const [across, down] = ground(point);
+        const up = metres * pixelsPerMetre;
+        const distance = down * depth + up * heightDepth;
+        if (distance > 0.9) return null;
+        const weight = 1 - distance;
+        return [x + across / weight, y + (down * vertical - up * sinTilt) / weight, distance];
+    }
     function screen(point) {
         const g = ground(point);
         return g[1] > near ? null : display(g);
     }
     function atNear(a, b) {
-        return [a[0] + (b[0] - a[0]) * (near - a[1]) / (b[1] - a[1]), near];
+        const weight = (near - a[1]) / (b[1] - a[1]);
+        const point = [a[0] + (b[0] - a[0]) * weight, near];
+        if (a.length > 2) point.push(a[2] + (b[2] - a[2]) * weight);
+        return point;
     }
     function segment(a, b) {
         if (a[1] > near && b[1] > near) return null;
         return [display(a[1] > near ? atNear(a, b) : a), display(b[1] > near ? atNear(b, a) : b)];
     }
-    function clipTriangle(points) {
+    function clipTriangle(points, projectVertex = display) {
         const polygon = [];
         for (let i = 0; i < 3; i++) {
             const a = points[(i + 2) % 3], b = points[i];
             if ((a[1] > near) !== (b[1] > near)) polygon.push(atNear(a, b));
             if (b[1] <= near) polygon.push(b);
         }
-        return (polygon.length === 4 ? [polygon[0], polygon[1], polygon[3], polygon[2]] : polygon).map(display);
+        return (polygon.length === 4 ? [polygon[0], polygon[1], polygon[3], polygon[2]] : polygon).map(projectVertex);
     }
-    return { ground, groundWorld, near, display, toWorld, screen, segment, clipTriangle, scale, strokeScale };
+    return { ground, groundWorld, near, display, toWorld, screen, segment, clipTriangle, scale, strokeScale, elevated };
 }
 function project(point, camera) {
     return cameraProjection(camera).screen(point);

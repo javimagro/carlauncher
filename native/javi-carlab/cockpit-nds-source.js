@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const { tileOrigin, tileParents, decodeRoads, decodeTerrain } = require('./cockpit-nds-tiles');
+const { createModelSource } = require('./navigation-nds-model-source');
+const { createReliefSource } = require('./navigation-nds-relief');
 
 const carMaps = '/mnt/dataro/hddata/nav/database/active';
 const maxBytes = 8 * 1024 * 1024;
@@ -82,12 +84,14 @@ function ancestors(keys) {
 function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-read'), now = Date.now } = {}) {
     let catalog, nextCheck = 0, cachedPoints = 0;
     const cache = new Map();
-    function run(args) {
+    function run(args, timeout = 1250) {
         return new Promise((resolve, reject) => {
-            execFile(binary, args, { encoding: 'buffer', maxBuffer: maxBytes, timeout: 1250, windowsHide: true },
+            execFile(binary, args, { encoding: 'buffer', maxBuffer: maxBytes, timeout, windowsHide: true },
                 (error, output) => error ? reject(Error('NDS auxiliary read')) : resolve(output));
         });
     }
+    const readModels = createModelSource(run);
+    const readRelief = createReliefSource(run);
     function remember(key, tile) {
         const vertices = tile.roads.concat(tile.terrain).reduce((sum, feature) => sum + feature.points.length, 0);
         cache.set(key, { tile, vertices });
@@ -98,12 +102,12 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             cache.delete(oldest);
         }
     }
-    return async function read(keys) {
+    return async function read(keys, details = {}) {
         const at = now();
         if (!catalog || at >= nextCheck) {
             const info = product(root);
             if (!catalog || catalog.version !== info.version) {
-                catalog = { version: info.version, rows: readIndex(await run(['index', info.file]), info.dir) };
+                catalog = { version: info.version, dir: info.dir, rows: readIndex(await run(['index', info.file]), info.dir) };
                 cache.clear();
                 cachedPoints = 0;
             }
@@ -151,7 +155,11 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         }
         // A cache hit must not move a prefetched tile ahead of the visible ones.
         const tiles = Array.from(wanted).filter(key => available.has(key)).map(key => [key, available.get(key)]);
-        return { version: catalog.version, tiles, incomplete: incomplete.size > 0 };
+        const [models, relief] = await Promise.all([
+            details.models && readModels(keys, memberRequests(wanted, catalog.rows).files.keys(), catalog.version),
+            details.relief && readRelief(details.relief, catalog.dir, catalog.version)
+        ]);
+        return { version: catalog.version, tiles, models, relief, incomplete: incomplete.size > 0 };
     };
 }
 

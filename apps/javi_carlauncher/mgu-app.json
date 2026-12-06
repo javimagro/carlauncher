@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "javi_carlauncher",
   "title": "BMWLauncher",
-  "version": "0.2.67",
+  "version": "0.2.68",
   "tree": "package",
   "internet": true,
   "mguHmi": [

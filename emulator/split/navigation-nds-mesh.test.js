@@ -1,0 +1,117 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { decodeBody, decodeSpatialTree, degrees } = require('../../native/javi-carlab/navigation-nds-mesh');
+const { prepareMesh, prepareRelief, drawMapMeshes, drawMapRelief } = require('../../native/javi-carlab/navigation-map-mesh');
+const { decodeRelief, reliefKeys } = require('../../native/javi-carlab/navigation-nds-relief');
+const { tileId } = require('../../native/javi-carlab/cockpit-nds-tiles');
+const { cameraProjection } = require('../../native/javi-carlab/navigation-map');
+const { map } = require('../../native/javi-carlab/drivehub-state');
+
+const origin = [-46000000, 481000000, 0];
+
+function packed(build) {
+    let bits = '';
+    build((value, width) => {
+        const n = (value + 2 ** width) % (2 ** width);
+        bits += n.toString(2).padStart(width, '0');
+    });
+    bits = bits.padEnd(Math.ceil(bits.length / 8) * 8, '0');
+    return Buffer.from(bits.match(/.{8}/g).map(byte => parseInt(byte, 2)));
+}
+
+function object() {
+    return packed(write => {
+        write(15, 5); write(15, 5); write(0, 16);
+        for (const coordinate of origin) write(coordinate, 32);
+        write(1, 32); // group count
+        write(0, 15); write(1, 8); // indexed triangles
+        write(0, 5); write(4, 16); // no vertex attributes
+        for (const point of [[0, 0, 0], [2000, 0, 0], [0, 0, 1200], [0, 2400, 1200]]) {
+            for (const value of point) write(value, 16);
+        }
+        write(1, 16); write(0, 1); write(2, 8); // one index list, two faces
+        for (const index of [0, 1, 2, 1, 2, 3]) write(index, 2);
+    });
+}
+
+test('NDS body geometry preserves XY and height and rejects a truncated bitstream', () => {
+    const body = object();
+    const [mesh] = decodeBody(body);
+    assert.deepEqual(mesh.points[3], [origin[0], origin[1] + 2400, 1200]);
+    assert.deepEqual(mesh.indices, [0, 1, 2, 1, 2, 3]);
+    assert.throws(() => decodeBody(body.subarray(0, -1)), /NDS geometry/);
+    assert.throws(() => decodeBody(Buffer.concat([body, Buffer.alloc(1)])), /NDS geometry padding/);
+});
+
+test('NDS leaf links the oriented bounds to the exact body and group', () => {
+    const blob = packed(write => {
+        write(1, 16);
+        for (const value of [origin[0] + 1000, origin[1] + 1200, -1]) write(value, 32);
+        write(12, 5);
+        for (const value of [1001, 0, 0, 1201, 1201, 0]) write(value, 13);
+        write(-1, 4); write(0, 2); write(0, 1);
+        write(8, 4); write(7, 32); write(2, 32); write(1, 16);
+        write(195, 8);
+    });
+    const [leaf] = decodeSpatialTree(blob);
+    assert.deepEqual(leaf.bounds, [origin[0] - 1, origin[1] - 1, origin[0] + 2001, origin[1] + 2401]);
+    assert.equal(leaf.lowest, -1);
+    assert.equal(leaf.highest, 1200);
+    assert.deepEqual(leaf.references, [{ body: 7, first: 2, count: 1 }]);
+});
+
+test('map draws shaded elevated faces at their geographic position', () => {
+    const [geometry] = decodeBody(object());
+    const prepared = prepareMesh(geometry.points, geometry.indices);
+    const camera = { longitude: origin[0] * degrees, latitude: origin[1] * degrees, zoom: 16.4, perspective: true };
+    const view = cameraProjection(camera);
+    const [groundX, groundY] = view.screen(camera);
+    const [roofX, roofY] = view.elevated(camera, 12);
+    assert.equal(roofX, groundX);
+    assert.ok(roofY < groundY);
+    const painted = [];
+    const cv = { triangleStrip: (points, color) => painted.push({ points, color }) };
+    const palette = { roof: [220, 223, 228], wall: [160, 174, 186], contrast: 24 };
+    assert.equal(drawMapMeshes(cv, map, view, [prepared], 0, palette), 2);
+    assert.notDeepEqual(painted[0].color, painted[1].color);
+    const distant = cameraProjection({ ...camera, longitude: camera.longitude + 1 });
+    assert.equal(drawMapMeshes(cv, map, distant, [prepared], 0, palette), 0);
+});
+
+test('BMW relief uses the two surface strips and shades the actual altitude change', () => {
+    const tile = tileId(11, -22, 234), half = 524288;
+    const blob = packed(write => {
+        write(6, 5); write(0, 3); write(0, 2); write(0, 6);
+        write(4, 8);
+        for (const [x, y, z] of [[-half, -half, 0], [half, -half, 0], [-half, half, 30], [half, half, 50]]) {
+            write(x, 21); write(y, 21); write(z, 7);
+        }
+        write(0, 32); write(0, 32); // packed vertex normals
+        let pos = 24 + 4 * (21 * 2 + 7) + 64;
+        const put = (value, n) => { write(value, n); pos += n; };
+        for (let section = 0; section < 6; section++) {
+            put(section < 2 ? 27 : 19, 8);
+            put(0, 16); // no textured strips
+            put(1, 5); // two-bit indices
+            put(0, (8 - pos % 8) % 8);
+            put(section < 2 ? 3 : 0, 8);
+            if (section < 2) for (const vertex of section === 0 ? [0, 1, 2] : [1, 3, 2]) put(vertex, 2);
+        }
+    });
+    const terrain = decodeRelief(blob, tile, 550);
+    assert.deepEqual(terrain.points.map(point => point[2] / 100), [550, 550, 580, 600]);
+    assert.deepEqual(terrain.indices, [0, 1, 2, 1, 3, 2]);
+    assert.deepEqual(reliefKeys([tileId(15, -352, 3744), tileId(15, -351, 3745)], 16.4), [tile]);
+    assert.throws(() => decodeRelief(blob.subarray(0, -2), tile, 550), /NDS geometry/);
+    const centre = { longitude: -21.5 * 180 / 2048, latitude: 234.5 * 180 / 2048, zoom: 13, perspective: true };
+    const terrainView = cameraProjection(centre);
+    const palette = { light: [255, 254, 240], shade: [50, 64, 77] };
+    const drawn = [];
+    const cv = { triangle: (_vertices, ...colors) => drawn.push(colors) };
+    const steeper = terrain.points.map(([x, y, z], i) => [x, y, z + [0, 0, 60000, 185000][i]]);
+    drawMapRelief(cv, map, terrainView, prepareRelief([{ points: steeper, indices: terrain.indices }]), palette);
+    assert.equal(drawn.length, 2);
+    assert.ok(new Set(drawn.flat().map(color => color.join(','))).size > 1);
+});
