@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-06 · Estela del indicador de carga BMW
+
+- La estela crece de 1,6 a 8,4 px con una curva suave y un remate redondeado del mismo grosor. El color y la transparencia se interpolan por vértice, de modo que no hay un salto al unirse a la cabeza. La prueba comprueba la progresión y el final de la animación al aparecer el mapa.
+- Pasaron 710 pruebas con `node --test emulator/split/*.test.js` y la carga del módulo en Node 8.16.2. Se capturó en PC en los perfiles de 520 y 572 px. Para volver al indicador anterior, reinstala la app y el motor de la [0.2.70](https://github.com/javimagro/carlauncher/releases/tag/v0.2.70).
+
 ## 2026-12-06 · Encuadre del cuadro y controles del mapa BMW
 
 - El mapa del cuadro llega al fundido inferior del widget. Las lecturas ganan 20 px hacia la izquierda y la lluvia dispone de una columna fuera del icono meteorológico. El fondo azul de potencia conserva el 70 % de opacidad y se compone por encima del fondo del mapa y de las lecturas, con el mismo tono a ambos lados de la unión.

@@ -59,14 +59,25 @@ function drawPanelWait(cv, box, elapsed, title) {
 function drawMapWait(cv, box, elapsed, title) {
     const x = box.x + box.w / 2, y = box.y + box.h / 2 - 28;
     const radius = Math.min(42, box.h * 0.13);
-    const angle = elapsed % 1120 / 1120 * 360;
-    cv.arc(x, y, radius - 2, radius + 2, 0, 360, '#17293A');
-    for (let i = 0; i < 16; i++) {
-        const start = angle - (16 - i) * 11;
-        const opacity = Math.round(235 * Math.pow((i + 1) / 16, 1.7));
-        cv.arc(x, y, radius - 2.5, radius + 2.5, start, start + 12, [99, 185, 251, opacity]);
+    const angle = elapsed % 1120 / 1120 * 2 * Math.PI;
+    const head = '#9DD9FF', headRadius = 4.2, segments = 24;
+    cv.arc(x, y, radius - 1.4, radius + 1.4, 0, 360, '#17293A');
+    let previous;
+    for (let i = 0; i <= segments; i++) {
+        const t = i / segments, direction = angle - (1 - t) * 0.98 * Math.PI;
+        const halfWidth = 0.8 + (headRadius - 0.8) * t * t * (3 - 2 * t);
+        const dx = Math.sin(direction), dy = -Math.cos(direction);
+        const inner = [x + dx * (radius - halfWidth), y + dy * (radius - halfWidth)];
+        const outer = [x + dx * (radius + halfWidth), y + dy * (radius + halfWidth)];
+        const color = [Math.round(99 + 58 * t), Math.round(185 + 32 * t),
+            Math.round(251 + 4 * t), Math.round(255 * Math.pow(t, 1.7))];
+        if (previous) {
+            cv.triangle([previous.inner, previous.outer, outer], previous.color, previous.color, color);
+            cv.triangle([previous.inner, outer, inner], previous.color, color, color);
+        }
+        previous = { inner, outer, color };
     }
-    cv.arc(x, y, radius - 2.5, radius + 2.5, angle - 8, angle, '#9DD9FF', { round: true });
+    cv.circle(x + Math.sin(angle) * radius, y - Math.cos(angle) * radius, headRadius, head);
     const preferred = Math.min(34, box.h * 0.08);
     const font = Math.min(preferred, preferred * (box.w - 32) / cv.textWidth(title, preferred, titleStyle));
     cv.text(title, x, y + radius + 31 + font * 0.82, font, '#D5DFEB', titleStyle);

@@ -12,6 +12,7 @@ const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
 const { map } = require('../../native/javi-carlab/drivehub-state');
 const { Recorder, pack, play, layerById } = require('../../native/javi-carlab/vendor/kit_record');
+const { drawMapWait } = require('../../native/javi-carlab/panel-wait');
 
 const location = { latitude: 40.41, longitude: -3.70 };
 const nav = { state: 'inactive', theme: 'day', points: [], destinations: [], segments: [] };
@@ -114,7 +115,15 @@ test('BMW panel spins with a fading trail while loading, and stops when ready or
     ui.update(nav, {}, true, 1000);
     const initial = frame({}, 1000);
     assert(initial.includes(pack('#9DD9FF')), 'the moving head of the BMW spinner is drawn');
-    assert(initial.includes(pack([99, 185, 251, 235])), 'the trail is drawn');
+    const triangles = [];
+    let cap;
+    drawMapWait({ arc() {}, triangle(vertices) { triangles.push(vertices); },
+        circle(x, y, radius) { cap = radius; }, textWidth: () => 180, text() {} }, map, 1000, 'Cargando mapa BMW…');
+    const widths = triangles.filter((_, i) => i % 2 === 0)
+        .map(([inner, outer]) => Math.hypot(outer[0] - inner[0], outer[1] - inner[1]));
+    assert(widths.length > 10);
+    assert(widths.every((width, i) => i === 0 || (width > widths[i - 1] && width - widths[i - 1] < 0.5)));
+    assert(2 * cap - widths.at(-1) < 0.05, 'the rounded cap continues the final width');
     assert(messages.includes('Esperando posición GPS del coche'));
     assert.notDeepEqual(frame({}, 1800), initial);
     assert(frame({}, 3600).includes(pack('#9DD9FF')), 'the spinner has no pause');
