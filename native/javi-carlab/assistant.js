@@ -13,12 +13,12 @@ const errors = { AUTH: 'API key rechazada o sin permiso para el modelo. Revísal
     UPLINK: 'La conexión de la MGU a internet no está disponible. Revisa mgu-uplink.',
     WORKER: 'No se ha podido iniciar el proceso de conexión del asistente.',
     PROTOCOL: 'El proveedor ha devuelto una respuesta incompatible.',
-    NO_CAPTURE: 'Micrófono pendiente de integrar en BMWLauncher. Usa «Escribir».', NO_SPEECH: 'No se ha detectado voz.',
+    NO_CAPTURE: 'El micrófono del coche no está disponible para BMWLauncher.', NO_SPEECH: 'No se ha detectado voz.',
     AUDIO_OUTPUT: 'Salida de voz no disponible en este entorno.',
     SETUP_TIMEOUT: 'El asistente no ha respondido. Comprueba la conexión.', NETWORK: 'Sin conexión para el asistente.',
     NETWORK_OR_AUTH: 'No se pudo conectar. Revisa internet y la API key.', CONFIG: 'Configura primero la API key.',
     DISCONNECTED: 'La conexión del asistente se ha cerrado.', IDLE_TIMEOUT: 'Sesión cerrada por inactividad.',
-    MICROPHONE: 'No se pudo recibir el micrófono. Puedes reintentar o escribir tu petición.' };
+    MICROPHONE: 'No se pudo recibir el micrófono. Vuelve a pulsar para reintentar.' };
 function createAssistant(options, execute, invalidate) {
     options = options || {}; invalidate = invalidate || (() => {});
     const config = options.config || createConfig(options.assistantDirectory);

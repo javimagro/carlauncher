@@ -83,7 +83,7 @@ function roadBounds(projection, box) {
 function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
     let recording;
-    let camera, projection, window, level, windowKey, tiles, renderKey, nextReadAt = 0, active = false;
+    let camera, projection, window, level, windowKey, tileKey, tiles, renderKey, nextReadAt = 0, active = false;
     let ready = false;
     function signature(c) {
         const [x, y] = world(c, c.zoom);
@@ -94,25 +94,30 @@ function createBmwMap(invalidate, start) {
         if (!active) return;
         source.close();
         active = ready = false;
-        windowKey = renderKey = tiles = window = projection = undefined;
+        windowKey = tileKey = renderKey = tiles = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
     }
     return {
-        update(next, visible, now = Date.now()) {
+        update(next, visible, now = Date.now(), widestZoom) {
             camera = visible && next;
             if (!camera || camera.zoom < minimumZoom) { suspend(); return; }
             active = true;
             const key = signature(camera);
             if (key !== windowKey) {
-                const zoom = camera.zoom;
                 projection = cameraProjection(camera);
                 window = coverage(projection);
-                const { left, right, top, bottom } = window;
+                windowKey = key;
+            }
+            const zoom = widestZoom === undefined ? camera.zoom : widestZoom;
+            const survey = zoom === camera.zoom ? camera : Object.assign({}, camera, { zoom });
+            const nextTileKey = signature(survey);
+            if (tileKey !== nextTileKey) {
+                const { left, right, top, bottom } = survey === camera ? window : coverage(cameraProjection(survey));
                 const centre = geo((left + right) / 2, (top + bottom) / 2, zoom);
                 level = mapDetailLevel(zoom, level);
                 tiles = tileWindow(centre, null, right - left, bottom - top, zoom, undefined, level);
-                windowKey = key;
+                tileKey = nextTileKey;
             }
             if (now >= nextReadAt) {
                 nextReadAt = now + 250;

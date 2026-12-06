@@ -16,7 +16,7 @@ function cameraProjection(camera) {
     const zoom = camera.zoom, scale = Math.pow(2, zoom), size = 256 * scale;
     const [cx, cy] = world(camera, zoom);
     const x = box.x + box.w / 2, y = box.y + box.h * (camera.perspective ? 0.67 : 0.5);
-    const tilt = camera.perspective ? 61 * Math.PI / 180 : 0;
+    const tilt = camera.perspective ? 66 * Math.PI / 180 : 0;
     const vertical = Math.cos(tilt), depth = Math.sin(tilt) / map.h / 2;
     // Clip the ground geometry before the perspective divide, including
     // coarse coastal meshes whose vertices can extend behind the camera.

@@ -65,12 +65,23 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
             if (route.length && !(s.panel === 'search' && !s.keyboard) && s.panel !== 'detail') {
                 ui.routeLayer.draw(cv, route, s.camera, view, box, night);
             }
+            const raised = [];
             scene.markers(s).forEach((m) => {
                 if (m.kind === 'origin' && vehicle.location && s.panel === 'none') return;
                 const xy = view.screen(m);
                 if (!xy) return;
                 const [x, y] = xy;
                 if (x < box.x + 20 || x > box.x + box.w - 20 || y < box.y + 20 || y > box.y + box.h - 20) return;
+                if (m.kind === 'charge' && s.camera.perspective && y >= box.y + 50) {
+                    if (raised.some(p => Math.hypot(x - p[0], y - p[1]) < 40)) return;
+                    raised.push(xy);
+                    if (placeAlert) s.roadAlertObstacles.push({ x: x - 20, y: y - 50, w: 40, h: 54 });
+                    cv.circle(x, y, 4, p.accent);
+                    cv.polyline([[x, y - 2], [x, y - 22]], 2, p.accent);
+                    cv.circle(x, y - 30, 18, p.surface);
+                    icon(cv, 'chargers', x, y - 30, p.accent, p.surface, .76);
+                    return;
+                }
                 if (placeAlert) s.roadAlertObstacles.push({ x: x - 22, y: y - 22, w: 44, h: 44 });
                 cv.circle(x, y, s.focus === m.action ? 22 : 19, p.surface);
                 const ink = m.kind === 'destination' ? p.danger : p.primaryText;
@@ -82,7 +93,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 const point = view.screen(vehicle.location);
                 if (point && point[0] + 32 > box.x && point[0] - 32 < box.x + box.w &&
                     point[1] + 32 > box.y && point[1] - 32 < box.y + box.h) {
-                    drawVehicleMarker(cv, s.markerStyle, point[0], point[1], (s.bearing || 0) - (s.camera.bearing || 0), night);
+                    drawVehicleMarker(cv, s.markerStyle || 'i4', point[0], point[1], (s.bearing || 0) - (s.camera.bearing || 0), night);
                     if (placeAlert) s.roadAlertObstacles.push({ x: point[0] - 32, y: point[1] - 32, w: 64, h: 64 });
                 }
             }

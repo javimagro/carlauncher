@@ -22,6 +22,7 @@ const { createCockpit } = require('./cockpit.js');
 const { createBmwMap } = require('./navigation-bmw-map');
 const { createIntegration: createAndroidAuto } = require('./aa-integration');
 const { createUnderlay } = require('./aa-underlay');
+const { isAAApplet } = require('./aa-context');
 const { createInput: createAAInput } = require('./aa-input-process');
 const { climateClient } = require('./renderer-climate');
 const { RenderClient } = require('/var/opt/mgu-render/current/mgu_render_client.js');
@@ -56,6 +57,7 @@ let polling = false;
 let pollTimer;
 let lastContext;
 let returnContext;
+let contextPendingUntil = 0;
 let homeRequest = false;
 let homeDeadline = 0;
 let exitFailed = false;
@@ -76,6 +78,7 @@ function controllerState() {
 }
 
 function controllerReason(now) {
+    if (contextPendingUntil) return 'Comprobando pantalla de iDrive';
     return homeRequest || homeDeadline ? 'Volviendo a iDrive' : captureReason(controllerState(), now);
 }
 
@@ -97,7 +100,7 @@ function renewController() {
     const reason = controllerReason(now);
     const rotaryToAA = aaListRequested && inspectGate.aaReady() && underlay.inputReady() && !homeRequest;
     aaListOwnsRotary = lease(reason === 'Captura activa', rotaryToAA ? 'aa' : 'all') && rotaryToAA;
-    aaVisibleLease(underlay.holding() && launcherVisible && screenConfirmed && now - contextAt < 800);
+    aaVisibleLease(!contextPendingUntil && underlay.holding() && launcherVisible && screenConfirmed && now - contextAt < 800);
     session.setController(aaListOwnsRotary ? 'Captura activa · lista de Android Auto' : reason);
 }
 
@@ -121,7 +124,8 @@ const underlay = createUnderlay({
     allowed: () => aaRequirement() === null,
     beforeOpen: renewController
 });
-const aaInput = createAAInput({ allowed: () => inspectGate.aaReady() && underlay.inputReady() && launcherVisible && screenConfirmed });
+const aaInput = createAAInput({ allowed: () => !contextPendingUntil && inspectGate.aaReady() &&
+    underlay.inputReady() && launcherVisible && screenConfirmed });
 aaInput.enable(true);
 const androidAuto = createAndroidAuto(gpu, {
     ffmpeg: path.join(__dirname, 'bin/ffmpeg'),
@@ -160,7 +164,7 @@ const session = createSession(gpu, {
             reason === 'renderer-disconnected' || reason === 'outside-touch-timeout'))
             restoringUnderlay = true;
         if (!confirmed) {
-            if (reason === 'outside-touch') {
+            if (reason === 'outside-touch' || reason === 'renderer-layer-transition') {
                 checkTouchContext = true;
                 if (!polling) schedulePoll(0);
             } else {
@@ -325,7 +329,10 @@ function suspendForNativePage(context, id, now) {
         if (!owned && samePage) return true;
         // A different native page is an independent selection. Restore no
         // MAIN context unless iDrive brings back the one we already owned.
-        if (!owned) underlay.abandon();
+        if (!owned) {
+            underlay.abandon();
+            session.show(false, false, false);
+        }
         else nativeReturnUntil = now + 600;
         nativePage = undefined;
         underlay.setCovered(rendererCovered);
@@ -335,9 +342,8 @@ function suspendForNativePage(context, id, now) {
     climateTouchUntil = 0;
     nativePage = { applet: context.applet, state: context.state, phone };
     underlay.setCovered(true);
-    if (underlay.holding()) restoringUnderlay = true;
     launcherVisible = false;
-    session.show(false, false, phone);
+    session.show(false, false, phone, true);
     releaseVisibility();
     return true;
 }
@@ -361,17 +367,31 @@ async function poll() {
         if (rendererCovered) return;
         const context = parseContext(await request('ctx'));
         if (generation !== coverGeneration) return;
-        if (!context) throw new Error('BMWLauncher: contexto de iDrive no disponible');
         // A reply already in flight before CLOSED cannot confirm that tap.
         if (!stopping && checkTouchContext) return;
         if (stopping) {
             // The normal UI is closed, but returning MAIN still needs live context.
-            await underlay.poll(context, id, true);
+            if (context) await underlay.poll(context, id, true);
             return;
         }
         const observedAt = Date.now();
+        const sameProjection = underlay.owns(context);
+        const rechecking = !context || (!nativePage && underlay.holding() && isAAApplet(context) && !sameProjection);
+        // A missing reply or another state of the AA applet can occur during
+        // native transitions. Keep the existing video, but withdraw input
+        // until MAIN is confirmed. Unrelated menu selections are immediate.
+        if (rechecking && launcherContextVisible && !homeRequest && !homeDeadline) {
+            if (!contextPendingUntil) contextPendingUntil = observedAt + 650;
+            if (observedAt < contextPendingUntil) {
+                releaseVisibility();
+                settlingNativeContext = true;
+                return;
+            }
+        }
+        contextPendingUntil = 0;
+        if (!context) throw new Error('BMWLauncher: contexto de iDrive no disponible');
         if (suspendForNativePage(context, id, observedAt)) return;
-        const ownContext = isLauncher(context, id) || underlay.owns(context);
+        const ownContext = isLauncher(context, id) || sameProjection;
         if (nativeReturnUntil && !ownContext && observedAt < nativeReturnUntil) {
             // Wayland can finish the transition before Hmi8 reports MAIN.
             // Keep the layer/input unconfirmed until a fresh sample agrees.
@@ -437,7 +457,7 @@ async function poll() {
         launcherContextVisible = false;
         restoringUnderlay = false;
         nativePage = undefined;
-        nativeReturnUntil = climateTouchUntil = 0;
+        nativeReturnUntil = climateTouchUntil = contextPendingUntil = 0;
         underlay.setCovered(rendererCovered);
         underlay.abandon();
         lastContext = null;

@@ -37,7 +37,8 @@ function readContext(options) {
 }
 
 // Observed on the hash-guarded MGU21 profile, not a cross-firmware assumption.
-function isNativeAA(context) { return !!context && context.state === 1 && context.applet === 50; }
+function isAAApplet(context) { return !!context && context.applet === 50; }
+function isNativeAA(context) { return isAAApplet(context) && context.state === 1; }
 
 async function restoreFocus(session, context, attempted) {
     if (!attempted) return 'not-acquired';
@@ -49,4 +50,4 @@ async function restoreFocus(session, context, attempted) {
     return 'restored';
 }
 
-module.exports = { readContext, isNativeAA, restoreFocus };
+module.exports = { readContext, isNativeAA, isAAApplet, restoreFocus };

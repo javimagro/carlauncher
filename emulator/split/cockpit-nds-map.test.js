@@ -291,13 +291,13 @@ test('a stopped car keeps its last valid position through a bounded GPS interrup
     const source = { update() {}, roads: () => [], revision: () => 0, status: () => 'ready' };
     const map = createMapPreview(400, 320, 300, 320, source);
     const original = Buffer.from(map.render(map.update(0, 1000, malta)).d);
-    const key = map.update(0, 18000);
+    const key = map.update(undefined, 18000);
     assert.notEqual(key, 'no-position');
     assert(original.equals(map.render(key).d));
     assert.equal(map.status(), 'unavailable', 'a retained fix does not imply road coverage');
     assert.equal(map.update(8, 19000), 'no-position', 'moving ends the extended hold immediately');
     map.update(0, 20000, malta);
-    assert.equal(map.update(0, 140001), 'no-position', 'the stationary hold also expires');
+    assert.equal(map.update(undefined, 140001), 'no-position', 'the stationary hold also expires');
 });
 
 test('roads remain visible while slowing across a map detail boundary with missing tiles', () => {

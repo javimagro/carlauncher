@@ -12,13 +12,14 @@ const { loadHistory, remember, suggest } = require('./navigation-suggestions');
 const assistantPanel = require('./assistant-panel');
 const displayPanel = require('./navigation-displays');
 const directions = { 1: 'up', 2: 'up', 4: 'right', 5: 'right', 7: 'down', 8: 'down', 10: 'left', 11: 'left' };
+const zoomDuration = 440;
 function createNavigationUI(options, invalidate) {
     const notify = options.notify || (() => {});
     const releaseIcons = require('./navigation-icons').preload(() => { if (!closed) invalidate(); });
     const tiles = options.createNavigationMap ? options.createNavigationMap(invalidate) : createMap();
     const course = options.createNavigationMap && createCourse();
     const state = { panel: 'none', query: '', cursor: 0, searchKind: 'text', keyboard: false, keyboardNumbers: false, focus: -1, offset: 0, buttons: [],
-        camera: null, follow: true, theme: 'auto', markerStyle: 'arrow', recent: [], favorites: [], suggestions: [], savedTab: 'recent',
+        camera: null, follow: true, theme: 'auto', markerStyle: null, recent: [], favorites: [], suggestions: [], savedTab: 'recent',
         preferences: { charging: true, arrival: 10, tolls: true, motorways: true }, nav: null, controls: null,
         stack: [], routePage: 'summary', addingStop: false };
     let gesture, knob, press = false, tilt, request = 0, pending = 0, deadline = 0, on = false, closed = false, saving = false, saveAgain = false;
@@ -26,6 +27,7 @@ function createNavigationUI(options, invalidate) {
     let closeWrite, finishClose;
     const savedPreferences = {};
     let presentRequest = 0, cameraSignature = '', cameraRoute;
+    let zoomMotion;
     let displayRequest;
     let destinationHistory = [], usageRequest, plannedDestination, suggestionRequest = 0;
     function releaseDetail() {
@@ -37,6 +39,7 @@ function createNavigationUI(options, invalidate) {
     function show(panel) {
         if (panel !== state.panel && panel !== 'detail') releaseDetail();
         if (state.panel !== panel) {
+            zoomMotion = undefined;
             state.stack.push({ panel: state.panel, keyboard: state.keyboard, searchKind: state.searchKind,
                 offset: state.offset, focus: state.focus, camera: state.camera, follow: state.follow, routePage: state.routePage, addingStop: state.addingStop });
             if (state.stack.length > 8) state.stack.shift();
@@ -192,6 +195,7 @@ function createNavigationUI(options, invalidate) {
     }
     function activate(id) {
         if (closed) return;
+        if (['fit', 'center', 'close', 'back'].includes(id)) zoomMotion = undefined;
         if (id === 'detail-page' && state.panel === 'detail') {
             const detail = state.controls && state.controls.selected;
             const count = Math.ceil((detail && detail.details || []).length / 3);
@@ -206,11 +210,8 @@ function createNavigationUI(options, invalidate) {
         }
         if (id === 'assistant' && api.assistant) {
             if (state.panel !== 'none') activate('close');
-            if (!api.assistant.toggleVoice() && api.assistant.state.status === 'error') {
-                show('assistant');
-                syncCamera();
-                invalidate();
-            }
+            if (!api.assistant.toggleVoice() && api.assistant.state.status === 'error')
+                notify(api.assistant.state.message, 'warning');
             return;
         }
         if ((id === 'close' && state.panel.indexOf('assistant') === 0 || id === 'back' && state.panel === 'assistant') && api.assistant) api.assistant.stop();
@@ -291,11 +292,15 @@ function createNavigationUI(options, invalidate) {
         else if (id === 'fit') scene.frame(state);
         else if (id === 'center') { presentRequest = 0; state.panel = 'none'; state.stack = []; state.keyboard = false; state.follow = true; }
         else if (id === 'zoom-in' || id === 'zoom-out') {
-            if (state.camera) state.camera.zoom = Math.max(minimumZoom, Math.min(18, state.camera.zoom + (id === 'zoom-in' ? 1 : -1)));
+            if (state.camera) {
+                const from = state.camera.zoom;
+                const target = Math.max(minimumZoom, Math.min(18, (zoomMotion ? zoomMotion.target : from) + (id === 'zoom-in' ? 1 : -1)));
+                zoomMotion = from !== target ? { from, target } : undefined;
+            }
         } else if (id === 'theme') { changedTheme = true; state.theme = ['auto', 'day', 'night'][(['auto', 'day', 'night'].indexOf(state.theme) + 1) % 3]; save(); }
         else if (id === 'marker-style') {
             changedMarker = true;
-            const index = markerStyles.findIndex(s => s.id === state.markerStyle);
+            const index = markerStyles.findIndex(s => s.id === (state.markerStyle || 'i4'));
             state.markerStyle = markerStyles[(index + 1) % markerStyles.length].id;
             save();
         } else if (id === 'arrival-up') setPreference('arrival', Math.min(50, state.preferences.arrival + 5));
@@ -342,6 +347,7 @@ function createNavigationUI(options, invalidate) {
     const routeLayer = require('./navigation-route-layer').createRouteLayer();
     const api = {
         state, tiles, routeLayer, activate, controller, syncCamera, setGuidanceSetting,
+        animating: () => !!zoomMotion,
         assistantSearch(query, chargers) {
             if (!on || closed) return { status: 'unavailable', message: 'Abre la vista BMW de BMWLauncher para buscar' };
             if (pending || state.controls && state.controls.busy) return { status: 'busy', message: 'Espera a que termine la operación de BMW' };
@@ -364,6 +370,7 @@ function createNavigationUI(options, invalidate) {
         update(nav, vehicle, visible, now = Date.now()) {
             if (on && !visible) releaseDetail();
             if (!visible || !nav.points.length) routeLayer.clear();
+            if (!visible) zoomMotion = undefined;
             state.nav = nav; on = visible;
             state.location = vehicle.location;
             if (course && on && state.location) {
@@ -393,7 +400,11 @@ function createNavigationUI(options, invalidate) {
                             if (c.plan && savedPreferences.arrival === undefined) state.preferences.arrival = c.plan.arrival; }
                         if (c.status === 'guiding' || c.status === 'idle') {
                             state.panel = 'none'; state.stack = [];
-                            if (c.status === 'guiding') { state.follow = true; if (state.camera) state.camera.zoom = streetZoom; }
+                            if (c.status === 'guiding') {
+                                zoomMotion = undefined;
+                                state.follow = true;
+                                if (state.camera) state.camera.zoom = streetZoom;
+                            }
                         }
                     }
                 }
@@ -416,7 +427,16 @@ function createNavigationUI(options, invalidate) {
             }
             if (!state.camera && nav.points.length) state.camera = fit(nav.points);
             syncCamera();
-            tiles.update(state.camera, on, now);
+            let coverageZoom;
+            if (zoomMotion && state.camera) {
+                if (zoomMotion.start === undefined) zoomMotion.start = now;
+                const t = Math.max(0, Math.min(1, (now - zoomMotion.start) / zoomDuration));
+                const eased = t * t * (3 - 2 * t);
+                state.camera.zoom = zoomMotion.from + (zoomMotion.target - zoomMotion.from) * eased;
+                if (t === 1) zoomMotion = undefined;
+                else coverageZoom = Math.min(zoomMotion.from, zoomMotion.target);
+            }
+            tiles.update(state.camera, on, now, coverageZoom);
         },
         touch(phase, x, y) {
             if (contains(home, x, y) && !gesture) return false;
@@ -429,6 +449,7 @@ function createNavigationUI(options, invalidate) {
             const delta = Math.hypot(x - gesture.x, y - gesture.y);
             if (delta > 10) gesture.valid = false;
             if (phase === 'move' && !gesture.action && contains(layout.viewport(state), gesture.x, gesture.y) && tiles.status().ready && gesture.camera) {
+                zoomMotion = undefined;
                 const { zoom } = gesture.camera, projection = cameraProjection(gesture.camera);
                 const origin = world(gesture.camera, zoom);
                 const start = projection.toWorld([gesture.x, gesture.y]), current = projection.toWorld([x, y]);
@@ -445,6 +466,7 @@ function createNavigationUI(options, invalidate) {
         reset(exiting) {
             releaseDetail();
             routeLayer.clear();
+            zoomMotion = undefined;
             gesture = null; knob = undefined; press = false; tilt = undefined; state.assistantEditor = null;
             if (course) { course.reset(); state.bearing = undefined; }
             if (suggestionRequest && suggestionRequest === presentRequest) presentRequest = 0;

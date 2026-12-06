@@ -38,7 +38,7 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
     const area = { x: 0, y: 0, w, h: viewportHeight };
     const rgba = surface.d;
     let position, previous, frame, bearing, detail, visibleRoads, targetZoom, transition, lastRoadIds;
-    let holdingPosition = false;
+    let holdingPosition = false, stationary = false;
     let markerStyle, night;
     const opacity = Array.from({ length: w - fadeStart }, (_, i) => {
         const t = i / (w - fadeStart - 1);
@@ -67,6 +67,7 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             if (!source) return zoom;
             const hasFix = location && Number.isFinite(location.latitude) && Math.abs(location.latitude) <= 90 &&
                 Number.isFinite(location.longitude) && Math.abs(location.longitude) <= 180;
+            if (Number.isFinite(speed) && speed >= 0) stationary = speed <= 0.5;
             holdingPosition = false;
             if (hasFix) {
                 if (!position || position.latitude !== location.latitude || position.longitude !== location.longitude) {
@@ -75,8 +76,7 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
                 position = { latitude: location.latitude, longitude: location.longitude, at };
                 bearing = course.update(position, speed);
             } else if (position && at - position.at > gpsGraceMs) {
-                holdingPosition = Number.isFinite(speed) && speed >= 0 && speed <= 0.5 &&
-                    at - position.at <= parkedGpsGraceMs;
+                holdingPosition = stationary && at - position.at <= parkedGpsGraceMs;
                 if (!holdingPosition) {
                     position = previous = lastRoadIds = undefined;
                     course.reset();

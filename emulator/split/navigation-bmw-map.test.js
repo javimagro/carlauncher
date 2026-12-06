@@ -48,7 +48,7 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
         const cv = new Recorder(1960, 520);
         drawNavigation(cv, { ...nav, theme: mode }, vehicle, 1, 2000, ui);
         assert.equal(ui.tiles.status().ready, true);
-        assert.ok([...cv.layersUsed].some(id => layerById.get(id).words.includes(pack('#FF9C32'))), 'the frame draws the orange vehicle layer');
+        assert.ok([...cv.layersUsed].some(id => layerById.get(id).words.includes(pack('#FF7469'))), 'the frame draws the rear lamps of the vehicle');
         return cv.words();
     };
     const day = frame('day');
@@ -67,7 +67,16 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     assert.equal(ui.state.camera.longitude, location.longitude);
     ui.activate('zoom-in');
     ui.update(nav, vehicle, true, 2150);
+    assert.equal(ui.state.camera.zoom, streetZoom);
+    ui.update(nav, vehicle, true, 2370);
+    assert.equal(ui.state.camera.zoom, streetZoom + .5);
+    assert.equal(ui.animating(), true);
+    ui.update(nav, vehicle, true, 2590);
     assert.equal(ui.state.camera.zoom, streetZoom + 1);
+    assert.equal(ui.animating(), false);
+    ui.activate('zoom-out');
+    ui.update(nav, vehicle, false, 2600);
+    assert.equal(ui.animating(), false);
 });
 
 test('route recorder reuses the projection and invalidates on camera, route, viewport and theme', () => {
@@ -101,6 +110,24 @@ test('overview retains BMW route without road tiles and a lost GPS fix is labell
     ui.state.panel = 'none'; ui.state.follow = true; ready = true;
     ui.update(nav, {}, true, 45000); drawNavigation(cv.reset(), nav, {}, 1, 45000, ui);
     assert.ok(messages.includes('Última posición · esperando GPS'));
+});
+
+test('street view plots only verified BMW charging positions and keeps the marker above the ground', t => {
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    const charger = { id: 'charger', type: 'charger', positionState: 'ready',
+        latitude: location.latitude + .001, longitude: location.longitude - .001 };
+    const unresolved = { ...charger, id: 'unresolved', positionState: 'pending', longitude: location.longitude + .001 };
+    const snapshot = { ...nav, controls: { results: [charger, unresolved] } };
+    const vehicle = { location };
+    ui.update(snapshot, vehicle, true, 1000);
+    const cv = new Recorder(1960, 520);
+    drawNavigation(cv, snapshot, vehicle, 1, 1000, ui, true);
+    const [x, y] = cameraProjection(ui.state.camera).screen(charger);
+    assert.ok(ui.state.roadAlertObstacles.some(box => box.x === x - 20 && box.y === y - 50 && box.h === 54));
+    const [unresolvedX] = cameraProjection(ui.state.camera).screen(unresolved);
+    assert.ok(!ui.state.roadAlertObstacles.some(box => box.x === unresolvedX - 20 && box.h === 54));
 });
 
 test('closing independent artwork owners releases the registered pixel buffers', () => {

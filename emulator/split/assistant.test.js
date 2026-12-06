@@ -129,15 +129,17 @@ test('the BMW map exposes text, keeps active guidance during an assistant search
     assert.equal(ui.state.searchKind, 'chargers');
 });
 
-test('the voice icon falls back to the assistant panel when the car has no microphone path', async (t) => {
+test('the voice icon reports an unavailable mic without leaving the map or opening a text panel', async (t) => {
     const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
-    const ui = createNavigationUI({}, () => {});
+    const notices = [];
+    const ui = createNavigationUI({ notify: (...notice) => notices.push(notice) }, () => {});
     const assistant = createAssistant({ assistantConnect() { assert.fail('cloud session without a microphone'); } }, async () => ({}));
     t.after(() => { assistant.close(); ui.close(); });
     await assistant.ready; assistant.setVisible(true); ui.assistant = assistant;
     ui.activate('assistant');
-    assert.equal(ui.state.panel, 'assistant');
-    assert.match(assistant.state.message, /Escribir/);
+    assert.equal(ui.state.panel, 'none');
+    assert.deepEqual(notices, [[assistant.state.message, 'warning']]);
+    assert.match(assistant.state.message, /micrófono del coche/i);
 });
 
 test('assistant uses typed guidance and HV actions, and persists route preferences without recalculating', async (t) => {
@@ -308,7 +310,7 @@ test('voice is push-to-talk, stops on hiding, and an unavailable MGU microphone 
     const unavailable = createAssistant(options, async () => ({})); await unavailable.ready; unavailable.setVisible(true);
     assert.equal(unavailable.listen(), false); assert.equal(peers, 0);
     assert.match(unavailable.state.message, /micrófono.*BMWLauncher/i);
-    assert.match(unavailable.state.message, /Escribir/);
+    assert.match(unavailable.state.message, /no está disponible/);
     assert(!unavailable.state.message.startsWith('OpenAI'));
     assert.equal(unavailable.toggleVoice(), false); assert.equal(peers, 0); unavailable.close();
     const a = createAssistant(Object.assign({}, options, { assistantAudio: { capture: { command: 'fixture' }, playback: {} },

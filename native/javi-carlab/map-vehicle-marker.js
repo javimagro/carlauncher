@@ -14,8 +14,9 @@ const size = 64;
 // the footprint so the roof, bevel and lamps stay above the road at every heading.
 function paint(cv, style, cx, cy, bearing, night) {
     const angle = bearing * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
-    const tilt = style === 'top' ? 1 : style === 'i4' ? .79 : .81;
-    const vertex = ([x, y, z = 0]) => [cx + x * cos - y * sin - (style === 'i4' ? z * .31 : 0),
+    const tilt = style === 'top' ? 1 : style === 'i4' ? .55 : .81;
+    const width = style === 'i4' ? 1.24 : 1;
+    const vertex = ([x, y, z = 0]) => [cx + (x * cos - y * sin) * width - (style === 'i4' ? z * .22 : 0),
         cy + (x * sin + y * cos) * tilt - z];
     function face(points, first, second, third) {
         const p = points.map(vertex);
@@ -100,7 +101,7 @@ function paint(cv, style, cx, cy, bearing, night) {
             i === 2 ? ['#629CC0','#2F6488'] : ['#122B3D','#3D5D72']);
     }
     panel([[-9,-27,3],[9,-27,3],[8,-27,0],[-8,-27,0]], ['#294D68','#1A344C']);
-    panel([[-9,27,5],[9,27,5],[9,27,1],[-9,27,1]], ['#3679A3','#274D69']);
+    panel([[-9,27,5],[9,27,5],[9,27,0],[-9,27,0]], ['#417FAD','#254E73']);
     drawPanels();
     stroke([[-7,-3,14],[-7,5,14],[-10,15,8]], 1, '#A0C3D9');
     stroke([[7,5,14],[10,15,8]], 1, '#6996B0');
