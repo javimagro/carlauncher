@@ -2,14 +2,15 @@
 
 // Commands use private search/routing sessions. Opening a panel never changes guidance.
 const { clean, displayDetails, createDetailWatch } = require('./navegacion-detalle.js');
+const charge = require('./navegacion-carga.js');
 const ns = 'de.bmw.infotainment.navigation.';
 const contracts = {
     search: { name: ns + 'freetextsearch.FreeTextSearch', methods: ['createSession', 'deleteSession', 'setCCPLocation', 'setConfiguration', 'startSearch', 'cancelSearch', 'getValidatedLocation', 'createViewByIndex', 'destroyView'], broadcasts: ['resultList', 'searchStatus', 'changedViewInfo'] },
-    poi: { name: ns + 'poisearch.POISearch', methods: ['createPOISearchSession', 'deletePOISearchSession', 'setCCPLocation', 'setCategories', 'setSearchConfiguration', 'startPOISearch', 'cancelPOISearch', 'getPOIDetail', 'createPOIDetailSession', 'deletePOIDetailSession', 'registerPoiDetail', 'unregisterPoiDetail', 'createViewByIndex', 'destroyView'], broadcasts: ['resultList', 'searchStatus', 'changedViewInfo', 'poiDetailUpdated'] },
+    poi: { name: ns + 'poisearch.POISearch', methods: ['createPOISearchSession', 'deletePOISearchSession', 'setCCPLocation', 'setRoute', 'setCategories', 'setSearchConfiguration', 'startPOISearch', 'cancelPOISearch', 'getPOIDetail', 'createPOIDetailSession', 'deletePOIDetailSession', 'registerPoiDetail', 'unregisterPoiDetail', 'createViewByIndex', 'destroyView'], broadcasts: ['resultList', 'searchStatus', 'changedViewInfo', 'poiDetailUpdated'] },
     categories: { name: ns + 'poicategorytree.POICategoryTree', attributes: { specialCategoryList: 'r' } },
-    routing: { name: ns + 'routing.Routing', methods: ['createRoutingSession', 'deleteSession', 'calculateRoute', 'getTripDefinition', 'requestRouteInfoUpdate', 'stopRouteInfoUpdate'], attributes: { userCommonOptions: 'r', routeSummary: 'r' }, broadcasts: ['routeInfoUpdate'] },
-    trips: { name: ns + 'routing2.Routing2', attributes: { currentTrips: 'r' } },
-    guidance: { name: ns + 'guiding.Guidance', methods: ['startGuidance', 'stopGuidance'], attributes: {
+    routing: { name: ns + 'routing.Routing', methods: ['createRoutingSession', 'deleteSession', 'calculateRoute', 'getTripDefinition', 'requestRouteInfoUpdate', 'stopRouteInfoUpdate', 'requestRouteInfoUpdateForTripSegments', 'stopRouteInfoUpdateForTripSegments'], attributes: { userCommonOptions: 'r', routeSummary: 'r' }, broadcasts: ['routeInfoUpdate', 'routeInfoUpdateForTripSegments'] },
+    trips: { name: ns + 'routing2.Routing2', attributes: { currentTrips: 'r' }, methods: ['requestRouteInfoUpdate', 'stopRouteInfoUpdate'], broadcasts: ['routeInfoUpdate'] },
+    guidance: { name: ns + 'guiding.Guidance', methods: ['startGuidance', 'startGuidance2', 'stopGuidance'], attributes: {
         junction3dViewInKombiEnabled: 'rw', visualizationInKombiNonNaviEnabled: 'rw',
         additionalInformationEnabled: 'rw', guidingPopupsEnabled: 'rw', signboardPopupsEnabled: 'rw', voiceGuidanceEnabled: 'rw'
     } }
@@ -32,6 +33,10 @@ function checked(result) {
         if (![0, 'NO_ERROR', 'OK'].includes(result[k])) throw new Error(k + ':' + result[k]);
     });
     return result;
+}
+function validOrigin(p) {
+    return p && Number.isFinite(p.latitude) && Math.abs(p.latitude) <= 90 && Number.isFinite(p.longitude) &&
+        Math.abs(p.longitude) <= 180 ? { latitude: p.latitude, longitude: p.longitude } : undefined;
 }
 function location(union) {
     const p = union && (union.optionPOILocation || union.optionLocation || union.contactLocation);
@@ -87,7 +92,7 @@ function createActions(builders, options) {
     const proxies = {}, subscriptions = [];
     const watch = createDetailWatch();
     let closed = false, busy = false, generation = 0, search, selected, plan, routeSession, closing;
-    let stops = [], rows = [];
+    let stops = [], rows = [], managed = options.managed;
     let state = { status: 'idle', request: 0, query: '', results: [], selected: null, stops: [], plan: null, error: '', searchPhase: 'idle' };
     const update = (values) => { if (!closed) state = Object.assign({}, state, values); };
     async function proxy(key) {
@@ -99,9 +104,9 @@ function createActions(builders, options) {
         return p;
     }
     function alive(token) { if (closed || token !== generation) throw new Error('CANCELLED'); }
-    async function call(p, method, args) {
-        // SDK methods with no inputs accept ONLY an optional timeoutMs. Passing
-        // {} there makes it the timeout, not an empty parameter object.
+    async function call(p, method, args, timeout) {
+        // The SDK treats the first parameter of methods without inputs as the timeout.
+        if (timeout !== undefined) return checked(await (args === undefined ? p[method](timeout) : p[method](args, timeout)));
         return checked(await (args === undefined ? p[method]() : p[method](args)));
     }
     async function clearSearch() {
@@ -301,9 +306,101 @@ function createActions(builders, options) {
                 results: samePoi ? state.results.map(r => r.id === command.id ? Object.assign({}, r, { details: details.slice(0, 2) }) : r) : state.results });
         });
     }
+    const routeKey = route => route && route.sessionID + ':' + route.routeHandle;
+    const pendingSegment = segment => segment && [2, 4, 'ACTIVATED', 'UPCOMING'].includes(segment.destinationStatus);
+    const publicStop = stop => ({ name: stop.name, latitude: stop.latitude, longitude: stop.longitude,
+        charging: stop.charging === true || !!stop.localCharge, arrivalSoc: stop.arrivalSoc, departureSoc: stop.departureSoc,
+        chargeSeconds: stop.chargeSeconds, powerKw: stop.powerKw, details: stop.details });
+    async function calculation(p, candidate, prefs, token, deadline, primary) {
+        const created = await call(p, 'createRoutingSession', { tripDefinition: tripDefinition(candidate, prefs) }, primary ? undefined : 2500);
+        if (!Number.isInteger(created.sessionID)) throw new Error('BMW_SESSION');
+        const owner = { p, id: created.sessionID, started: false };
+        if (primary) routeSession = owner;
+        let successful = false;
+        try {
+            alive(token);
+            const result = await call(p, 'calculateRoute', { sessionID: owner.id }, primary ? undefined : 3000);
+            alive(token);
+            if (!result.routeIdentifier || result.routeIdentifier.sessionID !== owner.id ||
+                !Number.isInteger(result.routeIdentifier.routeHandle)) throw new Error('BMW_ROUTE');
+            owner.route = result.routeIdentifier;
+            while (now() < deadline) {
+                const summary = await p.routeSummary.getValue(); alive(token);
+                const group = Array.isArray(summary) && summary.find(s => s.sessionID === owner.id);
+                const item = group && Array.isArray(group.routeSummaryElementList) &&
+                    group.routeSummaryElementList.find(r => r.routeIdentifier.routeHandle === owner.route.routeHandle);
+                const progress = item && item.routeStatus && item.routeStatus.routeCalculationStatus && item.routeStatus.routeCalculationStatus.calculationProgress;
+                if ([5, 'CALCULATION_FAILED'].includes(progress)) throw new Error('BMW_CALCULATION');
+                if (item && item.validity === true && [4, 'ROUTE_FULLY_AVAILABLE'].includes(progress)) {
+                    successful = true;
+                    return owner;
+                }
+                await sleep(primary ? 1000 : 350); alive(token);
+            }
+            throw new Error('BMW_CALCULATION_TIMEOUT');
+        } finally {
+            if (!primary && !successful) await discard(owner);
+        }
+    }
+    function discard(owner) {
+        return ignore(() => owner.p.deleteSession({ sessionID: owner.id }, 2000));
+    }
+    async function chargePlan(car, owner, candidate, prefs, command, token) {
+        const deadline = now() + 43000;
+        const live = () => !closed && token === generation && now() < deadline;
+        const p = await proxy('trips'); alive(token);
+        const metrics = await charge.routeMetrics(p, owner, candidate.length, call);
+        alive(token);
+        const baseLegs = candidate.map((s, i) => metrics.get(i + 1));
+        const first = prefs.eRoutePreference;
+        const reserve = Number.isInteger(first.minSoCAtChargingStation) && first.minSoCAtChargingStation >= 5 &&
+            first.minSoCAtChargingStation <= 50 ? first.minSoCAtChargingStation : 10;
+        const minPower = command.preferences && [50, 100, 150].includes(command.preferences.minPower) ? command.preferences.minPower : 50;
+        const operator = command.preferences && typeof command.preferences.operator === 'string' ? clean(command.preferences.operator).slice(0, 40) : '';
+        const plain = clone(prefs); plain.eRoutePreference.eRoutesOn = false;
+        let poi;
+        return charge.chooseStop({ car, route: owner.route, stops: candidate, baseLegs, reserve, finalReserve: first.minSoCAtFinalDestination,
+            minPower, operator, live, discard,
+            excluded: command.action === 'charge-replan' && managed ?
+                managed.stations.find(s => s.id === command.stopId) || managed.stop : null,
+            minNextMetres: command.action === 'charge-replan' && command.reason === 'high' &&
+                Number.isFinite(command.nextMetres) && command.nextMetres >= 0 && command.nextMetres < 5000000 ? command.nextMetres + 8000 : 0,
+            async find(route) {
+                poi = await proxy('poi');
+                const c = await proxy('categories');
+                const list = await c.specialCategoryList.getValue(); alive(token);
+                const group = Array.isArray(list) && list.find(g => [3, 'CHARGING_STATION'].includes(g.type));
+                const ids = group && Array.isArray(group.categories) ? group.categories.map(g => g.categoryId) : [];
+                if (!ids.length) throw new Error('BMW_CHARGER_CATEGORY');
+                return charge.searchCorridor(poi, ids, route, call, live);
+            },
+            async details(row) {
+                const result = await call(poi, 'getPOIDetail', { poiID: row.poiID }, 2000); alive(token);
+                const address = result.address || result.validatedLocation;
+                const point = location(address);
+                return point && { address, name: charge.stationName(row), latitude: point.latitude, longitude: point.longitude,
+                    details: displayDetails(result.detail) };
+            },
+            async trial(itinerary) {
+                const candidateOwner = await calculation(owner.p, itinerary, plain, token, Math.min(deadline, now() + 6500), false);
+                const result = await charge.routeMetrics(p, candidateOwner, itinerary.length, call);
+                return { owner: candidateOwner, legs: itinerary.map((s, i) => result.get(i + 1)) };
+            } });
+    }
     async function calculate(command, token) {
-        if (!selected && !stops.length) throw new Error('NO_DESTINATION');
+        const replacement = command.action === 'charge-replan';
+        if (!selected && !stops.length && !replacement) throw new Error('NO_DESTINATION');
         let candidateStops = stops;
+        if (replacement) {
+            if (!managed || command.routeKey !== managed.key || !managed.charging) return;
+            const p = await proxy('trips');
+            const trips = await p.currentTrips.getValue(); alive(token);
+            const active = Array.isArray(trips) && trips.find(t => t.active && routeKey(t.routeIdentifer) === managed.key);
+            const segments = active && active.tripDefinition && active.tripDefinition.tripSegment;
+            if (!Array.isArray(segments) || !pendingSegment(segments[segments.length - 1])) throw new Error('BMW_ACTIVE_TRIP_UNAVAILABLE');
+            candidateStops = tripStops({ tripSegment: segments.filter(s => pendingSegment(s) && !managed.automatic.includes(s.tripSegmentID)) });
+            if (!candidateStops.length) throw new Error('BMW_ACTIVE_TRIP_UNAVAILABLE');
+        }
         if (command.action === 'add-stop') {
             if (!selected) throw new Error('NO_DESTINATION');
             let remaining = stops;
@@ -327,52 +424,71 @@ function createActions(builders, options) {
         await clearPlan(); alive(token);
         const p = await proxy('routing');
         const prefs = routeOptions(await p.userCommonOptions.getValue(), command.preferences); alive(token);
-        const created = await call(p, 'createRoutingSession', { tripDefinition: tripDefinition(candidateStops, prefs) });
-        if (!Number.isInteger(created.sessionID)) throw new Error('BMW_SESSION');
-        routeSession = { p, id: created.sessionID, started: false }; alive(token);
-        const result = await call(p, 'calculateRoute', { sessionID: created.sessionID }); alive(token);
-        if (!result.routeIdentifier || result.routeIdentifier.sessionID !== created.sessionID || !Number.isInteger(result.routeIdentifier.routeHandle)) throw new Error('BMW_ROUTE');
-        const owner = routeSession; owner.route = result.routeIdentifier;
-        const deadline = now() + 60000;
-        while (now() < deadline) {
-            const summary = await p.routeSummary.getValue(); alive(token);
-            const group = Array.isArray(summary) && summary.find((s) => s.sessionID === created.sessionID);
-            const item = group && Array.isArray(group.routeSummaryElementList) && group.routeSummaryElementList.find((r) => r.routeIdentifier.routeHandle === result.routeIdentifier.routeHandle);
-            const progress = item && item.routeStatus && item.routeStatus.routeCalculationStatus && item.routeStatus.routeCalculationStatus.calculationProgress;
-            if ([5, 'CALCULATION_FAILED'].includes(progress)) throw new Error('BMW_CALCULATION');
-            if (item && item.validity === true && [4, 'ROUTE_FULLY_AVAILABLE'].includes(progress)) {
-                stops = candidateStops;
-                plan = { route: result.routeIdentifier, options: prefs };
-                let displayStops = stops;
-                try { const trip = await call(p, 'getTripDefinition', { sessionID: created.sessionID }); alive(token); const found = tripStops(trip.tripDefinition); if (found.length) displayStops = found; } catch (_) { alive(token); }
-                owner.displayStops = displayStops;
-                update({ status: 'preview', plan: { key: result.routeIdentifier.sessionID + ':' + result.routeIdentifier.routeHandle,
-                    charging: prefs.eRoutePreference.eRoutesOn, arrival: prefs.eRoutePreference.minSoCAtFinalDestination },
-                    stops: displayStops.map((s) => ({ name: s.name, latitude: s.latitude, longitude: s.longitude, charging: s.charging === true })) });
-                try {
-                    owner.infoSubscription = await p.routeInfoUpdate.subscribe((event) => {
-                        if (closed || routeSession !== owner || !state.plan || !event || !Array.isArray(event.routeInfoList)) return;
-                        const info = event.routeInfoList.find((e) => e.routeIdentifier && e.routeIdentifier.sessionID === owner.id && e.routeIdentifier.routeHandle === owner.route.routeHandle);
-                        const value = info && Array.isArray(info.routeInfos) && info.routeInfos.find((r) => [1, 'ROUTE_INFO'].includes(r.key));
-                        const section = value && value.value && value.value.sectionInfo;
-                        const length = section && metres(section.length), duration = section && seconds(section.duration);
-                        if (length !== null && duration !== null && length < 50000000 && duration < 604800)
-                            update({ plan: Object.assign({}, state.plan, { metres: length, seconds: duration }) });
-                    }); alive(token);
-                    await call(p, 'requestRouteInfoUpdate', { useNextDestination: false, routeIdentifier: owner.route, routeInfoKeyList: ['ROUTE_INFO'] }); alive(token);
-                } catch (_) { alive(token); }
-                return;
+        let owner = await calculation(p, candidateStops, prefs, token, now() + 60000, true);
+        let displayStops = candidateStops;
+        try {
+            const trip = await call(p, 'getTripDefinition', { sessionID: owner.id });
+            alive(token);
+            const found = tripStops(trip.tripDefinition);
+            if (found.length) displayStops = found;
+        } catch (_) { alive(token); }
+        const car = charge.energyProfile(command.energy);
+        const nativeStops = displayStops.some(stop => stop.charging);
+        let proposal = null;
+        if (car && prefs.eRoutePreference.eRoutesOn && !nativeStops) {
+            update({ stops: displayStops.map(publicStop), plan: { key: routeKey(owner.route),
+                charging: true, arrival: prefs.eRoutePreference.minSoCAtFinalDestination, origin: car.origin, chargeStatus: 'planning' } });
+            try { proposal = await chargePlan(car, owner, candidateStops, prefs, command, token); }
+            catch (_) { proposal = { status: 'unavailable' }; }
+            if (closed || token !== generation) {
+                if (proposal && proposal.owner) await discard(proposal.owner);
+                alive(token);
             }
-            await sleep(1000); alive(token);
+            if (proposal.owner) {
+                await discard(owner);
+                owner = routeSession = proposal.owner;
+            }
+            if (proposal.estimate) displayStops = proposal.estimate.itinerary;
+        } else if (command.energy !== undefined && prefs.eRoutePreference.eRoutesOn && !nativeStops) {
+            proposal = { status: 'unavailable' };
         }
-        throw new Error('BMW_CALCULATION_TIMEOUT');
+        if (replacement && !(proposal && (proposal.owner || proposal.status === 'safe' && managed.automatic.length))) {
+            await clearPlan(); update({ status: 'guiding', error: '', stops: [] }); return;
+        }
+        alive(token);
+        owner.displayStops = displayStops;
+        stops = candidateStops;
+        plan = { route: owner.route, options: prefs, local: !!(proposal && proposal.owner),
+            replaceKey: replacement ? managed.key : null };
+        const proposed = proposal && proposal.estimate;
+        const view = { key: routeKey(owner.route), charging: prefs.eRoutePreference.eRoutesOn,
+            arrival: prefs.eRoutePreference.minSoCAtFinalDestination, origin: car ? car.origin : validOrigin(command.origin),
+            chargeStatus: proposal ? proposal.status : undefined, replacement: replacement || undefined };
+        if (proposed) Object.assign(view, { metres: proposed.metres, seconds: proposed.seconds,
+            detourSeconds: proposal.detourSeconds });
+        update({ status: 'preview', plan: view, stops: displayStops.map(publicStop) });
+        if (proposed) return;
+        try {
+            owner.infoSubscription = await p.routeInfoUpdate.subscribe(event => {
+                if (closed || routeSession !== owner || !state.plan || !event || !Array.isArray(event.routeInfoList)) return;
+                const info = event.routeInfoList.find(e => routeKey(e.routeIdentifier) === routeKey(owner.route));
+                const value = info && Array.isArray(info.routeInfos) && info.routeInfos.find(r => [1, 'ROUTE_INFO'].includes(r.key));
+                const section = value && value.value && value.value.sectionInfo;
+                const length = section && metres(section.length), duration = section && seconds(section.duration);
+                if (length !== null && duration !== null && length < 50000000 && duration < 604800)
+                    update({ plan: Object.assign({}, state.plan, { metres: length, seconds: duration }) });
+            }); alive(token);
+            await call(p, 'requestRouteInfoUpdate', { useNextDestination: false, routeIdentifier: owner.route, routeInfoKeyList: ['ROUTE_INFO'] }); alive(token);
+        } catch (_) { alive(token); }
     }
     return {
+        managedState() { return managed; },
         snapshot() {
             if (search && search.waiting && !busy && now() - search.at > 30000 && state.status === 'loading') update({ status: 'error', error: 'BMW_SEARCH_TIMEOUT' });
             if (search && state.request === search.request && !busy && !search.waiting && !search.destroyed &&
                 search.listSize > 0 && !rows.length && now() - search.finishedAt > 5000) update({ status: 'error', error: 'BMW_LIST_NOT_RECEIVED' });
-            return Object.assign({}, state, { busy });
+            return Object.assign({}, state, { busy, managed: managed && { key: managed.key, charging: managed.charging, reserve: managed.reserve,
+                stop: managed.stop, automatic: managed.automatic, stations: managed.stations } });
         },
         releaseDetail() { return watch.dismiss(state.request, state.request); },
         async command(command) {
@@ -382,11 +498,12 @@ function createActions(builders, options) {
             if (closed || busy || !command || !Number.isInteger(command.request) || command.request <= state.request) return;
             const action = command.action;
             const isSearch = ['search', 'chargers', 'parking'].includes(action);
-            if (!isSearch && !['select', 'restore', 'route', 'add-stop', 'recalculate', 'start', 'stop', 'cancel', 'itinerary', 'guidance-setting'].includes(action)) return;
+            if (!isSearch && !['select', 'restore', 'route', 'add-stop', 'recalculate', 'charge-replan', 'start', 'stop', 'cancel', 'itinerary', 'guidance-setting'].includes(action)) return;
             if (action === 'search' && (typeof command.query !== 'string' || !command.query.trim() || command.query.length > 140)) return;
             if (action === 'guidance-setting' && (!Object.prototype.hasOwnProperty.call(contracts.guidance.attributes, command.setting) || typeof command.enabled !== 'boolean')) return;
+            if (action === 'charge-replan' && (!managed || command.routeKey !== managed.key || !managed.charging)) return;
             const token = ++generation; busy = true;
-            update({ request: command.request, error: '', status: action === 'guidance-setting' ? state.status : ['route', 'add-stop', 'recalculate'].includes(action) ? 'calculating' : 'loading' });
+            update({ request: command.request, error: '', status: action === 'guidance-setting' ? state.status : ['route', 'add-stop', 'recalculate', 'charge-replan'].includes(action) ? 'calculating' : 'loading' });
             try {
                 if (action !== 'guidance-setting') watch.close();
                 alive(token);
@@ -422,22 +539,48 @@ function createActions(builders, options) {
                     }
                     update({ status: plan ? 'preview' : 'results', stops: displayStops.map((s) => ({ name: s.name, latitude: s.latitude, longitude: s.longitude, charging: s.charging === true })) });
                 }
-                else if (['route', 'add-stop', 'recalculate'].includes(action)) await calculate(command, token);
+                else if (['route', 'add-stop', 'recalculate', 'charge-replan'].includes(action)) await calculate(command, token);
                 else if (action === 'start') {
                     if (!plan || !routeSession) throw new Error('NO_ROUTE');
+                    if (plan.replaceKey) {
+                        const t = await proxy('trips');
+                        const routes = await t.currentTrips.getValue(); alive(token);
+                        if (!Array.isArray(routes) || !routes.some(r => r.active && routeKey(r.routeIdentifer) === plan.replaceKey))
+                            throw new Error('BMW_ACTIVE_TRIP_UNAVAILABLE');
+                    }
                     const p = await proxy('guidance'); alive(token);
-                    await call(p, 'startGuidance', { route: plan.route });
-                    routeSession.started = true; update({ status: 'guiding' });
+                    const previous = managed;
+                    if (plan.replaceKey && typeof p.startGuidance2 === 'function') {
+                        await call(p, 'startGuidance2', { route: plan.route, startGuidanceInfo: {
+                            startGuidanceReason: 'TRIP_MODIFICATION', startGuidanceCaller: 'APP' } });
+                    } else await call(p, 'startGuidance', { route: plan.route });
+                    routeSession.started = true;
+                    if (plan.replaceKey && previous && Number.isInteger(previous.session) && previous.session !== routeSession.id) {
+                        const t = await proxy('trips');
+                        const routes = await t.currentTrips.getValue().catch(() => null);
+                        if (Array.isArray(routes) && routes.some(r => r.active && routeKey(r.routeIdentifer) === routeKey(plan.route)) &&
+                            !routes.some(r => r.active && r.routeIdentifer && r.routeIdentifer.sessionID === previous.session))
+                            await discard({ id: previous.session, p: routeSession.p });
+                    }
+                    const first = routeSession.displayStops.find(s => s.localCharge) || routeSession.displayStops[routeSession.displayStops.length - 1];
+                    managed = { key: routeKey(plan.route), session: routeSession.id, charging: plan.options.eRoutePreference.eRoutesOn && !routeSession.displayStops.some(s => s.charging),
+                        automatic: routeSession.displayStops.map((s, i) => s.localCharge ? i + 1 : 0).filter(Boolean),
+                        reserve: first && first.localCharge ? Math.max(5, plan.options.eRoutePreference.minSoCAtChargingStation || 10) :
+                            plan.options.eRoutePreference.minSoCAtFinalDestination || 10,
+                        stop: first && { latitude: first.latitude, longitude: first.longitude, charging: !!first.localCharge },
+                        stations: routeSession.displayStops.map((s, i) => s.localCharge && Object.assign({ id: i + 1 }, publicStop(s))).filter(Boolean) };
+                    plan = null;
+                    update({ status: 'guiding', plan: null });
                 } else if (action === 'stop') {
                     const p = await proxy('guidance'); alive(token);
                     await call(p, 'stopGuidance');
                     if (routeSession) routeSession.started = false;
-                    await clearPlan(); update({ status: 'idle', plan: null, stops: [] }); stops = [];
+                    managed = undefined; await clearPlan(); update({ status: 'idle', plan: null, stops: [] }); stops = [];
                 } else { await clearSearch(); await clearPlan(); update({ status: 'idle', results: [], plan: null }); }
             } catch (error) {
                 update({ status: action === 'guidance-setting' ? state.status : 'error', error: clean(error.message) });
                 if (isSearch) await clearSearch();
-                if (['route', 'add-stop', 'recalculate'].includes(action)) await clearPlan();
+                if (['route', 'add-stop', 'recalculate', 'charge-replan'].includes(action)) await clearPlan();
             } finally {
                 busy = false;
                 if (closed) await finishClose();

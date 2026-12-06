@@ -5,10 +5,14 @@ const { fit, project } = require('./navigation-map');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
 const poiKinds = { charger: 'charge', parking: 'parking' };
 const noPoints = [];
+function switching(s) {
+    const data = s.controls || {};
+    return data.status === 'guiding' && data.managed && data.managed.key !== (s.nav || {}).routeKey;
+}
 function routePoints(s) {
     const nav = s.nav || {}, plan = s.controls && s.controls.plan;
     // An active route export must never stand in for a different calculated preview.
-    if (s.panel === 'route' && s.controls && s.controls.status === 'calculating') return noPoints;
+    if (s.panel === 'route' && (switching(s) || s.controls && s.controls.status === 'calculating')) return noPoints;
     return s.panel !== 'route' || !plan || nav.route && plan.key === nav.route.key ? nav.points || noPoints : noPoints;
 }
 function stops(s) {
@@ -18,9 +22,33 @@ function stops(s) {
     if (s.panel === 'none') return active;
     return data.plan ? data.stops || [] : active.length ? active : data.stops || [];
 }
+function itinerary(s) {
+    const data = s.controls || {}, nav = s.nav || {};
+    const active = !data.plan && nav.state === 'active' && !switching(s);
+    const routeStops = data.plan || switching(s) ? data.stops || [] :
+        active && (nav.segments || []).length ? nav.segments : stops(s);
+    if (!routeStops.length) return [];
+    const origin = data.plan && data.plan.origin || s.location;
+    const managed = active && data.managed && data.managed.key === nav.routeKey && data.managed;
+    const saved = managed && managed.stations || [];
+    const rows = routeStops.map((p, i) => {
+        const station = saved.find(s => s.id === p.id);
+        return Object.assign({}, p, station, { name: station && station.name || p.name || 'Destino BMW',
+            kind: i === routeStops.length - 1 ? 'destination' : p.charging || station ? 'charge' : 'number',
+            action: 'itinerary:' + i, label: String(i + 1) });
+    });
+    if (valid(origin) && !active) rows.unshift(Object.assign({ name: 'Ubicación actual', kind: 'origin', action: 'itinerary:origin' }, origin));
+    return rows;
+}
+function selectedStop(s) { return s.routeFocus && itinerary(s).find(p => p.action === s.routeFocus); }
 function targets(s) {
     if (s.panel === 'search' && !s.keyboard) return layout.visibleResults(s).filter(valid);
     if (s.panel === 'detail') return [s.controls && s.controls.selected].filter(valid);
+    if (s.panel === 'route') {
+        const picked = selectedStop(s);
+        if (valid(picked)) return [picked];
+        return routePoints(s).concat(itinerary(s).filter(valid));
+    }
     return routePoints(s).concat(stops(s)).concat(s.location ? [s.location] : []);
 }
 function frame(s) {
@@ -35,6 +63,7 @@ function markers(s) {
         const selected = s.controls && s.controls.selected;
         return valid(selected) ? [Object.assign({}, selected, { kind: poiKinds[selected.type] || 'destination' })] : [];
     }
+    if (s.panel === 'route') return itinerary(s).filter(valid);
     const list = stops(s).filter(valid).map((p, i, all) => Object.assign({}, p,
         { kind: p.charging ? 'charge' : i === all.length - 1 ? 'destination' : 'number', label: String(i + 1) }));
     if (s.location && list.length) list.unshift(Object.assign({ kind: 'origin' }, s.location));
@@ -58,4 +87,4 @@ function hits(s) {
         return p && { id: m.action, x: p[0] - 22, y: p[1] - 22, w: 44, h: 44 };
     }).filter((b) => b && b.x >= v.x && b.y >= v.y && b.x + b.w <= v.x + v.w && b.y + b.h <= v.y + v.h);
 }
-module.exports = { targets, frame, routePoints, stops, markers, hits };
+module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, markers, hits, switching };

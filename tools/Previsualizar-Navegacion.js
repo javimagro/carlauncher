@@ -42,14 +42,14 @@ async function main() {
         ui.update(nav, vehicle, true);
         let reference;
         const energyReferences = new Map();
-        const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta',
+        const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada',
             'hud-cuadro', 'hud-cuadro-noche', 'hud-cuadro-sin-datos', 'hud-cuadro-error', 'voz-activa', 'voz-silenciada', 'guiado-noche', 'guiado-sin-bateria', 'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-cargadores', 'radar-bmw-teclado', 'radar-aa-noche', 'radar-aa-completo', 'radar-aa-controles'];
         const realStatus = ui.tiles.status, realDraw = ui.tiles.draw;
         for (const scenario of scenarios) {
             Object.assign(nav, { state: 'inactive', points: [], route: null, instruction: null, destinations: [], segments: [], presentation: undefined, energy: undefined });
             ui.tiles.status = realStatus; ui.tiles.draw = realDraw;
             data.roadAlert = data.aaUi = undefined;
-            ui.state.offset = 0; ui.state.routePage = 'summary'; ui.state.camera = Object.assign({ zoom: 16 }, point); ui.state.follow = true; data.toast = undefined;
+            ui.state.offset = 0; ui.state.routeFocus = null; ui.state.routePage = 'summary'; ui.state.camera = Object.assign({ zoom: 16 }, point); ui.state.follow = true; data.toast = undefined;
             ui.state.panel = ({ teclado: 'search', resultados: 'search', detalle: 'detail', ruta: 'route', ajustes: 'settings', guardados: 'recent' })[scenario] || 'none';
             ui.state.theme = scenario.indexOf('noche') >= 0 ? 'night' : 'day'; ui.state.query = 'MADRID'; ui.state.cursor = 6; ui.state.keyboard = scenario === 'teclado';
             ui.state.recent = ['Destino de prueba', 'Madrid']; ui.state.controls = Object.assign({}, controls, { status: scenario === 'ruta' ? 'preview' : 'results' });
@@ -85,9 +85,14 @@ async function main() {
                 nav.at = new Date(2026, 0, 1, 21, 36).getTime();
                 if (scenario !== 'guiado-sin-bateria') nav.energy = { source: 'bmw', destinationSoc: 17 };
             }
-            if (scenario === 'ensayo-ruta') {
+            if (['ensayo-ruta', 'ensayo-parada'].includes(scenario)) {
                 ui.state.panel = 'route'; ui.state.routePage = 'stops'; nav.state = 'active'; nav.route = { key: '80:3' };
                 nav.points = [point, { latitude: 40.43, longitude: -3.73 }, controls.stops[0], { latitude: 40.48, longitude: -3.69 }, controls.stops[1]];
+                ui.tiles.status = () => ({ ready: true });
+                if (scenario === 'ensayo-parada') {
+                    ui.state.routeFocus = 'itinerary:0';
+                    ui.state.controls.stops = [Object.assign({ arrivalSoc: 18, departureSoc: 64, powerKw: 150, chargeSeconds: 1270 }, controls.stops[0]), controls.stops[1]];
+                }
             }
             if (scenario.indexOf('ensayo-flecha') === 0 || scenario.indexOf('radar-') === 0) {
                 // Representative geometry for visual regression, never used in the installed app.

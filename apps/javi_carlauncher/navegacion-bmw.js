@@ -46,14 +46,15 @@ function tripSummary(trips, route) {
     if (!Array.isArray(segments)) return [];
     return segments.slice(0, 24).filter(Boolean).map((s) => {
         const preferences = s.routeOptions && s.routeOptions.eRoutePreference;
-        return { name: locationName(s.destination), charging: s.isERouteTripSegment === true,
+        const point = s.destination && (s.destination.optionPOILocation || s.destination.optionLocation || s.destination.contactLocation);
+        return Object.assign({ name: locationName(s.destination), charging: s.isERouteTripSegment === true,
             id: Number.isSafeInteger(s.tripSegmentID) && s.tripSegmentID >= 0 ? s.tripSegmentID : undefined,
             completed: s.destinationStatus === 'PASSED',
             destinationType: s.destinationType, preferences: preferences ? {
                 enabled: preferences.eRoutesOn === true,
                 arrivalMinimum: Number.isInteger(preferences.minSoCAtFinalDestination) && preferences.minSoCAtFinalDestination <= 100
                     ? preferences.minSoCAtFinalDestination : null
-            } : null };
+            } : null }, position(point) || {});
     });
 }
 function polyline(bytes) {
@@ -216,13 +217,14 @@ function createProbe(builders, options) {
 }
 
 function report(builders, endpoint = '/run/javi-carlab/navigation.sock') {
-    let probe, actions, displays, socket, timer;
+    let probe, actions, displays, socket, timer, rememberedTrip;
     let interactive = false;
     function updateControls() {
         if (interactive && probe && !actions) {
             displays = createDisplays(builders);
-            actions = createActions(builders, { onGuidanceSetting: displays.confirmSetting });
+            actions = createActions(builders, { onGuidanceSetting: displays.confirmSetting, managed: rememberedTrip });
         } else if (!interactive && actions) {
+            rememberedTrip = actions.managedState();
             actions.stop();
             displays.stop();
             actions = displays = undefined;

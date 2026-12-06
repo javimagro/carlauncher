@@ -59,7 +59,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
         const status = ui.tiles.status();
         const route = scene.routePoints(s);
         const overview = s.panel === 'route' && route.length > 0;
-        if (s.camera && (status.ready || overview)) {
+        if (s.camera && (status.ready || s.panel === 'route')) {
             const box = layout.viewport(s);
             const view = mapDrawing.cameraProjection(s.camera);
             cv.clip(box.x, box.y, box.w, box.h);
@@ -85,7 +85,8 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                     return;
                 }
                 if (placeAlert) s.roadAlertObstacles.push({ x: x - 22, y: y - 22, w: 44, h: 44 });
-                cv.circle(x, y, s.focus === m.action ? 22 : 19, p.surface);
+                if (m.action && s.routeFocus === m.action) cv.circle(x, y, 24, p.accent);
+                cv.circle(x, y, m.action && s.focus === m.action ? 22 : 19, p.surface);
                 const ink = m.kind === 'destination' ? p.danger : p.primaryText;
                 if (m.kind === 'number') { cv.circle(x, y, 15, p.selected); cv.text(m.label, x, y + 6, 19, ink, center); }
                 else if (m.kind === 'origin') { cv.circle(x, y, 9, p.accent); cv.circle(x, y, 4, p.surface); }
@@ -117,8 +118,8 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 const cx = (left + right) / 2;
                 cv.clip(left, v.y, right - left, v.h);
                 const label = lostGps ? 'Última posición · esperando GPS' : status.issue || 'Esperando posición GPS del coche';
-                const y = overview || lostGps ? v.y + v.h - 19 : v.y + v.h / 2;
-                if (overview || lostGps) cv.roundRect(cx - 205, y - 26, 410, 36, 9, p.surface);
+                const y = overview || lostGps || s.panel === 'route' ? v.y + v.h - 19 : v.y + v.h / 2;
+                if (overview || lostGps || s.panel === 'route') cv.roundRect(cx - 205, y - 26, 410, 36, 9, p.surface);
                 if (placeAlert) {
                     const w = Math.min(right - left, Math.max(410, cv.textWidth(label, overview || lostGps ? 18 : 23)));
                     s.roadAlertObstacles.push({ x: cx - w / 2, y: y - 26, w, h: 36 });
@@ -126,6 +127,11 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 cv.text(label, cx, y, overview || lostGps ? 18 : 23, p.text, center);
                 cv.noclip();
             }
+        }
+        if (s.panel === 'route' && s.controls && s.controls.plan && !overview && status.ready && !s.routeFocus) {
+            const box = layout.viewport(s);
+            cv.roundRect(box.x + 14, box.y + box.h - 22, box.w - 28, 38, 9, p.surface);
+            cv.text('Trazado disponible al iniciar el guiado', box.x + box.w / 2, box.y + box.h + 3, 18, p.secondary, center);
         }
         panels.controls(cv, ui, nav, now);
         return;

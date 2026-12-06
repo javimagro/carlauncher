@@ -28,7 +28,7 @@ function createNavigationUI(options, invalidate) {
     const state = { panel: 'none', query: '', cursor: 0, searchKind: 'text', keyboard: false, keyboardNumbers: false, focus: -1, offset: 0, buttons: [],
         camera: null, follow: true, orientation: 'perspective', theme: 'auto', markerStyle: null, recent: [], favorites: [], suggestions: [],
         quickDestinations: [], savedTab: 'recent',
-        preferences: { charging: true, arrival: 10, tolls: true, motorways: true }, nav: null, controls: null,
+        preferences: { charging: true, arrival: 10, minPower: 50, operator: '', tolls: true, motorways: true }, nav: null, controls: null,
         stack: [], routePage: 'summary', addingStop: false };
     let gesture, knob, press = false, tilt, request = 0, pending = 0, deadline = 0, on = false, closed = false, saving = false, saveAgain = false;
     let loadedState = !options.navigationFile, changedTheme = false, changedMarker = false, changedOrientation = false;
@@ -39,7 +39,10 @@ function createNavigationUI(options, invalidate) {
     let viewHeading = 0, viewPitch = 66, viewAt, movingView = false, autoScale = true, acceptedSpeed;
     let displayRequest;
     let destinationHistory = [], usageRequest, plannedDestination, suggestionRequest = 0;
-    let quickAt, quickOrigin, quickHistory, quickFavorites;
+    let quickAt, quickOrigin, quickHistory, quickFavorites, operatorSearch;
+    let carSample, replanKey, replanSince, replanReason, lastReplan;
+    const validPreference = (key, value) => key === 'arrival' ? Number.isInteger(value) && value >= 5 && value <= 50 :
+        key === 'minPower' ? [50, 100, 150].includes(value) : key === 'operator' ? typeof value === 'string' && value.length <= 40 : typeof value === 'boolean';
     function releaseDetail() {
         const selecting = usageRequest && usageRequest.action === 'select' && usageRequest.request === presentRequest;
         const owner = selecting ? presentRequest : state.panel === 'detail' && state.controls && state.controls.request;
@@ -51,10 +54,11 @@ function createNavigationUI(options, invalidate) {
         if (state.panel !== panel) {
             zoomMotion = undefined;
             state.stack.push({ panel: state.panel, keyboard: state.keyboard, searchKind: state.searchKind,
-                offset: state.offset, focus: state.focus, camera: state.camera, follow: state.follow, routePage: state.routePage, addingStop: state.addingStop });
+                offset: state.offset, focus: state.focus, camera: state.camera, follow: state.follow, routePage: state.routePage, routeFocus: state.routeFocus, addingStop: state.addingStop });
             if (state.stack.length > 8) state.stack.shift();
         }
         if (panel === 'detail') state.detailPage = 0;
+        if (panel === 'route' && state.panel !== panel) state.routeFocus = null;
         state.panel = panel; state.keyboard = false; state.offset = 0; state.focus = -1; state.buttons = [];
     }
     function syncCamera(force) {
@@ -65,8 +69,8 @@ function createNavigationUI(options, invalidate) {
         // Geometry is owned by navigation-model and replaced when its encoding changes.
         // Compare its identity instead of serializing up to 12,000 points every frame.
         const route = state.panel === 'route' ? scene.routePoints(state) : null;
-        const targets = !fitPanel ? [] : state.panel === 'route' ? scene.stops(state).concat(state.location || []) : scene.targets(state);
-        const signature = fitPanel ? JSON.stringify([state.panel, state.offset, targets.map((p) => [p.latitude, p.longitude])]) : '';
+        const targets = !fitPanel ? [] : state.panel === 'route' ? [scene.selectedStop(state)].filter(Boolean).concat(scene.itinerary(state)) : scene.targets(state);
+        const signature = fitPanel ? JSON.stringify([state.panel, state.panel === 'route' ? state.routeFocus : state.offset, targets.map((p) => [p.latitude, p.longitude])]) : '';
         if (fitPanel && (force || route !== cameraRoute || signature !== cameraSignature)) scene.frame(state);
         else if (state.camera) {
             const free = !!course && state.panel === 'none';
@@ -114,7 +118,7 @@ function createNavigationUI(options, invalidate) {
             if (saved.preferences) Object.keys(state.preferences).forEach((key) => {
                 const value = saved.preferences[key];
                 if (Object.prototype.hasOwnProperty.call(savedPreferences, key)) return;
-                if (key === 'arrival' ? Number.isInteger(value) && value >= 5 && value <= 50 : typeof value === 'boolean') {
+                if (validPreference(key, value)) {
                     state.preferences[key] = savedPreferences[key] = value;
                 }
             });
@@ -154,7 +158,7 @@ function createNavigationUI(options, invalidate) {
     }
     function setPreference(key, value) {
         if (!Object.prototype.hasOwnProperty.call(state.preferences, key)) return false;
-        if (key === 'arrival' ? !Number.isInteger(value) || value < 5 || value > 50 : typeof value !== 'boolean') return false;
+        if (!validPreference(key, value)) return false;
         state.preferences[key] = savedPreferences[key] = value;
         save();
         return true;
@@ -163,9 +167,13 @@ function createNavigationUI(options, invalidate) {
         if (pending || state.controls && state.controls.busy) { notify('Espera a que termine BMW'); return; }
         request = Math.max(request + 1, Date.now());
         const command = Object.assign({ action, request }, extra);
+        if (['route', 'add-stop', 'recalculate', 'charge-replan'].includes(action)) {
+            command.origin = state.location;
+            command.energy = carSample || null;
+        }
         if (action === 'add-stop' && state.addingStop === 'active') command.activeRoute = true;
         if (!options.navigationCommand || !options.navigationCommand(command)) { notify('Sin conexión con navegación BMW', 'warning'); return; }
-        pending = request; state.pending = true; deadline = Date.now() + 90000;
+        pending = request; state.pending = true; deadline = Date.now() + 115000;
         presentRequest = action === 'guidance-setting' ? 0 : request;
         if (action === 'guidance-setting') displayRequest = { request, setting: command.setting, enabled: command.enabled };
         if (['search', 'chargers', 'parking'].includes(action)) state.controls = null;
@@ -243,6 +251,11 @@ function createNavigationUI(options, invalidate) {
             state.detailPage = ((state.detailPage || 0) + 1) % Math.max(1, count);
             invalidate(); return;
         }
+        if ((id === 'back' || id === 'close') && state.panel === 'search' && state.searchKind === 'operator') {
+            state.query = operatorSearch || '';
+            Object.assign(state, state.stack.pop());
+            syncCamera(); invalidate(); return;
+        }
         if (id === 'back' || id === 'close' || id === 'center') releaseDetail();
         if (id === 'audio') {
             const enabled = guidanceSetting('voiceGuidanceEnabled');
@@ -270,7 +283,7 @@ function createNavigationUI(options, invalidate) {
             notify('Espera a que termine BMW'); invalidate(); return;
         }
         if (id === 'search') openSearch(false);
-        else if (id === 'add-stop-search') openSearch(state.panel === 'none' && state.nav && state.nav.state === 'active' ? 'active' : true);
+        else if (id === 'add-stop-search') openSearch(state.nav && state.nav.state === 'active' && !(state.controls && state.controls.plan) ? 'active' : true);
         else if (id === 'settings') show('settings');
         else if (id === 'route-settings') show('route-settings');
         else if (id === 'guidance-displays') show('guidance-displays');
@@ -280,7 +293,8 @@ function createNavigationUI(options, invalidate) {
         else if (id === 'close' || id === 'back' && state.panel === 'search' && state.keyboard) { presentRequest = 0; state.stack = []; state.panel = 'none'; state.keyboard = false; state.focus = -1; state.addingStop = false; }
         else if (id === 'back') {
             presentRequest = 0;
-            if (state.panel === 'route' && state.routePage !== 'summary') { state.routePage = 'summary'; state.offset = 0; }
+            if (state.panel === 'route' && state.routeFocus) { state.routeFocus = null; }
+            else if (state.panel === 'route' && state.routePage !== 'summary') { state.routePage = 'summary'; state.offset = 0; }
             else if (state.stack.length) Object.assign(state, state.stack.pop());
             else { state.panel = 'none'; state.focus = -1; }
         }
@@ -293,6 +307,17 @@ function createNavigationUI(options, invalidate) {
             const suggestion = (inline ? state.quickDestinations : state.suggestions)[Number(id.slice(11))];
             if (inline) state.addingStop = false;
             if (suggestion) suggestionRequest = send('restore', { bookmark: { name: suggestion.name, address: suggestion.address } }) || 0;
+        }
+        else if (id === 'operator-filter') {
+            operatorSearch = state.query;
+            show('search'); state.searchKind = 'operator'; state.keyboard = true;
+            state.query = state.preferences.operator; state.cursor = state.query.length;
+        }
+        else if (id === 'minimum-power') setPreference('minPower', { 50: 100, 100: 150, 150: 50 }[state.preferences.minPower]);
+        else if (id === 'keyboard-done' && state.searchKind === 'operator') {
+            setPreference('operator', state.query.trim().slice(0, 40));
+            state.query = operatorSearch || '';
+            Object.assign(state, state.stack.pop());
         }
         else if (id === 'keyboard-done') search(state.query);
         else if (id === 'clear') { state.query = ''; state.cursor = 0; }
@@ -325,14 +350,20 @@ function createNavigationUI(options, invalidate) {
             show('route');
             // Carlinkit returns from route preview to its result list, not a stale destination detail.
             if (state.stack.length && state.stack[state.stack.length - 1].panel === 'detail') state.stack.pop();
-            state.routePage = 'summary'; send(id, { preferences: state.preferences });
+            state.routePage = 'summary'; state.routeFocus = null; send(id, { preferences: state.preferences });
         } else if (id === 'start') send('start');
         else if (id === 'stop') show('stop');
         else if (id === 'confirm-stop') send('stop');
-        else if (id.indexOf('route-page:') === 0) { state.routePage = id.slice(11); state.offset = 0; }
+        else if (id.indexOf('itinerary:') === 0 && state.panel === 'route') {
+            if (scene.itinerary(state).some(stop => stop.action === id)) {
+                state.routeFocus = state.routeFocus === id ? null : id;
+                zoomMotion = undefined;
+            }
+        }
+        else if (id.indexOf('route-page:') === 0) { state.routePage = id.slice(11); state.routeFocus = null; state.offset = 0; }
         else if (id === 'page-up') state.offset = Math.max(0, state.offset - layout.pageSize(state));
         else if (id === 'page-down') state.offset += layout.pageSize(state);
-        else if (id === 'fit') scene.frame(state);
+        else if (id === 'fit') { state.routeFocus = null; scene.frame(state); }
         else if (id === 'center') { presentRequest = 0; state.panel = 'none'; state.stack = []; state.keyboard = false; state.follow = true; autoScale = true; }
         else if (id === 'orientation') { changedOrientation = true; state.orientation = orientations[(orientations.indexOf(state.orientation) + 1) % orientations.length]; save(); }
         else if (id === 'zoom-in' || id === 'zoom-out') {
@@ -351,15 +382,54 @@ function createNavigationUI(options, invalidate) {
         } else if (id === 'arrival-up') setPreference('arrival', Math.min(50, state.preferences.arrival + 5));
         else if (id === 'arrival-down') setPreference('arrival', Math.max(5, state.preferences.arrival - 5));
         else if (id.indexOf('pref:') === 0) { const key = id.slice(5); if (['charging', 'tolls', 'motorways'].includes(key)) setPreference(key, !state.preferences[key]); }
-        const keepFocus = id.indexOf('key:') === 0 || id.indexOf('pref:') === 0 || id.indexOf('result:') === 0 ||
+        const keepFocus = id.indexOf('itinerary:') === 0 || id.indexOf('key:') === 0 || id.indexOf('pref:') === 0 || id.indexOf('result:') === 0 ||
             ['erase', 'clear', 'cursor-left', 'cursor-right', 'numbers', 'arrival-up', 'arrival-down', 'zoom-in', 'zoom-out', 'orientation', 'theme', 'marker-style', 'save-destination'].includes(id);
         state.focus = keepFocus ? id : id === 'back' ? state.focus :
             ['search', 'add-stop-search'].includes(id) && state.panel === 'suggestions' ? 'query' : -1;
         syncCamera();
         invalidate();
     }
+    function updateChargePlan(nav, vehicle, now) {
+        const readings = [vehicle.trip, vehicle.factory];
+        const measured = readings.map(r => r && r.averageUnit === 'kWh/100 mi' ? r.average / 1.609344 :
+            r && r.averageUnit === 'kWh/100 km' ? r.average : null).find(v => Number.isFinite(v) && v >= 8 && v <= 60);
+        const fromRange = vehicle.batteryEnergy && vehicle.range >= 20 ? vehicle.batteryEnergy.availableWh / (10 * vehicle.range) : null;
+        const average = measured || (Number.isFinite(fromRange) && fromRange >= 8 && fromRange <= 60 ? fromRange : null);
+        carSample = vehicle.location && vehicle.batteryEnergy && Number.isFinite(average) ?
+            Object.assign({ origin: vehicle.location, kwh100: average, temperature: vehicle.batteryTemperature }, vehicle.batteryEnergy) : null;
+        const managed = nav.controls && nav.controls.managed;
+        const key = managed && managed.key;
+        if (replanKey !== key) { replanKey = key; replanSince = lastReplan = undefined; }
+        if (!on || state.panel !== 'none' && (state.panel !== 'route' || state.routeFocus || nav.controls && nav.controls.plan) || pending || !carSample || !managed || !managed.charging ||
+            !state.preferences.charging || !key || key !== nav.routeKey || nav.state !== 'active' || nav.controls.busy ||
+            lastReplan !== undefined && now - lastReplan < 180000) { replanSince = undefined; return; }
+        const station = (managed.stations || []).find(s => !(nav.segments || []).some(seg => seg.id === s.id && seg.completed));
+        const first = station || (!(managed.stations || []).length ? managed.stop : null);
+        const target = first && nav.destinations.find(d => d.position && distance(d.position, first) < 400);
+        const final = nav.destinations.find(d => d.final);
+        const hasCharger = first && (first.charging || station);
+        function estimate(destination) {
+            if (!destination || !Number.isFinite(destination.metres) || destination.metres < 1000) return null;
+            return 100 * (carSample.availableWh - destination.metres * Math.max(average, 18) * 0.0112) / carSample.capacityWh;
+        }
+        // BMW may report a prediction for the final destination but not for a normal intermediate POI.
+        // Match the native stop when available, otherwise use measured consumption and road distance.
+        const bmw = nav.energy && (hasCharger ? nav.energy.stopSoc : nav.energy.destinationSoc);
+        const predicted = Number.isFinite(bmw) && bmw > 0 ? bmw : estimate(target || (!hasCharger ? final : null));
+        const direct = estimate(final);
+        const improve = hasCharger && (Number.isFinite(direct) && direct >= state.preferences.arrival + 6 ||
+            target && target.metres >= 15000 && Number.isFinite(predicted) && predicted >= managed.reserve + 24);
+        const reason = Number.isFinite(predicted) && predicted < managed.reserve ? 'low' : improve ? 'high' : null;
+        if (!reason) { replanSince = undefined; return; }
+        if (reason !== replanReason || replanSince === undefined || now < replanSince) { replanSince = now; replanReason = reason; }
+        const urgent = reason === 'low' && predicted < 2;
+        if ((urgent || now - replanSince >= (reason === 'low' ? 35000 : 120000)) &&
+            send('charge-replan', { routeKey: key, reason, stopId: station && station.id, nextMetres: target && target.metres, preferences: state.preferences })) {
+            lastReplan = now; replanSince = undefined;
+        }
+    }
     function actionAt(x, y) {
-        const b = state.buttons.concat(tiles.status().ready ? scene.hits(state) : []).find((button) => !button.disabled && contains(button, x, y));
+        const b = state.buttons.concat(tiles.status().ready || state.panel === 'route' ? scene.hits(state) : []).find((button) => !button.disabled && contains(button, x, y));
         return b && b.id;
     }
     function controller(event) {
@@ -427,6 +497,7 @@ function createNavigationUI(options, invalidate) {
             if (!visible) zoomMotion = mapWaitSince = undefined;
             state.nav = nav; on = visible;
             state.location = vehicle.location;
+            updateChargePlan(nav, vehicle, now);
             if (course && on && state.location) {
                 state.bearing = course.update(Object.assign({ at: now }, state.location), vehicle.speed);
             }
@@ -450,14 +521,16 @@ function createNavigationUI(options, invalidate) {
                                 : 'BMW: ' + (c.error || 'No se ha podido completar la operación'), noActiveTrip ? 'warning' : 'error');
                         }
                         if (c.status === 'detail' && c.request !== suggestionRequest) show('detail');
-                        if (c.status === 'preview') { show('route'); state.routePage = 'summary'; state.addingStop = false;
+                        if (c.status === 'preview') { show('route'); state.routePage = 'summary'; state.routeFocus = null; state.addingStop = false;
                             if (c.plan && savedPreferences.arrival === undefined) state.preferences.arrival = c.plan.arrival; }
                         if (c.status === 'guiding' || c.status === 'idle') {
-                            state.panel = 'none'; state.stack = [];
+                            const overview = c.status === 'guiding' && c.managed && state.panel === 'route';
+                            if (!overview) state.panel = 'none';
+                            state.stack = [];
                             if (c.status === 'guiding') {
-                                zoomMotion = undefined;
-                                state.follow = true;
-                                if (state.camera) state.camera.zoom = streetZoom;
+                                zoomMotion = undefined; state.routeFocus = null;
+                                state.follow = !overview;
+                                if (!overview && state.camera) state.camera.zoom = streetZoom;
                             }
                         }
                     }

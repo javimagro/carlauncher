@@ -73,6 +73,9 @@ assert.strictEqual(types['de.bmw.infotainment.util.ListTypes.ListKey'].dataRef, 
 const detailValue = ns + 'POISearchTypes.POIDetailValue';
 assert.strictEqual(member(detailValue, 'attributeValue'), ns + 'POICategoryTreeTypes.POICategoryAttribute');
 assert.strictEqual(member(detailValue, 'attributeList'), ns + 'POISearchTypes.POIAttributeList');
+assert.deepStrictEqual(poi.methods.setRoute.inputs.map(m => m.name), ['sessionID', 'routeIdentifier']);
+assert.strictEqual(member(ns + 'POISearchTypes.POIResultElement', 'sideOfRoute'), ns + 'POISearchTypes.SideOfRoute');
+assert.deepStrictEqual(catalog.interfaces[contracts.guidance.name].methods.startGuidance2.inputs.map(m => m.name), ['route', 'startGuidanceInfo']);
 assert.deepStrictEqual(poi.methods.registerPoiDetail.inputs.map(m => m.name), ['sessionID', 'poiID']);
 assert.strictEqual(poi.events.poiDetailUpdated.outputs[0].dataRef, ns + 'POISearchTypes.PoiDetailList');
 assert.strictEqual(member(ns + 'POISearchTypes.PoiDetailList', 'handle'), ns + 'NaviCommonTypes.SessionID');

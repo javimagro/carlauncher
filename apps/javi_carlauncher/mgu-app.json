@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "javi_carlauncher",
   "title": "BMWLauncher",
-  "version": "0.2.71",
+  "version": "0.2.72",
   "tree": "package",
   "internet": true,
   "mguHmi": [
@@ -18,6 +18,7 @@
     "potencia-hv.js",
     "navegacion-bmw.js",
     "navegacion-acciones.js",
+    "navegacion-carga.js",
     "navegacion-detalle.js",
     "navegacion-indicaciones.js",
     "navegacion-pantallas.js",

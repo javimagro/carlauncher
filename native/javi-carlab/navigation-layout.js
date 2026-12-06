@@ -18,7 +18,7 @@ function eta() {
     const h = 150;
     return { x: map.x + 78, y: map.y + map.h - 16 - h, w: 334, h };
 }
-function pageSize(state) { return state.panel === 'search' && state.searchKind === 'chargers' ? 2 : 4; }
+function pageSize(state) { return state.panel === 'route' ? 3 : state.panel === 'search' && state.searchKind === 'chargers' ? 2 : 4; }
 function listBounds(state) {
     const b = panel(state);
     return { x: b.x + 12, y: b.y + 68, w: b.w - 32, h: b.h - 92 };

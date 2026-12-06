@@ -146,7 +146,7 @@ function controls(cv, ui, nav, now = Date.now()) {
         button('query', '', x + 12, y + 70, w - 24, 50);
         let first = 0;
         while (first < s.cursor && cv.textWidth(s.query.slice(first, s.cursor), 20) > w - 62) first++;
-        text(s.query.slice(first) || 'Dirección, ciudad o lugar', x + 26, y + 103, 20, s.query ? p.text : p.secondary, w - 52);
+        text(s.query.slice(first) || (s.searchKind === 'operator' ? 'Nombre del operador' : 'Dirección, ciudad o lugar'), x + 26, y + 103, 20, s.query ? p.text : p.secondary, w - 52);
         const caret = x + 26 + cv.textWidth(s.query.slice(first, s.cursor), 20);
         cv.line(caret, y + 82, caret, y + 108, 2, p.accent);
         const rows = s.keyboardNumbers ? ['1234567890', '-/.,:;()@&', 'ÁÉÍÓÚÜÑ?!'] : ['QWERTYUIOP', 'ASDFGHJKLÑ', 'ZXCVBNM'];
@@ -160,7 +160,8 @@ function controls(cv, ui, nav, now = Date.now()) {
         button('cursor-right', '', x + 232, y + 318, 44, 50, { icon: 'next', scale: .8 });
         button('key: ', 'Espacio', x + 284, y + 318, 250, 50);
         button('erase', 'Borrar', x + 542, y + 318, 84, 50, { size: 18 });
-        button('keyboard-done', 'Listo', x + 634, y + 318, 92, 50, { primary: true, disabled: busy || !s.query.trim() });
+        button('keyboard-done', s.searchKind === 'operator' ? 'Aplicar' : 'Listo', x + 634, y + 318, 92, 50,
+            { primary: true, disabled: busy || s.searchKind !== 'operator' && !s.query.trim() });
     }
     function detail() {
         const selected = data.selected || {}, charger = selected.type === 'charger';
@@ -182,46 +183,64 @@ function controls(cv, ui, nav, now = Date.now()) {
         if (Number.isFinite(selected.latitude)) text(selected.latitude.toFixed(5) + ', ' + selected.longitude.toFixed(5), x + 20, y + 362, 17, p.secondary);
     }
     function route() {
-        const active = !data.plan && nav.state === 'active';
+        const active = !data.plan && nav.state === 'active' && !scene.switching(s);
         const final = active && (nav.destinations || []).find(d => d.final);
         const segments = nav.segments || [];
         const stops = data.plan ? data.stops || [] : active && segments.length ? segments : scene.stops(s);
         const plan = data.plan || final || {};
         const arrival = active && nav.energy && nav.energy.source === 'bmw' ? nav.energy.destinationSoc : null;
-        const last = stops[stops.length - 1];
         if (s.routePage === 'battery') {
-            text('Batería mínima al llegar', x + 20, y + 102, 22, p.text, w - 40);
-            cv.text(s.preferences.arrival + '%', x + w / 2, y + 190, 54, p.text, { align: 'center' });
-            button('arrival-down', '−', x + 64, y + 220, 96, 52); button('arrival-up', '+', x + w - 160, y + 220, 96, 52);
-            wrap('Objetivo para el cálculo de BMW. La previsión de llegada aún no está disponible.', x + 22, y + 307, w - 44, 18, p.secondary);
+            text('Batería mínima al llegar', x + 20, y + 85, 22, p.text, w - 40);
+            cv.text(s.preferences.arrival + '%', x + w / 2, y + 151, 54, p.text, { align: 'center' });
+            button('arrival-down', '−', x + 64, y + 173, 96, 50); button('arrival-up', '+', x + w - 160, y + 173, 96, 50);
+            text('Potencia mínima', x + 20, y + 276, 19, p.text, w - 135);
+            button('minimum-power', s.preferences.minPower + ' kW', x + w - 108, y + 247, 88, 42, { size: 17 });
+            row('operator-filter', s.preferences.operator || 'Cualquier operador', y + 298, 'chargers');
             button('recalculate', 'Aplicar', x + 20, y + h - 64, w - 40, 50, { primary: true, disabled: busy || !stops.length });
-        } else if (s.routePage === 'stops') {
-            const origin = active ? [] : [{ name: 'Ubicación actual', kind: 'origin' }];
-            const itinerary = origin.concat(stops.map((a, i) => Object.assign({}, a, { kind: i === stops.length - 1 ? 'destination' : a.charging ? 'charge' : 'number' })));
-            paging(itinerary.length, 4);
-            itinerary.slice(s.offset, s.offset + 4).forEach((a, i) => {
-                const yy = y + 94 + i * 68;
-                if (i < Math.min(3, itinerary.length - s.offset - 1)) cv.line(x + 32, yy + 9, x + 32, yy + 59, 2, p.line);
-                if (a.kind === 'origin') { cv.circle(x + 32, yy, 8, p.accent); cv.circle(x + 32, yy, 4, p.surface); }
-                else icon(cv, a.kind === 'charge' ? 'chargers' : 'destination', x + 32, yy, a.kind === 'destination' ? p.danger : p.text, p.surface, .75);
-                text(a.name || 'Destino BMW', x + 56, yy + 5, 20, p.text, w - 82);
-                const detail = a.kind === 'origin' ? 'Origen' : a.completed ? 'Parada completada' :
-                    a.kind === 'charge' ? 'Parada de carga' : a.kind === 'destination' && Number.isFinite(arrival) ?
-                        'Llegada ' + arrival + ' %' : 'Llegada — %';
-                text(detail, x + 56, yy + 28, 16, p.secondary, w - 82);
-            });
         } else {
-            button('route-page:stops', '', x + 12, y + 72, w - 24, 80, { card: true });
-            text(last && last.name || (busy ? 'Calculando ruta…' : 'Ruta de BMW Maps'), x + 24, y + 104, 25, p.text, w - 62, true);
-            text(duration(plan.seconds) + ' · ' + distance(plan.metres), x + 24, y + 135, 21, p.eta, w - 62);
-            icon(cv, 'next', x + w - 28, y + 112, p.secondary, p.surface, .8);
-            row('route-page:stops', 'Información detallada', y + 162, 'info');
-            row('route-page:battery', 'Batería al llegar: ' + (Number.isFinite(arrival) ? arrival : '—') + ' %',
-                y + 220, 'battery', 'Mínimo: ' + s.preferences.arrival + '%');
-            const charges = stops.filter((a) => a.charging).length;
-            row('route-page:stops', charges + (charges === 1 ? ' parada de carga' : ' paradas de carga'), y + 278, 'chargers');
-            button('add-stop-search', 'Añadir parada', x + 14, y + h - 64, 160, 52, { disabled: busy || !stops.length });
-            button('start', 'Iniciar', x + 184, y + h - 64, w - 198, 52, { primary: true, disabled: busy || !data.plan || data.status !== 'preview' });
+            const itinerary = scene.itinerary(s), picked = scene.selectedStop(s);
+            const chargeMessages = { planning: 'Buscando cargadores en la ruta…', ready: 'Parada de carga propuesta',
+                safe: 'No hace falta parar a cargar', unavailable: 'Plan de carga no disponible', 'no-stop': 'Sin cargador compatible verificado' };
+            const msg = chargeMessages[plan.chargeStatus] || (busy && !active ? 'Calculando ruta…' : '');
+            const count = 3;
+            s.offset = Math.max(0, Math.min(s.offset, Math.max(0, itinerary.length - count)));
+            button('route-page:stops', duration(plan.seconds) + ' · ' + distance(plan.metres), x + 12, y + 62, w - 24, 43, { flat: true });
+            text(msg || (Number.isFinite(arrival) ? 'Batería al llegar: ' + arrival + ' %' : ''), x + 20, y + 124, 17,
+                ['unavailable', 'no-stop'].includes(plan.chargeStatus) ? p.warn : p.secondary, w - 40);
+            for (const [i, k] of itinerary.slice(s.offset, s.offset + count).entries()) {
+                const yy = y + 134 + i * 58;
+                if (i < Math.min(count - 1, itinerary.length - s.offset - 1)) cv.line(x + 33, yy + 28, x + 33, yy + 72, 2, p.line);
+                button(k.action, '', x + 12, yy, w - 24, 52, { primary: s.routeFocus === k.action, flat: s.routeFocus !== k.action,
+                    disabled: !Number.isFinite(k.latitude) });
+                if (k.kind === 'origin') { cv.circle(x + 33, yy + 25, 8, p.accent); cv.circle(x + 33, yy + 25, 4, p.surface); }
+                else icon(cv, k.kind === 'charge' ? 'chargers' : 'destination', x + 33, yy + 25, k.kind === 'destination' ? p.danger : p.text, p.surface, .72);
+                text(k.name, x + 55, yy + 21, 20, p.text, w - 75, true);
+                const label = { origin: 'Origen', charge: 'Parada de carga', destination: 'Destino', number: 'Parada intermedia' }[k.kind];
+                const soc = Number.isFinite(k.arrivalSoc) ? k.arrivalSoc : k.kind === 'destination' ? arrival : null;
+                text(k.completed ? 'Parada completada' : [Number.isFinite(soc) ? 'Llegada ' + soc + ' %' : label,
+                    Number.isFinite(k.chargeSeconds) && duration(k.chargeSeconds)].filter(Boolean).join(' · '), x + 55, yy + 42, 16, p.secondary, w - 75);
+            }
+            if (picked) {
+                const v = layout.viewport(s), left = v.x + 12, top = v.y + v.h - 94;
+                raised(left, top, v.w - 24, 90, 12, p.surface);
+                text(picked.name, left + 14, top + 32, 23, p.text, v.w - 155, true);
+                const info = [Number.isFinite(picked.powerKw) && picked.powerKw + ' kW',
+                    Number.isFinite(picked.arrivalSoc) && 'Llegada ' + picked.arrivalSoc + ' %',
+                    Number.isFinite(picked.departureSoc) && 'Salida ' + picked.departureSoc + ' %',
+                    picked.details && picked.details[0]].filter(Boolean).join(' · ');
+                text(info || ({ origin: 'Origen del trayecto', charge: 'Estación de carga', destination: 'Destino final', number: 'Parada intermedia' })[picked.kind],
+                    left + 14, top + 63, 18, p.secondary, v.w - 48);
+                button('fit', 'Ver ruta', v.x + v.w - 124, top + 10, 104, 42, { size: 17 });
+            }
+            button('route-page:battery', s.preferences.arrival + ' % mín.', x + 14, y + h - 112, 137, 42, { size: 17 });
+            if (itinerary.length > count) {
+                button('page-up', '', x + w - 106, y + h - 112, 42, 42, { icon: 'page-up', disabled: !s.offset });
+                button('page-down', '', x + w - 58, y + h - 112, 42, 42, { icon: 'page-down', disabled: s.offset + count >= itinerary.length });
+            }
+            button('add-stop-search', 'Añadir parada', x + 14, y + h - 62, 160, 50, { disabled: busy || !stops.length });
+            if (active) button('center', 'Seguir guiado', x + 184, y + h - 62, w - 198, 50, { primary: true });
+            else button('start', plan.replacement ? 'Cambiar parada' : 'Iniciar', x + 184, y + h - 62, w - 198, 50,
+                { primary: true, disabled: busy || !data.plan || data.status !== 'preview' });
         }
     }
     function settings() {
@@ -343,7 +362,7 @@ function controls(cv, ui, nav, now = Date.now()) {
         button('close', '', x + w - 46, y, 46, 52, { icon: 'close', scale: .86 });
     } else {
         const searchTitle = { chargers: 'Estaciones de carga', parking: 'Aparcamientos' }[s.searchKind];
-        const titles = { search: s.keyboard ? 'Buscar' : searchTitle || s.query || 'Resultados', detail: 'Información del lugar', route: s.routePage === 'stops' ? 'Detalles de la ruta' : s.routePage === 'battery' ? 'Batería al llegar' : 'Navegación', settings: 'Ajustes de navegación', recent: 'Destinos guardados', stop: 'Finalizar navegación' };
+        const titles = { search: s.keyboard ? (s.searchKind === 'operator' ? 'Operador de carga' : 'Buscar') : searchTitle || s.query || 'Resultados', detail: 'Información del lugar', route: s.routePage === 'battery' ? 'Batería al llegar' : 'Itinerario', settings: 'Ajustes de navegación', recent: 'Destinos guardados', stop: 'Finalizar navegación' };
         Object.assign(titles, { settings: 'Ajustes', 'route-settings': 'Ajustes de navegación', assistant: 'Asistente', 'assistant-settings': 'Configurar asistente', 'assistant-edit': 'Asistente', 'assistant-voices': 'Voces del asistente' });
         titles['guidance-displays'] = 'HUD y cuadro';
         header(titles[s.panel] || 'Navegación');
