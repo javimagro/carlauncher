@@ -20,7 +20,7 @@ const { createPreconditioningUI } = require('./preconditioning-ui');
 const { createAssistant } = require('./assistant');
 const { createCommands } = require('./assistant-drivehub');
 const { createAAUI } = require('./aa-ui');
-const { connectionAnimationActive } = require('./aa-view');
+const { connectionAnimationActive } = require('./panel-wait');
 
 module.exports = function createSession(gpu, options) {
     const photos = createPhotoLoader();
@@ -384,8 +384,10 @@ module.exports = function createSession(gpu, options) {
         const newsLoading = onScreen && cards[panel.state.selected].id === 'news' && data.photoStatus === 'loading';
         const voiceIndicator = onScreen && !data.diagnostics && navigationUi.state.panel === 'none' && assistant.state.indicator;
         const aaLoading = confirmedOnScreen && (aa.recoveryAnimationActive() || connectionAnimationActive(aa.connectionElapsed(now)));
+        const bmwLoading = confirmedOnScreen && !data.diagnostics && aa.state.source === 'bmw' &&
+            connectionAnimationActive(navigationUi.mapWaitElapsed(now));
         const mapMoving = navigationUi.animating() && now - lastFrame >= 50;
-        if (dirty || panel.animating() || mapMoving || now - lastFrame >= (voiceIndicator ? 50 : aaLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
+        if (dirty || panel.animating() || mapMoving || now - lastFrame >= (voiceIndicator ? 50 : aaLoading || bmwLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
         photos.prune();
     }, 33);
 

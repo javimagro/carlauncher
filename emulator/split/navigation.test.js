@@ -204,7 +204,9 @@ test('the route view contains no invented roads, identifies missing cartography 
     drawNavigation(cv, model.snapshot(1000), {}, 1, 1000);
     assert.ok(labels.includes('Vista de ruta · cartografía pendiente'));
     assert.ok(labels.includes('Mínimo al destino: 10%'));
-    assert.equal(actionAt(toggle.x + 10, toggle.y + 10, false, model.snapshot(1000)), 'toggle');
+    assert(!labels.includes('Datos'));
+    assert.equal(actionAt(toggle.x + 10, toggle.y + 10, false, model.snapshot(1000)), null);
+    assert.equal(actionAt(toggle.x + 10, toggle.y + 10, true, model.snapshot(1000)), 'toggle');
     assert.equal(actionAt(controls[0].x + 10, controls[0].y + 10, true, model.snapshot(1000)), null);
     assert.equal(actionAt(1100, 300, false, model.snapshot(1000)), null);
     const dateline = projection([{ latitude: 0, longitude: 179.9 }, { latitude: 0, longitude: -179.9 }], 1);
@@ -227,9 +229,16 @@ test('map controls use completed taps, preserve DriveHub input and cancel a gest
         gpu.emit('state', { onScreen: true }); gpu.emit('touch', 'up', x, y);
         t.mock.timers.tick(33);
         assert.deepEqual(gpu.frames[gpu.frames.length - 1], initial);
-        // A second full tap remains usable after the cancelled gesture.
+        // The old Datos area has no hidden touch target in navigation.
         gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y);
         t.mock.timers.tick(33);
+        assert.deepEqual(gpu.frames[gpu.frames.length - 1], initial);
+        const { layout } = require('../../native/javi-carlab/aa-view');
+        for (const target of [layout.settings, layout.diagnostics]) {
+            gpu.emit('touch', 'down', target.x + 5, target.y + 5);
+            gpu.emit('touch', 'up', target.x + 5, target.y + 5);
+            t.mock.timers.tick(33);
+        }
         assert.ok(gpu.frames.length > 1);
         assert.notDeepEqual(gpu.frames[gpu.frames.length - 1], initial);
         session.telemetry([{ signal: 'rawPositionData', status: 'sample', sampledAt: Date.now(), freshForMs: 5000,

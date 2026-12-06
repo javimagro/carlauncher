@@ -201,14 +201,20 @@ test('CarLauncher suggestions combine habits and distance, exclude the current s
     assert(suggest(data, [], null, now).every((row) => row.metres === null));
 });
 
-test('opening search drops down up to three saved places and tapping one calculates without starting guidance', () => {
+test('the main search shows three saved places and prepares the selected route without starting guidance', () => {
     const r = rig();
     const favorite = bookmark('Destino conocido', 40.45);
     r.ui.state.favorites = [favorite, bookmark('Otro', 40.5), bookmark('Tercero', 40.6), bookmark('Cuarto', 40.7)];
-    r.tap('search');
-    assert.equal(r.ui.state.panel, 'suggestions');
-    assert.deepEqual(r.ui.state.suggestions.map((s) => s.name), ['Destino conocido', 'Otro', 'Tercero']);
+    r.receive();
+    assert.equal(r.ui.state.panel, 'none');
+    assert.deepEqual(r.ui.state.quickDestinations.map((s) => s.name), ['Destino conocido', 'Otro', 'Tercero']);
     assert.equal(r.ui.state.keyboard, false);
+    r.draw();
+    const byId = id => r.ui.state.buttons.find(button => button.id === id);
+    assert.equal(byId('search').x + byId('search').w, byId('assistant').x);
+    assert(byId('suggestion:0').y > byId('search').y + byId('search').h);
+    assert(byId('orientation').x < byId('search').x);
+    assert.equal(byId('parking'), undefined);
     r.tap('suggestion:0');
     assert.equal(r.sent[0].action, 'restore');
     assert.deepEqual(r.sent[0].bookmark, favorite);
@@ -219,14 +225,14 @@ test('opening search drops down up to three saved places and tapping one calcula
     assert.equal(r.ui.state.panel, 'route');
     assert(!r.sent.some((command) => command.action === 'start'));
     r.receive({ status: 'preview', plan: { key: '80:3', arrival: 15, charging: false } });
-    r.ui.activate('close'); r.tap('search'); r.tap('query');
+    r.ui.activate('close'); r.tap('search');
     assert.equal(r.ui.state.keyboard, true); r.ui.activate('back'); assert.equal(r.ui.state.panel, 'none');
     r.ui.close();
 });
 
 test('closing a recent destination before the response never opens or calculates a route', () => {
     const r = rig(), saved = bookmark('Destino', 40.45);
-    r.ui.state.favorites = [saved]; r.tap('search'); r.tap('suggestion:0'); r.tap('close');
+    r.ui.state.favorites = [saved]; r.receive(); r.tap('suggestion:0'); r.ui.activate('close');
     r.receive({ status: 'detail', selected: saved });
     assert.equal(r.ui.state.panel, 'none');
     assert.deepEqual(r.sent.map((command) => command.action), ['restore']); r.ui.close();
@@ -264,8 +270,8 @@ test('confirmed navigation persists a visit with its departure position and sugg
     restored = rig({ navigationFile });
     const reloadDeadline = Date.now() + 3000;
     while (!restored.ui.state.recent.length && Date.now() < reloadDeadline) await new Promise((resolve) => setTimeout(resolve, 25));
-    restored.tap('search');
-    assert.equal(restored.ui.state.suggestions[0].name, 'Estación');
+    restored.receive();
+    assert.equal(restored.ui.state.quickDestinations[0].name, 'Estación');
 });
 
 test('touch scroll cannot activate the crossed row and a map drag cannot scroll the list', () => {
@@ -336,11 +342,20 @@ test('reference keyboard edits at the cursor, clears text and submits only on th
     r.ui.activate('key:A'); r.tap('keyboard-done'); assert.equal(r.sent[0].query, 'A'); r.ui.close();
 });
 
-test('busy actions keep their search kind and returning to the vehicle closes panels', () => {
+test('busy actions keep their search kind and the map recentres after a pan', () => {
     const r = rig(); r.ui.activate('search'); r.ui.state.query = 'Madrid'; r.ui.activate('keyboard-done');
     r.ui.activate('chargers'); assert.equal(r.ui.state.searchKind, 'text'); assert.equal(r.sent.length, 1);
-    r.receive(); r.ui.tiles.status = () => ({ ready: true }); r.tap('center');
-    assert.equal(r.ui.state.panel, 'none'); assert.equal(r.ui.state.follow, true); r.ui.close();
+    r.receive(); r.ui.tiles.status = () => ({ ready: true }); r.tap('close');
+    assert.equal(r.ui.state.panel, 'none');
+    const view = layout.viewport(r.ui.state);
+    r.ui.touch('down', view.x + 180, view.y + 200);
+    r.ui.touch('move', view.x + 250, view.y + 200);
+    r.ui.touch('up', view.x + 250, view.y + 200);
+    assert.equal(r.ui.state.follow, false);
+    r.tap('center');
+    assert.equal(r.ui.state.follow, true);
+    r.draw(); assert(!r.ui.state.buttons.some(b => b.id === 'center'));
+    r.ui.close();
 });
 
 test('closing a preview restores the active BMW route, not the private preview stops', () => {
