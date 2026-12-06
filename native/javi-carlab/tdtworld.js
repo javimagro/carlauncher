@@ -111,7 +111,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     function getWhile(owner, current) {
         return async (url, limit) => {
             if (!current()) throw new Error('CANCELLED');
-            const bytes = get === download ? await get(url, limit, undefined, undefined, owner) : await get(url, limit, undefined, owner);
+            const bytes = await download.owned(get, url, limit, owner);
             // A closed card must not parse bytes, hash a dataset or start a fallback.
             if (!current()) throw new Error('CANCELLED');
             return bytes;

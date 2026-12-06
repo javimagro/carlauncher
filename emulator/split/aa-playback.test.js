@@ -658,12 +658,17 @@ test('preconfigure also bounds large frames by bytes rather than only GOP length
     assert.equal(f.children.length, 1); assert(!f.messages.some(m => m.status === 'recovery-needed' || m.status === 'error'));
 });
 
-test('real worker reports unavailable capture closure as uncertain without allocating a decoder', async t => {
+test('real worker reports unavailable capture closure as uncertain without allocating a decoder', { timeout: 10000 }, async t => {
     let worker;
     const p = createAAPlayer({ video() {} }, { capture: process.execPath,
         forkProcess(file, args, options) { worker = require('node:child_process').fork(file, args, options); return worker; } });
     t.after(() => { if (worker && worker.exitCode === null) worker.kill('SIGKILL'); });
-    p.ready({ video: true }); p.arm({ pid: 77, starttime: '123456' });
+    p.ready({ video: true });
+    // Observe the unavailable capturer before checking how the real worker reports its closure.
+    const detail = await new Promise(resolve => p.arm({ pid: 77, starttime: '123456' }, (state, detail) => {
+        if (state === 'error') resolve(detail);
+    }));
+    assert.match(detail.code, /^capture-(status|exit|eof|lease)$/);
     await assert.rejects(p.stop(), /capture-close-unconfirmed/);
     assert.equal(worker.exitCode, 1); assert.equal(p.frame(), undefined);
 });

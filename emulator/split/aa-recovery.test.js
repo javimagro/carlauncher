@@ -79,7 +79,12 @@ function fixture(t) {
     api.context({ state: 1, applet: 1000 }, 1000); api.ready({ video: true }); api.setVisible(true);
     return { api, natives, registrations, directory, workers, resume, reject,
         restartReceiver() { clock += 90000; pid++; api.context({ state: 1, applet: 1000 }, 1000); },
-        picture: value => natives.filter(c => c.file === 'decoder').slice(-1)[0].stdout.write(Buffer.alloc(1168 * 580 * 3 / 2, value)) };
+        picture(value) {
+            // Synthetic decoder pixels bypass the capture pipe. Report capture health as the native process does.
+            const capture = natives.filter(c => c.file === 'capture').at(-1);
+            capture.stderr.write('{"type":"stats","frames":1}\n');
+            natives.filter(c => c.file === 'decoder').at(-1).stdout.write(Buffer.alloc(1168 * 580 * 3 / 2, value));
+        } };
 }
 
 for (const outcome of ['replace', 'hide', 'reject']) {
