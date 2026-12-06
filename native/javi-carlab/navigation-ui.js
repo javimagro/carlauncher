@@ -345,7 +345,7 @@ function createNavigationUI(options, invalidate) {
         } else if (id === 'theme') { changedTheme = true; state.theme = ['auto', 'day', 'night'][(['auto', 'day', 'night'].indexOf(state.theme) + 1) % 3]; save(); }
         else if (id === 'marker-style') {
             changedMarker = true;
-            const index = markerStyles.findIndex(s => s.id === (state.markerStyle || 'i4'));
+            const index = markerStyles.findIndex(s => s.id === (state.markerStyle || markerStyles[0].id));
             state.markerStyle = markerStyles[(index + 1) % markerStyles.length].id;
             save();
         } else if (id === 'arrival-up') setPreference('arrival', Math.min(50, state.preferences.arrival + 5));

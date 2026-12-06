@@ -1,6 +1,7 @@
 'use strict';
 
 const { styles: markerStyles } = require('./map-vehicle-marker');
+const { mix } = require('./vendor/kit_canvas');
 
 const { map } = require('./drivehub-state');
 const layout = require('./navigation-layout');
@@ -37,7 +38,15 @@ function searchMessage(data, busy, chargers, parking) {
 function controls(cv, ui, nav, now = Date.now()) {
     const s = ui.state, data = s.controls || {}, p = palettes[s.theme === 'auto' ? nav.theme === 'day' ? 'day' : 'night' : s.theme];
     const busy = s.pending || data.busy, b = layout.panel(s), x = b.x, y = b.y, w = b.w, h = b.h;
+    const day = p === palettes.day;
     s.buttons = [];
+    function raised(xx, yy, width, height, radius, color) {
+        cv.roundRect(xx + 1, yy + 3, width, height, radius, [0, 0, 0, day ? 35 : 74]);
+        cv.card(xx, yy, width, height, radius, [
+            [0, mix(color, day ? '#FFFFFF' : p.accent, day ? .44 : .15)],
+            [1, mix(color, day ? p.accent : '#081420', day ? .17 : .27)]
+        ]);
+    }
     function text(value, xx, yy, size, color, max, bold) {
         let label = String(value || ''); const opts = bold ? { font: 'bold' } : {};
         if (max) while (label.length > 1 && cv.textWidth(label, size, opts) > max) label = label.replace(/…$/, '').slice(0, -1) + '…';
@@ -58,8 +67,8 @@ function controls(cv, ui, nav, now = Date.now()) {
         const surface = opts.circle ? (p === palettes.day ? '#FFFFFF' : p.control) : opts.card ? p.card : opts.primary ? p.selected : opts.flat ? p.surface : p.control;
         const inset = opts.circleInset || 0;
         const radius = opts.circle ? hh / 2 - inset : 10;
-        if (opts.circle) cv.circle(xx + ww / 2 + 1, yy + hh / 2 + 2, radius, p.line);
-        cv.roundRect(xx + inset, yy + inset, ww - 2 * inset, hh - 2 * inset, radius, surface);
+        if (opts.flat || opts.disabled) cv.roundRect(xx + inset, yy + inset, ww - 2 * inset, hh - 2 * inset, radius, surface);
+        else raised(xx + inset, yy + inset, ww - 2 * inset, hh - 2 * inset, radius, surface);
         if (opts.card) cv.strokeRoundRect(xx, yy, ww, hh, 10, 1, p.line);
         if (s.focus === id) cv.strokeRoundRect(xx + inset, yy + inset, ww - 2 * inset, hh - 2 * inset, radius, 3, p.accent);
         const ink = opts.disabled ? p.secondary : opts.primary ? p.primaryText : p.text;
@@ -79,14 +88,14 @@ function controls(cv, ui, nav, now = Date.now()) {
     }
     function header(title) {
         const right = x + w;
-        cv.roundRect(x, y, w, h, 13, p.surface);
+        raised(x, y, w, h, 13, p.surface);
         button('back', '', x + 10, y + 8, 46, 46, { icon: 'back' });
         text(title, x + 68, y + 39, 22, p.text, right - x - 130, true);
         button('close', '', right - 56, y + 8, 46, 46, { icon: 'close' });
     }
     function destinationRows(suggestions, width) {
         if (!suggestions.length) return;
-        cv.roundRect(x, y + 58, width, suggestions.length * 57 + 10, 12, p.surface);
+        raised(x, y + 58, width, suggestions.length * 57 + 10, 12, p.surface);
         suggestions.forEach((suggestion, i) => {
             const yy = y + 63 + i * 57, hasDistance = Number.isFinite(suggestion.metres);
             button('suggestion:' + i, '', x + 5, yy, width - 10, 53, { card: true, disabled: busy });
@@ -224,17 +233,15 @@ function controls(cv, ui, nav, now = Date.now()) {
         text('Mínimo al destino', x + 48, y + 277, 20, p.text);
         button('arrival-down', '−', x + 242, y + 250, 46, 44); text(s.preferences.arrival + '%', x + 302, y + 280, 20); button('arrival-up', '+', x + w - 66, y + 250, 46, 44);
         button('theme', 'Tema: ' + ({ auto: 'Automático', day: 'Día', night: 'Noche' })[s.theme], x + 20, y + 306, w - 40, 46);
-        const style = markerStyles.find(option => option.id === (s.markerStyle || 'i4'));
+        const style = markerStyles.find(option => option.id === s.markerStyle) || markerStyles[0];
         button('marker-style', 'Vehículo en el mapa · ' + style.name, x + 20, y + 360, w - 40, 46);
     }
     function etaPanel() {
         // CarLauncher guidance card, inset to leave the MGU map toolbar accessible.
-        const day = p === palettes.day, { x: start, y: top, w: width, h: height } = layout.eta();
+        const { x: start, y: top, w: width, h: height } = layout.eta();
         if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x: start, y: top, w: width + 5, h: height + 4 });
         const radius = 15, left = start + 19, right = start + width - 12;
-        cv.roundRect(start + 5, top + 4, width, height, radius, [91, 100, 112, 51]);
-        if (day) cv.card(start, top, width, height, radius, [[0, p.card], [1, p.ground]]);
-        else cv.roundRect(start, top, width, height, radius, p.ground);
+        raised(start, top, width, height, radius, p.ground);
         const final = (nav.destinations || []).find((d) => d.final);
         const seconds = final && final.seconds, metres = final && final.metres;
         const soc = nav.energy && nav.energy.source === 'bmw' ? nav.energy.destinationSoc : null;
@@ -259,9 +266,8 @@ function controls(cv, ui, nav, now = Date.now()) {
         [['stop', 'close'], ['add-stop-search', 'circle-plus'], ['route-panel', 'info']].forEach(([id, glyph], i) => {
             const xx = left + i * (ww + gap), disabled = id !== 'stop' && !!busy;
             s.buttons.push({ id, x: xx, y: yy, w: ww, h: hh, disabled });
-            if (!day) cv.roundRect(xx, yy, ww, hh, 10, p.control);
-            else if (i) {
-                cv.card(xx, yy, ww, hh, 10, [[0, p.control], [1, '#DCE6F1']]);
+            if (!day || i) {
+                raised(xx, yy, ww, hh, 10, p.control);
                 cv.strokeRoundRect(xx, yy, ww, hh, 10, 1, p.line);
             }
             icon(cv, glyph, xx + ww / 2, yy + hh / 2, disabled ? p.secondary : i ? p.text : p.danger, p.control, 32 / 36);
@@ -326,7 +332,7 @@ function controls(cv, ui, nav, now = Date.now()) {
             if (ready && s.follow && s.location && nav.currentRoad) {
                 const left = layout.eta().x + layout.eta().w + 18, width = map.x + map.w - left - 20;
                 const bottom = map.y + map.h - 20;
-                cv.roundRect(left, bottom - 36, width, 36, 8, p.surface);
+                raised(left, bottom - 36, width, 36, 8, p.surface);
                 text(nav.currentRoad, left + 14, bottom - 12, 19, p.text, width - 28, true);
                 if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x: left, y: bottom - 36, w: width, h: 36 });
             }
