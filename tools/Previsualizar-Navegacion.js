@@ -11,6 +11,7 @@ const { energyBar, height, viewport, width } = require('../native/javi-carlab/dr
 const { loadArtwork } = require('../native/javi-carlab/drivehub-data');
 const { readPreview } = require('../apps/javi_carlauncher/navegacion-previa');
 const { createNavigation, consume, distance } = require('../native/javi-carlab/navigation-model');
+const scene = require('../native/javi-carlab/navigation-scene');
 const { createNavigationUI } = require('../native/javi-carlab/navigation-ui');
 const { vehicleReadings } = require('../native/javi-carlab/vehicle-readings');
 const output = path.resolve(height === 572 ? 'dist/navigation-preview-tall' : 'dist/navigation-preview');
@@ -65,7 +66,7 @@ async function main() {
         ui.update(nav, vehicle, true);
         let reference;
         const energyReferences = new Map();
-        const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada',
+        const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
             'hud-cuadro', 'hud-cuadro-noche', 'hud-cuadro-sin-datos', 'hud-cuadro-error', 'voz-activa', 'voz-silenciada', 'guiado-noche', 'guiado-sin-bateria', 'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-cargadores', 'radar-bmw-teclado', 'radar-aa-noche', 'radar-aa-completo', 'radar-aa-controles'];
         const realStatus = ui.tiles.status, realDraw = ui.tiles.draw;
         const fixture = await previewFixture();
@@ -73,7 +74,7 @@ async function main() {
             Object.assign(nav, { state: 'inactive', points: [], route: null, preview: undefined, instruction: null, destinations: [], segments: [], presentation: undefined, energy: undefined });
             ui.tiles.status = realStatus; ui.tiles.draw = realDraw;
             data.roadAlert = data.aaUi = undefined;
-            ui.state.offset = 0; ui.state.routeFocus = null; ui.state.routePage = 'summary'; ui.state.camera = Object.assign({ zoom: 16 }, point); ui.state.follow = true; data.toast = undefined;
+            ui.state.offset = 0; ui.state.routeFocus = null; ui.state.pointCard = undefined; ui.state.routePage = 'summary'; ui.state.camera = Object.assign({ zoom: 16 }, point); ui.state.follow = true; data.toast = undefined;
             ui.state.panel = ({ teclado: 'search', resultados: 'search', detalle: 'detail', ruta: 'route', ajustes: 'settings', guardados: 'recent' })[scenario] || 'none';
             ui.state.theme = scenario.indexOf('noche') >= 0 ? 'night' : 'day'; ui.state.query = 'MADRID'; ui.state.cursor = 6; ui.state.keyboard = scenario === 'teclado';
             ui.state.recent = ['Destino de prueba', 'Madrid']; ui.state.controls = Object.assign({}, controls, { status: scenario === 'ruta' ? 'preview' : 'results' });
@@ -109,19 +110,27 @@ async function main() {
                 nav.at = new Date(2026, 0, 1, 21, 36).getTime();
                 if (scenario !== 'guiado-sin-bateria') nav.energy = { source: 'bmw', destinationSoc: 17 };
             }
-            if (['ensayo-ruta', 'ensayo-parada'].includes(scenario)) {
+            const routeExample = ['ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante'].includes(scenario);
+            if (routeExample) {
                 ui.state.panel = 'route'; ui.state.routePage = 'stops';
                 ui.state.controls = Object.assign({}, ui.state.controls, { status: 'preview', plan: Object.assign({}, controls.plan,
                     { origin: point, geometry: fixture.geometry, metres: fixture.metres, seconds: 1555, chargeStatus: 'ready' }) });
                 ui.state.controls.stops = [Object.assign({ arrivalSoc: 18, departureSoc: 64, powerKw: 150, chargeSeconds: 1270 },
-                    controls.stops[0]), controls.stops[1]];
+                    controls.stops[0]), Object.assign({}, controls.stops[1],
+                        scenario === 'ensayo-ficha-restaurante' ? { name: 'Restaurante de prueba' } : undefined)];
                 const model = createNavigation();
                 const read = consume(frame => model.receive(frame, 1000));
                 assert.equal(read(Buffer.from(JSON.stringify({ version: 1, at: 1000, state: 'inactive', route: null,
                     theme: 'day', electricRouting: null, destinationsKnown: true, destinations: [], segments: [], controls: ui.state.controls }) + '\n')), true);
                 Object.assign(nav, model.snapshot(1000));
                 assert.ok(nav.preview.points.length > 10);
-                if (scenario === 'ensayo-parada') ui.state.routeFocus = 'itinerary:0';
+                if (scenario !== 'ensayo-ruta') ui.state.routeFocus = scenario === 'ensayo-ficha-restaurante' ? 'itinerary:1' : 'itinerary:0';
+                if (scenario.indexOf('ensayo-ficha-') === 0) {
+                    const chosen = scene.selectedStop(ui.state);
+                    const labels = chosen.charging ? ['Potencia · 150 kW', 'Disponibilidad · 3 de 6 libres', 'Precio · 0,45 €/kWh', 'Horario · 24 horas'] :
+                        ['Horario · 13:00 a 23:00', 'Valoración · 4,6 sobre 5', 'Cocina mediterránea', 'Terraza disponible'];
+                    ui.state.pointCard = { point: chosen, page: 0, detail: { status: 'ready', details: labels } };
+                }
             }
             if (scenario.indexOf('ensayo-flecha') === 0 || scenario.indexOf('radar-') === 0) {
                 // Representative geometry for visual regression, never used in the installed app.
@@ -162,9 +171,9 @@ async function main() {
                 // Test fixture ONLY. Production createMap remains unavailable; no streets or map provider are invented.
                 ui.tiles.status = () => ({ ready: true });
                 ui.tiles.draw = (cv) => {
-                    const route = scenario === 'ensayo-ruta' || scenario === 'ensayo-parada';
+
                     const box = require('../native/javi-carlab/navigation-layout').viewport(ui.state);
-                    cv.text(route ? 'SIMULACIÓN · ANTES DE INICIAR' : 'ENSAYO GEOMÉTRICO · SIN CARTOGRAFÍA',
+                    cv.text(routeExample ? 'SIMULACIÓN · ANTES DE INICIAR' : 'ENSAYO GEOMÉTRICO · SIN CARTOGRAFÍA',
                         box.x + box.w / 2, 60, 16, '#506278', { align: 'center' });
                 };
             }

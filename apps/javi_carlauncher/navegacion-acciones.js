@@ -1,7 +1,7 @@
 'use strict';
 
 // Commands use private search/routing sessions. Opening a panel never changes guidance.
-const { clean, displayDetails, createDetailWatch } = require('./navegacion-detalle.js');
+const { clean, displayDetails, detailFields, poiId, createDetailWatch } = require('./navegacion-detalle.js');
 const charge = require('./navegacion-carga.js');
 const { readPreview } = require('./navegacion-previa.js');
 const ns = 'de.bmw.infotainment.navigation.';
@@ -82,7 +82,7 @@ function tripStops(definition) {
         const names = point.textDescription && point.textDescription.textDescriptorList || {};
         const first = names.LOCATION_NAME || names['1'] || names.FULL_ADDRESS || names['2'];
         return { name: clean(point.name || first && first.orthography || 'Destino BMW'), address: s.destination,
-            latitude: point.latitude, longitude: point.longitude, charging: s.isERouteTripSegment === true };
+            latitude: point.latitude, longitude: point.longitude, poiId: poiId(point.poiID), charging: s.isERouteTripSegment === true };
     }).filter(Boolean);
 }
 
@@ -91,7 +91,8 @@ function createActions(builders, options) {
     const now = options.now || Date.now;
     const sleep = options.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     const proxies = {}, subscriptions = [];
-    const watch = createDetailWatch();
+    const watch = createDetailWatch(), pointWatch = createDetailWatch();
+    let pointRequest = 0, pointTask, queuedPoint;
     let closed = false, busy = false, generation = 0, search, selected, plan, routeSession, closing;
     let stops = [], rows = [], managed = options.managed;
     let state = { status: 'idle', request: 0, query: '', results: [], selected: null, stops: [], plan: null, error: '', searchPhase: 'idle' };
@@ -129,7 +130,7 @@ function createActions(builders, options) {
     }
     function finishClose() {
         if (closing) return closing;
-        const detailClosed = watch.close();
+        const detailClosed = Promise.all([watch.close(), pointWatch.close(), pointTask]);
         closing = clearSearch().then(clearPlan).then(() => Promise.all(Object.keys(proxies).map((key) =>
             proxies[key].then(async (p) => {
                 if (key === 'poi') await detailClosed;
@@ -282,6 +283,38 @@ function createActions(builders, options) {
         if (!owner.view || owner.view.listname !== String(owner.id) || !Number.isInteger(owner.view.view)) throw new Error('BMW_LIST_VIEW');
         update({ searchPhase: owner.waiting ? 'results' : 'finished' });
     }
+    function releasePoint(request) {
+        if (request !== undefined && pointRequest !== request) return;
+        pointRequest = 0; queuedPoint = undefined;
+        update({ pointDetail: undefined });
+        return pointWatch.close();
+    }
+    function readPoint() {
+        if (closed || pointTask || !queuedPoint) return;
+        const { id, request } = queuedPoint;
+        queuedPoint = undefined;
+        const current = () => !closed && pointRequest === request;
+        const publish = (status, data) => {
+            if (current()) update({ pointDetail: Object.assign({ request, status }, detailFields(data)) });
+        };
+        pointTask = proxy('poi').then(p => {
+            if (!current()) return;
+            return call(p, 'getPOIDetail', { poiID: id }, 2500).then(result => {
+                if (!current()) return;
+                publish('ready', result.detail);
+                pointWatch.open(p, id, request, data => publish('ready', data));
+            });
+        }).catch(() => publish('unavailable')).then(() => { pointTask = undefined; readPoint(); });
+    }
+    function requestPoint(command) {
+        const id = poiId(command.poiId);
+        if (!id || closed || !Number.isSafeInteger(command.request) || command.request <= pointRequest) return;
+        pointRequest = command.request;
+        pointWatch.close();
+        queuedPoint = { id, request: pointRequest };
+        update({ pointDetail: Object.assign({ request: pointRequest, status: 'loading' }, detailFields()) });
+        readPoint();
+    }
     async function choose(command, token) {
         selected = null; update({ selected: null });
         const owner = search;
@@ -293,25 +326,35 @@ function createActions(builders, options) {
         const address = result.address || result.validatedLocation;
         const point = location(address);
         if (!point) throw new Error('BMW_DESTINATION');
-        selected = { name: resultLabel(row), address, latitude: point.latitude, longitude: point.longitude };
-        update({ status: 'detail', selected: { id: command.id, type: owner.poi || ([2, 'POI'].includes(row.type) ? 'poi' : 'address'),
+        const id = poiId(row.poiID) || poiId(point.poiID);
+        let poi = owner.poi ? owner.p : null, info = result.detail;
+        if (!poi && id && ([2, 'POI'].includes(row.type) || address.optionPOILocation)) {
+            try {
+                poi = await proxy('poi');
+                alive(token);
+                info = (await call(poi, 'getPOIDetail', { poiID: id }, 2500)).detail;
+            } catch (_) { alive(token); }
+        }
+        alive(token);
+        if (owner.destroyed || !rows.some(r => r.key === row.key && rowIdentity(r) === rowIdentity(row))) throw new Error('RESULT_EXPIRED');
+        selected = { name: resultLabel(row), address, latitude: point.latitude, longitude: point.longitude, poiId: id };
+        update({ status: 'detail', selected: Object.assign({ id: command.id, type: owner.poi || ([2, 'POI'].includes(row.type) ? 'poi' : 'address'),
             metres: metres(row.distanceToEntry || row.distanceToPOI), name: selected.name, latitude: point.latitude, longitude: point.longitude,
             address: Buffer.byteLength(JSON.stringify(address)) <= 24000 ? clone(address) : null,
-            phone: clean(result.detail && result.detail.telefonNumber),
-            details: displayDetails(result.detail) } });
-        if (owner.poi && row.poiID) watch.open(owner.p, row.poiID, command.request, value => {
+        }, detailFields(info)) });
+        if (poi && id) watch.open(poi, id, command.request, value => {
             if (closed || !state.selected || state.selected.id !== command.id || state.status !== 'detail') return;
-            const details = displayDetails(value);
+            const fields = detailFields(value);
             const samePoi = rows.some(r => r.key === row.key && rowIdentity(r) === rowIdentity(row));
-            update({ selected: Object.assign({}, state.selected, { phone: clean(value.telefonNumber), details }),
-                results: samePoi ? state.results.map(r => r.id === command.id ? Object.assign({}, r, { details: details.slice(0, 2) }) : r) : state.results });
+            update({ selected: Object.assign({}, state.selected, fields),
+                results: samePoi ? state.results.map(r => r.id === command.id ? Object.assign({}, r, { details: fields.details.slice(0, 2) }) : r) : state.results });
         });
     }
     const routeKey = route => route && route.sessionID + ':' + route.routeHandle;
     const pendingSegment = segment => segment && [2, 4, 'ACTIVATED', 'UPCOMING'].includes(segment.destinationStatus);
     const publicStop = stop => ({ name: stop.name, latitude: stop.latitude, longitude: stop.longitude,
         charging: stop.charging === true || !!stop.localCharge, arrivalSoc: stop.arrivalSoc, departureSoc: stop.departureSoc,
-        chargeSeconds: stop.chargeSeconds, powerKw: stop.powerKw, details: stop.details });
+        chargeSeconds: stop.chargeSeconds, powerKw: stop.powerKw, details: stop.details, poiId: stop.poiId });
     async function calculation(p, candidate, prefs, token, deadline, primary) {
         const created = await call(p, 'createRoutingSession', { tripDefinition: tripDefinition(candidate, prefs) }, primary ? undefined : 2500);
         if (!Number.isInteger(created.sessionID)) throw new Error('BMW_SESSION');
@@ -389,7 +432,7 @@ function createActions(builders, options) {
                 const address = result.address || result.validatedLocation;
                 const point = location(address);
                 return point && { address, name: charge.stationName(row), latitude: point.latitude, longitude: point.longitude,
-                    details: displayDetails(result.detail) };
+                    details: displayDetails(result.detail), poiId: poiId(row.poiID) || poiId(point.poiID) };
             },
             async trial(itinerary) {
                 const candidateOwner = await calculation(owner.p, itinerary, plain, token, Math.min(deadline, now() + 6500), false);
@@ -440,7 +483,10 @@ function createActions(builders, options) {
             const trip = await call(p, 'getTripDefinition', { sessionID: owner.id });
             alive(token);
             const found = tripStops(trip.tripDefinition);
-            if (found.length) displayStops = found;
+            if (found.length) displayStops = found.map(stop => {
+                const exact = candidateStops.find(item => item.latitude === stop.latitude && item.longitude === stop.longitude);
+                return exact && !stop.poiId ? Object.assign({}, stop, { poiId: exact.poiId }) : stop;
+            });
         } catch (_) { alive(token); }
         const car = charge.energyProfile(command.energy);
         const nativeStops = displayStops.some(stop => stop.charging);
@@ -468,11 +514,11 @@ function createActions(builders, options) {
         alive(token);
         owner.displayStops = displayStops;
         stops = candidateStops;
-        plan = { route: owner.route, options: prefs, local: !!(proposal && proposal.owner),
+        plan = { route: owner.route, options: prefs, origin: car ? car.origin : validOrigin(command.origin), local: !!(proposal && proposal.owner),
             replaceKey: replacement ? managed.key : null };
         const proposed = proposal && proposal.estimate;
         const view = { key: routeKey(owner.route), charging: prefs.eRoutePreference.eRoutesOn,
-            arrival: prefs.eRoutePreference.minSoCAtFinalDestination, origin: car ? car.origin : validOrigin(command.origin),
+            arrival: prefs.eRoutePreference.minSoCAtFinalDestination, origin: plan.origin,
             chargeStatus: proposal ? proposal.status : undefined, replacement: replacement || undefined };
         if (proposed) Object.assign(view, { metres: proposed.metres, seconds: proposed.seconds,
             detourSeconds: proposal.detourSeconds });
@@ -501,10 +547,12 @@ function createActions(builders, options) {
             if (search && state.request === search.request && !busy && !search.waiting && !search.destroyed &&
                 search.listSize > 0 && !rows.length && now() - search.finishedAt > 5000) update({ status: 'error', error: 'BMW_LIST_NOT_RECEIVED' });
             return Object.assign({}, state, { busy, managed: managed && { key: managed.key, charging: managed.charging, reserve: managed.reserve,
-                stop: managed.stop, automatic: managed.automatic, stations: managed.stations } });
+                stop: managed.stop, origin: managed.origin, automatic: managed.automatic, stations: managed.stations } });
         },
-        releaseDetail() { return watch.dismiss(state.request, state.request); },
+        releaseDetail() { return Promise.all([watch.dismiss(state.request, state.request), releasePoint()]); },
         async command(command) {
+            if (command && command.action === 'point-detail') return requestPoint(command);
+            if (command && command.action === 'release-point-detail' && Number.isSafeInteger(command.request)) return releasePoint(command.request);
             if (command && command.action === 'release-detail' && Number.isInteger(command.request)) {
                 return watch.dismiss(command.request, state.request);
             }
@@ -518,7 +566,7 @@ function createActions(builders, options) {
             const token = ++generation; busy = true;
             update({ request: command.request, error: '', status: action === 'guidance-setting' ? state.status : ['route', 'add-stop', 'recalculate', 'charge-replan'].includes(action) ? 'calculating' : 'loading' });
             try {
-                if (action !== 'guidance-setting') watch.close();
+                if (action !== 'guidance-setting') { watch.close(); releasePoint(); }
                 alive(token);
                 if (action === 'guidance-setting') {
                     const p = await proxy('guidance'); alive(token);
@@ -550,7 +598,7 @@ function createActions(builders, options) {
                         displayStops = activeTrip ? tripStops(activeTrip.tripDefinition) : [];
                         stops = displayStops.filter((s) => !s.charging).slice(0, 12);
                     }
-                    update({ status: plan ? 'preview' : 'results', stops: displayStops.map((s) => ({ name: s.name, latitude: s.latitude, longitude: s.longitude, charging: s.charging === true })) });
+                    update({ status: plan ? 'preview' : 'results', stops: displayStops.map(publicStop) });
                 }
                 else if (['route', 'add-stop', 'recalculate', 'charge-replan'].includes(action)) await calculate(command, token);
                 else if (action === 'start') {
@@ -577,6 +625,7 @@ function createActions(builders, options) {
                     }
                     const first = routeSession.displayStops.find(s => s.localCharge) || routeSession.displayStops[routeSession.displayStops.length - 1];
                     managed = { key: routeKey(plan.route), session: routeSession.id, charging: plan.options.eRoutePreference.eRoutesOn && !routeSession.displayStops.some(s => s.charging),
+                        origin: plan.replaceKey && previous && previous.origin || plan.origin,
                         automatic: routeSession.displayStops.map((s, i) => s.localCharge ? i + 1 : 0).filter(Boolean),
                         reserve: first && first.localCharge ? Math.max(5, plan.options.eRoutePreference.minSoCAtChargingStation || 10) :
                             plan.options.eRoutePreference.minSoCAtFinalDestination || 10,
@@ -601,6 +650,7 @@ function createActions(builders, options) {
             }
         },
         stop() {
+            releasePoint();
             closed = true; generation++;
             if (!busy) return finishClose();
         }

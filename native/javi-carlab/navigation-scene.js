@@ -3,7 +3,7 @@
 const layout = require('./navigation-layout');
 const { fit, project } = require('./navigation-map');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
-const poiKinds = { charger: 'charge', parking: 'parking' };
+const poiKinds = { charger: 'charge', parking: 'parking', poi: 'poi' };
 const noPoints = [];
 function switching(s) {
     const data = s.controls || {};
@@ -29,8 +29,8 @@ function itinerary(s) {
     const routeStops = data.plan || switching(s) ? data.stops || [] :
         active && (nav.segments || []).length ? nav.segments : stops(s);
     if (!routeStops.length) return [];
-    const origin = data.plan && data.plan.origin || s.location;
     const managed = active && data.managed && data.managed.key === nav.routeKey && data.managed;
+    const origin = active ? managed && managed.origin : data.plan && data.plan.origin || s.location;
     const saved = managed && managed.stations || [];
     const rows = routeStops.map((p, i) => {
         const station = saved.find(s => s.id === p.id);
@@ -38,7 +38,7 @@ function itinerary(s) {
             kind: i === routeStops.length - 1 ? 'destination' : p.charging || station ? 'charge' : 'number',
             action: 'itinerary:' + i, label: String(i + 1) });
     });
-    if (valid(origin) && !active) rows.unshift(Object.assign({ name: 'Ubicación actual', kind: 'origin', action: 'itinerary:origin' }, origin));
+    if (valid(origin)) rows.unshift(Object.assign({ name: active ? 'Origen' : 'Ubicación actual', kind: 'origin', action: 'itinerary:origin' }, origin));
     return rows;
 }
 function selectedStop(s) { return s.routeFocus && itinerary(s).find(p => p.action === s.routeFocus); }
@@ -75,7 +75,7 @@ function markers(s) {
         for (const result of results.filter(p => poiKinds[p.type] && p.positionState === 'ready' && valid(p)).slice(0, 10)) {
             const kind = poiKinds[result.type];
             if (!list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
-                list.push(Object.assign({ kind }, result));
+                list.push(Object.assign({ kind, action: 'result:' + result.id }, result));
         }
     }
     return list;
@@ -85,7 +85,7 @@ function hits(s) {
     const v = layout.viewport(s);
     return markers(s).filter((m) => m.action).map((m) => {
         const p = project(m, s.camera);
-        return p && { id: m.action, x: p[0] - 22, y: p[1] - 22, w: 44, h: 44 };
+        return p && { id: s.panel === 'route' ? 'marker:' + m.action : m.action, x: p[0] - 22, y: p[1] - 22, w: 44, h: 44 };
     }).filter((b) => b && b.x >= v.x && b.y >= v.y && b.x + b.w <= v.x + v.w && b.y + b.h <= v.y + v.h);
 }
 module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, markers, hits, switching };

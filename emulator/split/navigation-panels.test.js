@@ -385,11 +385,66 @@ test('preview shows the itinerary immediately and focusing a charger fits its po
     insideFrame(r.ui.state, [origin, charger, destination]);
     r.tap('itinerary:0');
     assert.equal(r.ui.state.camera.zoom, 16);
+    r.ui.state.camera.zoom = 14;
+    r.tap('itinerary:0');
+    assert.equal(r.ui.state.camera.zoom, 16);
     assert.deepEqual(scene.targets(r.ui.state).map(p => [p.latitude, p.longitude]), [[charger.latitude, charger.longitude]]);
     assert.equal(r.sent.length, 0);
     r.tap('fit');
     insideFrame(r.ui.state, [origin, charger, destination]);
 });
+test('itinerary rows only frame each point and route markers open independent BMW cards', async t => {
+    const pictures = [];
+    const r = rig({ get() {}, photo(url, get, w, h, contain, current) {
+        pictures.push({ url, current }); return Promise.reject(new Error('offline test photo'));
+    } });
+    t.after(() => r.ui.close());
+    r.ui.state.panel = 'route';
+    const charger = { latitude: 40.55, longitude: -3.09, name: 'Cargador', charging: true, poiId: { id: '36', sourceId: 7 } };
+    const destination = { latitude: 40.78, longitude: -2.52, name: 'Restaurante', charging: false, poiId: { id: '37', sourceId: 7 } };
+    const plan = { key: '2:1', charging: true, arrival: 12, origin };
+    const update = (pointDetail) => r.receive({ request: 0, status: 'preview', stops: [charger, destination], plan, pointDetail });
+    function tapMarker(id) {
+        r.draw();
+        const mark = scene.hits(r.ui.state).find(h => h.id === 'marker:' + id);
+        assert(mark, 'No map hit for ' + id);
+        r.ui.touch('down', mark.x + 22, mark.y + 22); r.ui.touch('up', mark.x + 22, mark.y + 22);
+    }
+    update();
+    for (const [id, point] of [['itinerary:origin', origin], ['itinerary:0', charger], ['itinerary:1', destination]]) {
+        r.tap(id);
+        assert.equal(r.ui.state.camera.zoom, 16);
+        assert.equal(scene.targets(r.ui.state)[0].latitude, point.latitude);
+        assert.equal(r.ui.state.pointCard, undefined);
+        assert.equal(r.sent.length, 0);
+        tapMarker(id);
+        assert.equal(r.ui.state.pointCard.point.action, id);
+        assert(r.ui.state.panel === 'route');
+        if (point.poiId) {
+            assert.equal(r.sent[0].action, 'point-detail');
+            assert.deepEqual(r.sent[0].poiId, point.poiId);
+            const detail = { request: r.sent[0].request, status: 'ready', phone: '', pictures: ['https://example.org/sample.jpg'],
+                details: point === charger ? ['Potencia · 150 kW', 'Disponibilidad · 3 libres', 'Precio · 0,42 €/kWh'] :
+                    ['Horario · 13:00 a 23:00', 'Valoración · 4,6'] };
+            update(detail);
+            assert.deepEqual(r.ui.state.pointCard.detail, detail);
+            assert.equal(pictures[pictures.length - 1].current(), true);
+            r.tap('point-close');
+            assert.equal(r.sent[1].action, 'release-point-detail');
+            assert.equal(pictures[pictures.length - 1].current(), false);
+            update(detail);
+            assert.equal(r.ui.state.pointCard, undefined);
+            r.sent.length = 0;
+        } else {
+            assert.equal(r.sent.length, 0);
+            r.ui.activate('back');
+        }
+        assert.equal(r.ui.state.routeFocus, id);
+        r.tap('fit');
+    }
+    await Promise.resolve();
+});
+
 test('a sustained low estimate offers a replan and never starts guidance', t => {
     const r = rig(); t.after(() => r.ui.close());
     const location = origin, stop = { latitude: 40.75, longitude: -3.6, charging: true };
