@@ -557,6 +557,24 @@ test('a shown widget is requested again immediately on both HUD transitions whil
     assert.deepEqual(requests, [1000, 2500, 4000], 'departing cancels recovery');
 });
 
+test('the automatic cockpit palette follows BMW when the central screen does not draw', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+    const gpu = new EventEmitter(), themes = [];
+    let centralFrames = 0;
+    Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, frame() { centralFrames++; } });
+    const session = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] },
+        loadCockpit: async () => ({ visible: () => true, update(readings, now, forecast, marker, night) { themes.push(night); }, close() {} }) });
+    t.after(() => session.close());
+    await new Promise(setImmediate);
+    const update = theme => session.navigation({ version: 1, at: Date.now(), state: 'inactive', theme, route: null,
+        destinations: [], segments: [] });
+    update('day'); t.mock.timers.tick(1000);
+    assert.equal(themes.at(-1), false);
+    update('night'); t.mock.timers.tick(1000);
+    assert.equal(themes.at(-1), true);
+    assert.equal(centralFrames, 0);
+});
+
 test('only the observed ringing and connected phone contexts preserve cockpit ownership', () => {
     const { isPhoneOverlay } = require('../../native/javi-carlab/home-context');
     for (const state of [3, 4]) assert(isPhoneOverlay({ state, applet: 33 }));
@@ -667,8 +685,10 @@ test('outside touches keep the live AA decoder while the same context returns an
     session.show(true); gpu.emit('state', { onScreen: true });
     assert.deepEqual(active, [true]);
     for (let press = 0; press < 2; press++) {
-        gpu.emit('closed'); gpu.emit('state', { onScreen: false, front: true });
-        assert.deepEqual(capture.at(-1), [false, 'outside-touch']);
+        const hidden = { mode: 'layer', onScreen: false, front: true };
+        if (press === 0) { gpu.emit('closed'); gpu.emit('state', hidden); }
+        else { gpu.emit('state', hidden); gpu.emit('closed'); }
+        assert.deepEqual(capture.at(-1), [false, press === 0 ? 'outside-touch' : 'renderer-layer-transition']);
         assert.equal(input.at(-1), false);
         session.show(true);
         assert.deepEqual(active, [true], 'redrawing during context confirmation reuses MAIN');
@@ -701,15 +721,18 @@ test('native cover preserves a short AA projection and waits for Hmi8 before re-
     gpu.emit('ready', {}, { touch: true });
     session.show(true);
     gpu.emit('state', { onScreen: true, covered: false });
+    gpu.emit('state', { mode: 'layer', onScreen: false, front: false });
     gpu.emit('state', { onScreen: false, covered: true });
     assert.deepEqual(capture.at(-1), [false, 'renderer-covered']);
     assert.equal(input.at(-1), false);
     t.mock.timers.tick(1000);
-    gpu.emit('state', { onScreen: true, covered: false });
+    gpu.emit('state', { onScreen: false, covered: false });
     assert.deepEqual(capture.at(-1), [false, 'renderer-uncovered']);
     assert.equal(input.at(-1), false, 'a compositor event alone cannot regain control');
     assert.deepEqual(active, [true], 'camera does not restart the decoder during a short cover');
     session.show(true);
+    assert.deepEqual(active, [true], 'a new frame can be sent while the renderer is still returning');
+    gpu.emit('state', { onScreen: true, covered: false });
     assert.equal(input.at(-1), true);
     assert.deepEqual(capture.at(-1), [true, undefined]);
 
@@ -720,6 +743,30 @@ test('native cover preserves a short AA projection and waits for Hmi8 before re-
     gpu.emit('state', { onScreen: true, covered: false });
     session.show(false);
     assert.deepEqual(active, [true, false], 'another confirmed page must not restart AA');
+});
+
+test('a brief camera cover keeps the active cockpit lease and an actual departure cancels it', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1000 });
+    const gpu = new EventEmitter(), calls = [];
+    Object.assign(gpu, { place() {}, claim() {}, frame() {}, close() {}, show() {} });
+    const session = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] },
+        loadCockpit: async () => ({
+            visible: () => true, status: () => '', update() {}, close() {},
+            requestFocus() { calls.push('focus'); return 'sent'; },
+            renewFocus() { calls.push('renew'); return true; },
+            cancelFocus() { calls.push('cancel'); }
+        }) });
+    t.after(() => session.close());
+    await new Promise(setImmediate);
+    gpu.emit('ready', {}, { touch: true });
+    session.show(true, true);
+    gpu.emit('state', { onScreen: true, covered: false });
+    gpu.emit('state', { onScreen: false, covered: true });
+    t.mock.timers.tick(1000);
+    assert.deepEqual(calls, ['focus', 'renew']);
+    gpu.emit('state', { onScreen: true, covered: false });
+    session.show(false);
+    assert.deepEqual(calls, ['focus', 'renew', 'cancel']);
 });
 
 test('iDrive context commands use only validated state and applet IDs', () => {

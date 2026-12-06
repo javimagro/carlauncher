@@ -1,5 +1,20 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-06 · Continuidad de Android Auto y mapa BMW
+
+- En el emulador, una respuesta de contexto incompleta cerraba el vídeo aunque el siguiente sondeo siguiera en AA. Una página nativa breve de climatización también cerraba la proyección y obligaba a abrir MAIN de nuevo. Se reconsulta durante un máximo de 650 ms ante contexto incompleto o transición en el applet AA. La cámara y el clima conservan el vídeo hasta ocho segundos, con el mando y el toque retirados. La entrada se recupera con el contexto y la capa confirmados. Un cambio a otro menú cede el foco.
+- El orden de los avisos STATE y CLOSED podía descartar prematuramente la proyección. La regresión invierte ambos eventos y simula que la cámara se retira antes de que el renderer marque la capa visible. El cuadro renueva el foco si solo se tapa la pantalla central. La última evidencia de velocidad cero mantiene la posición durante una interrupción de GPS acotada a dos minutos, incluso si también falta la siguiente lectura de velocidad.
+- El mapa central usa una perspectiva más baja y zoom interpolado de 440 ms. Durante la transición se solicitan teselas para el encuadre más amplio. Los cargadores elevados requieren coordenadas resueltas por BMW. El indicador propio del coche marca la vista trasera. Se revisó el mapa de día y noche con cartografía real de muestra de Malta y ambos formatos de pantalla en PC.
+- NavigationBasic publica una escena RAMSES propia a una capa IVI. El ensayo del mapa original todavía no produjo una imagen cartográfica. El lector local BMD de esta versión dibuja vías y superficies. Calle actual, parkings y edificios necesitan fuentes adicionales verificadas. [Evidencia de mapa nativo](MAPA-ENSAYO-LOCAL.md) · [SDK de renderizado de BMW Car IT](https://github.com/bmwcarit/ramses-sdk/blob/main/doc/overview.md)
+- El asistente conserva el mapa al detectar que falta el micrófono y da un aviso. SpeechSink pertenece al reconocedor nativo en la evidencia disponible. Falta validar una entrada de voz utilizable por BMWLauncher. [Diagnóstico de micrófono](ASISTENTE-MGU21.md#revisión-local-del-15-11-2026--micrófono-pendiente-y-salida-de-voz)
+- Se integran las auditorías #87 y #88. El flujo de la barra inferior, la vuelta de cámara, la causa concreta del reinicio al dictar a Gemini y la continuidad del cuadro requieren repetición en el i4. Los cambios se verifican en PC con `node --test emulator/split/*.test.js` y el ZIP se compara con el commit publicado. Para revertir, reinstala la app y el motor de la [0.2.64](https://github.com/javimagro/carlauncher/releases/tag/v0.2.64).
+
+## 2026-12-06 · Segunda auditoría MGU21 sobre 0.2.64
+
+- El radar conserva dos regiones ya indexadas. En Windows y Node 8.16.2, las 240 muestras repetidas cerca del límite pasaron de 1.080 lecturas a cero tras calentar, con los mismos 30 avisos. Se retiró un filtro geométrico adicional al comprobar que no mejoraba el resultado de la caché.
+- AA reserva espacio para el aviso de controles, el cuadro sigue el tema BMW con central oculta y los decodificadores de fotos se cancelan y se esperan al cambiar de consumidor. El asistente acota IPC y cuota, rechaza datos inválidos y mantiene el turno hasta terminar sus herramientas.
+- Pasaron 690 pruebas con medición de cobertura y 76 en el subconjunto visual del perfil alto. Se comprobaron 149 JS con Node 8.16.2, nueve binarios ELF y los cinco componentes en el kit oficial de Store. [Informe, mediciones y capturas](AUDITORIA-PROFUNDA-MGU21-2026-12.md)
+
 ## 2026-12-06 · Auditoría MGU21 y BMWLauncher 0.2.64
 
 - Desde la referencia `baa5011`, una sesión que pedía una imagen conservaba el atlas tras cerrar. Cinco ciclos retenían 39.523.225 bytes. El cierre libera el registro y la apertura de atlas es asíncrona y bajo demanda. La mediana del primer cuadro en seis aperturas calientes del banco en vacío pasó de 117,29 a 3,13 ms.
@@ -33,6 +48,11 @@
 
 - El usuario sigue oyendo cortes ocasionales. BeeMTube2 acredita H.264 por GPU en iDrive 8 y TVH Player ofrece un productor de televisión en directo para iDrive 7. La revisión de `mgu-render` incluida en la protección de climatización admite NV12 negociado. TDTWorld sigue usando I420 y decodificación software.
 - En Windows, al pasar la decodificación a D3D11VA, la mediana de CPU de FFmpeg por 12 s de emisión pasó de 4,312 a 2,187 s con entrada 1080p y de 0,875 a 1,188 s con entrada 360p. El banco HLS con el receptor lento conservó la secuencia de PCM desde la apertura. Quedan por medir VPP, presentación NV12 y la entrega de audio durante un corte actual en el i4. [Fuentes, pruebas y propuesta de integración](TDT-VALIDACION-MGU21.md#gpu-para-el-directo-y-cortes-de-audio--5-de-diciembre-de-2026)
+
+## 2026-12-06 · Concurrencia en Tiempo y TDT, proyección de rutas
+
+- El arranque DASH abría tres veces el MPD para maestra, vídeo y audio. Tiempo descartaba el resultado al ocultarse pero mantenía vivas las dos consultas. Los ensayos sin red externa pasan de tres lecturas a una y de cero a dos cancelaciones. Las consultas de pista posteriores conservan la actualización en directo.
+- La ruta de 12.000 puntos separa la conversión geográfica del movimiento de cámara. El p95 mediano de cinco rondas en Windows con Node 8.16.2 pasa de 6,06 a 5,05 ms, con órdenes gráficas idénticas. La previsión anterior muestra «Sin actualizar» en ambos perfiles. [Comandos, capturas, revisión y pendientes](AUDITORIA-CONCURRENCIA-MGU21-2026-12.md)
 
 ## 2026-12-05 · La barra de climatización ocultaba la capa
 

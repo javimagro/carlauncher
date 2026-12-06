@@ -96,6 +96,79 @@ test('one pending forecast cannot overwrite a new location or the hidden session
     f.weather.suspend(); resolve(forecast()); await settle(); assert.equal(f.stores.length, 0);
     f.update(moved); await settle(); assert.equal(f.requests.length, 3); f.weather.close(); resolve(forecast()); await settle(); assert.equal(f.stores.length, 0);
 });
+test('hiding the forecast cancels both transports before their stale responses can publish', async () => {
+    let now = 1000000, published = 0;
+    const jobs = [];
+    const weather = createWeather({ now: () => now, url: weatherUrl, parse: parseWeather,
+        store() { published++; },
+        get(url, bytes, timeout, owner) {
+            return new Promise((resolve, reject) => {
+                const job = { url, cancelled: false, resolve };
+                jobs.push(job);
+                if (owner) owner.once('cancel', () => { job.cancelled = true; reject(Error('CANCELLED')); });
+            });
+        }
+    }, () => {});
+    try {
+        weather.update(point, now, true);
+        await settle(); assert.equal(jobs.length, 2);
+        weather.suspend();
+        assert.equal(jobs.filter(job => job.cancelled).length, 2);
+        assert.equal(weather.snapshot(now), undefined);
+        await settle(); now += 1;
+        weather.update(moved, now, true); await settle();
+        assert.equal(jobs.length, 4);
+        for (const job of jobs.slice(2)) job.resolve(job.url.includes('open-meteo') ? forecast() : locality('Alcobendas'));
+        await settle(); assert.equal(published, 1); assert.equal(weather.snapshot(now).name, 'Alcobendas');
+    } finally { weather.close(); }
+});
+
+test('a failed forecast cancels the concurrent locality lookup before retry', async () => {
+    const now = 1000000;
+    let failForecast, cancelled = false;
+    const weather = createWeather({ url: weatherUrl, parse: parseWeather, now: () => now,
+        get(url, limit, lookup, owner) {
+            return new Promise((resolve, reject) => {
+                if (url.includes('open-meteo')) failForecast = reject;
+                else owner.once('cancel', () => { cancelled = true; reject(Error('CANCELLED')); });
+            });
+        }
+    }, (value, status) => { if (status === 'offline') assert.equal(value, undefined); });
+    try {
+        weather.update(point, now, true); await settle();
+        failForecast(Error('OFFLINE')); await settle();
+        assert.equal(cancelled, true);
+    } finally { weather.close(); }
+});
+
+test('cached weather labels its status in the header without overlapping the town', () => {
+    const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
+    const { drawHome } = require('../../native/javi-carlab/drivehub-view');
+    const { width, height, cards } = require('../../native/javi-carlab/drivehub-state');
+    const cv = new Recorder(width, height), labels = [];
+    const original = cv.text.bind(cv);
+    cv.text = (value, x, y, size, color, options) => {
+        labels.push({ value, x, y, size, width: cv.textWidth(value, size, options) });
+        return original(value, x, y, size, color, options);
+    };
+    const weather = parseWeather(JSON.parse(forecast()), 'San Sebastián de los Reyes');
+    const draw = (weatherStatus, weather) => {
+        labels.length = 0; cv.reset();
+        drawHome(cv, { selected: 2, weatherPage: 'summary' }, cards[1].x,
+            { weather, weatherStatus, energy: [], diagnostics: true }, () => null, 0);
+    };
+    draw('offline', weather);
+    const title = labels.find(label => label.value.startsWith('EL TIEMPO - '));
+    const badge = labels.find(label => label.value === 'Sin actualizar');
+    assert.ok(title && badge && badge.size >= 14);
+    assert.ok(Math.abs(title.y - badge.y) <= 2);
+    assert.ok(title.x + title.width < badge.x - badge.width / 2);
+    draw('ready', weather);
+    assert.ok(!labels.some(label => label.value === 'Sin actualizar'));
+    draw('offline');
+    assert.ok(labels.some(label => label.value === 'El tiempo no está disponible'));
+});
+
 test('a failed replacement retains the previous forecast until expiry and retries without storms', async () => {
     let fail = false; const f = setup(() => fail ? Promise.reject(new Error('OFFLINE')) : forecast());
     f.update(); await settle(); fail = true; f.advance(refreshMs); f.update(moved); await settle();

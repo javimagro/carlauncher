@@ -1,0 +1,584 @@
+{
+  "plataforma": "Windows 11 x64",
+  "referencia": "b73a0351adf6d01507f2ed3525b5beca06839bd4",
+  "referenciaObservada": {
+    "radar": [
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 1080,
+        "bytes": 52045680,
+        "p50": 0.842,
+        "p95": 75.113,
+        "max": 102.544,
+        "cpu": {
+          "user": 7250000,
+          "system": 578000
+        },
+        "memory": {
+          "rss": 78737408,
+          "heapTotal": 56442880,
+          "heapUsed": 22207440,
+          "external": 875680
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 1080,
+        "bytes": 52045680,
+        "p50": 15.149,
+        "p95": 72.298,
+        "max": 110.764,
+        "cpu": {
+          "user": 7219000,
+          "system": 469000
+        },
+        "memory": {
+          "rss": 81326080,
+          "heapTotal": 59064320,
+          "heapUsed": 28236248,
+          "external": 875680
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 1080,
+        "bytes": 52045680,
+        "p50": 0.359,
+        "p95": 52.37,
+        "max": 81.938,
+        "cpu": {
+          "user": 6938000,
+          "system": 203000
+        },
+        "memory": {
+          "rss": 76795904,
+          "heapTotal": 54345728,
+          "heapUsed": 21831696,
+          "external": 875680
+        }
+      }
+    ],
+    "cuota": {
+      "taps": 11,
+      "seconds": 0,
+      "returnedHTTP429": true,
+      "attemptedSessions": 11,
+      "realConnections": 0
+    },
+    "sesion": {
+      "platform": "win32",
+      "node": "v8.16.2",
+      "cycles": 3,
+      "steps": 180,
+      "elapsedMs": 28987.069499015808,
+      "loadedMs": 2917.045899003744,
+      "firstFrameMs": [
+        121.87149900197983,
+        6.2750000059604645,
+        3.6266010105609894
+      ],
+      "inputToRecorderMs": {
+        "n": 156,
+        "p50": 45.596,
+        "p95": 57.347,
+        "max": 100.132
+      },
+      "loopDelayMs": {
+        "n": 1351,
+        "p50": 6.657,
+        "p95": 24.856,
+        "max": 123.493
+      },
+      "visibleFrameGapMs": {
+        "n": 470,
+        "p50": 47.044,
+        "p95": 62.345,
+        "max": 107.385
+      },
+      "frames": 473,
+      "words": 2073359,
+      "network": 0,
+      "hiddenFrames": 0,
+      "peakRss": 71532544,
+      "cpuMicroseconds": {
+        "user": 2203000,
+        "system": 297000
+      },
+      "memoryAfterClose": [
+        {
+          "rss": 60157952,
+          "heapTotal": 30228480,
+          "heapUsed": 9515424,
+          "external": 12430033
+        },
+        {
+          "rss": 65400832,
+          "heapTotal": 31277056,
+          "heapUsed": 8907664,
+          "external": 12495569
+        },
+        {
+          "rss": 65523712,
+          "heapTotal": 31277056,
+          "heapUsed": 8981912,
+          "external": 12399105
+        }
+      ],
+      "samples": [
+        {
+          "s": 3,
+          "rss": 38359040,
+          "heapUsed": 11844896,
+          "external": 1311209,
+          "handles": 5
+        }
+      ]
+    },
+    "interaccion": {
+      "node": "v8.16.2",
+      "platform": "win32",
+      "routePoints": 12000,
+      "navigationMs": {
+        "p50": 0.0143,
+        "p95": 0.023601,
+        "max": 0.1227
+      },
+      "stations": 1500,
+      "radioFavoritesMs": {
+        "p50": 0.0013,
+        "p95": 0.003,
+        "max": 0.023
+      }
+    },
+    "ruta": {
+      "node": "v8.16.2",
+      "samples": 200,
+      "words": 32735,
+      "p50": 0.4597,
+      "p95": 1.977301,
+      "max": 11.587701,
+      "retainedAtlasBytes": 0
+    },
+    "cobertura": {
+      "lineas": 92.15,
+      "ramas": 84.63,
+      "funciones": 86.26
+    },
+    "pruebas": 683
+  },
+  "candidato": {
+    "radar": [
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.186,
+        "p95": 0.408,
+        "max": 7.74,
+        "cpu": {
+          "user": 484000,
+          "system": 47000
+        },
+        "memory": {
+          "rss": 50003968,
+          "heapTotal": 30228480,
+          "heapUsed": 16725856,
+          "external": 8252
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.18,
+        "p95": 0.272,
+        "max": 0.828,
+        "cpu": {
+          "user": 390000,
+          "system": 141000
+        },
+        "memory": {
+          "rss": 50053120,
+          "heapTotal": 29179904,
+          "heapUsed": 15770128,
+          "external": 8252
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.19,
+        "p95": 0.304,
+        "max": 1.096,
+        "cpu": {
+          "user": 407000,
+          "system": 15000
+        },
+        "memory": {
+          "rss": 49971200,
+          "heapTotal": 30228480,
+          "heapUsed": 16832984,
+          "external": 8252
+        }
+      }
+    ],
+    "cuota": {
+      "taps": 11,
+      "seconds": 0,
+      "returnedHTTP429": true,
+      "attemptedSessions": 1,
+      "realConnections": 0
+    },
+    "sesion": {
+      "platform": "win32",
+      "node": "v8.16.2",
+      "cycles": 3,
+      "steps": 180,
+      "elapsedMs": 26191.455900996923,
+      "loadedMs": 323.80290099978447,
+      "firstFrameMs": [
+        118.66889998316765,
+        5.148398995399475,
+        3.3289989829063416
+      ],
+      "inputToRecorderMs": {
+        "n": 156,
+        "p50": 46.959,
+        "p95": 56.389,
+        "max": 69.591
+      },
+      "loopDelayMs": {
+        "n": 1504,
+        "p50": 5.908,
+        "p95": 17.876,
+        "max": 115.775
+      },
+      "visibleFrameGapMs": {
+        "n": 468,
+        "p50": 47.332,
+        "p95": 54.432,
+        "max": 109.475
+      },
+      "frames": 471,
+      "words": 2066216,
+      "network": 0,
+      "hiddenFrames": 0,
+      "peakRss": 73740288,
+      "cpuMicroseconds": {
+        "user": 2000000,
+        "system": 343000
+      },
+      "memoryAfterClose": [
+        {
+          "rss": 60039168,
+          "heapTotal": 31277056,
+          "heapUsed": 9514760,
+          "external": 12430033
+        },
+        {
+          "rss": 62525440,
+          "heapTotal": 31277056,
+          "heapUsed": 8911144,
+          "external": 12495569
+        },
+        {
+          "rss": 48562176,
+          "heapTotal": 17121280,
+          "heapUsed": 8984040,
+          "external": 12430033
+        }
+      ],
+      "samples": [
+        {
+          "s": 0,
+          "rss": 38359040,
+          "heapUsed": 11843744,
+          "external": 1308643,
+          "handles": 5
+        }
+      ]
+    },
+    "interaccion": {
+      "node": "v8.16.2",
+      "platform": "win32",
+      "routePoints": 12000,
+      "navigationMs": {
+        "p50": 0.020201,
+        "p95": 0.0416,
+        "max": 0.836499
+      },
+      "stations": 1500,
+      "radioFavoritesMs": {
+        "p50": 0.001199,
+        "p95": 0.001301,
+        "max": 0.008699
+      }
+    },
+    "ruta": {
+      "node": "v8.16.2",
+      "samples": 200,
+      "words": 32735,
+      "p50": 0.4454,
+      "p95": 3.1267,
+      "max": 15.8927,
+      "retainedAtlasBytes": 0
+    },
+    "cobertura": {
+      "lineas": 92.24,
+      "ramas": 84.57,
+      "funciones": 86.27
+    },
+    "pruebas": 690
+  },
+  "alternativasRadar": {
+    "lista": [
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.093,
+        "p95": 0.122,
+        "max": 0.189,
+        "cpu": {
+          "user": 281000,
+          "system": 31000
+        },
+        "memory": {
+          "rss": 51089408,
+          "heapTotal": 30752768,
+          "heapUsed": 15287360,
+          "external": 8252
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.126,
+        "p95": 0.199,
+        "max": 0.257,
+        "cpu": {
+          "user": 250000,
+          "system": 47000
+        },
+        "memory": {
+          "rss": 51605504,
+          "heapTotal": 28655616,
+          "heapUsed": 17122656,
+          "external": 8252
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.129,
+        "p95": 0.193,
+        "max": 0.243,
+        "cpu": {
+          "user": 187000,
+          "system": 93000
+        },
+        "memory": {
+          "rss": 54009856,
+          "heapTotal": 29704192,
+          "heapUsed": 14294608,
+          "external": 8252
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.106,
+        "p95": 0.183,
+        "max": 0.537,
+        "cpu": {
+          "user": 265000,
+          "system": 31000
+        },
+        "memory": {
+          "rss": 49819648,
+          "heapTotal": 29179904,
+          "heapUsed": 17910120,
+          "external": 8252
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.108,
+        "p95": 0.183,
+        "max": 0.622,
+        "cpu": {
+          "user": 188000,
+          "system": 78000
+        },
+        "memory": {
+          "rss": 49995776,
+          "heapTotal": 29179904,
+          "heapUsed": 14829608,
+          "external": 8252
+        }
+      }
+    ],
+    "cajaPorCarretera": [
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.124,
+        "p95": 1.274,
+        "max": 5.671,
+        "cpu": {
+          "user": 312000,
+          "system": 31000
+        },
+        "memory": {
+          "rss": 51924992,
+          "heapTotal": 31801344,
+          "heapUsed": 19630336,
+          "external": 8252
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.112,
+        "p95": 0.163,
+        "max": 0.236,
+        "cpu": {
+          "user": 172000,
+          "system": 47000
+        },
+        "memory": {
+          "rss": 53547008,
+          "heapTotal": 29179904,
+          "heapUsed": 17923096,
+          "external": 8252
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.16,
+        "p95": 0.284,
+        "max": 0.617,
+        "cpu": {
+          "user": 203000,
+          "system": 32000
+        },
+        "memory": {
+          "rss": 48492544,
+          "heapTotal": 29179904,
+          "heapUsed": 17747936,
+          "external": 8252
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.08,
+        "p95": 0.553,
+        "max": 2.995,
+        "cpu": {
+          "user": 234000,
+          "system": 62000
+        },
+        "memory": {
+          "rss": 52056064,
+          "heapTotal": 31277056,
+          "heapUsed": 18629136,
+          "external": 8252
+        }
+      },
+      {
+        "node": "v8.16.2",
+        "platform": "win32",
+        "fixes": 240,
+        "hits": 30,
+        "checksum": 1244520,
+        "reads": 0,
+        "bytes": 0,
+        "p50": 0.092,
+        "p95": 0.188,
+        "max": 6.989,
+        "cpu": {
+          "user": 328000,
+          "system": 125000
+        },
+        "memory": {
+          "rss": 51785728,
+          "heapTotal": 31277056,
+          "heapUsed": 16820120,
+          "external": 8252
+        }
+      }
+    ]
+  }
+}

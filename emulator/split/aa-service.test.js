@@ -14,14 +14,14 @@ async function exerciseService(homeResult) {
     const frame = { id: 7 }, leases = new Map(), controllerEvents = [], passiveSamples = [];
     let context = menu, adapter, terminate, playerChanged, receive, disconnected, setAAList, dismissLayer, expireLayer;
     let recovering = false, deferContext, resumeContext, setCamera, expireCamera, renderer;
-    let shown = false;
+    let shown = false, nativePageSuspended = false;
     let home, completeReturn, heartbeat;
-    let armed = 0;
+    let armed = 0, clock = Date.now();
     const noop = () => {};
     const turn = () => new Promise(resolve => setImmediate(resolve));
     const tick = async (ms = 400) => {
         assert.ok(timers.has(ms), 'service polls HMI at ' + ms + ' ms');
-        const poll = timers.get(ms); timers.delete(ms); poll(); await turn();
+        const poll = timers.get(ms); timers.delete(ms); clock += ms; poll(); await turn();
     };
     const modules = {
         path,
@@ -41,6 +41,7 @@ async function exerciseService(homeResult) {
         './renderer-climate': require('../../native/javi-carlab/renderer-climate'),
         '/var/opt/mgu-render/current/mgu_render_client.js': { RenderClient: class extends EventEmitter { connect() {} } },
         './aa-underlay': { createUnderlay },
+        './aa-context': require('../../native/javi-carlab/aa-context'),
         './aa-input-process': { createInput: ({ allowed }) => ({ enable: noop, setVisible: noop, ready: allowed, close: noop }) },
         './drivehub-state.js': { width: 1960, height: 572 },
         './aa-integration': { createIntegration(gpu, options) {
@@ -79,12 +80,13 @@ async function exerciseService(homeResult) {
                 options.onCaptureScreen(false, 'renderer-cover-timeout');
             };
             return {
-                show(on) {
-                    if (on === shown && !recovering) return;
+                show(on, entering, phone, nativePage) {
+                    if (on === shown && !recovering && !(nativePageSuspended && !nativePage)) return;
                     recovering = false;
                     shown = on;
+                    nativePageSuspended = !!nativePage;
                     options.onCaptureScreen(on);
-                    options.aa.setVisible(on);
+                    if (!nativePage) options.aa.setVisible(on);
                 }, setHome: noop, setController: noop,
                 controller: event => controllerEvents.push(event),
                 trackController: event => passiveSamples.push(event),
@@ -111,7 +113,7 @@ async function exerciseService(homeResult) {
     };
     const file = path.resolve(__dirname, '../../native/javi-carlab/service.js');
     vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
-        __dirname: path.dirname(file), require: name => modules[name] || {}, console,
+        __dirname: path.dirname(file), require: name => modules[name] || {}, console, Date: { now: () => clock },
         process: { env: {}, once: (signal, callback) => { assert.equal(signal, 'SIGTERM'); terminate = callback; }, exit: code => exits.push(code) },
         setTimeout: (fn, ms) => { timers.set(ms, fn); return ms; }, clearTimeout: ms => timers.delete(ms),
         setInterval: (fn, ms) => { if (ms === 200) heartbeat = fn; }, clearInterval: noop
@@ -167,6 +169,22 @@ async function exerciseService(homeResult) {
     await tick();
     receive({ knob: 22, press: 0, tilt: 0 });
     assert.equal(controllerEvents[1].knob, 22);
+
+    context = 'error context temporarily unavailable';
+    await tick();
+    assert.equal(shown, true, 'a failed read is not a departure');
+    assert.equal(leases.get('frontccu.lease'), false);
+    assert.equal(leases.get('aa-visible.lease'), false);
+    assert.equal(adapter.frame(), frame);
+    context = 'ok 2 50 0 0 0';
+    await tick(60);
+    assert.equal(shown, true, 'an intermediate page within AA does not drop the projection on the first observation');
+    assert.equal(leases.get('frontccu.lease'), false);
+    context = aa;
+    await tick(60);
+    assert.equal(armed, 1);
+    assert.equal(adapter.frame(), frame);
+    assert.equal(leases.get('frontccu.lease'), 'aa');
 
     deferContext = true;
     await tick();
@@ -226,16 +244,19 @@ async function exerciseService(homeResult) {
     assert.equal(shown, false, 'let the native climate page own the screen');
     assert.equal(leases.get('aa-visible.lease'), false);
     assert.equal(commands.at(-1), 'ctx');
+    assert.equal(adapter.frame(), frame);
     context = aa; await tick();
-    assert.equal(commands.at(-1), 'open 200 1000');
-    await tick(); await tick(); await tick();
+    assert.equal(commands.at(-1), 'ctx');
     assert.equal(shown, true);
-    assert.equal(armed, 4);
+    assert.equal(armed, 3, 'a brief climate page does not renegotiate AA');
 
     const beforeLeaving = commands.filter(command => command !== 'ctx');
     renderer.emit('native-climate-touch');
     context = 'ok 4 901 0 0 0';
     await tick();
+    context = 'ok 2 50 0 0 0';
+    await tick();
+    assert.equal(shown, false, 'a page of AA does not retake focus after iDrive leaves the native climate page');
     context = menu;
     await tick();
     context = aa;
@@ -244,14 +265,14 @@ async function exerciseService(homeResult) {
     assert.deepEqual(commands.filter(command => command !== 'ctx'), beforeLeaving);
     context = launcher;
     await tick(); await tick(); await tick();
-    assert.equal(armed, 5);
+    assert.equal(armed, 4);
 
     terminate(); await turn();
     assert.deepEqual(exits, []);
     await tick(); await tick();
     assert.deepEqual(commands.filter(command => command !== 'ctx'),
         ['open 1 50', 'open 200 1000', 'open 1 50', 'open 200 1000', 'open 1 50',
-            'open 200 1000', 'open 1 50', 'open 1 50', 'open 200 1000']);
+            'open 1 50', 'open 200 1000']);
     assert.deepEqual(exits, [0]);
     assert.equal(timers.size, 0);
 }

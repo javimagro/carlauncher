@@ -183,7 +183,7 @@ module.exports = function createSession(gpu, options) {
             weatherVisible || !!(cockpit && cockpit.visible()) || navigationUi.state.panel.indexOf('assistant') === 0);
         assistant.setVisible(shown && onScreen && !data.diagnostics && aa.state.source === 'bmw');
         aa.update(shown && onScreen && confirmedOnScreen && touchAvailable && !!area,
-            data.diagnostics || (screenPending && !screenChosen), !!touchRecovery);
+            data.diagnostics || (screenPending && !screenChosen), !!(touchRecovery || nativeCoverTimeout));
         navigationUi.update(data.navigation, vehicle, shown && onScreen && !data.diagnostics && aa.state.source === 'bmw', now);
         if (options.loadCockpit) data.cockpitStatus = cockpit ? cockpit.status(now) : 'Falta Cluster renderer';
         if (player && player.stats) data.playbackStats = player.stats();
@@ -280,6 +280,7 @@ module.exports = function createSession(gpu, options) {
         panel.resetInput();
         tdt.update(Date.now(), false);
         radio.update(Date.now(), false);
+        photos.prune();
     }
     function hidden(reason) { onScreen = false; suspend(false, reason); }
     function endTouchRecovery() {
@@ -291,33 +292,45 @@ module.exports = function createSession(gpu, options) {
         nativeCoverTimeout = undefined;
         waitingForNativeReturn = false;
     }
+    function holdNativeCover() {
+        if (nativeCoverTimeout) return;
+        nativeCoverTimeout = setTimeout(() => {
+            nativeCoverTimeout = undefined;
+            aa.update(false, data.diagnostics);
+            reportScreen('renderer-cover-timeout');
+        }, 8000);
+    }
     function confirmVisibleLayer() {
         dismissedByTouch = false;
         endTouchRecovery();
+        endNativeCover();
         if (!confirmedOnScreen) dirty = true;
         onScreen = confirmedOnScreen = true;
         aa.update(touchAvailable && !!area, data.diagnostics || (screenPending && !screenChosen));
         reportScreen();
         focusCockpit(Date.now());
     }
-    gpu.on('closed', () => {
+    function checkLayerContext(reason) {
         if (touchRecovery) return;
+        // CLOSED and STATE can arrive in either order. Suspend input while
+        // sampling Hmi8, keeping the capture until a real departure or timeout.
+        touchRecovery = setTimeout(() => {
+            touchRecovery = undefined;
+            hidden(dismissedByTouch ? 'outside-touch-timeout' : 'renderer-hidden');
+        }, 850);
+        onScreen = confirmedOnScreen = false;
+        roadAlerts.suspend();
+        data.roadAlert = null;
+        mapGesture = null;
+        aa.update(false, data.diagnostics, true);
+        panel.resetInput();
+        reportScreen(reason);
+    }
+    gpu.on('closed', () => {
+        if (rendererCovered) return;
         dismissedByTouch = shown;
-        if (shown && confirmedOnScreen) {
-            // Withdraw all input but keep the decoder through one fresh
-            // context check. CLOSED is followed by STATE(out of screen).
-            touchRecovery = setTimeout(() => {
-                touchRecovery = undefined;
-                hidden('outside-touch-timeout');
-            }, 850);
-            onScreen = confirmedOnScreen = false;
-            roadAlerts.suspend();
-            data.roadAlert = null;
-            mapGesture = null;
-            aa.update(false, data.diagnostics, true);
-            panel.resetInput();
-            reportScreen('outside-touch');
-        } else hidden();
+        if (shown && (confirmedOnScreen || touchRecovery)) checkLayerContext('outside-touch');
+        else hidden();
     });
     gpu.on('close', () => {
         rendererCovered = dismissedByTouch = false;
@@ -333,17 +346,14 @@ module.exports = function createSession(gpu, options) {
             data.climateRenderer = climateRenderer;
             dirty = true;
         }
-        if (state.covered && shown && (confirmedOnScreen || rendererCovered || waitingForNativeReturn)) {
+        if (state.covered && shown && (confirmedOnScreen || touchRecovery || rendererCovered || nativeCoverTimeout)) {
             if (!rendererCovered) {
                 rendererCovered = true;
-                endNativeCover();
+                endTouchRecovery();
                 // Retain a ready projection through a short manoeuvre. The
                 // renderer hides the layer and the controller is released.
-                nativeCoverTimeout = setTimeout(() => {
-                    nativeCoverTimeout = undefined;
-                    aa.update(false, data.diagnostics);
-                    reportScreen('renderer-cover-timeout');
-                }, 8000);
+                waitingForNativeReturn = false;
+                holdNativeCover();
                 hidden('renderer-covered');
             }
             return;
@@ -357,7 +367,8 @@ module.exports = function createSession(gpu, options) {
             return;
         }
         if (state.onScreen && shown) confirmVisibleLayer();
-        else if (!touchRecovery) hidden(shown && confirmedOnScreen && state.mode === 'layer' && state.front ? 'renderer-hidden' : undefined);
+        else if (shown && confirmedOnScreen && state.mode === 'layer') checkLayerContext('renderer-layer-transition');
+        else if (!touchRecovery && onScreen) hidden();
     });
 
     const timer = setInterval(() => {
@@ -373,7 +384,9 @@ module.exports = function createSession(gpu, options) {
         const newsLoading = onScreen && cards[panel.state.selected].id === 'news' && data.photoStatus === 'loading';
         const voiceIndicator = onScreen && !data.diagnostics && navigationUi.state.panel === 'none' && assistant.state.indicator;
         const aaLoading = confirmedOnScreen && (aa.recoveryAnimationActive() || connectionAnimationActive(aa.connectionElapsed(now)));
-        if (dirty || panel.animating() || now - lastFrame >= (voiceIndicator ? 50 : aaLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
+        const mapZooming = navigationUi.animating() && now - lastFrame >= 33;
+        if (dirty || panel.animating() || mapZooming || now - lastFrame >= (voiceIndicator ? 50 : aaLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
+        photos.prune();
     }, 33);
 
     // The head unit starts this service before the central surface is opened.
@@ -392,11 +405,12 @@ module.exports = function createSession(gpu, options) {
         if (!shown || !onScreen || !area) provider.refresh(now, vehicle.location, false, !!(cockpit && cockpit.visible()));
         if (cockpit) {
             const { theme, markerStyle } = navigationUi.state;
-            const night = (theme === 'auto' ? data.navigation && data.navigation.theme : theme) !== 'day';
+            const night = (theme === 'auto' ? navigation.theme(now) : theme) !== 'day';
             cockpit.update(vehicleDisplay.readings(vehicle), now, provider.weatherSnapshot(now), markerStyle, night);
         }
         if (cockpitFocusSent) {
-            if ((shown && (confirmedOnScreen || touchRecovery)) || cockpitInCall) cockpitFocusSent = cockpit.renewFocus();
+            if ((shown && (confirmedOnScreen || touchRecovery || waitingForNativeReturn)) || nativeCoverTimeout || cockpitInCall)
+                cockpitFocusSent = cockpit.renewFocus();
             else releaseCockpitFocus();
         }
         if (!cockpitFocusSent) focusCockpit(now);
@@ -440,15 +454,21 @@ module.exports = function createSession(gpu, options) {
         },
         trackController(event) { panel.trackInput(event); navigationUi.trackInput(event); aa.trackInput(event); },
         controller(event) { if (shown && confirmedOnScreen && touchAvailable && !canGrab && !waitingForNativeReturn) controller(event); },
-        show(on, enteringLauncher, callOverlay) {
+        show(on, enteringLauncher, callOverlay, nativePage) {
             if (closing) return;
             const wasInCall = cockpitInCall;
             cockpitInCall = !on && callOverlay === true;
             if (shown === on) {
-                if (on && waitingForNativeReturn) {
+                if (!on && !nativePage && nativeCoverTimeout) {
                     endNativeCover();
+                    suspend(true);
+                }
+                if (on && waitingForNativeReturn) {
                     if (onScreen) confirmVisibleLayer();
-                    else present();
+                    else {
+                        waitingForNativeReturn = false;
+                        present();
+                    }
                 }
                 // CLOSED clears the renderer's SHOW flag. A new iDrive poll
                 // can still confirm our context, e.g. after a climate touch.
@@ -470,8 +490,9 @@ module.exports = function createSession(gpu, options) {
             if (!on) {
                 endTouchRecovery();
                 endNativeCover();
+                if (nativePage) holdNativeCover();
                 const restoreDuringCall = cockpitInCall && !!(cockpitFocusSent || (cockpit && cockpit.visible()));
-                suspend(true);
+                suspend(!nativePage);
                 // The native telephone overlay can revoke the renderer lease.
                 // Allow one request as the call takes over, then let iDrive arbitrate.
                 if (restoreDuringCall) cockpitFocusUntil = Date.now() + 3000;

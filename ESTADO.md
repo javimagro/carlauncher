@@ -1,5 +1,11 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.65
+
+- Los cambios breves de contexto de AA y las coberturas de cámara o climatización conservan el vídeo. La entrada vuelve tras confirmar la pantalla. El cuadro mantiene el foco durante una cobertura breve y conserva la última posición durante una pérdida acotada de GPS con el coche detenido.
+- El mapa central BMW inclina la cartografía local a 66°, interpola el zoom y dibuja el coche desde atrás y los cargadores resueltos por BMW. Queda por validar una fuente para el nombre de la calle actual, aparcamientos y geometría elevada de la cartografía.
+- El micro del mapa muestra un aviso cuando la entrada no está disponible. Queda pendiente integrar una captura utilizable desde el micrófono del i4.
+
 ## Versión de prueba 0.2.64
 
 - Tres indicadores seleccionables en central y cockpit, cartografía local NDS y detalle de cargadores por los servicios BMW. El aviso de radar adapta su posición a los paneles y conserva el toque de AA.
@@ -212,6 +218,8 @@ El usuario confirma que los sensores de 0.2.22 ya funcionan. AA original abre a 
 - Lector Store en Node 8: cuatro componentes y enlace OAP con donante sintético (21 módulos). ZIP final de 166 archivos, versiones/dependencias comprobadas. CRC y contenido cotejados contra el commit; descarga pública y SHA-256 comprobados.
 
 ## Cambios y límites
+
+La auditoría local de concurrencia cubre la cancelación de Tiempo, el arranque de TDT DASH y el coste de dibujar rutas con cámara en movimiento. El lote se verifica por separado de la versión distribuida. [Evidencias y alcance de la comprobación](AUDITORIA-CONCURRENCIA-MGU21-2026-12.md)
 
 - Telemetría: plazos de ocho segundos, reintentos a dos segundos, cierre nativo antes de reemplazar una conexión y descarte de respuestas antiguas. Cerrar/reabrir espera la generación anterior; un cierre pendiente o fallido no crea proxies nuevos.
 - AA: espera contexto HMI reciente antes de capturar y hasta cuatro segundos si caduca durante el arranque. Ocultar cancela. Se mantienen restauración y bloqueo por retirada incierta. La causa física de las conexiones fallidas del usuario no se ha capturado.

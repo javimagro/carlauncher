@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const { createBmwMap, streetZoom } = require('../../native/javi-carlab/navigation-bmw-map');
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
-const { cameraProjection, geo, world } = require('../../native/javi-carlab/navigation-map');
+const { cameraProjection, clipSegment, geo, world } = require('../../native/javi-carlab/navigation-map');
 const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
 const { map } = require('../../native/javi-carlab/drivehub-state');
@@ -48,7 +48,7 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
         const cv = new Recorder(1960, 520);
         drawNavigation(cv, { ...nav, theme: mode }, vehicle, 1, 2000, ui);
         assert.equal(ui.tiles.status().ready, true);
-        assert.ok([...cv.layersUsed].some(id => layerById.get(id).words.includes(pack('#FF9C32'))), 'the frame draws the orange vehicle layer');
+        assert.ok([...cv.layersUsed].some(id => layerById.get(id).words.includes(pack('#FF7469'))), 'the frame draws the rear lamps of the vehicle');
         return cv.words();
     };
     const day = frame('day');
@@ -67,7 +67,16 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     assert.equal(ui.state.camera.longitude, location.longitude);
     ui.activate('zoom-in');
     ui.update(nav, vehicle, true, 2150);
+    assert.equal(ui.state.camera.zoom, streetZoom);
+    ui.update(nav, vehicle, true, 2370);
+    assert.equal(ui.state.camera.zoom, streetZoom + .5);
+    assert.equal(ui.animating(), true);
+    ui.update(nav, vehicle, true, 2590);
     assert.equal(ui.state.camera.zoom, streetZoom + 1);
+    assert.equal(ui.animating(), false);
+    ui.activate('zoom-out');
+    ui.update(nav, vehicle, false, 2600);
+    assert.equal(ui.animating(), false);
 });
 
 test('route recorder reuses the projection and invalidates on camera, route, viewport and theme', () => {
@@ -76,7 +85,9 @@ test('route recorder reuses the projection and invalidates on camera, route, vie
     const camera = { ...location, zoom: 16, viewport: box };
     const points = [{latitude: 10, longitude: 10}, {latitude: 20, longitude: 20}];
     let calls = 0;
-    const projection = { ground(p) { calls++; return [p.latitude, p.longitude]; }, segment(a, b) { return [a, b]; } };
+    const projection = { groundWorld(x, y, target = [0, 0]) {
+        calls++; target[0] = x - 100; target[1] = y - 100; return target;
+    }, segment(a, b) { return [a, b]; } };
     const frame = (route, day) => { cv.reset(); layer.draw(cv, route, camera, projection, box, !day); return Array.from(cv.words()); };
     const first = frame(points, true); assert.deepEqual(frame(points, true), first); assert.equal(calls, 2);
     camera.bearing = 60; frame(points, true); assert.equal(calls, 4);
@@ -84,6 +95,31 @@ test('route recorder reuses the projection and invalidates on camera, route, vie
     assert.notDeepEqual(frame(points, false), first); assert.equal(calls, 8);
     frame(points.slice(), false); assert.equal(calls, 10);
     layer.clear(); frame(points, false); assert.equal(calls, 12);
+});
+
+test('moving route emits the same clipped lines as geographic projection in both themes', () => {
+    const { createRouteLayer } = require('../../native/javi-carlab/navigation-route-layer');
+    const layer = createRouteLayer();
+    const route = [
+        { latitude: 40.41, longitude: -3.76 }, location,
+        { latitude: 40.415, longitude: -3.695 }, { latitude: 40.4, longitude: -3.66 }
+    ];
+    for (const night of [false, true]) {
+        const camera = { ...location, bearing: night ? 110 : 20, zoom: 15, perspective: true, viewport: map };
+        const projection = cameraProjection(camera);
+        const expected = new Recorder(1960, 520), actual = new Recorder(1960, 520);
+        for (let i = 1; i < route.length; i++) {
+            const line = projection.segment(projection.ground(route[i - 1]), projection.ground(route[i]));
+            const clipped = line && clipSegment(line[0], line[1], map);
+            if (!clipped) continue;
+            const [a, b] = clipped;
+            expected.line(...a, ...b, 11, night ? '#143A5C' : '#FFFFFF');
+            expected.line(...a, ...b, 6, night ? '#74C0FF' : '#2375CD');
+        }
+        assert.ok(expected.words().length > 0);
+        layer.draw(actual, route, camera, projection, map, night);
+        assert.deepEqual(actual.words(), expected.words());
+    }
 });
 
 test('overview retains BMW route without road tiles and a lost GPS fix is labelled in follow mode', t => {
@@ -101,6 +137,24 @@ test('overview retains BMW route without road tiles and a lost GPS fix is labell
     ui.state.panel = 'none'; ui.state.follow = true; ready = true;
     ui.update(nav, {}, true, 45000); drawNavigation(cv.reset(), nav, {}, 1, 45000, ui);
     assert.ok(messages.includes('Última posición · esperando GPS'));
+});
+
+test('street view plots only verified BMW charging positions and keeps the marker above the ground', t => {
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    const charger = { id: 'charger', type: 'charger', positionState: 'ready',
+        latitude: location.latitude + .001, longitude: location.longitude - .001 };
+    const unresolved = { ...charger, id: 'unresolved', positionState: 'pending', longitude: location.longitude + .001 };
+    const snapshot = { ...nav, controls: { results: [charger, unresolved] } };
+    const vehicle = { location };
+    ui.update(snapshot, vehicle, true, 1000);
+    const cv = new Recorder(1960, 520);
+    drawNavigation(cv, snapshot, vehicle, 1, 1000, ui, true);
+    const [x, y] = cameraProjection(ui.state.camera).screen(charger);
+    assert.ok(ui.state.roadAlertObstacles.some(box => box.x === x - 20 && box.y === y - 50 && box.h === 54));
+    const [unresolvedX] = cameraProjection(ui.state.camera).screen(unresolved);
+    assert.ok(!ui.state.roadAlertObstacles.some(box => box.x === unresolvedX - 20 && box.h === 54));
 });
 
 test('closing independent artwork owners releases the registered pixel buffers', () => {

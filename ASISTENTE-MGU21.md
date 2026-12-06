@@ -6,7 +6,7 @@ Implementación local del 14-11-2026, basada en CarLauncher Android/Carlinkit. N
 
 El engranaje abre **Ajustes → Asistente** con proveedor, voz y API key. Los ajustes se guardan al cambiarlos. **Oír voz** reproduce la muestra en ese mismo panel cuando hay salida de audio. **Escribir** abre la alternativa de texto.
 
-En la vista **BMW** de BMWLauncher, **Asistente** abre la conversación junto al mapa incluso con guiado activo. El micrófono abre esa misma conversación si falla la entrada de voz. Desde **Escribir** se pueden pedir búsquedas en BMW, lecturas de confort y los controles descritos en el [listado de órdenes y contratos del vehículo](ASISTENTE-VEHICULO-MGU21.md).
+En la vista **BMW** de BMWLauncher, el micrófono inicia la voz junto al mapa incluso con guiado activo. Si la entrada de voz no está disponible, aparece un aviso sobre el mapa. Desde **Ajustes → Asistente → Escribir** se pueden pedir búsquedas en BMW, lecturas de confort y los controles descritos en el [listado de órdenes y contratos del vehículo](ASISTENTE-VEHICULO-MGU21.md).
 
 El micrófono del mapa inicia y cancela la sesión por voz. El indicador a la derecha muestra conexión y procesamiento en violeta, escucha en naranja y respuesta de voz en azul. La captura se envía por turnos con detección local de pausa. Tras entregar el audio, el asistente vuelve a escuchar. Ocultar la app o perder la superficie cancela la sesión y sus acciones pendientes.
 

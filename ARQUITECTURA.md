@@ -1,10 +1,18 @@
 # Arquitectura de BMWLauncher para iDrive 8
 
+## Límites del asistente y de las imágenes
+
+El trabajador de conversación distingue reposo, captura y respuesta. Un turno termina cuando finaliza el proveedor y se han resuelto sus acciones. La sesión aplica la espera de cuota por proveedor. La cola IPC hacia el trabajador está limitada a 24 envíos en vuelo.
+
+La sesión visual invalida las imágenes obsoletas al perder su consumidor. El cargador compartido aborta descarga o decodificador y espera el cierre del hijo antes de ceder la plaza. El cuadro consulta el tema BMW vigente directamente en el modelo de navegación. El auxiliar del radar conserva hasta dos regiones indexadas. [Auditoría y regresiones](AUDITORIA-PROFUNDA-MGU21-2026-12.md)
+
 ## Recursos, foco y datos de mapa desde 0.2.64
 
 La entrada OAP solo ejecuta acciones con permiso escrito, contexto reciente y toque confirmado. En espera, las muestras sincronizan los contadores de las vistas. El retorno mediante la casita retira la captura antes de solicitar el cambio al HMI. Se conserva el vencimiento nativo de 700 ms.
 
-La central y el cockpit comparten el modelo de marcador y la preferencia de navegación. Cada estilo tiene una capa reutilizable por iluminación en orientación frontal. El cargador NDS descarta ventanas obsoletas antes de proyectarlas y conserva padres que cubren la nueva vista. Las sesiones de detalle de POI tienen propietario y plazo propios. El guiado original tiene un ciclo de vida independiente.
+La central y el cockpit comparten el modelo de marcador y respetan un estilo guardado. Sin preferencia guardada, la central usa el coche visto desde atrás y el cuadro conserva la flecha. Cada estilo tiene una capa reutilizable por iluminación en orientación frontal. El cargador NDS descarta ventanas obsoletas antes de proyectarlas y conserva padres que cubren la nueva vista. Las sesiones de detalle de POI tienen propietario y plazo propios. El guiado original tiene un ciclo de vida independiente.
+
+Un contexto de iDrive incompleto o transitorio de Android Auto congela la entrada sin desmontar el vídeo durante 650 ms. Una cobertura de cámara o una página nativa identificada desde la franja de climatización conserva la proyección hasta ocho segundos, con el control cedido a iDrive. En el retorno se comprueban tanto contexto como capa. El cuadro puede seguir renovando su foco durante la cobertura. Nunca se reabre MAIN por la simple aparición de un menú distinto.
 
 La carga de atlas se inicia al primer uso y valida su índice antes de publicar imágenes. La caché DriveHub se lee con límite y se escribe mediante sustitución atómica. Noticias cancela los tres transportes al salir de la tarjeta. El catálogo TDT puede seguir activo si el asistente mantiene una solicitud vigente. [Ensayos y mediciones](AUDITORIA-INTEGRAL-MGU21-2026-12.md)
 
@@ -158,6 +166,8 @@ En la fila de temperatura HV, la batería de dos bornes se alinea a la izquierda
 La sesión posee un único pronóstico para la tarjeta Tiempo y el cuadro. `weather-location.js` recibe la posición GPS normalizada y consulta Open-Meteo cada diez minutos o tras un desplazamiento de un kilómetro, con una comprobación por minuto. En paralelo, `GetFeatureInfo` del IGN consulta qué unidad administrativa contiene el punto GPS y devuelve sus atributos sin enviar los polígonos. Ante varios municipios se usa una provincia inequívoca. Publica el pronóstico y su nombre juntos. Si el servicio de nombres falla o no tiene cobertura, se muestra el pronóstico sin nombre. `drivehub-data.js` guarda la caché con posición, fecha y procedencia del nombre. Para restaurarla al arrancar se exige una posición cercana. Una vez visible, el pronóstico se conserva durante un cambio de zona, un fallo de red o una interrupción de GPS hasta que haya datos nuevos o cumpla veinte minutos. El pronóstico se actualiza mientras se muestra la vista central o el widget del cuadro. El arte se genera con `python tools/Preparar-ArteCockpit.py <BMWLauncher-Android>` y Pillow. [Unidades administrativas del IGN](https://www.ign.es/wms-inspire/unidades-administrativas?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities)
 
 ### DriveHub, Radio y TDTWorld
+
+Cada actualización de Tiempo posee sus descargas de pronóstico y localidad. Se cancelan juntas al perder el último consumidor o quedar obsoleta la posición. El relay DASH reutiliza la selección del MPD solo para la primera lectura de cada pista en el arranque. Las siguientes consultas de pista vuelven a la fuente en directo. [Mediciones y escenarios](AUDITORIA-CONCURRENCIA-MGU21-2026-12.md)
 
 Radio separa contratos/normalización (`radio-datos.js`), proxies y órdenes OAP (`radio-bmw.js`), transporte (`radio-model.js`), estado (`radio-ui.js`) y dibujo (`radio-view.js`). Al abrir la app, fuera de TDTWorld, MediaSource activa una fuente FM/DAB anunciada por BMW. TunerFmAmDab sintoniza mediante el identificador y la posición vigentes de la emisora. El sonido continúa al ocultar la tarjeta. Se leen favoritos y destacados de BMW. El filtro y los favoritos propios se guardan de forma privada en BMWLauncher. Música y deportes usan PTY europeo. Se priorizan logos del sintonizador y se usa el catálogo local de DriveHub cuando hay una coincidencia. El espectro es decorativo. [Contratos y prueba física pendiente](RADIO-MGU21.md).
 

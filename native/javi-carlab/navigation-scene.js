@@ -35,8 +35,17 @@ function markers(s) {
         return valid(selected) ? [Object.assign({}, selected, { kind: selected.type === 'charger' ? 'charge' : 'destination' })] : [];
     }
     const list = stops(s).filter(valid).map((p, i, all) => Object.assign({}, p,
-        { kind: i === all.length - 1 ? 'destination' : p.charging ? 'charge' : 'number', label: String(i + 1) }));
+        { kind: p.charging ? 'charge' : i === all.length - 1 ? 'destination' : 'number', label: String(i + 1) }));
     if (s.location && list.length) list.unshift(Object.assign({ kind: 'origin' }, s.location));
+    // Plot only BMW POIs whose coordinates have actually been resolved.
+    // Search results can otherwise still contain just a name and a distance.
+    if (s.panel === 'none' && s.camera && s.camera.zoom >= 14) {
+        const results = s.controls && s.controls.results || [];
+        for (const result of results.filter(p => p.type === 'charger' && p.positionState === 'ready' && valid(p)).slice(0, 10)) {
+            if (!list.some(p => p.kind === 'charge' && p.latitude === result.latitude && p.longitude === result.longitude))
+                list.push(Object.assign({ kind: 'charge' }, result));
+        }
+    }
     return list;
 }
 function hits(s) {

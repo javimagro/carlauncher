@@ -129,15 +129,17 @@ test('the BMW map exposes text, keeps active guidance during an assistant search
     assert.equal(ui.state.searchKind, 'chargers');
 });
 
-test('the voice icon falls back to the assistant panel when the car has no microphone path', async (t) => {
+test('the voice icon reports an unavailable mic without leaving the map or opening a text panel', async (t) => {
     const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
-    const ui = createNavigationUI({}, () => {});
+    const notices = [];
+    const ui = createNavigationUI({ notify: (...notice) => notices.push(notice) }, () => {});
     const assistant = createAssistant({ assistantConnect() { assert.fail('cloud session without a microphone'); } }, async () => ({}));
     t.after(() => { assistant.close(); ui.close(); });
     await assistant.ready; assistant.setVisible(true); ui.assistant = assistant;
     ui.activate('assistant');
-    assert.equal(ui.state.panel, 'assistant');
-    assert.match(assistant.state.message, /Escribir/);
+    assert.equal(ui.state.panel, 'none');
+    assert.deepEqual(notices, [[assistant.state.message, 'warning']]);
+    assert.match(assistant.state.message, /micrófono del coche/i);
 });
 
 test('assistant uses typed guidance and HV actions, and persists route preferences without recalculating', async (t) => {
@@ -212,6 +214,56 @@ test('DriveHub tools use native radio, current readings and downloaded news, wit
     assert.equal((await commands('search_drivehub_news', { query: 'Madrid' }, () => true)).status, 'shown'); assert.deepEqual(selected, [3]);
 });
 
+test('repeated requests during Retry-After do not open new paid sessions', async () => {
+    const config = createConfig(); await config.ready; await config.update({ key: fakeKey });
+    let time = 100000, attempts = 0, receive;
+    const a = createAssistant({ config, assistantNow: () => time, assistantConnect(c, cb) {
+        attempts++; receive = cb;
+        return { send() { return true; }, close() {} };
+    } }, async () => assert.fail('cloud fixture must not run a tool'));
+    try {
+        await a.ready;
+        a.setVisible(true);
+        assert(a.submit('Muéstrame el tiempo'));
+        receive({ type: 'error', code: 'QUOTA', retryAfter: 45000 });
+        for (let i = 0; i < 10; i++) assert(!a.submit('Muéstrame el tiempo'));
+        assert.equal(attempts, 1);
+        assert.match(a.state.message, /45 s/);
+        time += 45000;
+        assert.equal(attempts, 1, 'no automatic replay when the delay expires');
+        assert(a.submit('Muéstrame el tiempo')); assert.equal(attempts, 2);
+    } finally { a.close(); }
+});
+
+test('the assistant IPC queue stops at 24 unacknowledged sends and closes once', async () => {
+    const { connect } = require('../../native/javi-carlab/assistant-client');
+    const { EventEmitter } = require('node:events');
+    const peer = new EventEmitter(), callbacks = [], events = [];
+    let killed = 0;
+    Object.assign(peer, { connected: true, stdout: { resume() {} }, stderr: { resume() {} },
+        send(message, ack) { if (message.op === 'start') ack(); else callbacks.push(ack); },
+        kill() { killed++; this.signalCode = 'SIGTERM'; this.emit('exit'); } });
+    const connection = connect({}, ev => events.push(ev), null, { fork: () => peer });
+    try {
+        await settle();
+        for (let i = 0; i < 24; i++) assert(connection.send({ op: 'pcm', data: 'AA==' }));
+        assert.equal(connection.send({ op: 'pcm', data: 'AA==' }), false);
+        assert.equal(callbacks.length, 24);
+        callbacks.forEach(cb => cb(new Error('closed')));
+        assert.deepEqual(events, [{ type: 'error', code: 'NETWORK_BACKPRESSURE' }]);
+        assert.equal(killed, 1);
+    } finally { connection.close(); }
+});
+
+test('unexpected provider values fail as protocol errors without throwing', () => {
+    for (const value of [null, [], 1]) {
+        assert.deepEqual(protocol.events('openai', value), [{ type: 'error', code: 'PROTOCOL' }]);
+    }
+    for (const value of [{ toolCall: { functionCalls: [null] } }, { serverContent: { modelTurn: { parts: {} } } }]) {
+        assert.deepEqual(protocol.events('gemini', value), [{ type: 'error', code: 'PROTOCOL' }]);
+    }
+});
+
 test('provider protocols carry voices, text and audio separately, and do not label connection as audible sound', () => {
     const c = { provider: 'openai', voice: 'cedar', audio: true, key: fakeKey };
     assert.equal(protocol.setup(c).session.audio.output.voice, 'cedar');
@@ -240,10 +292,14 @@ test('real WebSocket transport completes OpenAI tool round only after response.d
         peer.send(JSON.stringify(call)); peer.send(JSON.stringify(call)); await until(() => events.some((e) => e.type === 'tool'));
         session.result('a', { status: 'confirmed' }); await until(() => messages.length === 4);
         assert.equal(messages.filter((m) => m.type === 'response.create').length, 1);
-        peer.send(JSON.stringify({ type: 'response.done', response: { status: 'completed' } })); await until(() => messages.length === 5);
+        const roundDone = JSON.stringify({ type: 'response.done', response: { status: 'completed', id: 'tool-round' } });
+        peer.send(roundDone); await until(() => messages.length === 5);
+        peer.send(roundDone);
         assert.equal(messages[4].type, 'response.create'); assert.equal(events.filter((e) => e.type === 'tool').length, 1);
         peer.send(JSON.stringify({ type: 'response.output_text.delta', delta: 'Emisora confirmada' }));
-        peer.send(JSON.stringify({ type: 'response.done', response: { status: 'completed' } })); await until(() => events.some((e) => e.type === 'turn'));
+        peer.send(JSON.stringify({ type: 'response.done', response: { status: 'completed', id: 'final-round' } }));
+        await until(() => events.some((e) => e.type === 'turn'));
+        assert(events.some(e => e.text === 'Emisora confirmada'));
     } finally { session.close(); if (peer) peer.terminate(); await new Promise((r) => server.close(r)); }
 });
 
@@ -294,10 +350,18 @@ test('Gemini WebSocket setup, transcription and tool responses use the expected 
         peer.send(JSON.stringify({ setupComplete: {} })); await until(() => events.length === 1);
         session.text('Muéstrame el tiempo'); await until(() => messages.length === 2);
         peer.send(JSON.stringify({ toolCall: { functionCalls: [{ id: 'g1', name: 'show_drivehub_card', args: { card: 'weather' } }] } }));
-        await until(() => events.some((e) => e.type === 'tool')); session.result('g1', { status: 'shown' });
+        await until(() => events.some((e) => e.type === 'tool'));
+        peer.send(JSON.stringify({ serverContent: { turnComplete: true, outputTranscription: { text: 'Aquí tienes el tiempo.' } } }));
+        await until(() => events.some(e => e.text === 'Aquí tienes el tiempo.'));
+        assert.equal(events.filter(e => e.type === 'turn').length, 0);
+        assert.equal(session.text('Otra petición'), false);
+        session.result('g1', { status: 'shown' });
         await until(() => messages.length === 3); assert.equal(messages[2].toolResponse.functionResponses[0].response.status, 'shown');
-        peer.send(JSON.stringify({ serverContent: { outputTranscription: { text: 'Aquí tienes el tiempo.' }, turnComplete: true } }));
-        await until(() => events.some((e) => e.type === 'turn')); assert(events.some((e) => e.text === 'Aquí tienes el tiempo.'));
+        peer.send(JSON.stringify({ serverContent: { turnComplete: true } }));
+        await until(() => events.some((e) => e.type === 'turn'));
+        assert.equal(events.filter(e => e.type === 'turn').length, 1);
+        assert(session.text('Siguiente consulta'));
+        await until(() => messages.length === 4);
     } finally { session.close(); if (peer) peer.terminate(); await new Promise((r) => server.close(r)); }
 });
 
@@ -308,7 +372,7 @@ test('voice is push-to-talk, stops on hiding, and an unavailable MGU microphone 
     const unavailable = createAssistant(options, async () => ({})); await unavailable.ready; unavailable.setVisible(true);
     assert.equal(unavailable.listen(), false); assert.equal(peers, 0);
     assert.match(unavailable.state.message, /micrófono.*BMWLauncher/i);
-    assert.match(unavailable.state.message, /Escribir/);
+    assert.match(unavailable.state.message, /no está disponible/);
     assert(!unavailable.state.message.startsWith('OpenAI'));
     assert.equal(unavailable.toggleVoice(), false); assert.equal(peers, 0); unavailable.close();
     const a = createAssistant(Object.assign({}, options, { assistantAudio: { capture: { command: 'fixture' }, playback: {} },

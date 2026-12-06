@@ -211,7 +211,7 @@ function controls(cv, ui, nav, now = Date.now()) {
         text('Mínimo al destino', x + 48, y + 277, 20, p.text);
         button('arrival-down', '−', x + 242, y + 250, 46, 44); text(s.preferences.arrival + '%', x + 302, y + 280, 20); button('arrival-up', '+', x + w - 66, y + 250, 46, 44);
         button('theme', 'Tema: ' + ({ auto: 'Automático', day: 'Día', night: 'Noche' })[s.theme], x + 20, y + 306, w - 40, 46);
-        const style = markerStyles.find(option => option.id === s.markerStyle) || markerStyles[0];
+        const style = markerStyles.find(option => option.id === (s.markerStyle || 'i4'));
         button('marker-style', 'Vehículo en el mapa · ' + style.name, x + 20, y + 360, w - 40, 46);
     }
     function etaPanel() {

@@ -16,17 +16,22 @@ function cameraProjection(camera) {
     const zoom = camera.zoom, scale = Math.pow(2, zoom), size = 256 * scale;
     const [cx, cy] = world(camera, zoom);
     const x = box.x + box.w / 2, y = box.y + box.h * (camera.perspective ? 0.67 : 0.5);
-    const tilt = camera.perspective ? 61 * Math.PI / 180 : 0;
+    const tilt = camera.perspective ? 66 * Math.PI / 180 : 0;
     const vertical = Math.cos(tilt), depth = Math.sin(tilt) / map.h / 2;
     // Clip the ground geometry before the perspective divide, including
     // coarse coastal meshes whose vertices can extend behind the camera.
     const near = depth ? 0.9 / depth : Infinity;
     const heading = (camera.bearing || 0) * Math.PI / 180;
     const cos = Math.cos(heading), sin = Math.sin(heading);
+    function groundWorld(px, py, result = [0, 0]) {
+        const dx = (px * scale - cx + size * 1.5) % size - size / 2, dy = py * scale - cy;
+        result[0] = dx * cos + dy * sin;
+        result[1] = dy * cos - dx * sin;
+        return result;
+    }
     function ground(point) {
         const [px, py] = point.mercator || world(point, 0);
-        const dx = (px * scale - cx + size * 1.5) % size - size / 2, dy = py * scale - cy;
-        return [dx * cos + dy * sin, dy * cos - dx * sin];
+        return groundWorld(px, py);
     }
     function display([across, down]) {
         const weight = 1 - down * depth;
@@ -57,7 +62,7 @@ function cameraProjection(camera) {
         }
         return (polygon.length === 4 ? [polygon[0], polygon[1], polygon[3], polygon[2]] : polygon).map(display);
     }
-    return { ground, near, display, toWorld, screen, segment, clipTriangle, scale };
+    return { ground, groundWorld, near, display, toWorld, screen, segment, clipTriangle, scale };
 }
 function project(point, camera) {
     return cameraProjection(camera).screen(point);

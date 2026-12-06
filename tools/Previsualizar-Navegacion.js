@@ -43,7 +43,7 @@ async function main() {
         let reference;
         const energyReferences = new Map();
         const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta',
-            'hud-cuadro', 'hud-cuadro-noche', 'hud-cuadro-sin-datos', 'hud-cuadro-error', 'voz-activa', 'voz-silenciada', 'guiado-noche', 'guiado-sin-bateria', 'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-cargadores', 'radar-bmw-teclado', 'radar-aa-noche', 'radar-aa-completo'];
+            'hud-cuadro', 'hud-cuadro-noche', 'hud-cuadro-sin-datos', 'hud-cuadro-error', 'voz-activa', 'voz-silenciada', 'guiado-noche', 'guiado-sin-bateria', 'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-cargadores', 'radar-bmw-teclado', 'radar-aa-noche', 'radar-aa-completo', 'radar-aa-controles'];
         const realStatus = ui.tiles.status, realDraw = ui.tiles.draw;
         for (const scenario of scenarios) {
             Object.assign(nav, { state: 'inactive', points: [], route: null, instruction: null, destinations: [], segments: [], presentation: undefined, energy: undefined });
@@ -115,11 +115,13 @@ async function main() {
                     for (const lane of [[[104, 0], [160, 258]], [[0, 180], [520, 85]], [[230, 0], [405, 258]]])
                         projected.polyline(lane, 7, '#88969E');
                     projected.roundRect(14, 12, 161, 48, 6, '#15585B'); projected.text('Gira a la derecha', 26, 42, 14, '#FFFFFF');
+                    projected.roundRect(11, 222, 498, 31, 5, '#162331');
+                    projected.text('Navegación   ·   Música   ·   Teléfono', 30, 244, 13, '#FFFFFF');
                     play(projected.words(), sample);
                     aaImage = makeImage(520, 258, Buffer.from(sample.d));
                     const aaFrame = require('../native/javi-carlab/aa-frame');
-                    const geometry = scenario === 'radar-aa-completo' ? aaFrame.resolveGeometry({ display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580 }) : aaFrame.geometry;
-                    data.aaUi = { state: { source: 'aa' }, status: () => ({ state: 'playing', inputReady: true }),
+                    const geometry = scenario !== 'radar-aa-noche' ? aaFrame.resolveGeometry({ display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580 }) : aaFrame.geometry;
+                    data.aaUi = { state: { source: 'aa' }, status: () => ({ state: 'playing', inputReady: scenario !== 'radar-aa-controles' }),
                         frame: () => ({ image: aaImage, geometry }) };
                 }
             } else if (scenario.indexOf('ensayo-') === 0) {
