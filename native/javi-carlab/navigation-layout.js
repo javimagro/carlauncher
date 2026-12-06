@@ -1,7 +1,7 @@
 'use strict';
 
 const { map } = require('./drivehub-state');
-const searchWidth = 440;
+const searchWidth = 368;
 // Carlinkit panel proportions, adapted to the 1038 x 468 logical map surface.
 // Drawing, touch and camera padding share these bounds.
 function panel(state) {

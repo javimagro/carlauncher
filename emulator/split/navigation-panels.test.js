@@ -211,9 +211,15 @@ test('the main search shows three saved places and prepares the selected route w
     assert.equal(r.ui.state.keyboard, false);
     r.draw();
     const byId = id => r.ui.state.buttons.find(button => button.id === id);
-    assert.equal(byId('search').x + byId('search').w, byId('assistant').x);
+    assert.equal(byId('search').x + byId('search').w, byId('search-voice').x);
+    assert.equal(byId('search').w + byId('search-voice').w, 368);
     assert(byId('suggestion:0').y > byId('search').y + byId('search').h);
     assert(byId('orientation').x < byId('search').x);
+    assert(byId('assistant').x < byId('search').x);
+    assert.equal(byId('assistant:open-text'), undefined);
+    assert(byId('zoom-in').y - (byId('assistant').y + byId('assistant').h) >= 36);
+    assert.equal(byId('zoom-out').w, byId('zoom-out').h);
+    assert.equal(byId('zoom-out').y - (byId('zoom-in').y + byId('zoom-in').h), 12);
     assert.equal(byId('parking'), undefined);
     r.tap('suggestion:0');
     assert.equal(r.sent[0].action, 'restore');
