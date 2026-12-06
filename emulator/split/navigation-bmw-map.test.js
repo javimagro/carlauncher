@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const { createBmwMap, streetZoom } = require('../../native/javi-carlab/navigation-bmw-map');
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
-const { cameraProjection, geo, world } = require('../../native/javi-carlab/navigation-map');
+const { cameraProjection, clipSegment, geo, world } = require('../../native/javi-carlab/navigation-map');
 const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
 const { map } = require('../../native/javi-carlab/drivehub-state');
@@ -85,7 +85,9 @@ test('route recorder reuses the projection and invalidates on camera, route, vie
     const camera = { ...location, zoom: 16, viewport: box };
     const points = [{latitude: 10, longitude: 10}, {latitude: 20, longitude: 20}];
     let calls = 0;
-    const projection = { ground(p) { calls++; return [p.latitude, p.longitude]; }, segment(a, b) { return [a, b]; } };
+    const projection = { groundWorld(x, y, target = [0, 0]) {
+        calls++; target[0] = x - 100; target[1] = y - 100; return target;
+    }, segment(a, b) { return [a, b]; } };
     const frame = (route, day) => { cv.reset(); layer.draw(cv, route, camera, projection, box, !day); return Array.from(cv.words()); };
     const first = frame(points, true); assert.deepEqual(frame(points, true), first); assert.equal(calls, 2);
     camera.bearing = 60; frame(points, true); assert.equal(calls, 4);
@@ -93,6 +95,31 @@ test('route recorder reuses the projection and invalidates on camera, route, vie
     assert.notDeepEqual(frame(points, false), first); assert.equal(calls, 8);
     frame(points.slice(), false); assert.equal(calls, 10);
     layer.clear(); frame(points, false); assert.equal(calls, 12);
+});
+
+test('moving route emits the same clipped lines as geographic projection in both themes', () => {
+    const { createRouteLayer } = require('../../native/javi-carlab/navigation-route-layer');
+    const layer = createRouteLayer();
+    const route = [
+        { latitude: 40.41, longitude: -3.76 }, location,
+        { latitude: 40.415, longitude: -3.695 }, { latitude: 40.4, longitude: -3.66 }
+    ];
+    for (const night of [false, true]) {
+        const camera = { ...location, bearing: night ? 110 : 20, zoom: 15, perspective: true, viewport: map };
+        const projection = cameraProjection(camera);
+        const expected = new Recorder(1960, 520), actual = new Recorder(1960, 520);
+        for (let i = 1; i < route.length; i++) {
+            const line = projection.segment(projection.ground(route[i - 1]), projection.ground(route[i]));
+            const clipped = line && clipSegment(line[0], line[1], map);
+            if (!clipped) continue;
+            const [a, b] = clipped;
+            expected.line(...a, ...b, 11, night ? '#143A5C' : '#FFFFFF');
+            expected.line(...a, ...b, 6, night ? '#74C0FF' : '#2375CD');
+        }
+        assert.ok(expected.words().length > 0);
+        layer.draw(actual, route, camera, projection, map, night);
+        assert.deepEqual(actual.words(), expected.words());
+    }
 });
 
 test('overview retains BMW route without road tiles and a lost GPS fix is labelled in follow mode', t => {

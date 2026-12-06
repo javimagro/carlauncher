@@ -139,7 +139,7 @@ test('DASH relay rejects redirect downgrades and cancels outstanding reads when 
             if (options.path.includes('redirect')) {
                 const res = new PassThrough(); res.statusCode = 302; res.headers = { location: 'http://unsafe.example.org/data' };
                 callback(res); res.end();
-            } else active = req;
+            } else active = callback;
         });
         return req;
     });
@@ -148,6 +148,9 @@ test('DASH relay rejects redirect downgrades and cancels outstanding reads when 
     const pending = get(prefix + encodeURIComponent(source)).catch(() => null);
     for (let i = 0; i < 50 && !active; i++) await new Promise((r) => setTimeout(r, 5));
     assert(active); relay.close(); assert(cancelled);
+    const late = new PassThrough(); late.statusCode = 200; late.headers = {};
+    active(late);
+    assert.equal(late.destroyed, true);
     await pending;
 });
 
@@ -171,6 +174,26 @@ test('DASH relay exposes HLS playlists and original media with bounded reusable 
     let destroyed = false; const destroy = agent.destroy.bind(agent);
     agent.destroy = () => { destroyed = true; destroy(); };
     relay.close(); assert(destroyed);
+});
+
+test('DASH starts master, video and audio on one manifest and refreshes the same rendition independently', async t => {
+    const xml = manifest.split('initialization="$RepresentationID$.mp4"/>').join(
+        'initialization="$RepresentationID$.mp4"><SegmentTimeline><S t="0" d="192000" r="10"/></SegmentTimeline></SegmentTemplate>');
+    let reads = 0;
+    const { prefix } = await fixture(t, transport(() => {
+        reads++;
+        return xml.replace('startNumber="12345"', 'startNumber="' + (12344 + reads) + '"');
+    }));
+    const address = prefix.replace('manifest.mpd', 'master.m3u8') + encodeURIComponent(source);
+    const master = await get(address);
+    const audioUrl = /URI="([^"]+)"/.exec(master.body)[1];
+    const videoUrl = master.body.split('\n').find(line => line.startsWith('http://'));
+    const [video, audio] = await Promise.all([get(videoUrl), get(audioUrl)]);
+    assert.equal(video.status, 200); assert.equal(audio.status, 200);
+    assert.equal(reads, 1, 'siblings share the just-fetched master snapshot');
+    assert.match(video.body, /#EXT-X-MEDIA-SEQUENCE:12345/);
+    assert.match((await get(videoUrl)).body, /#EXT-X-MEDIA-SEQUENCE:12346/);
+    assert.equal(reads, 2, 'frequent playback polls must still refresh the live timeline');
 });
 
 test('DASH relay retains its original transport for duration-only layouts', async (t) => {

@@ -1,0 +1,327 @@
+{
+  "dibujoDriveHubCandidato": {
+    "node": "v8.16.2",
+    "platform": "win32",
+    "modulesMs": 307.282401,
+    "artMs": 90.825201,
+    "drawMs": {
+      "median": 2.183101,
+      "p95": 9.2504,
+      "max": 30.0336
+    },
+    "memory": {
+      "rss": 49635328,
+      "heapTotal": 19742720,
+      "heapUsed": 12259152,
+      "external": 8684666
+    }
+  },
+  "interaccionBase": {
+    "node": "v8.16.2",
+    "platform": "win32",
+    "routePoints": 12000,
+    "navigationMs": {
+      "p50": 0.021201,
+      "p95": 0.0297,
+      "max": 0.159799
+    },
+    "stations": 1500,
+    "radioFavoritesMs": {
+      "p50": 0.0026,
+      "p95": 0.003601,
+      "max": 0.056999
+    }
+  },
+  "interaccionCandidato": {
+    "node": "v8.16.2",
+    "platform": "win32",
+    "routePoints": 12000,
+    "navigationMs": {
+      "p50": 0.0128,
+      "p95": 0.014201,
+      "max": 0.093701
+    },
+    "stations": 1500,
+    "radioFavoritesMs": {
+      "p50": 0.0014,
+      "p95": 0.003499,
+      "max": 0.012299
+    }
+  },
+  "sesionBase1": {
+    "platform": "win32",
+    "node": "v8.16.2",
+    "cycles": 3,
+    "steps": 180,
+    "elapsedMs": 27677.544599980116,
+    "loadedMs": 1546.187498986721,
+    "firstFrameMs": [
+      179.42330101132393,
+      7.729000002145767,
+      3.944900006055832
+    ],
+    "inputToRecorderMs": {
+      "n": 156,
+      "p50": 46.851,
+      "p95": 54.419,
+      "max": 133.657
+    },
+    "loopDelayMs": {
+      "n": 1470,
+      "p50": 5.992,
+      "p95": 19.048,
+      "max": 177.043
+    },
+    "visibleFrameGapMs": {
+      "n": 469,
+      "p50": 47.39,
+      "p95": 57.156,
+      "max": 133.803
+    },
+    "frames": 472,
+    "words": 2071510,
+    "network": 0,
+    "hiddenFrames": 0,
+    "peakRss": 69742592,
+    "cpuMicroseconds": {
+      "user": 2000000,
+      "system": 282000
+    },
+    "memoryAfterClose": [
+      {
+        "rss": 60125184,
+        "heapTotal": 30752768,
+        "heapUsed": 9419440,
+        "external": 12430033
+      },
+      {
+        "rss": 40513536,
+        "heapTotal": 17645568,
+        "heapUsed": 8904368,
+        "external": 12430033
+      },
+      {
+        "rss": 51658752,
+        "heapTotal": 17645568,
+        "heapUsed": 8978544,
+        "external": 12561105
+      }
+    ],
+    "samples": [
+      {
+        "s": 2,
+        "rss": 38244352,
+        "heapUsed": 11843208,
+        "external": 1311209,
+        "handles": 5
+      }
+    ]
+  },
+  "sesionBase2": {
+    "platform": "win32",
+    "node": "v8.16.2",
+    "cycles": 3,
+    "steps": 180,
+    "elapsedMs": 27636.14589998126,
+    "loadedMs": 288.96809899806976,
+    "firstFrameMs": [
+      62.09959900379181,
+      2.9424999952316284,
+      1.9558999836444855
+    ],
+    "inputToRecorderMs": {
+      "n": 156,
+      "p50": 47.392,
+      "p95": 50.418,
+      "max": 265.231
+    },
+    "loopDelayMs": {
+      "n": 1616,
+      "p50": 5.851,
+      "p95": 8.332,
+      "max": 294.658
+    },
+    "visibleFrameGapMs": {
+      "n": 468,
+      "p50": 47.544,
+      "p95": 50.161,
+      "max": 304.849
+    },
+    "frames": 471,
+    "words": 2065790,
+    "network": 0,
+    "hiddenFrames": 0,
+    "peakRss": 66764800,
+    "cpuMicroseconds": {
+      "user": 1516000,
+      "system": 313000
+    },
+    "memoryAfterClose": [
+      {
+        "rss": 60960768,
+        "heapTotal": 30752768,
+        "heapUsed": 18418336,
+        "external": 12941666
+      },
+      {
+        "rss": 62906368,
+        "heapTotal": 31277056,
+        "heapUsed": 15291296,
+        "external": 12454591
+      },
+      {
+        "rss": 66174976,
+        "heapTotal": 32325632,
+        "heapUsed": 16614152,
+        "external": 12454591
+      }
+    ],
+    "samples": [
+      {
+        "s": 0,
+        "rss": 38486016,
+        "heapUsed": 11842648,
+        "external": 1311209,
+        "handles": 5
+      }
+    ]
+  },
+  "sesionCandidato1": {
+    "platform": "win32",
+    "node": "v8.16.2",
+    "cycles": 3,
+    "steps": 180,
+    "elapsedMs": 26084.09079900384,
+    "loadedMs": 200.10330000519753,
+    "firstFrameMs": [
+      34.43479898571968,
+      2.4009000062942505,
+      2.7268989980220795
+    ],
+    "inputToRecorderMs": {
+      "n": 156,
+      "p50": 44.909,
+      "p95": 49.725,
+      "max": 56.484
+    },
+    "loopDelayMs": {
+      "n": 1583,
+      "p50": 6.009,
+      "p95": 10.298,
+      "max": 31.212
+    },
+    "visibleFrameGapMs": {
+      "n": 468,
+      "p50": 47.745,
+      "p95": 51.065,
+      "max": 95.743
+    },
+    "frames": 471,
+    "words": 2065273,
+    "network": 0,
+    "hiddenFrames": 0,
+    "peakRss": 66408448,
+    "cpuMicroseconds": {
+      "user": 1438000,
+      "system": 172000
+    },
+    "memoryAfterClose": [
+      {
+        "rss": 60596224,
+        "heapTotal": 30752768,
+        "heapUsed": 18221176,
+        "external": 13042970
+      },
+      {
+        "rss": 64987136,
+        "heapTotal": 14499840,
+        "heapUsed": 11230072,
+        "external": 12495569
+      },
+      {
+        "rss": 52547584,
+        "heapTotal": 17645568,
+        "heapUsed": 11652640,
+        "external": 12495569
+      }
+    ],
+    "samples": [
+      {
+        "s": 0,
+        "rss": 38191104,
+        "heapUsed": 11842448,
+        "external": 1311209,
+        "handles": 5
+      }
+    ]
+  },
+  "sesionCandidato2": {
+    "platform": "win32",
+    "node": "v8.16.2",
+    "cycles": 3,
+    "steps": 180,
+    "elapsedMs": 29402.021400004625,
+    "loadedMs": 178.73380002379417,
+    "firstFrameMs": [
+      45.052100986242294,
+      3.240400016307831,
+      2.1086000204086304
+    ],
+    "inputToRecorderMs": {
+      "n": 156,
+      "p50": 46.503,
+      "p95": 109.096,
+      "max": 170.182
+    },
+    "loopDelayMs": {
+      "n": 1442,
+      "p50": 5.894,
+      "p95": 33.214,
+      "max": 177.479
+    },
+    "visibleFrameGapMs": {
+      "n": 469,
+      "p50": 47.111,
+      "p95": 113.719,
+      "max": 253.774
+    },
+    "frames": 472,
+    "words": 2071268,
+    "network": 0,
+    "hiddenFrames": 0,
+    "peakRss": 62631936,
+    "cpuMicroseconds": {
+      "user": 2203000,
+      "system": 516000
+    },
+    "memoryAfterClose": [
+      {
+        "rss": 60993536,
+        "heapTotal": 30228480,
+        "heapUsed": 18439816,
+        "external": 12941666
+      },
+      {
+        "rss": 50298880,
+        "heapTotal": 17645568,
+        "heapUsed": 10703944,
+        "external": 12430033
+      },
+      {
+        "rss": 53637120,
+        "heapTotal": 18694144,
+        "heapUsed": 12306968,
+        "external": 12767439
+      }
+    ],
+    "samples": [
+      {
+        "s": 0,
+        "rss": 38301696,
+        "heapUsed": 11842400,
+        "external": 1291365,
+        "handles": 5
+      }
+    ]
+  }
+}

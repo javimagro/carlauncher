@@ -715,7 +715,13 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
         const place = weatherPlace(data.weather);
         if (place) title += ' - ' + place;
     }
-    fit(cv, title, x + w / 2, y + 25, 19, w - 35, primary, { align: 'center', spacing: 2 });
+    const oldForecast = card.id === 'weather' && data.weather && data.weatherStatus === 'offline';
+    if (oldForecast) {
+        const inset = 16, badgeWidth = 122, badgeX = x + w - inset - badgeWidth;
+        fit(cv, title, x + inset, y + 25, 19, badgeX - x - inset - 10, primary, { spacing: 2 });
+        cv.roundRect(badgeX, y + 7, badgeWidth, 23, 5, '#263D53');
+        cv.text('Sin actualizar', badgeX + badgeWidth / 2, y + 24, 14, '#F1F7FD', { align: 'center' });
+    } else fit(cv, title, x + w / 2, y + 25, 19, w - 35, primary, { align: 'center', spacing: 2 });
     cv.rampRect(x + 8, y + 35, w - 16, 2, 0, ['#17383e', '#239696', '#17383e']);
 
     if (journey) trip(cv, x, y, w, h, journey, data.altitudeHistory);
@@ -730,7 +736,7 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
     if (card.id === 'news') news(cv, x, y, w, h, data, state.article, now);
     if (card.id === 'tdtworld' && data.tdt) tdtworld(cv, x, y, w, h, data.tdt, selected, clipLeft, clipRight, now);
     const freshness = data[card.id + 'Status'];
-    if (freshness === 'offline' && data[card.id]) cv.text('Sin conexión', x + w - 9, y + h - 6, 9, primary, right);
+    if (card.id !== 'weather' && freshness === 'offline' && data[card.id]) cv.text('Sin conexión', x + w - 9, y + h - 6, 9, primary, right);
     cv.noclip();
 }
 

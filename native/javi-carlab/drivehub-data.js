@@ -148,8 +148,7 @@ async function loadNews(get = download, owner) {
     const results = await Promise.all(feeds.map(async ([source, url]) => {
         try {
             const limit = 2 * 1024 * 1024;
-            const bytes = get === download ? await download(url, limit, undefined, undefined, owner) :
-                await get(url, limit, undefined, owner);
+            const bytes = await download.owned(get, url, limit, owner);
             return { articles: owner && owner.cancelled ? [] : parseFeed(bytes.toString('utf8'), source) };
         }
         catch (error) { return { articles: [], error }; }

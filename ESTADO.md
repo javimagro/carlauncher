@@ -213,6 +213,8 @@ El usuario confirma que los sensores de 0.2.22 ya funcionan. AA original abre a 
 
 ## Cambios y límites
 
+La auditoría local de concurrencia cubre la cancelación de Tiempo, el arranque de TDT DASH y el coste de dibujar rutas con cámara en movimiento. El lote se verifica por separado de la versión distribuida. [Evidencias y alcance de la comprobación](AUDITORIA-CONCURRENCIA-MGU21-2026-12.md)
+
 - Telemetría: plazos de ocho segundos, reintentos a dos segundos, cierre nativo antes de reemplazar una conexión y descarte de respuestas antiguas. Cerrar/reabrir espera la generación anterior; un cierre pendiente o fallido no crea proxies nuevos.
 - AA: espera contexto HMI reciente antes de capturar y hasta cuatro segundos si caduca durante el arranque. Ocultar cancela. Se mantienen restauración y bloqueo por retirada incierta. La causa física de las conexiones fallidas del usuario no se ha capturado.
 - TDT: cola PCM de hasta 100 ms durante contrapresión breve; conserva orden y retira únicamente audio si se desborda. Mantiene presupuesto de reintentos, vídeo y foco BMW. Los chasquidos reales siguen pendientes de contraste audible.

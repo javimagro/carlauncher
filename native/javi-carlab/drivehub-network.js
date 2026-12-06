@@ -95,3 +95,5 @@ if (require.main === module) {
 
 module.exports = download;
 module.exports.lookupForUplink = lookupForUplink;
+module.exports.owned = (get, url, limit, owner) => get === download ? download(url, limit, undefined, undefined, owner) :
+    get(url, limit, undefined, owner);
