@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-06 · Segunda auditoría MGU21 sobre 0.2.64
+
+- El radar conserva dos regiones ya indexadas. En Windows y Node 8.16.2, las 240 muestras repetidas cerca del límite pasaron de 1.080 lecturas a cero tras calentar, con los mismos 30 avisos. Se retiró un filtro geométrico adicional al comprobar que no mejoraba el resultado de la caché.
+- AA reserva espacio para el aviso de controles, el cuadro sigue el tema BMW con central oculta y los decodificadores de fotos se cancelan y se esperan al cambiar de consumidor. El asistente acota IPC y cuota, rechaza datos inválidos y mantiene el turno hasta terminar sus herramientas.
+- Pasaron 690 pruebas con medición de cobertura y 76 en el subconjunto visual del perfil alto. Se comprobaron 149 JS con Node 8.16.2, nueve binarios ELF y los cinco componentes en el kit oficial de Store. [Informe, mediciones y capturas](AUDITORIA-PROFUNDA-MGU21-2026-12.md)
+
 ## 2026-12-06 · Auditoría MGU21 y BMWLauncher 0.2.64
 
 - Desde la referencia `baa5011`, una sesión que pedía una imagen conservaba el atlas tras cerrar. Cinco ciclos retenían 39.523.225 bytes. El cierre libera el registro y la apertura de atlas es asíncrona y bajo demanda. La mediana del primer cuadro en seis aperturas calientes del banco en vacío pasó de 117,29 a 3,13 ms.
