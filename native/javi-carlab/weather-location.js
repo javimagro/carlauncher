@@ -1,5 +1,8 @@
 'use strict';
 
+const { EventEmitter } = require('events');
+const { owned } = require('./drivehub-network');
+
 // DriveHub: forecast age 10 minutes, movement 1 km, periodic check every minute.
 const refreshMs = 10 * 60 * 1000, checkMs = 60000, movementKm = 1;
 const nameSource = 'ign-wms';
@@ -52,7 +55,7 @@ function createWeather(options, changed) {
             Object.assign({}, item, { value: Object.assign({}, v, { name: '', nameKind: undefined }) });
     }
     restore(options.cache);
-    let location, active = false, closed = false, pending = false, generation = 0, checkAt = 0, retryAt = 0, failed = false;
+    let location, pending, active = false, closed = false, checkAt = 0, retryAt = 0, failed = false;
     let value, status = 'location';
     function usable(now) {
         // A saved forecast from a previous run needs a nearby fix. A forecast
@@ -66,8 +69,13 @@ function createWeather(options, changed) {
         const nextStatus = failed ? 'offline' : next ? 'ready' : !location ? 'location' : 'loading';
         if (next !== value || nextStatus !== status) { value = next; status = nextStatus; changed(value, status, cache && cache.at); }
     }
+    function cancelPending() {
+        if (!pending || pending.cancelled) return;
+        pending.cancelled = true;
+        pending.emit('cancel');
+    }
     function suspend() {
-        if (active) { active = false; generation++; checkAt = 0; }
+        if (active) { active = false; cancelPending(); checkAt = 0; }
     }
     return {
         update(point, now, visible) {
@@ -75,27 +83,34 @@ function createWeather(options, changed) {
             if (!visible) { suspend(); return; }
             active = true;
             if (!validLocation(point)) {
-                if (location) { generation++; checkAt = retryAt = 0; failed = false; }
+                if (location) { cancelPending(); checkAt = retryAt = 0; failed = false; }
                 location = undefined; publish(now); return;
             }
             location = { latitude: point.latitude, longitude: point.longitude };
             publish(now);
+            if (pending && distance(pending.location, location) >= movementKm) cancelPending();
             if (pending || now < retryAt || now < checkAt) return;
             checkAt = now + checkMs;
             const recent = cache && cache.nameSource === nameSource && now >= cache.at &&
                 now - cache.at < refreshMs && distance(cache.location, location) < movementKm;
             if (recent && !classifySavedName) return;
-            const request = { location, generation };
-            const valid = () => !closed && active && request.generation === generation && location && distance(request.location, location) < movementKm;
+            const request = new EventEmitter();
+            request.location = location; pending = request;
+            const valid = () => !closed && active && !request.cancelled && location && distance(request.location, location) < movementKm;
+            const get = async (url, limit) => {
+                if (!valid()) throw Error('CANCELLED');
+                const bytes = await owned(options.get, url, limit, request);
+                if (!valid()) throw Error('CANCELLED');
+                return bytes;
+            };
             const requestPoint = rounded(location);
-            pending = true;
             Promise.resolve().then(() => {
                 if (!valid()) return;
                 const savedName = cache && cache.nameSource === nameSource &&
                     distance(cache.location, request.location) < 0.025 && cache.value.name && cache.value.nameKind &&
                     { name: cache.value.name, nameKind: cache.value.nameKind };
-                const name = savedName || nameFor(request.location, options.get);
-                const forecast = recent ? Promise.resolve(cache.value) : Promise.resolve().then(() => options.get(options.url(requestPoint), 512 * 1024))
+                const name = savedName || nameFor(request.location, get);
+                const forecast = recent ? Promise.resolve(cache.value) : get(options.url(requestPoint), 512 * 1024)
                     .then((bytes) => valid() ? options.parse(JSON.parse(bytes.toString('utf8')), '') : undefined);
                 return Promise.all([forecast, name]);
             }).then((result) => {
@@ -110,8 +125,9 @@ function createWeather(options, changed) {
             }).catch(() => {
                 if (!valid()) return;
                 retryAt = clock() + checkMs; failed = true;
+                cancelPending();
             }).then(() => {
-                pending = false;
+                pending = undefined;
                 if (!valid()) checkAt = 0;
                 if (!closed && active) publish(clock());
             });

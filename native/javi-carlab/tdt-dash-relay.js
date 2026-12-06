@@ -13,7 +13,8 @@ function createDashRelay(lookup, request = https.request, ca) {
     const agent = new https.Agent({ keepAlive: true, maxSockets: 4, maxFreeSockets: 2, maxCachedSessions: 8 });
     const prefix = '/dash/' + crypto.randomBytes(24).toString('hex') + '/';
     const assets = new Map(), pending = new Set();
-    let origin, closed = false;
+    let origin, startup, startupGeneration = 0, closed = false;
+    function monotonic() { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1e6; }
     function reply(res, code) { if (!res.headersSent) { res.writeHead(code); res.end(); } else res.destroy(); }
     function upstream(target, req, res, limit, done, redirects = 3) {
         const address = mediaUrl(target);
@@ -24,25 +25,27 @@ function createDashRelay(lookup, request = https.request, ca) {
         let body, finished = false;
         const remote = request({ protocol: 'https:', hostname: url.hostname, path: url.pathname + url.search,
             lookup, ca, agent, rejectUnauthorized: true, headers, method: 'GET' }, (incoming) => {
+            if (finished || closed) { incoming.destroy(); return; }
             body = incoming;
             if ([301, 302, 303, 307, 308].includes(body.statusCode) && body.headers.location && redirects) {
                 const location = body.headers.location;
-                body.resume(); cleanup(); remote.destroy();
+                stopRemote();
                 try { upstream(new URL(location, url).href, req, res, limit, done, redirects - 1); }
                 catch (_) { reply(res, 502); }
                 return;
             }
-            if (![200, 206].includes(body.statusCode)) { body.resume(); reply(res, body.statusCode === 404 ? 404 : 502); cleanup(); remote.destroy(); return; }
+            if (![200, 206].includes(body.statusCode)) { fail(body.statusCode === 404 ? 404 : 502); return; }
             if (body.headers['content-encoding'] && body.headers['content-encoding'] !== 'identity') {
-                reply(res, 502); cleanup(); remote.destroy(); return;
+                fail(502); return;
             }
             let size = 0;
             const chunks = [];
-            body.on('error', () => { reply(res, 502); cleanup(); remote.destroy(); });
-            body.on('aborted', () => { reply(res, 502); cleanup(); remote.destroy(); });
+            body.on('error', () => fail(502));
+            body.on('aborted', () => fail(502));
             body.on('data', (chunk) => {
+                if (finished) return;
                 size += chunk.length;
-                if (size > limit) { reply(res, 502); cleanup(); remote.destroy(); body.destroy(); }
+                if (size > limit) fail(502);
                 else if (done) chunks.push(chunk);
             });
             body.on('end', () => {
@@ -60,15 +63,27 @@ function createDashRelay(lookup, request = https.request, ca) {
                 body.pipe(res);
             }
         });
-        const timer = setTimeout(() => { reply(res, 504); cleanup(); remote.destroy(); if (body) body.destroy(); }, 10000);
-        const cancel = () => { cleanup(); remote.destroy(); if (body) body.destroy(); res.destroy(); };
+        const timer = setTimeout(() => fail(504), 10000);
+        const cancel = () => { stopRemote(); res.destroy(); };
+        function stopRemote() {
+            cleanup(); remote.destroy(); if (body) body.destroy();
+        }
+        function fail(status) {
+            if (finished) return;
+            stopRemote(); reply(res, status);
+        }
         function cleanup() {
             if (finished) return;
             finished = true; clearTimeout(timer); pending.delete(cancel); res.removeListener('close', cancel);
         }
         pending.add(cancel); res.once('close', cancel);
-        remote.on('error', () => { reply(res, 502); cleanup(); });
+        remote.on('error', () => fail(502));
         remote.end();
+    }
+    function playlist(res, body) {
+        if (!body) { reply(res, 404); return; }
+        res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', Connection: 'close' });
+        res.end(body);
     }
     function register(template) {
         const parameters = segmentParameters(template);
@@ -92,8 +107,17 @@ function createDashRelay(lookup, request = https.request, ca) {
                 (lowBandwidth ? '&quality=low' : '');
             if (['master.m3u8', 'video.m3u8', 'audio.m3u8'].some((name) => url.pathname === prefix + name)) {
                 const source = url.searchParams.get('source');
+                const kind = url.pathname.slice(prefix.length).split('.')[0];
+                if (kind === 'master') { startup = undefined; startupGeneration++; }
+                const generation = startupGeneration;
+                if (startup && monotonic() >= startup.until) startup = undefined;
+                if (startup && startup.source === source && startup.lowBandwidth === lowBandwidth && startup.remaining.delete(kind)) {
+                    const body = startup.playlists[kind];
+                    if (!startup.remaining.size) startup = undefined;
+                    playlist(res, body);
+                    return true;
+                }
                 upstream(source, req, res, 256 * 1024, (bytes, finalUrl) => {
-                    const kind = url.pathname.slice(prefix.length).split('.')[0];
                     let playlists;
                     try {
                         playlists = dashHls(bytes, finalUrl,
@@ -108,10 +132,12 @@ function createDashRelay(lookup, request = https.request, ca) {
                         res.end();
                         return;
                     }
-                    const body = playlists[kind];
-                    if (!body) { reply(res, 404); return; }
-                    res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', Connection: 'close' });
-                    res.end(body);
+                    if (kind === 'master' && startupGeneration === generation) {
+                        // Only the first fetch of each sibling rendition belongs to this startup.
+                        // Later polls fetch the live MPD even if the second sibling was unused.
+                        startup = { source, lowBandwidth, playlists, remaining: new Set(playlists.audio ? ['video', 'audio'] : ['video']), until: monotonic() + 1000 };
+                    }
+                    playlist(res, playlists[kind]);
                 });
             } else if (url.pathname === prefix + 'manifest.mpd') {
                 const source = url.searchParams.get('source');
@@ -135,7 +161,7 @@ function createDashRelay(lookup, request = https.request, ca) {
             }
             return true;
         },
-        close() { closed = true; pending.forEach((cancel) => cancel()); assets.clear(); agent.destroy(); }
+        close() { closed = true; startup = undefined; pending.forEach((cancel) => cancel()); assets.clear(); agent.destroy(); }
     };
 }
 
