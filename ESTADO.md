@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.83
+
+- Precarga de cartografía BMW mientras se ve Android Auto o el menú de iDrive. Los nombres de calles conservan su posición sobre la vía al girar y desplazar el mapa.
+- MGU Store puede reiniciar el servicio de BMWLauncher al actualizarlo si ya lo gestiona recmgr. Falta verificar la instalación en caliente de la app en el i4.
+
 ## Versión de prueba 0.2.82
 
 - El mapa principal utiliza cartografía local BMW para carreteras por jerarquía, nombres, escudos, agua, parques, puentes, túneles y puntos de interés. La [evidencia y los pendientes](MAP_RENDERING_QUALITY_TRACKER.md) distinguen el replay local de las comprobaciones del i4.

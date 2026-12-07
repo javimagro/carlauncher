@@ -1,10 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
-## Precarga desde Android Auto y actualización del servicio · candidato local
+## Precarga del mapa y actualización del servicio · 0.2.83
 
 - El simulador reproducía el arranque en frío al elegir BMW desde Android Auto con una lectura GPS válida. La precarga solo se llamaba con BMW seleccionado y BMWLauncher oculto. El latido de fondo reutiliza ahora la misma instancia para preparar la cartografía mientras se ve Android Auto o iDrive. Con la tesela recibida antes del cambio, el primer cuadro de BMW dibuja el terreno. La lectura sigue dependiendo de disponer de posición y cobertura cartográfica.
 - El manifiesto de javi-carlab solicita reiniciar solo javi-carlab.service. El empaquetador de Store conserva esa orden y el instalador oficial la aplica cuando el servicio ya está registrado y cargado en recmgr. La app OAP se actualiza en caliente si MainApp-21 acepta la instalación in situ. Una unidad donde el instalador deba encolar la app o que todavía tenga pendiente un componente de arranque puede seguir requiriendo reiniciar iDrive.
-- 759 pruebas del simulador, comprobación con Node 8.16.2 y cinco componentes reprocesados con Store. Queda comprobar en el i4 que cambian la versión de la app y el PID de javi-carlab sin cambiar el inicio de la unidad.
+- 760 pruebas del simulador, comprobación con Node 8.16.2 y cinco componentes reprocesados con Store. El mapa conserva las etiquetas de calle al cambiar el encuadre, con medición junto a la [evidencia cartográfica](MAP_RENDERING_QUALITY_TRACKER.md). Queda comprobar en el i4 que cambian la versión de la app y el PID de javi-carlab sin cambiar el inicio de la unidad.
 
 ## Mapa principal con capas BMW locales · 0.2.82
 
