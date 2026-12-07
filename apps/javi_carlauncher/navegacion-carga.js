@@ -73,15 +73,14 @@ function evaluate(car, stops, legs, reserve, finalReserve) {
     }
     return { itinerary, seconds, metres };
 }
-function hasCompatibleData(lines, minimum, operator) {
+function hasCompatibleData(lines, minimum) {
     if (!lines.some(line => /\b(?:CCS\s*2|combo\s*2)\b/i.test(line))) return null;
     // A row with several power estimates cannot safely attribute the highest to CCS2.
     const rates = lines.filter(line => !/\bAC\b|altern[ao]/i.test(line))
-        .map(line => /\b(\d{2,3})(?:[.,]\d+)?\s*kW(?!h)\b/i.exec(line) || /\bkW\b\)?\s*·\s*(\d{2,3})\b/i.exec(line))
-        .filter(Boolean).map(match => Number(match[1])).filter(v => v >= 20 && v <= 400);
+        .map(line => /\b(\d{1,3})(?:[.,]\d+)?\s*kW(?!h)\b/i.exec(line) || /\bkW\b\)?\s*·\s*(\d{1,3})\b/i.exec(line))
+        .filter(Boolean).map(match => Number(match[1])).filter(v => v > 0 && v <= 400);
     const power = rates.length ? Math.min.apply(null, rates) : 0;
-    if (power < minimum || operator && !lines.some(line => line.toLowerCase().includes(operator.toLowerCase()))) return null;
-    return power;
+    return power && power >= minimum ? power : null;
 }
 function waypointCandidates(rows) {
     const out = [], ids = new Set();
@@ -226,7 +225,7 @@ function routeMetrics(p, owner, count, call) {
 
 async function chooseStop(options) {
     const { car, route, stops, baseLegs, find, details, trial, discard, live, reserve, finalReserve,
-        minPower, operator, excluded, minNextMetres } = options;
+        minPower, excluded, minNextMetres } = options;
     const direct = evaluate(car, stops, baseLegs, reserve, finalReserve);
     if (direct) return { status: 'safe', estimate: direct };
     // Without a baseline length or ordered stops the remaining route cannot be evaluated safely.
@@ -237,7 +236,7 @@ async function chooseStop(options) {
         try {
             const stop = await details(row);
             if (!point(stop) || !stop.address || point(excluded) && measure(excluded, stop) < 70 || stops.some(s => point(s) && measure(s, stop) < 70)) continue;
-            const powerKw = hasCompatibleData(stop.details, minPower, operator);
+            const powerKw = hasCompatibleData(stop.details, minPower);
             if (!powerKw || stop.details.some(line => /\b(?:sin servicio|fuera de servicio|out of service|temporarily closed)\b/i.test(line))) continue;
             const priority = row.sideOfRoute && (row.sideOfRoute.isOnRoute || row.sideOfRoute.isOnRightSideOfRoute) ? 0 : 160;
             stop.localCharge = { powerKw, priority, details: stop.details.slice(0, 4) };

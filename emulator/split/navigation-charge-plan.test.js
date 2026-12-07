@@ -20,7 +20,7 @@ const settings = {
 
 test('uses the fastest onward itinerary and retains only its private BMW route', async () => {
     const released = [], attempted = [];
-    const result = await chooseStop({ ...settings, operator: '', find: async () => [row(2, false), row(1, true), row(3, true)],
+    const result = await chooseStop({ ...settings, find: async () => [row(2, false), row(1, true), row(3, true)],
         details: async r => r.poiID.id === 1 ? sameSide : r.poiID.id === 2 ? otherSide :
             { ...location('Solo alterna', -2.3), details: ['Tipo 2', '22 kW'] },
         trial: async stops => {
@@ -39,11 +39,16 @@ test('uses the fastest onward itinerary and retains only its private BMW route',
     assert(result.estimate.itinerary[0].chargeSeconds > 0);
 });
 
-test('applies connector, power, operator and reachability before suggesting any stop', async () => {
-    assert.equal(hasCompatibleData(['CCS2', '150 kW', 'Operador · Prueba'], 100, 'prueba'), 150);
-    assert.equal(hasCompatibleData(['CCS2', '150 kW'], 100, 'otro'), null);
-    assert.equal(hasCompatibleData(['Tipo 2', '150 kW'], 100, ''), null);
-    assert.equal(hasCompatibleData(['CCS2', 'Potencia (kW) · 75'], 100, ''), null);
+test('applies verified CCS2 power and reachability before suggesting any stop', async () => {
+    assert.equal(hasCompatibleData(['CCS2', '150 kW', 'Operador · Prueba'], 100), 150);
+    assert.equal(hasCompatibleData(['Tipo 2', '150 kW'], 0), null);
+    assert.equal(hasCompatibleData(['CCS2', 'Potencia (kW) · 75'], 100), null);
+    assert.equal(hasCompatibleData(['CCS2', '11 kW'], 0), 11);
+    assert.equal(hasCompatibleData(['CCS2', '11 kW'], 11), 11);
+    assert.equal(hasCompatibleData(['CCS2', '11 kW'], 22), null);
+    assert.equal(hasCompatibleData(['CCS2', '200 kW'], 200), 200);
+    assert.equal(hasCompatibleData(['CCS2', '11 kW AC'], 0), null);
+    assert.equal(hasCompatibleData(['CCS2'], 0), null);
     const released = [];
     const result = await chooseStop({ ...settings, find: async () => [row(1, true)], details: async () => sameSide,
         trial: async () => ({ owner: 7, legs: [leg(160, 97), leg(80, 46)] }), discard: async owner => released.push(owner) });
@@ -195,12 +200,13 @@ test('BMWLauncher plans off the active route and applies the winning session onl
     const mock = { routing, trips, poi, categories, guidance };
     const api = createActions({ async buildAndInitTypedProxy(name) { return mock[Object.keys(mock).find(key => contracts[key].name === name)]; } });
     t.after(() => api.stop());
-    selected = sameSide;
+    selected = Object.assign({}, sameSide, { details: ['CCS2', '11 kW'] });
     await api.command({ action: 'restore', request: 1, bookmark: target });
     const sample = { origin, capacityWh: 80000, availableWh: 28000, kwh100: 20, temperature: 22 };
-    await api.command({ action: 'route', request: 2, energy: sample, preferences: { arrival: 15 } });
+    await api.command({ action: 'route', request: 2, energy: sample, preferences: { arrival: 15, minPower: 0, operator: 'Antiguo' } });
     assert.equal(api.snapshot().plan.chargeStatus, 'ready');
     assert.equal(api.snapshot().stops[0].charging, true);
+    assert.equal(api.snapshot().stops[0].powerKw, 11);
     assert.equal(active, undefined);
     assert.deepEqual(requested, [{ sessionID: 1, routeHandle: 1 }]);
     assert.deepEqual(released, [1]);

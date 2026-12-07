@@ -13,6 +13,8 @@ const createSession = require('../../native/javi-carlab/drivehub-session');
 const { map } = require('../../native/javi-carlab/drivehub-state');
 const { Recorder, pack, play, layerById } = require('../../native/javi-carlab/vendor/kit_record');
 const { drawMapWait } = require('../../native/javi-carlab/panel-wait');
+const { validate, createNavigation } = require('../../native/javi-carlab/navigation-model');
+const styles = require('../../native/javi-carlab/map-style');
 
 const location = { latitude: 40.41, longitude: -3.70 };
 const nav = { state: 'inactive', theme: 'day', points: [], destinations: [], segments: [] };
@@ -32,7 +34,9 @@ function deliver(child) {
             [['urban', 40409000, -3702000, 40409000, -3698000, 40411000, -3702000],
                 ['woodland', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800],
                 ['park', 40410050, -3700400, 40410050, -3700200, 40410200, -3700400],
-                ['water', 40410000, -3700000, 40410000, -3699000, 40410500, -3700000]]]] });
+                ['water', 40410000, -3700000, 40410000, -3699000, 40410500, -3700000],
+                ['canal', 40410010, -3700000, 40410010, -3699000, 40410050, -3700000],
+                ['protected', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800]]]] });
 }
 
 test('BMW panel loads local roads by GPS, keeps day/night geometry and returns to the car after a pan', (t) => {
@@ -55,23 +59,31 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     assert.equal(x, map.x + map.w / 2);
     assert.ok(Math.abs((y - map.y) / map.h - .765) < .001);
     const across100m = { ...location, longitude: location.longitude + 100 / (111319.49 * Math.cos(location.latitude * Math.PI / 180)) };
-    assert.ok(Math.abs(projection.screen(across100m)[0] - x - 125) < 6);
+    assert.ok(Math.abs(projection.screen(across100m)[0] - x - 250) < 12);
     const frame = mode => {
         const cv = new Recorder(1960, 520);
         drawNavigation(cv, { ...nav, theme: mode }, vehicle, 1, 2000, ui);
         assert.equal(ui.tiles.status().ready, true);
         assert.ok([...cv.layersUsed].some(id => layerById.get(id).words.includes(pack('#FC681D'))), 'the frame draws the orange arrow by default');
+        assert.ok([...cv.layersUsed].some(id => layerById.get(id).words.includes(pack('#FF8438'))), 'the perspective button draws the bevelled arrow');
+        const vertical = ui.state.buttons.filter(button => button.x === map.x + 12);
+        assert.equal(vertical.length, 6);
+        vertical.forEach((button, index) => {
+            assert.equal(button.w, 60); assert.equal(button.h, 60);
+            assert.ok(button.y + button.h <= (index + 1 < vertical.length ? vertical[index + 1].y : map.y + map.h));
+        });
         return cv.words();
     };
     const day = frame('day');
-    assert.ok(day.includes(pack('#F0F2F4')));
-    assert.ok(day.includes(pack('#748795')));
-    assert.ok(day.includes(pack([233, 239, 244, 58])));
+    assert.ok(day.includes(pack('#D6E1E9')));
+    assert.ok(day.includes(pack('#A5B6C1')));
+    assert.ok(day.includes(pack([238, 245, 248, 28])));
     const night = frame('night');
-    assert.ok(night.includes(pack('#BAC8D1')));
-    for (const [words, surfaces] of [[day, ['#BBCFB9', '#E4E7EA', '#86BD80', '#9AD28B', '#479DC9']],
-        [night, ['#233B31', '#3B4756', '#326646', '#3D8056', '#216792']]]) {
-        assert.ok(surfaces.every(color => words.includes(pack(color))));
+    assert.ok(night.includes(pack('#536A80')));
+    for (const [words, { terrain }] of [[day, styles.day], [night, styles.night]]) {
+        const layers = ['land', 'protected', 'urban', 'woodland', 'park', 'water', 'canal'];
+        const order = layers.map(kind => words.indexOf(pack(terrain[kind])));
+        assert.ok(order.every((index, i) => index >= 0 && (!i || index > order[i - 1])));
     }
     assert.equal(child.requests.length, 1);
     const centre = [map.x + map.w / 2, map.y + map.h / 2];
@@ -81,19 +93,92 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     assert.ok(ui.state.camera.longitude < location.longitude);
     ui.activate('center');
     ui.update(nav, vehicle, true, 2100);
+    assert.ok(ui.state.camera.longitude < location.longitude);
+    ui.update(nav, vehicle, true, 2750);
     assert.equal(ui.state.camera.longitude, location.longitude);
     ui.activate('zoom-in');
-    ui.update(nav, vehicle, true, 2150);
+    ui.update(nav, vehicle, true, 2800);
     assert.equal(ui.state.camera.zoom, streetZoom);
-    ui.update(nav, vehicle, true, 2370);
-    assert.equal(ui.state.camera.zoom, (streetZoom + 18) / 2);
+    ui.update(nav, vehicle, true, 3020);
+    assert.equal(ui.state.camera.zoom, streetZoom + .5);
     assert.equal(ui.animating(), true);
-    ui.update(nav, vehicle, true, 2590);
-    assert.equal(ui.state.camera.zoom, 18);
+    ui.update(nav, vehicle, true, 3240);
+    assert.equal(ui.state.camera.zoom, streetZoom + 1);
     assert.equal(ui.animating(), false);
     ui.activate('zoom-out');
-    ui.update(nav, vehicle, false, 2600);
+    ui.update(nav, vehicle, false, 3250);
     assert.equal(ui.animating(), false);
+});
+
+test('terrain culling keeps strips crossing the rotated viewport and omits distant meshes', t => {
+    const child = worker(), tiles = createBmwMap(() => {}, () => child);
+    t.after(() => tiles.close());
+    const camera = { ...location, zoom: 16.4, bearing: 49, perspective: true, pitch: 60, viewport: map };
+    tiles.update(camera, true, 1000);
+    const { seq, keys } = child.requests[0];
+    const projection = cameraProjection(camera);
+    const mesh = (kind, corners) => [kind].concat(...corners.map(screen => {
+        const { longitude, latitude } = geo(...projection.toWorld(screen), camera.zoom);
+        return [Math.round(latitude * 1e6), Math.round(longitude * 1e6)];
+    }));
+    const x = map.x, y = map.y;
+    const crossing = mesh('urban', [[x - 120, y + 100], [x + map.w + 120, y + 55], [x + map.w * .6, y + map.h + 46]]);
+    const distant = mesh('park', [[x - 460, y + 20], [x - 430, y + 20], [x - 400, y + 140]]);
+    child.emit('message', { seq, version: 'test', tiles: [[keys[0], [], [crossing, distant]]] });
+    const cv = new Recorder(1960, 520);
+    tiles.draw(cv, false);
+    assert.ok(tiles.status().ready);
+    assert.ok(cv.words().includes(pack(styles.day.terrain.urban)));
+    assert.ok(!cv.words().includes(pack(styles.day.terrain.park)));
+});
+
+test('active route traffic reaches the ETA card only for the matching route and a valid delay', t => {
+    const ui = createNavigationUI({}, () => {}), model = createNavigation(), cv = new Recorder(1960, 520), labels = [];
+    t.after(() => ui.close());
+    const vehicle = { location };
+    const report = { ...nav, version: 1, at: 1000, state: 'active', routeKey: '2:4', route: null,
+        electricRouting: null, destinationsKnown: true, destinations: [{ position: location, charging: false, final: true,
+            seconds: 1200, metres: 18300 }] };
+    const traffic = { key: '2:4', status: 'slow', delaySeconds: 420 };
+    assert.equal(validate({ ...report, traffic: { ...traffic, key: '2:3' } }), false);
+    assert.equal(validate({ ...report, traffic: { status: 'delay', key: '2:4' } }), false);
+    assert.equal(validate({ ...report, traffic: { ...traffic, delaySeconds: -1 } }), false);
+    assert.equal(validate({ ...report, traffic }), true);
+    cv.text = value => labels.push(value);
+    const show = data => {
+        model.receive(data, data.at);
+        const current = model.snapshot(data.at);
+        labels.length = 0;
+        ui.update(current, vehicle, true, data.at);
+        drawNavigation(cv, current, vehicle, 1, data.at, ui);
+    };
+    show({ ...report, traffic });
+    assert.ok(labels.includes('Tráfico lento'));
+    assert.ok(labels.includes('+7 min'));
+    assert.ok(labels.includes('20 min'));
+    show({ ...report, at: 2000, routeKey: '2:5' });
+    assert.ok(!labels.includes('Tráfico lento') && !labels.includes('+7 min'));
+    assert.ok(labels.includes('20 min'));
+});
+
+test('BMW navigation prepares the local map before opening and reuses it across a return to iDrive', t => {
+    const child = worker(), options = { createNavigationMap: invalidate => createBmwMap(invalidate, () => child) };
+    const ui = createNavigationUI(options, () => {});
+    t.after(() => ui.close());
+    const vehicle = { location, speed: 0 };
+    ui.warmMap(vehicle, 1000);
+    assert.equal(child.requests.length, 1);
+    deliver(child);
+    assert.equal(ui.tiles.status().ready, false, 'the warmed map owns no foreground frame');
+    ui.update(nav, vehicle, true, 1100);
+    drawNavigation(new Recorder(1960, 520), nav, vehicle, 1, 1100, ui);
+    assert.equal(ui.tiles.status().ready, true);
+    ui.reset(true);
+    ui.warmMap(vehicle, 1200);
+    ui.update(nav, vehicle, true, 1220);
+    drawNavigation(new Recorder(1960, 520), nav, vehicle, 1, 1220, ui);
+    assert.equal(ui.tiles.status().ready, true);
+    assert.equal(child.requests.length, 1, 'reopening uses the existing tile window');
 });
 
 test('BMW map requests nearby points once, draws a selectable POI and cancels when hidden', t => {
@@ -111,7 +196,7 @@ test('BMW map requests nearby points once, draws a selectable POI and cancels wh
     const frame = { ...nav, controls: { ...controls, mapPois: { origin: location, at: 1100, items: [parking] } } };
     ui.update(frame, cameraVehicle, true, 1100);
     ui.update(frame, cameraVehicle, true, 1150);
-    assert.deepEqual(sent, [{ action: 'map-pois', origin: location }]);
+    assert.deepEqual(sent, [{ action: 'map-pois', origin: location, types: ['charger', 'parking', 'fuel', 'poi'] }]);
     const scene = require('../../native/javi-carlab/navigation-scene');
     const hit = scene.hits(ui.state).find(item => item.id === 'map-poi:1:17');
     assert(hit);
@@ -124,6 +209,49 @@ test('BMW map requests nearby points once, draws a selectable POI and cancels wh
     assert.equal(scene.hits(ui.state).length, 0);
 });
 
+test('local BMW POIs appear without OAP, open a local card and restore the map', t => {
+    const child = worker(), sent = [];
+    const ui = createNavigationUI({
+        createNavigationMap: invalidate => createBmwMap(invalidate, () => child),
+        navigationCommand(command) { sent.push(command.action); return true; }
+    }, () => {});
+    t.after(() => ui.close());
+    const vehicle = { location, speed: 0 };
+    const scene = require('../../native/javi-carlab/navigation-scene');
+    ui.update(nav, vehicle, true, 1000);
+    deliver(child);
+    drawNavigation(new Recorder(1960, 520), nav, vehicle, 1, 1000, ui);
+    ui.update(nav, vehicle, true, 1500);
+    const request = child.requests.at(-1), camera = ui.state.camera;
+    assert.ok(request.poiKeys.length && request.poiKeys.length <= 12);
+    deliver(child);
+    const screen = [map.x + 820, map.y + 224];
+    const candidate = { ...geo(...cameraProjection(camera).toWorld(screen), camera.zoom),
+        id: 'member.NDS:72', category: 16020, name: 'Hospital local de prueba' };
+    child.emit('message', { seq: request.seq, version: 'test', mapNames: [], roadNames: [], localPois: [candidate] });
+    const [hit] = scene.hits(ui.state, ui.tiles.localPois());
+    assert.equal(hit.id, 'local-poi:member.NDS:72');
+    ui.touch('down', screen[0], screen[1]);
+    ui.touch('up', screen[0], screen[1]);
+    assert.equal(ui.state.panel, 'map-place');
+    assert.equal(ui.state.pointCard.point.name, candidate.name);
+    assert.deepEqual(sent, []);
+    ui.update(nav, vehicle, true, 1700);
+    assert.equal(ui.state.pointCard.point.categoryLabel, 'Centro sanitario');
+    ui.activate('point-back');
+    assert.equal(ui.state.panel, 'none');
+    assert.deepEqual(ui.state.camera, camera);
+
+    ui.state.preferences['poi-poi'] = false;
+    assert.deepEqual(scene.hits(ui.state, ui.tiles.localPois()), []);
+    ui.state.preferences['poi-poi'] = true;
+    ui.activate(hit.id);
+    assert.equal(ui.state.panel, 'map-place');
+    ui.update(nav, vehicle, false, 1800);
+    assert.equal(ui.state.panel, 'none');
+    assert.equal(ui.state.pointCard, undefined);
+});
+
 test('BMW panel distinguishes road widths at the same camera depth in both themes', (t) => {
     const child = worker(), panel = createBmwMap(() => {}, () => child);
     t.after(() => panel.close());
@@ -132,15 +260,15 @@ test('BMW panel distinguishes road widths at the same camera depth in both theme
     const kinds = ['service', 'local', 'collector', 'arterial', 'highway'];
     const lines = kinds.map(kind => [kind, 40410000, -3701000, 40410000, -3699000]);
     child.emit('message', { seq: request.seq, tiles: [[request.keys[0], lines, []]], version: 'test' });
-    for (const [night, colors] of [[false, ['#A1ADB4', '#FCFDFD', '#FAFBFB', '#FAE9C0', '#F4D597']],
-        [true, ['#798995', '#B3C0CA', '#C3CFD8', '#DECDAA', '#EBC989']]]) {
+    for (const [night, profile] of [[false, styles.day], [true, styles.night]]) {
         const widths = new Map(), cv = new Recorder(1960, 520);
         panel.draw(cv, night);
         const output = new Recorder(1960, 520);
         output.line = (x1, y1, x2, y2, width, color) => widths.set(pack(color), width);
         play(cv.words(), output);
-        const fills = colors.map(color => widths.get(pack(color)));
-        assert.ok(fills.every((width, i) => width > (i === 0 ? 0 : fills[i - 1])));
+        const fills = kinds.map(kind => widths.get(pack(profile.road[kind][0])));
+        assert.ok(fills.every((width, i) => Number.isFinite(width) && (!i || width > fills[i - 1])));
+        assert.ok(fills.at(-1) > 4 * fills[0]);
     }
 });
 
@@ -224,11 +352,51 @@ test('moving route emits the same clipped lines as geographic projection in both
             const line = projection.segment(projection.ground(route[i]), projection.ground(point));
             return line && clipSegment(line[0], line[1], map);
         }).filter(Boolean);
-        for (const [a, b] of segments) expected.line(...a, ...b, 11, night ? '#143A5C' : '#FFFFFF');
-        for (const [a, b] of segments) expected.line(...a, ...b, 6, night ? '#74C0FF' : '#2375CD');
+        const stroke = styles.routeStyle(camera.zoom, night);
+        assert.ok(Math.abs(stroke.width - 5.6) < 1e-8);
+        for (const [a, b] of segments) expected.line(...a, ...b, stroke.outer, night ? '#143A5C' : '#F5F8FC');
+        for (const [a, b] of segments) expected.line(...a, ...b, stroke.width, night ? '#74C0FF' : '#2375CD');
         assert.ok(expected.words().length > 0);
         layer.draw(actual, route, camera, projection, map, night);
         assert.deepEqual(actual.words(), expected.words());
+    }
+});
+
+test('long route draws only visible ranges and preserves crossing segments at the horizon and dateline', () => {
+    const { createRouteLayer } = require('../../native/javi-carlab/navigation-route-layer');
+    const box = { ...map, x: map.x + 82, w: map.w - 200 };
+    const path = Array.from({ length: 1025 }, (_, i) => ({
+        latitude: location.latitude + .06 * Math.sin(i / 17), longitude: location.longitude + (i - 512) * .007
+    }));
+    // Both endpoints of this piece can be outside the viewport.
+    path[512].longitude -= .06;
+    path[513].longitude += .06;
+    path[512].latitude = path[513].latitude = location.latitude;
+    const wrapped = path.map(p => ({ latitude: p.latitude, longitude: ((p.longitude + 183.69 + 540) % 360) - 180 }));
+    const scenarios = [
+        { route: path, camera: { ...location, bearing: 47, zoom: 16, perspective: true, pitch: 65, streetView: true }, cull: true },
+        { route: wrapped, camera: { latitude: location.latitude, longitude: 179.99, bearing: 92, zoom: 14 }, cull: true },
+        { route: path, camera: { ...location, bearing: 90, zoom: 15, perspective: true, pitch: 85 }, cull: false }
+    ];
+    for (const { route, camera, cull } of scenarios) {
+        camera.viewport = box;
+        const raw = cameraProjection(camera), segments = [];
+        for (let i = 1; i < route.length; i++) {
+            const line = raw.segment(raw.ground(route[i - 1]), raw.ground(route[i]));
+            const clipped = line && clipSegment(line[0], line[1], box);
+            if (clipped) segments.push(clipped);
+        }
+        assert.ok(segments.length);
+        const actual = new Recorder(1960, 520), expected = new Recorder(1960, 520);
+        const stroke = styles.routeStyle(camera.zoom, false);
+        for (const [a, b] of segments) expected.line(...a, ...b, stroke.outer, stroke.edge);
+        for (const [a, b] of segments) expected.line(...a, ...b, stroke.width, stroke.ink);
+        let projected = 0;
+        const projection = Object.assign({}, raw, { groundWorld(...points) { projected++; return raw.groundWorld(...points); } });
+        createRouteLayer().draw(actual, route, camera, projection, box, false);
+        assert.deepEqual(actual.words(), expected.words());
+        if (cull) assert.ok(projected < route.length / 2);
+        else { assert.equal(raw.groundBounds(box), null); assert.ok(projected >= route.length); }
     }
 });
 
@@ -257,7 +425,7 @@ test('street view plots only verified BMW charging and parking positions above t
         latitude: location.latitude + .001, longitude: location.longitude - .001 };
     const unresolved = { ...charger, id: 'unresolved', positionState: 'pending', longitude: location.longitude + .001 };
     const parking = { id: 'parking', type: 'parking', positionState: 'ready',
-        latitude: location.latitude - .0005, longitude: location.longitude + .0013 };
+        latitude: location.latitude + .0002, longitude: location.longitude + .0013 };
     const snapshot = { ...nav, controls: { results: [charger, unresolved, parking] } };
     const vehicle = { location };
     ui.update(snapshot, vehicle, true, 1000);
@@ -302,6 +470,18 @@ test('camera moves smoothly between orientations and keeps manual zoom until rec
     ui.activate('center');
     ui.update(nav, { ...moving, speed: 100 }, true, 6700);
     assert(ui.state.camera.zoom < manual);
+
+    const x = map.x + map.w / 2, y = map.y + map.h / 2;
+    ui.touch('down', x, y);
+    ui.touch('move', x + 44, y);
+    ui.touch('up', x + 44, y);
+    const explored = ui.state.camera.longitude;
+    assert.equal(ui.state.follow, false);
+    ui.activate('orientation');
+    for (let at = 6800; at <= 8500; at += 100) ui.update(nav, moving, true, at);
+    assert.equal(ui.state.camera.bearing, 90);
+    assert.equal(ui.state.camera.pitch, 71);
+    assert.equal(ui.state.camera.longitude, explored);
 });
 
 test('closing independent artwork owners releases the registered pixel buffers', () => {
@@ -314,7 +494,7 @@ test('closing independent artwork owners releases the registered pixel buffers',
     first.close(); second.close(); assert.equal(imageById.size, old);
 });
 
-test('BMW map stops a pending read when left and discards the obsolete reply', (t) => {
+test('BMW map accepts a pending read while hidden but draws only inside the launcher', (t) => {
     const children = [];
     const map = createBmwMap(() => {}, () => {
         const child = worker();
@@ -328,15 +508,12 @@ test('BMW map stops a pending read when left and discards the obsolete reply', (
     assert.equal(children.length, 0);
     map.update(camera, true, 1000);
     map.update(camera, false, 1250);
-    assert.equal(children[0].killed, true);
+    assert.equal(children[0].killed, undefined);
     deliver(children[0]);
     map.draw(recorder, false);
     assert.equal(recorder.words().length, 0);
     map.update(camera, true, 1500);
-    assert.equal(children.length, 2);
-    map.draw(recorder, false);
-    assert.equal(map.status().ready, false);
-    deliver(children[1]);
+    assert.equal(children.length, 1);
     map.draw(recorder, false);
     assert.equal(map.status().ready, true);
     map.update({ ...camera, longitude: 25 }, true, 2000);
@@ -366,7 +543,7 @@ test('perspective foreshortens distant streets and inverts touch with a rotated 
     assert.ok(view.clipTriangle([[0, 0], [1, 0], [0, view.near + 10]]).flat().every(Number.isFinite));
 });
 
-test('BMW map draws first without models and only adds them in the perspective view', (t) => {
+test('BMW map draws first and adds the verified roofs to both camera modes', (t) => {
     const child = worker(), bmw = createBmwMap(() => {}, () => child);
     t.after(() => bmw.close());
     const cv = new Recorder(1960, 520);
@@ -380,18 +557,21 @@ test('BMW map draws first without models and only adds them in the perspective v
     const detail = child.requests[1];
     assert.equal(detail.models, true);
     const east = Math.round(location.longitude / degrees), north = Math.round(location.latitude / degrees);
-    child.emit('message', { seq: detail.seq, version: 'test', tiles: [], models: [{
-        points: [[east, north, 1700], [east + 3000, north, 1700], [east, north + 3000, 1700]],
-        indices: [0, 1, 2]
-    }] });
+    const models = [{ points: [[east, north, 1700], [east + 3000, north, 1700], [east, north + 3000, 1700]],
+        indices: [0, 1, 2] }];
+    child.emit('message', { seq: detail.seq, version: 'test', tiles: [], models });
     bmw.draw(cv.reset(), false);
-    const roof = pack([241, 246, 251, 255]);
+    const roof = pack([232, 237, 239, 255]);
     assert.ok(cv.words().length > ground, 'adds the elevated roof to the frame');
     assert.ok(cv.words().includes(roof));
     bmw.update({ ...camera, perspective: false }, true, 600);
+    const planar = child.requests.at(-1);
+    assert.equal(planar.models, true);
+    child.emit('message', { seq: planar.seq, version: 'test', models,
+        tiles: [[planar.keys[0], [['linked', 40410000, -3703000, 40410000, -3697000]], []]] });
     bmw.draw(cv.reset(), false);
-    assert.ok(!cv.words().includes(roof));
-    assert.equal(child.requests.at(-1).models, undefined);
+    assert.ok(cv.words().includes(roof), 'the overhead view uses the real roof outline at ground level');
+    assert.equal(child.requests.at(-1).models, true);
 });
 
 test('screen settings and renderer visibility start and stop the BMW map separately from AA', async (t) => {
@@ -424,9 +604,9 @@ test('screen settings and renderer visibility start and stop the BMW map separat
     select('bmw');
     assert.equal(children.length, 1);
     select('aa');
-    assert.equal(children[0].killed, true);
+    assert.equal(children[0].killed, undefined);
     select('bmw');
-    assert.equal(children.length, 2);
+    assert.equal(children.length, 1);
     gpu.emit('state', { covered: true, onScreen: false });
-    assert.equal(children[1].killed, true);
+    assert.equal(children[0].killed, undefined);
 });

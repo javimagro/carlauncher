@@ -72,18 +72,34 @@ function cameraProjection(camera) {
         result[1] = dy * cos - dx * sin;
         return result;
     }
-    function ground(point) {
+    function groundInto(point, result) {
         const [px, py] = point.mercator || world(point, 0);
-        return groundWorld(px, py);
+        return groundWorld(px, py, result);
     }
-    function display([across, down]) {
+    function ground(point) {
+        return groundInto(point);
+    }
+    function displayInto([across, down], result) {
         const weight = 1 - down * depth;
-        return [x + across / weight, y + down * vertical / weight];
+        result[0] = x + across / weight;
+        result[1] = y + down * vertical / weight;
+        return result;
+    }
+    function display(point) {
+        return displayInto(point, [0, 0]);
     }
     function toWorld([sx, sy]) {
         const down = (sy - y) / (vertical + (sy - y) * depth);
         const across = (sx - x) * (1 - down * depth);
         return [cx + across * cos - down * sin, cy + across * sin + down * cos];
+    }
+    function groundBounds(rect) {
+        const right = rect.x + rect.w, bottom = rect.y + rect.h;
+        // A rectangle containing the horizon has no finite ground bounds.
+        if (Math.min(vertical + (rect.y - y) * depth, vertical + (bottom - y) * depth) <= 1e-8) return null;
+        const corners = [[rect.x, rect.y], [right, rect.y], [right, bottom], [rect.x, bottom]].map(toWorld);
+        const xs = corners.map(point => point[0] / scale), ys = corners.map(point => point[1] / scale);
+        return { west: Math.min(...xs), east: Math.max(...xs), north: Math.min(...ys), south: Math.max(...ys), centre: cx / scale };
     }
     // On the ground plane, inverse depth varies linearly with screen height.
     // Keep distant streets readable and bound the stroke near the camera.
@@ -121,7 +137,8 @@ function cameraProjection(camera) {
         }
         return (polygon.length === 4 ? [polygon[0], polygon[1], polygon[3], polygon[2]] : polygon).map(projectVertex);
     }
-    return { ground, groundWorld, near, display, toWorld, screen, segment, clipTriangle, scale, strokeScale, elevated };
+    return { ground, groundInto, groundWorld, groundBounds, near, display, displayInto, toWorld,
+        screen, segment, clipTriangle, scale, strokeScale, elevated };
 }
 function project(point, camera) {
     return cameraProjection(camera).screen(point);

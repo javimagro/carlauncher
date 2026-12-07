@@ -1,9 +1,12 @@
 'use strict';
 
 const layout = require('./navigation-layout');
+const { navigationMarkerScale } = require('./navigation-vehicle-marker');
 const { fit, project } = require('./navigation-map');
+const { localPoiStyles } = require('./map-style');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
 const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
+const poiTypes = { charger: 'Cargadores', parking: 'Aparcamientos', fuel: 'Gasolineras', poi: 'Otros puntos de BMW' };
 const noPoints = [];
 function switching(s) {
     const data = s.controls || {};
@@ -43,6 +46,7 @@ function itinerary(s) {
 }
 function selectedStop(s) { return s.routeFocus && itinerary(s).find(p => p.action === s.routeFocus); }
 function targets(s) {
+    if (s.panel === 'map-place') return s.pointCard ? [s.pointCard.point] : [];
     if (s.panel === 'search' && !s.keyboard) return layout.visibleResults(s).filter(valid);
     if (s.panel === 'detail') return [s.controls && s.controls.selected].filter(valid);
     if (s.panel === 'route') {
@@ -57,7 +61,8 @@ function frame(s) {
     if (camera) { s.camera = camera; s.follow = false; }
     return camera;
 }
-function markers(s) {
+function markers(s, localPois = noPoints) {
+    if (s.panel === 'map-place') return s.pointCard ? [s.pointCard.point] : [];
     if (s.panel === 'search' && !s.keyboard) return layout.visibleResults(s).filter(valid).map((r) =>
         Object.assign({}, r, { action: 'result:' + r.id, kind: 'number', label: String(r.number) }));
     if (s.panel === 'detail') {
@@ -71,46 +76,73 @@ function markers(s) {
     // Plot only BMW POIs whose coordinates have actually been resolved.
     // Search results can otherwise still contain just a name and a distance.
     if (s.panel === 'none' && s.camera && s.camera.zoom >= 14) {
+        const enabled = type => !s.preferences || s.preferences['poi-' + type] !== false;
         const results = s.controls && s.controls.results || [];
-        for (const result of results.filter(p => poiKinds[p.type] && p.positionState === 'ready' && valid(p)).slice(0, 10)) {
+        for (const result of results.filter(p => poiKinds[p.type] && enabled(p.type) && p.positionState === 'ready' && valid(p)).slice(0, 10)) {
             const kind = poiKinds[result.type];
             if (!list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
                 list.push(Object.assign({ kind, action: 'result:' + result.id }, result));
         }
         for (const result of s.mapPois || []) {
             const kind = poiKinds[result.type];
-            if (kind && !list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
+            if (kind && enabled(result.type) && !list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
                 list.push(Object.assign({ kind, ambient: true, action: 'map-poi:' + result.id }, result));
+        }
+        const resolved = list.slice();
+        for (const result of localPois) {
+            const style = localPoiStyles[result.category];
+            if (!style || !enabled(style.type) || s.camera.zoom < style.min || !valid(result)) continue;
+            const kind = poiKinds[style.type];
+            const duplicate = resolved.some(p => p.kind === kind && (p.action || p.ambient) &&
+                Math.abs(p.latitude - result.latitude) < .00014 &&
+                Math.abs(p.longitude - result.longitude) < .00020);
+            if (!duplicate) list.push(localMarker(result, style));
         }
     }
     return list;
 }
-function placedMarkers(s, screen) {
+function localMarker(result, style = localPoiStyles[result.category]) {
+    return Object.assign({ kind: poiKinds[style.type], glyph: style.glyph, categoryLabel: style.label,
+        priority: style.priority, ambient: true, action: 'local-poi:' + result.id }, result);
+}
+function placedMarkers(s, screen, localPois) {
     const box = layout.viewport(s), placed = [], raised = [];
     const vehicle = s.panel === 'none' && s.visualLocation ? screen(s.visualLocation) : null;
+    const markerScale = navigationMarkerScale(s.orientation);
+    const panel = layout.panel(s), eta = layout.eta();
+    const ambientObstacles = s.nav && s.nav.state === 'active' ? [eta] : [];
+    if (!s.nav || s.nav.state !== 'active' || !s.nav.instruction) {
+        ambientObstacles.push({ x: panel.x, y: panel.y, w: layout.searchWidth,
+            h: 52 + (s.quickDestinations || []).length * 51 });
+    } else ambientObstacles.push({ x: panel.x, y: panel.y, w: layout.searchWidth, h: 88 });
     let ambient = 0;
-    for (const marker of markers(s)) {
+    const perGlyph = new Map();
+    for (const marker of markers(s, localPois)) {
         if (marker.kind === 'origin' && s.location && s.panel === 'none') continue;
         const point = screen(marker);
         if (!point) continue;
         const [x, y] = point;
         if (x < box.x + 22 || x > box.x + box.w - 22 || y < box.y + 22 || y > box.y + box.h - 22) continue;
         const lifted = s.camera.perspective && (marker.ambient || ['charge', 'parking'].includes(marker.kind)) && y >= box.y + 52;
-        if (marker.ambient && (ambient >= 12 || y < box.y + 54 ||
-            vehicle && Math.abs(x - vehicle[0]) < 40 && Math.abs(y - vehicle[1]) < 52 ||
+        const glyphCount = perGlyph.get(marker.glyph) || 0;
+        if (marker.ambient && (ambient >= 12 || marker.category && glyphCount >= 3 || y < box.y + 54 ||
+            ambientObstacles.some(o => x + 20 > o.x && x - 20 < o.x + o.w &&
+                y + 20 > o.y && y - (lifted ? 48 : 20) < o.y + o.h) ||
+            vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale ||
             placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54))) continue;
-        if (marker.ambient) ambient++;
         if (lifted && raised.some(p => Math.abs(x - p[0]) < 40 && Math.abs(y - p[1]) < 42)) continue;
+        if (marker.ambient) ambient++;
+        if (marker.category) perGlyph.set(marker.glyph, glyphCount + 1);
         if (lifted) raised.push(point);
         placed.push({ marker, x, y, lifted });
     }
     return placed;
 }
-function hits(s) {
+function hits(s, localPois) {
     if (!s.camera) return [];
-    return placedMarkers(s, marker => project(marker, s.camera)).filter(p => p.marker.action).map(({ marker, x, y, lifted }) => ({
+    return placedMarkers(s, marker => project(marker, s.camera), localPois).filter(p => p.marker.action).map(({ marker, x, y, lifted }) => ({
         id: s.panel === 'route' ? 'marker:' + marker.action : marker.action,
         x: x - 22, y: y - (lifted ? 52 : 22), w: 44, h: lifted ? 74 : 44
     }));
 }
-module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, markers, placedMarkers, hits, switching };
+module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, localMarker, markers, placedMarkers, hits, switching, poiTypes };

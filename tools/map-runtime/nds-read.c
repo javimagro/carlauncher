@@ -203,6 +203,32 @@ static int read_trees(sqlite3 *db) {
     return ok && rc == SQLITE_DONE;
 }
 
+static int read_map_names(sqlite3 *db) {
+    /* Keep independent budgets so a dense set of landmarks cannot starve the
+     * municipality and settlement hierarchy. The worker decodes both later. */
+    const char *sql = "SELECT namedObjectId,ndsData FROM namedObjectTable "
+        "WHERE CASE substr(ndsData,1,2) "
+        "WHEN x'000e' THEN length(ndsData) BETWEEN 21 AND 160 "
+        "WHEN x'0009' THEN length(ndsData) BETWEEN 24 AND 512 "
+        "WHEN x'000a' THEN length(ndsData) BETWEEN 24 AND 512 END";
+    sqlite3_stmt *rows = NULL;
+    int ok = sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK, rc = SQLITE_ERROR;
+    size_t written = 0;
+    unsigned counts[2] = {0, 0};
+    if (ok) while ((rc = sqlite3_step(rows)) == SQLITE_ROW) {
+        const unsigned char *blob = sqlite3_column_blob(rows, 1);
+        sqlite3_int64 id = sqlite3_column_int64(rows, 0);
+        if (!blob || id <= 0 || id > UINT32_MAX) { ok = 0; break; }
+        unsigned *count = &counts[blob[1] == 14];
+        if (*count >= 8192) continue;
+        if (!write_blob(rows, 1, (uint32_t)id, &written)) { ok = 0; break; }
+        ++*count;
+        if (counts[0] == 8192 && counts[1] == 8192) break;
+    }
+    sqlite3_finalize(rows);
+    return ok && (rc == SQLITE_DONE || (counts[0] == 8192 && counts[1] == 8192));
+}
+
 static int read_relief_metadata(sqlite3 *db) {
     const char *sql = "SELECT u.buildingBlockId,u.buildingBlockMetadata FROM urBuildingBlockVersionTable u "
         "JOIN buildingBlockTable b USING(buildingBlockId) WHERE u.updateAreaId=-1 AND b.buildingBlockType=8 LIMIT 1";
@@ -211,6 +237,64 @@ static int read_relief_metadata(sqlite3 *db) {
     int ok = sqlite3_prepare_v2(db, sql, -1, &row, NULL) == SQLITE_OK && sqlite3_step(row) == SQLITE_ROW &&
         write_blob(row, 1, (uint32_t)sqlite3_column_int(row, 0), &written);
     sqlite3_finalize(row);
+    return ok;
+}
+
+static uint32_t morton_axis(uint64_t code) {
+    uint32_t axis = 0;
+    for (unsigned bit = 0; bit < 32; ++bit) axis |= (uint32_t)((code >> (2 * bit)) & 1) << bit;
+    return axis;
+}
+
+static sqlite3_int64 poi_morton(int32_t east, int32_t north) {
+    uint64_t code = 0;
+    for (unsigned bit = 0; bit < 32; ++bit) {
+        code |= (uint64_t)(((uint32_t)east >> bit) & 1) << (2 * bit);
+        code |= (uint64_t)(((uint32_t)north >> bit) & 1) << (2 * bit + 1);
+    }
+    return code > INT64_MAX ? INT64_MIN + (sqlite3_int64)(code & INT64_MAX) : (sqlite3_int64)code;
+}
+
+static int read_pois(sqlite3 *db, int count, char **args) {
+    const char *sql =
+        "SELECT poiId,catId,mortonCode,"
+        "(SELECT nameString FROM poiNameStringCollTable n WHERE n.poiId=p.poiId "
+        "AND n.nameStringRelationType=6 AND n.nameStringUsageType=2 ORDER BY n.seqNr LIMIT 1) "
+        "FROM poiTable p WHERE mortonCode BETWEEN ?1 AND ?2 "
+        "AND catId IN (11020,11030,11040,12000,13000,14010,14030,14050,14060,14080,15030,16020,"
+        "20020,20040,20050,20070,21060,21070,21090) ORDER BY mortonCode LIMIT 128";
+    sqlite3_stmt *rows = NULL;
+    int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK;
+    size_t written = 0;
+    for (int i = 0; ok && i < count; ++i) {
+        char *end, *next;
+        long x = strtol(args[i], &end, 10);
+        if (end == args[i] || *end != ':' || x < -8192 || x >= 8192) { ok = 0; break; }
+        long y = strtol(end + 1, &next, 10);
+        if (next == end + 1 || *next || y < -4096 || y >= 4096) { ok = 0; break; }
+        const int32_t step = 1 << 18;
+        int32_t east = (int32_t)(x * step), north = (int32_t)(y * step);
+        sqlite3_bind_int64(rows, 1, poi_morton(east, north));
+        sqlite3_bind_int64(rows, 2, poi_morton(east + (step - 1), north + (step - 1)));
+        int rc;
+        while ((rc = sqlite3_step(rows)) == SQLITE_ROW) {
+            sqlite3_int64 id = sqlite3_column_int64(rows, 0);
+            uint64_t coordinate = (uint64_t)sqlite3_column_int64(rows, 2);
+            const unsigned char *name = sqlite3_column_text(rows, 3);
+            int size = sqlite3_column_bytes(rows, 3);
+            if (id <= 0 || id > UINT32_MAX || !name || size < 1 || size > 200) continue;
+            unsigned char payload[12];
+            put32(payload, (uint32_t)sqlite3_column_int(rows, 1));
+            put32(payload + 4, morton_axis(coordinate));
+            put32(payload + 8, morton_axis(coordinate >> 1));
+            ok = write_header((uint32_t)id, sizeof(payload) + (size_t)size, &written) &&
+                fwrite(payload, 1, sizeof(payload), stdout) == sizeof(payload) &&
+                fwrite(name, 1, (size_t)size, stdout) == (size_t)size;
+            if (!ok) break;
+        }
+        if (rc != SQLITE_DONE || sqlite3_reset(rows) != SQLITE_OK) ok = 0;
+    }
+    sqlite3_finalize(rows);
     return ok;
 }
 
@@ -267,6 +351,11 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[1], "tiles")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT ndsData FROM bmdTileTable WHERE id=?1", 1);
         else if (argc == 3 && !strcmp(argv[1], "trees")) ok = read_trees(db);
+        else if (argc == 3 && !strcmp(argv[1], "map-names")) ok = read_map_names(db);
+        else if (!strcmp(argv[1], "road-names")) ok = read_blobs(db, argc - 3, argv + 3,
+            "SELECT ndsData FROM namedObjectTable WHERE namedObjectId=?1 "
+            "AND substr(ndsData,1,2)=x'000b' AND length(ndsData) BETWEEN 24 AND 512", 0);
+        else if (!strcmp(argv[1], "map-pois")) ok = read_pois(db, argc - 3, argv + 3);
         else if (!strcmp(argv[1], "bodies")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT bodyGeometryBlob FROM bodyGeometryBlobTable WHERE blobId=?1", 0);
         else if (argc == 3 && !strcmp(argv[1], "relief-metadata")) ok = read_relief_metadata(db);

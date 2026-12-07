@@ -1,0 +1,197 @@
+'use strict';
+
+const { clipSegment } = require('./navigation-map');
+const { roadOrder, withOpacity } = require('./map-style');
+
+const roadsByKind = new WeakMap();
+const continuationCosine = -.93;
+const bridgeCasingScale = 1.18;
+
+function endpointKey(point) {
+    const position = point && point.mercator;
+    return position && (position[0] % 256) + ',' + position[1];
+}
+function outward(point, next) {
+    if (!next || !next.mercator) return null;
+    const dx = (next.mercator[0] - point.mercator[0] + 384) % 256 - 128;
+    const dy = next.mercator[1] - point.mercator[1], length = Math.hypot(dx, dy);
+    return length ? [dx / length, dy / length] : null;
+}
+
+function bridgeJoins(bridges, surface) {
+    const joins = [];
+    if (!bridges || !surface) return joins;
+    for (const kind of Object.keys(bridges)) {
+        const roads = surface[kind];
+        if (!roads) continue;
+        const endpoints = new Map();
+        for (const road of bridges[kind]) {
+            const last = road.points.length - 1;
+            if (last < 1) continue;
+            for (const i of [0, last]) {
+                const point = road.points[i], key = endpointKey(point);
+                const direction = key && outward(point, road.points[i === 0 ? 1 : last - 1]);
+                if (!direction) continue;
+                const join = { point, direction, kind, number: road.numberKey, name: road.nameKey };
+                const list = endpoints.get(key);
+                if (list) list.push(join);
+                else endpoints.set(key, [join]);
+                joins.push(join);
+            }
+        }
+        for (const road of roads) {
+            const last = road.points.length - 1;
+            if (last < 1) continue;
+            for (const i of [0, last]) {
+                const point = road.points[i], candidates = endpoints.get(endpointKey(point));
+                if (!candidates) continue;
+                const next = road.points[i === 0 ? 1 : last - 1], direction = outward(point, next);
+                if (!direction) continue;
+                for (const join of candidates) {
+                    if (join.number && road.numberKey && join.number !== road.numberKey ||
+                        join.name && road.nameKey && join.name !== road.nameKey ||
+                        join.direction[0] * direction[0] + join.direction[1] * direction[1] > continuationCosine) continue;
+                    if (join.next && endpointKey(join.next) !== endpointKey(next)) join.ambiguous = true;
+                    else join.next = next;
+                }
+            }
+        }
+    }
+    return joins.filter(join => join.next && !join.ambiguous);
+}
+
+function groupedRoads(roads) {
+    let cached = roadsByKind.get(roads);
+    if (!cached) {
+        const groups = [];
+        for (const road of roads) {
+            const level = road.structure === 'tunnel' ? 0 : road.structure === 'bridge' ? 2 : 1;
+            const kinds = groups[level] || (groups[level] = Object.create(null));
+            if (!kinds[road.kind]) kinds[road.kind] = [];
+            kinds[road.kind].push(road);
+        }
+        cached = { groups, joins: bridgeJoins(groups[2], groups[1]) };
+        roadsByKind.set(roads, cached);
+    }
+    return cached;
+}
+
+function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1, casingScale = 1) {
+    const { overlaps, groundInto, displayInto, near, segment, strokeScale } = projection;
+    const right = area.x + area.w, bottom = area.y + area.h, behind = 16;
+    const outcode = ([x, y]) => (x < area.x ? 1 : x > right ? 2 : 0) | (y < area.y ? 4 : y > bottom ? 8 : 0);
+    function vertex(point, ground, screen) {
+        groundInto(point, ground);
+        return ground[1] > near ? behind : outcode(displayInto(ground, screen));
+    }
+    // Both endpoints are carried into the next segment without allocating new
+    // arrays or repeating the perspective divide for their shared vertex.
+    let previousGround = [0, 0], nextGround = [0, 0], previousScreen = [0, 0], nextScreen = [0, 0];
+    const deferred = order.some(kind => styles[kind] && styles[kind].casing) ? [] : null;
+    let visibleRoads = false;
+    for (const kind of order) {
+        const style = styles[kind], lines = groups[kind];
+        if (!style || !lines) continue;
+        const ink = withOpacity(style.ink, opacity);
+        const casing = style.casing && withOpacity(style.casing, opacity);
+        const casingWidth = Math.min(2, style.edge * casingScale);
+        for (const road of lines) {
+            if (road.points.length < 2 || !overlaps(road.bounds)) continue;
+            let previousCode = vertex(road.points[0], previousGround, previousScreen);
+            for (let i = 1; i < road.points.length; i++) {
+                const nextCode = vertex(road.points[i], nextGround, nextScreen);
+                if (!(previousCode & nextCode)) {
+                    let a = previousScreen, b = nextScreen, needsClip = previousCode | nextCode;
+                    if (needsClip & behind) {
+                        [a, b] = segment(previousGround, nextGround);
+                        needsClip = outcode(a) | outcode(b);
+                    }
+                    const clipped = needsClip && clipSegment(a, b, area);
+                    if (!needsClip || clipped) {
+                        if (clipped) [a, b] = clipped;
+                        const scale = strokeScale((a[1] + b[1]) / 2);
+                        const width = style.width * scale;
+                        const edge = casingWidth * scale;
+                        if (casing && edge >= .35) cv.line(a[0], a[1], b[0], b[1], width + 2 * edge, casing);
+                        if (deferred) deferred.push(a[0], a[1], b[0], b[1], width, ink);
+                        else cv.line(a[0], a[1], b[0], b[1], width, ink);
+                        visibleRoads = true;
+                    }
+                }
+                const oldGround = previousGround, oldScreen = previousScreen;
+                previousGround = nextGround; previousScreen = nextScreen;
+                nextGround = oldGround; nextScreen = oldScreen;
+                previousCode = nextCode;
+            }
+        }
+    }
+    // At the same level, draw the whole outline before any fills.
+    if (deferred) for (let i = 0; i < deferred.length; i += 6)
+        cv.line(deferred[i], deferred[i + 1], deferred[i + 2], deferred[i + 3], deferred[i + 4], deferred[i + 5]);
+    return visibleRoads;
+}
+
+function drawMapRoads(cv, area, projection, roads, styles) {
+    const { groups: [below, surface, above], joins } = groupedRoads(roads);
+    const tunnel = below && drawMapStrokes(cv, area, projection, below, styles, roadOrder, .57);
+    const ground = surface && drawMapStrokes(cv, area, projection, surface, styles, roadOrder);
+    const bridge = above && drawMapStrokes(cv, area, projection, above, styles, roadOrder, 1, bridgeCasingScale);
+    if (bridge) {
+        for (const { point, next, kind } of joins) {
+            const style = styles[kind];
+            if (!style || !style.casing || Array.isArray(style.ink) && style.ink.length > 3 && style.ink[3] < 255) continue;
+            const start = projection.screen(point), finish = projection.screen(next);
+            if (!start || !finish) continue;
+            const scale = projection.strokeScale(start[1]), edge = Math.min(2, style.edge * bridgeCasingScale) * scale;
+            const dx = finish[0] - start[0], dy = finish[1] - start[1], length = Math.hypot(dx, dy);
+            if (edge < .35 || length < .01) continue;
+            // Fill the cap only along the verified continuation on the road.
+            const amount = Math.min(1, (edge + .55) / length);
+            const visible = clipSegment(start, [start[0] + dx * amount, start[1] + dy * amount], area);
+            if (visible) cv.line(visible[0][0], visible[0][1], visible[1][0], visible[1][1], style.width * scale, style.ink);
+        }
+    }
+    return !!(tunnel || ground || bridge);
+}
+
+const watercourseOrder = ['watercourse'];
+function drawMapWatercourses(cv, area, projection, lines, style) {
+    return drawMapStrokes(cv, area, projection, { watercourse: lines }, { watercourse: style }, watercourseOrder);
+}
+
+function drawMapRailways(cv, area, projection, tracks, style) {
+    const { screen, overlaps, ground, segment, strokeScale } = projection, project = ground || screen;
+    let visibleTracks = false;
+    for (const track of tracks) {
+        if (track.points.length < 2 || !overlaps(track.bounds)) continue;
+        let previous = project(track.points[0]), phase = 0;
+        for (let i = 1; i < track.points.length; i++) {
+            const next = project(track.points[i]);
+            const line = segment ? segment(previous, next) : [previous, next];
+            previous = next;
+            if (!line) continue;
+            const [a, b] = line, length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (length < .01) continue;
+            const clipped = clipSegment(a, b, area);
+            if (clipped) {
+                const [start, end] = clipped, dx = (b[0] - a[0]) / length, dy = (b[1] - a[1]) / length;
+                const width = style.width * (strokeScale ? strokeScale((start[1] + end[1]) / 2) : 1);
+                if (width < 1) cv.line(start[0], start[1], end[0], end[1], width, style.ink);
+                else {
+                    const span = Math.hypot(end[0] - start[0], end[1] - start[1]);
+                    const offset = (phase + Math.hypot(start[0] - a[0], start[1] - a[1])) % 12;
+                    for (let i = -offset; i < span; i += 12) {
+                        const from = Math.max(i, 0), to = Math.min(i + 8, span);
+                        if (to > from) cv.line(start[0] + dx * from, start[1] + dy * from,
+                            start[0] + dx * to, start[1] + dy * to, width, style.ink);
+                    }
+                }
+                visibleTracks = true;
+            }
+            phase = (phase + length) % 12;
+        }
+    }
+    return visibleTracks;
+}
+
+module.exports = { drawMapRoads, drawMapRailways, drawMapWatercourses };

@@ -119,6 +119,10 @@ function validate(frame) {
     if (frame.currentRoad !== undefined && (typeof frame.currentRoad !== 'string' || frame.currentRoad.length > 140)) return false;
     if (frame.routeKey !== undefined && (frame.state !== 'active' || typeof frame.routeKey !== 'string' ||
         frame.routeKey.length > 32 || !/^\d+:\d+$/.test(frame.routeKey))) return false;
+    const traffic = frame.traffic;
+    if (traffic !== undefined && (!traffic || frame.state !== 'active' || !frame.routeKey || traffic.key !== frame.routeKey ||
+        !['blocked', 'heavy', 'slow', 'delay'].includes(traffic.status) || (traffic.status === 'delay' || traffic.delaySeconds !== undefined) &&
+            (!Number.isInteger(traffic.delaySeconds) || traffic.delaySeconds <= 0 || traffic.delaySeconds > 86400))) return false;
     if (frame.energy != null && (frame.energy.source !== 'bmw' ||
         ['destinationSoc', 'stopSoc', 'chargedSoc'].some((k) => frame.energy[k] !== null &&
             (!Number.isInteger(frame.energy[k]) || frame.energy[k] < 0 || frame.energy[k] > 100)))) return false;

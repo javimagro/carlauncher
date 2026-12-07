@@ -335,6 +335,8 @@ function createActions(builders, options) {
     function loadMapPois(command) {
         const origin = validOrigin(command.origin), started = now();
         if (!origin || closed || busy || mapPoiTask || mapPoiAttempt !== undefined && started - mapPoiAttempt < 8000) return;
+        const types = new Set(Array.isArray(command.types) ? command.types.slice(0, 4) : ['charger', 'parking', 'fuel', 'poi']);
+        if (!types.size) return;
         mapPoiAttempt = started;
         const token = ++mapPoiGeneration;
         const live = () => !closed && !busy && mapPoiGeneration === token && now() - started < 25000;
@@ -357,7 +359,7 @@ function createActions(builders, options) {
             const items = [], seen = new Set();
             for (const [type, categories] of groups) {
                 if (!live()) return;
-                if (!categories.length) continue;
+                if (!types.has(type) || !categories.length) continue;
                 let rows;
                 try { rows = await charge.searchNearbyPois(p, categories, call, live); } catch (_) { continue; }
                 for (const row of rows.slice(0, 6)) {
@@ -491,12 +493,12 @@ function createActions(builders, options) {
         const first = prefs.eRoutePreference;
         const reserve = Number.isInteger(first.minSoCAtChargingStation) && first.minSoCAtChargingStation >= 5 &&
             first.minSoCAtChargingStation <= 50 ? first.minSoCAtChargingStation : 10;
-        const minPower = command.preferences && [50, 100, 150].includes(command.preferences.minPower) ? command.preferences.minPower : 50;
-        const operator = command.preferences && typeof command.preferences.operator === 'string' ? clean(command.preferences.operator).slice(0, 40) : '';
+        const power = command.preferences && command.preferences.minPower;
+        const minPower = Number.isInteger(power) && power >= 0 && power <= 400 ? power : 50;
         const plain = clone(prefs); plain.eRoutePreference.eRoutesOn = false;
         let poi;
         return charge.chooseStop({ car, route: owner.route, stops: candidate, baseLegs, reserve, finalReserve: first.minSoCAtFinalDestination,
-            minPower, operator, live, discard,
+            minPower, live, discard,
             excluded: command.action === 'charge-replan' && managed ?
                 managed.stations.find(s => s.id === command.stopId) || managed.stop : null,
             minNextMetres: command.action === 'charge-replan' && command.reason === 'high' &&

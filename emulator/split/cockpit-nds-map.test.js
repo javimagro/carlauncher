@@ -140,7 +140,7 @@ test('BMD road classes survive both attribute encodings and control cockpit stro
     const widths = [];
     const cv = { line(x1, y1, x2, y2, width) { widths.push(width); }, blit() {} };
     const area = { x: 0, y: 0, w: 600, h: 400 };
-    for (const zoom of [13, 16.5]) {
+    for (const zoom of [15.7, 16.5]) {
         widths.length = 0;
         const ordered = [roads[1], roads[0], roads[2], roads[3], roads[4]];
         for (const road of ordered) {
@@ -257,8 +257,9 @@ test('an obsolete tile is rejected before its coordinates are accessed; its shar
 });
 
 test('BMD terrain distinguishes urban parks, woodland and water and preserves strip breaks', () => {
-    const fields = [[6, 8]];
-    for (const type of [0x9f, 0x34, 0x97, 0x84, 0x51, 0x82]) {
+    const types = [0x9f, 0x34, 0x97, 0x84, 0x51, 0x82, 0x4a, 0x4b, 0x52, 0x59, 0x95, 0x99, 0x38];
+    const fields = [[types.length, 8]];
+    for (const type of types) {
         fields.push([type, 8], [1, 16], [0, 1], [6, 4], [100, 13], [50, 13], [3, 4], [0, 2]);
         for (const [dx, dy, flags] of [[5, 0, 0], [0, 5, 1], [7, 7, 0], [-4, 0, 0], [0, 4, 2]])
             fields.push([dx & 15, 4], [dy & 15, 4], [flags, 2]);
@@ -270,11 +271,24 @@ test('BMD terrain distinguishes urban parks, woodland and water and preserves st
     const id = tileId(13, 658, 1633), decoded = decodeTerrain(blob, id);
     assert.deepEqual(decoded.map(mesh => [mesh.kind, mesh.points.length]),
         [['land', 3], ['land', 3], ['urban', 3], ['urban', 3], ['water', 3], ['water', 3]]);
+    const mainLayers = ['park', 'woodland', 'airfield', 'runway', 'protected', 'recreation', 'canal', 'coastalWater'];
     assert.deepEqual(decodeTerrain(blob, id, true).slice(decoded.length).map(mesh => [mesh.kind, mesh.points.length]),
-        [['park', 3], ['park', 3], ['woodland', 3], ['woodland', 3]]);
+        mainLayers.flatMap(kind => [[kind, 3], [kind, 3]]));
     assert(decoded[1].points[0].longitude > decoded[0].points[2].longitude);
     assert(decoded[1].points[0].latitude > decoded[0].points[2].latitude);
     assert.throws(() => decodeTerrain(blob.subarray(0, -1), id), /BMD size/);
+});
+
+test('optional central terrain leaves room for complete baseline tiles', () => {
+    const first = tileId(11, 40, 350), second = tileId(13, 160, 1400);
+    const land = count => ({ kind: 'land', points: Array(count).fill(malta) });
+    const canal = count => ({ kind: 'canal', points: Array(count).fill(malta) });
+    const records = points => pack([
+        [first, { roads: [], terrain: [land(20000), canal(points)] }],
+        [second, { roads: [], terrain: [land(15000)] }]
+    ], [second]).map(record => record[2].map(mesh => mesh[0]));
+    assert.deepEqual(records(1001), [['land'], ['land']]);
+    assert.deepEqual(records(1000), [['land', 'canal'], ['land']]);
 });
 
 test('detailed terrain can coexist with roads from a coarser tile', t => {

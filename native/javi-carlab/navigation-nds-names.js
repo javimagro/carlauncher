@@ -1,0 +1,210 @@
+'use strict';
+
+const path = require('path');
+const { tileId, tileOrigin } = require('./cockpit-nds-tiles');
+
+const maxRegions = 3;
+const maxNames = 16384;
+const sectorDegrees = 180 / 512;
+const scale = 360 / 0x100000000;
+
+function signedUnaligned(blob, at) {
+    return (blob.readUInt32BE(at) << 6) | (blob[at + 4] >>> 2);
+}
+
+function placeOffset(blob) {
+    // The branch with two administrative references ends in a nibble-aligned
+    // collection header. The UTF-8 bytes themselves still start on a byte.
+    const header = blob[14];
+    if (header === 0x40 && blob[1] === 9) return blob[24] === 0xf0 && blob[25] === 0x30 ? 27 : 0;
+    let at = header === 0x24 ? 19 : header === 0x60 && blob[1] === 9 ? 28 : 0;
+    if (!at) return 0;
+    // Multi-name records have a count before the canonical local name.
+    if (blob[at] !== 3 && (blob[at] & 1)) at++;
+    return blob[at] === 3 && blob[at + 1] === 0 ? at + 3 : 0;
+}
+
+function decodeNames(buffer) {
+    const sectors = new Map();
+    let at = 0, count = 0;
+    while (at < buffer.length) {
+        if (at + 8 > buffer.length || ++count > maxNames) throw Error('NDS names header');
+        const id = buffer.readUInt32LE(at), size = buffer.readUInt32LE(at + 4);
+        at += 8;
+        if (!id || size < 21 || size > 512 || at + size > buffer.length) throw Error('NDS name length');
+        const blob = buffer.slice(at, at + size);
+        at += size;
+        if (blob[blob.length - 1] !== 0) continue;
+        const type = blob.readUInt16BE(0), place = type === 9 || type === 10;
+        let lengthAt, parent;
+        if (place) {
+            lengthAt = placeOffset(blob);
+            parent = blob.readUInt32BE(15) >>> 2;
+            if (!lengthAt || !blob[lengthAt - 1] || !parent || parent === id) continue;
+        } else {
+            // The verified landmark layout has just one UTF-8 entry.
+            if (type !== 14 || blob[14] !== 0 || blob[15] !== 48 || blob[16] !== 0 ||
+                !blob[17] || blob[18] !== blob.length - 20) continue;
+            lengthAt = 18;
+        }
+        const end = lengthAt + 1 + blob[lengthAt];
+        if (!blob[lengthAt] || end >= blob.length) continue;
+        const longitude = signedUnaligned(blob, 2) * scale, latitude = signedUnaligned(blob, 6) * scale;
+        if (Math.abs(latitude) > 85 || Math.abs(longitude) > 180) continue;
+        const name = blob.toString('utf8', lengthAt + 1, end).trim();
+        if (!name || name.length > 72 || /[\u0000-\u001f\u007f\ufffd]/.test(name)) continue;
+        const key = tileId(9, Math.floor(longitude / sectorDegrees), Math.floor(latitude / sectorDegrees));
+        let list = sectors.get(key);
+        if (!list) sectors.set(key, list = []);
+        const item = { name, latitude, longitude };
+        if (place) Object.assign(item, { kind: type === 9 ? 'municipality' : 'settlement', id, parent });
+        list.push(item);
+    }
+    return sectors;
+}
+
+function createMapNameSource(run) {
+    const members = new Map();
+    let product;
+    return async function read(keys, files, version) {
+        if (product !== version) { members.clear(); product = version; }
+        const wanted = new Map();
+        for (const id of keys) {
+            const { level, x, y } = tileOrigin(id), factor = Math.pow(2, level - 9);
+            const parent = tileId(9, Math.floor(x / factor), Math.floor(y / factor));
+            if (!wanted.has(parent)) wanted.set(parent, []);
+            wanted.get(parent).push({ unit: 180 / Math.pow(2, level), x, y });
+        }
+        const names = new Map();
+        for (const file of Array.from(files).slice(0, maxRegions)) {
+            const now = Date.now();
+            let entry = members.get(file);
+            if (!entry || entry.retry && entry.retry < now) {
+                try { entry = { sectors: decodeNames(await run(['map-names', file], 3500)) }; }
+                catch (_) { entry = { retry: now + 60000 }; }
+                if (product !== version) return [];
+            }
+            members.delete(file);
+            members.set(file, entry);
+            if (members.size > maxRegions) members.delete(members.keys().next().value);
+            if (!entry.sectors) continue;
+            const region = path.basename(file);
+            for (const [sector, areas] of wanted) {
+                for (const item of entry.sectors.get(sector) || []) {
+                    if (!areas.some(({ unit, x, y }) => Math.floor(item.longitude / unit) === x &&
+                        Math.floor(item.latitude / unit) === y)) continue;
+                    const key = (item.kind || '') + ':' + item.name + ':' +
+                        Math.round(item.latitude * 10000) + ':' + Math.round(item.longitude * 10000);
+                    names.set(key, item.kind ? Object.assign({ region }, item) : item);
+                }
+            }
+        }
+        return Array.from(names.values());
+    };
+}
+
+function roadText(blob) {
+    if (blob.length < 24 || blob.readUInt16BE(0) !== 11 || blob[blob.length - 1] !== 0) return;
+    let text;
+    for (let at = 14; at < Math.min(64, blob.length - 4); at++) {
+        const first = blob[at], second = blob[at + 1], language = blob[at + 2], length = blob[at + 3];
+        const multi = first === 0x50 && second === 0x30;
+        if (!multi && !(second === 0 && (first === 3 || first === 0x30))) continue;
+        if (!language || language >= 64 || !length || length > 96) continue;
+        const end = at + 4 + length;
+        if (multi) {
+            if (blob[end] !== 1 || blob[end + 1] !== 0x80 || !blob[end + 2] || !blob[end + 3] ||
+                end + 4 + blob[end + 3] !== blob.length - 1) continue;
+        } else if (end !== blob.length - 1) continue;
+        const candidate = blob.toString('utf8', at + 4, end).trim();
+        if (!candidate || candidate.length > 72 || /[\u0000-\u001f\u007f\ufffd]/.test(candidate)) continue;
+        if (text && candidate !== text) return;
+        text = candidate;
+    }
+    return text;
+}
+
+function roadNumberText(blob) {
+    if (blob.length < 24 || blob.readUInt16BE(0) !== 11 || blob[blob.length - 1] !== 0) return;
+    // The verified ROAD_NUMBER records carry a literal prefix and digit body
+    // starting three bits into the byte, with an optional length-prefixed suffix.
+    const start = Math.max(12, blob.length - 28), data = Buffer.allocUnsafe(blob.length - start);
+    for (let i = start; i < blob.length; i++) data[i - start] = (blob[i] << 3) | (blob[i + 1] >>> 5);
+    let number;
+    for (let at = 3; at < data.length - 6; at++) {
+        const flags = data[at - 3], length = data[at], end = at + length + 1;
+        const layout = flags & ~2;
+        if ((layout !== 0x0c && layout !== 0xb4) || data[at - 2] !== 0 || length < 2 || length > 6) continue;
+        const prefix = data.toString('latin1', at + 1, end);
+        if (!/^[A-Za-z0-9]{1,5}-$/.test(prefix)) continue;
+        const digits = data[end], afterBody = end + 1 + digits;
+        if (digits < 1 || digits > 5 || afterBody > data.length - 2) continue;
+        const body = data.toString('latin1', end + 1, afterBody);
+        if (!/^\d{1,5}$/.test(body)) continue;
+        const hasSuffix = (flags & 2) !== 0;
+        const size = hasSuffix ? data[afterBody] : 0;
+        const afterNumber = afterBody + (hasSuffix ? 1 + size : 0);
+        if (afterNumber !== data.length - 2 || data[afterNumber] || data[afterNumber + 1]) continue;
+        const suffix = hasSuffix ? data.toString('latin1', afterBody + 1, afterNumber) : '';
+        if (hasSuffix && !/^(?:[A-Za-z]|-[A-Za-z0-9])$/.test(suffix)) continue;
+        const candidate = prefix + body + suffix;
+        if (number && number !== candidate) return;
+        number = candidate;
+    }
+    return number;
+}
+
+function readRoadNameReply(buffer, requested) {
+    const names = new Map();
+    let at = 0;
+    while (at < buffer.length) {
+        if (at + 8 > buffer.length) throw Error('NDS road name header');
+        const id = buffer.readUInt32LE(at), size = buffer.readUInt32LE(at + 4);
+        at += 8;
+        if (!requested.has(id) || size < 24 || size > 512 || at + size > buffer.length) throw Error('NDS road name records');
+        const record = buffer.subarray(at, at + size);
+        names.set(id, roadText(record) || roadNumberText(record));
+        at += size;
+    }
+    return names;
+}
+
+function createRoadNameSource(run) {
+    const cache = new Map();
+    let product;
+    return async function read(keys, members, version) {
+        if (product !== version) { cache.clear(); product = version; }
+        const wanted = new Map(), resolved = new Map();
+        for (const key of keys) {
+            if (cache.has(key)) {
+                const value = cache.get(key);
+                cache.delete(key);
+                cache.set(key, value);
+                if (value) resolved.set(key, value);
+                continue;
+            }
+            const split = key.indexOf(':'), file = members.get(key.slice(0, split)), id = Number(key.slice(split + 1));
+            if (!file || !Number.isInteger(id) || id < 1 || id > 0xffffffff) continue;
+            if (!wanted.has(file)) wanted.set(file, []);
+            wanted.get(file).push([key, id]);
+        }
+        for (const [file, entries] of wanted) {
+            for (let at = 0; at < entries.length; at += 72) {
+                const batch = entries.slice(at, at + 72), ids = batch.map(item => item[1]);
+                let names;
+                try { names = readRoadNameReply(await run(['road-names', file].concat(ids.map(String))), new Set(ids)); }
+                catch (_) { continue; }
+                if (product !== version) return [];
+                for (const [key, id] of batch) {
+                    const value = names.get(id);
+                    if (value) resolved.set(key, value);
+                    cache.set(key, value);
+                }
+                while (cache.size > 2048) cache.delete(cache.keys().next().value);
+            }
+        }
+        return Array.from(resolved);
+    };
+}
+
+module.exports = { createMapNameSource, createRoadNameSource, decodeNames, roadText, roadNumberText };

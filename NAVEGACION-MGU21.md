@@ -1,5 +1,9 @@
 # Navegación de BMWLauncher · MGU21
 
+## Capas locales del mapa principal · 0.2.82
+
+El lector de teselas mantiene separadas la geometría, los nombres y los puntos de interés. La lectura de nombres y fichas usa la misma revisión de cartografía que el dibujo y se descarta al cambiar de ventana. Cuando Routing2 entrega tráfico para el tramo activo, se muestra en la tarjeta de llegada. Las pruebas, el formato y los límites están en el [seguimiento del mapa](MAP_RENDERING_QUALITY_TRACKER.md).
+
 ## 0.2.77 · Contratos y cámara
 
 La revisión contrasta directamente el consumidor de `map-speed-autozoom-mode` en el ELF de NavigationBasic y la firma de `getWgsPositionsOnRoute` en GeniviAdapter. El catálogo del SDK no expone RoutingExt y la correspondencia OAP/handle interno sigue sin acreditar. La app muestra cuándo BMW no ha proporcionado el trazado; los marcadores se mantienen con sus datos auténticos. Los ajustes del mapa central conservan la paleta. En el cuadro los objetivos de velocidad son los de Carlinkit, documentados [junto a la evidencia de firmware y medición local](ESTABILIDAD-MGU21.md).

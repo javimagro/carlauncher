@@ -59,6 +59,18 @@ for (const pair of [[fts, 'createSession'], [poi, 'createPOISearchSession'], [ca
     assert.deepStrictEqual(pair[0].methods[pair[1]].inputs, [], pair[1] + ' must use the no-input SDK signature');
 }
 function member(type, name) { return types[type].members.find((m) => m.name === name).dataRef; }
+const routeInfoKeys = types[ns + 'RoutingTypes.RouteInfoKey'].items;
+assert.strictEqual(routeInfoKeys.CHARGING_INFO, 17);
+assert.strictEqual(routeInfoKeys.TRAFFIC_STATUS, 9);
+const routeInfoUpdate = catalog.interfaces[services.trips.name].events.routeInfoUpdate;
+assert.strictEqual(routeInfoUpdate.outputs[0].dataRef, ns + 'NaviCommonTypes.RouteIdentifier');
+assert.strictEqual(routeInfoUpdate.outputs[1].dataRef, ns + 'RoutingTypes2.RouteInfoElement');
+assert.strictEqual(member(ns + 'RoutingTypes.RouteInfoValues', 'trafficStatus'), ns + 'RoutingTypes.TrafficStatus');
+assert.strictEqual(member(ns + 'RoutingTypes.TrafficStatus', 'roadBlocked'), 'Bool');
+assert.strictEqual(member(ns + 'RoutingTypes.TrafficStatus', 'delay'), ns + 'NavigationDataTypes.Duration');
+assert.deepStrictEqual(types[ns + 'RoutingTypes.TrafficOnrouteStatus'].items, { GREEN: 1, YELLOW: 2, RED: 3 });
+const timebase = types[ns + 'TimeDataTypes.Timebase'].items;
+assert.deepStrictEqual([timebase.MILLISECONDS, timebase.SECONDS, timebase.MINUTES, timebase.HOURS], [1, 2, 3, 4]);
 assert.strictEqual(poi.events.searchStatus.outputs.find((m) => m.name === 'searchState').dataRef, ns + 'POISearchTypes.SearchState');
 assert.strictEqual(member(ns + 'POISearchTypes.SearchState', 'searchStatus'), ns + 'NaviCommonTypes.SearchStatus');
 assert.strictEqual(fts.events.searchStatus.outputs.find((m) => m.name === 'searchState').dataRef, ns + 'NaviCommonTypes.SearchStatus');

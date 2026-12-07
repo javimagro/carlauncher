@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createEnergy, chargingValue } = require('../../apps/javi_carlauncher/navegacion-energia');
+const { createEnergy, chargingValue, trafficValue } = require('../../apps/javi_carlauncher/navegacion-energia');
 const { drawHome } = require('../../native/javi-carlab/drivehub-view');
 const { energyBar } = require('../../native/javi-carlab/drivehub-state');
 const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
@@ -9,6 +9,7 @@ const { validate } = require('../../native/javi-carlab/navigation-model');
 const flush = () => new Promise((r) => setImmediate(r));
 const route = { sessionID: 3, routeHandle: 2 };
 const row = (value) => [{ key: 'CHARGING_INFO', value: { chargingInfo: value } }];
+const trafficRow = value => [{ key: 'TRAFFIC_STATUS', value: { trafficStatus: value } }];
 const trip = (ids) => [{ active: true, routeIdentifer: route, tripDefinition: {
     tripSegment: ids.map((tripSegmentID, i) => ({ tripSegmentID, destinationStatus: i ? 'UPCOMING' : 'ACTIVATED' }))
 } }];
@@ -56,6 +57,58 @@ test('BMW energy follows all route segments, expires predictions and excludes pa
     assert.equal(probe.snapshot(route, next, true).stopSoc, null);
     assert.equal(probe.snapshot(route, next, false), null); await flush();
     assert(stops.length >= 2);
+});
+
+test('BMW traffic follows the next active segment and separate deliveries preserve the energy predictions', async (t) => {
+    let callback, time = 1000;
+    const calls = [], probe = createEnergy({ now: () => time });
+    t.after(() => probe.close());
+    await probe.attach({ routeInfoUpdate: { async subscribe(fn) { callback = fn; return 1; }, async unsubscribe() {} },
+        async requestRouteInfoUpdate(args) { calls.push(args); return { RequestRouteInfoError: 'NO_ERROR' }; },
+        async stopRouteInfoUpdate() {}
+    });
+    assert.equal(trafficValue(trafficRow({ onrouteStatus: 'GREEN', delay: { timebase: 'SECONDS', duration: 0 } })), null);
+    assert.equal(trafficValue(trafficRow({ roadBlocked: 'true', delay: { timebase: 'INVALID', duration: 8 } })), null);
+    probe.snapshot(route, trip([6, 8]), true); await flush();
+    assert.deepEqual(calls[0].routeInfoKeyList, ['CHARGING_INFO', 'TRAFFIC_STATUS']);
+    const emit = (tripSegmentID, routeInfos, routeIdentifier = route, interpolationPointID = 0) =>
+        callback({ routeIdentifier, routeInfoList: [{ tripSegmentID, routeInfos, interpolationPointID }] });
+    emit(6, trafficRow({ roadBlocked: true }), { sessionID: 8, routeHandle: 2 });
+    emit(6, trafficRow({ roadBlocked: true }), route, 5);
+    emit(8, trafficRow({ roadBlocked: true }));
+    assert.equal(probe.traffic(), undefined);
+    emit(8, row({ chargeStatus: { estimatedStateOfEnergy: 26 } }));
+    emit(6, trafficRow({ onrouteStatus: 'YELLOW', delay: { timebase: 'MINUTES', duration: 7 } }));
+    assert.deepEqual(probe.traffic(), { key: '3:2', status: 'slow', delaySeconds: 420 });
+    assert.equal(probe.snapshot(route, trip([6, 8]), true).destinationSoc, 26);
+    time += 30001;
+    assert.equal(probe.traffic(), undefined);
+    emit(6, trafficRow({ roadBlocked: true }));
+    assert.equal(probe.traffic().status, 'blocked');
+    probe.snapshot(route, trip([8]), true);
+    assert.equal(probe.traffic(), undefined);
+});
+
+test('a failed optional traffic request falls back to charging data for the current route', async (t) => {
+    const calls = [], cancelled = [], probe = createEnergy();
+    t.after(() => probe.close());
+    let notify;
+    await probe.attach({ routeInfoUpdate: { async subscribe(fn) { notify = fn; return 1; }, async unsubscribe() {} },
+        async requestRouteInfoUpdate(args) {
+            calls.push(args.routeInfoKeyList);
+            if (args.routeInfoKeyList.includes('TRAFFIC_STATUS')) throw Error('timeout');
+            return { RequestRouteInfoError: 'NO_ERROR' };
+        },
+        async stopRouteInfoUpdate(args) { cancelled.push(args.routeIdentifier); }
+    });
+    probe.snapshot(route, trip([8]), true); await flush();
+    assert.deepEqual(calls, [['CHARGING_INFO', 'TRAFFIC_STATUS'], ['CHARGING_INFO']]);
+    assert.deepEqual(cancelled, [route]);
+    notify({ routeIdentifier: route, routeInfoList: [
+        { tripSegmentID: 8, routeInfos: trafficRow({ roadBlocked: true }).concat(row({ chargeStatus: { estimatedStateOfEnergy: 25 } })) }
+    ] });
+    assert.equal(probe.traffic(), undefined);
+    assert.equal(probe.snapshot(route, trip([8]), true).destinationSoc, 25);
 });
 
 test('hiding while BMW accepts an energy request releases only that read subscription', async () => {

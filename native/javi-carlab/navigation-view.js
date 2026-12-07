@@ -6,11 +6,10 @@ const panels = require('./navigation-panels');
 const scene = require('./navigation-scene');
 const layout = require('./navigation-layout');
 const { icon } = require('./navigation-icons');
+const { localPoiColor } = require('./map-style');
 const { drawMapWait } = require('./panel-wait');
-const { drawVehicleMarker } = require('./map-vehicle-marker');
+const { drawVehicleMarker, navigationMarkerScale } = require('./navigation-vehicle-marker');
 const controls = [
-    { id: 'zoom-in', label: '+', x: map.x + map.w - 68, y: map.y + 156, w: 52, h: 48 },
-    { id: 'zoom-out', label: '−', x: map.x + map.w - 68, y: map.y + 212, w: 52, h: 48 },
     { id: 'fit', label: 'Centrar', x: map.x + map.w - 124, y: map.y + 278, w: 108, h: 48 }
 ];
 const palettes = {
@@ -67,31 +66,60 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
             if (route.length && !(s.panel === 'search' && !s.keyboard) && s.panel !== 'detail') {
                 ui.routeLayer.draw(cv, route, s.camera, view, box, night);
             }
-            scene.placedMarkers(s, view.screen).forEach(({ marker: m, x, y, lifted }) => {
-                const glyph = { charge: 'chargers', parking: 'parking', fuel: 'fuel', poi: 'info' }[m.kind] || 'destination';
+            const markers = scene.placedMarkers(s, view.screen, ui.tiles.localPois && ui.tiles.localPois());
+            if (status.ready && ui.mapLabels) {
+                const obstacles = markers.map(({ x, y, lifted }) =>
+                    ({ x: x - 24, y: y - (lifted ? 54 : 24), w: 48, h: lifted ? 62 : 48 }));
+                if (s.panel === 'none') {
+                    const panel = layout.panel(s), eta = layout.eta();
+                    if (nav.state === 'active') {
+                        obstacles.push(eta);
+                        if (nav.instruction) obstacles.push({ x: panel.x, y: panel.y, w: layout.searchWidth, h: 88 });
+                        if (s.follow && nav.currentRoad) obstacles.push({ x: eta.x + eta.w, y: map.y + map.h - 62, w: map.w - eta.w - 85, h: 44 });
+                    }
+                    if (nav.state !== 'active' || !nav.instruction) {
+                        obstacles.push({ x: panel.x, y: panel.y, w: layout.searchWidth,
+                            h: 52 + (nav.state === 'active' ? 0 : (s.quickDestinations || []).length * 51) });
+                    }
+                    if (ui.canRecenter()) obstacles.push({ x: box.x + box.w / 2 - 100, y: box.y + box.h - 30, w: 200, h: 82 });
+                    const car = vehicle.location && view.screen(s.visualLocation || vehicle.location);
+                    const radius = 32 * navigationMarkerScale(s.orientation);
+                    if (car) obstacles.push({ x: car[0] - radius, y: car[1] - radius, w: radius * 2, h: radius * 2 });
+                }
+                if (s.keyboard) obstacles.push(layout.keyboardBounds());
+                const following = nav.state === 'active' && s.panel === 'none' && s.follow;
+                const roads = following ? ui.mapLabels.guidance(route, vehicle.location, nav) : [];
+                const streets = ui.tiles.streetNames ? ui.tiles.streetNames() : [];
+                ui.mapLabels.draw(cv, ui.tiles.names ? ui.tiles.names() : [], roads, box, view, s.camera.zoom, night, obstacles, markers, streets);
+            }
+            markers.forEach(({ marker: m, x, y, lifted }) => {
+                const glyph = m.glyph || { charge: 'chargers', parking: 'parking', fuel: 'fuel', poi: 'info' }[m.kind] || 'destination';
+                const tint = m.category ? localPoiColor(glyph, night) : undefined;
                 if (lifted) {
                     if (placeAlert) s.roadAlertObstacles.push({ x: x - 20, y: y - 50, w: 40, h: 54 });
-                    cv.circle(x, y, 4, p.accent);
-                    cv.polyline([[x, y - 2], [x, y - 22]], 2, p.accent);
+                    cv.circle(x, y, 4, tint || p.accent);
+                    cv.polyline([[x, y - 2], [x, y - 22]], 2, tint || p.accent);
                     cv.circle(x, y - 30, 18, p.surface);
-                    if (m.ambient) cv.arc(x, y - 30, 17, 18.5, 0, 360, p.accent);
-                    icon(cv, glyph, x, y - 30, p.text, p.surface, .76);
+                    if (m.ambient) cv.arc(x, y - 30, 17, 18.5, 0, 360, tint || p.accent);
+                    icon(cv, glyph, x, y - 30, tint || p.text, p.surface, .76);
                     return;
                 }
                 if (placeAlert) s.roadAlertObstacles.push({ x: x - 22, y: y - 22, w: 44, h: 44 });
                 if (m.action && s.routeFocus === m.action) cv.circle(x, y, 24, p.accent);
                 cv.circle(x, y, m.action && s.focus === m.action ? 22 : 19, p.surface);
-                const ink = m.kind === 'destination' ? p.danger : p.primaryText;
+                const ink = tint || (m.kind === 'destination' ? p.danger : p.primaryText);
                 if (m.kind === 'number') { cv.circle(x, y, 15, p.selected); cv.text(m.label, x, y + 6, 19, ink, center); }
                 else if (m.kind === 'origin') { cv.circle(x, y, 9, p.accent); cv.circle(x, y, 4, p.surface); }
                 else icon(cv, glyph, x, y, ink, p.surface, .8);
             });
             if (vehicle.location && s.panel === 'none') {
                 const point = view.screen(s.visualLocation || vehicle.location);
-                if (point && point[0] + 32 > box.x && point[0] - 32 < box.x + box.w &&
-                    point[1] + 32 > box.y && point[1] - 32 < box.y + box.h) {
-                    drawVehicleMarker(cv, s.markerStyle, point[0], point[1], (s.bearing || 0) - (s.camera.bearing || 0), night, s.camera.perspective);
-                    if (placeAlert) s.roadAlertObstacles.push({ x: point[0] - 32, y: point[1] - 32, w: 64, h: 64 });
+                const markerScale = navigationMarkerScale(s.orientation);
+                const radius = 32 * markerScale;
+                if (point && point[0] + radius > box.x && point[0] - radius < box.x + box.w &&
+                    point[1] + radius > box.y && point[1] - radius < box.y + box.h) {
+                    drawVehicleMarker(cv, point[0], point[1], (s.bearing || 0) - (s.camera.bearing || 0), night, s.camera.perspective, markerScale);
+                    if (placeAlert) s.roadAlertObstacles.push({ x: point[0] - radius, y: point[1] - radius, w: radius * 2, h: radius * 2 });
                 }
             }
             cv.noclip();

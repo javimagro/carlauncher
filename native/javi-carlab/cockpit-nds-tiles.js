@@ -2,8 +2,10 @@
 
 const { geo, world } = require('./navigation-map');
 const { mapOrientation } = require('./cockpit-free-map');
+const { roadReferences } = require('./navigation-nds-road-references');
 const levels = [11, 13, 15];
 const roadClasses = ['highway', 'highway', 'arterial', 'arterial', 'collector', 'local', 'service', 'service'];
+const auxiliaryLines = { 5: 'rail', 16: 'watercourse' };
 
 function tileId(level, x, y) {
     let id = Math.pow(2, level + 16) | 0;
@@ -146,14 +148,14 @@ function bmdGroup(blob, flag) {
         if (!value) { value = read(8); if (value === 255) value = read(16); }
         return value;
     }
-    return { read, signed, var15, count, skip(bits) {
+    return { read, signed, var15, count, limit: limit / 8, bytePosition: () => Math.ceil(cursor / 8), skip(bits) {
         if (cursor + bits > limit) throw Error('BMD size');
         cursor += bits;
     },
         end() { if (limit - cursor >= 8 || read(limit - cursor)) throw Error('BMD padding'); } };
 }
 
-function decodeRoads(blob, id) {
+function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
     const { level, x, y } = tileOrigin(id);
     if (!levels.includes(level) || !blob.length) return [];
     const group = bmdGroup(blob, 0x20);
@@ -161,22 +163,27 @@ function decodeRoads(blob, id) {
     const { read, signed, var15 } = group;
     const references = new Uint32Array(var15());
     for (let i = 0; i < references.length; i++) references[i] = read(17);
-    const paths = [], layers = read(8);
-    let vertices = 0;
+    const paths = [], ordinals = mainMap ? [] : null, layers = read(8);
+    let vertices = 0, ordinal = 0;
     for (let layer = 0; layer < layers; layer++) {
         const type = read(8), lines = read(16);
         for (let line = 0; line < lines; line++) {
             if (read(1)) read(8);
-            let kind = 'road';
+            let kind = mainMap && auxiliaryLines[type] || 'road', structure;
             if (type === 1) {
                 const attributes = read(1) ? read(17) : references[var15()];
                 // The BMD road hierarchy occupies the high bits of the same
                 // attribute word in both the palette and the inline form.
                 kind = attributes === undefined ? 'linked' : roadClasses[attributes >>> 13] || 'linked';
+                if (mainMap && attributes !== undefined) {
+                    const flags = attributes & 0x30;
+                    if (flags === 0x10) structure = 'bridge';
+                    else if (flags === 0x20) structure = 'tunnel';
+                }
             }
             const count = group.count();
             vertices += count;
-            if (!count || count > 2048 || vertices > 24000) throw Error('BMD vertices');
+            if (!count || count > 2048 || vertices > maxVertices) throw Error('BMD vertices');
             let east = signed(13), north = signed(13);
             const bits = read(4) + 1, coordinates = [];
             for (let i = 0; i < count; i++) {
@@ -184,15 +191,37 @@ function decodeRoads(blob, id) {
                 if (Math.abs(east) > 2048 || Math.abs(north) > 2048) throw Error('BMD coordinates');
                 coordinates.push(point(level, x, y, east, north));
             }
-            if (coordinates.length > 1) paths.push({ kind, points: coordinates });
+            if (coordinates.length > 1) {
+                const path = { kind, points: coordinates };
+                if (structure) path.structure = structure;
+                paths.push(path);
+                if (ordinals) ordinals.push(type === 1 ? ordinal : -1);
+            }
+            ordinal++;
         }
     }
     group.end();
+    if (ordinals) {
+        try {
+            const { names, numbers } = roadReferences(blob, bmdGroup(blob, 4), bmdGroup(blob, 1), ordinal);
+            ordinals.forEach((ordinal, i) => {
+                const nameId = names.get(ordinal);
+                if (nameId) paths[i].nameId = nameId;
+                const numberId = numbers.get(ordinal);
+                if (numberId) paths[i].numberId = numberId;
+            });
+        } catch (_) { /* Optional labels must not invalidate street geometry. */ }
+    }
     return paths;
 }
 
 const terrainTypes = { 0x34: 'urban', 0x97: 'water', 0x9f: 'land' };
 const landCoverTypes = { 0x51: 'park', 0x82: 'woodland' };
+const detailedTerrainTypes = {
+    0x4a: 'airfield', 0x4b: 'runway', 0x52: 'protected',
+    0x59: 'recreation', 0x95: 'canal', 0x99: 'coastalWater'
+};
+const detailedTerrainKinds = new Set(Object.values(detailedTerrainTypes));
 
 function decodeTerrain(blob, id, landCover) {
     const { level, x, y } = tileOrigin(id);
@@ -204,7 +233,7 @@ function decodeTerrain(blob, id, landCover) {
     let vertices = 0;
     for (let layer = 0; layer < layers; layer++) {
         const type = read(8), length = read(16);
-        const kind = terrainTypes[type] || (landCover ? landCoverTypes[type] : undefined);
+        const kind = terrainTypes[type] || (landCover ? landCoverTypes[type] || detailedTerrainTypes[type] : undefined);
         for (let mesh = 0; mesh < length; mesh++) {
             if (read(1)) read(8);
             const count = group.count();
@@ -234,4 +263,4 @@ function decodeTerrain(blob, id, landCover) {
     return meshes;
 }
 
-module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain };
+module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, detailedTerrainKinds };
