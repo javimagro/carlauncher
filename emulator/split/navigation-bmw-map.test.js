@@ -574,9 +574,11 @@ test('BMW map draws first and adds the verified roofs to both camera modes', (t)
     assert.equal(child.requests.at(-1).models, true);
 });
 
-test('screen settings and renderer visibility start and stop the BMW map separately from AA', async (t) => {
+test('BMW map prepares while AA is visible and draws on the first frame after switching', async (t) => {
     t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
-    const gpu = Object.assign(new EventEmitter(), { place() {}, claim() {}, show() {}, grab() {}, frame() {}, close() {} });
+    let frame;
+    const gpu = Object.assign(new EventEmitter(), { place() {}, claim() {}, show() {}, grab() {},
+        frame(cv) { frame = cv.words().slice(); }, close() {} });
     const children = [];
     const aa = { ready() {}, frame() {}, status: () => ({ state: 'waiting' }), setVisible() {}, close() {} };
     const session = createSession(gpu, { fixture: {}, aa,
@@ -600,9 +602,12 @@ test('screen settings and renderer visibility start and stop the BMW map separat
         }
         t.mock.timers.tick(33);
     };
-    assert.equal(children.length, 0);
+    t.mock.timers.tick(1000);
+    assert.equal(children.length, 1, 'warm local tiles before selecting BMW');
+    deliver(children[0]);
     select('bmw');
-    assert.equal(children.length, 1);
+    assert.ok(frame.includes(pack(styles.day.terrain.urban)) || frame.includes(pack(styles.night.terrain.urban)),
+        'draw cached cartography in the first BMW frame');
     select('aa');
     assert.equal(children[0].killed, undefined);
     select('bmw');

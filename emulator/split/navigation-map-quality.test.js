@@ -6,7 +6,7 @@ const { decodeNames, roadText, roadNumberText } = require('../../native/javi-car
 const { createMapLabels, currentRoadParts, lineCandidates, streetSections, rectangle, crosses } = require('../../native/javi-carlab/navigation-map-labels');
 const { roadStyles, railwayStyle, watercourseStyle, day, night } = require('../../native/javi-carlab/map-style');
 const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('../../native/javi-carlab/navigation-map-roads');
-const { cameraProjection, clipSegment } = require('../../native/javi-carlab/navigation-map');
+const { cameraProjection, clipSegment, geo } = require('../../native/javi-carlab/navigation-map');
 const { maximumZoom } = require('../../native/javi-carlab/navigation-bmw-map');
 const { Recorder, imageById } = require('../../native/javi-carlab/vendor/kit_record');
 const { roadReferences } = require('../../native/javi-carlab/navigation-nds-road-references');
@@ -453,6 +453,30 @@ test('street labels join aligned short pieces, respect road class and never cros
     engine.clear();
 });
 
+
+test('a street label stays on the same straight run as the viewport moves', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 40, longitude: -3, zoom: 17, viewport: box };
+    const first = cameraProjection(camera);
+    const points = [[-20, 110], [282, 110], [282, 285], [579, 285]].map(point => geo(...first.toWorld(point), camera.zoom));
+    const street = { id: 'm:street', text: 'Ronda del ensayo', kind: 'local', points };
+    const cv = new Recorder(600, 400), engine = createMapLabels(), labels = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) labels.push({ x, y }); };
+    cv.textWidth = text => text.length * 7;
+
+    engine.draw(cv, [], [], box, first, camera.zoom, false, [], [], [street]);
+    assert.ok(labels[0].y > 250, 'the bottom section starts out longer');
+    const before = labels.pop();
+    const moved = geo(...first.toWorld([276, 200]), camera.zoom);
+    const second = cameraProjection({ ...camera, ...moved });
+    engine.draw(cv, [], [], box, second, camera.zoom, false, [], [], [street]);
+    assert.ok(Math.abs((labels[0].x - before.x) - 24) < .1 && Math.abs(labels[0].y - before.y) < .1,
+        'an eligible label follows the road through the pan');
+    labels.length = 0;
+    engine.draw(cv, [], [], box, second, camera.zoom, false, [{ x: 270, y: 236, w: 330, h: 164 }], [], [street]);
+    assert.ok(labels[0].y < 150, 'a label relocates if the retained run is obscured');
+    engine.clear();
+});
 
 test('road shields appear at regional zoom and share the obstacle and duplicate rules', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };

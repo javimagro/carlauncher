@@ -411,10 +411,9 @@ module.exports = function createSession(gpu, options) {
             }, () => {}).then(() => { cockpitPending = false; });
         }
         const vehicle = currentVehicle(now);
-        if (!shown || !onScreen || !area) {
-            provider.refresh(now, vehicle.location, false, !!(cockpit && cockpit.visible()));
-            if (!data.diagnostics && aa.state.source === 'bmw') navigationUi.warmMap(vehicle, now);
-        }
+        const hidden = !shown || !onScreen || !area;
+        if (hidden) provider.refresh(now, vehicle.location, false, !!(cockpit && cockpit.visible()));
+        if (!data.diagnostics && (hidden || aa.state.source === 'aa')) navigationUi.warmMap(vehicle, now);
         if (cockpit) {
             const { theme, markerStyle } = navigationUi.state;
             const night = (theme === 'auto' ? navigation.theme(now) : theme) !== 'day';
