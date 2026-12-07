@@ -1,5 +1,7 @@
 'use strict';
 
+const { offset } = require('./panel-motion');
+
 const { styles: markerStyles } = require('./map-vehicle-marker');
 const { mix } = require('./vendor/kit_canvas');
 
@@ -35,7 +37,7 @@ function searchMessage(data, busy, chargers, parking) {
     return chargers ? 'No se han encontrado cargadores en la zona' :
         parking ? 'No se han encontrado aparcamientos en la zona' : 'No se ha encontrado ningún destino';
 }
-function controls(cv, ui, nav, now = Date.now()) {
+function controls(cv, ui, nav, now = Date.now(), part) {
     const s = ui.state, data = s.controls || {}, p = palettes[s.theme === 'auto' ? nav.theme === 'day' ? 'day' : 'night' : s.theme];
     const busy = s.pending || data.busy, b = layout.panel(s), x = b.x, y = b.y, w = b.w, h = b.h;
     const day = p === palettes.day;
@@ -245,7 +247,7 @@ function controls(cv, ui, nav, now = Date.now()) {
     }
     function routePoint() {
         const card = s.pointCard, point = card.point, d = card.detail || {};
-        const v = layout.viewport(s), left = v.x + 12, wide = v.w - 24, h = 200, top = v.y + v.h - h + 26;
+        const left = x + 20, wide = w - 40, top = y + 71;
         const photo = s.picture !== undefined;
         const label = { origin: 'Origen del trayecto', charge: 'Estación de carga', destination: 'Destino', number: 'Parada intermedia' };
         const facts = (d.details && d.details.length ? d.details : point.details || []).slice(0, 12);
@@ -254,26 +256,21 @@ function controls(cv, ui, nav, now = Date.now()) {
         const pages = Math.max(1, Math.ceil(facts.length / 4));
         const page = Math.min(card.page, pages - 1);
         card.pages = pages;
-        raised(left, top, wide, h, 12, p.surface);
-        text(point.name, left + 15, top + 32, 23, p.text, wide - 77, true);
-        button('point-close', '', left + wide - 53, top + 9, 44, 44, { icon: 'close', scale: .86 });
-        text(label[point.kind], left + 15, top + 58, 17, p.secondary, wide - 75);
+        wrap(point.name, left, top + 23, wide, 24, p.text, 2);
+        text(label[point.kind], left, top + 76, 18, p.secondary, wide);
         if (facts.length) {
             facts.slice(page * 4, page * 4 + 4).forEach((value, i) =>
-                text(value, left + 15, top + 84 + 23 * i, 17, p.text, wide - (photo ? 194 : 30)));
+                text(value, left, top + 104 + 24 * i, 18, p.text, wide));
         } else {
             const status = card.request && !card.detail || d.status === 'loading' ? 'Consultando detalles en BMW…' :
                 d.status === 'unavailable' ? 'BMW no ha facilitado más detalles' :
                     point.poiId ? 'Sin información adicional de BMW' : point.latitude.toFixed(5) + ', ' + point.longitude.toFixed(5);
-            text(status, left + 15, top + 91, 18, p.secondary, wide - 30);
+            text(status, left, top + 104, 18, p.secondary, wide);
         }
-        if (photo) cv.image(s.picture, left + wide - 173, top + 59, 158, 89);
-        if (pages > 1) button('point-page', 'Detalles ' + (page + 1) + '/' + pages, left + 14, top + 158, 123, 36, { size: 16 });
+        if (photo) cv.image(s.picture, left + 52, top + 190, 236, 132);
+        if (pages > 1) button('point-page', 'Detalles ' + (page + 1) + '/' + pages, left, y + h - 63, 135, 44, { size: 17 });
         if (d.pictures && d.pictures.length > 1) button('place-photo', 'Foto ' + (s.pictureIndex + 1) + '/' + d.pictures.length,
-            left + wide - 220, top + 158, 96, 36, { size: 16 });
-        button('fit', 'Ver ruta', left + wide - 116, top + 158, 104, 36, { size: 16 });
-        s.buttons.push({ id: 'point-card', x: left, y: top, w: wide, h });
-        if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x: left, y: top, w: wide, h });
+            left + wide - 115, y + h - 63, 115, 44, { size: 17 });
     }
     function settings() {
         [['charging', 'Añadir paradas de carga'], ['tolls', 'Utilizar peajes'], ['motorways', 'Utilizar autopistas']].forEach(([key, label], i) => {
@@ -328,19 +325,22 @@ function controls(cv, ui, nav, now = Date.now()) {
     const ready = ui.tiles.status().ready;
     const voice = nav.presentation && nav.presentation.options.voiceGuidanceEnabled;
     const showSearch = s.panel === 'none' && (nav.state !== 'active' || !nav.instruction);
-    const orientationIcon = { perspective: 'camera-car', heading: 'center', north: 'camera-north' }[s.orientation];
-    const toolbar = [['settings', 'settings'], ['audio', voice === false ? 'audio-muted' : 'audio'],
-        ['chargers', 'chargers'], ['recent', 'recent'], ['orientation', orientationIcon], ['assistant', 'assistant']];
-    const toolbarX = map.x + 12, toolbarY = map.y + 10, buttonSize = 50, step = 56;
-    toolbar.forEach((a, i) =>
-        button(a[0], '', toolbarX, toolbarY + i * step, buttonSize, buttonSize,
-            { circle: true, circleInset: 3, icon: a[1], scale: .70,
-            disabled: a[0] === 'audio' && (typeof voice !== 'boolean' || busy) || a[0] === 'assistant' && !ui.assistant }));
-    const zoomOutY = map.y + map.h - buttonSize - 18;
-    button('zoom-in', '', toolbarX, zoomOutY - buttonSize - 12, buttonSize, buttonSize,
-        { circle: true, circleInset: 3, icon: 'zoom-in', scale: .86, disabled: !s.camera });
-    button('zoom-out', '', toolbarX, zoomOutY, buttonSize, buttonSize,
-        { circle: true, circleInset: 3, icon: 'zoom-out', scale: .86, disabled: !ready });
+    if (part !== 'panel') {
+        const orientationIcon = { perspective: 'camera-car', heading: 'center', north: 'camera-north' }[s.orientation];
+        const toolbar = [['settings', 'settings'], ['audio', voice === false ? 'audio-muted' : 'audio'],
+            ['chargers', 'chargers'], ['recent', 'recent'], ['orientation', orientationIcon], ['assistant', 'assistant']];
+        const toolbarX = map.x + 12, toolbarY = map.y + 10, buttonSize = 50, step = 56;
+        toolbar.forEach((a, i) =>
+            button(a[0], '', toolbarX, toolbarY + i * step, buttonSize, buttonSize,
+                { circle: true, circleInset: 3, icon: a[1], scale: .70,
+                disabled: a[0] === 'audio' && (typeof voice !== 'boolean' || busy) || a[0] === 'assistant' && !ui.assistant }));
+        const zoomOutY = map.y + map.h - buttonSize - 18;
+        button('zoom-in', '', toolbarX, zoomOutY - buttonSize - 12, buttonSize, buttonSize,
+            { circle: true, circleInset: 3, icon: 'zoom-in', scale: .86, disabled: !s.camera });
+        button('zoom-out', '', toolbarX, zoomOutY, buttonSize, buttonSize,
+            { circle: true, circleInset: 3, icon: 'zoom-out', scale: .86, disabled: !ready });
+    }
+    if (part === 'toolbar') return p;
     if (s.panel === 'none') {
         if (s.roadAlertObstacles && ui.assistant && ui.assistant.state.indicator)
             s.roadAlertObstacles.push({ x: map.x + map.w - 210, y: map.y + map.h / 2 - 60, w: 188, h: 114 });
@@ -397,10 +397,17 @@ function controls(cv, ui, nav, now = Date.now()) {
         const titles = { search: s.keyboard ? (s.searchKind === 'operator' ? 'Operador de carga' : 'Buscar') : searchTitle || s.query || 'Resultados', detail: 'Información del lugar', route: s.routePage === 'battery' ? 'Batería al llegar' : 'Itinerario', settings: 'Ajustes de navegación', recent: 'Destinos guardados', stop: 'Finalizar navegación' };
         Object.assign(titles, { settings: 'Ajustes', 'route-settings': 'Ajustes de navegación', assistant: 'Asistente', 'assistant-settings': 'Configurar asistente', 'assistant-edit': 'Asistente', 'assistant-voices': 'Voces del asistente' });
         titles['guidance-displays'] = 'HUD y cuadro';
+        if (s.pointCard && s.panel === 'route') {
+            raised(x, y, w, h, 12, p.surface);
+            button('point-back', '', x + 10, y + 8, 48, 48, { icon: 'back' });
+            text('Información del lugar', x + 69, y + 39, 23, p.text, w - 91, true);
+            routePoint();
+            return p;
+        }
         header(titles[s.panel] || 'Navegación');
         if (s.panel === 'search') { if (s.keyboard) keyboard(); else list(); }
         else if (s.panel === 'detail') detail();
-        else if (s.panel === 'route') { route(); if (s.pointCard) routePoint(); }
+        else if (s.panel === 'route') route();
         else if (s.panel === 'settings') {
             row('route-settings', 'Navegación', y + 86, 'route-panel', 'Ruta, recargas y aspecto');
             row('assistant:settings', 'Asistente', y + 162, 'assistant', 'Proveedor, voz y API key', !ui.assistant);
@@ -424,4 +431,38 @@ function controls(cv, ui, nav, now = Date.now()) {
     }
     return p;
 }
-module.exports = { controls, palettes, shorten, searchMessage, distance, duration };
+function paintControls(cv, ui, nav, now) {
+    const s = ui.state;
+    const detail = s.panel === 'detail' || s.panel === 'route' && !!s.pointCard;
+    const slide = s.panel === 'settings' || s.panel === 'search' && ['chargers', 'parking'].includes(s.searchKind);
+    const variant = s.panel === 'search' ? s.searchKind + ':' + s.keyboard :
+        s.panel === 'route' ? detail ? 'point' : s.routePage : s.panel === 'none' ? nav.state === 'active' : '';
+    const key = s.panel + ':' + variant;
+    const transition = ui.drawerMotion && ui.drawerMotion.update({
+        key, detail, slide, state: Object.assign({}, s, { roadAlertObstacles: null, pointCard: s.pointCard && Object.assign({}, s.pointCard) }), nav
+    }, now);
+    if (ui.prunePictures) ui.prunePictures();
+    if (!transition) return controls(cv, ui, nav, now);
+    const { previous, t } = transition;
+    controls(cv, ui, nav, now, 'toolbar');
+    const toolbar = s.buttons;
+    const left = layout.panel(s).x - 3;
+    const clip = { x: left, y: map.y, w: map.x + map.w - left, h: map.h };
+    function layer(owner, source, alpha, dx) {
+        if (alpha <= 0) return;
+        cv.clip(clip.x, clip.y, clip.w, clip.h);
+        cv.alpha(alpha);
+        controls(offset(cv, dx, 0), owner, source, now, 'panel');
+        cv.alpha(1);
+        cv.noclip();
+    }
+    const outgoingSlides = previous.detail || previous.slide && !detail;
+    const incomingSlides = detail || slide && !previous.detail;
+    layer(Object.assign({}, ui, { state: previous.state }), previous.nav, 1 - t, outgoingSlides ? -118 * t : 0);
+    const dx = incomingSlides ? -118 * (1 - t) : 0;
+    s.buttons = [];
+    layer(ui, nav, t, dx);
+    s.buttons = toolbar.concat(s.buttons.map(b => Object.assign({}, b, { x: b.x + dx }))
+        .filter(b => b.x >= clip.x && b.x + b.w <= clip.x + clip.w));
+}
+module.exports = { controls, paintControls, palettes, shorten, searchMessage, distance, duration };

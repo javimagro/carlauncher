@@ -71,6 +71,7 @@ async function main() {
         const realStatus = ui.tiles.status, realDraw = ui.tiles.draw;
         const fixture = await previewFixture();
         for (const scenario of scenarios) {
+            ui.drawerMotion.reset();
             Object.assign(nav, { state: 'inactive', points: [], route: null, preview: undefined, instruction: null, destinations: [], segments: [], presentation: undefined, energy: undefined });
             ui.tiles.status = realStatus; ui.tiles.draw = realDraw;
             data.roadAlert = data.aaUi = undefined;

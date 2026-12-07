@@ -139,3 +139,28 @@ test('the same camera rings on a new approach and stays quiet after a short GPS 
     manager.suspend();
     approach(35000); assert.equal(gongs, 2);
 });
+
+test('radar scrolls down on entry and scrolls up when the live alert goes away', () => {
+    const { createAlertMotion, drawSlidingSign } = require('../../native/javi-carlab/road-alert-view');
+    const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
+    const motion = createAlertMotion(), sign = { kind: 'fixed_speed_camera', limit: 90, metres: 250 };
+    const box = { x: 90, y: 120, w: 378, h: 72 };
+    function y(frame) {
+        const cv = new Recorder(1960, 520), draw = cv.text.bind(cv);
+        let baseline;
+        cv.text = (label, x, at, ...rest) => {
+            if (label === 'Radar fijo') baseline = at;
+            return draw(label, x, at, ...rest);
+        };
+        if (frame) drawSlidingSign(cv, frame.alert, box, false, frame.fraction);
+        return baseline;
+    }
+    assert.equal(y(motion.update(sign, 0)), undefined);
+    const entering = y(motion.update(sign, 115));
+    const visible = y(motion.update(sign, 230));
+    assert(entering < visible);
+    assert.equal(y(motion.update(null, 300)), visible);
+    assert.equal(y(motion.update(null, 415)), entering);
+    assert.equal(motion.update(null, 530), null);
+    assert.equal(motion.moving(), false);
+});

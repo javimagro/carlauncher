@@ -5,7 +5,7 @@ const { weatherPlace } = require('./weather-location');
 const { cards, map, energyBar, viewport, dailyChart, height } = require('./drivehub-state.js');
 const { layout: tdtLayout, playerOverlay, visibleChannels } = require('./tdtworld.js');
 const { vehicleReadings, journeyReading, staleSample, thermalStatus, tripSummary } = require('./vehicle-readings.js');
-const { bmwBox, drawSign } = require('./road-alert-view');
+const { bmwBox, drawSlidingSign } = require('./road-alert-view');
 const { drawNavigation, drawToggle } = require('./navigation-view.js');
 const { palettes: navigationPalettes } = require('./navigation-panels');
 const { drawPreconditioning } = require('./preconditioning-ui');
@@ -827,12 +827,17 @@ function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentReco
     const theme = data.navigationUi && data.navigationUi.state.theme;
     const night = data.diagnostics || (theme === 'auto' || !theme ? !data.navigation || data.navigation.theme !== 'day' : theme !== 'day');
     const aaVisible = !data.diagnostics && data.aaUi && data.aaUi.state.source === 'aa';
-    const alert = !data.diagnostics && !(data.aaUi && data.aaUi.state.menu) && !(data.toast && now < data.toast.until) && data.roadAlert;
+    const menuOpen = !!(data.aaUi && data.aaUi.state.menu);
+    const menuFraction = data.menuMotion ? data.menuMotion.update(menuOpen, now) : Number(menuOpen);
+    const blocked = data.diagnostics || menuOpen || menuFraction > 0 || !!(data.toast && now < data.toast.until);
+    const radar = data.radarMotion ? data.radarMotion.update(data.roadAlert, now, blocked) :
+        !blocked && data.roadAlert && { alert: data.roadAlert, fraction: 1 };
+    const alert = radar && radar.alert;
     if (data.diagnostics) { diagnostics(cv, records, vehicle, now, data); drawToggle(cv); }
-    else if (aaVisible) drawAA(cv, data.aaUi, night, now, aaLayout.content, alert);
+    else if (aaVisible) drawAA(cv, data.aaUi, night, now, aaLayout.content, alert, radar ? radar.fraction : 0);
     else {
         drawNavigation(cv, data.navigation, vehicle, data.mapZoom, now, data.navigationUi, !!alert);
-        if (alert) drawSign(cv, alert, bmwBox(data.navigationUi), night);
+        if (alert) drawSlidingSign(cv, alert, bmwBox(data.navigationUi), night, radar.fraction);
     }
     cards.forEach((card, index) => drawCard(cv, card, viewport.x + card.x - scroll,
         state.selected === index, data, state, art, now, vehicle));
@@ -841,7 +846,7 @@ function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentReco
     drawHomeButton(cv, data.home);
     if (data.aaUi || data.preconditioning) drawPreconditioning(cv, data.preconditioning, now);
     drawSettings(cv, data.aaUi);
-    drawMenu(cv, data.aaUi);
+    drawMenu(cv, data.aaUi, menuFraction);
     if (data.toast && now < data.toast.until) drawToast(cv, data.toast);
     return vehicle;
 }
