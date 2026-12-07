@@ -10,7 +10,8 @@ function climateClient(RenderClient) {
             // Both climate builds append flags for the
             // launcher layer. The official frame and all other events use
             // the installed renderer client's own decoder.
-            if (payload.length === 16 && payload.readUInt32LE(0) === 1 && payload.readUInt32LE(12) <= 3) {
+            if (payload.length === 16 && payload.readUInt32LE(0) === 1 &&
+                payload.readUInt32LE(4) <= 1 && payload.readUInt32LE(8) <= 1 && payload.readUInt32LE(12) <= 3) {
                 const flags = payload.readUInt32LE(12);
                 if (flags & 2) this.emit('native-climate-touch');
                 this.emit('state', { mode: 'layer', onScreen: !!payload.readUInt32LE(4),

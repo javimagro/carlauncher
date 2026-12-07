@@ -80,12 +80,26 @@ function markers(s) {
     }
     return list;
 }
+function placedMarkers(s, screen) {
+    const box = layout.viewport(s), placed = [], raised = [];
+    for (const marker of markers(s)) {
+        if (marker.kind === 'origin' && s.location && s.panel === 'none') continue;
+        const point = screen(marker);
+        if (!point) continue;
+        const [x, y] = point;
+        if (x < box.x + 22 || x > box.x + box.w - 22 || y < box.y + 22 || y > box.y + box.h - 22) continue;
+        const lifted = s.camera.perspective && ['charge', 'parking'].includes(marker.kind) && y >= box.y + 52;
+        if (lifted && raised.some(p => Math.abs(x - p[0]) < 40 && Math.abs(y - p[1]) < 42)) continue;
+        if (lifted) raised.push(point);
+        placed.push({ marker, x, y, lifted });
+    }
+    return placed;
+}
 function hits(s) {
     if (!s.camera) return [];
-    const v = layout.viewport(s);
-    return markers(s).filter((m) => m.action).map((m) => {
-        const p = project(m, s.camera);
-        return p && { id: s.panel === 'route' ? 'marker:' + m.action : m.action, x: p[0] - 22, y: p[1] - 22, w: 44, h: 44 };
-    }).filter((b) => b && b.x >= v.x && b.y >= v.y && b.x + b.w <= v.x + v.w && b.y + b.h <= v.y + v.h);
+    return placedMarkers(s, marker => project(marker, s.camera)).filter(p => p.marker.action).map(({ marker, x, y, lifted }) => ({
+        id: s.panel === 'route' ? 'marker:' + marker.action : marker.action,
+        x: x - 22, y: y - (lifted ? 52 : 22), w: 44, h: lifted ? 74 : 44
+    }));
 }
-module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, markers, hits, switching };
+module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, markers, placedMarkers, hits, switching };

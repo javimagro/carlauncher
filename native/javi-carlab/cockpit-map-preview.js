@@ -2,7 +2,7 @@
 
 const { Recorder, play } = require('./vendor/kit_record');
 const { Canvas } = require('./vendor/kit_canvas');
-const { geo, world, angleDelta } = require('./navigation-map');
+const { geo, world, angleDelta, createPositionMotion } = require('./navigation-map');
 const { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation } = require('./cockpit-free-map');
 const { tileWindow, mapDetailLevel } = require('./cockpit-nds-tiles');
 const { drawTerrain } = require('./cockpit-map-terrain');
@@ -30,6 +30,7 @@ road('highway', [[-960, -1610], [-860, -656], [-550, -120], [-468, 334], [-590, 
 function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
     const camera = createFreeMapCamera(source ? 16.5 : undefined);
     const course = createCourse();
+    const positionMotion = createPositionMotion();
     const commands = new Recorder(w, h);
     const surface = new Canvas(w, h);
     const background = new Canvas(w, h);
@@ -64,34 +65,36 @@ function createMapPreview(w, h, fadeStart, viewportHeight = h, source) {
             frame.orientation = mapOrientation(w, viewportHeight, frame.heading, frame.follow);
             if (t === 1) rotation = undefined;
         }
+        frame.position = positionMotion.advance(at) || frame.position;
         const [x, y] = world(frame.position, zoom);
-        return [zoom, detail, Math.round(x / 3), Math.round(y / 3), Math.round(frame.heading * 2),
+        return [zoom, detail, Math.round(x * 2), Math.round(y * 2), Math.round(frame.heading * 4),
             Math.round(frame.follow * 100), source.revision(), markerStyle, night].join(':');
     }
     return {
         advance,
-        animating: () => !!(transition || rotation),
-        update(speed, at, location, animate = false, style = 'arrow', dark = true) {
+        animating: () => !!(transition || rotation) || positionMotion.moving(),
+        update(speed, at, location, animate = false, style = 'arrow', dark = true, sampledAt = at) {
             markerStyle = style;
             night = dark;
             const zoom = camera.update(speed, at);
             if (!source) return zoom;
-            const hasFix = location && Number.isFinite(location.latitude) && Math.abs(location.latitude) <= 90 &&
+            const hasFix = location && Number.isFinite(sampledAt) && sampledAt <= at &&
+                at - sampledAt <= gpsGraceMs && (!position || sampledAt >= position.at) &&
+                Number.isFinite(location.latitude) && Math.abs(location.latitude) <= 90 &&
                 Number.isFinite(location.longitude) && Math.abs(location.longitude) <= 180;
             if (Number.isFinite(speed) && speed >= 0) stationary = speed <= 0.5;
             holdingPosition = false;
-            if (hasFix) {
-                if (!position || position.latitude !== location.latitude || position.longitude !== location.longitude) {
-                    if (position) previous = position;
-                }
-                position = { latitude: location.latitude, longitude: location.longitude, at };
+            if (hasFix && (!position || sampledAt > position.at)) {
+                if (position && (position.latitude !== location.latitude || position.longitude !== location.longitude)) previous = position;
+                position = { latitude: location.latitude, longitude: location.longitude, at: sampledAt };
+                positionMotion.accept(position, sampledAt, at, speed, animate);
                 const nextBearing = course.update(position, speed);
                 if (Number.isFinite(nextBearing)) bearing = nextBearing;
             } else if (position && at - position.at > gpsGraceMs) {
                 holdingPosition = stationary && at - position.at <= parkedGpsGraceMs;
                 if (!holdingPosition) {
                     position = previous = lastRoadIds = lastNetwork = undefined;
-                    course.reset();
+                    course.reset(); positionMotion.reset();
                     bearing = detail = undefined;
                 }
             }

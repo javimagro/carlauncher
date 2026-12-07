@@ -352,7 +352,8 @@ test('BMW map waits for GPS, requests the current location and expires a prolong
     assert(active.d[centre] > active.d[centre + 2] + 60, 'the orange marker covers the GPS anchor');
     assert(windows[0].includes(containing(malta, tileOrigin(windows[0][0]).level)));
     assert.equal(map.update(35, 3000), visible);
-    assert.equal(map.update(35, 15000), 'no-position');
+    assert.equal(map.update(35, 15000, malta, false, undefined, undefined, 2000), 'no-position');
+    assert.equal(map.update(35, 16000, malta, false, undefined, undefined, 2000), 'no-position', 'the old fix cannot bring back the map');
     const unknown = map.render('no-position');
     assert.deepEqual(Array.from(unknown.d.subarray(centre, centre + 4)), [16, 40, 57, 255]);
 });

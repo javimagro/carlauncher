@@ -220,10 +220,11 @@ function createProbe(builders, options) {
 function report(builders, endpoint = '/run/javi-carlab/navigation.sock') {
     let probe, actions, displays, socket, timer, rememberedTrip;
     let interactive = false;
+    const trace = process.env.JAVI_NAV_TRACE === '1' ? event => console.info('BMWLauncher navigation ' + JSON.stringify(event)) : undefined;
     function updateControls() {
         if (interactive && probe && !actions) {
             displays = createDisplays(builders);
-            actions = createActions(builders, { onGuidanceSetting: displays.confirmSetting, managed: rememberedTrip });
+            actions = createActions(builders, { onGuidanceSetting: displays.confirmSetting, managed: rememberedTrip, trace });
         } else if (!interactive && actions) {
             rememberedTrip = actions.managedState();
             actions.stop();
@@ -248,9 +249,17 @@ function report(builders, endpoint = '/run/javi-carlab/navigation.sock') {
                 if (Buffer.byteLength(partial) > 65536 || lines.length > 8) { peer.destroy(); return; }
                 for (const line of lines) {
                     if (Buffer.byteLength(line) > 65536) { peer.destroy(); return; }
-                    if (owner && owner === actions) {
-                        try { owner.command(JSON.parse(line)); } catch (_) { peer.destroy(); return; }
-                    }
+                    let command;
+                    try { command = JSON.parse(line); } catch (_) { peer.destroy(); return; }
+                    const acknowledge = receipt => {
+                        if (trace) trace({ request: receipt.request, phase: receipt.status });
+                        if (peer === socket && !peer.destroyed && peer.bufferSize <= 128 * 1024)
+                            peer.write(JSON.stringify({ receipt }) + '\n', 'utf8');
+                    };
+                    if (owner && owner === actions) owner.command(command, acknowledge);
+                    else if (command && Number.isSafeInteger(command.request) && command.request > 0 &&
+                        !['point-detail', 'release-detail', 'release-point-detail'].includes(command.action))
+                        acknowledge({ request: command.request, status: 'closed' });
                     owner = actions;
                 }
             });

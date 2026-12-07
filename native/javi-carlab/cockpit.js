@@ -8,6 +8,9 @@ const { createMapPreview } = require('./cockpit-map-preview.js');
 const { createMapLoader } = require('./cockpit-map-loader.js');
 const { createWeather, weatherPlace } = require('./weather-location.js');
 
+const mapFps = 6;
+const mapInterval = 1000 / mapFps;
+const since = start => { const t = process.hrtime(start); return t[0] * 1000 + t[1] / 1e6; };
 const layerStatus = {
     shown: 'Widget visible',
     waiting: 'Widget en espera',
@@ -17,7 +20,7 @@ const layerStatus = {
     error: 'Cluster renderer rechazó la capa'
 };
 
-function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap = false, onParked } = {}) {
+function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap = false, onParked, trace } = {}) {
     const { x, y, w: width, h: height } = telemetry;
     const bounds = mapPreview || bmwMap ? composition : telemetry;
     const telemetryX = x - bounds.x, telemetryY = y - bounds.y;
@@ -34,6 +37,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
     let renderer;
     let layer;
     let frameKeys;
+    let fullFrameRequired = false;
     let supported = false;
     let status;
     let visible = false;
@@ -52,6 +56,36 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
     const readingsLayer = preview ? new Canvas(width, height) : null;
     const background = new Canvas(width, height);
     let backgroundPixels;
+    let connection = 0, lastFocus, lastUpload, metricsAt = 0, produced = 0, sent = 0, bytes = 0, gpsAgeMs;
+    const intervals = [], costs = [];
+    function report(event, detail) {
+        if (trace) trace(Object.assign({ event, connection, layer, pid: process.pid }, detail));
+    }
+    function upload(rectangles, pixels, started) {
+        const ok = renderer.pixels(layer, rectangles, pixels) !== false;
+        if (trace) {
+            produced++;
+            if (ok) { sent++; bytes += pixels.length; }
+            costs.push(since(started));
+            if (lastUpload) intervals.push(since(lastUpload));
+            lastUpload = process.hrtime();
+            const now = Date.now();
+            if (now - metricsAt >= 10000) {
+                function stats(list) {
+                    list.sort((a, b) => a - b);
+                    return [.5, .95, 1].map(q => list.length ? Math.round(list[Math.ceil(q * list.length) - 1] * 10) / 10 : null);
+                }
+                report('frames', { produced, sent, bytes, drawMs: stats(costs), intervalMs: stats(intervals), gpsAgeMs,
+                    mapRevision: mapSource && mapSource.revision(), layerState: status, targetState, accepted: ok });
+                produced = sent = bytes = costs.length = intervals.length = 0;
+                metricsAt = now;
+            } else {
+                if (costs.length > 120) costs.shift();
+                if (intervals.length > 120) intervals.shift();
+            }
+        }
+        return ok;
+    }
 
     function open(now) {
         const client = new Client('javi_bmwlauncher');
@@ -60,6 +94,8 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
         client.on('ready', () => {
             if (renderer !== client) return;
             focusRequested = false;
+            connection++;
+            report('ready', { backend: client.backend, widgetFocus: !!client.widgetFocusLease });
             supported = client.backend === 'id8' && typeof client.targets === 'string' &&
                 client.targets.split(',').includes('widget:2240x896');
             if (!supported) {
@@ -70,12 +106,18 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             parked = false;
             targetState = undefined;
             wasShown = false;
+            // A reference identifies a logical layer, not a remote texture.
+            // On reconnect the official client replays its own cache, but also
+            // submit a complete current frame before any new partial updates.
+            fullFrameRequired = true;
+            frameKeys = undefined;
             if (layer) return;
             layer = client.image({ target: 'widget', klass: 'overlay', contend: false,
-                x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h, iw: bounds.w, ih: bounds.h, fps: mapSource ? 6 : 2, sampling: 'bilinear' });
+                x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h, iw: bounds.w, ih: bounds.h, fps: mapSource ? mapFps : 2, sampling: 'bilinear' });
         });
         client.on('layer', (ref, state) => {
             if (renderer !== client || ref !== layer) return;
+            if (status !== layerStatus[state]) report('layer', { state });
             status = layerStatus[state] || status;
             visible = state === 'shown';
             if (visible) {
@@ -89,6 +131,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
         });
         client.on('target', (target, state) => {
             if (renderer !== client || target !== 'widget') return;
+            if (targetState !== state) report('target', { state });
             targetState = state;
             if (state === 'shown') {
                 parked = false;
@@ -111,6 +154,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
         });
         client.on('refused', (op, ref, reason) => {
             if (renderer !== client || ref !== layer) return;
+            report('refused', { operation: op });
             if (op === 'renew_widget_focus') {
                 // A reply from the previous request can arrive just after parking.
                 if (focusRenewed) focusRequested = false;
@@ -127,8 +171,10 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
         client.on('disconnected', () => {
             if (renderer !== client) return;
             focusRequested = false;
+            report('disconnected');
             status = undefined;
             visible = false;
+            frameKeys = undefined;
             stopAnimation();
             if (preview) preview.suspend();
             connectingSince = Date.now();
@@ -146,6 +192,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
         if (preview) keys.push(zoom);
         if (frameKeys && keys.every((key, i) => key === frameKeys[i])) return;
 
+        const started = trace && process.hrtime();
         const mapChanged = preview && (!frameKeys || zoom !== frameKeys[bands.length]);
         const mapImage = mapChanged ? preview.render(zoom) : null;
         const dirty = frameKeys ? bands.filter((_, i) => keys[i] !== frameKeys[i]) : bands;
@@ -186,6 +233,16 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             let readingSurface = surface, readingsX = telemetryX;
             if (mapImage) {
                 mapImage.copyRows(surface, telemetryX, telemetryY);
+                if (fullFrameRequired) {
+                    const complete = new Canvas(bounds.w, bounds.h);
+                    complete.copyRows(mapImage, 0, 0);
+                    complete.copyRows(surface, telemetryX, telemetryY);
+                    if (upload(null, Buffer.from(complete.d.buffer), started)) {
+                        frameKeys = keys;
+                        fullFrameRequired = false;
+                    }
+                    return;
+                }
                 rects.push({ x: 0, y: 0, w: mapImage.w, h: mapImage.h });
                 pixels.push(Buffer.from(mapImage.d.buffer, mapImage.d.byteOffset, mapImage.d.byteLength));
                 if (dirty.length) right.copyRows(surface, -overlapWidth, 0);
@@ -194,7 +251,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             }
             const rgba = Buffer.from(readingSurface.d.buffer, readingSurface.d.byteOffset, readingSurface.d.byteLength);
             if (!preview && dirty.length === bands.length) {
-                if (renderer.pixels(layer, null, rgba) !== false) frameKeys = keys;
+                if (upload(null, rgba, started)) { frameKeys = keys; fullFrameRequired = false; }
                 return;
             }
             dirty.forEach(([y, h]) => {
@@ -202,7 +259,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
                 pixels.push(rgba.slice(y * readingSurface.w * 4, (y + h) * readingSurface.w * 4));
             });
         }
-        if (renderer.pixels(layer, rects, pixels.length > 1 ? Buffer.concat(pixels) : pixels[0]) !== false) frameKeys = keys;
+        if (upload(rects, pixels.length > 1 ? Buffer.concat(pixels) : pixels[0], started)) frameKeys = keys;
     }
 
     let animation;
@@ -216,11 +273,12 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
         function step() {
             animation = undefined;
             if (!visible || parked || !renderer || !renderer.ready) return;
-            const elapsed = process.hrtime(started);
-            paint(readings, weather, preview.advance(at + elapsed[0] * 1000 + elapsed[1] / 1e6));
-            if (preview.animating()) animation = setTimeout(step, 95);
+            const elapsed = since(started);
+            paint(readings, weather, preview.advance(at + elapsed));
+            // Do not generate full buffers faster than the target consumes them.
+            if (preview.animating()) animation = setTimeout(step, Math.max(1, mapInterval - (since(started) - elapsed)));
         }
-        animation = setTimeout(step, 95);
+        animation = setTimeout(step, mapInterval);
     }
 
     return {
@@ -241,11 +299,17 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             if (targetState !== 'parked' || !layer || !frameKeys) return 'waiting';
             focusRenewed = false;
             focusRequested = renderer.focusWidget(layer);
+            if (trace) { lastFocus = process.hrtime(); report('focus', { sent: focusRequested }); }
             return focusRequested ? 'sent' : 'skipped';
         },
         renewFocus() {
             if (!focusRequested) return false;
             focusRenewed = renderer.renewWidgetFocus(layer);
+            if (trace) {
+                const gap = lastFocus && since(lastFocus);
+                lastFocus = process.hrtime();
+                if (!focusRenewed || gap >= 900) report('renew', { sent: focusRenewed, gapMs: Math.round(gap || 0) });
+            }
             return focusRenewed;
         },
         cancelFocus() {
@@ -269,7 +333,9 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             }
             const currentWeather = sharedWeather ? { icon: sharedWeather.cockpitIcon,
                 name: weatherPlace(sharedWeather), temp: sharedWeather.temp, probability: sharedWeather.probability } : undefined;
-            const zoom = preview && preview.update(readings.speed, now, readings.location, !!(visible && mapSource), markerStyle, night);
+            if (trace) gpsAgeMs = Number.isFinite(readings.positionSampledAt) ? now - readings.positionSampledAt : null;
+            const zoom = preview && preview.update(readings.speed, now, readings.location,
+                !!(visible && mapSource), markerStyle, night, readings.positionSampledAt);
             stopAnimation();
             paint(readings, currentWeather, zoom);
             if (visible && preview && preview.animating()) animateMap(readings, currentWeather, now);
@@ -284,6 +350,7 @@ function createCockpit(Client, get, log = console, { mapPreview = false, bmwMap 
             renderer = undefined;
             layer = undefined;
             frameKeys = undefined;
+            fullFrameRequired = false;
             status = undefined;
             visible = false;
             parked = false;

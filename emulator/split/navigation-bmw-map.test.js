@@ -56,7 +56,7 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     const day = frame('day');
     assert.ok(day.includes(pack('#F0F2F4')));
     assert.ok(day.includes(pack('#929EA9')));
-    assert.ok(day.includes(pack([233, 239, 244, 154])));
+    assert.ok(day.includes(pack([233, 239, 244, 98])));
     assert.ok(frame('night').includes(pack('#ADB2B7')));
     assert.equal(child.requests.length, 1);
     const centre = [map.x + map.w / 2, map.y + map.h / 2];
@@ -108,11 +108,17 @@ test('BMW panel spins with a fading trail while loading, and stops when ready or
     function frame(vehicle, now) {
         const cv = new Recorder(1960, 520), drawText = cv.text.bind(cv);
         messages.length = 0;
-        cv.text = (label, ...args) => { messages.push(label); drawText(label, ...args); };
+        cv.text = (label, ...args) => {
+            messages.push(label);
+            if (/Cargando mapa BMW|Esperando posición GPS/.test(label) && !ui.tiles.status().ready)
+                assert.equal(args[0], map.x + map.w / 2);
+            drawText(label, ...args);
+        };
         drawNavigation(cv, nav, vehicle, 1, now, ui);
         return cv.words();
     }
     ui.update(nav, {}, true, 1000);
+    ui.state.quickDestinations = [{ name: 'Destino de prueba', metres: 3000 }];
     const initial = frame({}, 1000);
     assert(initial.includes(pack('#9DD9FF')), 'the moving head of the BMW spinner is drawn');
     const triangles = [];

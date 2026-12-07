@@ -12,6 +12,39 @@ function geo(x, y, zoom) {
     return { longitude: ((x / scale * 360) % 360 + 360) % 360 - 180,
         latitude: Math.atan(Math.sinh(Math.PI * (1 - 2 * clamp(y / scale, 0, 1)))) * 180 / Math.PI };
 }
+// Ground position on the display clock. A new sample starts from the
+// currently visible pose, including when it interrupts a move.
+function createPositionMotion() {
+    let target, start, from, to, duration, lastSample;
+    function advance(now) {
+        if (!from) return target;
+        const t = clamp((now - start) / duration, 0, 1);
+        if (t >= 1) { from = undefined; return target; }
+        return geo(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, 0);
+    }
+    function reset() { target = from = lastSample = undefined; }
+    return {
+        advance, reset, moving: () => !!from,
+        accept(point, sampledAt, now, speed, animate, visualAt = now) {
+            if (!point || !Number.isFinite(sampledAt) || sampledAt > now || sampledAt <= lastSample) return;
+            const gap = sampledAt - lastSample;
+            lastSample = sampledAt;
+            const old = advance(visualAt);
+            if (target && point.latitude === target.latitude && point.longitude === target.longitude) return;
+            if (animate && old && gap > 0 && gap <= 2500) {
+                from = world(old, 0);
+                to = world(point, 0);
+                const dx = (to[0] - from[0] + 384) % 256 - 128;
+                const metres = Math.hypot(dx, to[1] - from[1]) * (40075017 / 256) * Math.cos(point.latitude * Math.PI / 180);
+                if (speed >= 0 && speed <= 0.5 && metres <= 5) { from = undefined; return; }
+                to[0] = from[0] + dx;
+                duration = Math.max(160, Math.min(1000, gap));
+                start = visualAt;
+            } else from = undefined;
+            target = point;
+        }
+    };
+}
 function cameraProjection(camera) {
     const box = camera.viewport || map;
     const zoom = camera.zoom, scale = Math.pow(2, zoom), size = 256 * scale;
@@ -128,4 +161,4 @@ function createMap() {
         close() {}
     };
 }
-module.exports = { world, geo, project, fit, createMap, clipSegment, cameraProjection, angleDelta };
+module.exports = { world, geo, project, fit, createMap, clipSegment, cameraProjection, angleDelta, createPositionMotion };

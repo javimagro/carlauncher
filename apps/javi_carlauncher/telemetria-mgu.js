@@ -28,7 +28,9 @@ const signals = [
     }],
     ['de.bmw.infotainment.navigation.positioning.Positioning', 'Main_Instance', {
         rawPositionData: ['rs', 'fixType', 'position.heightValid', 'position.height.rawLengthMeter',
-            'position.coordinatesValid', 'position.latitude', 'position.longitude']
+            'position.coordinatesValid', 'position.latitude', 'position.longitude',
+            'utcDateTime.date.invalid', 'utcDateTime.date.year', 'utcDateTime.date.month', 'utcDateTime.date.day',
+            'utcDateTime.time.invalid', 'utcDateTime.time.hour', 'utcDateTime.time.minute', 'utcDateTime.time.seconds']
     }],
     ['de.bmw.infotainment.telematic.journeyhistory.BcPersonal', '1', {
         driveSegment: ['r', 'bcBeDurationDrive', 'bcBeTripDistanceKm', 'bcBeConsElectricVisible', 'bcBeSpeedAvgDrive']

@@ -13,7 +13,7 @@ const { createAlertMotion } = require('./road-alert-view');
 const { createRoadAlerts } = require('./road-alerts');
 const { createPhotoLoader } = require('./photo-loader.js');
 const { createRadioUI } = require('./radio-ui.js');
-const { createNavigation } = require('./navigation-model.js');
+const { createNavigation, commandReceipt } = require('./navigation-model.js');
 const { actionAt } = require('./navigation-view.js');
 const { createNavigationUI } = require('./navigation-ui');
 const { vehicleReadings, comfortReadings, createVehicleDisplay } = require('./vehicle-readings');
@@ -432,7 +432,15 @@ module.exports = function createSession(gpu, options) {
     updateBackground();
 
     return {
-        navigation(frame) { navigation.receive(frame, Date.now()); dirty = true; },
+        navigation(frame) {
+            const receipt = commandReceipt(frame);
+            if (receipt) navigationUi.commandReceipt(receipt);
+            else {
+                if (!frame) navigationUi.navigationDisconnected();
+                navigation.receive(frame, Date.now());
+            }
+            dirty = true;
+        },
         radio(frame) { radio.receive(frame, Date.now()); dirty = true; },
         setController(status) {
             if (data.controllerStatus !== status) { data.controllerStatus = status; dirty = true; }

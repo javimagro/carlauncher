@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const { map, home, contains } = require('./drivehub-state');
-const { createMap, world, geo, fit, cameraProjection, angleDelta } = require('./navigation-map');
+const { createMap, world, geo, fit, cameraProjection, angleDelta, createPositionMotion } = require('./navigation-map');
 const { streetZoom, minimumZoom } = require('./navigation-bmw-map');
 const { createCourse } = require('./cockpit-free-map');
 const { panels: panelMotion } = require('./panel-motion');
@@ -27,6 +27,7 @@ function createNavigationUI(options, invalidate) {
     const releaseIcons = require('./navigation-icons').preload(() => { if (!closed) invalidate(); });
     const tiles = options.createNavigationMap ? options.createNavigationMap(invalidate) : createMap();
     const course = options.createNavigationMap && createCourse();
+    const positionMotion = createPositionMotion();
     const state = { panel: 'none', query: '', cursor: 0, searchKind: 'text', keyboard: false, keyboardNumbers: false, focus: -1, offset: 0, buttons: [],
         camera: null, follow: true, orientation: 'perspective', theme: 'auto', markerStyle: null, recent: [], favorites: [], suggestions: [],
         quickDestinations: [], savedTab: 'recent',
@@ -36,12 +37,12 @@ function createNavigationUI(options, invalidate) {
     let loadedState = !options.navigationFile, changedTheme = false, changedMarker = false, changedOrientation = false;
     let closeWrite, finishClose;
     const savedPreferences = {};
-    let presentRequest = 0, cameraSignature = '', cameraRoute;
+    let presentRequest = 0, cameraSignature = '', cameraRoute, manualPanelCamera = false;
     let zoomMotion, mapWaitSince;
     let pictureKey, pictureOwner, pictureIndex = 0;
     const drawerMotion = panelMotion(280), retiredPictures = new Set();
     let viewHeading = 0, viewPitch = 66, viewAt, movingView = false, autoScale = true, acceptedSpeed;
-    let displayRequest;
+    let displayRequest, acceptedRequest;
     let destinationHistory = [], usageRequest, plannedDestination, suggestionRequest = 0;
     let quickAt, quickOrigin, quickHistory, quickFavorites, operatorSearch;
     let carSample, replanKey, replanSince, replanReason, lastReplan;
@@ -119,6 +120,7 @@ function createNavigationUI(options, invalidate) {
         if (panel !== state.panel && panel !== 'detail') releaseDetail();
         if (state.panel !== panel) {
             zoomMotion = undefined;
+            manualPanelCamera = false;
             state.stack.push({ panel: state.panel, keyboard: state.keyboard, searchKind: state.searchKind,
                 offset: state.offset, focus: state.focus, camera: state.camera, follow: state.follow, routePage: state.routePage, routeFocus: state.routeFocus, addingStop: state.addingStop });
             if (state.stack.length > 8) state.stack.shift();
@@ -137,7 +139,8 @@ function createNavigationUI(options, invalidate) {
         const route = state.panel === 'route' ? scene.routePoints(state) : null;
         const targets = !fitPanel ? [] : state.panel === 'route' ? [scene.selectedStop(state)].filter(Boolean).concat(scene.itinerary(state)) : scene.targets(state);
         const signature = fitPanel ? JSON.stringify([state.panel, state.panel === 'route' ? state.routeFocus : state.offset, targets.map((p) => [p.latitude, p.longitude])]) : '';
-        if (fitPanel && (force || route !== cameraRoute || signature !== cameraSignature)) scene.frame(state);
+        if (force) manualPanelCamera = false;
+        if (fitPanel && (force || !manualPanelCamera && (route !== cameraRoute || signature !== cameraSignature))) scene.frame(state);
         else if (state.camera) {
             const free = !!course && state.panel === 'none';
             const pitch = free ? viewPitch : 0;
@@ -239,7 +242,8 @@ function createNavigationUI(options, invalidate) {
         }
         if (action === 'add-stop' && state.addingStop === 'active') command.activeRoute = true;
         if (!options.navigationCommand || !options.navigationCommand(command)) { notify('Sin conexión con navegación BMW', 'warning'); return; }
-        pending = request; state.pending = true; deadline = Date.now() + 115000;
+        pending = request; state.pending = true; deadline = Date.now() + 4500;
+        acceptedRequest = undefined;
         presentRequest = action === 'guidance-setting' ? 0 : request;
         if (action === 'guidance-setting') displayRequest = { request, setting: command.setting, enabled: command.enabled };
         if (['search', 'chargers', 'parking'].includes(action)) state.controls = null;
@@ -248,6 +252,16 @@ function createNavigationUI(options, invalidate) {
                 destination: action === 'start' ? plannedDestination : state.controls && state.controls.selected };
         }
         return request;
+    }
+    function finishCommand(requestId, reason) {
+        if (requestId !== pending && requestId !== presentRequest && (!displayRequest || requestId !== displayRequest.request)) return;
+        if (requestId === pending) { pending = 0; state.pending = false; }
+        if (requestId === presentRequest) presentRequest = 0;
+        if (displayRequest && displayRequest.request === requestId) displayRequest = undefined;
+        if (usageRequest && usageRequest.request === requestId) usageRequest = undefined;
+        if (suggestionRequest === requestId) suggestionRequest = 0;
+        notify(reason, 'warning');
+        invalidate();
     }
     function recordDestination(c) {
         const use = usageRequest;
@@ -453,7 +467,7 @@ function createNavigationUI(options, invalidate) {
         else if (id.indexOf('route-page:') === 0) { state.routePage = id.slice(11); state.routeFocus = null; state.offset = 0; }
         else if (id === 'page-up') state.offset = Math.max(0, state.offset - layout.pageSize(state));
         else if (id === 'page-down') state.offset += layout.pageSize(state);
-        else if (id === 'fit') { state.routeFocus = null; scene.frame(state); }
+        else if (id === 'fit') { state.routeFocus = null; manualPanelCamera = false; scene.frame(state); }
         else if (id === 'center') { presentRequest = 0; state.panel = 'none'; state.stack = []; state.keyboard = false; state.follow = true; autoScale = true; }
         else if (id === 'orientation') { changedOrientation = true; state.orientation = orientations[(orientations.indexOf(state.orientation) + 1) % orientations.length]; save(); }
         else if (id === 'zoom-in' || id === 'zoom-out') {
@@ -552,8 +566,26 @@ function createNavigationUI(options, invalidate) {
     const routeLayer = require('./navigation-route-layer').createRouteLayer();
     const api = {
         state, tiles, routeLayer, activate, controller, syncCamera, setGuidanceSetting,
+        commandReceipt(receipt) {
+            if (receipt.status === 'accepted') {
+                if (receipt.request === pending && receipt.request !== acceptedRequest) {
+                    acceptedRequest = receipt.request;
+                    deadline = Date.now() + 115000;
+                }
+                return;
+            }
+            const messages = { busy: 'BMW está procesando otra operación', closed: 'La navegación BMW ha perdido su sesión',
+                invalid: 'BMWLauncher no admite esta orden', obsolete: 'Esta orden de navegación ya ha caducado',
+                cancelled: 'La operación BMW se canceló al cerrar su sesión' };
+            finishCommand(receipt.request, messages[receipt.status]);
+        },
+        navigationDisconnected() {
+            const id = pending || (state.controls && state.controls.busy && state.controls.request);
+            if (id) finishCommand(id, 'Se perdió la conexión con navegación BMW');
+            state.controls = null;
+        },
         drawerMotion, prunePictures,
-        animating: () => !!zoomMotion || movingView || drawerMotion.moving(),
+        animating: () => !!zoomMotion || movingView || positionMotion.moving() || drawerMotion.moving(),
         canRecenter: () => !!state.location && (!state.follow || !autoScale),
         mapWaitElapsed(now, status = tiles.status()) {
             if (!course || !on || closed || state.panel !== 'none' || status.ready || (state.camera && !status.loading)) {
@@ -585,12 +617,15 @@ function createNavigationUI(options, invalidate) {
         update(nav, vehicle, visible, now = Date.now()) {
             if (on && !visible) { releaseDetail(); releasePoint(); clearPicture(); }
             if (!visible || !nav.points.length && !nav.preview) routeLayer.clear();
-            if (!visible) { zoomMotion = mapWaitSince = undefined; drawerMotion.reset(); prunePictures(); }
+            if (!visible) { zoomMotion = mapWaitSince = undefined; drawerMotion.reset(); prunePictures(); positionMotion.reset(); }
+            const visualAt = options.navigationClock ? options.navigationClock() : now;
             state.nav = nav; on = visible;
             state.location = vehicle.location;
             updateChargePlan(nav, vehicle, now);
             if (course && on && state.location) {
-                state.bearing = course.update(Object.assign({ at: now }, state.location), vehicle.speed);
+                const at = Number.isFinite(vehicle.positionSampledAt) ? vehicle.positionSampledAt : now;
+                state.bearing = course.update(Object.assign({ at }, state.location), vehicle.speed);
+                positionMotion.accept(state.location, at, now, vehicle.speed, true, visualAt);
             }
             const c = nav.controls;
             if (c && (!pending || c.request >= pending)) {
@@ -649,19 +684,21 @@ function createNavigationUI(options, invalidate) {
             }
             updatePicture();
             if (on && !gesture && state.panel === 'none' && nav.state !== 'active') refreshQuickDestinations(now);
-            if (pending && Date.now() > deadline) { pending = 0; displayRequest = undefined; notify('BMW no ha respondido. Vuelve a intentarlo.', 'warning'); }
+            if (pending && Date.now() > deadline) finishCommand(pending, acceptedRequest === pending ?
+                'La orden se recibió, pero faltó el resultado de BMW' : 'BMWLauncher no confirmó la recepción de la orden');
             state.pending = !!pending;
+            state.visualLocation = positionMotion.advance(visualAt) || vehicle.location;
             if (vehicle.location && (state.follow || !state.camera)) {
                 const zoom = Math.max(minimumZoom, state.camera ? state.camera.zoom : streetZoom);
-                state.camera = Object.assign({}, vehicle.location, { zoom, bearing: state.bearing });
+                state.camera = Object.assign({}, state.visualLocation, { zoom, bearing: state.bearing });
             }
             if (!state.camera && nav.points.length) state.camera = fit(nav.points);
-            moveCamera(now, vehicle.speed);
+            moveCamera(visualAt, vehicle.speed);
             syncCamera();
             let coverageZoom;
             if (zoomMotion && state.camera) {
-                if (zoomMotion.start === undefined) zoomMotion.start = now;
-                const t = Math.max(0, Math.min(1, (now - zoomMotion.start) / zoomDuration));
+                if (zoomMotion.start === undefined) zoomMotion.start = visualAt;
+                const t = Math.max(0, Math.min(1, (visualAt - zoomMotion.start) / zoomDuration));
                 const eased = t * t * (3 - 2 * t);
                 state.camera.zoom = zoomMotion.from + (zoomMotion.target - zoomMotion.from) * eased;
                 if (t === 1) zoomMotion = undefined;
@@ -685,7 +722,9 @@ function createNavigationUI(options, invalidate) {
                 const origin = world(gesture.camera, zoom);
                 const start = projection.toWorld([gesture.x, gesture.y]), current = projection.toWorld([x, y]);
                 state.camera = Object.assign({}, gesture.camera, geo(origin[0] + start[0] - current[0], origin[1] + start[1] - current[1], zoom));
-                state.follow = false; invalidate();
+                state.follow = false;
+                manualPanelCamera = state.panel !== 'none';
+                invalidate();
             }
             if (phase === 'up' || phase === 'cancel') {
                 if (phase === 'up' && gesture.valid && gesture.action === actionAt(x, y) && gesture.action) activate(gesture.action);
@@ -699,7 +738,7 @@ function createNavigationUI(options, invalidate) {
             releaseDetail(); releasePoint(); clearPicture();
             routeLayer.clear();
             zoomMotion = mapWaitSince = undefined;
-            movingView = false; viewAt = undefined;
+            movingView = false; viewAt = undefined; positionMotion.reset(); manualPanelCamera = false;
             gesture = null; knob = undefined; press = false; tilt = undefined; state.assistantEditor = null;
             if (course) { course.reset(); state.bearing = undefined; }
             if (suggestionRequest && suggestionRequest === presentRequest) presentRequest = 0;

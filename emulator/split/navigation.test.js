@@ -108,7 +108,8 @@ test('active BMW guidance keeps publishing while hidden and drops commands from 
     observer.setInteractive(true); observer.show(true);
     [peer] = await connected;
     r.callbacks.allDestinationsInfo(r.values.allDestinationsInfo);
-    const parse = consume(frame => { if (next) next(frame); });
+    const receipts = [];
+    const parse = consume(frame => { if (frame.receipt) receipts.push(frame.receipt); else if (next) next(frame); });
     peer.on('data', bytes => assert(parse(bytes)));
     const waitFrame = predicate => new Promise(resolve => {
         next = frame => { if (predicate(frame)) { next = undefined; resolve(frame); } };
@@ -123,6 +124,7 @@ test('active BMW guidance keeps publishing while hidden and drops commands from 
     const background = await waitFrame(frame => frame.destinations.length && frame.destinations[0].metres === 7800);
     assert.equal(background.state, 'active');
     assert.equal(background.controls, undefined);
+    assert.deepEqual(receipts, [{ request: 1, status: 'closed' }]);
     assert.equal(stopCalls, 0);
 });
 test('BMW adapter exports only the active route, filters other sessions and releases every subscription', async () => {

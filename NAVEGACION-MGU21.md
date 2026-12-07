@@ -1,5 +1,9 @@
 # Navegación de BMWLauncher · MGU21
 
+## 0.2.77 · Contratos y cámara
+
+La revisión contrasta directamente el consumidor de `map-speed-autozoom-mode` en el ELF de NavigationBasic y la firma de `getWgsPositionsOnRoute` en GeniviAdapter. El catálogo del SDK no expone RoutingExt y la correspondencia OAP/handle interno sigue sin acreditar. La app muestra cuándo BMW no ha proporcionado el trazado; los marcadores se mantienen con sus datos auténticos. Los ajustes del mapa central conservan la paleta. En el cuadro los objetivos de velocidad son los de Carlinkit, documentados [junto a la evidencia de firmware y medición local](ESTABILIDAD-MGU21.md).
+
 ## Trazado antes de iniciar el guiado · 0.2.73
 
 - En la revisión local de NavController y GeniviAdapter, el exportador OAP `exportActiveRoute` sigue exigiendo guiado. El método interno `getWgsPositionsOnRoute` de `org.genivi.navigation.routingext.RoutingExt:v12_2` (servicio `0xfa8b`, instancia `1`, método `0x0013` en el proxy local) recibe un identificador de ruta interno y distancias hasta el destino. `GeniviAdapter::executeGetWgsPositionsOnRoute` comprueba que la ruta exista y esté calculada. La API nativa es candidata para obtener la geometría antes de iniciar el guiado.

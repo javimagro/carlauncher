@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## Estabilidad, cámara y navegación · 0.2.77
+
+- El gesto nativo de climatización invalida las lecturas Hmi8 iniciadas antes del gesto. Se conserva la combinación de renderizadores parcheada y se verifica su contrato por capacidad, no por el número de Store.
+- El cuadro inicializa la imagen completa al anunciarse o reconectar y conserva su composición en los cambios de escena. Se usa la edad original de la posición, incluido UTC de GNSS cuando es válido. El seguimiento interpola la traslación. El cuadro aplica la curva de Carlinkit y limita las escrituras animadas al ritmo de 6 FPS que anuncia su capa.
+- El puente OAP confirma aceptación, rechazo o cancelación de cada operación. La consulta del resumen respeta el plazo de cálculo incluso si el getter queda pendiente. Una suscripción opcional de ruta tardía se retira al expirar y no retiene el resultado del cálculo. El arranque del mapa usa el centro de su panel. Se separan grosores de vías y las zonas de toque comparten geometría con los POI dibujados.
+- Base, hashes, disociación zoom OEM/Carlinkit, recorrido del fallo, pruebas, mediciones y protocolo de verificación del i4 en [Estabilidad MGU21](ESTABILIDAD-MGU21.md). Se mantiene pendiente un proveedor autorizado de trazado previo y la calibración OEM en el coche.
+
 ## Encuadre de Android Auto, mando y continuidad del cuadro · 0.2.76
 
 - El aviso de entrada reservaba 32 px y recalculaba el vídeo tanto al arrancar como al oscilar `inputReady`. La proyección conserva el mismo encuadre. La disponibilidad sigue limitando el toque.

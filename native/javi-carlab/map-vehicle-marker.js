@@ -33,20 +33,20 @@ function paint(cv, style, cx, cy, bearing, night) {
     }
     if (style === 'arrow') {
         const foot = [[0,-28],[22,20],[0,9],[-22,20]];
-        const bevel = foot.map(([x,y]) => [x * .94, y * .94, 5]);
-        const ridge = [0,8,16];
+        const bevel = foot.map(([x,y]) => [x * .94, y * .94, 3]);
+        const ridge = [0,8,9];
         shadow(foot);
         foot.forEach((a,i) => {
             const j = (i + 1) % 4;
             face([a,foot[j],bevel[j],bevel[i]], i < 2 ? '#833515' : '#AF4A1C');
         });
-        face([bevel[0],bevel[3],ridge], night ? '#FFD384' : '#FFF0BB', '#E57922', '#FFD47C');
-        face([bevel[0],ridge,bevel[1]], '#FFE3A0', '#FF9C32', '#A64116');
+        face([bevel[0],bevel[3],ridge], night ? '#FFBE73' : '#FFCF91', '#F46A32', '#FFB050');
+        face([bevel[0],ridge,bevel[1]], '#FFD19A', '#FF8438', '#BE4524');
         face([bevel[1],ridge,bevel[2]], '#AA491C', '#D97025', '#873D1E');
         face([bevel[2],ridge,bevel[3]], '#9D491D', '#F7AB4F', '#C76829');
         // A narrow satin-metal chamfer separates the enamel crown from its base.
         for (const side of [-1, 1]) {
-            face([[0,-26.4,5],[side*20.7,18.8,5],[side*17.8,15.9,6.5],[0,-23.8,6.5]],
+            face([[0,-26.4,3],[side*20.7,18.8,3],[side*17.8,15.9,4.5],[0,-23.8,4.5]],
                 side < 0 ? '#FAE5C1' : '#B67544', '#CA8C51');
         }
         stroke(bevel.concat([bevel[0]]), 1.25, '#723919');

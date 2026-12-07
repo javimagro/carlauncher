@@ -1,5 +1,11 @@
 # Arquitectura de BMWLauncher para iDrive 8
 
+## Capa del cuadro y órdenes de navegación desde 0.2.77
+
+Una capa del cuadro envía la imagen completa al inicializarse y en cada reconexión, antes de usar sus rectángulos incrementales. El permiso de foco temporal mantiene su cadencia independiente. Las dos cámaras reciben posiciones con su fecha de origen y avanzan desde el último estado dibujado. La cámara de una vista explorada manualmente no se reajusta al recibir otra actualización del itinerario.
+
+El puente local de navegación confirma recepción por identificador mediante `receipt`, separado de los estados que publica BMW. Un socket perdido, un propietario cerrado y un servicio ocupado tienen resultados distintos. Al obtener el resultado calculado, el detalle de distancia y duración tiene un presupuesto propio. [Evidencia, límites y verificación](ESTABILIDAD-MGU21.md).
+
 ## Transiciones de navegación y avisos
 
 El ciclo de dibujo de la sesión anima las dos vistas del panel durante un máximo de 280 ms. Ajustes, Cargadores y la ficha se deslizan horizontalmente. La navegación usa fundido. La ficha conserva el estado de cámara e itinerario al entrar. La vista saliente cede la entrada mientras se compone su último estado visible. Los avisos de radar usan una revelación vertical de 230 ms en su espacio calculado y el recorte de AA mantiene coherentes el vídeo y el toque. Al ocultar la app se liberan las transiciones y sus recursos.

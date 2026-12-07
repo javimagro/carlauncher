@@ -5,23 +5,23 @@ const assert = require('node:assert/strict');
 const { createFreeMapCamera, createCourse, drawFreeMap, mapOrientation } = require('../../native/javi-carlab/cockpit-free-map');
 const { createMapPreview } = require('../../native/javi-carlab/cockpit-map-preview');
 
-test('free cockpit map preserves the stopped scale and keeps more detail at speed', () => {
-    for (const [speed, expected] of [[0, 16.5], [10, 16.5], [35, 14.5], [70, 13.9], [100, 13.4], [130, 13], [240, 13]]) {
+test('free cockpit map preserves the stopped scale and opens following the Carlinkit speed curve', () => {
+    for (const [speed, expected] of [[0, 16.5], [10, 16.5], [35, 13.5], [70, 12.6], [100, 11.9], [130, 11.1], [240, 11.1]]) {
         assert.equal(createFreeMapCamera().update(speed, 1000), expected);
     }
-    assert.equal(createFreeMapCamera().update(22.5, 1000), 15.5);
+    assert.equal(createFreeMapCamera().update(22.5, 1000), 15);
 });
 
 test('zoom opens gradually on acceleration and waits for sustained slowing before closing', () => {
     const camera = createFreeMapCamera();
-    assert.equal(camera.update(35, 1000), 14.5);
-    assert.equal(camera.update(130, 2000), 14.2);
-    assert.equal(camera.update(130, 1500), 14.2, 'old samples cannot move the camera');
-    for (let second = 3; second <= 6; second++) assert.equal(camera.update(5, second * 1000), 14.2);
-    assert.equal(camera.update(5, 7000), 14.5);
-    assert.equal(camera.update(undefined, 8000), 14.5);
-    assert.equal(camera.update(5, 12000), 14.5, 'missing speed cancels the confirmation');
-    assert.equal(camera.update(130, 32000), 14.2, 'a sampling gap cannot jump the zoom');
+    assert.equal(camera.update(35, 1000), 13.5);
+    assert.equal(camera.update(130, 2000), 13.2);
+    assert.equal(camera.update(130, 1500), 13.2, 'old samples cannot move the camera');
+    for (let second = 3; second <= 6; second++) assert.equal(camera.update(5, second * 1000), 13.2);
+    assert.equal(camera.update(5, 7000), 13.5);
+    assert.equal(camera.update(undefined, 8000), 13.5);
+    assert.equal(camera.update(5, 12000), 13.5, 'missing speed cancels the confirmation');
+    assert.equal(camera.update(130, 32000), 13.2, 'a sampling gap cannot jump the zoom');
 });
 
 test('small changes in town do not move the zoom while substantial speed changes do', () => {
@@ -45,7 +45,7 @@ test('the real map eases a zoom over the CarLauncher reframe interval without re
     const steps = snapshots.slice(1).map((value, i) => snapshots[i] - value);
     assert(steps.every(step => step > 0 && step < .15), 'no frame applies the entire sample step');
     assert(steps[0] < steps[1] && steps[2] < steps[1], 'both ends ease into place');
-    assert.equal(snapshots.at(-1), 14.2);
+    assert.equal(snapshots.at(-1), 13.2);
     assert.equal(requests.length, 2);
     assert.equal(preview.animating(), false);
 });
@@ -60,7 +60,7 @@ test('a stopped cockpit starts with detailed tiles before the first speed sample
     assert.equal(Number(first.split(':')[0]), 16.5);
     assert.equal(tileOrigin(requests[0][0]).level, 15);
     assert(preview.update(25, 2000, { ...location, longitude: -2.9998 }, true));
-    const heading = at => Number(preview.advance(at).split(':')[4]) / 2;
+    const heading = at => Number(preview.advance(at).split(':')[4]) / 4;
     assert.equal(heading(2000), 0);
     assert.equal(heading(2360), 45);
     assert.equal(heading(2720), 90);
@@ -89,12 +89,28 @@ test('map shows the car at its own position with clipped roads and hides local s
 
 test('the installed cockpit preview preserves the fractional camera steps', () => {
     const preview = createMapPreview(400, 320, 300);
-    assert.equal(preview.update(35, 1000), 14.5);
-    assert.equal(preview.update(130, 1250), 14.425);
-    assert(Math.abs(preview.update(130, 1500) - 14.35) < 1e-10);
-    const frame = preview.render(14.35);
+    assert.equal(preview.update(35, 1000), 13.5);
+    assert.equal(preview.update(130, 1250), 13.425);
+    assert(Math.abs(preview.update(130, 1500) - 13.35) < 1e-10);
+    const frame = preview.render(13.35);
     const centre = (160 * frame.w + 200) * 4;
     assert(frame.d[centre] > frame.d[centre + 2] + 60);
+});
+
+test('display position follows consecutive fixes without jumping or taking the long way around', () => {
+    const { createPositionMotion } = require('../../native/javi-carlab/navigation-map');
+    const motion = createPositionMotion();
+    const position = longitude => ({ latitude: 0, longitude });
+    motion.accept(position(179.999), 1000, 1000, 50, true);
+    motion.accept(position(-179.999), 2000, 2000, 50, true);
+    const halfway = motion.advance(2500);
+    assert(Math.abs(halfway.longitude) > 179.9999);
+    motion.accept(position(-179.998), 2500, 2500, 50, true);
+    assert.deepEqual(motion.advance(2500), halfway, 'replacement starts at the displayed point');
+    motion.accept(position(5), 2000, 2550, 50, true);
+    assert.equal(motion.advance(3000).longitude, -179.998);
+    motion.accept(position(-179.99801), 3100, 3100, 0, true);
+    assert.equal(motion.advance(3800).longitude, -179.998, 'parked metre-scale position noise is filtered');
 });
 
 test('the course crosses the antimeridian and ignores stationary drift and GPS jumps', () => {
