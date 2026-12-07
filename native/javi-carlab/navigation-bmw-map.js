@@ -1,7 +1,7 @@
 'use strict';
 
 const { map } = require('./drivehub-state');
-const { world, geo, cameraProjection } = require('./navigation-map');
+const { world, geo, cameraProjection, streetPitch } = require('./navigation-map');
 const { createMapLoader } = require('./cockpit-map-loader');
 const { mapDetailLevel, tileWindow } = require('./cockpit-nds-tiles');
 const { drawMapRoads } = require('./cockpit-free-map');
@@ -9,7 +9,7 @@ const { prepareMesh, prepareRelief, drawMapMeshes, drawMapRelief } = require('./
 const { reliefKeys } = require('./navigation-nds-relief');
 const { Recorder } = require('./vendor/kit_record');
 
-const streetZoom = 16.4;
+const streetZoom = 17.2;
 const minimumZoom = 10;
 const buildingZoom = 16.25;
 const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
@@ -106,7 +106,7 @@ function createBmwMap(invalidate, start) {
     function signature(c) {
         const [x, y] = world(c, c.zoom);
         const box = c.viewport || map;
-        return [c.zoom, Math.round(x * 2), Math.round(y * 2), box.x, box.y, box.w, box.h, c.perspective, c.pitch, c.bearing].join(',');
+        return [c.zoom, Math.round(x * 2), Math.round(y * 2), box.x, box.y, box.w, box.h, c.perspective, c.pitch, c.bearing, c.streetView].join(',');
     }
     function suspend() {
         if (!active) return;
@@ -179,7 +179,7 @@ function createBmwMap(invalidate, start) {
                     // The far ground gets a soft atmospheric tint. The route,
                     // vehicle and controls are drawn afterwards at full contrast.
                     const tint = colors.distance.slice();
-                    if (camera.pitch !== undefined) tint[3] = Math.round(tint[3] * camera.pitch / 66);
+                    if (camera.pitch !== undefined) tint[3] = Math.round(tint[3] * camera.pitch / (camera.streetView ? streetPitch : 66));
                     recording.fillUnder([[area.x, area.y], [area.x + area.w, area.y]], area.y + area.h * 0.72, tint, area.y);
                 }
                 recording.noclip();

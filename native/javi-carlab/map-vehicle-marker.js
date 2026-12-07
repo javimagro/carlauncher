@@ -12,10 +12,10 @@ const size = 64;
 
 // All models share the GPS anchor at ground level. Project height after rotating
 // the footprint so the roof, bevel and lamps stay above the road at every heading.
-function paint(cv, style, cx, cy, bearing, night) {
+function paint(cv, style, cx, cy, bearing, night, streetArrow) {
     const angle = bearing * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
-    const tilt = style === 'top' ? 1 : style === 'i4' ? .55 : .81;
-    const width = style === 'i4' ? 1.24 : 1;
+    const tilt = style === 'top' ? 1 : style === 'i4' ? .55 : streetArrow ? .33 : .81;
+    const width = style === 'i4' ? 1.24 : streetArrow ? .77 : 1;
     const vertex = ([x, y, z = 0]) => [cx + (x * cos - y * sin) * width - (style === 'i4' ? z * .22 : 0),
         cy + (x * sin + y * cos) * tilt - z];
     function face(points, first, second, third) {
@@ -33,6 +33,16 @@ function paint(cv, style, cx, cy, bearing, night) {
     }
     if (style === 'arrow') {
         const foot = [[0,-28],[22,20],[0,9],[-22,20]];
+        if (streetArrow) {
+            const crown = foot.map(([x, y]) => [x, y, 2]);
+            shadow(foot);
+            face([foot[3], foot[2], crown[2], crown[3]], '#A13B22', '#CB4621');
+            face([foot[2], foot[1], crown[1], crown[2]], '#823521', '#AD3D21');
+            face([crown[0], crown[3], crown[2]], '#FFC069', '#FC681D', '#F28A39');
+            face([crown[0], crown[2], crown[1]], '#FF9C4B', '#EB6321', '#CE4220');
+            stroke([crown[0], crown[3]], 0.9, night ? '#FFD193' : '#FFC477');
+            return;
+        }
         const bevel = foot.map(([x,y]) => [x * .94, y * .94, 3]);
         const ridge = [0,8,9];
         shadow(foot);
@@ -117,15 +127,16 @@ function paint(cv, style, cx, cy, bearing, night) {
     }
 }
 
-function drawVehicleMarker(cv, style, x, y, bearing, night) {
+function drawVehicleMarker(cv, style, x, y, bearing, night, perspectiveMap) {
     if (!styles.some(option => option.id === style)) style = 'arrow';
-    if (bearing % 360) return paint(cv, style, x, y, bearing, night);
+    const streetArrow = style === 'arrow' && perspectiveMap;
+    if (bearing % 360) return paint(cv, style, x, y, bearing, night, streetArrow);
     // One bounded, application-lifetime layer per style and illumination. Both
     // displays normally face forward; a panned camera keeps its exact angle.
-    const key = style + (night ? '-night' : '-day');
+    const key = (streetArrow ? 'street-arrow' : style) + (night ? '-night' : '-day');
     let layer = upright.get(key);
     if (!layer) {
-        layer = makeLayer(size, size, recorder => paint(recorder, style, size / 2, size / 2, 0, night));
+        layer = makeLayer(size, size, recorder => paint(recorder, style, size / 2, size / 2, 0, night, streetArrow));
         upright.set(key, layer);
     }
     cv.blit(layer, x - size / 2, y - size / 2);

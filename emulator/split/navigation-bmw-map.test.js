@@ -46,11 +46,17 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     deliver(child);
     assert.equal(ui.state.camera.zoom, streetZoom);
     assert.equal(ui.state.camera.perspective, true);
+    const projection = cameraProjection(ui.state.camera);
+    const [x, y] = projection.screen(location);
+    assert.equal(x, map.x + map.w / 2);
+    assert.ok(Math.abs((y - map.y) / map.h - .765) < .001);
+    const across100m = { ...location, longitude: location.longitude + 100 / (111319.49 * Math.cos(location.latitude * Math.PI / 180)) };
+    assert.ok(Math.abs(projection.screen(across100m)[0] - x - 125) < 6);
     const frame = mode => {
         const cv = new Recorder(1960, 520);
         drawNavigation(cv, { ...nav, theme: mode }, vehicle, 1, 2000, ui);
         assert.equal(ui.tiles.status().ready, true);
-        assert.ok([...cv.layersUsed].some(id => layerById.get(id).words.includes(pack('#F7AB4F'))), 'the frame draws the orange arrow by default');
+        assert.ok([...cv.layersUsed].some(id => layerById.get(id).words.includes(pack('#FC681D'))), 'the frame draws the orange arrow by default');
         return cv.words();
     };
     const day = frame('day');
@@ -71,10 +77,10 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     ui.update(nav, vehicle, true, 2150);
     assert.equal(ui.state.camera.zoom, streetZoom);
     ui.update(nav, vehicle, true, 2370);
-    assert.equal(ui.state.camera.zoom, streetZoom + .5);
+    assert.equal(ui.state.camera.zoom, (streetZoom + 18) / 2);
     assert.equal(ui.animating(), true);
     ui.update(nav, vehicle, true, 2590);
-    assert.equal(ui.state.camera.zoom, streetZoom + 1);
+    assert.equal(ui.state.camera.zoom, 18);
     assert.equal(ui.animating(), false);
     ui.activate('zoom-out');
     ui.update(nav, vehicle, false, 2600);
@@ -160,9 +166,10 @@ test('route recorder reuses the projection and invalidates on camera, route, vie
     const first = frame(points, true); assert.deepEqual(frame(points, true), first); assert.equal(calls, 2);
     camera.bearing = 60; frame(points, true); assert.equal(calls, 4);
     camera.viewport = { ...box, w: 99 }; frame(points, true); assert.equal(calls, 6);
-    assert.notDeepEqual(frame(points, false), first); assert.equal(calls, 8);
-    frame(points.slice(), false); assert.equal(calls, 10);
-    layer.clear(); frame(points, false); assert.equal(calls, 12);
+    camera.streetView = true; frame(points, true); assert.equal(calls, 8);
+    assert.notDeepEqual(frame(points, false), first); assert.equal(calls, 10);
+    frame(points.slice(), false); assert.equal(calls, 12);
+    layer.clear(); frame(points, false); assert.equal(calls, 14);
 });
 
 test('moving route emits the same clipped lines as geographic projection in both themes', () => {
@@ -239,16 +246,16 @@ test('camera moves smoothly between orientations and keeps manual zoom until rec
     assert(ui.state.camera.zoom < streetZoom && ui.state.camera.zoom > 15.8);
     ui.activate('orientation');
     ui.update(nav, moving, true, 2100);
-    assert(ui.state.camera.pitch < 66 && ui.state.camera.pitch > 0);
+    assert(ui.state.camera.pitch < 71 && ui.state.camera.pitch > 0);
     for (let at = 2200; at <= 4100; at += 100) ui.update(nav, moving, true, at);
     assert.equal(ui.state.camera.pitch, 0);
     assert.equal(ui.state.camera.bearing, 90);
     ui.activate('orientation');
     ui.update(nav, moving, true, 4200);
-    assert(ui.state.camera.pitch > 0 && ui.state.camera.pitch < 66);
+    assert(ui.state.camera.pitch > 0 && ui.state.camera.pitch < 71);
     for (let at = 4300; at <= 5900; at += 100) ui.update(nav, moving, true, at);
     assert.equal(ui.state.camera.bearing, 0);
-    assert.equal(ui.state.camera.pitch, 66);
+    assert.equal(ui.state.camera.pitch, 71);
     assert.equal(ui.state.orientation, 'north');
     ui.activate('zoom-in');
     for (let at = 6000; at <= 6500; at += 100) ui.update(nav, moving, true, at);

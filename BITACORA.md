@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Calibración del mapa central · 0.2.78
+
+- Las fotografías 59989, 59998 y 59990 sitúan la flecha centrada en la tarjeta, al 75–77 % de la altura del mapa. La captura ampliada desplaza el encuadre lateralmente. El ajuste sobre ejes viales públicos de la captura ampliada estima 1,25 píxeles lógicos/m junto al coche, frente a 0,71 en 0.2.77. Al excluir vías del ajuste se obtienen 1,21–1,36 px/m. Véase [calibración](NAVEGACION-MGU21.md#calibración-del-mapa-central-0278).
+- Se adapta el zoom de calle a 17,2, la proyección 3D a 71° y el anclaje al 76,5 % de la altura. La flecha en perspectiva es más baja y conserva un sombreado corto, sin aro. Se reutilizan la interpolación, la paleta y la lectura BMW/NDS. Se conserva el encuadre en planta del itinerario y el perfil del cuadro.
+- Regresiones del emulador para escala, anclaje, flecha, arrastre y caché del trazado, más capturas normal y alta con una muestra BMW real de otra zona. Pendiente cotejar BMWLauncher y BMW Maps en el i4 sobre las mismas calles y verificar el ajuste en movimiento. Para volver atrás, instala la app y el motor de la [0.2.77](https://github.com/javimagro/carlauncher/releases/tag/v0.2.77).
+
 ## Estabilidad, cámara y navegación · 0.2.77
 
 - El gesto nativo de climatización invalida las lecturas Hmi8 iniciadas antes del gesto. Se conserva la combinación de renderizadores parcheada y se verifica su contrato por capacidad, no por el número de Store.

@@ -83,6 +83,14 @@ La cámara sigue la posición GPS y permite rumbo 3D, rumbo 2D y norte arriba. S
 
 La base dibuja vías, agua y suelo urbano o natural según la información decodificada. La búsqueda de aparcamientos lee `PARKING_ASSISTANT` (1) de `specialCategoryList` y solicita resultados a `POISearch` en la sesión propia, en un radio de 6 km. El mapa dibuja marcadores elevados para aparcamientos y cargadores con coordenadas resueltas. Con guiado activo, la etiqueta de calle usa `Guidance.currentRoad`. Las maniobras conservan la calle del giro que BMW comunica en su instrucción.
 
+### Calibración del mapa central 0.2.78
+
+Se rectificó la perspectiva de dos fotografías de la tarjeta y una del navegador ampliado usando los cuatro bordes visibles. En la ampliada se ajustó una cámara sobre 18 puntos de ejes viales reconocibles usando [cartografía pública de OpenStreetMap](https://www.openstreetmap.org/copyright) como regla de medida. La mediana del error respecto a los ejes es de unos 3,6 píxeles en una imagen normalizada a 512 píxeles de alto. Al omitir las vías con mayor influencia se obtienen 1,21–1,36 px/m al nivel del vehículo. La inclinación de 71° es un ajuste fotográfico, no un valor leído del firmware.
+
+La variante de calle de nuestra cámara 3D usa zoom Mercator 17,2, centra la flecha horizontalmente y la sitúa al 76,5 % de la altura de su panel. Ajusta la perspectiva y utiliza una flecha propia de aproximadamente 34 × 18 píxeles lógicos sin aro. Los cambios de orientación siguen interpolados. Los encuadres de resultados, fichas e itinerario mantienen su ajuste independiente en planta. La medición cubre el mapa central en parado. Se conserva la curva de velocidad del cuadro y queda pendiente su comparación de escala en el coche.
+
+La comparación de escala se apoya en una sola ubicación. La muestra NDS disponible para dibujar en PC tiene cobertura en otra zona, donde se ha comprobado el resultado en el renderer de pruebas. El puente de producción sigue leyendo exclusivamente BMW/NDS.
+
 ### Capas y cámara observadas en BMW Maps
 
 - La biblioteca NDS separa `bmdTileTable` de `bodyGeometryBlobTable`, `landmarkSpatialSubTreeTable` y las geometrías de plantilla. El binario x86-64 `libnav_ndslib.so` de la MGU21 registra `C3DObjects` y `CBodyGeometryIndexed`. NavigationBasic contiene proveedores de huellas, modelos urbanos, paredes, bordes y modelos con monumentos. La muestra regional `LME19EI9.NDS` pasó el CRC del ZIP y `quick_check`. Contiene 21 registros de geometría, tres subárboles espaciales y 113 registros de texturas. Aún no se ha contrastado la decodificación de una malla con sus coordenadas y altura. La versión distribuida se limita a geometría cartográfica validada. [Capas del estándar NDS](https://nds-association.org/nds-international-navigation-challenges-1/)

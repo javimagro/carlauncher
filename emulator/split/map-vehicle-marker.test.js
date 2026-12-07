@@ -36,6 +36,21 @@ test('each style and theme has a distinct, centred vehicle and preserves the exa
     }
 });
 
+test('the perspective map draws a low orange arrow without an enclosing ring', () => {
+    const canvas = new Canvas(80, 80), commands = new Recorder(80, 80);
+    drawVehicleMarker(commands, 'arrow', 40, 40, 0, false, true);
+    play(commands.words(), canvas);
+    const opaque = [];
+    for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
+        if (canvas.d[(y * 80 + x) * 4 + 3] === 255) opaque.push([x, y]);
+    }
+    const width = Math.max(...opaque.map(point => point[0])) - Math.min(...opaque.map(point => point[0])) + 1;
+    const height = Math.max(...opaque.map(point => point[1])) - Math.min(...opaque.map(point => point[1])) + 1;
+    assert.ok(width >= 30 && width <= 36 && height >= 14 && height <= 19);
+    assert.equal(canvas.d[(40 * 80 + 17) * 4 + 3], 0);
+    assert.equal(canvas.d[(40 * 80 + 63) * 4 + 3], 0);
+});
+
 test('cockpit repaints a selected marker at rest without moving the map', () => {
     const source = { update() {}, roads: () => [], terrain: () => [], revision: () => 1 };
     const preview = createMapPreview(240, 180, 200, 180, source);

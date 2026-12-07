@@ -89,7 +89,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 const point = view.screen(s.visualLocation || vehicle.location);
                 if (point && point[0] + 32 > box.x && point[0] - 32 < box.x + box.w &&
                     point[1] + 32 > box.y && point[1] - 32 < box.y + box.h) {
-                    drawVehicleMarker(cv, s.markerStyle, point[0], point[1], (s.bearing || 0) - (s.camera.bearing || 0), night);
+                    drawVehicleMarker(cv, s.markerStyle, point[0], point[1], (s.bearing || 0) - (s.camera.bearing || 0), night, s.camera.perspective);
                     if (placeAlert) s.roadAlertObstacles.push({ x: point[0] - 32, y: point[1] - 32, w: 64, h: 64 });
                 }
             }

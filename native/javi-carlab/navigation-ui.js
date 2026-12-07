@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const { map, home, contains } = require('./drivehub-state');
-const { createMap, world, geo, fit, cameraProjection, angleDelta, createPositionMotion } = require('./navigation-map');
+const { createMap, world, geo, fit, cameraProjection, angleDelta, createPositionMotion, streetPitch } = require('./navigation-map');
 const { streetZoom, minimumZoom } = require('./navigation-bmw-map');
 const { createCourse } = require('./cockpit-free-map');
 const { panels: panelMotion } = require('./panel-motion');
@@ -17,7 +17,7 @@ const displayPanel = require('./navigation-displays');
 const directions = { 1: 'up', 2: 'up', 4: 'right', 5: 'right', 7: 'down', 8: 'down', 10: 'left', 11: 'left' };
 const zoomDuration = 440;
 const orientations = ['perspective', 'heading', 'north'];
-const cameraPitch = orientation => orientation === 'heading' ? 0 : 66;
+const cameraPitch = orientation => orientation === 'heading' ? 0 : streetPitch;
 function approach(value, target, elapsed, milliseconds, precision) {
     const delta = target - value;
     return Math.abs(delta) <= precision ? target : value - delta * Math.expm1(-elapsed / milliseconds);
@@ -41,7 +41,7 @@ function createNavigationUI(options, invalidate) {
     let zoomMotion, mapWaitSince;
     let pictureKey, pictureOwner, pictureIndex = 0;
     const drawerMotion = panelMotion(280), retiredPictures = new Set();
-    let viewHeading = 0, viewPitch = 66, viewAt, movingView = false, autoScale = true, acceptedSpeed;
+    let viewHeading = 0, viewPitch = streetPitch, viewAt, movingView = false, autoScale = true, acceptedSpeed;
     let displayRequest, acceptedRequest;
     let destinationHistory = [], usageRequest, plannedDestination, suggestionRequest = 0;
     let quickAt, quickOrigin, quickHistory, quickFavorites, operatorSearch;
@@ -145,7 +145,7 @@ function createNavigationUI(options, invalidate) {
             const free = !!course && state.panel === 'none';
             const pitch = free ? viewPitch : 0;
             state.camera = Object.assign({}, state.camera, { viewport: layout.viewport(state), perspective: pitch > 0, pitch,
-                bearing: free ? viewHeading : undefined });
+                streetView: free, bearing: free ? viewHeading : undefined });
         }
         cameraSignature = signature; cameraRoute = route;
     }
