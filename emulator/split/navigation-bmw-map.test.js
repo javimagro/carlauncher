@@ -29,7 +29,8 @@ function deliver(child) {
     const request = child.requests.at(-1), key = request.keys[0];
     child.emit('message', { seq: request.seq, version: 'test',
         tiles: [[key, [['linked', 40410000, -3703000, 40410000, -3697000]],
-            [['urban', 40409000, -3702000, 40409000, -3698000, 40411000, -3702000]]]] });
+            [['urban', 40409000, -3702000, 40409000, -3698000, 40411000, -3702000],
+                ['water', 40410000, -3700000, 40410000, -3699000, 40410500, -3700000]]]] });
 }
 
 test('BMW panel loads local roads by GPS, keeps day/night geometry and returns to the car after a pan', (t) => {
@@ -61,9 +62,14 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     };
     const day = frame('day');
     assert.ok(day.includes(pack('#F0F2F4')));
-    assert.ok(day.includes(pack('#929EA9')));
-    assert.ok(day.includes(pack([233, 239, 244, 98])));
-    assert.ok(frame('night').includes(pack('#ADB2B7')));
+    assert.ok(day.includes(pack('#748795')));
+    assert.ok(day.includes(pack([233, 239, 244, 58])));
+    const night = frame('night');
+    assert.ok(night.includes(pack('#BAC8D1')));
+    for (const [words, surfaces] of [[day, ['#C4D2C9', '#E4E7EA', '#71A8C2']],
+        [night, ['#23332F', '#3B4756', '#205675']]]) {
+        assert.ok(surfaces.every(color => words.includes(pack(color))));
+    }
     assert.equal(child.requests.length, 1);
     const centre = [map.x + map.w / 2, map.y + map.h / 2];
     ui.touch('down', ...centre);
@@ -95,8 +101,8 @@ test('BMW panel distinguishes road widths at the same camera depth in both theme
     const kinds = ['service', 'local', 'collector', 'arterial', 'highway'];
     const lines = kinds.map(kind => [kind, 40410000, -3701000, 40410000, -3699000]);
     child.emit('message', { seq: request.seq, tiles: [[request.keys[0], lines, []]], version: 'test' });
-    for (const [night, colors] of [[false, ['#D5DBDF', '#F5F6F6', '#F3F4F5', '#F6F3E9', '#F4E4C0']],
-        [true, ['#697B89', '#A0ABB5', '#AEBBC7', '#BEC3C4', '#D3C4A5']]]) {
+    for (const [night, colors] of [[false, ['#A1ADB4', '#FCFDFD', '#FAFBFB', '#FAE9C0', '#F4D597']],
+        [true, ['#798995', '#B3C0CA', '#C3CFD8', '#DECDAA', '#EBC989']]]) {
         const widths = new Map(), cv = new Recorder(1960, 520);
         panel.draw(cv, night);
         const output = new Recorder(1960, 520);

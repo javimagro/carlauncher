@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Contraste del mapa central · 0.2.79
+
+- El mapa BMW principal separa mejor el agua azul, el terreno natural y el suelo urbano en los dos temas. Las calles conservan su jerarquía de grosores con bordes más definidos, y las vías principales se distinguen en tonos cálidos. El fundido de la vista 3D atenúa menos las vías lejanas.
+- Comparación en PC con la misma cartografía BMW/NDS, cámara y posición en los dos temas. Regresiones del emulador para el dibujo y la jerarquía vial. Pendiente comprobar la lectura con el brillo real de la pantalla del coche.
+
 ## Calibración del mapa central · 0.2.78
 
 - Las fotografías 59989, 59998 y 59990 sitúan la flecha centrada en la tarjeta, al 75–77 % de la altura del mapa. La captura ampliada desplaza el encuadre lateralmente. El ajuste sobre ejes viales públicos de la captura ampliada estima 1,25 píxeles lógicos/m junto al coche, frente a 0,71 en 0.2.77. Al excluir vías del ajuste se obtienen 1,21–1,36 px/m. Véase [calibración](NAVEGACION-MGU21.md#calibración-del-mapa-central-0278).
