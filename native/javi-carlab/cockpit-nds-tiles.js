@@ -192,6 +192,7 @@ function decodeRoads(blob, id) {
 }
 
 const terrainTypes = { 0x34: 'urban', 0x97: 'water', 0x9f: 'land' };
+const landCoverTypes = { 0x51: 'park', 0x82: 'woodland' };
 
 function decodeTerrain(blob, id, landCover) {
     const { level, x, y } = tileOrigin(id);
@@ -203,7 +204,7 @@ function decodeTerrain(blob, id, landCover) {
     let vertices = 0;
     for (let layer = 0; layer < layers; layer++) {
         const type = read(8), length = read(16);
-        const kind = landCover && type === 0x82 ? 'woodland' : terrainTypes[type];
+        const kind = terrainTypes[type] || (landCover ? landCoverTypes[type] : undefined);
         for (let mesh = 0; mesh < length; mesh++) {
             if (read(1)) read(8);
             const count = group.count();

@@ -83,6 +83,12 @@ La cámara sigue la posición GPS y permite rumbo 3D, rumbo 2D y norte arriba. S
 
 La base dibuja vías, agua y suelo urbano o natural según la información decodificada. La búsqueda de aparcamientos lee `PARKING_ASSISTANT` (1) de `specialCategoryList` y solicita resultados a `POISearch` en la sesión propia, en un radio de 6 km. El mapa dibuja marcadores elevados para aparcamientos y cargadores con coordenadas resueltas. Con guiado activo, la etiqueta de calle usa `Guidance.currentRoad`. Las maniobras conservan la calle del giro que BMW comunica en su instrucción.
 
+### Parques y jardines desde 0.2.81
+
+En `NHE19EI9` de Europe JOY 2026-4, SHA-256 `56191f2df96da00858244179d1379048d9fff95df60db1b5e26f9522d1a8e71d`, la clase `0x51` del grupo de superficies `0x40` se distingue de `0x34` (suelo urbano) y `0x82` (cobertura arbolada). La superposición de teselas de nivel 13 con los polígonos municipales de València cubrió 89 % del Turia, 95 % de Cabecera y prácticamente todo Marxalenes, Benicalap y la Rambleta. El Botànic y el Parc Central no se asociaron a esa clase en la muestra. Los límites de la referencia no se incorporan al paquete. [Inventario municipal de espacios verdes](https://opendata.vlci.valencia.es/es/dataset/espais-verds-espacios-verdes)
+
+También se cotejó la capa municipal de zonas ajardinadas de Cartagena. En la ventana examinada, las parcelas quedan mayoritariamente dentro de la superficie urbana y no se identificó un contorno BMW de parque. Se pinta verde donde la base BMW entrega la clase `0x51`. [Visor de Parques y Jardines de Cartagena](https://geoportal.cartagena.es/gvsigonline/core/load_public_project/parquesyjardines/)
+
 ### Vegetación y POI visibles desde 0.2.80
 
 Las superficies BMD leídas por el mapa principal incluyen `0x82` además de tierra, urbanización y agua. En el oeste de Lorca sus mallas coinciden con la mayor parte del área clasificada como bosque por [OpenStreetMap](https://www.openstreetmap.org/copyright) y quedan fuera de las parcelas industriales cotejadas. Es una identificación visual de cobertura arbolada. Los parques o jardines urbanos sin superficie identificada conservan su categoría base. La cartografía en ejecución sigue siendo local BMW.
