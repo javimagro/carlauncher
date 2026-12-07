@@ -8,7 +8,7 @@ function createRouteLayer() {
     function clear() { lastRoute = lastKey = recording = points = undefined; }
     return { clear, draw(cv, route, camera, projection, box, night) {
         const vp = camera.viewport || map;
-        const key = [camera.latitude, camera.longitude, camera.zoom, camera.bearing, camera.perspective, camera.pitch,
+        const key = [camera.latitude, camera.longitude, camera.zoom, camera.bearing, camera.perspective, camera.pitch, camera.streetView,
             vp.x, vp.y, vp.w, vp.h, box.x, box.y, box.w, box.h, night].join(',');
         if (lastRoute !== route) {
             points = new Float64Array(route.length * 2);

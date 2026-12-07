@@ -45,15 +45,21 @@ function createPositionMotion() {
         }
     };
 }
+// Calibrated against the scale and framing of the native map at rest.
+const streetPitch = 71;
 function cameraProjection(camera) {
     const box = camera.viewport || map;
     const zoom = camera.zoom, scale = Math.pow(2, zoom), size = 256 * scale;
     const [cx, cy] = world(camera, zoom);
     const pitch = camera.perspective ? (camera.pitch === undefined ? 66 : camera.pitch) : 0;
-    const x = box.x + box.w / 2, y = box.y + box.h * (0.5 + 0.17 * pitch / 66);
+    const boxX = box.x + box.w / 2, boxY = box.y + box.h / 2;
+    const blend = camera.streetView ? pitch / streetPitch : 0;
+    const x = boxX + (map.x + map.w / 2 - boxX) * blend;
+    const y = camera.streetView ? boxY + (map.y + map.h * 0.765 - boxY) * blend : boxY + box.h * 0.17 * pitch / 66;
     const tilt = pitch * Math.PI / 180;
-    const vertical = Math.cos(tilt), sinTilt = Math.sin(tilt), depth = sinTilt / map.h / 2;
-    const heightDepth = vertical / map.h / 2;
+    const focalLength = map.h * (camera.streetView ? 3.8 : 2);
+    const vertical = Math.cos(tilt), sinTilt = Math.sin(tilt), depth = sinTilt / focalLength;
+    const heightDepth = vertical / focalLength;
     const pixelsPerMetre = size / (40075017 * Math.cos(camera.latitude * Math.PI / 180));
     // Clip the ground geometry before the perspective divide, including
     // coarse coastal meshes whose vertices can extend behind the camera.
@@ -161,4 +167,4 @@ function createMap() {
         close() {}
     };
 }
-module.exports = { world, geo, project, fit, createMap, clipSegment, cameraProjection, angleDelta, createPositionMotion };
+module.exports = { world, geo, project, fit, createMap, clipSegment, cameraProjection, angleDelta, createPositionMotion, streetPitch };
