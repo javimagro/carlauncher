@@ -19,6 +19,25 @@ test('future GPS, speed and SOC samples cannot feed map, gong, or energy estimat
     assert.equal(good.speed, 50); assert.equal(good.soc, 50); assert.equal(good.location.latitude, 40);
 });
 
+test('receiving an old RawGNSS fix again does not renew its age', () => {
+    const fixedAt = Date.UTC(2026, 11, 6, 15, 5, 0);
+    const reading = {
+        status: 'sample', sampledAt: fixedAt + 14000, freshForMs: 30000, fields: {
+            fixType: 'FIX_3D', 'position.latitude': 40, 'position.longitude': -3, 'position.coordinatesValid': true,
+            'utcDateTime.date.invalid': false, 'utcDateTime.date.year': 2026, 'utcDateTime.date.month': 12, 'utcDateTime.date.day': 6,
+            'utcDateTime.time.invalid': false, 'utcDateTime.time.hour': 15, 'utcDateTime.time.minute': 5, 'utcDateTime.time.seconds': 0
+        }
+    };
+    const records = new Map([['rawPositionData', reading]]);
+    let car = vehicleReadings(records, fixedAt + 14000);
+    assert.equal(car.location, undefined);
+    assert.equal(car.positionSampledAt, fixedAt);
+    reading.fields['utcDateTime.time.seconds'] = 14;
+    car = vehicleReadings(records, fixedAt + 14000);
+    assert.equal(car.location.latitude, 40);
+    assert.equal(car.positionSampledAt, fixedAt + 14000);
+});
+
 test('input requires a successful unexpired lease and a current iDrive context', t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bmw-lease-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

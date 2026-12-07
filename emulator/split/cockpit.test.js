@@ -57,6 +57,29 @@ test('zoom schedules frames only while the real map is visible', async t => {
 });
 const { vehicleReadings } = require('../../native/javi-carlab/vehicle-readings.js');
 
+test('reconnect sends a complete cockpit image before incremental telemetry', () => {
+    let client;
+    const uploads = [];
+    class Renderer extends EventEmitter {
+        connect() { client = this; this.ready = true; this.backend = 'id8'; this.targets = 'widget:2240x896'; this.emit('ready'); }
+        image() { return 7; }
+        pixels(ref, rectangles, data) { uploads.push({ ref, rectangles, bytes: data.length }); }
+        close() {}
+    }
+    const cockpit = createCockpit(Renderer, undefined, console, { mapPreview: true });
+    const readings = { speed: 0, power: 12, trip: {} };
+    cockpit.update(readings, 1000, undefined);
+    client.ready = false; client.emit('disconnected');
+    client.ready = true; client.emit('ready');
+    client.emit('target', 'widget', 'parked');
+    cockpit.update(readings, 2000, undefined);
+    assert.deepEqual(uploads[1], { ref: 7, rectangles: null, bytes: composition.w * composition.h * 4 });
+    client.emit('layer', 7, 'shown');
+    cockpit.update({ ...readings, power: 13 }, 3000, undefined);
+    assert.equal(uploads[2].rectangles.length, 1);
+    cockpit.close();
+});
+
 test('cockpit focus requires a compatible renderer and its parked widget', () => {
     const focus = [];
     let client;
@@ -225,14 +248,13 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     assert(bounds.h <= 720 && bounds.y + bounds.h <= 896, 'the extended image fits the renderer and widget');
     assert.deepEqual([bounds.iw, bounds.ih], [bounds.w, bounds.h]);
     const map = { x: 0, y: 0, w: mapViewportWidth, h: bounds.h };
-    const rightWidth = bounds.w - map.w;
-    assert.deepEqual(initial.rectangles, [map, ...bands.map(([y, h]) => ({ x: map.w, y: top + y, w: rightWidth, h }))]);
-    assert.equal(initial.data.length, (map.w * map.h + rightWidth * height) * 4);
+    assert.equal(initial.rectangles, null, 'the first upload initializes every pixel');
+    assert.equal(initial.data.length, bounds.w * bounds.h * 4);
     const readingY = 360;
     const y = top + readingY;
     function pixel(frame, x, at) {
         let offset = 0;
-        for (const rect of frame.rectangles) {
+        for (const rect of frame.rectangles || [{ x: 0, y: 0, w: bounds.w, h: bounds.h }]) {
             if (x >= rect.x && x < rect.x + rect.w && at >= rect.y && at < rect.y + rect.h) {
                 const start = offset + ((at - rect.y) * rect.w + x - rect.x) * 4;
                 return frame.data.subarray(start, start + 4);
@@ -267,7 +289,12 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     trial.widget.update({ ...trace, speed: 130 }, 2000, forecast);
     const zoom = trial.operations[2];
     assert.deepEqual(zoom.rectangles, [map], 'zoom updates the map including only the overlapping part of the readings');
-    assert(!zoom.data.equals(initial.data.subarray(0, zoom.data.length)), 'the new map shows a different scale');
+    let changedMap = false;
+    for (let row = 0; row < map.h && !changedMap; row++) {
+        const a = row * map.w * 4, b = row * bounds.w * 4;
+        changedMap = !zoom.data.subarray(a, a + map.w * 4).equals(initial.data.subarray(b, b + map.w * 4));
+    }
+    assert(changedMap, 'the new map shows a different scale');
     trial.widget.update({ ...trace, batteryTemperature: 29 }, 2500, forecast);
     assert.deepEqual(trial.operations[3].rectangles, [{ x: offset, y: top + bands[1][0], w: width, h: bands[1][1] }]);
     const newBattery = trial.operations[3].data;

@@ -18,6 +18,7 @@ const palettes = {
     night: { ground: '#202a35', surface: '#293747', text: '#f0f4f8', muted: '#b9c9d8', route: '#8ab4f8', edge: '#124b8b', charge: '#81c995', line: '#46576a' }
 };
 const center = { align: 'center' };
+const loadingBounds = { x: map.x, y: map.y, w: map.w, h: map.h };
 function button(cv, box, label, colors) {
     cv.roundRect(box.x, box.y, box.w, box.h, 8, colors.surface);
     cv.text(label, box.x + box.w / 2, box.y + box.h / 2 + 7, 18, colors.text, center);
@@ -66,17 +67,9 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
             if (route.length && !(s.panel === 'search' && !s.keyboard) && s.panel !== 'detail') {
                 ui.routeLayer.draw(cv, route, s.camera, view, box, night);
             }
-            const raised = [];
-            scene.markers(s).forEach((m) => {
-                if (m.kind === 'origin' && vehicle.location && s.panel === 'none') return;
-                const xy = view.screen(m);
-                if (!xy) return;
-                const [x, y] = xy;
-                if (x < box.x + 20 || x > box.x + box.w - 20 || y < box.y + 20 || y > box.y + box.h - 20) return;
+            scene.placedMarkers(s, view.screen).forEach(({ marker: m, x, y, lifted }) => {
                 const glyph = m.kind === 'charge' ? 'chargers' : m.kind === 'parking' ? 'parking' : 'destination';
-                if (glyph !== 'destination' && s.camera.perspective && y >= box.y + 50) {
-                    if (raised.some(p => Math.hypot(x - p[0], y - p[1]) < 40)) return;
-                    raised.push(xy);
+                if (lifted) {
                     if (placeAlert) s.roadAlertObstacles.push({ x: x - 20, y: y - 50, w: 40, h: 54 });
                     cv.circle(x, y, 4, p.accent);
                     cv.polyline([[x, y - 2], [x, y - 22]], 2, p.accent);
@@ -93,7 +86,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 else icon(cv, glyph, x, y, ink, p.surface, .8);
             });
             if (vehicle.location && s.panel === 'none') {
-                const point = view.screen(vehicle.location);
+                const point = view.screen(s.visualLocation || vehicle.location);
                 if (point && point[0] + 32 > box.x && point[0] - 32 < box.x + box.w &&
                     point[1] + 32 > box.y && point[1] - 32 < box.y + box.h) {
                     drawVehicleMarker(cv, s.markerStyle, point[0], point[1], (s.bearing || 0) - (s.camera.bearing || 0), night);
@@ -106,9 +99,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
         const waiting = ui.mapWaitElapsed(now, status);
         if (waiting !== undefined) {
             cv.roundRect(map.x, map.y, map.w, map.h, 10, '#000000');
-            const left = nav.state !== 'active' && s.quickDestinations.length ? layout.panel(s).x + layout.searchWidth + 18 : map.x;
-            const box = { x: left, y: map.y, w: map.x + map.w - left, h: map.h };
-            drawMapWait(cv, box, waiting, status.issue || 'Cargando mapa BMW…');
+            drawMapWait(cv, loadingBounds, waiting, status.issue || 'Cargando mapa BMW…');
         } else if ((!s.camera || !status.ready || lostGps) && !s.keyboard && s.panel !== 'detail') {
             const v = layout.viewport(s), right = v.x + v.w;
             const eta = nav.state === 'active' && s.panel === 'none' ? layout.eta() : null;
@@ -131,7 +122,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
         if (s.panel === 'route' && s.controls && s.controls.plan && !overview && status.ready && !s.routeFocus) {
             const box = layout.viewport(s);
             cv.roundRect(box.x + 14, box.y + box.h - 22, box.w - 28, 38, 9, p.surface);
-            cv.text('Trazado disponible al iniciar el guiado', box.x + box.w / 2, box.y + box.h + 3, 18, p.secondary, center);
+            cv.text('BMW aún no ha facilitado el trazado', box.x + box.w / 2, box.y + box.h + 3, 18, p.secondary, center);
         }
         panels.paintControls(cv, ui, nav, now);
         return;

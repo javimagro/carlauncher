@@ -109,8 +109,10 @@ function loadCockpit(onParked) {
         if (!error) {
             try {
                 const { ClusterRender } = require(clusterClient);
-                if (typeof ClusterRender === 'function')
-                    return resolve(createCockpit(ClusterRender, downloadAsApp, console, { bmwMap: true, onParked }));
+                if (typeof ClusterRender === 'function') {
+                    const trace = process.env.JAVI_COCKPIT_TRACE === '1' ? event => console.info('BMWLauncher cockpit ' + JSON.stringify(event)) : undefined;
+                    return resolve(createCockpit(ClusterRender, downloadAsApp, console, { bmwMap: true, onParked, trace }));
+                }
             } catch (_) { console.warn('BMWLauncher: cliente de cockpit no disponible'); }
         }
         resolve(undefined);
@@ -138,6 +140,7 @@ const androidAuto = createAndroidAuto(gpu, {
 });
 const session = createSession(gpu, {
     createNavigationMap: createBmwMap,
+    navigationClock() { const elapsed = process.hrtime(); return elapsed[0] * 1000 + elapsed[1] / 1e6; },
     aa: androidAuto,
     diagnostics: false,
     useOap: true,
@@ -213,7 +216,12 @@ const session = createSession(gpu, {
     }
 });
 gpu.on('native-climate-touch', () => {
-    if (launcherVisible && screenConfirmed && !homeRequest && !homeDeadline) climateTouchUntil = Date.now() + 1600;
+    if (!launcherVisible || !screenConfirmed || homeRequest || homeDeadline) return;
+    climateTouchUntil = Date.now() + 1600;
+    // Do not classify a native-page transition using a context request that
+    // was already in flight before iDrive received the footer gesture.
+    checkTouchContext = true;
+    if (!polling) schedulePoll(0);
 });
 const input = listen('/run/javi-carlab/controller.sock', (event) => {
     if (event.rotarySubscribed) {

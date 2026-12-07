@@ -51,6 +51,18 @@ function journeyReading(fields, period) {
     };
 }
 
+function positionTime(fields, receivedAt) {
+    if (!Number.isFinite(receivedAt) || fields['utcDateTime.date.invalid'] !== false ||
+        fields['utcDateTime.time.invalid'] !== false) return receivedAt;
+    const [year, month, day] = ['year', 'month', 'day'].map(name => fields['utcDateTime.date.' + name]);
+    const [hour, minute, seconds] = ['hour', 'minute', 'seconds'].map(name => fields['utcDateTime.time.' + name]);
+    if (!valid(year, 9999) || year < 2000 || !valid(month, 12) || month < 1 || !valid(day, 31) || day < 1 ||
+        !valid(hour, 23) || !valid(minute, 59) || !valid(seconds, 59)) return receivedAt;
+    const utc = Date.UTC(year, month - 1, day, hour, minute, seconds);
+    if (new Date(utc).getUTCDate() !== day || utc > receivedAt + 2000) return receivedAt;
+    return Math.min(receivedAt, utc);
+}
+
 function vehicleReadings(records, now) {
     const field = (signal) => freshFields(records, signal, now);
     const battery = field('statusChargeOfBatteryHybrid').displayChargingConditionHighVoltageStorage;
@@ -59,6 +71,9 @@ function vehicleReadings(records, now) {
     const batteryTemperature = field('statusBatteryTemperature').actualValueTemperatureHighVoltageStorage;
     const speed = field('statusCarSpeed2').speedVehicleCentreOfGravity;
     const position = field('rawPositionData');
+    const positionRecord = records && records.get('rawPositionData');
+    const positionSampledAt = positionTime(position, positionRecord && positionRecord.sampledAt);
+    const hasRecentPosition = !Number.isFinite(positionSampledAt) || now >= positionSampledAt && now - positionSampledAt <= 12000;
     const lat = position['position.latitude'];
     const lon = position['position.longitude'];
     const journey = field('bcDataAll');
@@ -74,8 +89,10 @@ function vehicleReadings(records, now) {
         preconditioning: typeof preconditioning === 'boolean' ? preconditioning : undefined,
         speed: valid(speed, 0xfffe) ? speed / 64 : undefined,
         altitude: position['position.heightValid'] === true ? position['position.height.rawLengthMeter'] : undefined,
-        location: position['position.coordinatesValid'] === true && Number.isFinite(lat) && Math.abs(lat) <= 90 &&
+        location: hasRecentPosition && position.fixType !== 0 && position.fixType !== 'NO_FIX' &&
+            position['position.coordinatesValid'] === true && Number.isFinite(lat) && Math.abs(lat) <= 90 &&
             Number.isFinite(lon) && Math.abs(lon) <= 180 ? { latitude: lat, longitude: lon } : undefined,
+        positionSampledAt,
         power: Number.isFinite(power) ? power : undefined,
         batteryEnergy: energy.capacityWh > 0 && valid(energy.capacityWh, 200000) && valid(energy.availableWh, energy.capacityWh)
             ? { availableWh: energy.availableWh, capacityWh: energy.capacityWh } : undefined,

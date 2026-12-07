@@ -588,6 +588,30 @@ test('explicit stop releases our started route after stopping BMW guidance', asy
     await f.engine.stop();
 });
 
+test('a late optional route subscription cannot keep a calculated route busy', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const f = fixture();
+    await select(f);
+    let resolveSubscription;
+    const removed = [], receipts = [];
+    f.proxies.routing.routeInfoUpdate.subscribe = () => new Promise(resolve => { resolveSubscription = resolve; });
+    f.proxies.routing.routeInfoUpdate.unsubscribe = id => { removed.push(id); };
+    const calculation = f.engine.command({ request: 3, action: 'route' }, receipt => receipts.push(receipt));
+    await flush();
+    assert.equal(typeof resolveSubscription, 'function');
+    assert.equal(f.engine.snapshot().status, 'preview');
+    await f.engine.command({ request: 4, action: 'start' }, receipt => receipts.push(receipt));
+    assert.deepEqual(receipts, [{ request: 3, status: 'accepted' }, { request: 4, status: 'busy' }]);
+    t.mock.timers.tick(3000);
+    await calculation;
+    assert.equal(f.engine.snapshot().busy, false);
+    assert(!f.calls.some(c => c[0] === 'startGuidance'));
+    resolveSubscription(539);
+    await flush();
+    assert.deepEqual(removed, [539]);
+    await f.engine.stop();
+});
+
 test('failed calculations never offer start, delete only their own session and preserve defaults', async () => {
     const f = fixture(); await select(f);
     const before = JSON.stringify(defaults);

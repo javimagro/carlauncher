@@ -3,9 +3,9 @@
 const { world, clipSegment } = require('./navigation-map');
 const { drawVehicleMarker } = require('./map-vehicle-marker');
 
-// CarLauncher at 788be1ca. The units are km/h and Web Mercator zoom levels.
-// Keep the scale in town and limit how far the BMW vector map zooms out.
-const speedZoom = [[10, 16.5], [35, 14.5], [70, 13.9], [100, 13.4], [130, 13]];
+// Carlinkit ca75cbb1840cef shares the 16.5 stopped anchor. Apply its
+// relative speed curve without treating the values as an OEM calibration.
+const speedZoom = [[10, 16.5], [35, 13.5], [70, 12.6], [100, 11.9], [130, 11.1]];
 const speedDeadband = 3;
 const roadStyle = {
     service: { color: '#7699b2', width: 0.9, minZoom: 12 },
@@ -95,7 +95,7 @@ function createCourse() {
             const elapsed = position.at - origin.at;
             origin = position;
             if (elapsed < 1 || metres * 3600 / elapsed > 350) return bearing;
-            bearing = Math.round(Math.atan2(east, -south) * 90 / Math.PI) * 2;
+            bearing = Math.atan2(east, -south) * 180 / Math.PI;
             return bearing;
         },
         reset() { origin = bearing = lastAt = undefined; }

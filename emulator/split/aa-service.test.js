@@ -243,9 +243,13 @@ async function exerciseService(homeResult) {
     assert.equal(armed, 3);
 
     playerChanged('playing');
+    deferContext = true;
+    await tick();
     renderer.emit('native-climate-touch');
     context = 'ok 4 901 0 0 0';
-    await tick(); await tick();
+    resumeContext(aa); await turn();
+    assert.equal(shown, true, 'pre-touch reply does not classify the new page');
+    await tick(0); await tick();
     assert.equal(shown, false, 'let the native climate page own the screen');
     assert.equal(leases.get('aa-visible.lease'), false);
     assert.equal(commands.at(-1), 'ctx');
@@ -258,7 +262,7 @@ async function exerciseService(homeResult) {
     const beforeLeaving = commands.filter(command => command !== 'ctx');
     renderer.emit('native-climate-touch');
     context = 'ok 4 901 0 0 0';
-    await tick();
+    await tick(0);
     context = 'ok 2 50 0 0 0';
     await tick();
     assert.equal(shown, false, 'a page of AA does not retake focus after iDrive leaves the native climate page');

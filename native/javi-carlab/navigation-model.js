@@ -139,6 +139,11 @@ function validate(frame) {
         typeof frame.route.encoded === 'string' && frame.route.encoded.length <= 65536 && /^[?-~]+$/.test(frame.route.encoded) &&
         typeof frame.route.key === 'string' && /^\d+:\d+$/.test(frame.route.key) && Number.isFinite(frame.route.at));
 }
+function commandReceipt(frame) {
+    const r = frame && frame.receipt;
+    return r && Number.isSafeInteger(r.request) && r.request > 0 &&
+        ['accepted', 'closed', 'busy', 'invalid', 'obsolete', 'cancelled'].includes(r.status) ? r : undefined;
+}
 function consume(receive) {
     const decoder = new StringDecoder('utf8');
     let partial = '';
@@ -150,7 +155,8 @@ function consume(receive) {
             if (Buffer.byteLength(line, 'utf8') > maxBytes) return false;
             let frame;
             try { frame = JSON.parse(line); } catch (_) { return false; }
-            if (!validate(frame)) return false;
+            const receipt = commandReceipt(frame);
+            if (!receipt && !validate(frame)) return false;
             receive(frame);
         }
         return true;
@@ -206,4 +212,4 @@ function createNavigation() {
         }
     };
 }
-module.exports = { createNavigation, consume, decodePolyline, routeGeometry, validate, distance };
+module.exports = { createNavigation, consume, decodePolyline, routeGeometry, validate, distance, commandReceipt };

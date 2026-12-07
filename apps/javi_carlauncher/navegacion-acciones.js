@@ -23,6 +23,17 @@ const clone = (v) => JSON.parse(JSON.stringify(v, (key, item) => key === 'intern
     return item;
 });
 const ignore = (fn) => Promise.resolve().then(fn).catch(() => {});
+function routeReply(reply, duration, error, late) {
+    return new Promise((resolve, reject) => {
+        let expired = false;
+        const timer = setTimeout(() => { expired = true; reject(new Error(error)); }, Math.max(0, duration));
+        Promise.resolve(reply).then(value => {
+            clearTimeout(timer);
+            if (!expired) resolve(value);
+            else if (late) ignore(() => late(value));
+        }, reason => { clearTimeout(timer); if (!expired) reject(reason); });
+    });
+}
 function metres(distance) { return distance && Number.isFinite(distance.rawLengthMeter) && distance.rawLengthMeter >= 0 ? distance.rawLengthMeter : null; }
 function seconds(value) {
     const factor = { 1: 0.001, 2: 1, 3: 60, 4: 3600, MILLISECONDS: 0.001, SECONDS: 1, MINUTES: 60, HOURS: 3600 };
@@ -94,7 +105,8 @@ function createActions(builders, options) {
     const watch = createDetailWatch(), pointWatch = createDetailWatch();
     let pointRequest = 0, pointTask, queuedPoint;
     let closed = false, busy = false, generation = 0, search, selected, plan, routeSession, closing;
-    let stops = [], rows = [], managed = options.managed;
+    let stops = [], rows = [], managed = options.managed, commandReceipt;
+    const trace = options.trace;
     let state = { status: 'idle', request: 0, query: '', results: [], selected: null, stops: [], plan: null, error: '', searchPhase: 'idle' };
     const update = (values) => { if (!closed) state = Object.assign({}, state, values); };
     async function proxy(key) {
@@ -108,8 +120,12 @@ function createActions(builders, options) {
     function alive(token) { if (closed || token !== generation) throw new Error('CANCELLED'); }
     async function call(p, method, args, timeout) {
         // The SDK treats the first parameter of methods without inputs as the timeout.
-        if (timeout !== undefined) return checked(await (args === undefined ? p[method](timeout) : p[method](args, timeout)));
-        return checked(await (args === undefined ? p[method]() : p[method](args)));
+        if (trace) trace({ request: state.request, generation, phase: 'method', method });
+        try {
+            const result = timeout !== undefined ? await (args === undefined ? p[method](timeout) : p[method](args, timeout)) :
+                await (args === undefined ? p[method]() : p[method](args));
+            return checked(result);
+        } finally { if (trace) trace({ request: state.request, generation, phase: 'method-end', method }); }
     }
     async function clearSearch() {
         const old = search; search = null; rows = [];
@@ -368,11 +384,14 @@ function createActions(builders, options) {
             if (!result.routeIdentifier || result.routeIdentifier.sessionID !== owner.id ||
                 !Number.isInteger(result.routeIdentifier.routeHandle)) throw new Error('BMW_ROUTE');
             owner.route = result.routeIdentifier;
+            if (trace) trace({ request: state.request, generation: token, phase: 'route-summary', session: owner.id, route: owner.route.routeHandle });
             while (now() < deadline) {
-                const summary = await p.routeSummary.getValue(); alive(token);
-                const group = Array.isArray(summary) && summary.find(s => s.sessionID === owner.id);
+                const summary = await routeReply(p.routeSummary.getValue(), deadline - now(), 'BMW_CALCULATION_TIMEOUT');
+                alive(token);
+                const group = Array.isArray(summary) && summary.find(s => s && s.sessionID === owner.id);
                 const item = group && Array.isArray(group.routeSummaryElementList) &&
-                    group.routeSummaryElementList.find(r => r.routeIdentifier.routeHandle === owner.route.routeHandle);
+                    group.routeSummaryElementList.find(r => r && r.routeIdentifier && r.routeIdentifier.routeHandle === owner.route.routeHandle &&
+                        (r.routeIdentifier.sessionID === undefined || r.routeIdentifier.sessionID === owner.id));
                 const progress = item && item.routeStatus && item.routeStatus.routeCalculationStatus && item.routeStatus.routeCalculationStatus.calculationProgress;
                 if ([5, 'CALCULATION_FAILED'].includes(progress)) throw new Error('BMW_CALCULATION');
                 if (item && item.validity === true && [4, 'ROUTE_FULLY_AVAILABLE'].includes(progress)) {
@@ -526,7 +545,7 @@ function createActions(builders, options) {
         preview(owner, view);
         if (proposed) return;
         try {
-            owner.infoSubscription = await p.routeInfoUpdate.subscribe(event => {
+            owner.infoSubscription = await routeReply(p.routeInfoUpdate.subscribe(event => {
                 if (closed || routeSession !== owner || !state.plan || !event || !Array.isArray(event.routeInfoList)) return;
                 const info = event.routeInfoList.find(e => routeKey(e.routeIdentifier) === routeKey(owner.route));
                 const value = info && Array.isArray(info.routeInfos) && info.routeInfos.find(r => [1, 'ROUTE_INFO'].includes(r.key));
@@ -536,8 +555,10 @@ function createActions(builders, options) {
                     update({ plan: Object.assign({}, state.plan, { metres: length, seconds: duration }) });
                     preview(owner, state.plan);
                 }
-            }); alive(token);
-            await call(p, 'requestRouteInfoUpdate', { useNextDestination: false, routeIdentifier: owner.route, routeInfoKeyList: ['ROUTE_INFO'] }); alive(token);
+            }), 3000, 'BMW_ROUTE_INFO_SUBSCRIBE_TIMEOUT', id => p.routeInfoUpdate.unsubscribe(id));
+            alive(token);
+            await call(p, 'requestRouteInfoUpdate', { useNextDestination: false, routeIdentifier: owner.route, routeInfoKeyList: ['ROUTE_INFO'] }, 3000);
+            alive(token);
         } catch (_) { alive(token); }
     }
     return {
@@ -550,20 +571,26 @@ function createActions(builders, options) {
                 stop: managed.stop, origin: managed.origin, automatic: managed.automatic, stations: managed.stations } });
         },
         releaseDetail() { return Promise.all([watch.dismiss(state.request, state.request), releasePoint()]); },
-        async command(command) {
+        async command(command, acknowledge = () => {}) {
             if (command && command.action === 'point-detail') return requestPoint(command);
             if (command && command.action === 'release-point-detail' && Number.isSafeInteger(command.request)) return releasePoint(command.request);
             if (command && command.action === 'release-detail' && Number.isInteger(command.request)) {
                 return watch.dismiss(command.request, state.request);
             }
-            if (closed || busy || !command || !Number.isInteger(command.request) || command.request <= state.request) return;
+            if (!command || !Number.isSafeInteger(command.request) || command.request <= 0) return;
             const action = command.action;
+            const receipt = status => acknowledge({ request: command.request, status });
+            if (closed) return receipt('closed');
+            if (command.request <= state.request) return receipt('obsolete');
+            if (busy) return receipt('busy');
             const isSearch = ['search', 'chargers', 'parking'].includes(action);
-            if (!isSearch && !['select', 'restore', 'route', 'add-stop', 'recalculate', 'charge-replan', 'start', 'stop', 'cancel', 'itinerary', 'guidance-setting'].includes(action)) return;
-            if (action === 'search' && (typeof command.query !== 'string' || !command.query.trim() || command.query.length > 140)) return;
-            if (action === 'guidance-setting' && (!Object.prototype.hasOwnProperty.call(contracts.guidance.attributes, command.setting) || typeof command.enabled !== 'boolean')) return;
-            if (action === 'charge-replan' && (!managed || command.routeKey !== managed.key || !managed.charging)) return;
+            if (!isSearch && !['select', 'restore', 'route', 'add-stop', 'recalculate', 'charge-replan', 'start', 'stop', 'cancel', 'itinerary', 'guidance-setting'].includes(action)) return receipt('invalid');
+            if (action === 'search' && (typeof command.query !== 'string' || !command.query.trim() || command.query.length > 140)) return receipt('invalid');
+            if (action === 'guidance-setting' && (!Object.prototype.hasOwnProperty.call(contracts.guidance.attributes, command.setting) || typeof command.enabled !== 'boolean')) return receipt('invalid');
+            if (action === 'charge-replan' && (!managed || command.routeKey !== managed.key || !managed.charging)) return receipt('obsolete');
             const token = ++generation; busy = true;
+            commandReceipt = receipt;
+            receipt('accepted');
             update({ request: command.request, error: '', status: action === 'guidance-setting' ? state.status : ['route', 'add-stop', 'recalculate', 'charge-replan'].includes(action) ? 'calculating' : 'loading' });
             try {
                 if (action !== 'guidance-setting') { watch.close(); releasePoint(); }
@@ -645,6 +672,8 @@ function createActions(builders, options) {
                 if (['route', 'add-stop', 'recalculate', 'charge-replan'].includes(action)) await clearPlan();
             } finally {
                 busy = false;
+                commandReceipt = undefined;
+                if (trace) trace({ request: command.request, generation: token, phase: closed ? 'discarded' : state.status });
                 if (closed) await finishClose();
                 else locateResults(search);
             }
@@ -652,6 +681,7 @@ function createActions(builders, options) {
         stop() {
             releasePoint();
             closed = true; generation++;
+            if (commandReceipt) commandReceipt('cancelled');
             if (!busy) return finishClose();
         }
     };
