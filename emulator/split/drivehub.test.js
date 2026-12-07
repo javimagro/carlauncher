@@ -438,15 +438,15 @@ test('cockpit focus survives a phone interruption and ends on an actual departur
     gpu.emit('state', { onScreen: true });
     gpu.emit('state', { onScreen: true });
     assert.deepEqual(calls, ['focus']);
-    t.mock.timers.tick(1000);
-    assert.deepEqual(calls, ['focus', 'renew']);
+    t.mock.timers.tick(500);
+    assert.deepEqual(calls, ['focus', 'renew'], 'the lease renews between cartography ticks');
     gpu.emit('state', { onScreen: false });
     session.show(false, false, true);
-    t.mock.timers.tick(1000);
+    t.mock.timers.tick(500);
     assert.deepEqual(calls, ['focus', 'renew', 'renew']);
     session.show(true, false);
     gpu.emit('state', { onScreen: true });
-    t.mock.timers.tick(1000);
+    t.mock.timers.tick(500);
     assert.deepEqual(calls, ['focus', 'renew', 'renew', 'renew']);
 
     session.show(false);
@@ -762,7 +762,7 @@ test('a brief camera cover keeps the active cockpit lease and an actual departur
     session.show(true, true);
     gpu.emit('state', { onScreen: true, covered: false });
     gpu.emit('state', { onScreen: false, covered: true });
-    t.mock.timers.tick(1000);
+    t.mock.timers.tick(500);
     assert.deepEqual(calls, ['focus', 'renew']);
     gpu.emit('state', { onScreen: true, covered: false });
     session.show(false);

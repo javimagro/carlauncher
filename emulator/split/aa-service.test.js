@@ -16,7 +16,7 @@ async function exerciseService(homeResult) {
     let recovering = false, deferContext, resumeContext, setCamera, expireCamera, renderer;
     let shown = false, nativePageSuspended = false;
     let home, completeReturn, heartbeat;
-    let armed = 0, clock = Date.now();
+    let armed = 0, clock = Date.now(), inList = false;
     const noop = () => {};
     const turn = () => new Promise(resolve => setImmediate(resolve));
     const tick = async (ms = 400) => {
@@ -50,7 +50,7 @@ async function exerciseService(homeResult) {
             adapter = createIntegration(gpu, Object.assign({}, options, {
                 inspect: async () => ({ pid: 70, starttime: '100' }),
                 createPlayer: () => ({
-                    ready: noop, stop: noop, frame: () => frame,
+                    ready: noop, stop: noop, frame: () => frame, listOpen: () => inList,
                     arm(identity, changed) { armed++; playerChanged = changed; changed('armed'); },
                     acquireFormat: async () => ({ display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580, setStartedNs: '100' }),
                     configure: () => true
@@ -126,14 +126,19 @@ async function exerciseService(homeResult) {
     assert.deepEqual(adapter.status(), { state: 'playing', detail: undefined, inputReady: true });
     assert.equal(adapter.frame(), frame);
     receive({ back: true });
-    setAAList(true);
     assert.deepEqual(controllerEvents, []);
     assert.equal(leases.get('frontccu.lease'), false);
     assert.equal(leases.get('aa-visible.lease'), 'all');
 
-    receive({ knob: 0, press: 0, tilt: 0 });
-    await tick();
+    receive({ rotarySubscribed: true });
+    assert.equal(leases.get('frontccu.lease'), 'all', 'subscription captures before the first physical detent');
+    setAAList(true);
+    assert.equal(leases.get('frontccu.lease'), 'all', 'a stale request cannot pass rotary to the phone');
+    inList = true; setAAList(true);
     assert.equal(leases.get('frontccu.lease'), 'aa');
+    inList = false; heartbeat();
+    assert.equal(leases.get('frontccu.lease'), 'all');
+    inList = true; setAAList(true);
     if (homeResult) {
         home();
         assert.equal(leases.get('frontccu.lease'), false, 'the home tap immediately gives the wheel back to iDrive');
@@ -153,7 +158,7 @@ async function exerciseService(homeResult) {
     }
     receive({ back: true });
     assert.deepEqual(controllerEvents, [{ back: true }]);
-    assert.deepEqual(passiveSamples, [{ knob: 0, press: 0, tilt: 0 }]);
+    assert.deepEqual(passiveSamples, []);
     disconnected();
     assert.equal(leases.get('frontccu.lease'), false);
     assert.equal(leases.get('aa-visible.lease'), 'all');
@@ -163,8 +168,8 @@ async function exerciseService(homeResult) {
     // No OAP samples arrived during the disconnection. The first new wheel
     // position restores the baseline without consuming the rotation or release.
     receive({ knob: 21, press: 0, tilt: 0 });
-    assert.equal(passiveSamples.length, 2);
-    assert.equal(passiveSamples[1].knob, 21);
+    assert.equal(passiveSamples.length, 1);
+    assert.equal(passiveSamples[0].knob, 21);
     assert.equal(controllerEvents.length, 1);
     await tick();
     receive({ knob: 22, press: 0, tilt: 0 });

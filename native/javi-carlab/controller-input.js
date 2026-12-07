@@ -14,6 +14,7 @@ function consume(receive) {
             if (knob === 0xffff && press === 0xfe) {
                 if (tilt === 1 || tilt === 2) receive({ skip: tilt === 1 ? -1 : 1 });
                 else if (tilt === 3) receive({ back: true });
+                else if (tilt === 4) receive({ rotarySubscribed: true });
             } else receive({ knob, press, tilt });
         }
         partial = Buffer.from(bytes.slice(i));

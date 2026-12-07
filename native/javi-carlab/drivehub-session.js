@@ -169,6 +169,7 @@ module.exports = function createSession(gpu, options) {
     }
 
     function frame(now) {
+        aa.synchronizeTouch();
         const selectedCard = cards[panel.state.selected].id;
         const scroll = panel.position(), weatherCard = cards[2];
         const weatherVisible = weatherCard.x < scroll + viewport.w && weatherCard.x + weatherCard.w > scroll;
@@ -416,14 +417,17 @@ module.exports = function createSession(gpu, options) {
             const night = (theme === 'auto' ? navigation.theme(now) : theme) !== 'day';
             cockpit.update(vehicleDisplay.readings(vehicle), now, provider.weatherSnapshot(now), markerStyle, night);
         }
-        if (cockpitFocusSent) {
-            if ((shown && (confirmedOnScreen || touchRecovery || waitingForNativeReturn)) || nativeCoverTimeout || cockpitInCall)
-                cockpitFocusSent = cockpit.renewFocus();
-            else releaseCockpitFocus();
-        }
-        if (!cockpitFocusSent) focusCockpit(now);
+        focusCockpit(now);
         if (options.onCockpitVisible) options.onCockpitVisible(!!(cockpit && cockpit.visible()));
     }
+    // The renderer expires a focus request after three seconds. Renew on a
+    // separate cadence from GPS, weather and large pixel uploads.
+    const cockpitHeartbeat = options.loadCockpit && setInterval(() => {
+        if (!cockpitFocusSent) return;
+        if ((shown && (confirmedOnScreen || touchRecovery || waitingForNativeReturn)) || nativeCoverTimeout || cockpitInCall)
+            cockpitFocusSent = cockpit.renewFocus();
+        else releaseCockpitFocus();
+    }, 500);
     const background = setInterval(updateBackground, 1000);
     updateBackground();
 
@@ -521,6 +525,7 @@ module.exports = function createSession(gpu, options) {
             hidden();
             clearInterval(timer);
             clearInterval(background);
+            clearInterval(cockpitHeartbeat);
             if (cockpit) cockpit.close();
             const cacheWrite = provider.close();
             photos.close();

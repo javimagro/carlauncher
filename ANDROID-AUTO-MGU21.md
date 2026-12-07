@@ -12,6 +12,12 @@ El formato 1.0.2 amplió MAIN a 1728 × 852 y 1730 × 940 con vídeo codificado 
 
 El usuario confirma que la barra sigue a la izquierda y pide aumentar aún más la interfaz. El formato 1.0.4 reduce MAIN a 1460 × 720 y 1472 × 800, con búferes de 1022 × 504 y 920 × 500. Los controles ganan aproximadamente un 10 % y un 8 % respectivamente sobre el mismo panel, si Android Auto conserva su diseño. La posición de la barra del nuevo perfil se comprobará con el teléfono. [Diseño de la barra de Android Auto](https://developers.google.com/cars/design/android-auto/product-experience/system-ui/nav-bar)
 
+## Encuadre y mando desde 0.2.76
+
+El encuadre de un fotograma en reproducción conserva sus dimensiones cuando la entrada táctil está arrancando o se suspende temporalmente. El adaptador solo acepta toques con permiso vigente. El aviso que ocupaba 32 píxeles deja de dibujarse sobre la proyección. Los fallos de restauración y el indicador de reconexión conservan su tratamiento.
+
+El OAP anuncia al motor que FrontCCU está suscrito antes de que llegue la primera posición del mando. El filtro conserva el giro y la pulsación en DriveHub desde ese momento. La cesión selectiva a AA requiere tres fotogramas consecutivos que coincidan con el patrón de lista y una comprobación vigente de la entrada de AA. Al salir del patrón se recupera la captura completa. Un perfil o una lista sin patrón conocido se trata como foco DriveHub.
+
 ## Detección de listas de Maps · 30-11-2026
 
 El OAP de BMWLauncher observa `isVideoStreaming`; ese campo describe la proyección completa. El foco del DHU se organiza en vídeo, audio y navegación. Las notificaciones que abren y cierran un overlay integrado parten de la unidad hacia el teléfono. La notificación de interfaz crítica del teléfono solo contiene un estado nativo o proyectado en el esquema público de ingeniería inversa. Ninguno de esos contratos acredita un cambio interno a una lista de Maps. [Foco del DHU](https://developer.android.com/training/cars/testing/dhu#focus-management) · [Protocolo de overlays](https://github.com/mrmees/open-android-auto/blob/main/docs/channels/video.md#integrated-overlay-notifications) · [Interfaz crítica](https://github.com/mrmees/open-android-auto/blob/main/oaa/video/CriticalUiNotification.proto)

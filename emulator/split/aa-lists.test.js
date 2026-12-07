@@ -60,7 +60,7 @@ test('samples the list and the keyboard at both panel sizes', () => {
     }
 });
 
-test('list focus confirms a second frame and is withdrawn on change or reset', () => {
+test('list focus confirms consecutive frames and is withdrawn on change or reset', () => {
     const states = [], detector = createListDetector(open => states.push(open));
     const list = searchResults(), map = screen();
     const frame = bytes => detector.frame(bytes, geometry);
@@ -68,23 +68,22 @@ test('list focus confirms a second frame and is withdrawn on change or reset', (
     assert.deepEqual(states, []);
     frame(list); frame(list); frame(map); frame(map);
     assert.deepEqual(states, [true, false]);
-    frame(list); frame(list);
+    frame(list); frame(list); frame(list);
     detector.reset(); detector.reset();
     assert.deepEqual(states, [true, false, true, false]);
 });
 
-test('a static dark list gets the knob while a superseded candidate cannot take it', () => {
+test('a single dark picture cannot take the knob, a sustained list can', () => {
     const states = [];
-    let confirm;
-    const detector = createListDetector(open => states.push(open),
-        callback => { confirm = callback; return 1; }, () => { confirm = undefined; });
+    const detector = createListDetector(open => states.push(open));
     const dark = searchResults().map(value => 255 - value);
     assert.equal(listInFrame(dark, geometry), true);
     detector.frame(dark, geometry);
     detector.frame(screen(), geometry);
-    assert.equal(confirm, undefined);
     detector.frame(dark, geometry);
-    confirm();
+    detector.frame(dark, geometry);
+    assert.deepEqual(states, []);
+    detector.frame(dark, geometry);
     assert.deepEqual(states, [true]);
     detector.reset();
     assert.deepEqual(states, [true, false]);

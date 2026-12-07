@@ -5,7 +5,7 @@ const mapGround = '#102839';
 // ID8 widget pixels. Preserve the map projection within the wide composition.
 const powerOffset = 40;
 const batteryOffset = 41;
-const composition = { x: 400, y: 143, w: 1320, h: 672 };
+const composition = { x: 400, y: 143, w: 1320, h: 712 };
 const mapHeight = composition.h - 10;
 const mapViewportWidth = 1025;
 const readingsShiftLeft = 200;

@@ -88,18 +88,12 @@ function drawAA(cv, ui, night, now = Date.now(), box = layout.content, alert, fr
     const status = ui.status();
     const frame = ui.frame(), recovery = showsRecovery(status);
     let picture = frame && fitGeometry(box, frame.geometry);
-    const inputNotice = picture && status.state === 'playing' && !recovery && !status.inputReady;
-    const noticeHeight = 32;
-    const available = inputNotice && box.h > noticeHeight && box.y + box.h - picture.y - picture.h < noticeHeight ?
-        Object.assign({}, box, { h: box.h - noticeHeight }) : box;
-    if (available !== box) picture = fitGeometry(available, frame.geometry);
     const placed = alert && !ui.state.menu && status.state === 'playing' && !recovery && picture &&
-        projectionLayout(available, picture);
-    const target = placed ? placed.content : available;
-    const inset = (target.y - available.y) * fraction;
-    const content = inset ? Object.assign({}, available, { y: available.y + inset, h: available.h - inset }) : available;
+        projectionLayout(box, picture);
+    const inset = placed ? (placed.content.y - box.y) * fraction : 0;
+    const content = inset ? Object.assign({}, box, { y: box.y + inset, h: box.h - inset }) : box;
     if (ui.setContentRect) ui.setContentRect(content);
-    if (content !== available) picture = fitGeometry(content, frame.geometry);
+    if (inset) picture = fitGeometry(content, frame.geometry);
     const p = palettes[night || !picture ? 'night' : 'day'];
     const paused = status.state === 'error', waiting = showsConnectionWait(status, picture);
     cv.roundRect(box.x, box.y, box.w, box.h, 10, waiting || paused || !picture ? '#000000' : p.ground);
@@ -119,9 +113,6 @@ function drawAA(cv, ui, night, now = Date.now(), box = layout.content, alert, fr
     }
     if (placed && placed.sign) drawSlidingSign(cv, alert, placed.sign, night, fraction);
     if (recovery) drawRecovery(cv, box, picture, now);
-    else if (inputNotice) {
-        cv.text('Controles de Android Auto no disponibles', box.x + box.w / 2, box.y + box.h - 9, 16, p.text, { align: 'center' });
-    }
 }
 
 module.exports = { drawAA, drawHomeButton, drawSettings, drawMenu, layout, menuActions, showsConnectionWait, showsRecovery, connectionAnimationActive };

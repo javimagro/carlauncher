@@ -221,7 +221,8 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     const offset = telemetry.x - composition.x;
     const top = telemetry.y - composition.y;
     const [bounds, initial] = trial.operations;
-    assert.deepEqual([bounds.x, bounds.y, bounds.w, bounds.h], [400, 143, 1320, 672]);
+    assert.deepEqual([bounds.x, bounds.y, bounds.w, bounds.h], [400, 143, 1320, 712]);
+    assert(bounds.h <= 720 && bounds.y + bounds.h <= 896, 'the extended image fits the renderer and widget');
     assert.deepEqual([bounds.iw, bounds.ih], [bounds.w, bounds.h]);
     const map = { x: 0, y: 0, w: mapViewportWidth, h: bounds.h };
     const rightWidth = bounds.w - map.w;
@@ -241,6 +242,8 @@ test('the 1:1 cockpit blends the map under the readings and preserves it when on
     }
     const alpha = x => pixel(initial, x, y)[3];
     assert.equal(alpha(600), 255);
+    assert.equal(pixel(initial, 540, 675)[3], 255, 'the map extends below the former cut');
+    assert.equal(pixel(initial, 540, 701)[3], 0, 'the extended map still fades at the bottom');
     assert.equal(alpha(offset - 1), alpha(offset), 'the map must not become translucent just before the readings');
     assert.equal(alpha(975), 255, 'the common ground fills the fading map');
     let underlaidRoad = false;
