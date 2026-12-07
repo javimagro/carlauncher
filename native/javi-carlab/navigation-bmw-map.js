@@ -15,7 +15,7 @@ const buildingZoom = 16.25;
 const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
 const palettes = {
     day: {
-        land: '#BBCFB9', urban: '#E4E7EA', woodland: '#86BD80', water: '#479DC9', distance: [233, 239, 244, 58],
+        land: '#BBCFB9', urban: '#E4E7EA', woodland: '#86BD80', park: '#9AD28B', water: '#479DC9', distance: [233, 239, 244, 58],
         buildings: { roof: [223, 228, 233], wall: [161, 174, 186], contrast: 24 },
         relief: { shade: [50, 64, 77], light: [255, 254, 240] },
         roads: {
@@ -29,7 +29,7 @@ const palettes = {
         }
     },
     night: {
-        land: '#233B31', urban: '#3B4756', woodland: '#326646', water: '#216792', distance: [42, 63, 86, 62],
+        land: '#233B31', urban: '#3B4756', woodland: '#326646', park: '#3D8056', water: '#216792', distance: [42, 63, 86, 62],
         buildings: { roof: [83, 103, 120], wall: [50, 67, 82], contrast: 18 },
         relief: { shade: [9, 20, 32], light: [104, 123, 140] },
         roads: {
@@ -45,7 +45,7 @@ const palettes = {
 };
 
 function drawMapTerrain(cv, projection, tiles, colors) {
-    const kinds = ['land', 'urban', 'woodland', 'water'];
+    const kinds = ['land', 'urban', 'woodland', 'park', 'water'];
     let visible = false;
     function paint(points, color) {
         if (points.length < 3) return;

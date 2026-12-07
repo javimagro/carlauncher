@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Jardines urbanos del mapa principal · 0.2.81
+
+- La clase BMD `0x51` de Europe JOY 2026-4 coincide con grandes parques y jardines del [inventario de València](https://opendata.vlci.valencia.es/es/dataset/espais-verds-espacios-verdes). En el nivel 13 cubre el 89,1 % del Jardín del Turia y el 95,2 % de Cabecera. En Cartagena, las superficies municipales de jardín cotejadas carecen de un polígono equivalente en las teselas disponibles. No se infiere su contorno a partir de un POI.
+- El mapa principal dibuja los parques de esta clase con un verde propio, sobre el tejido urbano y por debajo del agua y de las vías. Se reutiliza el canal de cobertura del mapa central. El cuadro mantiene sus clases y sus peticiones.
+- Contraste con teselas BMW de València en el emulador y regresiones de decodificación y paleta en ambos temas. Pendiente comprobar la cobertura de cada mapa instalado en el i4. Para volver atrás, instala la app y el motor de la [0.2.80](https://github.com/javimagro/carlauncher/releases/tag/v0.2.80).
+
 ## Vegetación, agua y POI del mapa principal · 0.2.80
 
 - El lector BMD ignoraba todas las superficies salvo tierra, tejido urbano y agua. El panel principal pide también la clase `0x82`, contrastada con las zonas arboladas de la muestra de Lorca. El cuadro conserva su petición anterior. El verde de las masas arboladas se separa del terreno natural y el agua gana saturación en los dos temas. No se asigna una clase a los jardines urbanos pequeños sin cotejar su geometría.

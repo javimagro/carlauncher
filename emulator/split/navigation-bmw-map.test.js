@@ -31,6 +31,7 @@ function deliver(child) {
         tiles: [[key, [['linked', 40410000, -3703000, 40410000, -3697000]],
             [['urban', 40409000, -3702000, 40409000, -3698000, 40411000, -3702000],
                 ['woodland', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800],
+                ['park', 40410050, -3700400, 40410050, -3700200, 40410200, -3700400],
                 ['water', 40410000, -3700000, 40410000, -3699000, 40410500, -3700000]]]] });
 }
 
@@ -68,8 +69,8 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     assert.ok(day.includes(pack([233, 239, 244, 58])));
     const night = frame('night');
     assert.ok(night.includes(pack('#BAC8D1')));
-    for (const [words, surfaces] of [[day, ['#BBCFB9', '#E4E7EA', '#86BD80', '#479DC9']],
-        [night, ['#233B31', '#3B4756', '#326646', '#216792']]]) {
+    for (const [words, surfaces] of [[day, ['#BBCFB9', '#E4E7EA', '#86BD80', '#9AD28B', '#479DC9']],
+        [night, ['#233B31', '#3B4756', '#326646', '#3D8056', '#216792']]]) {
         assert.ok(surfaces.every(color => words.includes(pack(color))));
     }
     assert.equal(child.requests.length, 1);
