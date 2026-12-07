@@ -475,3 +475,19 @@ mientras que los recortes de 21 × 21 píxeles sobre los dos cruces inferiores c
 exactamente los colores. La captura de Orriols y las dos vistas de túnel verificadas a cámara
 fija conservaron los píxeles. En el replay con Node 8.16.2, el p95 de preparación de la MU-33
 cercana pasó de 2,35 a 2,36 ms. Se trata de preparación en PC.
+
+### Retención de los nombres al mover la cámara
+
+La colocación anterior recordaba el índice de una posición. Al cambiar el recorte, dos tramos de
+la misma calle podían intercambiar su prioridad por longitud y llevar la etiqueta al otro tramo.
+La colocación guarda ahora el anclaje en coordenadas Mercator, lo vuelve a proyectar y lo mantiene
+mientras el texto cabe en el tramo y respeta las colisiones. Al quedar cubierto, busca otra posición.
+
+La regresión reproduce un salto de 175 px de altura con un desplazamiento horizontal de 24 px.
+Con el cambio conserva la altura y acompaña el desplazamiento del mapa. Una cobertura del tramo
+original obliga a usar el otro tramo. En un replay de 240 cuadros por escena con giro, traslación
+y zoom, los desplazamientos consecutivos de más de 25 px bajaron de 13 a 8 sobre unas 1.900
+comparaciones en Dénia. Lorca permaneció en 3 y València en 1. El p95 de generación de órdenes
+en el PC con Node 8.16.2 fue de 3,17 a 3,60 ms en Lorca, de 4,39 a 3,15 ms en Dénia y de
+0,61 a 0,57 ms en València. Son resultados del replay de etiquetas en el PC, con cadencia
+de presentación pendiente en la MGU.
