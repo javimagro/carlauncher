@@ -454,6 +454,25 @@ test('street labels join aligned short pieces, respect road class and never cros
 });
 
 
+test('a street name fits a gentle bend and stays off a sharp turn', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const cv = new Recorder(600, 400), engine = createMapLabels(), labels = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) labels.push({ x, y, text }); };
+    cv.textWidth = text => text.length * 7;
+    const street = { id: 'm:curve', kind: 'local', text: 'Avenida del Mirador' };
+    const gentle = [[79, 160], [125, 156], [171, 154], [217, 156], [263, 160]];
+    const sharp = [[79, 160], [125, 160], [171, 160], [171, 115], [171, 68]];
+    const draw = points => engine.draw(cv, [], [], box, projection, 17.5, false, [], [], [{ ...street, points }]);
+    draw(gentle);
+    assert.deepEqual(labels.map(label => label.text), [street.text]);
+    assert.ok(labels[0].x > 145 && labels[0].x < 200);
+    labels.length = 0;
+    draw(sharp);
+    assert.deepEqual(labels, []);
+    engine.clear();
+});
+
 test('a street label stays on the same straight run as the viewport moves', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const camera = { latitude: 40, longitude: -3, zoom: 17, viewport: box };

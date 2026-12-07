@@ -491,3 +491,29 @@ comparaciones en Dénia. Lorca permaneció en 3 y València en 1. El p95 de gene
 en el PC con Node 8.16.2 fue de 3,17 a 3,60 ms en Lorca, de 4,39 a 3,15 ms en Dénia y de
 0,61 a 0,57 ms en València. Son resultados del replay de etiquetas en el PC, con cadencia
 de presentación pendiente en la MGU.
+
+### Nombres sobre curvas suaves
+
+El rótulo desaparecía cuando los fragmentos ligeramente curvos quedaban por debajo de la longitud
+mínima por separado. Se conservan los candidatos rectos. Si ninguno alcanza la longitud del
+nombre, se prueba un tramo continuo de hasta doce segmentos. Su eje proyectado debe separarse de
+la línea de texto como máximo 6 px y cada tangente puede desviarse hasta 20°. Se aplican las
+mismas comprobaciones de bordes, posición del vehículo, colisiones y prioridad. El texto sigue
+siendo un bloque legible con la dirección del tramo. Los escudos mantienen su tratamiento.
+
+Replay alternado con geometría BMW local, 240 poses por ciudad y Node 8.16.2. Se cuentan
+apariciones de etiquetas por fotograma y referencias BMW distintas que antes no se colocaban
+en esa pose. El bitmap del texto con halo se conserva en 16 entradas para reutilizarlo cuando
+cambia la orientación. Las imágenes rotadas siguen limitadas a 32.
+
+| Escena | Apariciones antes → después | Referencias añadidas | p95 para generar etiquetas en el PC |
+| --- | ---: | ---: | ---: |
+| Lorca | 1.372 → 2.482 | 14 | 3,94 → 3,67 ms |
+| Dénia | 1.937 → 2.493 | 6 | 3,01 → 2,10 ms |
+| València | 284 → 804 | 7 | 0,88 → 1,30 ms |
+
+El rótulo de la Calle del Pintor Salvador Llorens aparece en la comparación de Dénia con el
+mismo encuadre. La prueba automática distingue una curva suave de un giro recto. El replay
+también mostró más cambios de posición de más de 25 px, de 3 a 8 en Lorca, de 8 a 9 en
+Dénia y de 1 a 5 en València con más rótulos visibles. Quedan la lectura y la cadencia con
+una secuencia presentada por el renderer del i4.

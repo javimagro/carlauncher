@@ -85,8 +85,37 @@ function retainedStreetPosition([a, b], length, point, margin) {
     return along / length;
 }
 
-function streetSections(points, projection, box, minLength) {
-    const longest = [];
+function gentleSections(segments, minLength, maxDeviation) {
+    const longest = [], maxSegmentCount = 12, maxTangent = Math.tan(Math.PI / 9);
+    let path = [];
+    for (const segment of segments) {
+        if (!segment) { path = []; continue; }
+        const [from, to] = segment, tail = path[path.length - 1];
+        if (!tail || Math.hypot(from[0] - tail[0], from[1] - tail[1]) >= .1) path = [from];
+        path.push(to);
+        if (path.length > maxSegmentCount + 1) path.shift();
+
+        const start = path[0], dx = to[0] - start[0], dy = to[1] - start[1], length = Math.hypot(dx, dy);
+        if (length < minLength) continue;
+        const fits = path.every(([x, y], i) => {
+            if (!i) return true;
+            const tx = x - path[i - 1][0], ty = y - path[i - 1][1];
+            const along = dx * tx + dy * ty;
+            return along > 0 && Math.abs(dx * ty - dy * tx) <= along * maxTangent &&
+                Math.abs(dx * (y - start[1]) - dy * (x - start[0])) <= length * maxDeviation;
+        });
+        if (!fits) { path.shift(); continue; }
+
+        longest.push({ run: [start, to], length });
+        longest.sort((a, b) => b.length - a.length);
+        if (longest.length > 2) longest.pop();
+        path = [to];
+    }
+    return longest;
+}
+
+function streetSections(points, projection, box, minLength, maxDeviation = 0) {
+    const longest = [], segments = maxDeviation ? [] : null;
     function save(run) {
         const length = Math.hypot(run[1][0] - run[0][0], run[1][1] - run[0][1]);
         if (length < minLength) return;
@@ -98,7 +127,7 @@ function streetSections(points, projection, box, minLength) {
         const [start, end] = run, [from, to] = next;
         const x = end[0] - start[0], y = end[1] - start[1], dx = to[0] - from[0], dy = to[1] - from[1];
         const length = Math.hypot(x, y), total = Math.hypot(to[0] - start[0], to[1] - start[1]);
-        // A label can straddle aligned segment boundaries, but never a bend.
+        // Prefer nearly straight runs. A second pass handles gentle bends when needed.
         return length && total && Math.hypot(from[0] - end[0], from[1] - end[1]) < 0.1 &&
             x * dx + y * dy > 0 && Math.abs(x * dy - y * dx) < Math.min(2.5 * length, 2.5 * total);
     }
@@ -106,13 +135,14 @@ function streetSections(points, projection, box, minLength) {
     for (let i = 1; i < points.length; i++) {
         const to = projection.ground(points[i]), segment = projection.segment(from, to);
         const next = segment && clipSegment(segment[0], segment[1], box);
+        if (segments) segments.push(next);
         from = to;
         if (next && run && joins(run, next)) { run[1] = next[1]; continue; }
         if (run) save(run);
-        run = next;
+        run = next && (segments ? next.slice() : next);
     }
     if (run) save(run);
-    return longest;
+    return longest.length || !segments ? longest : gentleSections(segments, minLength, maxDeviation);
 }
 
 function currentRoadParts(route, at, until, text) {
@@ -164,15 +194,19 @@ function haloText(cv, text, x, y, size, ink, halo) {
     cv.text(text, x, baseline, size, ink, centre);
 }
 
-function rotatedLabel(text, width, size, angle, ink, halo) {
+function labelBitmap(text, width, size, ink, halo) {
     const factor = 2;
-    const source = new Canvas(Math.ceil((width + 6) * factor), Math.ceil((size + 7) * factor));
-    haloText(source, text, source.w / 2, source.h / 2, size * factor, ink, halo);
+    const canvas = new Canvas(Math.ceil((width + 6) * factor), Math.ceil((size + 7) * factor));
+    haloText(canvas, text, canvas.w / 2, canvas.h / 2, size * factor, ink, halo);
+    return { w: canvas.w, h: canvas.h, glyphs: new Uint32Array(canvas.d.buffer, canvas.d.byteOffset, canvas.w * canvas.h) };
+}
+
+function rotatedLabel(source, angle) {
     const { ex, ey, cos, sin } = rectangle(0, 0, source.w, source.h, angle);
     const w = Math.ceil(2 * ex) + 2, h = Math.ceil(2 * ey) + 2;
     const data = Buffer.alloc(w * h * 4);
     const pixels = new Uint32Array(data.buffer, data.byteOffset, w * h);
-    const glyphs = new Uint32Array(source.d.buffer, source.d.byteOffset, source.w * source.h);
+    const glyphs = source.glyphs;
     for (let y = 0; y < h; y++) {
         const dy = y + .5 - h / 2;
         for (let x = 0; x < w; x++) {
@@ -188,11 +222,12 @@ function rotatedLabel(text, width, size, angle, ink, halo) {
 
 function createMapLabels() {
     let previous = new Map(), routeKey, previousRoute, parts = [];
-    const images = new Map();
+    const images = new Map(), bitmaps = new Map();
     function clear() {
         previous.clear();
         images.forEach(dropImage);
         images.clear();
+        bitmaps.clear();
         previousRoute = routeKey = undefined;
         parts = [];
     }
@@ -254,7 +289,8 @@ function createMapLabels() {
             const size = shield ? 14 : style.size, width = cv.textWidth(street.text, size);
             if (!width || width > 225) continue;
             const old = previous.get(street.id), anchor = old && old.anchor && projection.screen({ mercator: old.anchor });
-            for (const { run, length } of streetSections(street.points, projection, box, shield ? 12 : width + 18)) {
+            const minLength = shield ? 12 : width + 18, maxDeviation = shield ? 0 : Math.min(size * .45, 6);
+            for (const { run, length } of streetSections(street.points, projection, box, minLength, maxDeviation)) {
                 const retained = retainedStreetPosition(run, length, anchor, shield ? 4 : width / 2 + 8);
                 candidates.push({ id: street.id, text: street.text, line: run, street: true, width, shield, size, retained,
                     priority: style.priority + (shield ? 11 : 0) + Math.min(length / 55, 4) + (retained === undefined ? 0 : 5) });
@@ -305,10 +341,18 @@ function createMapLabels() {
                     cv.roundRect(x - width / 2 - 7, y - 10, width + 14, 20, 4, hue);
                     cv.text(text, x, y + size * .29, size, labels.shieldInk, centre);
                 } else if (rotation) {
-                    const key = [text, size, rotation, ink, dark].join(':');
+                    const bitmapKey = [text, width, size, ink, dark].join(':');
+                    const key = bitmapKey + ':' + rotation;
                     let image = images.get(key);
                     if (image) images.delete(key);
-                    else image = rotatedLabel(text, width, size, rotation, ink, labels.halo);
+                    else {
+                        let bitmap = bitmaps.get(bitmapKey);
+                        if (bitmap) bitmaps.delete(bitmapKey);
+                        else bitmap = labelBitmap(text, width, size, ink, labels.halo);
+                        bitmaps.set(bitmapKey, bitmap);
+                        if (bitmaps.size > 16) bitmaps.delete(bitmaps.keys().next().value);
+                        image = rotatedLabel(bitmap, rotation);
+                    }
                     images.set(key, image);
                     if (images.size > 32) {
                         const first = images.keys().next().value;

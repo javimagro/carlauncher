@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Nombres de calles en curvas suaves · rama local
+
+- El nombre se perdía cuando ningún fragmento recto era lo bastante largo. El mapa principal busca un tramo continuo con curvatura acotada y conserva las comprobaciones de colisiones. El texto con halo se reutiliza al cambiar el rumbo.
+- Verificación con la regresión de curva suave y giro cerrado, una secuencia de 240 poses por ciudad en Lorca, Dénia y València y capturas emparejadas. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#nombres-sobre-curvas-suaves).
+
 ## Precarga del mapa y actualización del servicio · 0.2.83
 
 - El simulador reproducía el arranque en frío al elegir BMW desde Android Auto con una lectura GPS válida. La precarga solo se llamaba con BMW seleccionado y BMWLauncher oculto. El latido de fondo reutiliza ahora la misma instancia para preparar la cartografía mientras se ve Android Auto o iDrive. Con la tesela recibida antes del cambio, el primer cuadro de BMW dibuja el terreno. La lectura sigue dependiendo de disponer de posición y cobertura cartográfica.
