@@ -77,7 +77,8 @@ for (const back of ['rechaza la suscripción', 'tarda en suscribirse']) {
         peer.emit('connect');
         await flush();
         update({ frontRotaryEncoderOperation: 11 });
-        assert.deepEqual(samples.map(sample => sample.knob), [10, 11]);
+        assert.deepEqual(samples[0], { rotarySubscribed: true });
+        assert.deepEqual(samples.filter(sample => Number.isInteger(sample.knob)).map(sample => sample.knob), [10, 11]);
         assert.equal(attempts, 1);
         await observer.close();
         if (finishBack) { finishBack('back'); await flush(); }
@@ -148,7 +149,7 @@ test('FrontCCU retries the initial rotary read while visible without a physical 
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const readings = [];
     const peer = new EventEmitter();
-    peer.write = consume(value => readings.push(value.knob));
+    peer.write = consume(value => { if (!value.rotarySubscribed) readings.push(value.knob); });
     peer.destroy = () => { peer.destroyed = true; peer.emit('close'); };
     t.mock.method(net, 'createConnection', () => peer);
     let reads = 0;
@@ -189,7 +190,7 @@ test('FrontCCU pauses the startup read timeout while hidden and ignores data fro
     const readings = [];
     t.mock.method(net, 'createConnection', () => {
         const peer = new EventEmitter();
-        peer.write = consume(value => readings.push(value.knob));
+        peer.write = consume(value => { if (!value.rotarySubscribed) readings.push(value.knob); });
         peer.destroy = () => { peer.destroyed = true; peer.emit('close'); };
         return peer;
     });

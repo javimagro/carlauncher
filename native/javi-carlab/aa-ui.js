@@ -139,7 +139,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
             content = box;
         },
         dismiss() { if (state.menu) showMenu(false); },
-        frame, connectionElapsed,
+        frame, connectionElapsed, synchronizeTouch,
         recoveryAnimationActive: () => visible && active && !state.menu && showsRecovery(status()),
         ready(info) { if (adapter) adapter.ready(info); },
         trackInput(event) {

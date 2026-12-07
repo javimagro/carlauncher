@@ -98,7 +98,7 @@ function renewController() {
         });
     }
     const reason = controllerReason(now);
-    const rotaryToAA = aaListRequested && inspectGate.aaReady() && underlay.inputReady() && !homeRequest;
+    const rotaryToAA = aaListRequested && reason === 'Captura activa' && androidAuto.status().listOpen === true;
     aaListOwnsRotary = lease(reason === 'Captura activa', rotaryToAA ? 'aa' : 'all') && rotaryToAA;
     aaVisibleLease(!contextPendingUntil && underlay.holding() && launcherVisible && screenConfirmed && now - contextAt < 800);
     session.setController(aaListOwnsRotary ? 'Captura activa · lista de Android Auto' : reason);
@@ -216,6 +216,11 @@ gpu.on('native-climate-touch', () => {
     if (launcherVisible && screenConfirmed && !homeRequest && !homeDeadline) climateTouchUntil = Date.now() + 1600;
 });
 const input = listen('/run/javi-carlab/controller.sock', (event) => {
+    if (event.rotarySubscribed) {
+        ccuReady = true;
+        renewController();
+        return;
+    }
     if (!event.skip && !event.back) ccuReady = true;
     if (!stopping && lease.current() && controllerReason(Date.now()) === 'Captura activa') {
         session.controller(event);

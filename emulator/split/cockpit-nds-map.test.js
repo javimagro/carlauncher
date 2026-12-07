@@ -375,10 +375,10 @@ test('roads remain visible while slowing across a map detail boundary with missi
         { latitude: malta.latitude + .001, longitude: malta.longitude - .02 },
         { latitude: malta.latitude + .001, longitude: malta.longitude + .02 }
     ] };
-    let firstKeys;
+    let firstKeys, evicted = false;
     const source = { update(ids) { if (!firstKeys) firstKeys = ids; },
-        roads: ids => ids.every(id => tileOrigin(id).level === 11) ? [road] : [],
-        revision: () => 0, status: () => 'ready' };
+        roads: ids => !evicted && ids.every(id => tileOrigin(id).level === 11) ? [road] : [],
+        revision: () => Number(evicted), status: () => 'ready' };
     const map = createMapPreview(400, 320, 300, 320, source);
     map.render(map.update(130, 1000, malta));
     assert.equal(tileOrigin(firstKeys[0]).level, 11);
@@ -388,4 +388,9 @@ test('roads remain visible while slowing across a map detail boundary with missi
     const frame = map.render(key);
     assert.equal(map.status(), 'ready');
     assert(frame.d.some((value, i) => i % 4 === 0 && value === 166), 'the visible road is drawn from cached keys');
+    const before = Buffer.from(frame.d);
+    evicted = true;
+    assert(before.equals(map.render(map.update(0, at, malta)).d), 'a cache eviction does not blank visible roads');
+    map.render(map.update(0, at + 1000, { latitude: 42, longitude: 10 }));
+    assert.equal(map.status(), 'unavailable', 'retained roads are clipped to the current position');
 });

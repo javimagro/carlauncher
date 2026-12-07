@@ -69,28 +69,21 @@ function listInFrame(frame, geometry) {
     });
 }
 
-function createListDetector(notify, schedule = setTimeout, cancel = clearTimeout) {
-    let candidate, open = false;
+function createListDetector(notify) {
+    let matchingFrames = 0, open = false;
     function setOpen(value) {
         if (open !== value) { open = value; notify(value); }
     }
     function reset() {
-        if (candidate !== undefined) cancel(candidate);
-        candidate = undefined;
+        matchingFrames = 0;
         setOpen(false);
     }
     return {
         frame(bytes, geometry) {
-            // Confirm the current picture even when Maps leaves it static.
             if (!listInFrame(bytes, geometry)) return reset();
-            if (open) return;
-            if (candidate !== undefined) {
-                cancel(candidate);
-                candidate = undefined;
-                setOpen(true);
-            } else {
-                candidate = schedule(() => { candidate = undefined; setOpen(true); }, 180);
-            }
+            // A single matching frame can be a map transition. Decode at least
+            // three matching pictures before passing physical input to Hmi8.
+            if (!open && ++matchingFrames >= 3) setOpen(true);
         },
         reset
     };

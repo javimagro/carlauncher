@@ -3,6 +3,7 @@
 const net = require('net');
 const endpoint = '/run/javi-carlab/controller.sock';
 const input = 'de.bmw.infotainment.controlelements.FrontCCU';
+const rotarySubscribed = Buffer.from([0xff, 0xff, 0xfe, 4]);
 const steering = 'de.bmw.infotainment.controlelements.SteeringWheelPushButton';
 const directions = {
     NORD_KURZ_GEDRUECKT: 1, NORD_LANG_GEDRUECKT: 2,
@@ -71,7 +72,10 @@ function observe(builders) {
         const peer = net.createConnection(endpoint);
         socket = peer;
         peer.on('error', () => {});
-        peer.on('connect', () => { if (latest) peer.write(latest); });
+        peer.on('connect', () => {
+            if (front && front.rotarySubscribed && !front.cancelled) peer.write(rotarySubscribed);
+            if (latest) peer.write(latest);
+        });
         peer.on('close', () => {
             if (peer !== socket) return;
             socket = undefined;
@@ -147,7 +151,11 @@ function observe(builders) {
             return;
         }
         job.subscriptions.push([attribute, token]);
-        if (readTimedOut) job.readRotary = read;
+        if (readTimedOut) {
+            job.readRotary = read;
+            job.rotarySubscribed = true;
+            send(rotarySubscribed);
+        }
         read();
     }
 
@@ -178,6 +186,10 @@ function observe(builders) {
             if (front !== job || job.cancelled) return;
             console.warn('BMWLauncher: FrontCCU no disponible');
             latest = undefined;
+            // The motor must release the exclusive lease as soon as the
+            // subscribed proxy is lost. Reconnect after a new subscription.
+            clearTimeout(retry);
+            if (socket) { const peer = socket; socket = undefined; peer.destroy(); }
             releaseFront(job).then(() => {
                 front = undefined;
                 if (stopped) return;
@@ -200,7 +212,7 @@ function observe(builders) {
             watchBack(job);
             await rotary;
             clearTimeout(job.deadline);
-            if (!job.cancelled) frontDelay = 1000;
+            if (!job.cancelled) { frontDelay = 1000; connect(); }
         }).catch(failed);
     }
     connectFront();

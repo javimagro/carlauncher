@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## Encuadre de Android Auto, mando y continuidad del cuadro · 0.2.76
+
+- El aviso de entrada reservaba 32 px y recalculaba el vídeo tanto al arrancar como al oscilar `inputReady`. La proyección conserva el mismo encuadre. La disponibilidad sigue limitando el toque.
+- Cuando faltaba la primera posición FrontCCU, el filtro podía dejar pasar el primer giro a Hmi8. El OAP anuncia la suscripción activa aunque todavía no haya una posición. Se conserva el vencimiento de 700 ms y se retira la captura al perder el socket. El modo selectivo se activa solo con tres imágenes consecutivas de una lista reconocida y entrada de AA disponible. Una imagen que deja de coincidir devuelve el giro y la pulsación a las tarjetas.
+- El mapa del cuadro gana 40 px por abajo. La capa de 1320 × 712 cabe en el límite de altura de 720 px de Cluster renderer 0.8.13. Si el lector reemplaza sus teselas antes de completar la nueva ventana, el compositor puede dibujar las últimas calles útiles dentro de la vista actual. La renovación de foco usa su propia cadencia de 500 ms, con las mismas condiciones de visibilidad y cesión a iDrive.
+- Se verifican encuadre y toque en ambos perfiles, alta del mando sin primer giro, cierre de lista, continuidad ante pérdida de teselas, fundido inferior y renovación de foco con `node --test emulator/split/*.test.js`. La causa de la desaparición periódica observada en el i4 queda pendiente de confirmar allí con los estados del renderer. Para volver atrás, instala la app y el motor de la [0.2.75](https://github.com/javimagro/carlauncher/releases/tag/v0.2.75).
+
 ## 2026-12-07 · Ficha lateral y movimiento de paneles
 
 - La ficha de un marcador sustituye al itinerario y la flecha Atrás restaura su enfoque, cámara y foco. La ficha se desliza desde la izquierda mientras el itinerario se desvanece. Al volver se invierte la transición.
