@@ -1,9 +1,33 @@
 'use strict';
 
 const { createSource } = require('./cockpit-nds-source');
-const { tileOrigin } = require('./cockpit-nds-tiles');
+const { tileOrigin, detailedTerrainKinds } = require('./cockpit-nds-tiles');
+const { maxCells } = require('./navigation-nds-pois');
+const { localPoiStyles } = require('./map-style');
 
-function pack(tiles) {
+const networkOrder = ['highway', 'arterial', 'collector', 'linked', 'local', 'service', 'rail', 'road', 'watercourse'];
+function viewBounds(keys) {
+    const bounds = { west: 180, east: -180, south: 90, north: -90 };
+    for (const id of keys) {
+        const { level, x, y } = tileOrigin(id), unit = 180 / Math.pow(2, level);
+        bounds.west = Math.min(bounds.west, x * unit);
+        bounds.east = Math.max(bounds.east, (x + 1) * unit);
+        bounds.south = Math.min(bounds.south, y * unit);
+        bounds.north = Math.max(bounds.north, (y + 1) * unit);
+    }
+    if (bounds.east - bounds.west > 180) { bounds.west = -180; bounds.east = 180; }
+    return bounds;
+}
+function touchesWindow(line, bounds) {
+    let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+    for (const point of line.points) {
+        west = Math.min(west, point.longitude); east = Math.max(east, point.longitude);
+        south = Math.min(south, point.latitude); north = Math.max(north, point.latitude);
+    }
+    return west <= bounds.east && east >= bounds.west && south <= bounds.north && north >= bounds.south;
+}
+
+function pack(tiles, viewKeys) {
     let roadBudget = 40000;
     let terrainBudget = 36000;
     const terrainOrder = tiles.map(([id, tile], index) => ({ id, tile, index, level: tileOrigin(id).level }))
@@ -12,29 +36,131 @@ function pack(tiles) {
         const values = [feature.kind];
         for (const { latitude, longitude } of feature.points)
             values.push(Math.round(latitude * 1e6), Math.round(longitude * 1e6));
+        if (feature.nameKey || feature.numberKey || feature.structure) {
+            const metadata = [feature.nameKey || '', feature.numberKey || ''];
+            if (feature.structure) metadata.push(feature.structure);
+            values.push(metadata);
+        }
         return values;
     }
-    const linesByTile = new Map();
+    const linesByTile = new Map(), sliced = new Set(), window = viewKeys && viewBounds(viewKeys);
     for (const [id, { roads }] of tiles) {
-        const count = roads.reduce((sum, line) => sum + line.points.length, 0);
-        // Include complete road tiles, including short junction arcs.
-        if (!count || count > roadBudget) continue;
-        roadBudget -= count;
-        linesByTile.set(id, roads.map(coordinates));
+        if (!roadBudget) break;
+        let count = roads.reduce((sum, line) => sum + line.points.length, 0);
+        if (!count) continue;
+        if (window && (count >= 16000 || count > roadBudget)) {
+            // Dense parent tiles can contain the whole of a city. Keep complete
+            // polylines from the requested window instead of discarding the tile.
+            let visible = roads.filter(road => touchesWindow(road, window));
+            count = visible.reduce((sum, line) => sum + line.points.length, 0);
+            if (count > roadBudget) {
+                visible = networkOrder.reduce((items, kind) => items.concat(visible.filter(road => road.kind === kind)), []);
+                count = 0;
+                visible = visible.filter(road => {
+                    if (count + road.points.length > roadBudget) return false;
+                    count += road.points.length; return true;
+                });
+            }
+            if (count) {
+                roadBudget -= count;
+                sliced.add(id);
+                linesByTile.set(id, visible.map(coordinates));
+            }
+        } else if (count <= roadBudget) {
+            roadBudget -= count;
+            linesByTile.set(id, roads.map(coordinates));
+        }
     }
-    return terrainOrder.map(({ id, tile: { terrain } }) => {
+    const optionalTerrain = [];
+    const records = terrainOrder.map(({ id, tile: { terrain } }) => {
         const lines = linesByTile.get(id) || [];
+        const base = window ? terrain.filter(mesh => !detailedTerrainKinds.has(mesh.kind)) : terrain;
         // Never send a partial land mesh: a dropped strip would look like sea.
-        const count = terrain.reduce((sum, strip) => sum + strip.points.length, 0);
-        if (count > terrainBudget) return [id, lines, []];
-        terrainBudget -= count;
-        return [id, lines, terrain.map(coordinates)];
+        const count = base.reduce((sum, strip) => sum + strip.points.length, 0);
+        const record = [id, lines, []];
+        if (count <= terrainBudget) {
+            terrainBudget -= count;
+            record[2] = base.map(coordinates);
+            if (base.length !== terrain.length) optionalTerrain.push([record, terrain]);
+        }
+        if (sliced.has(id)) record.push(true);
+        return record;
     });
+    // Reserve room for all baseline tile meshes before adding detail.
+    for (const [record, terrain] of optionalTerrain) {
+        const detail = terrain.filter(mesh => detailedTerrainKinds.has(mesh.kind));
+        const count = detail.reduce((sum, strip) => sum + strip.points.length, 0);
+        if (count > terrainBudget) continue;
+        terrainBudget -= count;
+        record[2] = record[2].concat(detail.map(coordinates));
+    }
+    return records;
+}
+
+function nearbyRoadNames(tiles, centre, numbersOnly) {
+    const rank = new Map(), priority = networkOrder.slice(0, 6);
+    for (const [, lines] of tiles) for (const line of lines) {
+        const refs = line[line.length - 1];
+        if (!Array.isArray(refs) || numbersOnly && !refs[1]) continue;
+        const roadClass = priority.indexOf(line[0]);
+        if (roadClass < 0) continue;
+        // Score the closest vertex or segment rather than the centre of a long road.
+        let distance = Infinity;
+        let x = line[2] - centre[1], y = line[1] - centre[0];
+        for (let i = 3; i + 1 < line.length - 1; i += 2) {
+            const nx = line[i + 1] - centre[1], ny = line[i] - centre[0];
+            const dx = nx - x, dy = ny - y, square = dx * dx + dy * dy;
+            const t = square ? Math.max(0, Math.min(1, -(x * dx + y * dy) / square)) : 0;
+            distance = Math.min(distance, Math.hypot(x + t * dx, y + t * dy));
+            x = nx; y = ny;
+        }
+        const score = distance + 130 * roadClass;
+        const [name, number] = refs;
+        if (number && (!rank.has(number) || score - 1000 < rank.get(number))) rank.set(number, score - 1000);
+        if (!numbersOnly && name && (!rank.has(name) || score < rank.get(name))) rank.set(name, score);
+    }
+    return Array.from(rank).sort((a, b) => a[1] - b[1]).slice(0, 144).map(item => item[0]);
+}
+
+function nearestPois(points, centre) {
+    if (!centre) return [];
+    const longitudeWeight = Math.cos(centre[0] / 1e6 * Math.PI / 180);
+    const byCategory = new Map(), filtered = [];
+    const score = point => {
+        const longitudeDelta = ((point.longitude * 1e6 - centre[1] + 540e6) % 360e6) - 180e6;
+        return Math.hypot(point.latitude * 1e6 - centre[0], longitudeDelta * longitudeWeight) -
+            localPoiStyles[point.category].priority * 180;
+    };
+    const ranked = points.map(point => ({ point, score: score(point) }))
+        .sort((a, b) => a.score - b.score || (a.point.id < b.point.id ? -1 : 1));
+    for (const { point } of ranked) {
+        const category = point.category, count = byCategory.get(category) || 0;
+        if (count >= 12) continue;
+        byCategory.set(category, count + 1);
+        filtered.push(point);
+        if (filtered.length === 112) break;
+    }
+    return filtered;
 }
 
 if (require.main === module && typeof process.send === 'function') {
     const read = createSource(process.argv.length > 3 ? { root: process.argv[2], binary: process.argv[3] } : undefined);
-    let active = false;
+    let active = false, writingNames = false, nextNames;
+    async function sendNames() {
+        if (writingNames || !nextNames) return;
+        writingNames = true;
+        const { seq, keys, version, roadKeys, poiKeys, centre } = nextNames;
+        nextNames = undefined;
+        try {
+            const [mapNames, roadNames, localPois] = await Promise.all([
+                read.mapNames(keys, version), roadKeys.length ? read.roadNames(roadKeys, version) : [],
+                poiKeys.length ? read.localPois(poiKeys, version) : []
+            ]);
+            if (process.connected && !nextNames) process.send({ seq, version, mapNames, roadNames,
+                localPois: nearestPois(localPois, centre) });
+        } catch (_) { /* Optional labels never invalidate geometry. */ }
+        finally { writingNames = false; if (process.connected) sendNames(); }
+    }
     process.on('disconnect', () => process.exit(0));
     process.on('message', async request => {
         if (active || !request || !Number.isInteger(request.seq) || !Array.isArray(request.keys) ||
@@ -43,13 +169,25 @@ if (require.main === module && typeof process.send === 'function') {
         try {
             const relief = Array.isArray(request.relief) && request.relief.length <= 24 &&
                 request.relief.every(key => Number.isInteger(key) && (key | 0) === key) ? request.relief : undefined;
-            const result = await read(request.keys, { models: request.models === true, landCover: request.landCover === true, relief });
-            if (process.connected) process.send({ seq: request.seq, tiles: pack(result.tiles), version: result.version,
+            const viewRoads = request.viewRoads === true;
+            const result = await read(request.keys, { models: request.models === true, landCover: request.landCover === true, viewRoads, relief });
+            const tiles = pack(result.tiles, viewRoads ? request.keys : undefined);
+            if (process.connected) process.send({ seq: request.seq, tiles, version: result.version,
                 models: result.models, relief: result.relief, incomplete: result.incomplete });
+            if (request.names === true && process.connected) {
+                const coordinates = request.roadNameCentre;
+                const centre = viewRoads && Array.isArray(coordinates) && coordinates.length === 2 &&
+                    coordinates.every(value => Number.isInteger(value) && Math.abs(value) <= 180e6) ? coordinates : undefined;
+                const poiKeys = centre && Array.isArray(request.poiKeys) && request.poiKeys.length <= maxCells ?
+                    request.poiKeys.filter(key => Number.isInteger(key) && (key | 0) === key && tileOrigin(key).level === 13) : [];
+                const roadKeys = centre ? nearbyRoadNames(tiles, centre, request.roadNumbersOnly === true) : [];
+                nextNames = { seq: request.seq, keys: request.keys, version: result.version, roadKeys, poiKeys, centre };
+                sendNames();
+            }
         } catch (_) {
             if (process.connected) process.send({ seq: request.seq, unavailable: true });
         } finally { active = false; }
     });
 }
 
-module.exports = { pack };
+module.exports = { pack, nearbyRoadNames };

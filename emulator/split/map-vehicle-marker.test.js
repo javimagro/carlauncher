@@ -7,7 +7,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
-const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
 const { createMapPreview } = require('../../native/javi-carlab/cockpit-map-preview');
 const { styles, drawVehicleMarker } = require('../../native/javi-carlab/map-vehicle-marker');
 const { Recorder, play } = require('../../native/javi-carlab/vendor/kit_record');
@@ -65,44 +64,22 @@ test('cockpit repaints a selected marker at rest without moving the map', () => 
     assert.equal(images.size, 6);
 });
 
-test('navigation saves the chosen marker and preserves legacy settings when changed during initial load', async t => {
+test('navigation preserves the existing cockpit marker when changing the theme during initial load', async t => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-marker-'));
     const file = path.join(folder, 'navigation.json');
     t.after(() => fs.rm(folder, { recursive: true, force: true }));
-    await fs.writeFile(file, JSON.stringify({ theme: 'night', recent: ['Ejemplo'], markerStyle: 'unknown' }));
-    async function waitFor(check) {
-        const end = Date.now() + 15000;
-        while (!await check()) {
-            if (Date.now() > end) throw Error('El ajuste no se guardó');
-            await new Promise(resolve => setTimeout(resolve, 40));
-        }
-    }
-    const sent = [];
-    const ui = createNavigationUI({ navigationFile: file, navigationCommand: command => sent.push(command) }, () => {});
-    t.after(() => ui.close());
-    ui.update(nav, vehicle, true, 0);
-    ui.activate('settings'); ui.activate('route-settings');
-    drawNavigation(new Recorder(1960, 520), nav, vehicle, 1, 0, ui);
-    const button = ui.state.buttons.find(b => b.id === 'marker-style');
-    assert(button && !button.disabled);
-    ui.touch('down', button.x + 4, button.y + 4); ui.touch('up', button.x + 4, button.y + 4);
-    assert.equal(ui.state.markerStyle, 'i4');
-    assert.equal(ui.state.focus, 'marker-style');
+    await fs.writeFile(file, JSON.stringify({ theme: 'night', recent: ['Ejemplo'], markerStyle: 'i4' }));
+    const ui = createNavigationUI({ navigationFile: file }, () => {});
+    ui.setTheme('day');
     const closing = ui.close();
     assert.equal(ui.close(), closing);
     assert.equal(await closing, true);
-    assert.equal(JSON.parse(await fs.readFile(file, 'utf8')).markerStyle, 'i4');
-    ui.activate('marker-style');
     assert.equal(ui.state.markerStyle, 'i4');
-    assert.equal(ui.state.theme, 'night');
-    assert.deepEqual(ui.state.recent, ['Ejemplo']); assert.deepEqual(sent, []);
-    const restored = createNavigationUI({ navigationFile: file }, () => {});
-    t.after(() => restored.close());
-    await waitFor(() => restored.state.markerStyle === 'i4');
-    restored.activate('marker-style'); restored.activate('marker-style');
-    assert.equal(restored.state.markerStyle, 'arrow');
-    assert.equal(await restored.close(), true);
-    assert.equal(JSON.parse(await fs.readFile(file, 'utf8')).markerStyle, 'arrow');
+    assert.equal(ui.state.theme, 'day');
+    assert.deepEqual(ui.state.recent, ['Ejemplo']);
+    const saved = JSON.parse(await fs.readFile(file, 'utf8'));
+    assert.equal(saved.markerStyle, 'i4');
+    assert.equal(saved.theme, 'day');
 });
 
 test('closing also completes a failed navigation write and ignores subsequent input', async t => {
@@ -110,8 +87,8 @@ test('closing also completes a failed navigation write and ignores subsequent in
     t.after(() => fs.rm(folder, { recursive: true, force: true }));
     const file = path.join(folder, 'missing', 'navigation.json');
     const ui = createNavigationUI({ navigationFile: file }, () => {});
-    ui.activate('marker-style');
+    ui.setTheme('day');
     assert.equal(await ui.close(), false);
     ui.setTheme('night');
-    assert.equal(ui.state.theme, 'auto');
+    assert.equal(ui.state.theme, 'day');
 });

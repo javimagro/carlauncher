@@ -67,12 +67,15 @@ async function main() {
         let reference;
         const energyReferences = new Map();
         const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
-            'hud-cuadro', 'hud-cuadro-noche', 'hud-cuadro-sin-datos', 'hud-cuadro-error', 'voz-activa', 'voz-silenciada', 'guiado-noche', 'guiado-sin-bateria', 'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-cargadores', 'radar-bmw-teclado', 'radar-aa-noche', 'radar-aa-completo', 'radar-aa-controles'];
+            'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'voz-activa', 'voz-silenciada', 'guiado-noche',
+            'guiado-sin-bateria', 'guiado-trafico-prueba', 'guiado-corte-prueba-noche',
+            'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-cargadores', 'radar-bmw-teclado', 'radar-aa-noche', 'radar-aa-completo', 'radar-aa-controles'];
         const realStatus = ui.tiles.status, realDraw = ui.tiles.draw;
         const fixture = await previewFixture();
         for (const scenario of scenarios) {
             ui.drawerMotion.reset();
-            Object.assign(nav, { state: 'inactive', points: [], route: null, preview: undefined, instruction: null, destinations: [], segments: [], presentation: undefined, energy: undefined });
+            Object.assign(nav, { state: 'inactive', points: [], route: null, preview: undefined, instruction: null,
+                destinations: [], segments: [], presentation: undefined, energy: undefined, traffic: undefined });
             ui.tiles.status = realStatus; ui.tiles.draw = realDraw;
             data.roadAlert = data.aaUi = undefined;
             ui.state.offset = 0; ui.state.routeFocus = null; ui.state.pointCard = undefined; ui.state.routePage = 'summary'; ui.state.camera = Object.assign({ zoom: 16 }, point); ui.state.follow = true; data.toast = undefined;
@@ -91,18 +94,9 @@ async function main() {
             } else ui.state.focus = -1;
             if (scenario === 'detalle') ui.state.controls.selected = Object.assign({}, controls.selected, { type: 'charger', phone: 'Teléfono de prueba', details: ['Ubicación facilitada por BMW'] });
             if (scenario.indexOf('ruta-') === 0) { ui.state.panel = 'route'; ui.state.routePage = scenario === 'ruta-paradas' ? 'stops' : 'battery'; }
-            if (scenario.indexOf('hud-cuadro') === 0) {
-                ui.state.panel = 'guidance-displays';
-                const known = scenario !== 'hud-cuadro-sin-datos', settings = {};
-                require('../native/javi-carlab/navigation-displays').settings.forEach((s, i) => { settings[s[0]] = known ? i !== 2 : null; });
-                nav.state = known ? 'active' : 'unavailable';
-                nav.presentation = { options: settings, available: known, hud: { ready: known ? true : null, mapSelected: null, layout: null },
-                    views: known ? [{ id: 'fixture-hud', target: 'HUD', type: 'HIGH_GUIDING', preview: false, consistent: true },
-                        { id: 'fixture-ic', target: 'IC', type: 'JUNCTION_VIEW', preview: false, consistent: true }] : [] };
-                if (scenario === 'hud-cuadro-error') data.toast = {
-                    message: require('../native/javi-carlab/navigation-displays').settingError('BMW_GUIDANCE_SETTING_REJECTED'), until: 5000
-                };
-            }
+            const section = { 'ajustes-navegacion': 'route-settings', 'ajustes-cargadores': 'charger-settings', 'ajustes-poi': 'poi-settings' }[scenario];
+            ui.state.settingsOffset = section === 'charger-settings' ? 100 : section === 'poi-settings' ? 600 : 0;
+            if (section) ui.state.panel = 'settings';
             if (scenario.indexOf('voz-') === 0) nav.presentation = { options: { voiceGuidanceEnabled: scenario === 'voz-activa' } };
             if (scenario.startsWith('guiado')) {
                 nav.state = 'active'; nav.points = [point, { latitude: point.latitude + .001, longitude: point.longitude + .001 }];
@@ -110,6 +104,8 @@ async function main() {
                 nav.destinations = [{ final: true, metres: 92000, seconds: 3960 }]; nav.segments = [{ name: 'Destino de prueba' }];
                 nav.at = new Date(2026, 0, 1, 21, 36).getTime();
                 if (scenario !== 'guiado-sin-bateria') nav.energy = { source: 'bmw', destinationSoc: 17 };
+                if (scenario === 'guiado-trafico-prueba') nav.traffic = { key: '80:3', status: 'slow', delaySeconds: 420 };
+                if (scenario === 'guiado-corte-prueba-noche') nav.traffic = { key: '80:3', status: 'blocked' };
             }
             const routeExample = ['ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante'].includes(scenario);
             if (routeExample) {

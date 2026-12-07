@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { makeImage } = require('./vendor/kit_record');
+const { drawVehicleMarker } = require('./navigation-vehicle-marker');
 let loading = false, ready = false, archive = null, entries = {}, start = 0;
 const images = Object.create(null), listeners = new Set();
 // Application-lifetime atlas. Load once asynchronously; first frame need not wait.
@@ -44,7 +45,7 @@ function icon(cv, name, x, y, ink, surface, scale) {
     }
     const path = (points, width) => cv.polyline(points.map((p) => [x + p[0] * scale, y + p[1] * scale]), (width || 2.5) * scale, ink);
     const ring = (r) => cv.arc(x, y, (r - 2) * scale, r * scale, 0, 360, ink);
-    if (name === 'back') path([[8, -11], [-4, 0], [8, 11]]);
+    if (name === 'back') { path([[-1, -10], [-11, 0], [-1, 10]]); path([[-11, 0], [11, 0]]); }
     else if (name === 'next') path([[-5, -9], [4, 0], [-5, 9]]);
     else if (name === 'close' || name === 'stop') { path([[-8, -8], [8, 8]]); path([[8, -8], [-8, 8]]); }
     else if (name === 'settings') {
@@ -63,27 +64,45 @@ function icon(cv, name, x, y, ink, surface, scale) {
     } else if (name === 'parking') {
         cv.strokeRoundRect(x - 15 * scale, y - 15 * scale, 30 * scale, 30 * scale, 5 * scale, 2 * scale, ink);
         path([[-4, 8], [-4, -8], [3, -8], [6, -6], [6, -2], [3, 0], [-4, 0]]);
+    } else if (name === 'hospital') {
+        path([[-11, 0], [11, 0]], 5); path([[0, -11], [0, 11]], 5);
+    } else if (name === 'rail-station' || name === 'bus-station') {
+        cv.strokeRoundRect(x - 10 * scale, y - 13 * scale, 20 * scale, 23 * scale, 4 * scale, 2 * scale, ink);
+        path([[-7, -3], [7, -3]]);
+        for (const sign of [-1, 1]) cv.circle(x + sign * 5 * scale, y + 4 * scale, 1.8 * scale, ink);
+        if (name === 'rail-station') {
+            path([[-6, 10], [-10, 15]]); path([[6, 10], [10, 15]]);
+        } else { path([[-6, 9], [-6, 13]], 4); path([[6, 9], [6, 13]], 4); }
+    } else if (name === 'airport') {
+        path([[0, -14], [0, 11]], 3);
+        path([[-14, 3], [0, -4], [14, 3]], 3);
+        path([[-5, 13], [0, 9], [5, 13]]);
+    } else if (name === 'ferry') {
+        path([[-13, 2], [0, -3], [13, 2], [9, 9], [-9, 9], [-13, 2]]);
+        path([[-7, -1], [-7, -8], [7, -8], [7, -1]]); path([[0, -8], [0, -13]]);
+        path([[-13, 13], [-8, 15], [0, 13], [8, 15], [13, 13]]);
+    } else if (name === 'education') {
+        path([[-14, -4], [0, -10], [14, -4], [0, 2], [-14, -4]]);
+        path([[-8, -1], [-8, 7], [0, 11], [8, 7], [8, -1]]); path([[13, -3], [13, 7]]);
+    } else if (name === 'sport') {
+        ring(12); path([[-10, -5], [0, -2], [10, -5]]); path([[0, -2], [0, 10]]);
+    } else if (name === 'rest-area') {
+        path([[-14, 4], [14, 4]]); path([[-9, -5], [9, -5]]);
+        path([[-4, -5], [-11, 12]]); path([[4, -5], [11, 12]]);
+    } else if (name === 'landmark') {
+        path([[-14, -5], [0, -13], [14, -5], [-14, -5]]);
+        for (const dx of [-8, 0, 8]) path([[dx, -4], [dx, 10]]);
+        path([[-14, 11], [14, 11]]);
     } else if (name === 'battery') {
         cv.strokeRoundRect(x - 14 * scale, y - 7 * scale, 26 * scale, 14 * scale, 2 * scale, 2 * scale, ink); path([[15, -3], [15, 3]], 3);
-    } else if (name === 'camera-car' || name === 'camera-north') {
-        const polygon = (points, color) => {
-            const vertices = points.map(([dx, dy]) => [x + dx * scale, y + dy * scale]);
-            if (vertices.length === 3) cv.triangle(vertices, color);
-            else cv.quad(vertices, color);
-        };
-        if (name === 'camera-north') {
-            polygon([[0, -17], [-9, -2], [0, -2]], '#FF7378');
-            polygon([[0, -17], [9, -2], [0, -2]], '#BD3F4C');
-            polygon([[-9, 2], [0, 17], [0, 2]], ink);
-            polygon([[0, 17], [9, 2], [0, 2]], '#7F9FC6');
-        } else {
-            polygon([[-9, -4], [-6, -12], [6, -12], [9, -4]], '#70B9EF');
-            polygon([[-7, -4], [-4.5, -9], [4.5, -9], [7, -4]], '#213952');
-            polygon([[-9, -4], [9, -4], [14, 4], [-14, 4]], '#509DD9');
-            polygon([[-14, 4], [14, 4], [12, 12], [-12, 12]], '#265B87');
-            cv.line(x - 11 * scale, y + 6 * scale, x - 5 * scale, y + 6 * scale, 2.4 * scale, '#FF7378');
-            cv.line(x + 5 * scale, y + 6 * scale, x + 11 * scale, y + 6 * scale, 2.4 * scale, '#FF7378');
-        }
+    } else if (name === 'camera-triangle') {
+        drawVehicleMarker(cv, x, y + 2 * scale, 0, ink === '#F4F7FB', false, .65 * scale);
+    } else if (name === 'camera-north') {
+        const triangle = (points, color) => cv.triangle(points.map(([dx, dy]) => [x + dx * scale, y + dy * scale]), color);
+        triangle([[0, -17], [-9, -2], [0, -2]], '#FF7378');
+        triangle([[0, -17], [9, -2], [0, -2]], '#BD3F4C');
+        triangle([[-9, 2], [0, 17], [0, 2]], ink);
+        triangle([[0, 17], [9, 2], [0, 2]], '#7F9FC6');
     } else if (name === 'center') {
         cv.quad([[x, y - 16 * scale], [x + 11 * scale, y + 12 * scale], [x, y + 6 * scale], [x, y - 16 * scale]], ink);
         cv.quad([[x, y - 16 * scale], [x, y + 6 * scale], [x - 11 * scale, y + 12 * scale], [x, y - 16 * scale]], '#7F9FC6');
@@ -98,7 +117,6 @@ function icon(cv, name, x, y, ink, surface, scale) {
         path([[-10, 0], [-10, 5], [-5, 11], [5, 11], [10, 5], [10, 0]]); path([[0, 11], [0, 16]]);
     } else if (name === 'search') { cv.arc(x - 3 * scale, y - 3 * scale, 7 * scale, 9 * scale, 0, 360, ink); path([[4, 4], [12, 12]]); }
     else if (name === 'page-up' || name === 'page-down') { const d = name === 'page-up' ? -1 : 1; path([[-9, -4 * d], [0, 5 * d], [9, -4 * d]]); }
-    else if (name === 'zoom-in' || name === 'zoom-out') { path([[-9, 0], [9, 0]]); if (name === 'zoom-in') path([[0, -9], [0, 9]]); }
     else if (name === 'circle-plus') { ring(11); path([[-6, 0], [6, 0]]); path([[0, -6], [0, 6]]); }
     else if (name === 'info') { ring(12); path([[0, -1], [0, 8]]); cv.circle(x, y - 6 * scale, 1.5 * scale, ink); }
     else if (name === 'check') path([[-7, 0], [-2, 5], [8, -6]]);

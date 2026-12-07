@@ -1,0 +1,73 @@
+'use strict';
+
+const path = require('path');
+const { tileId, tileOrigin } = require('./cockpit-nds-tiles');
+const { localPoiStyles } = require('./map-style');
+
+const degrees = 360 / 0x100000000;
+const cellSize = 1 << 18;
+const maxCells = 12;
+
+function decodePois(buffer, keys, member) {
+    const cells = new Map(keys.map(key => [key, []]));
+    let at = 0;
+    while (at < buffer.length) {
+        if (at + 8 > buffer.length) throw Error('NDS POI header');
+        const id = buffer.readUInt32LE(at), size = buffer.readUInt32LE(at + 4);
+        at += 8;
+        if (!id || size < 13 || size > 212 || at + size > buffer.length) throw Error('NDS POI record');
+        const category = buffer.readUInt32LE(at), east = buffer.readInt32LE(at + 4), north = buffer.readInt32LE(at + 8);
+        const style = localPoiStyles[category];
+        const key = tileId(13, Math.floor(east / cellSize), Math.floor(north / cellSize));
+        const cell = cells.get(key);
+        if (!cell || Math.abs(north) >= 0x40000000) throw Error('NDS POI coordinates');
+        const name = buffer.toString('utf8', at + 12, at + size).trim();
+        if (style && name && name.length <= 120 && !/[\x00-\x1f\x7f\ufffd]/.test(name)) {
+            cell.push({ id: member + ':' + id + ':' + style.type, category, name, latitude: north * degrees, longitude: east * degrees });
+        }
+        at += size;
+    }
+    return cells;
+}
+
+function createLocalPoiSource(run) {
+    const cache = new Map();
+    let product;
+    return async function read(files, version) {
+        if (product !== version) { cache.clear(); product = version; }
+        const byMember = [];
+        for (const [file, ids] of files) {
+            if (byMember.length >= 3) break;
+            const member = path.basename(file);
+            const keys = Array.from(ids).filter(id => tileOrigin(id).level === 13).slice(0, maxCells);
+            const missing = keys.filter(key => !cache.has(member + ':' + key));
+            byMember.push({ file, member, keys, missing });
+        }
+        for (const { file, member, missing } of byMember) {
+            if (!missing.length) continue;
+            const coordinates = missing.map(key => {
+                const { x, y } = tileOrigin(key);
+                return x + ':' + y;
+            });
+            try {
+                const cells = decodePois(await run(['map-pois', file].concat(coordinates)), missing, member);
+                if (product !== version) return [];
+                for (const [id, pois] of cells) cache.set(member + ':' + id, pois);
+                while (cache.size > 48) cache.delete(cache.keys().next().value);
+            } catch (_) { /* A transient read never poisons the POI cache. */ }
+        }
+        const selected = new Map();
+        for (const { member, keys } of byMember) {
+            for (const key of keys) {
+                for (const item of cache.get(member + ':' + key) || []) {
+                    const old = selected.get(item.id);
+                    if (!old || localPoiStyles[item.category].priority > localPoiStyles[old.category].priority)
+                        selected.set(item.id, item);
+                }
+            }
+        }
+        return Array.from(selected.values());
+    };
+}
+
+module.exports = { createLocalPoiSource, decodePois, maxCells };

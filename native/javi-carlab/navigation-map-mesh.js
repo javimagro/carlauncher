@@ -50,12 +50,13 @@ function prepareRelief(records) {
     return meshes;
 }
 
-function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette) {
+function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette, roofOnly = false) {
     const visible = [];
     const left = area.x, right = left + area.w, top = area.y, bottom = top + area.h;
     for (const mesh of meshes) {
-        const screenPoints = mesh.points.map(point => projection.elevated(point, point.elevation - baseHeight));
+        const screenPoints = mesh.points.map(point => projection.elevated(point, roofOnly ? 0 : point.elevation - baseHeight));
         for (const face of mesh.faces) {
+            if (roofOnly && face.upward <= .72) continue;
             const a = screenPoints[face.a], b = screenPoints[face.b], c = screenPoints[face.c];
             if (!a || !b || !c || Math.max(a[0], b[0], c[0]) < left || Math.min(a[0], b[0], c[0]) > right ||
                 Math.max(a[1], b[1], c[1]) < top || Math.min(a[1], b[1], c[1]) > bottom) continue;

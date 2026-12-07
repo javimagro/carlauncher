@@ -10,10 +10,12 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let child, pending, sequence = 0, retryAt = 0, loadedUntil = 0;
     let wanted = '', loaded = '', state = 'waiting', tiles = new Map(), revision = 0;
     let version, cachedVertices = 0, currentKeys = [], latestIds, latestAt;
-    let models = [], relief = [], details = {};
+    let models = [], relief = [], details = {}, mapNames = [], namesSeq = 0;
+    let roadNames = new Map(), localPois = [], namesOwner;
+    const views = new WeakMap();
     function stop(keepTiles) {
         const previous = child;
-        child = undefined;
+        child = namesOwner = undefined;
         if (pending) clearTimeout(pending.timeout);
         pending = undefined;
         if (previous) previous.kill();
@@ -22,6 +24,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             cachedVertices = 0;
             models = [];
             relief = [];
+            mapNames = [];
+            roadNames.clear();
+            localPois = [];
+            namesSeq = 0;
             version = undefined;
             loaded = '';
             state = 'waiting';
@@ -46,7 +52,19 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         current.on('exit', failure);
         current.on('disconnect', failure);
         current.on('message', message => {
-            if (current !== child || !pending || !message || message.seq !== pending.seq) return;
+            if (current !== child || !message) return;
+            if (Array.isArray(message.mapNames)) {
+                if (namesOwner && namesOwner.key === wanted && namesOwner.seq === message.seq &&
+                    message.version === version && message.seq > namesSeq) {
+                    mapNames = message.mapNames;
+                    roadNames = new Map(Array.isArray(message.roadNames) ? message.roadNames : []);
+                    localPois = Array.isArray(message.localPois) ? message.localPois : [];
+                    namesSeq = message.seq;
+                    onChange();
+                }
+                return;
+            }
+            if (!pending || message.seq !== pending.seq) return;
             const completed = pending;
             clearTimeout(completed.timeout);
             pending = undefined;
@@ -64,17 +82,22 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 retryAt = completed.now + 5000;
             } else {
                 loaded = completed.key;
+                if (!stale) namesOwner = completed.names ? completed : undefined;
                 loadedUntil = completed.now + (message.incomplete ? 5000 : 60000);
                 if (message.version !== version) {
                     tiles.clear();
                     cachedVertices = 0;
                     models = [];
                     relief = [];
+                    mapNames = [];
+                    roadNames.clear();
+                    localPois = [];
+                    namesSeq = 0;
                     version = message.version;
                 }
                 if (!stale && completed.models) models = Array.isArray(message.models) ? message.models : [];
                 if (!stale && completed.relief) relief = Array.isArray(message.relief) ? message.relief : [];
-                for (const [id, lines, meshes] of message.tiles) {
+                for (const [id, lines, meshes, roadSlice] of message.tiles) {
                     if ((useful && !useful.has(id)) || (!lines.length && !meshes.length)) continue;
                     const unpack = (line, includeBounds) => {
                         const points = [];
@@ -88,21 +111,34 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                                 minY = Math.min(minY, mercator[1]); maxY = Math.max(maxY, mercator[1]);
                             }
                         }
-                        return { kind: line[0], points, bounds: includeBounds ? [minX, minY, maxX, maxY] : undefined };
+                        const last = line[line.length - 1];
+                        const feature = { kind: line[0], points, bounds: includeBounds ? [minX, minY, maxX, maxY] : undefined };
+                        if (Array.isArray(last)) {
+                            if (last[0]) feature.nameKey = last[0];
+                            if (last[1]) feature.numberKey = last[1];
+                            if (last[2] === 'bridge' || last[2] === 'tunnel') feature.structure = last[2];
+                        }
+                        return feature;
                     };
                     const old = tiles.get(id);
                     // A partial reply can omit either group. Keep geometry
                     // already decoded for the same map product.
                     const complete = !message.incomplete && !stale;
                     const replace = complete && old && !old.complete;
-                    const roads = old && old.roads.length && !(replace && lines.length) ? old.roads : lines.map(line => unpack(line, true));
-                    const terrain = old && old.terrain.length && !(replace && meshes.length) ? old.terrain : meshes.map(mesh => unpack(mesh, false));
+                    const windowChanged = !stale && (roadSlice || old && old.roadSlice);
+                    const roads = old && old.roads.length && !(lines.length && (replace || windowChanged)) ? old.roads : lines.map(line => unpack(line, true));
+                    const terrain = old && old.terrain.length && !(replace && meshes.length) ? old.terrain : meshes.map(mesh => unpack(mesh, completed.viewRoads));
                     const corners = old && terrain === old.terrain ? old.corners : terrain.some(mesh => mesh.kind === 'land') ?
                         tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) })) : [];
                     const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
                     if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
+                    const sameRoads = old && roads === old.roads;
                     tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices,
-                        hasRoadNetwork: roads === (old && old.roads) ? old.hasRoadNetwork : roads.some(road => road.kind !== 'road'),
+                        railways: sameRoads ? old.railways : completed.viewRoads && roads.filter(road => road.kind === 'rail'),
+                        watercourses: sameRoads ? old.watercourses : completed.viewRoads && roads.filter(road => road.kind === 'watercourse'),
+                        hasRoadNetwork: sameRoads ? old.hasRoadNetwork :
+                            roads.some(road => road.kind !== 'road' && road.kind !== 'rail' && road.kind !== 'watercourse'),
+                        roadSlice: roads === (old && old.roads) ? old.roadSlice : !!roadSlice,
                         complete: complete || old && old.complete });
                     cachedVertices += vertices;
                 }
@@ -130,7 +166,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         const worker = child || open(now);
         if (!worker) return;
         const seq = ++sequence;
-        pending = { seq, key: wanted, now, models: details.models, relief: details.relief, timeout: setTimeout(() => {
+        pending = { seq, key: wanted, now, models: details.models, relief: details.relief, viewRoads: details.viewRoads, names: details.names, timeout: setTimeout(() => {
             retryAt = now + 12000;
             state = 'unavailable';
             stop(true);
@@ -139,6 +175,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         const message = { seq, keys: ids };
         if (details.models) message.models = true;
         if (details.landCover) message.landCover = true;
+        if (details.viewRoads) message.viewRoads = true;
+        if (details.names) message.names = true;
+        if (details.roadNameCentre) message.roadNameCentre = details.roadNameCentre;
+        if (details.roadNumbersOnly) message.roadNumbersOnly = true;
+        if (details.poiKeys) message.poiKeys = details.poiKeys;
         if (details.relief) message.relief = details.relief;
         worker.send(message, error => {
             if (error && child === worker && pending && pending.seq === seq) {
@@ -152,7 +193,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
 
     function update(ids, now, layers = {}) {
         const key = ids.slice().sort((a, b) => a - b).join(',') + (layers.models ? ':models' : '') + (layers.landCover ? ':cover' : '') +
-            (layers.relief ? ':relief:' + layers.relief.slice().sort((a, b) => a - b).join(',') : '');
+            (layers.names ? ':names' : '') + (layers.roadNameCentre ? ':roads:' + layers.roadNameCentre.join(',') : '') +
+            (layers.roadNumbersOnly ? ':numbers-only' : '') +
+            (layers.poiKeys ? ':poi:' + layers.poiKeys.slice().sort((a, b) => a - b).join(',') : '') +
+            (layers.viewRoads ? ':view-roads' : '') + (layers.relief ? ':relief:' + layers.relief.slice().sort((a, b) => a - b).join(',') : '');
         if (key !== wanted) {
             wanted = key;
             currentKeys = Array.from(new Set([].concat(...ids.map(id => tileParents(id))))).reverse();
@@ -168,7 +212,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         for (const id of ids) {
             for (const key of tileParents(id, minimumLevel)) {
                 const tile = tiles.get(key);
-                if (!tile || !tile[field].length) continue;
+                if (!tile || !tile[field] || !tile[field].length) continue;
                 selection.set(key, tile);
                 // A detailed tile with only auxiliary lines does not replace
                 // the street network in its parent.
@@ -178,10 +222,54 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         return Array.from(selection.values());
     }
 
+    function view(ids) {
+        let cached = views.get(ids);
+        if (!cached || cached.revision !== revision) {
+            cached = { revision };
+            views.set(ids, cached);
+        }
+        return cached;
+    }
+
     return {
         update,
-        roads: (ids, includeAncestors = false) => [].concat(...selectTiles(ids, 'roads', 11, includeAncestors).map(tile => tile.roads)),
-        terrain: ids => selectTiles(ids, 'terrain', 9, true).sort((a, b) => a.level - b.level),
+        roads(ids, includeAncestors = false) {
+            const cached = view(ids), key = includeAncestors ? 'ancestors' : 'roads';
+            if (!cached[key]) cached[key] = [].concat(...selectTiles(ids, 'roads', 11, includeAncestors).map(tile => tile.roads));
+            return cached[key];
+        },
+        railways(ids) {
+            const cached = view(ids);
+            if (!cached.railways) cached.railways = [].concat(...selectTiles(ids, 'railways', 11, false).map(tile => tile.railways));
+            return cached.railways;
+        },
+        watercourses(ids) {
+            const cached = view(ids);
+            if (!cached.watercourses)
+                cached.watercourses = [].concat(...selectTiles(ids, 'watercourses', 11, false).map(tile => tile.watercourses));
+            return cached.watercourses;
+        },
+        terrain(ids) {
+            const cached = view(ids);
+            if (!cached.terrain) cached.terrain = selectTiles(ids, 'terrain', 9, true).sort((a, b) => a.level - b.level);
+            return cached.terrain;
+        },
+        namedRoads(ids) {
+            if (!roadNames.size) return [];
+            const cached = view(ids);
+            if (cached.namesSeq !== namesSeq) {
+                cached.namesSeq = namesSeq;
+                cached.namedRoads = [];
+                for (const { nameKey, numberKey, kind, points, bounds } of this.roads(ids)) {
+                    const name = roadNames.get(nameKey), number = roadNames.get(numberKey);
+                    if (name) cached.namedRoads.push({ id: nameKey, text: name, kind, points, bounds });
+                    if (number) cached.namedRoads.push({ id: numberKey, text: number, kind, points, bounds, shield: true });
+                }
+            }
+            return cached.namedRoads;
+        },
+        mapNames: () => mapNames,
+        localPois: () => localPois,
         models: () => models,
         relief: () => relief,
         status: () => state, loading: () => !!pending, revision: () => revision,

@@ -55,7 +55,7 @@ test('ETA shows CarLauncher actions and reads arrival time and zero battery from
         b.y >= eta.y && b.y < eta.y + eta.h);
     assert.deepEqual(actions.map((b) => [b.id, b.h]), [['stop', 46], ['add-stop-search', 46], ['route-panel', 46]]);
     assert(actions.every((b) => b.x + b.w <= eta.x + eta.w && b.y + b.h <= eta.y + eta.h));
-    assert.deepEqual(r.ui.state.buttons.filter((b) => b.id === 'settings').map((b) => [b.w, b.h]), [[50, 50]]);
+    assert.deepEqual(r.ui.state.buttons.filter((b) => b.id === 'settings').map((b) => [b.w, b.h]), [[60, 60]]);
     for (const label of ['1 h y 6 min', '92 km - ', '00:42', '0 %']) assert(labels.includes(label), label);
     delete r.nav.energy;
     labels.length = 0;
@@ -100,7 +100,7 @@ test('reopening the active route shows remaining distance, arrival battery and c
 test('route settings save during loading even if the first replacement is temporarily blocked', async (t) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-nav-prefs-'));
     const navigationFile = path.join(root, 'navigation.json');
-    await fs.writeFile(navigationFile, JSON.stringify({ preferences: { arrival: 25, motorways: false }, theme: 'day' }));
+    await fs.writeFile(navigationFile, JSON.stringify({ preferences: { arrival: 25, motorways: false, operator: 'Antiguo' }, theme: 'day' }));
     const rename = fsCallbacks.rename;
     let replacements = 0;
     t.mock.method(fsCallbacks, 'rename', (file, dest, callback) => {
@@ -111,7 +111,7 @@ test('route settings save during loading even if the first replacement is tempor
     const ui = createNavigationUI({ navigationFile }, () => {});
     let restored;
     t.after(async () => { ui.close(); if (restored) restored.close(); await fs.rm(root, { recursive: true, force: true }); });
-    ui.activate('route-settings'); ui.activate('pref:tolls');
+    ui.activate('settings'); ui.activate('pref:tolls'); ui.activate('minimum-power:0');
     let saved;
     const saveDeadline = Date.now() + 4000;
     do {
@@ -119,14 +119,15 @@ test('route settings save during loading even if the first replacement is tempor
         if (saved.preferences.tolls === false) break;
         await new Promise((resolve) => setTimeout(resolve, 25));
     } while (Date.now() < saveDeadline);
-    assert.deepEqual(saved.preferences, { tolls: false, arrival: 25, motorways: false });
+    assert.deepEqual(saved.preferences, { tolls: false, arrival: 25, minPower: 0, motorways: false });
     assert(replacements >= 2);
     restored = createNavigationUI({ navigationFile }, () => {});
     const loadDeadline = Date.now() + 4000;
     while (restored.state.preferences.arrival !== 25 && Date.now() < loadDeadline) {
         await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    assert.deepEqual(restored.state.preferences, { charging: true, tolls: false, arrival: 25, minPower: 50, operator: '', motorways: false });
+    assert.deepEqual(restored.state.preferences, { charging: true, tolls: false, arrival: 25, minPower: 0, motorways: false,
+        'poi-charger': true, 'poi-parking': true, 'poi-fuel': true, 'poi-poi': true });
 });
 test('charger list frames only its visible numbered rows beside the panel, including after scrolling', () => {
     const r = rig(); r.ui.activate('chargers'); r.receive(); r.draw();
@@ -212,14 +213,13 @@ test('the main search shows three saved places and prepares the selected route w
     r.draw();
     const byId = id => r.ui.state.buttons.find(button => button.id === id);
     assert.equal(byId('search').x + byId('search').w, byId('search-voice').x);
-    assert.equal(byId('search').w + byId('search-voice').w, 368);
+    assert.equal(byId('search').w + byId('search-voice').w, layout.searchWidth);
     assert(byId('suggestion:0').y > byId('search').y + byId('search').h);
     assert(byId('orientation').x < byId('search').x);
     assert(byId('assistant').x < byId('search').x);
     assert.equal(byId('assistant:open-text'), undefined);
-    assert(byId('zoom-in').y - (byId('assistant').y + byId('assistant').h) >= 36);
-    assert.equal(byId('zoom-out').w, byId('zoom-out').h);
-    assert.equal(byId('zoom-out').y - (byId('zoom-in').y + byId('zoom-in').h), 12);
+    assert.equal(byId('zoom-in'), undefined);
+    assert.equal(byId('zoom-out'), undefined);
     assert.equal(byId('parking'), undefined);
     r.tap('suggestion:0');
     assert.equal(r.sent[0].action, 'restore');
@@ -338,7 +338,13 @@ test('partial coordinates never create a marker; fitting the antimeridian uses t
 });
 
 test('reference keyboard edits at the cursor, clears text and submits only on the primary action', () => {
-    const r = rig(); r.tap('search');
+    const r = rig(); r.tap('search'); r.draw();
+    const field = r.ui.state.buttons.find(b => b.id === 'query'), keys = layout.keyboardBounds();
+    assert.equal(field.y, layout.panel(r.ui.state).y);
+    assert(field.y + field.h + 80 < keys.y);
+    const keyButtons = r.ui.state.buttons.filter(b => b.id.startsWith('key:'));
+    assert(keyButtons.every(b => b.x >= keys.x && b.x + b.w <= keys.x + keys.w && b.y >= keys.y));
+    assert(Math.max(...keyButtons.map(b => b.x + b.w)) >= map.x + map.w - 24);
     for (const letter of 'MADRID') r.ui.activate('key:' + letter);
     r.tap('cursor-left'); r.tap('erase'); r.ui.activate('key:Í');
     assert.equal(r.ui.state.query, 'MADRÍD'); assert.equal(r.sent.length, 0);
@@ -358,8 +364,17 @@ test('busy actions keep their search kind and the map recentres after a pan', ()
     r.ui.touch('move', view.x + 250, view.y + 200);
     r.ui.touch('up', view.x + 250, view.y + 200);
     assert.equal(r.ui.state.follow, false);
+    const start = r.ui.state.camera.longitude;
     r.tap('center');
     assert.equal(r.ui.state.follow, true);
+    const update = at => r.ui.update(r.nav, { location: origin }, true, at);
+    update(1000);
+    assert.ok(Math.abs(r.ui.state.camera.longitude - start) < 1e-8);
+    update(1325);
+    assert.ok(Math.abs(r.ui.state.camera.longitude - (start + origin.longitude) / 2) < 1e-8);
+    update(1650);
+    assert.equal(r.ui.state.camera.longitude, origin.longitude);
+    assert.equal(r.ui.animating(), false);
     r.draw(); assert(!r.ui.state.buttons.some(b => b.id === 'center'));
     r.ui.close();
 });
@@ -484,6 +499,7 @@ test('a map marker replaces the left itinerary and Back restores its overview th
 test('settings slide horizontally and the navigation pane fades at its resting coordinate', t => {
     const r = rig(); t.after(() => r.ui.close());
     r.receive({});
+    r.ui.state.quickDestinations = [{ name: 'Destino reciente' }];
     function draw(now) {
         const cv = new Recorder(1960, 520), labels = new Map(), paint = cv.text.bind(cv);
         cv.text = (label, x, ...rest) => { labels.set(label, x); return paint(label, x, ...rest); };
@@ -492,15 +508,70 @@ test('settings slide horizontally and the navigation pane fades at its resting c
     draw(1000);
     r.ui.activate('settings');
     draw(1010);
+    const fading = draw(1080);
+    assert(fading.has('Buscar destino o lugar') && fading.has('Destino reciente'));
+    assert(!fading.has('Ajustes'));
+    assert(!r.ui.state.buttons.some(b => b.id === 'search' || b.id === 'route-settings'));
     const moving = draw(1150), still = draw(1290);
+    assert(!moving.has('Buscar destino o lugar') && !moving.has('Destino reciente'));
     assert(moving.get('Ajustes') < still.get('Ajustes'));
     r.ui.activate('close');
     draw(1300);
-    assert(draw(1440).get('Ajustes') < still.get('Ajustes'));
-    draw(1580);
+    const closing = draw(1440);
+    assert(closing.get('Ajustes') < still.get('Ajustes'));
+    assert(!closing.has('Buscar destino o lugar'));
+    assert(draw(1580).has('Buscar destino o lugar'));
     r.ui.activate('route-panel');
     draw(1600);
     assert.equal(draw(1740).get('Itinerario'), draw(1880).get('Itinerario'));
+});
+
+test('settings sections scroll together and switches accept a tap or a horizontal drag', t => {
+    const r = rig(); t.after(() => r.ui.close());
+    r.tap('settings');
+    r.draw();
+    assert.equal(r.ui.state.panel, 'settings');
+    const get = id => r.ui.state.buttons.find(b => b.id === id);
+    assert.ok(get('theme').y < get('arrival-up').y);
+    const tolls = get('pref:tolls');
+    assert(tolls.toggle && tolls.x > get('back').x);
+    assert(!get('route-settings') && !get('charger-settings') && !get('poi-settings'));
+    const y = tolls.y + tolls.h / 2, right = tolls.x + tolls.w - 8, left = tolls.x + 8;
+    r.ui.touch('down', right, y); r.ui.touch('move', left, y); r.ui.touch('up', left, y);
+    assert.equal(r.ui.state.preferences.tolls, false);
+    const layout = require('../../native/javi-carlab/navigation-layout');
+    const body = layout.settingsBounds(r.ui.state);
+    r.ui.touch('down', body.x + 35, body.y + 210);
+    r.ui.touch('move', body.x + 35, body.y + 115);
+    r.ui.touch('up', body.x + 35, body.y + 115);
+    r.draw();
+    assert.ok(r.ui.state.settingsOffset > 0);
+    const powers = r.ui.state.buttons.filter(b => b.id.startsWith('minimum-power:'));
+    assert.deepEqual(powers.map(b => b.id), [0, 11, 22, 50, 100, 150, 200].map(kw => 'minimum-power:' + kw));
+    assert(!get('operator-filter'));
+    for (const kw of [200, 11, 0]) {
+        r.tap('minimum-power:' + kw);
+        assert.equal(r.ui.state.preferences.minPower, kw);
+    }
+    assert.equal(r.ui.state.panel, 'settings');
+    r.ui.touch('down', body.x + 35, body.y + 285);
+    r.ui.touch('move', body.x + 35, body.y + 100);
+    r.ui.touch('up', body.x + 35, body.y + 100);
+    r.tap('pref:poi-parking');
+    assert.equal(r.ui.state.preferences['poi-parking'], false);
+    r.ui.state.focus = 'arrival-up';
+    r.ui.controller({ knob: 0, press: 0, tilt: 0 });
+    for (let knob = 1; knob <= 7; knob++) r.ui.controller({ knob, press: 0, tilt: 0 });
+    r.draw();
+    assert.equal(r.ui.state.focus, 'minimum-power:200');
+    assert(get('minimum-power:200'));
+    r.ui.controller({ knob: 7, press: 1, tilt: 0 });
+    r.ui.controller({ knob: 7, press: 0, tilt: 0 });
+    assert.equal(r.ui.state.preferences.minPower, 200);
+    Object.assign(r.ui.state, { panel: 'none', mapPois: [
+        { ...origin, id: 'one', type: 'parking' }, { ...origin, id: 'two', type: 'charger' }
+    ] });
+    assert.deepEqual(scene.markers(r.ui.state).map(m => m.id), ['two']);
 });
 
 test('a sustained low estimate offers a replan and never starts guidance', t => {

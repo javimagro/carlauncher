@@ -1,0 +1,147 @@
+'use strict';
+
+// Semantic categories emitted by the BMW BMD decoder, in paint order.
+const terrainOrder = ['land', 'protected', 'urban', 'woodland', 'park', 'recreation',
+    'airfield', 'runway', 'water', 'canal', 'coastalWater'];
+const roadOrder = ['service', 'road', 'local', 'linked', 'collector', 'arterial', 'highway'];
+const stops = [10, 12, 14, 16, 18, 19.2];
+
+// Logical pixels at the vehicle plane. The central perspective compresses
+// lines in the distance.
+const roads = {
+    service:   { width: [.35, .45, .70, 1.65, 3.2, 4.8], min: 15.1, fade: .60, edge: .46 },
+    road:      { width: [.40, .65, .95, 2.25, 4.1, 6.0], min: 14.65, fade: .60, edge: .60 },
+    local:     { width: [.45, .70, 1.45, 3.45, 5.9, 8.6], min: 14.30, fade: .68, edge: .92 },
+    linked:    { width: [.65, 1.00, 2.10, 4.15, 7.0, 9.8], min: 12.4, fade: .55, edge: 1.02 },
+    collector: { width: [.75, 1.30, 2.75, 5.20, 8.3, 11.6], min: 11.9, fade: .65, edge: 1.23 },
+    arterial:  { width: [1.0, 1.95, 4.10, 7.20, 11.5, 15.7], min: 10, fade: 0, edge: 1.62 },
+    highway:   { width: [1.7, 3.25, 6.25, 10.4, 16.8, 22.0], min: 10, fade: 0, edge: 2.0 }
+};
+const day = {
+    terrain: { land: '#F0F1E9', urban: '#E8EBE9', protected: '#D8E9CC', woodland: '#B3D8B9',
+        park: '#C4E4C9', recreation: '#BBDDCB', airfield: '#DFE3E8', runway: '#BAC5CE',
+        sea: '#A0D4E8', water: '#A8D9EE', canal: '#9CCFE3', coastalWater: '#95CDE4' },
+    distance: [238, 245, 248, 28],
+    buildings: { roof: [215, 220, 222], wall: [171, 183, 190], contrast: 23 },
+    relief: { shade: [50, 64, 77], light: [255, 254, 240] },
+    road: {
+        service: ['#F8F9F6', '#DCDFD8'], road: ['#F7F9F8', '#CBD4D1'], local: ['#FFFFFF', '#C6CFCC'],
+        linked: ['#D6E1E9', '#A5B6C1'], collector: ['#F5F7F8', '#B4C3C8'],
+        arterial: ['#D4DFE7', '#9EAFBB'], highway: ['#AEBFCC', '#8298A7']
+    },
+    rail: '#95918C',
+    label: { ink: '#344956', muted: '#4C656E', halo: '#F4F7F4', route: '#155395', shieldInk: '#FFFFFF' }
+};
+const night = {
+    terrain: { land: '#1E2A2F', urban: '#273542', protected: '#283D36', woodland: '#214638',
+        park: '#2A5341', recreation: '#31554C', airfield: '#303B47', runway: '#465768',
+        sea: '#173F56', water: '#163B51', canal: '#214B5F', coastalWater: '#1B4860' },
+    distance: [32, 49, 66, 34],
+    buildings: { roof: [65, 81, 95], wall: [48, 63, 76], contrast: 18 },
+    relief: { shade: [9, 20, 32], light: [104, 123, 140] },
+    road: {
+        service: ['#415262', '#293641'], road: ['#506271', '#2D3C49'], local: ['#4C5F70', '#31414F'],
+        linked: ['#536A80', '#32485C'], collector: ['#5D7388', '#374C61'],
+        arterial: ['#728A9D', '#435B72'], highway: ['#8AA4B8', '#506C81']
+    },
+    rail: '#827E73',
+    label: { ink: '#DFEBF2', muted: '#BED0DC', halo: '#22323F', route: '#A9D3FF', shieldInk: '#FFFFFF' }
+};
+const placeLabels = {
+    municipality: { min: 11.6, max: 16.4, priority: 94, size: 21 },
+    settlement: { min: 14.1, max: Infinity, priority: 83, size: 17 },
+    landmark: { min: 14.5, max: Infinity, priority: 68, size: 15 }
+};
+const streetLabels = {
+    highway: { min: 14.6, shieldMin: 11.6, priority: 77, size: 15 },
+    arterial: { min: 14.9, shieldMin: 13.2, priority: 73, size: 15 },
+    collector: { min: 15.4, shieldMin: 14.8, priority: 65, size: 14 },
+    linked: { min: 16.8, shieldMin: 17.4, priority: 55, size: 14 },
+    local: { min: 16.6, shieldMin: 17.4, priority: 52, size: 14 },
+    service: { min: 18.3, shieldMin: 18.8, priority: 38, size: 13 }
+};
+const localPoiStyles = {
+    11020: { type: 'poi', glyph: 'rest-area', label: 'Área de descanso', min: 14.8, priority: 76 },
+    11030: { type: 'parking', glyph: 'parking', label: 'Aparcamiento', min: 16.3, priority: 72 },
+    11040: { type: 'parking', glyph: 'parking', label: 'Aparcamiento cubierto', min: 16.1, priority: 73 },
+    12000: { type: 'fuel', glyph: 'fuel', label: 'Gasolinera', min: 15.1, priority: 79 },
+    13000: { type: 'charger', glyph: 'chargers', label: 'Estación de carga', min: 15, priority: 87 },
+    14010: { type: 'poi', glyph: 'airport', label: 'Aeropuerto', min: 14.4, priority: 90 },
+    14030: { type: 'poi', glyph: 'bus-station', label: 'Estación de autobuses', min: 16.2, priority: 67 },
+    14050: { type: 'poi', glyph: 'rail-station', label: 'Estación de cercanías o metro', min: 15.4, priority: 72 },
+    14060: { type: 'poi', glyph: 'ferry', label: 'Terminal de ferris', min: 14.6, priority: 83 },
+    14080: { type: 'poi', glyph: 'rail-station', label: 'Estación de ferrocarril', min: 15, priority: 78 },
+    15030: { type: 'poi', glyph: 'education', label: 'Universidad', min: 16.4, priority: 65 },
+    16020: { type: 'poi', glyph: 'hospital', label: 'Centro sanitario', min: 14.9, priority: 89 },
+    20020: { type: 'poi', glyph: 'sport', label: 'Campo de golf', min: 16.7, priority: 51 },
+    20040: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 17.1, priority: 49 },
+    20050: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 16.5, priority: 55 },
+    20070: { type: 'poi', glyph: 'ferry', label: 'Instalación náutica', min: 16.9, priority: 53 },
+    21060: { type: 'poi', glyph: 'landmark', label: 'Lugar de interés', min: 16.7, priority: 58 },
+    21070: { type: 'poi', glyph: 'landmark', label: 'Museo o colección', min: 16.3, priority: 62 },
+    21090: { type: 'poi', glyph: 'info', label: 'Lugar de interés', min: 17.1, priority: 48 }
+};
+const localPoiColors = {
+    chargers: ['#136A4A', '#8FDCB7'], fuel: ['#23665E', '#91D6D0'], parking: ['#2F5782', '#A1CAFA'],
+    hospital: ['#98374D', '#F6A9B6'], transport: ['#3E527F', '#B4C7F4'],
+    landmark: ['#695438', '#E4C698'], sport: ['#3D6447', '#ABD1AE'], common: ['#42576C', '#B9CCDB']
+};
+function localPoiColor(glyph, dark) {
+    const group = /^(rail-station|bus-station|airport|ferry)$/.test(glyph) ? 'transport' : glyph;
+    return (localPoiColors[group] || localPoiColors.common)[dark ? 1 : 0];
+}
+const poiMapZoom = localPoiStyles[14010].min;
+const roadShieldColors = { european: '#287453', national: '#9D4246', motorway: '#2F5782', regional: '#445F64' };
+const route = { day: { ink: '#2375CD', edge: '#F5F8FC' }, night: { ink: '#74C0FF', edge: '#143A5C' } };
+const unit = value => Math.max(0, Math.min(1, value));
+const interpolate = (a, b, t) => a + (b - a) * unit(t);
+
+function mainWidth(values, zoom) {
+    for (let i = 1; i < stops.length; i++) {
+        if (zoom <= stops[i]) return interpolate(values[i - 1], values[i], (zoom - stops[i - 1]) / (stops[i] - stops[i - 1]));
+    }
+    return values[values.length - 1];
+}
+
+function withOpacity(color, opacity) {
+    if (opacity >= 1) return color;
+    if (Array.isArray(color))
+        return [color[0], color[1], color[2], Math.round((color.length > 3 ? color[3] : 255) * opacity)];
+    const value = Number.parseInt(color.slice(1), 16);
+    return [value >>> 16, value >>> 8 & 255, value & 255, Math.round(255 * opacity)];
+}
+
+function roadStyles(zoom, profile) {
+    const styles = Object.create(null);
+    for (const kind of roadOrder) {
+        const rule = roads[kind], colors = profile.road[kind];
+        const opacity = rule.fade ? unit((zoom - rule.min) / rule.fade) : +(zoom >= rule.min);
+        if (!opacity) continue;
+        const width = mainWidth(rule.width, zoom);
+        const edge = colors[1] && Math.min(rule.edge, Math.max(0, (width - 1.3) * .27));
+        styles[kind] = { ink: withOpacity(colors[0], opacity), width,
+            casing: edge ? withOpacity(colors[1], opacity) : undefined, edge: edge || 0 };
+    }
+    return styles;
+}
+
+function railwayStyle(zoom, profile) {
+    const opacity = unit((zoom - 12.6) / 1.1);
+    if (!opacity) return;
+    return { ink: withOpacity(profile.rail, opacity), width: mainWidth([.35, .50, .83, 1.25, 1.75, 2.15], zoom) };
+}
+
+function watercourseStyle(zoom, profile) {
+    const opacity = unit((zoom - 11.6) / 1.2);
+    if (!opacity) return;
+    return { ink: withOpacity(profile.terrain.water, opacity), edge: 0,
+        width: mainWidth([.48, .85, 1.65, 2.45, 3.25, 4], zoom) };
+}
+
+function routeStyle(zoom, dark) {
+    const width = mainWidth([4, 4.4, 5.2, 6, 7.2, 8], zoom);
+    return Object.assign({ width, outer: width + 3.5 }, route[dark ? 'night' : 'day']);
+}
+
+module.exports = { terrainOrder, roadOrder, roadStyles, railwayStyle, watercourseStyle, withOpacity, day, night,
+    placeLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyles, localPoiColor, poiMapZoom };

@@ -89,7 +89,7 @@ test('tool allowlist rejects arbitrary actions and matching preserves ambiguous 
     assert.deepEqual(matching([{ name: 'Clásica' }], 'clasica'), [{ name: 'Clásica' }]);
 });
 
-test('assistant text remains in settings and searches preserve active guidance', async (t) => {
+test('assistant settings keep voice and API controls while voice searches preserve active guidance', async (t) => {
     const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
     const { controls } = require('../../native/javi-carlab/navigation-panels');
     const { Recorder } = require('../../emulator/split/software-renderer');
@@ -105,15 +105,20 @@ test('assistant text remains in settings and searches preserve active guidance',
     ui.update(nav, {}, true);
     controls(new Recorder(1960, 520), ui, nav);
     assert(!ui.state.buttons.some(b => b.id === 'assistant:open-text'));
-    for (const id of ['settings', 'assistant:settings', 'assistant:open-text']) {
+    const settings = require('../../native/javi-carlab/navigation-layout');
+    for (const id of ['settings', 'assistant:settings']) {
+        if (id === 'assistant:settings') ui.state.settingsOffset = settings.settingsScroll(ui.state, 1000);
         controls(new Recorder(1960, 520), ui, nav);
         const button = ui.state.buttons.find(b => b.id === id);
         assert(button);
         for (const phase of ['down', 'up']) ui.touch(phase, button.x + button.w / 2, button.y + button.h / 2);
     }
-    assert.equal(ui.state.panel, 'assistant');
+    assert.equal(ui.state.panel, 'assistant-settings');
+    controls(new Recorder(1960, 520), ui, nav);
+    assert(!ui.state.buttons.some(b => b.id === 'assistant:open-text' || b.id === 'assistant:write'));
+    for (const id of ['assistant:key', 'assistant:voice', 'assistant:preview']) assert(ui.state.buttons.some(b => b.id === id));
     assert.equal((await commands('navigate_to', { destination: 'Avenida de la Paz' }, () => true)).status, 'unavailable');
-    assert.equal(ui.state.panel, 'assistant');
+    assert.equal(ui.state.panel, 'assistant-settings');
     assert.deepEqual(ui.state.recent, []);
     connected = true;
     assert.equal((await commands('navigate_to', { destination: 'Avenida de la Paz' }, () => true)).status, 'requested');
@@ -127,7 +132,7 @@ test('assistant text remains in settings and searches preserve active guidance',
     assert.equal(status.arrivalChargePercent, 28);
     ui.update(Object.assign({}, nav, { controls: { request: sent[0].request, status: 'results', results: [] } }), {}, true);
     ui.activate('back');
-    assert.equal(ui.state.panel, 'assistant');
+    assert.equal(ui.state.panel, 'assistant-settings');
     assert.equal((await commands('find_chargers', {}, () => true)).status, 'requested');
     assert.deepEqual(sent.map(c => c.action), ['search', 'chargers']);
     assert.equal(ui.state.searchKind, 'chargers');
@@ -394,7 +399,13 @@ test('settings are reachable by touch and the knob can select voices without exp
     const a = createAssistant({}, async () => ({})), ui = createNavigationUI({}, () => {}); await a.ready; ui.assistant = a;
     const nav = { state: 'inactive', points: [], theme: 'night' };
     try {
-        ui.update(nav, {}, true); ui.activate('settings'); controls(new Recorder(1960, 520), ui, nav);
+        ui.update(nav, {}, true); ui.activate('settings');
+        const layout = require('../../native/javi-carlab/navigation-layout');
+        const box = layout.settingsBounds(ui.state), swipeX = box.x + 35;
+        for (let swipe = 0; swipe < 2; swipe++) {
+            ui.touch('down', swipeX, box.y + 280); ui.touch('move', swipeX, box.y + 20); ui.touch('up', swipeX, box.y + 20);
+        }
+        controls(new Recorder(1960, 520), ui, nav);
         let button = ui.state.buttons.find((b) => b.id === 'assistant:settings'); assert(button && !button.disabled);
         ui.touch('down', button.x + 8, button.y + 8); ui.touch('up', button.x + 8, button.y + 8);
         assert.equal(ui.state.panel, 'assistant-settings'); ui.activate('assistant:voice'); controls(new Recorder(1960, 520), ui, nav);

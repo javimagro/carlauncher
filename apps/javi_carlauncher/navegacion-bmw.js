@@ -200,6 +200,7 @@ function createProbe(builders, options) {
                 destinations: Array.isArray(destinations) ? destinations.slice(0, 24).map(destination) : [],
                 destinationsKnown: Array.isArray(destinations),
                 energy: energy.snapshot(fresh('currentRoute'), fresh('currentTrips'), !!live),
+                traffic: energy.traffic(),
                 instruction: live ? instruction(fresh('conclusiveDart')) : null,
                 currentRoad: live ? description(fresh('currentRoad')) : '',
                 segments: live ? tripSummary(fresh('currentTrips'), route) : [],
@@ -223,13 +224,11 @@ function report(builders, endpoint = '/run/javi-carlab/navigation.sock') {
     const trace = process.env.JAVI_NAV_TRACE === '1' ? event => console.info('BMWLauncher navigation ' + JSON.stringify(event)) : undefined;
     function updateControls() {
         if (interactive && probe && !actions) {
-            displays = createDisplays(builders);
             actions = createActions(builders, { onGuidanceSetting: displays.confirmSetting, managed: rememberedTrip, trace });
         } else if (!interactive && actions) {
             rememberedTrip = actions.managedState();
             actions.stop();
-            displays.stop();
-            actions = displays = undefined;
+            actions = undefined;
         }
     }
     function send() {
@@ -272,10 +271,8 @@ function report(builders, endpoint = '/run/javi-carlab/navigation.sock') {
             });
         } else if (!socket.connecting && !socket.destroyed && !socket.bufferSize) {
             const frame = probe.snapshot();
-            if (actions) {
-                frame.controls = actions.snapshot();
-                frame.presentation = displays.snapshot();
-            }
+            if (actions) frame.controls = actions.snapshot();
+            frame.presentation = displays.snapshot();
             socket.write(JSON.stringify(frame) + '\n', 'utf8');
         }
     }
@@ -284,12 +281,14 @@ function report(builders, endpoint = '/run/javi-carlab/navigation.sock') {
         show(on) {
             if (on && !probe) {
                 probe = createProbe(builders);
+                displays = createDisplays(builders);
                 updateControls();
                 timer = setInterval(send, 1000); send();
             } else if (!on && probe) {
                 clearInterval(timer);
                 probe.stop(); probe = undefined;
                 interactive = false; updateControls();
+                displays.stop(); displays = undefined;
                 if (socket) socket.destroy();
                 socket = undefined;
             }

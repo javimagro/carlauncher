@@ -2,10 +2,38 @@
 const { Recorder } = require('./vendor/kit_record');
 const { clipSegment, world } = require('./navigation-map');
 const { map } = require('./drivehub-state');
+const { routeStyle } = require('./map-style');
+
+const segmentsPerRange = 64;
+
+function routeRanges(points) {
+    const ranges = [];
+    for (let start = 0; start + 2 < points.length; start += segmentsPerRange * 2) {
+        const end = Math.min(points.length - 2, start + segmentsPerRange * 2);
+        let west = points[start], east = west, north = points[start + 1], south = north;
+        for (let i = start + 2; i <= end; i += 2) {
+            west = Math.min(west, points[i]); east = Math.max(east, points[i]);
+            north = Math.min(north, points[i + 1]); south = Math.max(south, points[i + 1]);
+        }
+        ranges.push({ start, end, west, east, north, south });
+    }
+    return ranges;
+}
+
+function visibleRange(range, bounds) {
+    const margin = 1e-8;
+    if (range.south < bounds.north - margin || range.north > bounds.south + margin) return false;
+    const start = range.west - bounds.centre, end = range.east - bounds.centre;
+    // Projection wraps each vertex onto the camera's half of the world. A
+    // range spanning that seam must still run through the segment clipper.
+    if (start <= -128 + margin && end >= -128 - margin || start <= 128 + margin && end >= 128 - margin) return true;
+    const wrapping = start < -128 ? 256 : start >= 128 ? -256 : 0;
+    return range.west + wrapping <= bounds.east + margin && range.east + wrapping >= bounds.west - margin;
+}
 
 function createRouteLayer() {
-    let lastRoute, lastKey, recording, points;
-    function clear() { lastRoute = lastKey = recording = points = undefined; }
+    let lastRoute, lastKey, recording, points, ranges;
+    function clear() { lastRoute = lastKey = recording = points = ranges = undefined; }
     return { clear, draw(cv, route, camera, projection, box, night) {
         const vp = camera.viewport || map;
         const key = [camera.latitude, camera.longitude, camera.zoom, camera.bearing, camera.perspective, camera.pitch, camera.streetView,
@@ -16,26 +44,33 @@ function createRouteLayer() {
                 const [x, y] = route[i].mercator || world(route[i], 0);
                 points[i * 2] = x; points[i * 2 + 1] = y;
             }
+            ranges = routeRanges(points);
             lastRoute = route; lastKey = undefined;
         }
         if (lastKey !== key) {
             recording = recording || new Recorder(cv.w, cv.h);
             recording.reset();
             const visibleSegments = [];
-            let previous = projection.groundWorld(points[0], points[1]), next = [0, 0];
-            for (let i = 2; i < points.length; i += 2) {
-                projection.groundWorld(points[i], points[i + 1], next);
-                const line = projection.segment(previous, next), reused = previous;
-                previous = next; next = reused;
-                const visible = line && clipSegment(line[0], line[1], box);
-                if (!visible) continue;
-                visibleSegments.push(visible);
+            const bounds = ranges.length > 1 && projection.groundBounds && projection.groundBounds(box);
+            let previous = [0, 0], next = [0, 0], lastEnd = -1;
+            for (const range of ranges) {
+                if (bounds && !visibleRange(range, bounds)) continue;
+                if (range.start !== lastEnd) projection.groundWorld(points[range.start], points[range.start + 1], previous);
+                for (let i = range.start + 2; i <= range.end; i += 2) {
+                    projection.groundWorld(points[i], points[i + 1], next);
+                    const line = projection.segment(previous, next), reused = previous;
+                    previous = next; next = reused;
+                    const visible = line && clipSegment(line[0], line[1], box);
+                    if (visible) visibleSegments.push(visible);
+                }
+                lastEnd = range.end;
             }
             // Draw the whole outline first so the next short segment cannot cover the blue stroke.
+            const { ink, edge, width, outer } = routeStyle(camera.zoom, night);
             for (const [a, b] of visibleSegments)
-                recording.line(a[0], a[1], b[0], b[1], 11, night ? '#143A5C' : '#FFFFFF');
+                recording.line(a[0], a[1], b[0], b[1], outer, edge);
             for (const [a, b] of visibleSegments)
-                recording.line(a[0], a[1], b[0], b[1], 6, night ? '#74C0FF' : '#2375CD');
+                recording.line(a[0], a[1], b[0], b[1], width, ink);
             lastKey = key;
         }
         cv.append(recording);

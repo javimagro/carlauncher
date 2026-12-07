@@ -20,18 +20,9 @@ function validate(value) {
     return value.views.every((v) => v && typeof v.id === 'string' && v.id.length <= 128 && ['IC', 'HUD'].includes(v.target) &&
         (v.type === null || Object.prototype.hasOwnProperty.call(types, v.type)) && typeof v.preview === 'boolean' && typeof v.consistent === 'boolean');
 }
-function draw(context) {
-    const { ui, x, y, w, p, text, button } = context, s = ui.state, nav = s.nav || {}, d = nav.presentation;
-    settings.forEach((setting, index) => {
-        const value = d && d.options[setting[0]], yy = y + 80 + index * 54;
-        text(setting[1], x + 20, yy + 26, 18, p.text, w - 176);
-        button('guidance-setting:' + setting[0], value === true ? 'Activado' : value === false ? 'Desactivado' : '—', x + w - 150, yy, 130, 44,
-            { size: 17, primary: value === true, disabled: typeof value !== 'boolean' || s.pending || s.controls && s.controls.busy });
-    });
-}
 function settingError(code) {
     const errors = { BMW_GUIDANCE_SETTING_REJECTED: 'BMW no ha confirmado el cambio. Conserva su ajuste actual.',
         BMW_GUIDANCE_SETTING_UNAVAILABLE: 'Este ajuste no está disponible en BMW.' };
     return errors[code] || 'No se pudo confirmar el ajuste. Revisa la conexión.';
 }
-module.exports = { settings, types, validate, draw, settingError };
+module.exports = { settings, types, validate, settingError };

@@ -1,0 +1,509 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { decodeNames, roadText, roadNumberText } = require('../../native/javi-carlab/navigation-nds-names');
+const { createMapLabels, currentRoadParts, lineCandidates, streetSections, rectangle, crosses } = require('../../native/javi-carlab/navigation-map-labels');
+const { roadStyles, railwayStyle, watercourseStyle, day, night } = require('../../native/javi-carlab/map-style');
+const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('../../native/javi-carlab/navigation-map-roads');
+const { cameraProjection, clipSegment } = require('../../native/javi-carlab/navigation-map');
+const { maximumZoom } = require('../../native/javi-carlab/navigation-bmw-map');
+const { Recorder, imageById } = require('../../native/javi-carlab/vendor/kit_record');
+const { roadReferences } = require('../../native/javi-carlab/navigation-nds-road-references');
+const { pack, nearbyRoadNames } = require('../../native/javi-carlab/cockpit-nds-worker');
+const { tileId, decodeRoads } = require('../../native/javi-carlab/cockpit-nds-tiles');
+const { memberRequests } = require('../../native/javi-carlab/cockpit-nds-source');
+const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+const { EventEmitter } = require('node:events');
+
+function namedPoint(latitude, longitude, name, { type = 14, id = 42, parent = 0, alternative } = {}) {
+    const field = (value, bits) => BigInt.asUintN(bits, BigInt(value)).toString(2).padStart(bits, '0');
+    const coordinate = value => field(Math.round(value * 2 ** 32 / 360), 32);
+    const bits = field(type, 16) + field(60, 6) + coordinate(longitude) + coordinate(latitude) + field(0, 26);
+    const entry = Buffer.from(name);
+    let framing = Buffer.from([0, 48, 0, 22, entry.length]);
+    const tail = [Buffer.from([0])];
+    if (type !== 14) {
+        const ref = Buffer.alloc(4);
+        ref.writeUInt32BE(parent * 4);
+        const collection = alternative ? [5, 3, 0, 22, entry.length] : [3, 0, 22, entry.length];
+        framing = Buffer.concat([Buffer.from([0x24]), ref, Buffer.from(collection)]);
+        if (alternative) {
+            const alias = Buffer.from(alternative);
+            tail.unshift(Buffer.from([0xc1, 0, 0, 1, alias.length]), alias);
+        }
+    }
+    const value = Buffer.concat([Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2))), framing, entry, ...tail]);
+    const record = Buffer.alloc(8);
+    record.writeUInt32LE(id);
+    record.writeUInt32LE(value.length, 4);
+    return Buffer.concat([record, value]);
+}
+
+test('the verified NDS name layout keeps longitude and latitude and skips unsupported collections', () => {
+    const bytes = namedPoint(37.68, -.94, 'Lugar de prueba');
+    const [point] = [].concat(...decodeNames(bytes).values());
+    assert.equal(point.name, 'Lugar de prueba');
+    assert.ok(Math.abs(point.latitude - 37.68) < 1e-6);
+    assert.ok(Math.abs(point.longitude + .94) < 1e-6);
+    assert.throws(() => decodeNames(bytes.subarray(0, bytes.length - 1)), /length/);
+    bytes[8 + 14] = 15;
+    assert.equal(decodeNames(bytes).size, 0);
+});
+
+test('BMW municipalities and their local places use the proper anchors at each map scale', () => {
+    const bytes = Buffer.concat([
+        namedPoint(38, -.93, 'Población', { type: 9, id: 64, parent: 11, alternative: 'Town' }),
+        namedPoint(38, -.94, 'Población', { type: 10, id: 65, parent: 64 }),
+        namedPoint(38, -.95, 'Parque'),
+        namedPoint(38, -.96, 'Inválido', { type: 10, id: 66, parent: 66 })
+    ]);
+    const places = [].concat(...decodeNames(bytes).values());
+    assert.deepEqual(places.map(p => [p.name, p.kind, p.parent]), [
+        ['Población', 'municipality', 11], ['Población', 'settlement', 64], ['Parque', undefined, undefined]
+    ]);
+    const engine = createMapLabels(), cv = new Recorder(600, 400), entries = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.ink) entries.push({ text, x, size }); };
+    cv.textWidth = text => text.length * 7;
+    const features = places.map((p, i) => ({ ...p, region: 'fixture', screen: [140 + i * 120, 110] }));
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const projection = { screen: f => f.screen };
+    const drawn = zoom => {
+        entries.length = 0;
+        engine.draw(cv, features, [], box, projection, zoom, false, []);
+        return entries.slice();
+    };
+    assert.deepEqual(drawn(13), [{ text: 'Población', x: 140, size: 21 }]);
+    assert.deepEqual(drawn(15), [{ text: 'Población', x: 140, size: 21 }, { text: 'Parque', x: 380, size: 15 }]);
+    assert.equal(drawn(15.55)[0].x, 140, 'small zoom changes keep the previous anchor');
+    assert.deepEqual(drawn(16), [{ text: 'Población', x: 260, size: 17 }, { text: 'Parque', x: 380, size: 15 }]);
+    assert.equal(drawn(15.45)[0].x, 260);
+    engine.clear();
+});
+
+test('casings in a mixed-class crossing are all painted before the fills', () => {
+    const roads = [
+        { kind: 'local', points: [[50, 0], [50, 100]] },
+        { kind: 'highway', points: [[0, 50], [100, 50]] }
+    ];
+    const area = { x: 0, y: 0, w: 100, h: 100 }, calls = [];
+    const cv = { line: (...args) => calls.push(args) };
+    const copy = ([x, y], target) => { target[0] = x; target[1] = y; return target; };
+    const projection = { groundInto: copy, displayInto: copy, near: Infinity, strokeScale: () => 1, overlaps: () => true };
+    const styles = roadStyles(17.5, day);
+    assert.equal(drawMapRoads(cv, area, projection, roads, styles), true);
+    assert.deepEqual(calls.map(call => call[5]),
+        [styles.local.casing, styles.highway.casing, styles.local.ink, styles.highway.ink]);
+    assert.ok(Math.abs(calls[0][4] - calls[2][4] - 2 * styles.local.edge) < 1e-7);
+    assert.equal(maximumZoom, 19.2);
+    assert.equal(roadStyles(12.5, night).local, undefined);
+    const below = roadStyles(15.999, day).highway.width, above = roadStyles(16.001, day).highway.width;
+    assert.ok(above > below && above - below < .01);
+});
+
+test('BMW bridge and tunnel records preserve relative paint order through the central tile transport', t => {
+    const fields = [[1, 8], [0x00a0, 17], [1, 8], [1, 8], [4, 16]];
+    for (const attr of [null, 0x6180, 0x0090, 0x00b0]) {
+        fields.push([0, 1], [attr === null ? 0 : 1, 1], [attr || 0, attr === null ? 8 : 17],
+            [2, 4], [0, 13], [0, 13], [4, 4], [11, 5], [0, 5]);
+    }
+    const bits = fields.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    const raw = Buffer.concat([Buffer.from([0x40, 0, 0, 0, 5]),
+        Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)))]);
+    const key = tileId(13, 0, 0);
+    const input = decodeRoads(raw, key, undefined, true);
+    assert.deepEqual(input.map(road => road.structure), ['tunnel', undefined, 'bridge', undefined]);
+    assert.ok(decodeRoads(raw, key).every(road => road.structure === undefined));
+
+    const requests = [], child = new EventEmitter();
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    loader.update([key], 0, { viewRoads: true });
+    child.emit('message', { seq: requests[0].seq, tiles: pack([[key, { roads: input, terrain: [] }]], [key]), version: 'v' });
+    const roads = loader.roads([key]);
+    assert.deepEqual(roads.map(road => road.structure), ['tunnel', undefined, 'bridge', undefined]);
+    assert.ok(!roads[0].nameKey && !roads[0].numberKey);
+
+    const camera = { ...input[0].points[0], zoom: 14.8, bearing: 25 };
+    const area = { x: 0, y: 0, w: 1050, h: 500 }, styles = roadStyles(camera.zoom, day);
+    const projection = Object.assign({ overlaps: () => true }, cameraProjection({ ...camera, viewport: area }));
+    const calls = [], cv = { line: (...args) => calls.push(args) };
+    assert.equal(drawMapRoads(cv, area, projection, roads.slice(0, 3), styles), true);
+    const highway = styles.highway, arterial = styles.arterial;
+    assert.deepEqual(calls.map(call => call[5]), [
+        [130, 152, 167, 145], [174, 191, 204, 145], arterial.casing, arterial.ink, highway.casing, highway.ink
+    ]);
+    assert.ok(calls[4][4] > calls[0][4]);
+});
+
+test('bridge casing is filled at a unique connected endpoint and remains intact at separate crossings', () => {
+    const make = (kind, points, extra) => Object.assign({ kind, points: points.map(mercator => ({ mercator })) }, extra);
+    const bridge = make('highway', [[48, 62], [104, 62]], { structure: 'bridge', numberKey: 'member:9' });
+    const surface = make('highway', [[16, 61], [48, 62]], { numberKey: 'member:9' });
+    const crossing = make('local', [[76, 22], [76, 100]]);
+    const ambiguous = make('highway', [[22, 57], [48, 62]], { numberKey: 'member:9' });
+    const area = { x: 0, y: 0, w: 140, h: 120 }, styles = roadStyles(17.5, day);
+    const copy = ([x, y], target) => { target[0] = x; target[1] = y; return target; };
+    const projection = { groundInto: (point, target) => copy(point.mercator, target), displayInto: copy,
+        screen: point => point.mercator, near: Infinity, strokeScale: () => 1, overlaps: () => true };
+    const draw = roads => {
+        const calls = [];
+        drawMapRoads({ line: (...args) => calls.push(args) }, area, projection, roads, styles);
+        return calls;
+    };
+    const base = draw([crossing, bridge]), joined = draw([crossing, bridge, surface]);
+    assert.equal(base.length, 4, 'the crossing keeps both outlines and fills on individual passes');
+    assert.equal(joined.length, 7);
+    assert.deepEqual(joined.slice(-3, -1), base.slice(-2), 'the bridge stroke over the crossing is untouched');
+    const [x, y, next, nextY, width, color] = joined[6];
+    assert.equal(x, 48); assert.equal(y, 62);
+    assert.ok(next > 45 && next < 47 && nextY < 62);
+    assert.equal(width, styles.highway.width);
+    assert.equal(color, styles.highway.ink);
+    assert.equal(draw([crossing, bridge, { ...surface, numberKey: 'member:7' }]).length, 6);
+    assert.equal(draw([crossing, bridge, surface, ambiguous]).length, 8);
+    assert.equal(draw([crossing, bridge, make('highway', [[48, 28], [48, 62]])]).length, 6);
+});
+
+test('road projection reuses shared vertices and preserves both perspective and viewport clipping', () => {
+    const area = { x: 0, y: 0, w: 1050, h: 500 };
+    const projection = cameraProjection({ latitude: 0, longitude: 0, zoom: 16, perspective: true, viewport: area });
+    const points = [[-20, 200], [-10, 260], [40, 260], [100, 240], [700, 300]].map(point => ({
+        mercator: projection.toWorld(point).map(value => value / projection.scale)
+    }));
+    points.push({ mercator: [128, 128 + (projection.near + 4) / projection.scale] },
+        { mercator: [128, 128 + (projection.near + 8) / projection.scale] });
+    const grounds = points.map(projection.ground), calls = [], expected = [], style = { width: 3, edge: 0, ink: day.rail };
+    assert.ok(grounds[5][1] > projection.near && grounds[4][1] <= projection.near);
+    for (let i = 1; i < grounds.length; i++) {
+        const segment = projection.segment(grounds[i - 1], grounds[i]);
+        const clipped = segment && clipSegment(segment[0], segment[1], area);
+        if (!clipped) continue;
+        const [a, b] = clipped;
+        expected.push([a[0], a[1], b[0], b[1], style.width * projection.strokeScale((a[1] + b[1]) / 2), style.ink]);
+    }
+    let projected = 0;
+    const copy = Object.assign({ overlaps: () => true }, projection, { displayInto(point, target) {
+        projected++;
+        return projection.displayInto(point, target);
+    } });
+    assert.equal(drawMapRoads({ line: (...args) => calls.push(args) }, area, copy,
+        [{ kind: 'local', points }], { local: style }), true);
+    assert.equal(projected, 5);
+    assert.equal(calls.length, 4);
+    assert.deepEqual(calls, expected);
+});
+
+test('BMW railway geometry keeps its own layer and does not displace ancestor roads', t => {
+    const bits = [[0, 8], [1, 8], [5, 8], [1, 16], [0, 1], [2, 4], [0, 13], [0, 13],
+        [3, 4], [5, 4], [0, 4]].map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    const payload = Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)));
+    const raw = Buffer.concat([Buffer.from([0x40, 0, 0, 0, 5]), payload]);
+    const parent = tileId(11, 0, 0), fine = tileId(13, 0, 0);
+    const tracks = decodeRoads(raw, fine, undefined, true);
+    assert.deepEqual(tracks.map(track => track.kind), ['rail']);
+    assert.deepEqual(decodeRoads(raw, fine).map(track => track.kind), ['road']);
+
+    const request = [], child = new EventEmitter();
+    child.send = value => request.push(value);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    loader.update([fine], 0, { viewRoads: true });
+    const roads = [{ kind: 'local', points: tracks[0].points }];
+    const response = pack([[fine, { roads: tracks, terrain: [] }], [parent, { roads, terrain: [] }]], [fine]);
+    child.emit('message', { seq: request[0].seq, tiles: response, version: 'v' });
+    assert.deepEqual(loader.railways([fine]).map(line => line.kind), ['rail']);
+    assert.deepEqual(loader.roads([fine]).map(line => line.kind), ['rail', 'local']);
+
+    const calls = [], cv = { line: (...args) => calls.push(args) };
+    const area = { x: 4, y: 0, w: 40, h: 20 }, projection = { screen: point => point, overlaps: () => true };
+    const style = railwayStyle(17, day);
+    assert.equal(railwayStyle(12, night), undefined);
+    drawMapRailways(cv, area, projection, [{ points: [[0, 10], [13, 10], [33, 10]] }], style);
+    assert.deepEqual(calls.map(call => [call[0], call[2], call[5]]),
+        [[4, 8, day.rail], [12, 13, day.rail], [13, 20, day.rail], [24, 32, day.rail]]);
+    assert.equal(drawMapRoads(cv, area, projection, [{ kind: 'rail', points: [[0, 10], [33, 10]] }], roadStyles(17, day)), false);
+    assert.equal(calls.length, 4);
+});
+
+test('BMW watercourses inherit independently of the street network and draw only in their own layer', t => {
+    const fields = [[0, 8], [1, 8], [16, 8], [1, 16], [0, 1], [2, 4], [0, 13], [0, 13],
+        [3, 4], [5, 4], [3, 4]];
+    const bits = fields.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    const payload = Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)));
+    const raw = Buffer.concat([Buffer.from([0x40, 0, 0, 0, 5]), payload]);
+    const parent = tileId(11, 0, 0), fine = tileId(13, 0, 0);
+    const streams = decodeRoads(raw, fine, undefined, true);
+    assert.deepEqual(streams.map(line => line.kind), ['watercourse']);
+    assert.deepEqual(decodeRoads(raw, fine).map(line => line.kind), ['road']);
+
+    const requests = [], child = new EventEmitter();
+    child.send = value => requests.push(value);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    loader.update([fine], 0, { viewRoads: true });
+    const streets = [{ kind: 'local', points: streams[0].points }];
+    child.emit('message', { seq: requests[0].seq, tiles: pack([
+        [fine, { roads: streams, terrain: [] }], [parent, { roads: streets, terrain: [] }]
+    ], [fine]), version: 'v' });
+    assert.deepEqual(loader.watercourses([fine]).map(line => line.kind), ['watercourse']);
+    assert.deepEqual(loader.roads([fine]).map(line => line.kind), ['watercourse', 'local']);
+    assert.equal(watercourseStyle(11.6, day), undefined);
+    assert.ok(watercourseStyle(16, day).width > watercourseStyle(13, day).width);
+    const calls = [], cv = { line: (...args) => calls.push(args) };
+    const area = { x: 0, y: 0, w: 1050, h: 500 };
+    const camera = { ...streams[0].points[0], zoom: 16, perspective: false, viewport: area };
+    const projection = Object.assign({ overlaps: () => true }, cameraProjection(camera));
+    const style = watercourseStyle(16, night), lines = loader.watercourses([fine]);
+    assert.equal(drawMapRoads(cv, area, projection, lines, roadStyles(16, night)), false);
+    assert.equal(drawMapWatercourses(cv, area, projection, lines, style), true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][5], night.terrain.water);
+});
+
+test('labels avoid protected UI, keep alternate placements and use the short upright angle', () => {
+    const renderer = new Recorder(600, 400), engine = createMapLabels();
+    const seen = [];
+    renderer.text = (text, x, y, size, color) => seen.push({ text, x, y, color });
+    renderer.textWidth = text => text.length * 7;
+    const projection = { screen: f => f.screen };
+    const features = [
+        { name: 'Lugar validado', latitude: 38, longitude: 0, screen: [200, 125] },
+        { name: 'Lugar validado', latitude: 38, longitude: .02, screen: [286, 125] }
+    ];
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const obstacles = [{ x: 151, y: 113, w: 97, h: 21 }];
+    engine.draw(renderer, features, [], box, projection, 17, false, obstacles);
+    const ink = () => seen.filter(item => item.color === day.label.ink);
+    assert.equal(ink().length, 1);
+    const chosen = ink()[0];
+    assert.ok(Math.abs(chosen.y - (125 + 15 * .29)) >= 20 || chosen.x > 265);
+    seen.length = 0;
+    engine.draw(renderer, features, [], box, projection, 17, false, []);
+    assert.deepEqual(ink()[0], chosen, 'retain a valid alternate position');
+    assert.ok(lineCandidates([400, 200], [50, 60], 90)
+        .every(p => Math.abs(p[2]) < Math.PI / 2));
+    assert.deepEqual(lineCandidates([10, 10], [40, 35], 90), []);
+    assert.equal(crosses(rectangle(140, 80, 90, 10, .7), rectangle(140, 80, 90, 10, .8)), true);
+    assert.equal(crosses(rectangle(140, 80, 90, 10, .7), rectangle(128, 99, 90, 10, .7)), false);
+    engine.clear();
+});
+
+test('current-road labels are confined to the BMW route before the next maneuver and release rotated images', () => {
+    const at = { latitude: 37, longitude: -1 };
+    const route = [at, { latitude: 37.0008, longitude: -.998 },
+        { latitude: 37.002, longitude: -.996 }];
+    const parts = currentRoadParts(route, at, 120, 'Calle del ensayo');
+    assert.equal(parts.length, 1);
+    assert.ok(parts[0].to.longitude > at.longitude && parts[0].to.longitude < route[1].longitude);
+    assert.deepEqual(currentRoadParts(route, { latitude: 37.005, longitude: -1 }, 120, 'Calle del ensayo'), []);
+    const engine = createMapLabels(), cv = new Recorder(600, 400);
+    const start = imageById.size;
+    engine.draw(cv, [], parts, { x: 0, y: 0, w: 600, h: 400 }, {
+        ground: p => p, segment: () => [[80, 300], [425, 120]]
+    }, 17, true, []);
+    assert.equal(imageById.size, start + 1);
+    assert.equal(cv.images.size, 1);
+    engine.clear();
+    assert.equal(imageById.size, start);
+});
+
+test('central map probes only the indexed ancestor member for an unlisted detailed tile', () => {
+    const city = tileId(11, 1, 441), neighbor = tileId(11, 2, 441);
+    const fine = tileId(13, 4, 1767), outside = tileId(11, 4, 441);
+    const rows = [
+        { tile: { level: 9, x: 0, y: 110 }, width: 1, height: 1, file: 'regional.NDS' },
+        { tile: { level: 11, x: 2, y: 441 }, width: 1, height: 1, file: 'explicit.NDS' }
+    ];
+    const keys = [city, fine, neighbor, outside];
+    const request = memberRequests(keys, rows, true);
+    assert.deepEqual([...request.files].map(([file, keys]) => [file, [...keys]]),
+        [['regional.NDS', [city, fine]], ['explicit.NDS', [neighbor]]]);
+    assert.equal(request.associated.has(outside), false);
+    assert.deepEqual([...memberRequests(keys, rows).associated.keys()], [neighbor]);
+});
+
+test('a dense BMD parent sends complete nearby street lines and replaces the previous window slice', t => {
+    const level = 13, first = tileId(level, 0, 0), second = tileId(level, 1, 0);
+    const parent = tileId(11, 0, 0);
+    const line = (start, end) => ({ kind: 'local', points: ['a', 'b', 'c'].map((_, i) => ({
+        longitude: start + (end - start) * i / 2, latitude: .005 + i * .0002
+    })) });
+    const roadA = line(.004, .011), roadB = line(.026, .035);
+    const elsewhere = Array.from({ length: 13340 }, () => line(.076, .081));
+    const tiles = [[parent, { terrain: [], roads: elsewhere.concat(roadA, roadB) }]];
+    assert.equal(pack(tiles)[0][1].length, 0, 'unchanged contract for the cockpit');
+    const a = pack(tiles, [first]), b = pack(tiles, [second]);
+    assert.equal(a[0][3], true); assert.equal(b[0][3], true);
+    assert.deepEqual(a[0][1], [['local', 5000, 4000, 5200, 7500, 5400, 11000]]);
+    assert.deepEqual(b[0][1], [['local', 5000, 26000, 5200, 30500, 5400, 35000]]);
+    const child = new EventEmitter(), requests = [];
+    child.send = value => requests.push(value);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    loader.update([first], 0, { viewRoads: true });
+    assert.equal(requests[0].viewRoads, true);
+    child.emit('message', { seq: requests[0].seq, tiles: a, version: 'v' });
+    const [before] = loader.roads([first]);
+    loader.update([second], 1000, { viewRoads: true });
+    child.emit('message', { seq: requests[1].seq, tiles: b, version: 'v' });
+    assert.equal(loader.roads([second]).length, 1);
+    assert.notDeepEqual(loader.roads([second])[0], before);
+});
+
+test('BMD street name references bind through sparse line IDs and drop conflicting attributes', () => {
+    const header = (mode, count) => Buffer.from([(mode << 6) | (count >> 2), (count & 3) << 6]);
+    const entry = (keys, id, grouped) => {
+        const bytes = Buffer.alloc(keys.length * 2 + 4);
+        keys.forEach((key, index) => bytes.writeUInt16BE(key, index * 2));
+        bytes.writeUInt32BE(id, keys.length * 2);
+        return grouped ? Buffer.concat([Buffer.from([keys.length]), bytes]) : bytes;
+    };
+    const modeZero = Buffer.concat([header(0, 3), entry([19], 300), entry([21], 302), entry([160], 400)]);
+    const modeOne = Buffer.concat([header(1, 1), entry([19, 20, 160, 180], 400, true)]);
+    const number = Buffer.concat([header(0, 1), entry([19], 701)]);
+    const blob = Buffer.concat([Buffer.alloc(32), modeZero, modeOne, number]);
+    const reader = (values, extra = {}) => ({ read: () => values.shift(), ...extra });
+    const ranges = reader([2, 19, 21, 160, 160], { end() {} });
+    const attributes = reader([1, 0x96, 8, 32, 1, 0x96, 8, 32 + modeZero.length,
+        1, 0x90, 8, 32 + modeZero.length + modeOne.length],
+        { var15: () => 3, bytePosition: () => 32, limit: blob.length });
+    const { names, numbers } = roadReferences(blob, ranges, attributes, 4);
+    assert.deepEqual([...names], [[0, 0], [2, 302], [3, 400], [1, 400]]);
+    assert.deepEqual([...numbers], [[0, 701]]);
+
+    const named = Buffer.alloc(20); named.writeUInt16BE(11);
+    const first = Buffer.from('Carrer Major'), second = Buffer.from('Calle Mayor');
+    const record = Buffer.concat([named, Buffer.from([0x50, 0x30, 22, first.length]), first,
+        Buffer.from([1, 0x80, 11, second.length]), second, Buffer.from([0])]);
+    assert.equal(roadText(record), 'Carrer Major');
+    assert.equal(roadText(record.subarray(0, -2)), undefined);
+});
+
+function numberedRoad(prefix, body, suffix = '') {
+    const header = Buffer.alloc(20); header.writeUInt16BE(11);
+    const field = text => Buffer.concat([Buffer.from([text.length]), Buffer.from(text)]);
+    const decoded = Buffer.concat([Buffer.from([0x01, 0x8c, 0x00, suffix ? 0xb6 : 0xb4, 0, 91]),
+        field(prefix), field(body), suffix ? field(suffix) : Buffer.alloc(0), Buffer.alloc(2)]);
+    const shifted = Buffer.alloc(decoded.length);
+    for (let i = 0; i < decoded.length; i++) shifted[i] = (decoded[i] >>> 3) | ((decoded[i - 1] & 7) << 5);
+    return Buffer.concat([header, shifted]);
+}
+
+test('the verified NDS road-number format preserves its prefix and optional suffix', () => {
+    assert.equal(roadNumberText(numberedRoad('AP-', '7')), 'AP-7');
+    assert.equal(roadNumberText(numberedRoad('N-', '340', 'a')), 'N-340a');
+    assert.equal(roadNumberText(numberedRoad('RM-', '11')), 'RM-11');
+    assert.equal(roadNumberText(numberedRoad('RM-', '11', '?')), undefined);
+    const record = numberedRoad('CV-', '725');
+    record[record.length - 1] = 128;
+    assert.equal(roadNumberText(record), undefined);
+});
+
+test('street name replies belong to the requested map window and never replace line geometry', t => {
+    const key = tileId(13, 0, 0), ids = [key], child = new EventEmitter(), requests = [];
+    child.send = value => requests.push(value);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const detail = centre => ({ viewRoads: true, names: true, roadNameCentre: [0, centre] });
+    const road = { kind: 'local', nameKey: 'member.NDS:312', numberKey: 'member.NDS:45',
+        points: [{ latitude: .005, longitude: 0 }, { latitude: .01, longitude: .02 }] };
+    const distant = { ...road, nameKey: 'member.NDS:999', numberKey: undefined,
+        points: road.points.map(point => ({ ...point, longitude: point.longitude + .05 })) };
+    const packed = pack([[key, { roads: [distant, road], terrain: [] }]], ids);
+    assert.deepEqual(nearbyRoadNames(packed, [0, 0]), [road.numberKey, road.nameKey, distant.nameKey]);
+    assert.deepEqual(nearbyRoadNames(packed, [0, 0], true), [road.numberKey]);
+    loader.update(ids, 0, detail(0));
+    child.emit('message', { seq: requests[0].seq, tiles: packed, version: 'v' });
+    const original = loader.roads(ids)[1];
+    loader.update(ids, 350, detail(2000));
+    child.emit('message', { seq: requests[0].seq, mapNames: [], roadNames: [[road.nameKey, 'Anterior']], version: 'v' });
+    assert.deepEqual(loader.namedRoads(ids), []);
+    child.emit('message', { seq: requests[1].seq, tiles: packed, version: 'v' });
+    child.emit('message', { seq: requests[1].seq, mapNames: [], roadNames: [[road.nameKey, 'Calle nueva'], [road.numberKey, 'CV-725']], version: 'v' });
+    assert.equal(loader.namedRoads(ids)[0].text, 'Calle nueva');
+    assert.strictEqual(loader.namedRoads(ids)[0].points, original.points);
+    assert.deepEqual(loader.namedRoads(ids).map(({ text, shield }) => [text, !!shield]), [['Calle nueva', false], ['CV-725', true]]);
+    assert.strictEqual(loader.roads(ids)[1], original);
+    loader.update(ids, 700, detail(4000));
+    child.emit('message', { seq: requests[2].seq, tiles: packed, version: 'new' });
+    assert.deepEqual(loader.namedRoads(ids), []);
+});
+
+test('street labels join aligned short pieces, respect road class and never cross a sharp bend', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const points = [[-20, 120], [60, 120], [130, 120], [230, 120], [230, 162]];
+    assert.deepEqual(streetSections(points, projection, box, 90).map(part => part.run), [[[0, 120], [230, 120]]]);
+    const cv = new Recorder(600, 400), engine = createMapLabels(), labels = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) labels.push({ x, y, text }); };
+    cv.textWidth = text => text.length * 7;
+    const streets = [{ id: 'file:1', kind: 'local', text: 'Ronda del ensayo', points }];
+    engine.draw(cv, [], [], box, projection, 16, false, [], [], streets);
+    assert.deepEqual(labels, []);
+    engine.draw(cv, [], [], box, projection, 17, false, [], [], streets);
+    assert.deepEqual(labels.map(label => label.text), ['Ronda del ensayo']);
+    assert.ok(labels[0].x < 230 && labels[0].y < 120);
+    engine.clear();
+});
+
+
+test('road shields appear at regional zoom and share the obstacle and duplicate rules', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const cv = new Recorder(600, 400), engine = createMapLabels(), labels = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.shieldInk) labels.push(text); };
+    cv.textWidth = text => text.length * 7;
+    const points = [[240, 160], [257, 165]];
+    const roads = [
+        { id: 'm:1', kind: 'highway', text: 'AP-7', points, shield: true },
+        { id: 'm:2', kind: 'highway', text: 'AP-7', points, shield: true },
+        { id: 'm:3', kind: 'local', text: 'CV-725', points, shield: true }
+    ];
+    engine.draw(cv, [], [], box, projection, 12, false, [], [], roads);
+    assert.deepEqual(labels, ['AP-7']);
+    labels.length = 0;
+    engine.draw(cv, [], [], box, projection, 12, false, [{ x: 100, y: 110, w: 340, h: 100 }], [], roads);
+    assert.deepEqual(labels, []);
+    engine.clear();
+});
+
+
+test('the software preview assigns shared terrain triangle pixels exactly once', () => {
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const { play } = require('./software-renderer');
+    const cv = new Recorder(24, 24), canvas = new Canvas(24, 24);
+    const points = [[3.5, 3.5], [19.5, 3.5], [3.5, 19.5], [19.5, 19.5]];
+    const rgba = [85, 180, 95, 160];
+    cv.clear('#102839');
+    cv.triangleStrip(points, rgba);
+    play(cv.words(), canvas);
+    const index = (x, y) => (y * canvas.w + x) * 4;
+    const pixel = (x, y) => [...canvas.d.subarray(index(x, y), index(x, y) + 4)];
+    const interior = pixel(7, 7);
+    assert.notDeepEqual(interior, pixel(2, 2));
+    for (let y = 5; y < 19; y++) for (let x = 5; x < 19; x++) assert.deepEqual(pixel(x, y), interior);
+});
+
+
+test('NDS POI records retain exact signed coordinates and stay within the requested cells', () => {
+    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const longitude = -1.697, latitude = 37.672;
+    const scale = 2 ** 32 / 360, east = Math.round(longitude * scale), north = Math.round(latitude * scale);
+    const tile = tileId(13, Math.floor(east / 2 ** 18), Math.floor(north / 2 ** 18));
+    const name = Buffer.from('Estación del ensayo'), record = Buffer.alloc(20 + name.length);
+    record.writeUInt32LE(42, 0); record.writeUInt32LE(12 + name.length, 4);
+    record.writeUInt32LE(14080, 8); record.writeInt32LE(east, 12); record.writeInt32LE(north, 16);
+    name.copy(record, 20);
+    const [poi] = decodePois(record, [tile], 'sample.NDS').get(tile);
+    assert.deepEqual([poi.id, poi.category, poi.name], ['sample.NDS:42:poi', 14080, 'Estación del ensayo']);
+    assert.ok(Math.abs(longitude - poi.longitude) < 1e-6 && Math.abs(latitude - poi.latitude) < 1e-6);
+    assert.throws(() => decodePois(record.subarray(0, -1), [tile], 'sample.NDS'), /record/);
+    assert.throws(() => decodePois(record, [], 'sample.NDS'), /coordinates/);
+});

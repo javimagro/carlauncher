@@ -1,5 +1,9 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.82
+
+- El mapa principal utiliza cartografía local BMW para carreteras por jerarquía, nombres, escudos, agua, parques, puentes, túneles y puntos de interés. La [evidencia y los pendientes](MAP_RENDERING_QUALITY_TRACKER.md) distinguen el replay local de las comprobaciones del i4.
+
 ## Versión de prueba 0.2.66
 
 - Mapa BMW con rumbo 3D, rumbo 2D y norte arriba. Se interpolan orientación, inclinación y escala. Al pulsar Centrar se recupera el zoom por velocidad tras un ajuste manual.

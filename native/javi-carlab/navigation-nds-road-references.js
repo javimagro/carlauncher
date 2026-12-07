@@ -1,0 +1,76 @@
+'use strict';
+
+function lineRanks(ranges, total) {
+    const rank = new Map(), count = ranges.read(16);
+    let next = 0, prior = -1;
+    for (let i = 0; i < count; i++) {
+        const first = ranges.read(16), last = ranges.read(16);
+        if (first <= prior || first > last || next + last - first >= total) throw Error('BMD line range');
+        for (let key = first; key <= last; key++) rank.set(key, next++);
+        prior = last;
+    }
+    ranges.end();
+    if (next !== total) throw Error('BMD line rank count');
+    return rank;
+}
+
+function readReferences(blob, start, end, rank, references) {
+    const mode = blob[start] >>> 6;
+    if (mode > 1 || start + 2 > end) return;
+    let count = (blob[start] << 2 | blob[start + 1] >>> 6) & 255, at = start + 2;
+    if (count & 128) {
+        if (at >= end) throw Error('BMD name count');
+        count = (count & 127) * 256 + ((blob[start + 1] << 2 | blob[at++] >>> 6) & 255);
+    }
+    for (let i = 0; i < count; i++) {
+        let size = mode ? blob[at++] : 1;
+        if (mode && size & 128) size = (size & 127) * 256 + blob[at++];
+        const valueAt = at + size * 2;
+        if (!size || valueAt + 4 > end) throw Error('BMD name references');
+        const name = blob.readUInt32BE(valueAt);
+        for (; at < valueAt; at += 2) {
+            const ordinal = rank.get(blob.readUInt16BE(at));
+            if (ordinal === undefined || !name) continue;
+            const old = references.get(ordinal);
+            if (old === undefined || old === name) references.set(ordinal, name);
+            else references.set(ordinal, 0);
+        }
+        at += 4;
+    }
+    if (at !== end) throw Error('BMD name block size');
+}
+
+function roadReferences(blob, ranges, attributes, total) {
+    const result = { names: new Map(), numbers: new Map() };
+    if (!ranges || !attributes || !total || total > 32768) return result;
+    const count = attributes.var15();
+    if (!count || count > 128) return result;
+    const blocks = [];
+    let prior = 0;
+    for (let i = 0; i < count; i++) {
+        const types = attributes.read(8);
+        const first = types ? attributes.read(16) : 0;
+        if (types > 1) attributes.skip((types - 1) * 16);
+        const target = attributes.read(4), offset = attributes.read(32) >>> 0;
+        if (offset <= prior || offset >= attributes.limit) throw Error('BMD attribute offset');
+        const field = types === 1 && target === 8 && (first === 0x96 ? 'names' : first === 0x90 ? 'numbers' : undefined);
+        blocks.push({ field, offset });
+        prior = offset;
+    }
+    if (blocks[0].offset !== attributes.bytePosition()) throw Error('BMD attribute directory');
+    if (!blocks.some(block => block.field)) return result;
+    const rank = lineRanks(ranges, total);
+    const malformed = new Set();
+    blocks.forEach(({ field, offset }, i) => {
+        if (!field || malformed.has(field)) return;
+        try {
+            readReferences(blob, offset, blocks[i + 1] ? blocks[i + 1].offset : attributes.limit, rank, result[field]);
+        } catch (_) {
+            result[field].clear();
+            malformed.add(field);
+        }
+    });
+    return result;
+}
+
+module.exports = { roadReferences };

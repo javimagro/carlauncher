@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal con capas BMW locales · 0.2.82
+
+- La versión añade jerarquía vial, nombres y escudos, superficies de uso del suelo, cauces, ferrocarril y puntos de interés con ficha local. Distingue puentes y túneles con los atributos confirmados en BMD. El seguimiento y el trazado se dibujan en el mapa principal con cámara continua. El lector compartido conserva la ruta de datos del cuadro.
+- El simulador y las muestras locales comprueban estética, colisiones, proyección, filtros y conservación de la geometría. [Mediciones y fuentes de cada capa](MAP_RENDERING_QUALITY_TRACKER.md).
+- Pendiente en MGU: comprobar continuidad y cadencia de presentación, detalle con la versión cartográfica instalada, y recepción de tráfico BMW durante guiado.
+
 ## Jardines urbanos del mapa principal · 0.2.81
 
 - La clase BMD `0x51` de Europe JOY 2026-4 coincide con grandes parques y jardines del [inventario de València](https://opendata.vlci.valencia.es/es/dataset/espais-verds-espacios-verdes). En el nivel 13 cubre el 89,1 % del Jardín del Turia y el 95,2 % de Cabecera. En Cartagena, las superficies municipales de jardín cotejadas carecen de un polígono equivalente en las teselas disponibles. No se infiere su contorno a partir de un POI.

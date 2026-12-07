@@ -4,8 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const { tileOrigin, tileParents, decodeRoads, decodeTerrain } = require('./cockpit-nds-tiles');
+const { createLocalPoiSource } = require('./navigation-nds-pois');
 const { createModelSource } = require('./navigation-nds-model-source');
 const { createReliefSource } = require('./navigation-nds-relief');
+const { createMapNameSource, createRoadNameSource } = require('./navigation-nds-names');
 
 const carMaps = '/mnt/dataro/hddata/nav/database/active';
 const maxBytes = 8 * 1024 * 1024;
@@ -40,24 +42,41 @@ function readIndex(buffer, dir) {
     return rows;
 }
 
-function memberRequests(keys, index) {
-    const files = new Map(), associated = new Map();
+function memberRequests(keys, index, useParentIndex) {
+    const files = new Map(), associated = new Map(), located = new Map();
+    function members(key) {
+        let matches = located.get(key);
+        if (!matches) {
+            const { level, x, y } = tileOrigin(key), wrap = Math.pow(2, level + 1);
+            matches = [];
+            for (const { tile, width, height, file } of index) {
+                if (level === tile.level && y >= tile.y && y < tile.y + height &&
+                    (x - tile.x + wrap) % wrap < width) matches.push(file);
+            }
+            located.set(key, matches);
+        }
+        return matches;
+    }
     for (const key of keys) {
-        const { level, x, y } = tileOrigin(key);
-        for (const row of index) {
-            const origin = row.tile;
-            const wrap = Math.pow(2, level + 1);
-            const dx = (x - origin.x + wrap) % wrap;
-            if (level !== origin.level || dx >= row.width || y < origin.y || y >= origin.y + row.height) continue;
-            if (!files.has(row.file)) files.set(row.file, new Set());
-            files.get(row.file).add(key);
+        let matches = members(key);
+        if (useParentIndex && !matches.length) {
+            // Some regional members contain detailed tiles without their own
+            // product-index row. Probe the exact ID in the nearest known member.
+            for (const parent of tileParents(key).slice(1)) {
+                matches = members(parent);
+                if (matches.length) break;
+            }
+        }
+        for (const file of matches) {
+            if (!files.has(file)) files.set(file, new Set());
+            files.get(file).add(key);
             associated.set(key, true);
         }
     }
     return { files, associated };
 }
 
-function readTileReply(buffer, requested, landCover) {
+function readTileReply(buffer, requested, landCover, viewRoads, member) {
     const results = new Map();
     let at = 0;
     while (at < buffer.length) {
@@ -67,7 +86,16 @@ function readTileReply(buffer, requested, landCover) {
         if (!requested.has(key) || !size || at + size > buffer.length) throw Error('NDS reply size');
         const blob = buffer.subarray(at, at + size);
         const tile = { roads: [], terrain: [] };
-        try { tile.roads = decodeRoads(blob, key); } catch (_) { /* Keep independent groups. */ }
+        try {
+            tile.roads = decodeRoads(blob, key, viewRoads ? 80000 : undefined, viewRoads);
+            if (viewRoads) {
+                const region = path.basename(member);
+                for (const road of tile.roads) {
+                    if (road.nameId) road.nameKey = region + ':' + road.nameId;
+                    if (road.numberId) road.numberKey = region + ':' + road.numberId;
+                }
+            }
+        } catch (_) { /* Keep independent groups. */ }
         try { tile.terrain = decodeTerrain(blob, key, landCover); } catch (_) { /* Keep independent groups. */ }
         results.set(key, tile);
         at += size;
@@ -82,7 +110,7 @@ function ancestors(keys) {
 }
 
 function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-read'), now = Date.now } = {}) {
-    let catalog, nextCheck = 0, cachedPoints = 0, landCover = false;
+    let catalog, nextCheck = 0, cachedPoints = 0, landCover = false, windowedRoads = false;
     const cache = new Map();
     function run(args, timeout = 1250) {
         return new Promise((resolve, reject) => {
@@ -102,16 +130,18 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             cache.delete(oldest);
         }
     }
-    return async function read(keys, details = {}) {
+    async function read(keys, details = {}) {
         const at = now();
-        if (landCover !== !!details.landCover) {
+        if (landCover !== !!details.landCover || windowedRoads !== !!details.viewRoads) {
             landCover = !!details.landCover;
+            windowedRoads = !!details.viewRoads;
             cache.clear(); cachedPoints = 0;
         }
         if (!catalog || at >= nextCheck) {
             const info = product(root);
             if (!catalog || catalog.version !== info.version) {
-                catalog = { version: info.version, dir: info.dir, rows: readIndex(await run(['index', info.file]), info.dir) };
+                const rows = readIndex(await run(['index', info.file]), info.dir);
+                catalog = { version: info.version, dir: info.dir, rows, members: new Map(rows.map(row => [path.basename(row.file), row.file])) };
                 cache.clear();
                 cachedPoints = 0;
             }
@@ -125,14 +155,14 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             if (old) { cache.delete(key); cache.set(key, old); available.set(key, old.tile); }
             else missing.add(key);
         }
-        const { files, associated } = memberRequests(missing, catalog.rows);
+        const { files, associated } = memberRequests(missing, catalog.rows, windowedRoads);
         const found = new Map(), incomplete = new Set();
         for (const [member, ids] of files) {
             const keys = Array.from(ids);
             for (let at = 0; at < keys.length; at += maxTilesPerRead) {
                 const batch = keys.slice(at, at + maxTilesPerRead);
                 try {
-                    const reply = readTileReply(await run(['tiles', member].concat(batch.map(String))), new Set(batch), landCover);
+                    const reply = readTileReply(await run(['tiles', member].concat(batch.map(String))), new Set(batch), landCover, windowedRoads, member);
                     for (const [id, tile] of reply) {
                         const previous = found.get(id);
                         if (!previous) found.set(id, tile);
@@ -164,7 +194,26 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             details.relief && readRelief(details.relief, catalog.dir, catalog.version)
         ]);
         return { version: catalog.version, tiles, models, relief, incomplete: incomplete.size > 0 };
+    }
+    let readNames;
+    read.mapNames = (keys, version) => {
+        if (!catalog || version !== catalog.version) return [];
+        if (!readNames) readNames = createMapNameSource(run);
+        return readNames(keys, memberRequests(ancestors(keys), catalog.rows).files.keys(), version);
     };
+    let roadNames;
+    read.roadNames = (keys, version) => {
+        if (!catalog || version !== catalog.version) return [];
+        if (!roadNames) roadNames = createRoadNameSource(run);
+        return roadNames(keys, catalog.members, version);
+    };
+    let localPois;
+    read.localPois = (keys, version) => {
+        if (!catalog || version !== catalog.version || !keys.length) return [];
+        if (!localPois) localPois = createLocalPoiSource(run);
+        return localPois(memberRequests(keys, catalog.rows, true).files, version);
+    };
+    return read;
 }
 
 module.exports = { createSource, readIndex, memberRequests };

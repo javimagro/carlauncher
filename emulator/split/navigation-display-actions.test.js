@@ -75,29 +75,23 @@ test('map speaker toggles only BMW voice, reflects confirmed state and keeps a r
     assert.equal(observer.snapshot().options.voiceGuidanceEnabled, true);
     assert.equal(ui.state.panel, 'route');
     assert.deepEqual(writes, [false, true, false]);
-    assert.match(notices[0], /silenciadas/); assert.match(notices[1], /activadas/); assert.match(notices[2], /no ha confirmado/);
+    assert.equal(notices.length, 1);
+    assert.match(notices[0], /no ha confirmado/);
 });
 
-test('HUD display panel uses only fresh known preferences and a setting reply keeps the panel open', () => {
+test('the settings menu omits HUD controls and guidance commands require fresh known preferences', () => {
     const commands = [], ui = createNavigationUI({ navigationCommand(c) { commands.push(c); return true; } }, () => {});
     const options = {}; displays.settings.forEach((s) => { options[s[0]] = false; });
     const nav = { state: 'inactive', points: [], theme: 'night', presentation: { options, available: true,
         hud: { ready: true, layout: null, mapSelected: null }, views: [{ id: 'any-name', target: 'HUD', type: 'HIGH_GUIDING', consistent: true, preview: false }] } };
     try {
         ui.update(nav, {}, true); ui.activate('settings'); controls(new Recorder(1960, 520), ui, nav);
-        const row = ui.state.buttons.find((b) => b.id === 'guidance-displays');
-        ui.touch('down', row.x + 10, row.y + 10); ui.touch('up', row.x + 10, row.y + 10); assert.equal(ui.state.panel, 'guidance-displays');
-        controls(new Recorder(1960, 520), ui, nav);
-        const known = ui.state.buttons.filter((b) => b.id.startsWith('guidance-setting:'));
-        assert.equal(known.length, 5); assert(known.every((b) => !b.disabled));
+        assert(!ui.state.buttons.some(b => b.id === 'guidance-displays' || b.id.startsWith('guidance-setting:')));
         ui.activate('guidance-setting:guidingPopupsEnabled'); assert.equal(commands.length, 1); assert.equal(commands[0].enabled, true);
         const c = { request: commands[0].request, busy: false, status: 'idle', error: '' };
-        ui.update({ ...nav, controls: c }, {}, true); assert.equal(ui.state.panel, 'guidance-displays');
+        ui.update({ ...nav, controls: c }, {}, true); assert.equal(ui.state.panel, 'settings');
         const unavailable = { state: 'unavailable', theme: 'auto', points: [] };
         ui.update(unavailable, {}, true);
-        controls(new Recorder(1960, 520), ui, unavailable);
-        const stale = ui.state.buttons.filter((b) => b.id.startsWith('guidance-setting:'));
-        assert.equal(stale.length, 5); assert(stale.every((b) => b.disabled));
         ui.activate('guidance-setting:guidingPopupsEnabled'); assert.equal(commands.length, 1);
         assert.equal(displays.validate(nav.presentation), true);
         assert.equal(displays.validate({ ...nav.presentation, views: [{ ...nav.presentation.views[0], target: 'MAIN' }] }), false);

@@ -1,18 +1,55 @@
 'use strict';
 
 const { map } = require('./drivehub-state');
-const searchWidth = 368;
+const searchWidth = 420;
 // Carlinkit panel proportions, adapted to the 1038 x 468 logical map surface.
 // Drawing, touch and camera padding share these bounds.
 function panel(state) {
-    const wide = state.keyboard || state.panel === 'detail' || state.panel === 'guidance-displays' || state.panel.indexOf('assistant') === 0;
+    const wide = state.keyboard || state.panel === 'detail', assistant = state.panel.indexOf('assistant') === 0;
     return { x: map.x + 78, y: map.y + 10,
-        w: wide ? 744 : state.panel === 'route' ? 380 : state.panel === 'suggestions' ? 440 : 420,
+        w: wide ? 744 : assistant ? 558 : state.panel === 'route' ? 380 : state.panel === 'suggestions' ? 440 : 420,
         h: map.h - 38 };
+}
+const settingRow = 40;
+const powerAction = 'minimum-power:';
+const minimumPowers = [0, 11, 22, 50, 100, 150, 200];
+const powerRows = [minimumPowers.slice(0, 4), minimumPowers.slice(4)].map(row => row.map(kw => powerAction + kw));
+let settingsHeight = 0;
+const settingsItems = [
+    { title: 'Navegación' },
+    { title: 'Añadir paradas de carga', ids: ['pref:charging'] },
+    { title: 'Utilizar peajes', ids: ['pref:tolls'] },
+    { title: 'Utilizar autopistas', ids: ['pref:motorways'] },
+    { title: 'Tema', ids: ['theme'] },
+    { title: 'Mínimo al destino', ids: ['arrival-down', 'arrival-up'] },
+    { title: 'Filtros de cargadores', gap: 20 },
+    { title: 'Potencia mínima', caption: true, height: 30 },
+    ...powerRows.map(ids => ({ ids, power: true, height: 48 })),
+    { title: 'Puntos de interés', gap: 20 },
+    { title: 'Cargadores', ids: ['pref:poi-charger'] },
+    { title: 'Aparcamientos', ids: ['pref:poi-parking'] },
+    { title: 'Gasolineras', ids: ['pref:poi-fuel'] },
+    { title: 'Otros puntos de BMW', ids: ['pref:poi-poi'] },
+    { title: 'Asistente', ids: ['assistant:settings'], gap: 20 }
+].map(item => {
+    const top = settingsHeight + (item.gap || 0), height = item.height || settingRow;
+    settingsHeight = top + height;
+    return Object.assign(item, { top, height });
+});
+function settingsBounds(state) {
+    const { x, y, w, h } = panel(state);
+    return { x: x + 12, y: y + 61, w: w - 24, h: h - 73 };
+}
+function settingsScroll(state, offset) {
+    return Math.max(0, Math.min(settingsHeight - settingsBounds(state).h, offset || 0));
 }
 function viewport(state) {
     const box = panel(state), inset = state.panel !== 'none' && !state.keyboard ? box.x + box.w + 18 : map.x + 78;
     return { x: inset, y: map.y + 64, w: map.x + map.w - 20 - inset, h: map.h - 112 };
+}
+function keyboardBounds() {
+    const x = map.x + 78, h = 244;
+    return { x, y: map.y + map.h - h - 12, w: map.x + map.w - x - 12, h };
 }
 function eta() {
     const h = 150;
@@ -28,4 +65,4 @@ function visibleResults(state) {
     const offset = Math.max(0, Math.min(state.offset, Math.max(0, list.length - pageSize(state))));
     return list.slice(offset, offset + pageSize(state)).map((item, i) => Object.assign({ number: offset + i + 1 }, item));
 }
-module.exports = { panel, viewport, eta, pageSize, listBounds, visibleResults, searchWidth };
+module.exports = { panel, viewport, keyboardBounds, eta, pageSize, listBounds, visibleResults, searchWidth, settingsItems, settingsBounds, settingsScroll, settingsHeight, minimumPowers, powerAction, powerRows };
