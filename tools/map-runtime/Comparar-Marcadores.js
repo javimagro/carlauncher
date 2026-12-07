@@ -82,6 +82,11 @@ async function capture() {
         connect() { this.ready = true; this.backend = 'id8'; this.targets = 'widget:2240x896'; this.emit('ready'); }
         image() { return 1; }
         pixels(id, rects, payload) {
+            if (!rects || !rects.length) {
+                if (payload.length !== cluster.d.length) throw Error('Tamaño de fotograma del cuadro incorrecto');
+                cluster.d.set(payload);
+                return true;
+            }
             let offset = 0;
             for (const rect of rects) {
                 const length = rect.w * rect.h * 4;
