@@ -931,6 +931,9 @@
   "recmgr": [
     "javi-carlab"
   ],
+  "restart": [
+    "javi-carlab.service"
+  ],
   "activate": [
     "node",
     "display-profile-install.js",

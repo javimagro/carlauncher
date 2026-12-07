@@ -38,6 +38,7 @@ async function run() {
             } else {
                 const payload = new Map((await untgz(packed, 128 * 1024 * 1024)).map(f => [f.name, f.data]));
                 const manifest = JSON.parse(payload.get('component.json'));
+                if (entry.id === 'javi-carlab') assert.deepEqual(manifest.restart, ['javi-carlab.service']);
                 for (const f of manifest.files) {
                     assert.equal(sha(payload.get('files/' + f.path)), f.sha256, f.path);
                     if (entry.preload || f.path.startsWith('bin/') && !f.path.includes('.')) assert.equal(f.mode, '0755', f.path);
