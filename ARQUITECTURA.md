@@ -1,5 +1,9 @@
 # Arquitectura de BMWLauncher para iDrive 8
 
+## Transiciones de navegación y avisos
+
+El ciclo de dibujo de la sesión anima las dos vistas del panel durante un máximo de 280 ms. Ajustes, Cargadores y la ficha se deslizan horizontalmente. La navegación usa fundido. La ficha conserva el estado de cámara e itinerario al entrar. La vista saliente cede la entrada mientras se compone su último estado visible. Los avisos de radar usan una revelación vertical de 230 ms en su espacio calculado y el recorte de AA mantiene coherentes el vídeo y el toque. Al ocultar la app se liberan las transiciones y sus recursos.
+
 ## Límites del asistente y de las imágenes
 
 El trabajador de conversación distingue reposo, captura y respuesta. Un turno termina cuando finaliza el proveedor y se han resuelto sus acciones. La sesión aplica la espera de cuota por proveedor. La cola IPC hacia el trabajador está limitada a 24 envíos en vuelo.

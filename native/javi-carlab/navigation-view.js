@@ -133,7 +133,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
             cv.roundRect(box.x + 14, box.y + box.h - 22, box.w - 28, 38, 9, p.surface);
             cv.text('Trazado disponible al iniciar el guiado', box.x + box.w / 2, box.y + box.h + 3, 18, p.secondary, center);
         }
-        panels.controls(cv, ui, nav, now);
+        panels.paintControls(cv, ui, nav, now);
         return;
     }
     const colors = palettes[nav.theme === 'day' ? 'day' : 'night'];

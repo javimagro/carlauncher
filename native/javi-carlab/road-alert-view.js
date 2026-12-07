@@ -1,6 +1,7 @@
 'use strict';
 
 const { map } = require('./drivehub-state');
+const { reveal } = require('./panel-motion');
 const layout = require('./navigation-layout');
 const gap = 8, full = { w: 378, h: 72 }, compact = { w: 184, h: 58 };
 const labels = { fixed_speed_camera: 'Radar fijo', red_light_camera: 'Radar de semáforo', average_speed_camera: 'Radar de tramo' };
@@ -99,4 +100,28 @@ function drawSign(cv, alert, box, night) {
     }
 }
 
-module.exports = { bmwBox, projectionLayout, drawSign };
+function createAlertMotion() {
+    const animation = reveal(230);
+    let shown;
+    return {
+        update(alert, now, blocked) {
+            if (blocked) { this.reset(); return null; }
+            if (alert) shown = alert;
+            const fraction = animation.update(!!alert, now);
+            if (!fraction && !alert && !animation.moving()) shown = undefined;
+            return shown ? { alert: shown, fraction } : null;
+        },
+        moving: animation.moving,
+        reset() { shown = undefined; animation.reset(); }
+    };
+}
+
+function drawSlidingSign(cv, alert, box, night, fraction = 1) {
+    if (!box || fraction <= 0) return;
+    if (fraction >= 1) { drawSign(cv, alert, box, night); return; }
+    cv.clip(box.x, box.y, box.w + 3, box.h + 4);
+    drawSign(cv, alert, Object.assign({}, box, { y: box.y - (1 - fraction) * (box.h + 4) }), night);
+    cv.noclip();
+}
+
+module.exports = { bmwBox, projectionLayout, drawSign, drawSlidingSign, createAlertMotion };

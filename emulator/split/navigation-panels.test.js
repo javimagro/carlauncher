@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fsCallbacks = require('node:fs');
 const fs = require('node:fs/promises'), os = require('node:os'), path = require('node:path');
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
-const { controls } = require('../../native/javi-carlab/navigation-panels');
+const { controls, paintControls } = require('../../native/javi-carlab/navigation-panels');
 const layout = require('../../native/javi-carlab/navigation-layout');
 const scene = require('../../native/javi-carlab/navigation-scene');
 const { project, fit } = require('../../native/javi-carlab/navigation-map');
@@ -429,7 +429,7 @@ test('itinerary rows only frame each point and route markers open independent BM
             update(detail);
             assert.deepEqual(r.ui.state.pointCard.detail, detail);
             assert.equal(pictures[pictures.length - 1].current(), true);
-            r.tap('point-close');
+            r.tap('point-back');
             assert.equal(r.sent[1].action, 'release-point-detail');
             assert.equal(pictures[pictures.length - 1].current(), false);
             update(detail);
@@ -443,6 +443,64 @@ test('itinerary rows only frame each point and route markers open independent BM
         r.tap('fit');
     }
     await Promise.resolve();
+});
+
+test('a map marker replaces the left itinerary and Back restores its overview through opposite transitions', t => {
+    const r = rig(); t.after(() => r.ui.close());
+    r.ui.state.panel = 'route';
+    const charger = { latitude: 40.55, longitude: -3.09, name: 'Estación seleccionada', charging: true };
+    const plan = { key: '2:1', charging: true, arrival: 12, origin };
+    r.receive({ status: 'preview', stops: [charger], plan });
+    function draw(now) {
+        const cv = new Recorder(1960, 520), labels = new Map(), drawText = cv.text.bind(cv);
+        cv.text = (label, x, ...rest) => { labels.set(label, x); return drawText(label, x, ...rest); };
+        paintControls(cv, r.ui, r.nav, now);
+        return labels;
+    }
+    const original = Object.assign({}, r.ui.state.camera);
+    const before = draw(1000);
+    const marker = scene.hits(r.ui.state).find(h => h.id === 'marker:itinerary:0');
+    assert(marker);
+    r.ui.touch('down', marker.x + 22, marker.y + 22);
+    r.ui.touch('up', marker.x + 22, marker.y + 22);
+    draw(1010);
+    const moving = draw(1150);
+    assert.equal(moving.get('Itinerario'), before.get('Itinerario'));
+    assert(moving.get('Información del lugar') < layout.panel(r.ui.state).x + 69);
+    assert(r.ui.animating());
+    const steady = draw(1290);
+    assert(!steady.has('Itinerario'));
+    assert(steady.get('Información del lugar') < layout.viewport(r.ui.state).x);
+    r.tap('point-back');
+    draw(1300);
+    const returning = draw(1440);
+    assert(returning.has('Itinerario'));
+    assert(returning.get('Información del lugar') < steady.get('Información del lugar'));
+    assert.equal(draw(1580).has('Información del lugar'), false);
+    assert.deepEqual(r.ui.state.camera, original);
+    assert.equal(r.ui.animating(), false);
+});
+
+test('settings slide horizontally and the navigation pane fades at its resting coordinate', t => {
+    const r = rig(); t.after(() => r.ui.close());
+    r.receive({});
+    function draw(now) {
+        const cv = new Recorder(1960, 520), labels = new Map(), paint = cv.text.bind(cv);
+        cv.text = (label, x, ...rest) => { labels.set(label, x); return paint(label, x, ...rest); };
+        paintControls(cv, r.ui, r.nav, now); return labels;
+    }
+    draw(1000);
+    r.ui.activate('settings');
+    draw(1010);
+    const moving = draw(1150), still = draw(1290);
+    assert(moving.get('Ajustes') < still.get('Ajustes'));
+    r.ui.activate('close');
+    draw(1300);
+    assert(draw(1440).get('Ajustes') < still.get('Ajustes'));
+    draw(1580);
+    r.ui.activate('route-panel');
+    draw(1600);
+    assert.equal(draw(1740).get('Itinerario'), draw(1880).get('Itinerario'));
 });
 
 test('a sustained low estimate offers a replan and never starts guidance', t => {

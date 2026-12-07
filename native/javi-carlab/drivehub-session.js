@@ -8,6 +8,8 @@ const { drawHome } = require('./drivehub-view.js');
 const { createTdt, waitingForVideo } = require('./tdtworld.js');
 const { createPlayer } = require('./tdt-player.js');
 const { createIsolatedPlayer } = require('./tdt-process.js');
+const { reveal } = require('./panel-motion');
+const { createAlertMotion } = require('./road-alert-view');
 const { createRoadAlerts } = require('./road-alerts');
 const { createPhotoLoader } = require('./photo-loader.js');
 const { createRadioUI } = require('./radio-ui.js');
@@ -82,6 +84,8 @@ module.exports = function createSession(gpu, options) {
     data.navigationUi = navigationUi;
     data.preconditioning = preconditioning;
     data.aaUi = aa;
+    data.menuMotion = reveal(280);
+    data.radarMotion = createAlertMotion();
     const roadAlerts = createRoadAlerts({ audio: options.assistantAudio }, () => { dirty = true; });
     let telemetryRecords;
     const currentVehicle = (now = Date.now()) => vehicleReadings(telemetryRecords, now);
@@ -269,6 +273,7 @@ module.exports = function createSession(gpu, options) {
         data.toast = undefined;
         data.roadAlert = null;
         roadAlerts.suspend();
+        data.radarMotion.reset(); data.menuMotion.reset();
         assistant.setVisible(false);
         provider.suspend(cockpit && cockpit.visible());
         confirmedOnScreen = false;
@@ -320,6 +325,7 @@ module.exports = function createSession(gpu, options) {
         }, 850);
         onScreen = confirmedOnScreen = false;
         roadAlerts.suspend();
+        data.radarMotion.reset(); data.menuMotion.reset();
         data.roadAlert = null;
         mapGesture = null;
         aa.update(false, data.diagnostics, true);
@@ -386,7 +392,7 @@ module.exports = function createSession(gpu, options) {
         const aaLoading = confirmedOnScreen && (aa.recoveryAnimationActive() || connectionAnimationActive(aa.connectionElapsed(now)));
         const bmwLoading = confirmedOnScreen && !data.diagnostics && aa.state.source === 'bmw' &&
             navigationUi.mapWaitElapsed(now) !== undefined;
-        const mapMoving = navigationUi.animating() && now - lastFrame >= 50;
+        const mapMoving = (navigationUi.animating() || data.menuMotion.moving() || data.radarMotion.moving()) && now - lastFrame >= 32;
         if (dirty || panel.animating() || mapMoving || now - lastFrame >= (voiceIndicator ? 50 : aaLoading || bmwLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
         photos.prune();
     }, 33);

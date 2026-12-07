@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-07 · Ficha lateral y movimiento de paneles
+
+- La ficha de un marcador sustituye al itinerario y la flecha Atrás restaura su enfoque, cámara y foco. La ficha se desliza desde la izquierda mientras el itinerario se desvanece. Al volver se invierte la transición.
+- Los diálogos de Ajustes y Cargadores entran hacia la derecha y salen hacia la izquierda. Los paneles de navegación se funden. El cartel de radar se desliza hacia abajo al aparecer y hacia arriba al retirarse. Las animaciones usan órdenes del renderer y se limpian al ocultar la vista.
+- Pruebas de entrada y salida, sentido de deslizamiento, hueco de la ficha y cámara restaurada. Capturas del simulador para ambas alturas. Para volver a la posición anterior de la ficha, reinstala la app y el motor de la [0.2.74](https://github.com/javimagro/carlauncher/releases/tag/v0.2.74). Fluidez física del i4 pendiente.
+
 ## 2026-12-07 · Fichas de puntos del itinerario
 
 - Comparado el flujo de Carlinkit en la revisión 788be1ca. Un toque en una fila del itinerario encuadra el punto sin abrir la ficha. Tocar el marcador abre los detalles sobre el mapa y conserva el itinerario. Se puede cerrar la ficha o recuperar la vista general. En un guiado iniciado por BMWLauncher se conserva el origen conocido.
