@@ -82,6 +82,11 @@ function makeImage(w, h, data) {
 }
 function dropImage(img) { imageById.delete(img.imageId); }
 
+function clipOutcode(point, left, top, right, bottom) {
+    const x = point[0], y = point[1];
+    return (x < left ? 1 : x > right ? 2 : 0) | (y < top ? 4 : y > bottom ? 8 : 0);
+}
+
 class Recorder {
     /**
      * w, h: logical size. opts.textScale: device pixels per logical pixel (text then uses the
@@ -188,20 +193,38 @@ class Recorder {
         this.u[i++] = pack(c);
         this.n = i; return this;
     }
-    /** Fill a solid triangle strip with the renderer's existing TRIS command. */
-    triangleStrip(points, color) {
+    /** Fill a solid triangle strip; clip may reject triangles outside an active clip. */
+    triangleStrip(points, color, clip) {
         if (points.length < 3) return this;
-        const packed = pack(color), count = points.length - 2;
-        this._grow(2 + count * 9);
+        const packed = pack(color), start = this.n;
+        this._grow(2 + (points.length - 2) * 9);
         const f = this.f, u = this.u;
-        let i = this.n;
-        u[i++] = OP.TRIS; u[i++] = count;
+        let i = start + 2, previous = 0, middle = 0;
+        // A pixel of slack covers the renderer's device-pixel scissor rounding.
+        const left = clip && clip.x - 1, top = clip && clip.y - 1;
+        const right = clip && clip.x + clip.w + 1, bottom = clip && clip.y + clip.h + 1;
+        if (clip) {
+            previous = clipOutcode(points[0], left, top, right, bottom);
+            middle = clipOutcode(points[1], left, top, right, bottom);
+        }
         for (let last = 2; last < points.length; last++) {
+            if (clip) {
+                const code = clipOutcode(points[last], left, top, right, bottom);
+                const outside = previous & middle & code;
+                previous = middle;
+                middle = code;
+                if (outside) continue;
+            }
             for (let vertex = last - 2; vertex <= last; vertex++) {
                 f[i++] = points[vertex][0]; f[i++] = points[vertex][1]; u[i++] = packed;
             }
         }
-        this.n = i; return this;
+        if (i > start + 2) {
+            u[start] = OP.TRIS;
+            u[start + 1] = (i - start - 2) / 9;
+            this.n = i;
+        }
+        return this;
     }
     /** Fill a triangle with interpolated colours at its vertices. */
     triangle(points, first, second = first, third = first) {

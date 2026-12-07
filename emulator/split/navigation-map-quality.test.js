@@ -706,6 +706,31 @@ test('motorway shields use the available space while close duplicates share a sl
     engine.clear();
 });
 
+test('terrain skips triangles beyond the clip while preserving the visible pixels', () => {
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const { play } = require('./software-renderer');
+    const full = new Recorder(128, 88), clipped = new Recorder(128, 88);
+    const box = { x: 16, y: 12, w: 96, h: 64 };
+    const rgba = [85, 180, 95, 160];
+    const strips = [
+        [[-100, 26], [-90, 48], [-26, 22], [-19, 62], [49, 39], [99, 91], [132, 83], [142, 113]],
+        [[35, -37], [52, -30], [49, -10], [66, -8], [60, 25], [87, 47]],
+        [[122, 18], [155, 32], [121, 37], [130, 59], [90, 66], [143, 71]],
+        [[-20, 45], [148, 45], [53, -15]]
+    ];
+    for (const cv of [full, clipped]) cv.clip(box.x, box.y, box.w, box.h);
+    for (const strip of strips) {
+        full.triangleStrip(strip, rgba);
+        clipped.triangleStrip(strip, rgba, box);
+    }
+    for (const cv of [full, clipped]) cv.noclip();
+    const before = new Canvas(128, 88), after = new Canvas(128, 88);
+    play(full.words(), before);
+    play(clipped.words(), after);
+    assert.deepEqual(after.d, before.d);
+    assert.ok(clipped.n < full.n, 'exclude geometry provably beyond one edge');
+});
+
 test('the software preview assigns shared terrain triangle pixels exactly once', () => {
     const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
     const { play } = require('./software-renderer');

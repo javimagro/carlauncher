@@ -634,3 +634,32 @@ El anclaje del Mar Menor está por debajo del panel en la captura local y se rec
 del agua visible. Los casos con entrantes, uniones de tesela, trazado superpuesto y paneles
 cubiertos se probaron con fixtures. Queda validar la colocación y el coste en la MGU, y ampliar
 la comprobación a nombres de superficie sin un tipo reconocible en su texto.
+
+### Recorte del terreno antes de enviarlo al Renderer
+
+El recorte anterior filtraba cada tira por sus límites completos. Una malla grande podía asomar en
+pantalla y enviar también todos sus triángulos exteriores. El grabador del mapa principal rechaza
+un triángulo solo si sus tres vértices están fuera por el mismo lado del rectángulo, con un píxel
+de margen. Conserva el orden, la geometría y los colores de los triángulos restantes. Se utiliza
+el comando TRIS existente y se protege el recorte real del Renderer.
+
+Comparación alternada con la 0.2.83 en PC y Node 8.16.2. Nueve escenas locales a zoom 12,5–18,2,
+140 poses por escena. En dos fotogramas por escena se comparó el rasterizado dentro del panel:
+18 comparaciones sin diferencias de píxeles. La regresión incluye un triángulo que cruza el panel
+cuyos tres vértices están fuera y tiras que rebasan cada lado.
+
+| Escena | Palabras del cuadro antes → después | p95 de generación en PC antes → después |
+| --- | ---: | ---: |
+| Alicante, cerca | 12.621 → 11.622 | 5,27 → 5,09 ms |
+| Salinas, costa | 1.012 → 616 | 1,34 → 1,21 ms |
+| Lorca, cerca | 1.504 → 1.243 | 1,86 → 2,07 ms |
+| Ondara | 42.618 → 41.358 | 28,29 → 21,95 ms |
+| Lorca, 3D | 97.088 → 96.332 | 39,33 → 38,05 ms |
+| València | 79.519 → 75.334 | 14,21 → 14,03 ms |
+| València, cerca | 4.419 → 4.221 | 1,49 → 1,67 ms |
+| Dénia, costa | 25.113 → 21.675 | 2,55 → 2,25 ms |
+| Lorca, lejos | 34.910 → 34.064 | 3,07 → 3,36 ms |
+
+Las palabras corresponden al fotograma 85 del recorrido de cada escena. La reducción del tamaño
+se comprobó en las nueve muestras. Los tiempos de generación variaron por escena. Queda medir
+el transporte y la cadencia de presentación en la MGU.

@@ -40,7 +40,7 @@ function drawMapTerrain(cv, projection, tiles, colors) {
         const left = area.x, right = left + area.w, top = area.y, bottom = top + area.h;
         if (points.every(p => p[0] < left) || points.every(p => p[0] > right) ||
             points.every(p => p[1] < top) || points.every(p => p[1] > bottom)) return;
-        cv.triangleStrip(points, color);
+        cv.triangleStrip(points, color, area);
         visible = true;
     }
     function strip(points, color) {
