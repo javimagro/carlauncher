@@ -345,7 +345,8 @@
         "Main_Instance"
       ],
       "attributes": {
-        "specialCategoryList": "r"
+        "specialCategoryList": "r",
+        "visibleCategories": "r"
       }
     },
     "de.bmw.infotainment.vehicle.Vehicle": {

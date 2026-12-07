@@ -257,8 +257,8 @@ test('an obsolete tile is rejected before its coordinates are accessed; its shar
 });
 
 test('BMD terrain distinguishes land, urban ground and water and preserves strip breaks', () => {
-    const fields = [[4, 8]];
-    for (const type of [0x9f, 0x34, 0x97, 0x84]) {
+    const fields = [[5, 8]];
+    for (const type of [0x9f, 0x34, 0x97, 0x84, 0x82]) {
         fields.push([type, 8], [1, 16], [0, 1], [6, 4], [100, 13], [50, 13], [3, 4], [0, 2]);
         for (const [dx, dy, flags] of [[5, 0, 0], [0, 5, 1], [7, 7, 0], [-4, 0, 0], [0, 4, 2]])
             fields.push([dx & 15, 4], [dy & 15, 4], [flags, 2]);
@@ -270,6 +270,8 @@ test('BMD terrain distinguishes land, urban ground and water and preserves strip
     const id = tileId(13, 658, 1633), decoded = decodeTerrain(blob, id);
     assert.deepEqual(decoded.map(mesh => [mesh.kind, mesh.points.length]),
         [['land', 3], ['land', 3], ['urban', 3], ['urban', 3], ['water', 3], ['water', 3]]);
+    assert.deepEqual(decodeTerrain(blob, id, true).slice(decoded.length).map(mesh => [mesh.kind, mesh.points.length]),
+        [['woodland', 3], ['woodland', 3]]);
     assert(decoded[1].points[0].longitude > decoded[0].points[2].longitude);
     assert(decoded[1].points[0].latitude > decoded[0].points[2].latitude);
     assert.throws(() => decodeTerrain(blob.subarray(0, -1), id), /BMD size/);

@@ -57,7 +57,7 @@ function memberRequests(keys, index) {
     return { files, associated };
 }
 
-function readTileReply(buffer, requested) {
+function readTileReply(buffer, requested, landCover) {
     const results = new Map();
     let at = 0;
     while (at < buffer.length) {
@@ -68,7 +68,7 @@ function readTileReply(buffer, requested) {
         const blob = buffer.subarray(at, at + size);
         const tile = { roads: [], terrain: [] };
         try { tile.roads = decodeRoads(blob, key); } catch (_) { /* Keep independent groups. */ }
-        try { tile.terrain = decodeTerrain(blob, key); } catch (_) { /* Keep independent groups. */ }
+        try { tile.terrain = decodeTerrain(blob, key, landCover); } catch (_) { /* Keep independent groups. */ }
         results.set(key, tile);
         at += size;
     }
@@ -82,7 +82,7 @@ function ancestors(keys) {
 }
 
 function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-read'), now = Date.now } = {}) {
-    let catalog, nextCheck = 0, cachedPoints = 0;
+    let catalog, nextCheck = 0, cachedPoints = 0, landCover = false;
     const cache = new Map();
     function run(args, timeout = 1250) {
         return new Promise((resolve, reject) => {
@@ -104,6 +104,10 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
     }
     return async function read(keys, details = {}) {
         const at = now();
+        if (landCover !== !!details.landCover) {
+            landCover = !!details.landCover;
+            cache.clear(); cachedPoints = 0;
+        }
         if (!catalog || at >= nextCheck) {
             const info = product(root);
             if (!catalog || catalog.version !== info.version) {
@@ -128,7 +132,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             for (let at = 0; at < keys.length; at += maxTilesPerRead) {
                 const batch = keys.slice(at, at + maxTilesPerRead);
                 try {
-                    const reply = readTileReply(await run(['tiles', member].concat(batch.map(String))), new Set(batch));
+                    const reply = readTileReply(await run(['tiles', member].concat(batch.map(String))), new Set(batch), landCover);
                     for (const [id, tile] of reply) {
                         const previous = found.get(id);
                         if (!previous) found.set(id, tile);

@@ -52,10 +52,16 @@ const validPoiId = p => p === undefined || p && typeof p.id === 'string' && /^[1
 const validPictures = v => v === undefined || Array.isArray(v) && v.length <= 4 && v.every(url =>
     typeof url === 'string' && url.length <= 2048 && /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s\\]*)?$/i.test(url));
 
+function validMapPois(data) {
+    return data === undefined || data && validPoint(data.origin) && Number.isFinite(data.at) &&
+        Array.isArray(data.items) && data.items.length <= 24 && data.items.every(p => validPoint(p) &&
+            typeof p.name === 'string' && p.name.length <= 140 && ['charger', 'parking', 'fuel', 'poi'].includes(p.type) &&
+            p.poiId && validPoiId(p.poiId) && p.id === p.poiId.sourceId + ':' + p.poiId.id);
+}
 function validControls(c) {
     if (c === undefined) return true;
     const text = (s, max) => typeof s === 'string' && s.length <= max;
-    if (!c || !Number.isSafeInteger(c.request) || typeof c.busy !== 'boolean' ||
+    if (!c || !Number.isSafeInteger(c.request) || typeof c.busy !== 'boolean' || !validMapPois(c.mapPois) ||
         !['idle', 'loading', 'results', 'detail', 'calculating', 'preview', 'guiding', 'error'].includes(c.status) ||
         !text(c.error, 140) || !text(c.query, 140) || !Array.isArray(c.results) || c.results.length > 32 ||
         !Array.isArray(c.stops) || c.stops.length > 24) return false;
@@ -78,7 +84,7 @@ function validControls(c) {
         !Array.isArray(c.managed.stations) || c.managed.stations.length > 12 ||
         c.managed.stations.some(s => !stop(s) || !Number.isSafeInteger(s.id)))) return false;
     if (c.selected !== null && (!validPoint(c.selected) || !text(c.selected.name, 140) || !text(c.selected.phone, 140))) return false;
-    if (c.selected && (c.selected.type !== undefined && !['charger', 'parking', 'poi', 'address'].includes(c.selected.type) ||
+    if (c.selected && (c.selected.type !== undefined && !['charger', 'parking', 'fuel', 'poi', 'address'].includes(c.selected.type) ||
         c.selected.id !== undefined && (!text(c.selected.id, 32) || !/^\d+:\d+$/.test(c.selected.id)))) return false;
     if (c.selected && c.selected.address != null) {
         const a = c.selected.address, p = a.optionPOILocation || a.optionLocation || a.contactLocation;

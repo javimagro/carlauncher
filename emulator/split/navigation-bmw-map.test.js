@@ -30,6 +30,7 @@ function deliver(child) {
     child.emit('message', { seq: request.seq, version: 'test',
         tiles: [[key, [['linked', 40410000, -3703000, 40410000, -3697000]],
             [['urban', 40409000, -3702000, 40409000, -3698000, 40411000, -3702000],
+                ['woodland', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800],
                 ['water', 40410000, -3700000, 40410000, -3699000, 40410500, -3700000]]]] });
 }
 
@@ -44,6 +45,7 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     assert.equal(ui.tiles.status().loading, true);
     assert.equal(child.requests.length, 1);
     assert.ok(child.requests[0].keys.length <= 64);
+    assert.equal(child.requests[0].landCover, true);
     deliver(child);
     assert.equal(ui.state.camera.zoom, streetZoom);
     assert.equal(ui.state.camera.perspective, true);
@@ -66,8 +68,8 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     assert.ok(day.includes(pack([233, 239, 244, 58])));
     const night = frame('night');
     assert.ok(night.includes(pack('#BAC8D1')));
-    for (const [words, surfaces] of [[day, ['#C4D2C9', '#E4E7EA', '#71A8C2']],
-        [night, ['#23332F', '#3B4756', '#205675']]]) {
+    for (const [words, surfaces] of [[day, ['#BBCFB9', '#E4E7EA', '#86BD80', '#479DC9']],
+        [night, ['#233B31', '#3B4756', '#326646', '#216792']]]) {
         assert.ok(surfaces.every(color => words.includes(pack(color))));
     }
     assert.equal(child.requests.length, 1);
@@ -91,6 +93,34 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     ui.activate('zoom-out');
     ui.update(nav, vehicle, false, 2600);
     assert.equal(ui.animating(), false);
+});
+
+test('BMW map requests nearby points once, draws a selectable POI and cancels when hidden', t => {
+    const child = worker(), sent = [];
+    const ui = createNavigationUI({ createNavigationMap: invalidate => createBmwMap(invalidate, () => child),
+        navigationCommand(command) { sent.push(command); return true; } }, () => {});
+    t.after(() => ui.close());
+    const cameraVehicle = { location, speed: 0 };
+    const controls = { request: 0, status: 'idle', results: [] };
+    ui.update({ ...nav, controls }, cameraVehicle, true, 1000);
+    deliver(child);
+    const render = () => drawNavigation(new Recorder(1960, 520), nav, cameraVehicle, 1, 2000, ui);
+    render();
+    const parking = { id: '1:17', poiId: { sourceId: 1, id: '17' }, name: 'Aparcamiento', type: 'parking', latitude: 40.411, longitude: -3.699 };
+    const frame = { ...nav, controls: { ...controls, mapPois: { origin: location, at: 1100, items: [parking] } } };
+    ui.update(frame, cameraVehicle, true, 1100);
+    ui.update(frame, cameraVehicle, true, 1150);
+    assert.deepEqual(sent, [{ action: 'map-pois', origin: location }]);
+    const scene = require('../../native/javi-carlab/navigation-scene');
+    const hit = scene.hits(ui.state).find(item => item.id === 'map-poi:1:17');
+    assert(hit);
+    render();
+    ui.touch('down', hit.x + 22, hit.y + 21); ui.touch('up', hit.x + 22, hit.y + 21);
+    assert.equal(sent.at(-1).action, 'select-map-poi');
+    assert.equal(sent.at(-1).id, '1:17');
+    ui.update(frame, cameraVehicle, false, 1200);
+    assert.equal(sent.at(-1).action, 'stop-map-pois');
+    assert.equal(scene.hits(ui.state).length, 0);
 });
 
 test('BMW panel distinguishes road widths at the same camera depth in both themes', (t) => {

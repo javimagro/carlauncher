@@ -45,6 +45,23 @@ function createNavigationUI(options, invalidate) {
     let displayRequest, acceptedRequest;
     let destinationHistory = [], usageRequest, plannedDestination, suggestionRequest = 0;
     let quickAt, quickOrigin, quickHistory, quickFavorites, operatorSearch;
+    let mapPoiAttempt, mapPoiOrigin;
+    function refreshMapPois(nav, now) {
+        const location = state.location, confirmed = nav.controls && nav.controls.mapPois;
+        const visible = course && on && state.panel === 'none' && state.camera && state.camera.zoom >= 15.5 && tiles.status().ready;
+        if (!visible || !location || !options.navigationCommand) {
+            state.mapPois = undefined;
+            if (mapPoiAttempt !== undefined) options.navigationCommand({ action: 'stop-map-pois' });
+            mapPoiAttempt = mapPoiOrigin = undefined;
+            return;
+        }
+        state.mapPois = confirmed && now >= confirmed.at && now - confirmed.at < 240000 && distance(location, confirmed.origin) < 1800 ? confirmed.items : undefined;
+        const elapsed = mapPoiAttempt === undefined ? Infinity : now - mapPoiAttempt;
+        if (!nav.controls || pending || nav.controls.busy || elapsed < 0 || elapsed < 12000 ||
+            elapsed < 60000 && mapPoiOrigin && distance(location, mapPoiOrigin) < 450) return;
+        mapPoiAttempt = now;
+        if (options.navigationCommand({ action: 'map-pois', origin: location })) mapPoiOrigin = location;
+    }
     let carSample, replanKey, replanSince, replanReason, lastReplan;
     const validPreference = (key, value) => key === 'arrival' ? Number.isInteger(value) && value >= 5 && value <= 50 :
         key === 'minPower' ? [50, 100, 150].includes(value) : key === 'operator' ? typeof value === 'string' && value.length <= 40 : typeof value === 'boolean';
@@ -381,7 +398,7 @@ function createNavigationUI(options, invalidate) {
         if (['back', 'close'].includes(id) && state.assistantEditor) { state.assistantEditor.draft = ''; state.assistantEditor = null; }
         const commandAction = ['chargers', 'parking', 'keyboard-done', 'route-panel', 'route', 'add-stop', 'recalculate', 'start', 'confirm-stop'].includes(id) ||
             id.indexOf('result:') === 0 || id.indexOf('favorite:') === 0 || id.indexOf('history:') === 0 ||
-            id.indexOf('suggestion:') === 0;
+            id.indexOf('suggestion:') === 0 || id.indexOf('map-poi:') === 0;
         if (commandAction && (pending || state.controls && state.controls.busy)) {
             notify('Espera a que termine BMW'); invalidate(); return;
         }
@@ -449,6 +466,7 @@ function createNavigationUI(options, invalidate) {
             const bookmark = state.favorites[Number(id.slice(9))]; if (bookmark) send('restore', { bookmark });
         }
         else if (id.indexOf('result:') === 0) send('select', { id: id.slice(7) });
+        else if (id.indexOf('map-poi:') === 0) send('select-map-poi', { id: id.slice(8) });
         else if (['route', 'add-stop', 'recalculate'].includes(id)) {
             show('route');
             // Carlinkit returns from route preview to its result list, not a stale destination detail.
@@ -582,7 +600,8 @@ function createNavigationUI(options, invalidate) {
         navigationDisconnected() {
             const id = pending || (state.controls && state.controls.busy && state.controls.request);
             if (id) finishCommand(id, 'Se perdió la conexión con navegación BMW');
-            state.controls = null;
+            state.controls = state.mapPois = undefined;
+            mapPoiAttempt = mapPoiOrigin = undefined;
         },
         drawerMotion, prunePictures,
         animating: () => !!zoomMotion || movingView || positionMotion.moving() || drawerMotion.moving(),
@@ -695,6 +714,7 @@ function createNavigationUI(options, invalidate) {
             if (!state.camera && nav.points.length) state.camera = fit(nav.points);
             moveCamera(visualAt, vehicle.speed);
             syncCamera();
+            refreshMapPois(nav, now);
             let coverageZoom;
             if (zoomMotion && state.camera) {
                 if (zoomMotion.start === undefined) zoomMotion.start = visualAt;

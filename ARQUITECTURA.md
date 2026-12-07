@@ -1,5 +1,9 @@
 # Arquitectura de BMWLauncher para iDrive 8
 
+## POI del mapa principal
+
+El motor solicita puntos de interés por el puente local solo cuando el mapa de calle está visible y preparado. El puente usa sesiones propias de búsqueda, reutiliza la lectura de categorías y cancela la consulta al cerrar el mapa o comenzar una orden explícita. Los marcadores y sus áreas táctiles comparten la misma proyección. Tocar un punto pide su ficha BMW y conserva sus datos de navegación.
+
 ## Capa del cuadro y órdenes de navegación desde 0.2.77
 
 Una capa del cuadro envía la imagen completa al inicializarse y en cada reconexión, antes de usar sus rectángulos incrementales. El permiso de foco temporal mantiene su cadencia independiente. Las dos cámaras reciben posiciones con su fecha de origen y avanzan desde el último estado dibujado. La cámara de una vista explorada manualmente no se reajusta al recibir otra actualización del itinerario.
