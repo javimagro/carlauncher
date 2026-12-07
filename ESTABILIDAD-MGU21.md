@@ -46,6 +46,10 @@ El replay se ejecuta con el mismo script para ambos checkouts. Ejemplo: node too
 
 Los intervalos pertenecen al reloj del replay e incluyen frames omitidos al no variar la vista visible. El ensayo no mide IPC ni frames presentados por RAMSES. Los contadores optativos JAVI_COCKPIT_TRACE y JAVI_NAV_TRACE separan recepción, envío, capa visible, retraso entre renovaciones, origen del GPS, revisión de teselas y fases de las órdenes. No registran coordenadas, destinos ni audio.
 
+### Cartografía local comprobada en Lorca
+
+Con el mismo punto de ensayo, la muestra BMW NHE19EI9 y el mismo lector, cada versión produjo dos respuestas con 13.018 polilíneas y 172 mallas. En los dos temas se capturaron el panel central de 1960 × 520 y el cuadro de 2240 × 896. Los trazos y el encuadre se compararon sobre cartografía auténtica. El mapa central con flecha registró p50/p95 de 0,18/0,31 ms en la base y 0,14/0,35 ms en el candidato para el dibujo medido por la herramienta, que reutiliza los comandos de geometría. Es una medición de PC y los tiempos excluyen lector, IPC y GPU de la unidad. La herramienta acepta la imagen completa que publica el candidato, además de los rectángulos incrementales.
+
 ## Validación física pendiente
 
 1. Con acceso autorizado, registrar la versión del paquete de app y motor y cotejarlo con los procesos realmente cargados. Para Renderer y Cluster renderer, anotar MainPID y DropInPaths de sus servicios y calcular SHA-256 de /proc/MAINPID/exe. Leer el hash del cliente Cluster que carga el motor. Confirmar «Protección de barra inferior activa» en Datos y widget_focus:2 al conectar.
