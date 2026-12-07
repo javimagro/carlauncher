@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Vegetación, agua y POI del mapa principal · 0.2.80
+
+- El lector BMD ignoraba todas las superficies salvo tierra, tejido urbano y agua. El panel principal pide también la clase `0x82`, contrastada con las zonas arboladas de la muestra de Lorca. El cuadro conserva su petición anterior. El verde de las masas arboladas se separa del terreno natural y el agua gana saturación en los dos temas. No se asigna una clase a los jardines urbanos pequeños sin cotejar su geometría.
+- Antes los POI del mapa dependían de resultados de una búsqueda manual. Ahora la vista de calle consulta en segundo plano aparcamientos, cargadores, gasolineras y las categorías visibles que anuncie el servicio BMW. Dibuja únicamente coordenadas válidas y el toque abre la ficha con el destino devuelto por BMW. El buscador y el guiado conservan sus propios estados y sesiones.
+- Regresiones de búsqueda aislada, cierre de sesión, respuesta tardía, toque y clases de superficie. Capturas con la costa de Cartagena y la vegetación de Lorca de BMW/NDS. El servicio de POI se comprobó con transporte simulado. Falta verificar las categorías, densidad y permisos efectivos en el i4. Para volver atrás, instala la app y el motor de la [0.2.79](https://github.com/javimagro/carlauncher/releases/tag/v0.2.79).
+
 ## Contraste del mapa central · 0.2.79
 
 - El mapa BMW principal separa mejor el agua azul, el terreno natural y el suelo urbano en los dos temas. Las calles conservan su jerarquía de grosores con bordes más definidos, y las vías principales se distinguen en tonos cálidos. El fundido de la vista 3D atenúa menos las vías lejanas.

@@ -93,7 +93,13 @@ function waypointCandidates(rows) {
     const priority = r => r.sideOfRoute && r.sideOfRoute.isOnRoute ? 0 : r.sideOfRoute && r.sideOfRoute.isOnRightSideOfRoute ? 1 : 2;
     return out.sort((a, b) => priority(a) - priority(b));
 }
-async function searchCorridor(p, categories, route, call, live) {
+function searchCorridor(p, categories, route, call, live) {
+    return searchPoiResults(p, categories, call, live, route, 4000, 32);
+}
+function searchNearbyPois(p, categories, call, live) {
+    return searchPoiResults(p, categories, call, live, null, 2500, 8);
+}
+async function searchPoiResults(p, categories, call, live, route, radius, limit) {
     const handles = [], rows = [];
     let id, view, complete = false, finish;
     const done = new Promise(resolve => { finish = resolve; });
@@ -120,25 +126,28 @@ async function searchCorridor(p, categories, route, call, live) {
             }
         };
         await listen(status, e => {
+            if (!live()) return finish();
             if (e && e.sessionID === id && [3, 'FINISHED'].includes(e.searchState && e.searchState.searchStatus)) { complete = true; check(); }
         });
         await listen(list, e => {
+            if (!live()) return finish();
             const v = e && e.viewUpdateInfo && e.viewUpdateInfo.viewId;
             const data = e && e.resultList;
             if (v && v.listname === String(id) && (!view || view.view === v.view) &&
                 data && data.sessionID === id && Array.isArray(data.poiResultElement)) {
-                rows.splice(0, rows.length, ...data.poiResultElement.slice(0, 32)); check();
+                rows.splice(0, rows.length, ...data.poiResultElement.slice(0, limit)); check();
             }
         });
         const step = async (method, args) => {
             if (!live()) throw new Error('CANCELLED');
             return call(p, method, Object.assign({ sessionID: id }, args), 2200);
         };
-        await step('setRoute', { routeIdentifier: route });
+        if (route) await step('setRoute', { routeIdentifier: route });
+        else await step('setCCPLocation', {});
         await step('setCategories', { categoryList: categories, excludedCategoryList: [] });
-        await step('setSearchConfiguration', { searchRadius: 4000, maxNumberOfResult: 32 });
+        await step('setSearchConfiguration', { searchRadius: radius, maxNumberOfResult: limit });
         await step('startPOISearch', { inputString: '' });
-        const result = await call(p, 'createViewByIndex', { list: { listname: String(id) }, viewsize: 32, position: 0, policy: 'START', offset: 0 }, 2200);
+        const result = await call(p, 'createViewByIndex', { list: { listname: String(id) }, viewsize: limit, position: 0, policy: 'START', offset: 0 }, 2200);
         view = result.view;
         if (!view || view.listname !== String(id)) return [];
         timer = setTimeout(finish, 2600);
@@ -275,4 +284,4 @@ async function chooseStop(options) {
 }
 function stationName(row) { return clean(row.poiName).trim() || 'Estación de carga'; }
 
-module.exports = { energyProfile, evaluate, hasCompatibleData, searchCorridor, routeMetrics, chooseStop, stationName, displayDetails };
+module.exports = { energyProfile, evaluate, hasCompatibleData, searchCorridor, searchNearbyPois, routeMetrics, chooseStop, stationName, displayDetails };

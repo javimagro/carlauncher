@@ -8,7 +8,7 @@ const ns = 'de.bmw.infotainment.navigation.';
 const contracts = {
     search: { name: ns + 'freetextsearch.FreeTextSearch', methods: ['createSession', 'deleteSession', 'setCCPLocation', 'setConfiguration', 'startSearch', 'cancelSearch', 'getValidatedLocation', 'createViewByIndex', 'destroyView'], broadcasts: ['resultList', 'searchStatus', 'changedViewInfo'] },
     poi: { name: ns + 'poisearch.POISearch', methods: ['createPOISearchSession', 'deletePOISearchSession', 'setCCPLocation', 'setRoute', 'setCategories', 'setSearchConfiguration', 'startPOISearch', 'cancelPOISearch', 'getPOIDetail', 'createPOIDetailSession', 'deletePOIDetailSession', 'registerPoiDetail', 'unregisterPoiDetail', 'createViewByIndex', 'destroyView'], broadcasts: ['resultList', 'searchStatus', 'changedViewInfo', 'poiDetailUpdated'] },
-    categories: { name: ns + 'poicategorytree.POICategoryTree', attributes: { specialCategoryList: 'r' } },
+    categories: { name: ns + 'poicategorytree.POICategoryTree', attributes: { specialCategoryList: 'r', visibleCategories: 'r' } },
     routing: { name: ns + 'routing.Routing', methods: ['createRoutingSession', 'deleteSession', 'calculateRoute', 'getTripDefinition', 'requestRouteInfoUpdate', 'stopRouteInfoUpdate', 'requestRouteInfoUpdateForTripSegments', 'stopRouteInfoUpdateForTripSegments'], attributes: { userCommonOptions: 'r', routeSummary: 'r' }, broadcasts: ['routeInfoUpdate', 'routeInfoUpdateForTripSegments'] },
     trips: { name: ns + 'routing2.Routing2', attributes: { currentTrips: 'r' }, methods: ['requestRouteInfoUpdate', 'stopRouteInfoUpdate'], broadcasts: ['routeInfoUpdate'] },
     guidance: { name: ns + 'guiding.Guidance', methods: ['startGuidance', 'startGuidance2', 'stopGuidance'], attributes: {
@@ -104,6 +104,7 @@ function createActions(builders, options) {
     const proxies = {}, subscriptions = [];
     const watch = createDetailWatch(), pointWatch = createDetailWatch();
     let pointRequest = 0, pointTask, queuedPoint;
+    let mapPoiTask, mapPoiGeneration = 0, mapPoiAttempt, mapPois;
     let closed = false, busy = false, generation = 0, search, selected, plan, routeSession, closing;
     let stops = [], rows = [], managed = options.managed, commandReceipt;
     const trace = options.trace;
@@ -146,7 +147,7 @@ function createActions(builders, options) {
     }
     function finishClose() {
         if (closing) return closing;
-        const detailClosed = Promise.all([watch.close(), pointWatch.close(), pointTask]);
+        const detailClosed = Promise.all([watch.close(), pointWatch.close(), pointTask, mapPoiTask]);
         closing = clearSearch().then(clearPlan).then(() => Promise.all(Object.keys(proxies).map((key) =>
             proxies[key].then(async (p) => {
                 if (key === 'poi') await detailClosed;
@@ -330,6 +331,69 @@ function createActions(builders, options) {
         queuedPoint = { id, request: pointRequest };
         update({ pointDetail: Object.assign({ request: pointRequest, status: 'loading' }, detailFields()) });
         readPoint();
+    }
+    function loadMapPois(command) {
+        const origin = validOrigin(command.origin), started = now();
+        if (!origin || closed || busy || mapPoiTask || mapPoiAttempt !== undefined && started - mapPoiAttempt < 8000) return;
+        mapPoiAttempt = started;
+        const token = ++mapPoiGeneration;
+        const live = () => !closed && !busy && mapPoiGeneration === token && now() - started < 25000;
+        const collect = async () => {
+            const c = await proxy('categories');
+            if (!live()) return;
+            const list = await c.specialCategoryList.getValue().catch(() => []);
+            if (!live()) return;
+            const visible = c.visibleCategories ? await c.visibleCategories.getValue().catch(() => []) : [];
+            if (!live()) return;
+            const groups = [['charger', 3, 'CHARGING_STATION'], ['parking', 1, 'PARKING_ASSISTANT'], ['fuel', 4, 'PETROL_STATION']].map(([type, number, name]) => {
+                const group = Array.isArray(list) && list.find(item => item && (item.type === number || item.type === name));
+                return [type, group && Array.isArray(group.categories) ? group.categories.slice(0, 24).map(item => item && poiId(item.categoryId)).filter(Boolean) : []];
+            });
+            const key = id => id.sourceId + ':' + id.id;
+            const special = new Set([].concat(...groups.map(group => group[1].map(key))));
+            if (Array.isArray(visible)) groups.push(['poi', visible.slice(0, 64).map(poiId).filter(id => id && !special.has(key(id))).slice(0, 24)]);
+            const p = await proxy('poi');
+            if (!live()) return;
+            const items = [], seen = new Set();
+            for (const [type, categories] of groups) {
+                if (!live()) return;
+                if (!categories.length) continue;
+                let rows;
+                try { rows = await charge.searchNearbyPois(p, categories, call, live); } catch (_) { continue; }
+                for (const row of rows.slice(0, 6)) {
+                    if (!live()) return;
+                    const id = row && poiId(row.poiID);
+                    if (!id || seen.has(key(id))) continue;
+                    seen.add(key(id));
+                    const result = await call(p, 'getPOIDetail', { poiID: id }, 1500).catch(() => null);
+                    if (!live()) return;
+                    const point = result && location(result.address || result.validatedLocation);
+                    if (!point) continue;
+                    items.push({ id: key(id), poiId: id, type, name: resultLabel(row), latitude: point.latitude, longitude: point.longitude });
+                }
+                // Publish completed categories progressively, even when the next search is slow.
+                if (items.length) mapPois = { origin, at: started, items: items.slice() };
+            }
+            if (live()) mapPois = { origin, at: started, items };
+        };
+        mapPoiTask = collect().catch(() => {}).then(() => { mapPoiTask = undefined; });
+        return mapPoiTask;
+    }
+    async function chooseMapPoi(command, token) {
+        const item = mapPois && now() - mapPois.at < 240000 && mapPois.items.find(p => p.id === command.id);
+        if (!item) throw new Error('RESULT_EXPIRED');
+        const p = await proxy('poi'); alive(token);
+        const result = await call(p, 'getPOIDetail', { poiID: item.poiId }, 2500); alive(token);
+        const address = result.address || result.validatedLocation;
+        const point = location(address);
+        if (!point) throw new Error('BMW_DESTINATION');
+        selected = { name: item.name, address, latitude: point.latitude, longitude: point.longitude, poiId: item.poiId };
+        update({ status: 'detail', selected: Object.assign({ id: item.id, name: item.name, type: item.type,
+            latitude: point.latitude, longitude: point.longitude, address: Buffer.byteLength(JSON.stringify(address)) <= 24000 ? clone(address) : null }, detailFields(result.detail)) });
+        watch.open(p, item.poiId, command.request, value => {
+            if (!closed && state.request === command.request && state.status === 'detail')
+                update({ selected: Object.assign({}, state.selected, detailFields(value)) });
+        });
     }
     async function choose(command, token) {
         selected = null; update({ selected: null });
@@ -567,11 +631,13 @@ function createActions(builders, options) {
             if (search && search.waiting && !busy && now() - search.at > 30000 && state.status === 'loading') update({ status: 'error', error: 'BMW_SEARCH_TIMEOUT' });
             if (search && state.request === search.request && !busy && !search.waiting && !search.destroyed &&
                 search.listSize > 0 && !rows.length && now() - search.finishedAt > 5000) update({ status: 'error', error: 'BMW_LIST_NOT_RECEIVED' });
-            return Object.assign({}, state, { busy, managed: managed && { key: managed.key, charging: managed.charging, reserve: managed.reserve,
+            return Object.assign({}, state, { busy, mapPois, managed: managed && { key: managed.key, charging: managed.charging, reserve: managed.reserve,
                 stop: managed.stop, origin: managed.origin, automatic: managed.automatic, stations: managed.stations } });
         },
-        releaseDetail() { return Promise.all([watch.dismiss(state.request, state.request), releasePoint()]); },
+        releaseDetail() { mapPoiGeneration++; return Promise.all([watch.dismiss(state.request, state.request), releasePoint()]); },
         async command(command, acknowledge = () => {}) {
+            if (command && command.action === 'map-pois') return loadMapPois(command);
+            if (command && command.action === 'stop-map-pois') { mapPoiGeneration++; return; }
             if (command && command.action === 'point-detail') return requestPoint(command);
             if (command && command.action === 'release-point-detail' && Number.isSafeInteger(command.request)) return releasePoint(command.request);
             if (command && command.action === 'release-detail' && Number.isInteger(command.request)) {
@@ -584,11 +650,11 @@ function createActions(builders, options) {
             if (command.request <= state.request) return receipt('obsolete');
             if (busy) return receipt('busy');
             const isSearch = ['search', 'chargers', 'parking'].includes(action);
-            if (!isSearch && !['select', 'restore', 'route', 'add-stop', 'recalculate', 'charge-replan', 'start', 'stop', 'cancel', 'itinerary', 'guidance-setting'].includes(action)) return receipt('invalid');
+            if (!isSearch && !['select', 'select-map-poi', 'restore', 'route', 'add-stop', 'recalculate', 'charge-replan', 'start', 'stop', 'cancel', 'itinerary', 'guidance-setting'].includes(action)) return receipt('invalid');
             if (action === 'search' && (typeof command.query !== 'string' || !command.query.trim() || command.query.length > 140)) return receipt('invalid');
             if (action === 'guidance-setting' && (!Object.prototype.hasOwnProperty.call(contracts.guidance.attributes, command.setting) || typeof command.enabled !== 'boolean')) return receipt('invalid');
             if (action === 'charge-replan' && (!managed || command.routeKey !== managed.key || !managed.charging)) return receipt('obsolete');
-            const token = ++generation; busy = true;
+            const token = ++generation; busy = true; mapPoiGeneration++;
             commandReceipt = receipt;
             receipt('accepted');
             update({ request: command.request, error: '', status: action === 'guidance-setting' ? state.status : ['route', 'add-stop', 'recalculate', 'charge-replan'].includes(action) ? 'calculating' : 'loading' });
@@ -611,6 +677,7 @@ function createActions(builders, options) {
                         action === 'chargers' ? 'Cargadores cercanos' : clean(command.query), results: [], selected: null });
                     await startSearch(command, token);
                 } else if (action === 'select') await choose(command, token);
+                else if (action === 'select-map-poi') await chooseMapPoi(command, token);
                 else if (action === 'restore') {
                     const bookmark = command.bookmark, point = bookmark && location(bookmark.address);
                     if (!point || typeof bookmark.name !== 'string' || Buffer.byteLength(JSON.stringify(bookmark.address)) > 24000) throw new Error('INVALID_SAVED_DESTINATION');

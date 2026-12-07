@@ -55,6 +55,11 @@ function icon(cv, name, x, y, ink, surface, scale) {
         cv.roundRect(x - 12 * scale, y - 15 * scale, 18 * scale, 30 * scale, 2 * scale, ink);
         cv.polyline([[x - 3 * scale, y - 9 * scale], [x - 8 * scale, y + 1 * scale], [x - 2 * scale, y + 1 * scale], [x - 6 * scale, y + 10 * scale]], 2 * scale, surface);
         path([[11, -8], [11, 11], [7, 11]]); path([[8, -7], [14, -7]]);
+    } else if (name === 'fuel') {
+        cv.strokeRoundRect(x - 12 * scale, y - 14 * scale, 16 * scale, 27 * scale, 2 * scale, 2 * scale, ink);
+        path([[-8, -8], [0, -8]]);
+        path([[4, -2], [8, -2], [8, 8], [12, 8], [12, -6], [8, -10]]);
+        path([[-15, 13], [7, 13]]);
     } else if (name === 'parking') {
         cv.strokeRoundRect(x - 15 * scale, y - 15 * scale, 30 * scale, 30 * scale, 5 * scale, 2 * scale, ink);
         path([[-4, 8], [-4, -8], [3, -8], [6, -6], [6, -2], [3, 0], [-4, 0]]);

@@ -43,7 +43,7 @@ if (require.main === module && typeof process.send === 'function') {
         try {
             const relief = Array.isArray(request.relief) && request.relief.length <= 24 &&
                 request.relief.every(key => Number.isInteger(key) && (key | 0) === key) ? request.relief : undefined;
-            const result = await read(request.keys, { models: request.models === true, relief });
+            const result = await read(request.keys, { models: request.models === true, landCover: request.landCover === true, relief });
             if (process.connected) process.send({ seq: request.seq, tiles: pack(result.tiles), version: result.version,
                 models: result.models, relief: result.relief, incomplete: result.incomplete });
         } catch (_) {

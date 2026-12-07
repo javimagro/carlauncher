@@ -3,7 +3,7 @@
 const layout = require('./navigation-layout');
 const { fit, project } = require('./navigation-map');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
-const poiKinds = { charger: 'charge', parking: 'parking', poi: 'poi' };
+const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
 const noPoints = [];
 function switching(s) {
     const data = s.controls || {};
@@ -77,18 +77,29 @@ function markers(s) {
             if (!list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
                 list.push(Object.assign({ kind, action: 'result:' + result.id }, result));
         }
+        for (const result of s.mapPois || []) {
+            const kind = poiKinds[result.type];
+            if (kind && !list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
+                list.push(Object.assign({ kind, ambient: true, action: 'map-poi:' + result.id }, result));
+        }
     }
     return list;
 }
 function placedMarkers(s, screen) {
     const box = layout.viewport(s), placed = [], raised = [];
+    const vehicle = s.panel === 'none' && s.visualLocation ? screen(s.visualLocation) : null;
+    let ambient = 0;
     for (const marker of markers(s)) {
         if (marker.kind === 'origin' && s.location && s.panel === 'none') continue;
         const point = screen(marker);
         if (!point) continue;
         const [x, y] = point;
         if (x < box.x + 22 || x > box.x + box.w - 22 || y < box.y + 22 || y > box.y + box.h - 22) continue;
-        const lifted = s.camera.perspective && ['charge', 'parking'].includes(marker.kind) && y >= box.y + 52;
+        const lifted = s.camera.perspective && (marker.ambient || ['charge', 'parking'].includes(marker.kind)) && y >= box.y + 52;
+        if (marker.ambient && (ambient >= 12 || y < box.y + 54 ||
+            vehicle && Math.abs(x - vehicle[0]) < 40 && Math.abs(y - vehicle[1]) < 52 ||
+            placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54))) continue;
+        if (marker.ambient) ambient++;
         if (lifted && raised.some(p => Math.abs(x - p[0]) < 40 && Math.abs(y - p[1]) < 42)) continue;
         if (lifted) raised.push(point);
         placed.push({ marker, x, y, lifted });

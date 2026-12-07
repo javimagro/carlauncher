@@ -68,12 +68,13 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 ui.routeLayer.draw(cv, route, s.camera, view, box, night);
             }
             scene.placedMarkers(s, view.screen).forEach(({ marker: m, x, y, lifted }) => {
-                const glyph = m.kind === 'charge' ? 'chargers' : m.kind === 'parking' ? 'parking' : 'destination';
+                const glyph = { charge: 'chargers', parking: 'parking', fuel: 'fuel', poi: 'info' }[m.kind] || 'destination';
                 if (lifted) {
                     if (placeAlert) s.roadAlertObstacles.push({ x: x - 20, y: y - 50, w: 40, h: 54 });
                     cv.circle(x, y, 4, p.accent);
                     cv.polyline([[x, y - 2], [x, y - 22]], 2, p.accent);
                     cv.circle(x, y - 30, 18, p.surface);
+                    if (m.ambient) cv.arc(x, y - 30, 17, 18.5, 0, 360, p.accent);
                     icon(cv, glyph, x, y - 30, p.text, p.surface, .76);
                     return;
                 }

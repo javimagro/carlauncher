@@ -138,6 +138,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         }, 6500) };
         const message = { seq, keys: ids };
         if (details.models) message.models = true;
+        if (details.landCover) message.landCover = true;
         if (details.relief) message.relief = details.relief;
         worker.send(message, error => {
             if (error && child === worker && pending && pending.seq === seq) {
@@ -150,7 +151,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     }
 
     function update(ids, now, layers = {}) {
-        const key = ids.slice().sort((a, b) => a - b).join(',') + (layers.models ? ':models' : '') +
+        const key = ids.slice().sort((a, b) => a - b).join(',') + (layers.models ? ':models' : '') + (layers.landCover ? ':cover' : '') +
             (layers.relief ? ':relief:' + layers.relief.slice().sort((a, b) => a - b).join(',') : '');
         if (key !== wanted) {
             wanted = key;

@@ -89,6 +89,56 @@ test('search attaches the preview route, filters foreign lists and tears down it
     assert.equal(resultList.count() + searchStatus.count(), 0);
 });
 
+test('the map reads local BMW POIs without taking the foreground search or guidance session', async () => {
+    const resultList = event(), searchStatus = event(), calls = [], categories = new Map();
+    const category = id => ({ id: String(id), sourceId: 1 });
+    let next = 11, clock = 100000, holdDetail, pendingDetail;
+    const poi = { resultList, searchStatus,
+        async createPOISearchSession() { return { sessionID: next++ }; },
+        async setCCPLocation({ sessionID }) { calls.push(['location', sessionID]); return {}; },
+        async setCategories({ sessionID, categoryList }) { categories.set(sessionID, categoryList[0]); return {}; },
+        async setSearchConfiguration(args) { assert.equal(args.searchRadius, 2500); return {}; },
+        async startPOISearch() { return {}; },
+        async createViewByIndex({ list }) {
+            const sessionID = Number(list.listname), view = { ...list, view: sessionID + 10 };
+            const categoryId = Number(categories.get(sessionID).id);
+            const rows = [{ poiName: 'POI ' + categoryId, poiID: category(100 + categoryId) }];
+            resultList.emit({ viewUpdateInfo: { viewId: view }, resultList: { sessionID: 99, poiResultElement: [] } });
+            resultList.emit({ viewUpdateInfo: { viewId: view }, resultList: { sessionID, poiResultElement: rows } });
+            searchStatus.emit({ sessionID, searchState: { searchStatus: 'FINISHED' } });
+            return { view };
+        },
+        async destroyView() {}, async cancelPOISearch() {},
+        async deletePOISearchSession({ sessionID }) { calls.push(['deleted', sessionID]); },
+        async getPOIDetail() {
+            if (holdDetail) await new Promise(resolve => { pendingDetail = resolve; });
+            return { validatedLocation: location('BMW', -3.001).address };
+        }
+    };
+    const catalog = { specialCategoryList: { async getValue() { return [{ type: 1, categories: [{ categoryId: category(8) }] }]; } },
+        visibleCategories: { async getValue() { return [category(8), category(9)]; } } };
+    const actions = createActions({ buildAndInitTypedProxy: async name => {
+        if (name === contracts.poi.name) return poi;
+        assert.equal(name, contracts.categories.name); return catalog;
+    } }, { now: () => clock });
+    await actions.command({ action: 'map-pois', origin });
+    const value = actions.snapshot();
+    assert.equal(value.request, 0); assert.equal(value.busy, false); assert.deepEqual(value.results, []);
+    assert.deepEqual(value.mapPois.items.map(item => [item.id, item.type]), [['1:108', 'parking'], ['1:109', 'poi']]);
+    assert.deepEqual(calls, [['location', 11], ['deleted', 11], ['location', 12], ['deleted', 12]]);
+    await actions.command({ action: 'select-map-poi', id: '1:108', request: 1 });
+    assert.equal(actions.snapshot().selected.address.optionPOILocation.longitude, -3.001);
+    assert.equal(actions.snapshot().status, 'detail');
+    holdDetail = true; clock += 9000;
+    const later = actions.command({ action: 'map-pois', origin: { ...origin, longitude: -3.1 } });
+    while (!pendingDetail) await new Promise(setImmediate);
+    await actions.command({ action: 'stop-map-pois' });
+    pendingDetail(); await later;
+    assert.equal(actions.snapshot().mapPois, value.mapPois);
+    assert.equal(resultList.count() + searchStatus.count(), 0);
+    await actions.stop();
+});
+
 test('BMWLauncher plans off the active route and applies the winning session only on explicit start', async t => {
     let next = 1, active, selected;
     const trialDefinitions = new Map(), requested = [], released = [];

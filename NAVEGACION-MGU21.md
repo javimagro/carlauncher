@@ -83,6 +83,12 @@ La cámara sigue la posición GPS y permite rumbo 3D, rumbo 2D y norte arriba. S
 
 La base dibuja vías, agua y suelo urbano o natural según la información decodificada. La búsqueda de aparcamientos lee `PARKING_ASSISTANT` (1) de `specialCategoryList` y solicita resultados a `POISearch` en la sesión propia, en un radio de 6 km. El mapa dibuja marcadores elevados para aparcamientos y cargadores con coordenadas resueltas. Con guiado activo, la etiqueta de calle usa `Guidance.currentRoad`. Las maniobras conservan la calle del giro que BMW comunica en su instrucción.
 
+### Vegetación y POI visibles desde 0.2.80
+
+Las superficies BMD leídas por el mapa principal incluyen `0x82` además de tierra, urbanización y agua. En el oeste de Lorca sus mallas coinciden con la mayor parte del área clasificada como bosque por [OpenStreetMap](https://www.openstreetmap.org/copyright) y quedan fuera de las parcelas industriales cotejadas. Es una identificación visual de cobertura arbolada. Los parques o jardines urbanos sin superficie identificada conservan su categoría base. La cartografía en ejecución sigue siendo local BMW.
+
+El mapa inicia una consulta de POI tras dibujar la cartografía a partir de zoom 15,5. Usa `POISearch.setCCPLocation` y las categorías de recarga, aparcamiento y combustible de `POICategoryTree.specialCategoryList`, más otras que devuelva su atributo de solo lectura `visibleCategories`. Resuelve la posición con `getPOIDetail`, limpia listas y sesiones y cancela la publicación cuando se oculta el mapa o una orden explícita adquiere prioridad. Descarta los resultados de más de cuatro minutos y limita la densidad a doce marcadores visibles. No cambia la configuración de categorías de BMW ni inicia guiado. La prueba local usó catálogos y eventos simulados. Falta comprobar qué categorías devuelve el i4 con sus preferencias actuales.
+
 ### Calibración del mapa central 0.2.78
 
 Se rectificó la perspectiva de dos fotografías de la tarjeta y una del navegador ampliado usando los cuatro bordes visibles. En la ampliada se ajustó una cámara sobre 18 puntos de ejes viales reconocibles usando [cartografía pública de OpenStreetMap](https://www.openstreetmap.org/copyright) como regla de medida. La mediana del error respecto a los ejes es de unos 3,6 píxeles en una imagen normalizada a 512 píxeles de alto. Al omitir las vías con mayor influencia se obtienen 1,21–1,36 px/m al nivel del vehículo. La inclinación de 71° es un ajuste fotográfico, no un valor leído del firmware.
