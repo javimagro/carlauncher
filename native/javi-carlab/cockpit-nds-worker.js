@@ -1,7 +1,7 @@
 'use strict';
 
 const { createSource } = require('./cockpit-nds-source');
-const { tileOrigin, detailedTerrainKinds } = require('./cockpit-nds-tiles');
+const { tileOrigin, buildingFootprint, detailedTerrainKinds } = require('./cockpit-nds-tiles');
 const { maxCells } = require('./navigation-nds-pois');
 const { localPoiStyles } = require('./map-style');
 
@@ -71,10 +71,10 @@ function pack(tiles, viewKeys) {
             linesByTile.set(id, roads.map(coordinates));
         }
     }
-    const optionalTerrain = [];
+    const optionalTerrain = [], footprints = [];
     const records = terrainOrder.map(({ id, tile: { terrain } }) => {
         const lines = linesByTile.get(id) || [];
-        const base = window ? terrain.filter(mesh => !detailedTerrainKinds.has(mesh.kind)) : terrain;
+        const base = window ? terrain.filter(mesh => mesh.kind !== buildingFootprint && !detailedTerrainKinds.has(mesh.kind)) : terrain;
         // Never send a partial land mesh: a dropped strip would look like sea.
         const count = base.reduce((sum, strip) => sum + strip.points.length, 0);
         const record = [id, lines, []];
@@ -88,11 +88,20 @@ function pack(tiles, viewKeys) {
     });
     // Reserve room for all baseline tile meshes before adding detail.
     for (const [record, terrain] of optionalTerrain) {
+        const buildings = terrain.filter(mesh => mesh.kind === buildingFootprint);
+        if (buildings.length) footprints.push([record, buildings]);
         const detail = terrain.filter(mesh => detailedTerrainKinds.has(mesh.kind));
         const count = detail.reduce((sum, strip) => sum + strip.points.length, 0);
         if (count > terrainBudget) continue;
         terrainBudget -= count;
         record[2] = record[2].concat(detail.map(coordinates));
+    }
+    // Urban buildings are dense. Allocate them only after the base and other terrain.
+    for (const [record, buildings] of footprints) {
+        const count = buildings.reduce((sum, strip) => sum + strip.points.length, 0);
+        if (count > terrainBudget) continue;
+        terrainBudget -= count;
+        record[2] = record[2].concat(buildings.map(coordinates));
     }
     return records;
 }

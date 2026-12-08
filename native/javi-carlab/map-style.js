@@ -20,7 +20,7 @@ const roads = {
 const day = {
     terrain: { land: '#F0F1E9', urban: '#E8EBE9', protected: '#D8E9CC', woodland: '#B3D8B9',
         park: '#C4E4C9', recreation: '#BBDDCB', airfield: '#DFE3E8', runway: '#BAC5CE',
-        sea: '#A0D4E8', water: '#A8D9EE', canal: '#9CCFE3', coastalWater: '#95CDE4' },
+        sea: '#A0D4E8', water: '#A8D9EE', canal: '#9CCFE3', coastalWater: '#95CDE4', buildingFootprint: '#CFD6D8' },
     distance: [238, 245, 248, 28],
     buildings: { roof: [215, 220, 222], wall: [171, 183, 190], contrast: 23 },
     relief: { shade: [50, 64, 77], light: [255, 254, 240] },
@@ -35,7 +35,7 @@ const day = {
 const night = {
     terrain: { land: '#1E2A2F', urban: '#273542', protected: '#283D36', woodland: '#214638',
         park: '#2A5341', recreation: '#31554C', airfield: '#303B47', runway: '#465768',
-        sea: '#173F56', water: '#163B51', canal: '#214B5F', coastalWater: '#1B4860' },
+        sea: '#173F56', water: '#163B51', canal: '#214B5F', coastalWater: '#1B4860', buildingFootprint: '#364656' },
     distance: [32, 49, 66, 34],
     buildings: { roof: [65, 81, 95], wall: [48, 63, 76], contrast: 18 },
     relief: { shade: [9, 20, 32], light: [104, 123, 140] },

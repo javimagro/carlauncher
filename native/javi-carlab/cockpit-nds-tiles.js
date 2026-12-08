@@ -221,9 +221,10 @@ const detailedTerrainTypes = {
     0x4a: 'airfield', 0x4b: 'runway', 0x52: 'protected',
     0x59: 'recreation', 0x95: 'canal', 0x99: 'coastalWater'
 };
+const buildingFootprint = 'buildingFootprint';
 const detailedTerrainKinds = new Set(Object.values(detailedTerrainTypes));
 
-function decodeTerrain(blob, id, landCover) {
+function decodeTerrain(blob, id, landCover, mainMap = false) {
     const { level, x, y } = tileOrigin(id);
     if (!(level === 9 || levels.includes(level)) || !blob.length) return [];
     const group = bmdGroup(blob, 0x40);
@@ -233,7 +234,8 @@ function decodeTerrain(blob, id, landCover) {
     let vertices = 0;
     for (let layer = 0; layer < layers; layer++) {
         const type = read(8), length = read(16);
-        const kind = terrainTypes[type] || (landCover ? landCoverTypes[type] || detailedTerrainTypes[type] : undefined);
+        const kind = mainMap && level === 15 && type === 0x01 ? buildingFootprint :
+            terrainTypes[type] || (landCover ? landCoverTypes[type] || detailedTerrainTypes[type] : undefined);
         for (let mesh = 0; mesh < length; mesh++) {
             if (read(1)) read(8);
             const count = group.count();
@@ -263,4 +265,4 @@ function decodeTerrain(blob, id, landCover) {
     return meshes;
 }
 
-module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, detailedTerrainKinds };
+module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, buildingFootprint, detailedTerrainKinds };

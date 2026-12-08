@@ -3,9 +3,9 @@
 const { map } = require('./drivehub-state');
 const { world, geo, cameraProjection, streetPitch } = require('./navigation-map');
 const { createMapLoader } = require('./cockpit-map-loader');
-const { mapDetailLevel, tileWindow, tileOrigin, tileId } = require('./cockpit-nds-tiles');
+const { mapDetailLevel, tileWindow, tileOrigin, tileId, buildingFootprint } = require('./cockpit-nds-tiles');
 const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('./navigation-map-roads');
-const { terrainOrder, roadStyles, railwayStyle, watercourseStyle, streetLabels, labelZoomBand, poiMapZoom, day, night: dark } = require('./map-style');
+const { terrainOrder, roadStyles, railwayStyle, watercourseStyle, streetLabels, labelZoomBand, poiMapZoom, withOpacity, day, night: dark } = require('./map-style');
 const { prepareMesh, prepareRelief, drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
 const { maxCells } = require('./navigation-nds-pois');
 const { reliefKeys } = require('./navigation-nds-relief');
@@ -33,23 +33,23 @@ function orderedTerrain(terrain) {
     return ordered;
 }
 
-function drawMapTerrain(cv, projection, tiles, colors) {
+function drawMapTerrain(cv, projection, tiles, colors, zoom) {
     let visible = false;
-    function paint(points, color) {
+    function paint(points, color, footprint) {
         if (points.length < 3) return;
         const left = area.x, right = left + area.w, top = area.y, bottom = top + area.h;
         if (points.every(p => p[0] < left) || points.every(p => p[0] > right) ||
             points.every(p => p[1] < top) || points.every(p => p[1] > bottom)) return;
         cv.triangleStrip(points, color, area);
-        visible = true;
+        if (!footprint) visible = true;
     }
-    function strip(points, color) {
+    function strip(points, color, footprint) {
         if (points.length < 3) return;
         const ground = points.map(projection.ground);
-        if (ground.every(p => p[1] <= projection.near)) paint(ground.map(projection.display), color);
+        if (ground.every(p => p[1] <= projection.near)) paint(ground.map(projection.display), color, footprint);
         else if (ground.some(p => p[1] <= projection.near)) {
             for (let i = 2; i < ground.length; i++) {
-                paint(projection.clipTriangle([ground[i - 2], ground[i - 1], ground[i]]), color);
+                paint(projection.clipTriangle([ground[i - 2], ground[i - 1], ground[i]]), color, footprint);
             }
         }
     }
@@ -57,6 +57,27 @@ function drawMapTerrain(cv, projection, tiles, colors) {
         strip(tile.corners, colors.sea);
         for (const mesh of orderedTerrain(tile.terrain)) {
             if (projection.overlaps(mesh.bounds)) strip(mesh.points, colors[mesh.kind]);
+        }
+    }
+    if (zoom > buildingZoom) {
+        const color = withOpacity(colors.buildingFootprint, Math.min(1, (zoom - buildingZoom) / .55));
+        const screen = [], ground = [0, 0];
+        for (const tile of tiles) for (const mesh of tile.terrain) {
+            if (mesh.kind !== buildingFootprint || !projection.overlaps(mesh.bounds)) continue;
+            const points = mesh.points;
+            let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, i = 0;
+            for (; i < points.length; i++) {
+                projection.groundInto(points[i], ground);
+                if (ground[1] > projection.near) break;
+                const point = projection.displayInto(ground, screen[i] || (screen[i] = [0, 0]));
+                left = Math.min(left, point[0]); top = Math.min(top, point[1]);
+                right = Math.max(right, point[0]); bottom = Math.max(bottom, point[1]);
+            }
+            if (i !== points.length) strip(points, color, true);
+            else if (right >= area.x && left <= area.x + area.w && bottom >= area.y && top <= area.y + area.h) {
+                screen.length = points.length;
+                cv.triangleStrip(screen, color, area);
+            }
         }
     }
     return visible;
@@ -157,7 +178,7 @@ function createBmwMap(invalidate, start) {
                 recording.clip(area.x, area.y, area.w, area.h);
                 recording.fillRect(area.x, area.y, area.w, area.h, colors.terrain.land);
                 const boundedProjection = Object.assign({ overlaps: boundsIntersection(projection, window) }, projection);
-                const terrain = drawMapTerrain(recording, boundedProjection, source.terrain(tiles), colors.terrain);
+                const terrain = drawMapTerrain(recording, boundedProjection, source.terrain(tiles), colors.terrain, zoom);
                 if (camera.perspective) {
                     const ground = source.relief();
                     if (ground !== rawRelief) {

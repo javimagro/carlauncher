@@ -2,7 +2,7 @@
 
 const path = require('path');
 const { fork } = require('child_process');
-const { tileOrigin, tileParents, tileCorners } = require('./cockpit-nds-tiles');
+const { tileOrigin, tileParents, tileCorners, buildingFootprint } = require('./cockpit-nds-tiles');
 const { world } = require('./navigation-map');
 
 function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-worker.js'), [],
@@ -127,13 +127,20 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const replace = complete && old && !old.complete;
                     const windowChanged = !stale && (roadSlice || old && old.roadSlice);
                     const roads = old && old.roads.length && !(lines.length && (replace || windowChanged)) ? old.roads : lines.map(line => unpack(line, true));
-                    const terrain = old && old.terrain.length && !(replace && meshes.length) ? old.terrain : meshes.map(mesh => unpack(mesh, completed.viewRoads));
+                    let terrain;
+                    if (old && old.terrain.length && !(replace && meshes.length)) {
+                        terrain = old.terrain;
+                        if (completed.viewRoads && !old.hasFootprints && meshes.some(mesh => mesh[0] === buildingFootprint))
+                            terrain = terrain.concat(meshes.filter(mesh => mesh[0] === buildingFootprint).map(mesh => unpack(mesh, true)));
+                    } else terrain = meshes.map(mesh => unpack(mesh, completed.viewRoads));
                     const corners = old && terrain === old.terrain ? old.corners : terrain.some(mesh => mesh.kind === 'land') ?
                         tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) })) : [];
                     const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
                     if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
                     const sameRoads = old && roads === old.roads;
                     tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices,
+                        hasFootprints: completed.viewRoads && (old && terrain === old.terrain ? old.hasFootprints :
+                            terrain.some(mesh => mesh.kind === buildingFootprint)),
                         railways: sameRoads ? old.railways : completed.viewRoads && roads.filter(road => road.kind === 'rail'),
                         watercourses: sameRoads ? old.watercourses : completed.viewRoads && roads.filter(road => road.kind === 'watercourse'),
                         hasRoadNetwork: sameRoads ? old.hasRoadNetwork :

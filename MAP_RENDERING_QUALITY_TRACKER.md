@@ -42,6 +42,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD grupo 0x20, tipo 5 | Ferrocarril y tranvía. Trazado cotejado en Lorca, Cartagena, Dénia, València y Águilas | Capa ferroviaria fina y discontinua al acercar, por debajo de las carreteras |
 | BMD grupo 0x20, tipo 16 | Ejes hidrográficos cotejados con el IGN, incluidos cauces naturales y artificiales | Trazo continuo azul por debajo de las carreteras |
 | Otros tipos del grupo de líneas | Familias suplementarias sin identificación individual acreditada | Trazo auxiliar |
+| BMD superficie 0x01 en nivel 15 | Huellas de edificios cotejadas con fachadas de València | Silueta plana en acercamiento y por debajo de las calles |
 | LME / DTM | Triángulos XYZ y relieve validado, cobertura regional | Techo de planta real en 2D o malla completa en 3D, sombra de relieve |
 | namedObjectTable 0009, 000a y 000e | Municipio, núcleo y punto con nombre, respectivamente | Nombre regional, nombre local y punto de detalle, con jerarquía según zoom |
 | BMD grupos 0x04 y 0x01, atributo 0x96, y objeto 000b | ID exacto de línea → ID de nombre → texto local | Calle alineada a la vía por clase, zoom y espacio disponible |
@@ -728,3 +729,51 @@ rótulos girados en un fotograma y comprueba su liberación.
 
 Queda medir CPU, composición y cadencia en el i4. La escena de València mostró un p95 algo
 mayor durante el movimiento en el PC, aunque bajaron las medidas de texto y la mediana.
+
+### Huellas de edificios BMD en el centro de València
+
+Con la cámara en 39,4754 N y 0,3743 O, zoom 17,2 y giro 13°, seis de dieciocho sectores
+de la pantalla no tenían un segmento de calle. Coincidieron los recuentos del BMD
+decodificado, de la respuesta IPC y de las teselas seleccionadas. La tesela de nivel
+11 139982151 tenía 8.355 vías. La tesela de nivel 9 33914708 aporta vías principales
+fuera de esos seis sectores. Queda localizar otra fuente BMW de ejes viales para esa zona.
+
+Las doce teselas de nivel 15 de la ventana constan en NHE19EI9, Europe JOY 2026-4.
+Su cabecera 0x92 carece del grupo de líneas 0x20. Contienen un grupo de superficies
+0x40 con clase 0x01, un directorio compacto 0x08 y atributos 0x01. No se asigna
+altura a las superficies por esos campos. REA confirmó la identidad de libnav_ndslib.so
+y devolvió provider_unavailable al intentar decompilar el ELF en Windows.
+La clasificación procede de los BLOB y del cotejo espacial, sin derivar el estilo
+ni el significado de una mera coincidencia de nombres.
+
+En un rectángulo de unos 560 × 470 m se cruzaron 2.712 triángulos BMW con la referencia.
+Las huellas cubren el 62,4 % de la superficie y el 94,0 % de 14,2 km de líneas municipales
+de edificio de la muestra cae a menos de 3 m de su borde. Solo el 3,2 % de 11,2 km de ejes
+de calle queda dentro de las superficies. Las líneas municipales sirven solo como
+referencia y no forman parte del mapa instalado.
+[Fachadas de València](https://geoportal.valencia.es/server/rest/services/OPENDATA/UrbanismoEInfraestructuras/MapServer/112) ·
+[Ejes de calle de València](https://opendata.vlci.valencia.es/es/dataset/eixos-de-carrer-ejes-de-calle).
+
+En producción el auxiliar añade las huellas solo a las teselas del mapa principal de
+nivel 15. Da prioridad al terreno y a las capas opcionales ya existentes dentro del
+mismo presupuesto. Una respuesta posterior añade las huellas que faltaban a su tesela
+sin retirar el terreno acumulado. Las huellas se dibujan con sus propios tonos de día y
+noche, con un fundido al acercar y por debajo de las vías y de las mallas con altura real.
+La proyección usa buffers reutilizables y recorte temprano de tiras fuera de pantalla.
+
+Replay local con Node 8.16.2, 100 poses por escenario y lectura de los mismos miembros
+en las dos variantes, con 0.2.84 como referencia. Las palabras corresponden solo a
+la geometría central, no al fotograma completo ni al tráfico IPC total.
+
+| Escena | p95 de dibujo antes → después en PC | Mediana de palabras de órdenes antes → después |
+| --- | ---: | ---: |
+| València 3D, zoom 17,2 | 9,21 → 14,81 ms | 25.893 → 91.353 |
+| València 2D, zoom 18,2 | 2,58 → 3,45 ms | 1.498 → 10.772 |
+| València 3D, zoom 19,1 | 3,96 → 5,82 ms | 1.158 → 13.032 |
+| Lorca 3D | 8,70 → 8,97 ms | 21.234 → 21.817 |
+| Dénia 3D | 3,02 → 2,77 ms | 11.394 → 11.394 |
+
+Se inspeccionaron comparaciones diurna y nocturna de València en perspectiva y en planta.
+La vista recupera manzanas con geometría BMW; falta recuperar los ejes etiquetables de
+las calles que siguen ausentes. En la MGU queda comprobar coste del dibujo y del
+transporte de órdenes, cadencia de presentación y cobertura con el mapa instalado.

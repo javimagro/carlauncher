@@ -132,6 +132,36 @@ test('terrain culling keeps strips crossing the rotated viewport and omits dista
     assert.ok(!cv.words().includes(pack(styles.day.terrain.park)));
 });
 
+test('close BMW views draw native building footprints under the roads in both themes', t => {
+    const child = worker(), tiles = createBmwMap(() => {}, () => child);
+    t.after(() => tiles.close());
+    const camera = { ...location, zoom: 17.4, bearing: 18, perspective: true, pitch: 60, viewport: map };
+    tiles.update(camera, true, 1000);
+    const { seq, keys } = child.requests[0];
+    const project = cameraProjection(camera);
+    const points = [[map.x + 390, map.y + 300], [map.x + 435, map.y + 310], [map.x + 388, map.y + 346]];
+    const footprint = ['buildingFootprint'];
+    for (const point of points) {
+        const { longitude, latitude } = geo(...project.toWorld(point), camera.zoom);
+        footprint.push(Math.round(latitude * 1e6), Math.round(longitude * 1e6));
+    }
+    const road = ['local', 40410000, -3703000, 40410000, -3697000];
+    const coverage = ['urban', 40408000, -3702500, 40408000, -3697500, 40412000, -3702500];
+    child.emit('message', { seq, version: 'test', tiles: [[keys[0], [road], [coverage, footprint]]] });
+    const cv = new Recorder(1960, 520);
+    for (const [dark, theme] of [[false, styles.day], [true, styles.night]]) {
+        tiles.draw(cv.reset(), dark);
+        const words = cv.words();
+        const building = words.indexOf(pack(theme.terrain.buildingFootprint));
+        const street = words.indexOf(pack(theme.road.local[0]));
+        assert.ok(building >= 0);
+        assert.ok(street > building, 'roads paint above building footprints');
+    }
+    tiles.update({ ...camera, zoom: 15.9 }, true, 1100);
+    tiles.draw(cv.reset(), false);
+    assert.ok(!cv.words().includes(pack(styles.day.terrain.buildingFootprint)), 'building detail is hidden at distant scales');
+});
+
 test('active route traffic reaches the ETA card only for the matching route and a valid delay', t => {
     const ui = createNavigationUI({}, () => {}), model = createNavigation(), cv = new Recorder(1960, 520), labels = [];
     t.after(() => ui.close());

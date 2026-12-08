@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Huellas de edificios BMW en el navegador principal · rama local
+
+- El vacío del centro de València ya existía en el grupo de líneas leído. Las teselas BMW de nivel 15 sí contienen huellas 0x01. En la muestra, el 94 % del trazado municipal de fachadas está a menos de 3 m de su borde.
+- Se muestran las huellas al acercar el mapa principal, bajo las vías y con prioridad de envío inferior al terreno. La vista recupera las manzanas. Pasaron 778 pruebas del emulador y la comprobación de carga con Node 8.16.2. Siguen pendientes los ejes viales que faltan y el coste en el i4. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#huellas-de-edificios-bmd-en-el-centro-de-valència).
+
 ## Reutilización de rótulos del mapa principal · rama local
 
 - El panel recalculaba las posiciones de los rótulos al repintar la misma cámara. Se reutilizan las posiciones mientras coinciden encuadre, datos BMW, guiado y obstáculos. Los cambios de tema repintan el texto con su nueva paleta.

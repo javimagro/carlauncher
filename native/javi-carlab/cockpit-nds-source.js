@@ -96,7 +96,7 @@ function readTileReply(buffer, requested, landCover, viewRoads, member) {
                 }
             }
         } catch (_) { /* Keep independent groups. */ }
-        try { tile.terrain = decodeTerrain(blob, key, landCover); } catch (_) { /* Keep independent groups. */ }
+        try { tile.terrain = decodeTerrain(blob, key, landCover, viewRoads); } catch (_) { /* Keep independent groups. */ }
         results.set(key, tile);
         at += size;
     }
