@@ -52,6 +52,11 @@ const placeLabels = {
     settlement: { min: 14.1, max: Infinity, priority: 83, size: 17 },
     landmark: { min: 14.5, max: Infinity, priority: 68, size: 15 }
 };
+const surfaceLabels = {
+    water: { min: 12.4, max: Infinity, priority: 68, size: 17 },
+    protected: { min: 12.8, max: Infinity, priority: 66, size: 16 },
+    green: placeLabels.landmark
+};
 const streetLabels = {
     highway: { min: 14.6, shieldMin: 11.6, priority: 77, size: 15 },
     arterial: { min: 14.9, shieldMin: 13.2, priority: 73, size: 15 },
@@ -144,4 +149,4 @@ function routeStyle(zoom, dark) {
 }
 
 module.exports = { terrainOrder, roadOrder, roadStyles, railwayStyle, watercourseStyle, withOpacity, day, night,
-    placeLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyles, localPoiColor, poiMapZoom };
+    placeLabels, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyles, localPoiColor, poiMapZoom };

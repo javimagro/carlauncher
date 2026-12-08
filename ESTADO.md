@@ -1,5 +1,11 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.84
+
+- El mapa principal conserva mejor los nombres al girar y muestra nombres de calles en curvas, escudos repetidos a lo largo de vías extensas y rótulos dentro de parques y masas de agua de BMW.
+- El panel descarta triángulos de terreno que quedan fuera de su área visible. En el replay local se enviaron menos órdenes al Renderer y la imagen visible coincidió píxel por píxel. [Evidencia cartográfica](MAP_RENDERING_QUALITY_TRACKER.md).
+- Pendiente comprobar la legibilidad, la cadencia y la actualización en caliente en el i4.
+
 ## Versión de prueba 0.2.83
 
 - Precarga de cartografía BMW mientras se ve Android Auto o el menú de iDrive. Los nombres de calles conservan su posición sobre la vía al girar y desplazar el mapa.

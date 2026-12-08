@@ -32,8 +32,8 @@ function visibleRange(range, bounds) {
 }
 
 function createRouteLayer() {
-    let lastRoute, lastKey, recording, points, ranges;
-    function clear() { lastRoute = lastKey = recording = points = ranges = undefined; }
+    let lastRoute, lastKey, recording, points, ranges, routePixels;
+    function clear() { lastRoute = lastKey = recording = points = ranges = routePixels = undefined; }
     return { clear, draw(cv, route, camera, projection, box, night) {
         const vp = camera.viewport || map;
         const key = [camera.latitude, camera.longitude, camera.zoom, camera.bearing, camera.perspective, camera.pitch, camera.streetView,
@@ -71,9 +71,11 @@ function createRouteLayer() {
                 recording.line(a[0], a[1], b[0], b[1], outer, edge);
             for (const [a, b] of visibleSegments)
                 recording.line(a[0], a[1], b[0], b[1], width, ink);
+            routePixels = { segments: visibleSegments, padding: outer / 2 };
             lastKey = key;
         }
         cv.append(recording);
+        return routePixels;
     } };
 }
 module.exports = { createRouteLayer };

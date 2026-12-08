@@ -262,7 +262,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 cached.namedRoads = [];
                 for (const { nameKey, numberKey, kind, points, bounds } of this.roads(ids)) {
                     const name = roadNames.get(nameKey), number = roadNames.get(numberKey);
-                    if (name) cached.namedRoads.push({ id: nameKey, text: name, kind, points, bounds });
+                    if (name) cached.namedRoads.push({ id: nameKey, text: name, kind, points, bounds, numberKey });
                     if (number) cached.namedRoads.push({ id: numberKey, text: number, kind, points, bounds, shield: true });
                 }
             }

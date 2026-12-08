@@ -194,4 +194,4 @@ function drawMapRailways(cv, area, projection, tracks, style) {
     return visibleTracks;
 }
 
-module.exports = { drawMapRoads, drawMapRailways, drawMapWatercourses };
+module.exports = { endpointKey, drawMapRoads, drawMapRailways, drawMapWatercourses };

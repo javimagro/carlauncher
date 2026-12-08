@@ -265,6 +265,45 @@ test('BMW watercourses inherit independently of the street network and draw only
     assert.equal(calls[0][5], night.terrain.water);
 });
 
+test('named surfaces use their BMW mesh and place the full label inside available space', () => {
+    const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
+    const box = { x: 0, y: 0, w: 360, h: 250 };
+    const camera = { latitude: 39.49, longitude: -.36, zoom: 16.3, viewport: box };
+    const projection = cameraProjection(camera);
+    const ground = point => projection.toWorld(point).map(value => value / projection.scale);
+    const vertex = point => ({ mercator: ground(point) });
+    const park = { kind: 'park', points: [[40, 35], [103, 35], [40, 103], [103, 103], [40, 225], [103, 225]].map(vertex) };
+    const nextTile = { kind: 'park', points: [[103, 35], [270, 35], [103, 103], [270, 103]].map(vertex) };
+    const named = (name, p) => ({ name, ...geo(...ground(p), 0) });
+    const features = [named('Parque del ensayo', [78, 159]), named('Jardín al otro lado', [196, 159]),
+        named('Parque Industrial de prueba', [78, 159])];
+    const prepared = matchSurfaceNames(features, [{ level: 13, terrain: [park, nextTile] }]);
+    assert.ok(prepared[0].surface);
+    assert.equal(prepared[1], features[1], 'a name outside the green area remains a point label');
+    assert.equal(prepared[2], features[2], 'an industrial name cannot be inferred to name a garden');
+    const positions = surfacePositions(prepared[0].surface, projection.screen(features[0]), projection, box, 104, 22);
+    assert.ok(positions.length > 1);
+    assert.ok(positions.every(([x,y]) => x >= 92 && x <= 218 && y >= 46 && y <= 92));
+    const engine = createMapLabels(), cv = new Recorder(360, 250), drawn = [];
+    cv.text = (text,x,y,size,color) => { if (text === features[0].name && color !== day.label.halo) drawn.push([x, y]); };
+    cv.textWidth = () => 90;
+    engine.draw(cv, prepared.slice(0, 1), [], box, projection, camera.zoom, false, [{ x: 40, y: 36, w: 74, h: 66 }]);
+    assert.equal(drawn.length, 1, 'a covered interior position has an alternative');
+    assert.ok(drawn[0][0] >= 166, 'the text box stays clear of the obstacle');
+    engine.clear();
+    drawn.length = 0;
+    engine.draw(cv, prepared.slice(0, 1), [], box, projection, camera.zoom, false, [], [], [],
+        { segments: [[[85, 25], [85, 125]]], padding: 5 });
+    assert.equal(drawn.length, 1);
+    assert.ok(drawn[0][0] > 142, 'the label avoids the visible route stroke');
+    const water = { kind: 'coastalWater', points: [[40, 35], [270, 35], [40, 610], [270, 610]].map(vertex) };
+    const [lagoon] = matchSurfaceNames([named('Mar del ensayo', [120, 500])], [{ level: 13, terrain: [water] }]);
+    assert.ok(projection.screen(lagoon)[1] > box.h);
+    assert.ok(surfacePositions(lagoon.surface, projection.screen(lagoon), projection, box, 104, 22)
+        .some(([x, y]) => x >= 92 && x <= 218 && y >= 46 && y < box.h));
+    engine.clear();
+});
+
 test('labels avoid protected UI, keep alternate placements and use the short upright angle', () => {
     const renderer = new Recorder(600, 400), engine = createMapLabels();
     const seen = [];
@@ -428,6 +467,7 @@ test('street name replies belong to the requested map window and never replace l
     child.emit('message', { seq: requests[1].seq, tiles: packed, version: 'v' });
     child.emit('message', { seq: requests[1].seq, mapNames: [], roadNames: [[road.nameKey, 'Calle nueva'], [road.numberKey, 'CV-725']], version: 'v' });
     assert.equal(loader.namedRoads(ids)[0].text, 'Calle nueva');
+    assert.equal(loader.namedRoads(ids)[0].numberKey, road.numberKey);
     assert.strictEqual(loader.namedRoads(ids)[0].points, original.points);
     assert.deepEqual(loader.namedRoads(ids).map(({ text, shield }) => [text, !!shield]), [['Calle nueva', false], ['CV-725', true]]);
     assert.strictEqual(loader.roads(ids)[1], original);
@@ -454,6 +494,25 @@ test('street labels join aligned short pieces, respect road class and never cros
 });
 
 
+test('a street name fits a gentle bend and stays off a sharp turn', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const cv = new Recorder(600, 400), engine = createMapLabels(), labels = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) labels.push({ x, y, text }); };
+    cv.textWidth = text => text.length * 7;
+    const street = { id: 'm:curve', kind: 'local', text: 'Avenida del Mirador' };
+    const gentle = [[79, 160], [125, 156], [171, 154], [217, 156], [263, 160]];
+    const sharp = [[79, 160], [125, 160], [171, 160], [171, 115], [171, 68]];
+    const draw = points => engine.draw(cv, [], [], box, projection, 17.5, false, [], [], [{ ...street, points }]);
+    draw(gentle);
+    assert.deepEqual(labels.map(label => label.text), [street.text]);
+    assert.ok(labels[0].x > 145 && labels[0].x < 200);
+    labels.length = 0;
+    draw(sharp);
+    assert.deepEqual(labels, []);
+    engine.clear();
+});
+
 test('a street label stays on the same straight run as the viewport moves', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const camera = { latitude: 40, longitude: -3, zoom: 17, viewport: box };
@@ -478,6 +537,94 @@ test('a street label stays on the same straight run as the viewport moves', () =
     engine.clear();
 });
 
+test('a street label stays on the same side as its reading angle crosses vertical', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 40, longitude: -3, zoom: 17.4, viewport: box };
+    const north = cameraProjection(camera);
+    const points = [[300, 95], [300, 305]].map(p => geo(...north.toWorld(p), camera.zoom));
+    const street = { id: 'm:vertical', kind: 'local', text: 'Calle del ensayo', points };
+    const engine = createMapLabels(), cv = new Recorder(600, 400), centers = [];
+    cv.textWidth = text => text.length * 7;
+    cv.image = (image, x, y, w, h) => centers.push([x + w / 2, y + h / 2]);
+    for (const bearing of [-1, 1]) {
+        engine.draw(cv, [], [], box, cameraProjection({ ...camera, bearing }), camera.zoom, false, [], [], [street]);
+    }
+    assert.equal(centers.length, 2);
+    assert.ok(Math.hypot(centers[0][0] - centers[1][0], centers[0][1] - centers[1][1]) < 3,
+        'the label follows the same side of the road across an upright text flip');
+    engine.clear();
+});
+
+test('a readable curved name stays put when a straight segment comes into view', () => {
+    const box = { x: 0, y: 0, w: 600, h: 260 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b], toWorld: p => p, scale: 1, screen: p => p.mercator };
+    const street = { id: 'm:bend', kind: 'local', text: 'Avenida del Mirador',
+        points: [[79, 160], [125, 156], [171, 154], [217, 156], [263, 160], [263, 460]] };
+    const engine = createMapLabels(), cv = new Recorder(600, 440), centers = [];
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) centers.push([x, y]); };
+    cv.image = (image, x, y, w, h) => centers.push([x + w / 2, y + h / 2]);
+    for (const h of [260, 440]) {
+        engine.draw(cv, [], [], { ...box, h }, projection, 17.5, false, [], [], [street]);
+    }
+    assert.equal(centers.length, 2);
+    assert.deepEqual(centers[0], centers[1]);
+    engine.clear();
+});
+
+test('a street label can slide along the same road near the clipped edge', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 40, longitude: -3, zoom: 17.4, viewport: box };
+    const first = cameraProjection(camera);
+    const points = [[-30, 200], [270, 200]].map(p => geo(...first.toWorld(p), camera.zoom));
+    const street = { id: 'm:edge', kind: 'local', text: 'Ronda del ensayo', points };
+    const engine = createMapLabels(), cv = new Recorder(600, 400), centers = [];
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) centers.push(x); };
+    const centre = geo(...first.toWorld([380, 200]), camera.zoom);
+    for (const projection of [first, cameraProjection({ ...camera, ...centre })]) {
+        engine.draw(cv, [], [], box, projection, camera.zoom, false, [], [], [street]);
+    }
+    assert.equal(centers.length, 2);
+    assert.ok(centers[1] > 69 && centers[1] < centers[0] - 60, 'stay close to the last anchor and inside the clip');
+    engine.clear();
+});
+
+test('street names use free map space beyond a fixed count and reserve gaps in dense areas', () => {
+    const box = { x: 0, y: 0, w: 1038, h: 512 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const engine = createMapLabels(), cv = new Recorder(1038, 512), drawn = new Map();
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) drawn.set(text, { x, y }); };
+    const street = (text, x, y, kind = 'local') => ({ id: text, text, kind, points: [[x - 90, y], [x + 90, y]] });
+    const spread = [125, 380, 636, 892].flatMap((x, col) =>
+        [84, 204, 324, 444].map((y, row) => street('Calle ' + col + ' ' + row, x, y)));
+    const paint = (streets, obstacles = []) => engine.draw(cv, [], [], box, projection, 17.8, false, obstacles, [], streets);
+    paint(spread);
+    assert.deepEqual([...drawn.keys()].sort(), spread.map(road => road.text).sort(), 'free space accommodates all sixteen names');
+    engine.clear();
+    drawn.clear();
+    const dense = [street('Avenida Mayor', 180, 122, 'arterial'), street('Calle Norte', 180, 90),
+        street('Calle Sur', 180, 154), street('Calle Lejana', 862, 405)];
+    paint(dense);
+    assert.ok(drawn.has('Avenida Mayor') && drawn.has('Calle Lejana'));
+    assert.equal(drawn.size, 3, 'thin only the dense group while preserving a distant street');
+    engine.clear();
+});
+
+test('a long street can place its name in free space near the end of the visible line', () => {
+    const box = { x: 0, y: 0, w: 1038, h: 512 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const engine = createMapLabels(), cv = new Recorder(1038, 512), drawn = [];
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) drawn.push(x); };
+    const street = { id: 'm:long', text: 'Avenida del ensayo', kind: 'arterial', points: [[95, 220], [925, 220]] };
+    engine.draw(cv, [], [], box, projection, 17.8, false, [{ x: 252, y: 183, w: 528, h: 90 }], [], [street]);
+    assert.equal(drawn.length, 1);
+    assert.ok(drawn[0] < 180 || drawn[0] > 840);
+    engine.clear();
+});
+
 test('road shields appear at regional zoom and share the obstacle and duplicate rules', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const projection = { ground: p => p, segment: (a, b) => [a, b] };
@@ -498,6 +645,91 @@ test('road shields appear at regional zoom and share the obstacle and duplicate 
     engine.clear();
 });
 
+
+test('homonymous streets stay distinct unless geometry or the native road reference joins them', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 40, longitude: -3, zoom: 17.4, viewport: box };
+    const projection = cameraProjection(camera);
+    const street = (id, x, y, numberKey) => ({ id, text: 'Calle Nueva', kind: 'local', numberKey,
+        points: [[x, y], [x + 105, y]].map(point => ({
+            mercator: projection.toWorld(point).map(value => value / projection.scale)
+        })) });
+    const cv = new Recorder(600, 400), engine = createMapLabels(), labels = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) labels.push(text); };
+    cv.textWidth = text => text.length * 7;
+    const draw = roads => {
+        labels.length = 0;
+        engine.clear();
+        engine.draw(cv, [], [], box, projection, camera.zoom, false, [], [], roads);
+        return labels.slice();
+    };
+    assert.deepEqual(draw([street('west:1', 100, 150), street('east:2', 222, 188)]), ['Calle Nueva', 'Calle Nueva']);
+    assert.deepEqual(draw([street('west:1', 100, 150), street('east:2', 205, 150)]), ['Calle Nueva']);
+    assert.deepEqual(draw([street('west:1', 100, 150, 'west:14'), street('east:2', 222, 188, 'west:14')]), ['Calle Nueva']);
+    engine.clear();
+});
+
+test('one long motorway reference can repeat across the view with space between shields', () => {
+    const box = { x: 0, y: 0, w: 1038, h: 512 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const cv = new Recorder(1038, 512), engine = createMapLabels(), labels = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.shieldInk) labels.push({ text, x }); };
+    cv.textWidth = text => text.length * 7;
+    const road = (start, end) => ({ id: 'm:43', text: 'A-7', kind: 'highway', shield: true,
+        points: [[start, 210], [end, 210]] });
+    engine.draw(cv, [], [], box, projection, 12.7, false, [], [], [road(106, 238), road(640, 750), road(270, 350)]);
+    assert.deepEqual(labels.map(label => label.text), ['A-7', 'A-7']);
+    assert.ok(Math.abs(labels[0].x - labels[1].x) >= 320);
+    const counts = [14.99, 15.01, 16].map(zoom => {
+        labels.length = 0;
+        engine.clear();
+        engine.draw(cv, [], [], box, projection, zoom, false, [], [], [road(106, 126), road(384, 404)]);
+        return labels.length;
+    });
+    assert.deepEqual(counts, [1, 1, 2]);
+    engine.clear();
+});
+
+test('motorway shields use the available space while close duplicates share a slot', () => {
+    const box = { x: 0, y: 0, w: 1038, h: 512 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const cv = new Recorder(1038, 512), engine = createMapLabels(), labels = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.shieldInk) labels.push(text); };
+    cv.textWidth = text => text.length * 7;
+    const refs = [125, 380, 636, 892].flatMap((x, col) => [155, 363].map((y, row) => {
+        const text = 'A-' + (col * 2 + row + 1);
+        return { id: text, kind: 'highway', text, shield: true, points: [[x - 30, y], [x + 30, y]] };
+    }));
+    const main = refs[0], duplicate = { ...main, id: 'm:parallel', points: [[102, 158], [162, 158]] };
+    engine.draw(cv, [], [], box, projection, 12, false, [], [], refs.concat(duplicate));
+    assert.deepEqual(labels.sort(), refs.map(ref => ref.text).sort());
+    engine.clear();
+});
+
+test('terrain skips triangles beyond the clip while preserving the visible pixels', () => {
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const { play } = require('./software-renderer');
+    const full = new Recorder(128, 88), clipped = new Recorder(128, 88);
+    const box = { x: 16, y: 12, w: 96, h: 64 };
+    const rgba = [85, 180, 95, 160];
+    const strips = [
+        [[-100, 26], [-90, 48], [-26, 22], [-19, 62], [49, 39], [99, 91], [132, 83], [142, 113]],
+        [[35, -37], [52, -30], [49, -10], [66, -8], [60, 25], [87, 47]],
+        [[122, 18], [155, 32], [121, 37], [130, 59], [90, 66], [143, 71]],
+        [[-20, 45], [148, 45], [53, -15]]
+    ];
+    for (const cv of [full, clipped]) cv.clip(box.x, box.y, box.w, box.h);
+    for (const strip of strips) {
+        full.triangleStrip(strip, rgba);
+        clipped.triangleStrip(strip, rgba, box);
+    }
+    for (const cv of [full, clipped]) cv.noclip();
+    const before = new Canvas(128, 88), after = new Canvas(128, 88);
+    play(full.words(), before);
+    play(clipped.words(), after);
+    assert.deepEqual(after.d, before.d);
+    assert.ok(clipped.n < full.n, 'exclude geometry provably beyond one edge');
+});
 
 test('the software preview assigns shared terrain triangle pixels exactly once', () => {
     const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');

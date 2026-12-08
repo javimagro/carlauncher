@@ -174,10 +174,10 @@ El lector del mapa principal pide hasta 144 nombres cercanos por ventana en un s
 La selección se actualiza al cambiar de tesela o celda de búsqueda, y el padre acepta la respuesta
 de la ventana vigente. La caché del auxiliar se limita a 2.048 nombres por producto. Las calles se
 priorizan por clase desde el zoom 14,6, se colocan junto a tramos rectos visibles y comparten el
-control de colisiones de localidades, POI, vehículo y paneles. Se pueden dibujar hasta 12 por vista.
+control de colisiones de localidades, POI, vehículo y paneles. La densidad depende del espacio local.
 El texto de la vía del guiado conserva prioridad. Los escudos del fondo se consultan desde el zoom 11,6
 para autopistas y se anclan sobre la línea. Su prioridad y mínimo de escala dependen de la clase. Comparten
-la rejilla de colisiones y admiten hasta cinco elementos por vista. El cuadro sigue recibiendo su geometría habitual.
+la rejilla de colisiones y la reserva de espacio local. El cuadro sigue recibiendo su geometría habitual.
 
 
 map-style.js fija tonos de día/noche, orden de terreno, rango continuo de grosores, borde, filtro por zoom y
@@ -491,3 +491,175 @@ comparaciones en Dénia. Lorca permaneció en 3 y València en 1. El p95 de gene
 en el PC con Node 8.16.2 fue de 3,17 a 3,60 ms en Lorca, de 4,39 a 3,15 ms en Dénia y de
 0,61 a 0,57 ms en València. Son resultados del replay de etiquetas en el PC, con cadencia
 de presentación pendiente en la MGU.
+
+### Nombres sobre curvas suaves
+
+El rótulo desaparecía cuando los fragmentos ligeramente curvos quedaban por debajo de la longitud
+mínima por separado. Se conservan los candidatos rectos. Si ninguno alcanza la longitud del
+nombre, se prueba un tramo continuo de hasta doce segmentos. Su eje proyectado debe separarse de
+la línea de texto como máximo 6 px y cada tangente puede desviarse hasta 20°. Se aplican las
+mismas comprobaciones de bordes, posición del vehículo, colisiones y prioridad. El texto sigue
+siendo un bloque legible con la dirección del tramo. Los escudos mantienen su tratamiento.
+
+Replay alternado con geometría BMW local, 240 poses por ciudad y Node 8.16.2. Se cuentan
+apariciones de etiquetas por fotograma y referencias BMW distintas que antes no se colocaban
+en esa pose. El bitmap del texto con halo se conserva en 16 entradas para reutilizarlo cuando
+cambia la orientación. Las imágenes rotadas siguen limitadas a 32.
+
+| Escena | Apariciones antes → después | Referencias añadidas | p95 para generar etiquetas en el PC |
+| --- | ---: | ---: | ---: |
+| Lorca | 1.372 → 2.482 | 14 | 3,94 → 3,67 ms |
+| Dénia | 1.937 → 2.493 | 6 | 3,01 → 2,10 ms |
+| València | 284 → 804 | 7 | 0,88 → 1,30 ms |
+
+El rótulo de la Calle del Pintor Salvador Llorens aparece en la comparación de Dénia con el
+mismo encuadre. La prueba automática distingue una curva suave de un giro recto. El replay
+también mostró más cambios de posición de más de 25 px, de 3 a 8 en Lorca, de 8 a 9 en
+Dénia y de 1 a 5 en València con más rótulos visibles. Quedan la lectura y la cadencia con
+una secuencia presentada por el renderer del i4.
+
+### Conservación del lado y del tramo del nombre
+
+El replay reprodujo un salto lateral de 26 px al cruzar la orientación vertical. La normal
+del texto se invertía cuando el rótulo cambiaba su sentido de lectura. Se guardan en Mercator
+el anclaje en la calzada y la posición del rótulo. Al volver a proyectarlos, el rótulo conserva
+el mismo lado aunque haya que invertir la lectura. También conserva un tramo curvo válido
+cuando aparece uno recto y prueba desplazamientos cortos al acercarse a un borde.
+
+Se volvió a ejecutar el mismo recorrido a 240 poses por ciudad y con Node 8.16.2. Referencia
+local 47d1b3a con etiquetas en curvas. Los saltos cuentan desplazamientos de más de 25 px
+entre poses consecutivas en las que se dibuja el mismo identificador.
+
+| Escena | Saltos antes → después | Apariciones antes → después | p95 para generar etiquetas en el PC |
+| --- | ---: | ---: | ---: |
+| Lorca | 8 → 0 | 2.482 → 2.479 | 5,44 → 5,62 ms |
+| Dénia | 9 → 4 | 2.493 → 2.528 | 2,91 → 3,56 ms |
+| València | 5 → 2 | 804 → 801 | 1,44 → 1,46 ms |
+
+En los fotogramas 88 y 89 de Lorca, la etiqueta de Calle Selgas mantiene su lado tras aplicar
+el cambio. La comprobación de bordes y colisiones sigue en la selección de cada posición. Siguen apareciendo saltos al salir un tramo
+de la vista. Falta medir la presentación y la lectura en la MGU.
+
+### Densidad por espacio disponible
+
+El tope de doce nombres y cinco escudos podía omitir un sector libre cuando los primeros
+candidatos ocupaban otro sector. La selección conserva la prioridad y la colisión del rótulo
+real. Además, busca posiciones en la rejilla de ocupación con una reserva orientada por rótulo.
+Si la reserva del candidato toca dos reservas diferentes ya colocadas, prueba otra posición.
+Los nombres en líneas largas prueban los extremos que conservan espacio para todo el texto.
+El rótulo de la maniobra sigue teniendo prioridad y consume espacio en torno a él.
+
+La regresión con espacio repartido da cabida a dieciséis nombres. Una región densa conserva
+la arteria y adelgaza el grupo sin retirar el nombre lejano. Con ocho referencias regionales
+legibles y una calzada paralela de la misma referencia, el mapa coloca ocho escudos.
+Un nombre que no cabe en el centro de una avenida se dibuja cerca de su extremo libre.
+
+Replay de 240 poses por ciudad, mismo encuadre y geometría BMW con Node 8.16.2. Se comparó
+el mapa libre y una vista que reserva el espacio del buscador con tres destinos. Las zonas
+se cuentan como sectores ocupados por frame de una cuadrícula de 4×2, independiente del
+algoritmo de colocación. La medición es del PC.
+
+| Escena | Apariciones antes → después | Zonas ocupadas antes → después | p95 antes → después |
+| --- | ---: | ---: | ---: |
+| Lorca | 2.479 → 2.371 | 1.397 → 1.438 | 5,34 → 4,97 ms |
+| Dénia | 2.528 → 2.362 | 1.485 → 1.474 | 3,61 → 4,23 ms |
+| València | 801 → 801 | 587 → 587 | 1,41 → 1,60 ms |
+| Lorca con buscador | 1.635 → 1.570 | 1.073 → 1.062 | 2,28 → 2,53 ms |
+| Dénia con buscador | 1.290 → 1.284 | 925 → 925 | 1,99 → 2,31 ms |
+| València con buscador | 688 → 688 | 533 → 533 | 1,50 → 1,36 ms |
+
+En un fotograma libre de Lorca se dibujan 15 nombres repartidos frente a los 12 anteriores.
+El aumento describe ese encuadre. En el replay completo la densidad baja en varios escenarios.
+Queda comprobar la lectura y la cadencia en el i4.
+
+### Identidad del nombre y repetición de escudos
+
+El rótulo de la calle conserva el NamedObject regional y la referencia de carretera BMW
+cuando viene en la misma línea. Dos registros con el mismo texto pueden coexistir. Solo se
+tratan como la misma calle si comparten identificador, referencia nativa o un extremo
+geográfico exacto. Los otros tipos de etiqueta conservan su política de duplicados.
+La comparación de doce ventanas urbanas recuperó 719 nombres sin homónimos con dos
+identificadores visibles en la misma ventana. Las regresiones de homónimos, extremos
+compartidos y calzadas con referencia común usan datos sintéticos.
+
+Un escudo puede volver a aparecer en otro tramo de la misma referencia si ambos rótulos
+quedan separados. La distancia es 320 px a zoom regional y baja gradualmente hasta 250 px
+entre los niveles 14 y 16. Conserva el primer anclaje temporal para que un tramo secundario
+no sustituya al principal. Se descartan antes del cálculo de colisiones las líneas que
+quedan completas dentro de la separación mínima de un escudo ya dibujado.
+
+En la cartografía BMW de Lorca a zoom 12,7, la A-7 usa un identificador en 49 fragmentos
+con centros separados hasta 864 px. La captura local muestra tres escudos sobre la vía.
+Replay alternado de 120 poses por escena y Node 8.16.2:
+
+| Escena | Escudos del mismo código antes → después | Separación mínima observada | p95 de etiquetas en el PC |
+| --- | ---: | ---: | ---: |
+| Lorca, A-7 | 120 → 308 | 320,1 px | 13,98 → 7,04 ms |
+| Elx, A-7 | 120 → 291 | 320,0 px | 4,31 → 3,00 ms |
+| Cartagena, AP-7 | 120 → 321 | 327,9 px | 1,99 → 2,67 ms |
+
+La primera variante recorría las posiciones de todos los fragmentos. En Lorca registró
+23,56 ms de p95 frente a 2,56 ms de la base en esa ejecución. El rechazo temprano
+conservó las mismas 308 colocaciones y la medida del PC mostró variación entre pasadas.
+Queda medir la carga gráfica y la legibilidad en la unidad.
+
+### Rótulos dentro de parques y masas de agua
+
+BMW entrega nombres puntuales para el Parque de Orriols, el Parc del Ginjoler, l’Albufera,
+el Mar Menor y el Parque Regional de Sierra Espuña. En las muestras cargadas, los anclajes
+coinciden con triángulos BMW de parque, agua, agua litoral o zona protegida. Se exige que el
+nombre indique el tipo de superficie y que su posición pertenezca a esa capa. Un anclaje sin
+coincidencia conserva el tratamiento de punto. La clasificación evita interpretar un parque
+industrial como zona verde.
+
+Se enlazan tiras del mismo tipo y nivel si comparten al menos dos vértices BMW, con un límite
+de 32 tiras y 4.096 vértices por superficie rotulada. El Parque de Orriols necesitó las piezas
+de ambos lados de un borde de tesela para que cupiese el texto. El mapa busca espacio interior
+mediante los intervalos cubiertos a la altura superior, central e inferior del rótulo. Comprueba
+los obstáculos del panel, los otros rótulos y el grosor real de la ruta dibujada en el panel.
+En una superficie amplia puede usar un punto visible del mismo terreno cuando su anclaje queda
+fuera de pantalla.
+
+Replay local con una base cartográfica fija, 100 poses por sitio y Node 8.16.2. Se comparó
+la generación de etiquetas con el mismo conjunto de nombres y el mismo encuadre.
+
+| Escena | Fotogramas con el nombre antes → después | p95 de etiquetas en PC |
+| --- | ---: | ---: |
+| Parque de Orriols | 100 → 100 | 4,00 → 4,47 ms |
+| l’Albufera | 0 → 100 | 0,46 → 1,78 ms |
+| Mar Menor | 0 → 100 | 1,04 → 3,19 ms |
+| Parque Regional de Sierra Espuña | 0 → 100 | 0,05 → 0,78 ms |
+
+El anclaje del Mar Menor está por debajo del panel en la captura local y se recupera dentro
+del agua visible. Los casos con entrantes, uniones de tesela, trazado superpuesto y paneles
+cubiertos se probaron con fixtures. Queda validar la colocación y el coste en la MGU, y ampliar
+la comprobación a nombres de superficie sin un tipo reconocible en su texto.
+
+### Recorte del terreno antes de enviarlo al Renderer
+
+El recorte anterior filtraba cada tira por sus límites completos. Una malla grande podía asomar en
+pantalla y enviar también todos sus triángulos exteriores. El grabador del mapa principal rechaza
+un triángulo solo si sus tres vértices están fuera por el mismo lado del rectángulo, con un píxel
+de margen. Conserva el orden, la geometría y los colores de los triángulos restantes. Se utiliza
+el comando TRIS existente y se protege el recorte real del Renderer.
+
+Comparación alternada con la 0.2.83 en PC y Node 8.16.2. Nueve escenas locales a zoom 12,5–18,2,
+140 poses por escena. En dos fotogramas por escena se comparó el rasterizado dentro del panel:
+18 comparaciones sin diferencias de píxeles. La regresión incluye un triángulo que cruza el panel
+cuyos tres vértices están fuera y tiras que rebasan cada lado.
+
+| Escena | Palabras del cuadro antes → después | p95 de generación en PC antes → después |
+| --- | ---: | ---: |
+| Alicante, cerca | 12.621 → 11.622 | 5,27 → 5,09 ms |
+| Salinas, costa | 1.012 → 616 | 1,34 → 1,21 ms |
+| Lorca, cerca | 1.504 → 1.243 | 1,86 → 2,07 ms |
+| Ondara | 42.618 → 41.358 | 28,29 → 21,95 ms |
+| Lorca, 3D | 97.088 → 96.332 | 39,33 → 38,05 ms |
+| València | 79.519 → 75.334 | 14,21 → 14,03 ms |
+| València, cerca | 4.419 → 4.221 | 1,49 → 1,67 ms |
+| Dénia, costa | 25.113 → 21.675 | 2,55 → 2,25 ms |
+| Lorca, lejos | 34.910 → 34.064 | 3,07 → 3,36 ms |
+
+Las palabras corresponden al fotograma 85 del recorrido de cada escena. La reducción del tamaño
+se comprobó en las nueve muestras. Los tiempos de generación variaron por escena. Queda medir
+el transporte y la cadencia de presentación en la MGU.
