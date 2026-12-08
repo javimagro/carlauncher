@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Estabilidad de nombres durante los giros · rama local
+
+- El giro vertical podía desplazar el rótulo al lado contrario y un tramo recto nuevo podía sustituir un tramo curvo válido. Se conserva el lado y el tramo cuando hay espacio y se prueban desplazamientos cortos al acercarse al borde.
+- Tres regresiones específicas, 764 pruebas en total y carga en Node 8.16.2. El mismo replay bajó de 22 a 6 saltos visibles de más de 25 px en 720 poses. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#conservación-del-lado-y-del-tramo-del-nombre).
+
 ## Nombres de calles en curvas suaves · rama local
 
 - El nombre se perdía cuando ningún fragmento recto era lo bastante largo. El mapa principal busca un tramo continuo con curvatura acotada y conserva las comprobaciones de colisiones. El texto con halo se reutiliza al cambiar el rumbo.

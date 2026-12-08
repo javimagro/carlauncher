@@ -497,6 +497,59 @@ test('a street label stays on the same straight run as the viewport moves', () =
     engine.clear();
 });
 
+test('a street label stays on the same side as its reading angle crosses vertical', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 40, longitude: -3, zoom: 17.4, viewport: box };
+    const north = cameraProjection(camera);
+    const points = [[300, 95], [300, 305]].map(p => geo(...north.toWorld(p), camera.zoom));
+    const street = { id: 'm:vertical', kind: 'local', text: 'Calle del ensayo', points };
+    const engine = createMapLabels(), cv = new Recorder(600, 400), centers = [];
+    cv.textWidth = text => text.length * 7;
+    cv.image = (image, x, y, w, h) => centers.push([x + w / 2, y + h / 2]);
+    for (const bearing of [-1, 1]) {
+        engine.draw(cv, [], [], box, cameraProjection({ ...camera, bearing }), camera.zoom, false, [], [], [street]);
+    }
+    assert.equal(centers.length, 2);
+    assert.ok(Math.hypot(centers[0][0] - centers[1][0], centers[0][1] - centers[1][1]) < 3,
+        'the label follows the same side of the road across an upright text flip');
+    engine.clear();
+});
+
+test('a readable curved name stays put when a straight segment comes into view', () => {
+    const box = { x: 0, y: 0, w: 600, h: 260 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b], toWorld: p => p, scale: 1, screen: p => p.mercator };
+    const street = { id: 'm:bend', kind: 'local', text: 'Avenida del Mirador',
+        points: [[79, 160], [125, 156], [171, 154], [217, 156], [263, 160], [263, 460]] };
+    const engine = createMapLabels(), cv = new Recorder(600, 440), centers = [];
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) centers.push([x, y]); };
+    cv.image = (image, x, y, w, h) => centers.push([x + w / 2, y + h / 2]);
+    for (const h of [260, 440]) {
+        engine.draw(cv, [], [], { ...box, h }, projection, 17.5, false, [], [], [street]);
+    }
+    assert.equal(centers.length, 2);
+    assert.deepEqual(centers[0], centers[1]);
+    engine.clear();
+});
+
+test('a street label can slide along the same road near the clipped edge', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 40, longitude: -3, zoom: 17.4, viewport: box };
+    const first = cameraProjection(camera);
+    const points = [[-30, 200], [270, 200]].map(p => geo(...first.toWorld(p), camera.zoom));
+    const street = { id: 'm:edge', kind: 'local', text: 'Ronda del ensayo', points };
+    const engine = createMapLabels(), cv = new Recorder(600, 400), centers = [];
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) centers.push(x); };
+    const centre = geo(...first.toWorld([380, 200]), camera.zoom);
+    for (const projection of [first, cameraProjection({ ...camera, ...centre })]) {
+        engine.draw(cv, [], [], box, projection, camera.zoom, false, [], [], [street]);
+    }
+    assert.equal(centers.length, 2);
+    assert.ok(centers[1] > 69 && centers[1] < centers[0] - 60, 'stay close to the last anchor and inside the clip');
+    engine.clear();
+});
+
 test('road shields appear at regional zoom and share the obstacle and duplicate rules', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const projection = { ground: p => p, segment: (a, b) => [a, b] };

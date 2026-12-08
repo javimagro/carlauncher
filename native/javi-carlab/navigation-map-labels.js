@@ -55,17 +55,24 @@ function upright(angle) {
     return (((angle + Math.PI / 2) % Math.PI + Math.PI) % Math.PI) - Math.PI / 2;
 }
 
-function lineCandidates(a, b, labelWidth, retained) {
+function lineCandidates(a, b, labelWidth, retained, side) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (length < labelWidth + 18) return [];
     const direction = upright(Math.atan2(b[1] - a[1], b[0] - a[0]));
     const angle = Math.round(direction / angleStep) * angleStep;
     const margin = (labelWidth / 2 + 8) / length;
+    const nx = Math.sin(angle), ny = -Math.cos(angle);
+    // The text may reverse to stay upright; its offset follows the road side.
+    const offset = side && nx * side[0] + ny * side[1] < 0 ? -streetLabelOffset : streetLabelOffset;
     const fractions = [.5, Math.max(.29, margin), Math.min(.71, 1 - margin)];
-    if (retained !== undefined) fractions.unshift(retained);
+    if (retained !== undefined) {
+        const step = 10 / length;
+        const along = [retained, Math.max(margin, retained - step), Math.min(1 - margin, retained + step)];
+        fractions.unshift(...along.filter((position, index) => !index || position !== retained));
+    }
     return fractions.map(t => [
-        a[0] + (b[0] - a[0]) * t + Math.sin(angle) * streetLabelOffset,
-        a[1] + (b[1] - a[1]) * t - Math.cos(angle) * streetLabelOffset, angle
+        a[0] + (b[0] - a[0]) * t + nx * offset,
+        a[1] + (b[1] - a[1]) * t + ny * offset, angle, offset
     ]);
 }
 
@@ -80,12 +87,20 @@ function retainedStreetPosition([a, b], length, point, margin) {
     if (!point) return undefined;
     const dx = b[0] - a[0], dy = b[1] - a[1], px = point[0] - a[0], py = point[1] - a[1];
     const along = (px * dx + py * dy) / length;
-    // A clipped run keeps its anchor only while the whole label still fits.
-    if (along < margin || along > length - margin || Math.abs(px * dy - py * dx) > length * 3) return undefined;
-    return along / length;
+    if (length < 2 * margin || Math.abs(px * dy - py * dx) > length * 3) return undefined;
+    // A small clip change can slide the label along the road instead of picking its centre again.
+    const closest = Math.max(margin, Math.min(length - margin, along));
+    return Math.abs(closest - along) <= 12 ? closest / length : undefined;
 }
 
-function gentleSections(segments, minLength, maxDeviation) {
+function addStreetSection(sections, run, length, anchor, margin) {
+    const retained = retainedStreetPosition(run, length, anchor, margin);
+    sections.push({ run, length, retained });
+    sections.sort((a, b) => Number(b.retained !== undefined) - Number(a.retained !== undefined) || b.length - a.length);
+    if (sections.length > 2) sections.pop();
+}
+
+function gentleSections(segments, minLength, maxDeviation, anchor, margin) {
     const longest = [], maxSegmentCount = 12, maxTangent = Math.tan(Math.PI / 9);
     let path = [];
     for (const segment of segments) {
@@ -106,22 +121,17 @@ function gentleSections(segments, minLength, maxDeviation) {
         });
         if (!fits) { path.shift(); continue; }
 
-        longest.push({ run: [start, to], length });
-        longest.sort((a, b) => b.length - a.length);
-        if (longest.length > 2) longest.pop();
+        addStreetSection(longest, [start, to], length, anchor, margin);
         path = [to];
     }
     return longest;
 }
 
-function streetSections(points, projection, box, minLength, maxDeviation = 0) {
+function streetSections(points, projection, box, minLength, { maxDeviation = 0, anchor, margin } = {}) {
     const longest = [], segments = maxDeviation ? [] : null;
     function save(run) {
         const length = Math.hypot(run[1][0] - run[0][0], run[1][1] - run[0][1]);
-        if (length < minLength) return;
-        longest.push({ run, length });
-        longest.sort((a, b) => b.length - a.length);
-        if (longest.length > 2) longest.pop();
+        if (length >= minLength) addStreetSection(longest, run, length, anchor, margin);
     }
     function joins(run, next) {
         const [start, end] = run, [from, to] = next;
@@ -142,7 +152,12 @@ function streetSections(points, projection, box, minLength, maxDeviation = 0) {
         run = next && (segments ? next.slice() : next);
     }
     if (run) save(run);
-    return longest.length || !segments ? longest : gentleSections(segments, minLength, maxDeviation);
+    if (!segments || longest.length && (!anchor || longest[0].retained !== undefined)) return longest;
+    const curves = gentleSections(segments, minLength, maxDeviation, anchor, margin);
+    if (!longest.length) return curves;
+    // Keep an eligible curved placement even if a straight alternative has just entered the view.
+    if (curves.length && curves[0].retained !== undefined) return [curves[0]].concat(longest);
+    return longest;
 }
 
 function currentRoadParts(route, at, until, text) {
@@ -283,16 +298,26 @@ function createMapLabels() {
             candidates.push({ id: road.id, text: road.text, line: points,
                 priority: 115 + Math.min(length / 32, 6), size: 15, shield });
         }
+        const projections = new Map();
         for (const street of streets) {
             const style = streetLabels[street.kind], shield = street.shield;
             if (!style || zoom < (shield ? style.shieldMin : style.min)) continue;
             const size = shield ? 14 : style.size, width = cv.textWidth(street.text, size);
             if (!width || width > 225) continue;
-            const old = previous.get(street.id), anchor = old && old.anchor && projection.screen({ mercator: old.anchor });
-            const minLength = shield ? 12 : width + 18, maxDeviation = shield ? 0 : Math.min(size * .45, 6);
-            for (const { run, length } of streetSections(street.points, projection, box, minLength, maxDeviation)) {
-                const retained = retainedStreetPosition(run, length, anchor, shield ? 4 : width / 2 + 8);
-                candidates.push({ id: street.id, text: street.text, line: run, street: true, width, shield, size, retained,
+            const old = previous.get(street.id);
+            let projected = projections.get(street.id);
+            if (!projected && old && old.anchor) {
+                const anchor = projection.screen({ mercator: old.anchor });
+                const label = anchor && old.label && projection.screen({ mercator: old.label });
+                projected = { anchor, side: label && [label[0] - anchor[0], label[1] - anchor[1]] };
+                projections.set(street.id, projected);
+            }
+            const minLength = shield ? 12 : width + 18;
+            const placement = { maxDeviation: shield ? 0 : Math.min(size * .45, 6),
+                anchor: projected && projected.anchor, margin: shield ? 4 : width / 2 + 8 };
+            for (const { run, length, retained } of streetSections(street.points, projection, box, minLength, placement)) {
+                const side = retained === undefined ? undefined : projected.side;
+                candidates.push({ id: street.id, text: street.text, line: run, street: true, width, shield, size, retained, side,
                     priority: style.priority + (shield ? 11 : 0) + Math.min(length / 55, 4) + (retained === undefined ? 0 : 5) });
             }
         }
@@ -308,13 +333,13 @@ function createMapLabels() {
             const width = item.width || cv.textWidth(text, size);
             if (!width || width > 225) continue;
             const positions = item.street && shield ? shieldCandidates(item.line, width, item.retained) :
-                item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained) :
+                item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side) :
                     pointOffsets.map(([dx, dy]) => [item.p[0] + dx, item.p[1] + dy, 0]);
             const old = previous.get(id), order = positions.map((_, i) => i);
             const offset = !item.street && old && old.offset;
             if (offset > 0 && positions[offset]) order.unshift(order.splice(offset, 1)[0]);
             for (const i of order) {
-                const [x, y, angle] = positions[i], rotation = shield ? 0 : angle;
+                const [x, y, angle, lateral = 0] = positions[i], rotation = shield ? 0 : angle;
                 const shape = rectangle(x, y, width + (shield ? 22 : 14), size + 8, rotation);
                 if (!inside(x, y, pad) || x - shape.ex < box.x + pad || x + shape.ex > right - pad ||
                     y - shape.ey < box.y + pad || y + shape.ey > bottom - pad || layout.occupied(shape)) continue;
@@ -323,13 +348,13 @@ function createMapLabels() {
                 if (!repeats) repeat.set(text, repeats = []);
                 repeats.push([x, y]);
                 layout.add(shape);
-                let anchor;
+                let anchor, label;
                 if (item.street && projection.toWorld) {
-                    const offset = shield ? 0 : streetLabelOffset;
-                    anchor = projection.toWorld([x - offset * Math.sin(angle), y + offset * Math.cos(angle)])
+                    anchor = projection.toWorld([x - lateral * Math.sin(angle), y + lateral * Math.cos(angle)])
                         .map(value => value / projection.scale);
+                    if (lateral) label = projection.toWorld([x, y]).map(value => value / projection.scale);
                 }
-                placed.set(id, { offset: i, anchor });
+                placed.set(id, { offset: i, anchor, label });
                 if (item.street) {
                     if (shield) shieldCount++;
                     else streetCount++;

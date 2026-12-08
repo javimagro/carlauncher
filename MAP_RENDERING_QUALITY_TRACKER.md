@@ -517,3 +517,25 @@ mismo encuadre. La prueba automática distingue una curva suave de un giro recto
 también mostró más cambios de posición de más de 25 px, de 3 a 8 en Lorca, de 8 a 9 en
 Dénia y de 1 a 5 en València con más rótulos visibles. Quedan la lectura y la cadencia con
 una secuencia presentada por el renderer del i4.
+
+### Conservación del lado y del tramo del nombre
+
+El replay reprodujo un salto lateral de 26 px al cruzar la orientación vertical. La normal
+del texto se invertía cuando el rótulo cambiaba su sentido de lectura. Se guardan en Mercator
+el anclaje en la calzada y la posición del rótulo. Al volver a proyectarlos, el rótulo conserva
+el mismo lado aunque haya que invertir la lectura. También conserva un tramo curvo válido
+cuando aparece uno recto y prueba desplazamientos cortos al acercarse a un borde.
+
+Se volvió a ejecutar el mismo recorrido a 240 poses por ciudad y con Node 8.16.2. Referencia
+local 47d1b3a con etiquetas en curvas. Los saltos cuentan desplazamientos de más de 25 px
+entre poses consecutivas en las que se dibuja el mismo identificador.
+
+| Escena | Saltos antes → después | Apariciones antes → después | p95 para generar etiquetas en el PC |
+| --- | ---: | ---: | ---: |
+| Lorca | 8 → 0 | 2.482 → 2.479 | 5,44 → 5,62 ms |
+| Dénia | 9 → 4 | 2.493 → 2.528 | 2,91 → 3,56 ms |
+| València | 5 → 2 | 804 → 801 | 1,44 → 1,46 ms |
+
+En los fotogramas 88 y 89 de Lorca, la etiqueta de Calle Selgas mantiene su lado tras aplicar
+el cambio. La comprobación de bordes y colisiones sigue en la selección de cada posición. Siguen apareciendo saltos al salir un tramo
+de la vista. Falta medir la presentación y la lectura en la MGU.
