@@ -1,7 +1,6 @@
 'use strict';
 const { Recorder } = require('./vendor/kit_record');
-const { clipSegment, world } = require('./navigation-map');
-const { map } = require('./drivehub-state');
+const { cameraKey, clipSegment, world } = require('./navigation-map');
 const { routeStyle } = require('./map-style');
 
 const segmentsPerRange = 64;
@@ -35,9 +34,7 @@ function createRouteLayer() {
     let lastRoute, lastKey, recording, points, ranges, routePixels;
     function clear() { lastRoute = lastKey = recording = points = ranges = routePixels = undefined; }
     return { clear, draw(cv, route, camera, projection, box, night) {
-        const vp = camera.viewport || map;
-        const key = [camera.latitude, camera.longitude, camera.zoom, camera.bearing, camera.perspective, camera.pitch, camera.streetView,
-            vp.x, vp.y, vp.w, vp.h, box.x, box.y, box.w, box.h, night].join(',');
+        const key = cameraKey(camera, box) + ',' + night;
         if (lastRoute !== route) {
             points = new Float64Array(route.length * 2);
             for (let i = 0; i < route.length; i++) {

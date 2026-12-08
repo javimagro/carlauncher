@@ -211,6 +211,50 @@ test('a zoom retreat within the label band keeps the full BMW name request', t =
     assert.equal(child.requests.at(-1).roadNumbersOnly, true);
 });
 
+test('the BMW view reuses label positions until the pose, obstacles or name data change', t => {
+    const child = worker(), options = { createNavigationMap: invalidate => createBmwMap(invalidate, () => child) };
+    const ui = createNavigationUI(options, () => {});
+    t.after(() => ui.close());
+    const vehicle = { location };
+    const cv = new Recorder(1960, 520);
+    ui.update(nav, vehicle, true, 1000);
+    deliver(child);
+    const { camera } = ui.state;
+    const point = geo(...cameraProjection(camera).toWorld([map.x + 820, map.y + 266]), camera.zoom);
+    let projections = 0;
+    const feature = name => ({ name, id: name, kind: 'settlement', region: 'fixture', longitude: point.longitude,
+        get latitude() { projections++; return point.latitude; } });
+    let names = [feature('Primera localidad')];
+    ui.tiles.names = () => names;
+    const frame = data => {
+        drawNavigation(cv.reset(), data, vehicle, 1, 2000, ui);
+        return cv.words().slice();
+    };
+    const initial = frame(nav);
+    assert.ok(projections > 0);
+    const afterFirst = projections;
+    assert.deepEqual(frame(nav), initial, 'the same view preserves all Renderer commands');
+    assert.equal(projections, afterFirst, 'redrawing identical input does not run label projection again');
+    assert.notDeepEqual(frame({ ...nav, theme: 'night' }), initial);
+    assert.equal(projections, afterFirst, 'theme changes ink without placing the labels again');
+    let projected = projections;
+    ui.state.camera = { ...camera, longitude: camera.longitude + .00008 };
+    frame(nav);
+    assert.ok(projections > projected, 'new camera position projects the label again');
+    projected = projections;
+    ui.state.keyboard = true;
+    frame(nav);
+    assert.ok(projections > projected, 'keyboard becomes a label obstacle');
+    projected = projections;
+    names = [feature('Segunda localidad')];
+    frame(nav);
+    assert.ok(projections > projected, 'replacement BMW names invalidate the recording');
+    projected = projections;
+    ui.mapLabels.clear();
+    frame(nav);
+    assert.ok(projections > projected, 'clearing artwork also clears the recording');
+});
+
 test('BMW map requests nearby points once, draws a selectable POI and cancels when hidden', t => {
     const child = worker(), sent = [];
     const ui = createNavigationUI({ createNavigationMap: invalidate => createBmwMap(invalidate, () => child),

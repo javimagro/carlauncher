@@ -215,7 +215,7 @@ a la versión activa del producto.
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
-| Colisiones y estabilidad del texto | Validado en PC con muestra regional | Caja orientada, conservación de rótulos existentes y transición de opacidad al cambiar de escala. Pendientes observación física y reutilización del cálculo en poses consecutivas. |
+| Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Tráfico real y alternativa | Tráfico de tramo integrado, verificación física pendiente | La tarjeta de llegada muestra avisos de `Routing2` para el tramo activo. Los intervalos geográficos y los trazados alternativos siguen pendientes. |
 | Rendimiento central y ciclo gráfico | Verificado en PC, pendiente en MGU | Las vías reutilizan sus vértices proyectados y conservan el recorte. El tiempo de GPU, IPC y presentación sigue por medir en el i4. |
 | Cockpit | Fuera de alcance | Hashes del renderer, geometría, fondo y marcador comparados con la referencia local. |
@@ -694,3 +694,37 @@ lectura. Dos regresiones reproducen la pérdida del rótulo y el cambio prematur
 consulta. Se verificaron con Node 8.16.2 la sintaxis y la carga de los módulos instalados.
 Falta comprobar cadencia y legibilidad en el i4 cuando cambia el zoom en marcha, y
 medir las sustituciones que aún provoca el espacio disponible.
+
+### Reutilización de la colocación y las medidas de los rótulos
+
+Cada fotograma del panel volvía a medir textos, proyectar líneas y buscar espacio incluso
+cuando el mapa estaba quieto. El colocador conserva únicamente el último resultado, con
+posición, escala, orientación, perspectiva y área de dibujo exactas. Se vuelve a calcular
+si cambian los nombres, la geometría de guiado o las obstrucciones del panel. Cambiar a modo
+nocturno aplica los colores del tema al dibujar, con las mismas posiciones si los datos
+geométricos siguen vigentes. Al ocultar o cerrar el mapa se descarta la caché.
+
+Con la cámara en movimiento se vuelven a proyectar los puntos. El ancho de cada nombre de
+calle se conserva por objeto cartográfico, texto, tamaño y escala tipográfica en una caché
+de referencias débiles. La caché de imágenes conserva todos los rótulos girados que usa
+el fotograma actual y conserva hasta 32 entradas cuando dejan de estar en pantalla.
+
+Replay en Windows con Node 8.16.2. Se comparó el commit 0b23dde con el cambio, alternando
+el orden de las dos ejecuciones en cada pose. Se usaron 150 poses por localidad y variante:
+cámara quieta y giro con avance, ambos con cambio de día a noche a mitad del recorrido.
+Los tiempos corresponden solo a preparar y emitir los rótulos en el PC.
+
+| Escena | p95 en reposo antes → después | p95 con movimiento antes → después | Medidas de texto en movimiento antes → después |
+| --- | ---: | ---: | ---: |
+| Lorca | 4,74 → 0,17 ms | 6,89 → 5,28 ms | 31.050 → 356 |
+| Dénia | 3,51 → 0,20 ms | 6,98 → 5,07 ms | 23.803 → 261 |
+| València | 5,82 → 0,33 ms | 3,32 → 3,79 ms | 19.200 → 724 |
+
+La mediana con movimiento bajó de 2,14 a 1,65 ms en Lorca, de 2,11 a 1,71 ms en Dénia y
+de 1,70 a 1,47 ms en València. En reposo las proyecciones de rótulos bajaron de 445.897 a
+2.920. Los 24 fotogramas de control coincidieron píxel por píxel. También se inspeccionó
+la comparación diurna y nocturna de València. La regresión de imágenes fuerza más de 32
+rótulos girados en un fotograma y comprueba su liberación.
+
+Queda medir CPU, composición y cadencia en el i4. La escena de València mostró un p95 algo
+mayor durante el movimiento en el PC, aunque bajaron las medidas de texto y la mediana.

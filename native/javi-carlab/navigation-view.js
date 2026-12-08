@@ -91,7 +91,8 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 const following = nav.state === 'active' && s.panel === 'none' && s.follow;
                 const roads = following ? ui.mapLabels.guidance(route, vehicle.location, nav) : [];
                 const streets = ui.tiles.streetNames ? ui.tiles.streetNames() : [];
-                ui.mapLabels.draw(cv, ui.tiles.names ? ui.tiles.names() : [], roads, box, view, s.camera.zoom, night, obstacles, markers, streets, routePixels);
+                ui.mapLabels.drawFrame(cv, { features: ui.tiles.names ? ui.tiles.names() : [], roads, box, projection: view,
+                    camera: s.camera, dark: night, obstacles, markers, streets, routePixels });
             }
             markers.forEach(({ marker: m, x, y, lifted }) => {
                 const glyph = m.glyph || { charge: 'chargers', parking: 'parking', fuel: 'fuel', poi: 'info' }[m.kind] || 'destination';

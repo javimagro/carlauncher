@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Reutilización de rótulos del mapa principal · rama local
+
+- El panel recalculaba las posiciones de los rótulos al repintar la misma cámara. Se reutilizan las posiciones mientras coinciden encuadre, datos BMW, guiado y obstáculos. Los cambios de tema repintan el texto con su nueva paleta.
+- Al mover la cámara se reaprovechan las medidas de texto por objeto BMW. En el replay con Node 8.16.2 bajaron de 74.053 a 1.341 en movimiento, y se obtuvieron 24 comparaciones de píxeles idénticas. Pasaron 776 pruebas del emulador y la comprobación de carga con Node 8.16.2. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-la-colocación-y-las-medidas-de-los-rótulos).
+
 ## Fundido de rótulos al cambiar de escala · rama local
 
 - El zoom cerca de un umbral hacía desaparecer de golpe el texto y podía cambiar la consulta de nombres a solo escudos. La retención del rótulo y la lectura BMW comparten una banda de 0,18 niveles. El dibujo atenúa el texto progresivamente en esa banda.

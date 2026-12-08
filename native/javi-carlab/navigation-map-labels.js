@@ -4,7 +4,7 @@ const { Canvas } = require('./vendor/kit_canvas');
 const { makeImage, dropImage } = require('./vendor/kit_record');
 const { day, night, labelZoomBand, placeLabels, surfaceLabels, streetLabels, roadShieldColors } = require('./map-style');
 const { distance } = require('./navigation-model');
-const { world, clipSegment } = require('./navigation-map');
+const { world, clipSegment, cameraKey } = require('./navigation-map');
 const { endpointKey } = require('./navigation-map-roads');
 const { surfacePositions } = require('./navigation-surface-labels');
 
@@ -266,10 +266,26 @@ function sameNamedRoad(a, b) {
         .some(point => point && (point === start || point === end));
 }
 
+function sameItems(current, previous, equal) {
+    return current === previous || current.length === previous.length &&
+        current.every((item, index) => equal ? equal(item, previous[index]) : item === previous[index]);
+}
+
+function sameObstacle(a, b) { return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h; }
+
+function samePoi(a, b) {
+    const p = a.marker, q = b.marker;
+    return a.x === b.x && a.y === b.y && a.lifted === b.lifted && p.id === q.id && p.kind === q.kind &&
+        p.name === q.name && p.priority === q.priority && !!p.category === !!q.category;
+}
+
 function createMapLabels() {
     let previous = new Map(), routeKey, previousRoute, parts = [];
     const images = new Map(), bitmaps = new Map();
+    let cached, streetMetrics = new WeakMap();
     function clear() {
+        cached = undefined;
+        streetMetrics = new WeakMap();
         previous.clear();
         images.forEach(dropImage);
         images.clear();
@@ -287,6 +303,14 @@ function createMapLabels() {
         }
         return parts;
     }
+    function streetWidth(cv, street, size) {
+        const { text } = street, scale = cv.textScale;
+        const saved = streetMetrics.get(street);
+        if (saved && saved.scale === scale && saved.size === size && saved.text === text) return saved.width;
+        const width = cv.textWidth(text, size);
+        streetMetrics.set(street, { scale, size, text, width });
+        return width;
+    }
     function labelOpacity(id, zoom, min, max = Infinity) {
         const slack = previous.has(id) ? labelZoomBand : 0;
         if (zoom < min - slack || zoom >= max + slack) return 0;
@@ -294,8 +318,24 @@ function createMapLabels() {
         return Math.min(1, (zoom - (min - labelZoomBand)) / fadeWidth,
             (max + labelZoomBand - zoom) / fadeWidth);
     }
+    function drawFrame(cv, { features, roads, box, projection, camera, dark, obstacles, markers, streets, routePixels }) {
+        const key = cameraKey(camera, box) + ',' + cv.textScale;
+        const pois = markers.filter(item => item.marker.ambient);
+        if (!cached || cached.key !== key || cached.routePixels !== routePixels ||
+            !sameItems(features, cached.features) || !sameItems(roads, cached.roads) ||
+            !sameItems(streets, cached.streets) || !sameItems(obstacles, cached.obstacles, sameObstacle) ||
+            !sameItems(pois, cached.pois, samePoi)) {
+            const positions = place(cv, features, roads, box, projection, camera.zoom, obstacles, pois, streets, routePixels);
+            cached = { key, routePixels, features, roads, streets, obstacles, pois, positions };
+        }
+        paint(cv, cached.positions, dark);
+    }
     function draw(cv, features, roads, box, projection, zoom, dark, obstacles, pois = [], streets = [], routePixels) {
-        const labels = (dark ? night : day).label, candidates = [];
+        cached = undefined;
+        paint(cv, place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels), dark);
+    }
+    function place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels) {
+        const candidates = [], placements = [];
         const shieldDistance = 320 - 70 * Math.max(0, Math.min(1, (zoom - 14) / 2));
         const pad = 7, right = box.x + box.w, bottom = box.y + box.h;
         const inside = (x, y, margin) => x >= box.x + margin && x <= right - margin &&
@@ -345,7 +385,7 @@ function createMapLabels() {
             if (!style) continue;
             const opacity = labelOpacity(street.id, zoom, shield ? style.shieldMin : style.min);
             if (!opacity) continue;
-            const size = shield ? 14 : style.size, width = cv.textWidth(street.text, size);
+            const size = shield ? 14 : style.size, width = streetWidth(cv, street, size);
             if (!width || width > 225) continue;
             const old = previous.get(street.id);
             let projected = projections.get(street.id);
@@ -422,42 +462,52 @@ function createMapLabels() {
                     if ((lateral || item.surface) && projection.toWorld) label = projection.toWorld([x, y]).map(value => value / projection.scale);
                     placed.set(id, { offset: i, anchor, label });
                 }
-                const ink = item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
-                const translucent = item.opacity < 1;
-                if (translucent) cv.alpha(item.opacity);
-                if (shield) {
-                    const hue = /^E-/.test(text) ? roadShieldColors.european : /^N-/.test(text) ? roadShieldColors.national :
-                        /^(?:A|AP)-/.test(text) ? roadShieldColors.motorway : roadShieldColors.regional;
-                    cv.roundRect(x - width / 2 - 7, y - 10, width + 14, 20, 4, hue);
-                    cv.text(text, x, y + size * .29, size, labels.shieldInk, centre);
-                } else if (rotation) {
-                    const bitmapKey = [text, width, size, ink, dark].join(':');
-                    const key = bitmapKey + ':' + rotation;
-                    let image = images.get(key);
-                    if (image) images.delete(key);
-                    else {
-                        let bitmap = bitmaps.get(bitmapKey);
-                        if (bitmap) bitmaps.delete(bitmapKey);
-                        else bitmap = labelBitmap(text, width, size, ink, labels.halo);
-                        bitmaps.set(bitmapKey, bitmap);
-                        if (bitmaps.size > 16) bitmaps.delete(bitmaps.keys().next().value);
-                        image = rotatedLabel(bitmap, rotation);
-                    }
-                    images.set(key, image);
-                    if (images.size > 32) {
-                        const first = images.keys().next().value;
-                        dropImage(images.get(first));
-                        images.delete(first);
-                    }
-                    cv.image(image, x - image.w / 4, y - image.h / 4, image.w / 2, image.h / 2, 0);
-                } else haloText(cv, text, x, y, size, ink, labels.halo);
-                if (translucent) cv.alpha(1);
+                placements.push({ item, x, y, width, rotation });
                 break;
             }
         }
         previous = placed;
+        return placements;
     }
-    return { draw, clear, guidance };
+    function paint(cv, placements, dark) {
+        const labels = (dark ? night : day).label;
+        for (const { item, x, y, width, rotation } of placements) {
+            const { text, size, shield } = item;
+            const ink = item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
+            const translucent = item.opacity < 1;
+            if (translucent) cv.alpha(item.opacity);
+            if (shield) {
+                const hue = /^E-/.test(text) ? roadShieldColors.european : /^N-/.test(text) ? roadShieldColors.national :
+                    /^(?:A|AP)-/.test(text) ? roadShieldColors.motorway : roadShieldColors.regional;
+                cv.roundRect(x - width / 2 - 7, y - 10, width + 14, 20, 4, hue);
+                cv.text(text, x, y + size * .29, size, labels.shieldInk, centre);
+            } else if (rotation) {
+                const bitmapKey = [text, width, size, ink, dark].join(':');
+                const key = bitmapKey + ':' + rotation;
+                let image = images.get(key);
+                if (image) images.delete(key);
+                else {
+                    let bitmap = bitmaps.get(bitmapKey);
+                    if (bitmap) bitmaps.delete(bitmapKey);
+                    else bitmap = labelBitmap(text, width, size, ink, labels.halo);
+                    bitmaps.set(bitmapKey, bitmap);
+                    if (bitmaps.size > 16) bitmaps.delete(bitmaps.keys().next().value);
+                    image = rotatedLabel(bitmap, rotation);
+                }
+                images.set(key, image);
+                cv.image(image, x - image.w / 4, y - image.h / 4, image.w / 2, image.h / 2, 0);
+            } else haloText(cv, text, x, y, size, ink, labels.halo);
+            if (translucent) cv.alpha(1);
+        }
+        // Keep every bitmap used by this frame while trimming the idle cache.
+        for (const [key, image] of images) {
+            if (images.size <= 32) break;
+            if (cv.images && cv.images.has(image.imageId)) continue;
+            dropImage(image);
+            images.delete(key);
+        }
+    }
+    return { draw, drawFrame, clear, guidance };
 }
 
 module.exports = { createMapLabels, currentRoadParts, lineCandidates, streetSections, rectangle, crosses };

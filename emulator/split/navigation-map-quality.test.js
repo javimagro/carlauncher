@@ -733,6 +733,59 @@ test('motorway shields use the available space while close duplicates share a sl
     engine.clear();
 });
 
+test('moving the camera reuses street text measurements and invalidates them on text scale or data changes', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 40, longitude: -3, zoom: 17.4, viewport: box };
+    const view = cameraProjection(camera);
+    const points = [[140, 180], [475, 185]].map(point => geo(...view.toWorld(point), camera.zoom));
+    const street = { id: 'm:candidate', text: 'Calle del ensayo', kind: 'local', points };
+    const engine = createMapLabels(), cv = new Recorder(600, 400);
+    const measure = cv.textWidth.bind(cv);
+    let measures = 0;
+    cv.textWidth = (...args) => { measures++; return measure(...args); };
+    const frame = (longitude, streets) => {
+        const pose = { ...camera, longitude };
+        engine.drawFrame(cv.reset(), { features: [], roads: [], box, projection: cameraProjection(pose), camera: pose,
+            dark: false, markers: [], obstacles: [], streets });
+        assert.ok(cv.words().length > 0);
+    };
+    try {
+        frame(-3, [street]);
+        assert.equal(measures, 1);
+        frame(-2.99995, [street]);
+        assert.equal(measures, 1);
+        cv.textScale = 1.25;
+        frame(-2.99995, [street]);
+        assert.equal(measures, 2);
+        frame(-2.99995, [{ ...street, text: 'Calle actualizada' }]);
+        assert.equal(measures, 3);
+    } finally { engine.clear(); }
+});
+
+test('a dense rotated label recording retains every bitmap through reuse and releases them on clear', () => {
+    const box = { x: 0, y: 0, w: 1038, h: 530 }, camera = { latitude: 40, longitude: -3, zoom: 17.4, viewport: box };
+    const projection = { ground: point => point, segment: (a, b) => [a, b] };
+    const engine = createMapLabels(), cv = new Recorder(box.w, box.h);
+    const streets = Array.from({ length: 36 }, (_, i) => {
+        const x = 95 + (i % 6) * 167, y = 55 + Math.floor(i / 6) * 83;
+        return { id: 'm:' + i, text: 'Vía ' + (i + 1), kind: 'local', points: [[x - 48, y - 25], [x + 48, y + 25]] };
+    });
+    const scene = { features: [], roads: [], box, projection, camera, dark: false, obstacles: [], markers: [], streets };
+    try {
+        engine.drawFrame(cv, scene);
+        const ids = [...cv.images], words = cv.words().slice();
+        assert.ok(ids.length > 32, 'the displayed bitmaps exceed the idle budget');
+        assert.ok(ids.every(id => imageById.has(id)), 'all referenced bitmaps remain registered');
+        engine.drawFrame(cv.reset(), scene);
+        assert.deepEqual(cv.words(), words);
+        assert.ok(ids.every(id => imageById.has(id)));
+        engine.drawFrame(cv.reset(), { ...scene, streets: [] });
+        assert.ok(ids.filter(id => imageById.has(id)).length <= 32, 'unused bitmaps fit again in the idle budget');
+        engine.clear();
+        assert.ok(ids.every(id => !imageById.has(id)));
+    } finally { engine.clear(); }
+});
+
 test('terrain skips triangles beyond the clip while preserving the visible pixels', () => {
     const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
     const { play } = require('./software-renderer');

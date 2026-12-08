@@ -47,6 +47,12 @@ function createPositionMotion() {
 }
 // Calibrated against the scale and framing of the native map at rest.
 const streetPitch = 71;
+function cameraKey(camera, box) {
+    const vp = camera.viewport || map;
+    return [camera.latitude, camera.longitude, camera.zoom, camera.bearing, camera.perspective, camera.pitch, camera.streetView,
+        vp.x, vp.y, vp.w, vp.h, box.x, box.y, box.w, box.h].join(',');
+}
+
 function cameraProjection(camera) {
     const box = camera.viewport || map;
     const zoom = camera.zoom, scale = Math.pow(2, zoom), size = 256 * scale;
@@ -184,4 +190,4 @@ function createMap() {
         close() {}
     };
 }
-module.exports = { world, geo, project, fit, createMap, clipSegment, cameraProjection, angleDelta, createPositionMotion, streetPitch };
+module.exports = { world, geo, project, fit, createMap, clipSegment, cameraKey, cameraProjection, angleDelta, createPositionMotion, streetPitch };
