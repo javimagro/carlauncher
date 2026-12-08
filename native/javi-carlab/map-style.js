@@ -47,6 +47,7 @@ const night = {
     rail: '#827E73',
     label: { ink: '#DFEBF2', muted: '#BED0DC', halo: '#22323F', route: '#A9D3FF', shieldInk: '#FFFFFF' }
 };
+const labelZoomBand = .18;
 const placeLabels = {
     municipality: { min: 11.6, max: 16.4, priority: 94, size: 21 },
     settlement: { min: 14.1, max: Infinity, priority: 83, size: 17 },
@@ -149,4 +150,4 @@ function routeStyle(zoom, dark) {
 }
 
 module.exports = { terrainOrder, roadOrder, roadStyles, railwayStyle, watercourseStyle, withOpacity, day, night,
-    placeLabels, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyles, localPoiColor, poiMapZoom };
+    labelZoomBand, placeLabels, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyles, localPoiColor, poiMapZoom };

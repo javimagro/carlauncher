@@ -5,7 +5,7 @@ const { world, geo, cameraProjection, streetPitch } = require('./navigation-map'
 const { createMapLoader } = require('./cockpit-map-loader');
 const { mapDetailLevel, tileWindow, tileOrigin, tileId } = require('./cockpit-nds-tiles');
 const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('./navigation-map-roads');
-const { terrainOrder, roadStyles, railwayStyle, watercourseStyle, streetLabels, poiMapZoom, day, night: dark } = require('./map-style');
+const { terrainOrder, roadStyles, railwayStyle, watercourseStyle, streetLabels, labelZoomBand, poiMapZoom, day, night: dark } = require('./map-style');
 const { prepareMesh, prepareRelief, drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
 const { maxCells } = require('./navigation-nds-pois');
 const { reliefKeys } = require('./navigation-nds-relief');
@@ -16,8 +16,8 @@ const streetZoom = 18.2;
 const minimumZoom = 10;
 const maximumZoom = 19.2;
 const buildingZoom = 16.25;
-const streetLabelZoom = streetLabels.highway.min;
-const roadNumberZoom = streetLabels.highway.shieldMin;
+const streetNameReadZoom = streetLabels.highway.min - labelZoomBand;
+const roadNumberReadZoom = streetLabels.highway.shieldMin - labelZoomBand;
 const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
 const terrainInOrder = new WeakMap();
 
@@ -125,7 +125,7 @@ function createBmwMap(invalidate, start) {
         }
         nextReadAt = now + 250;
         const detailed = active && ready;
-        const roadNameCentre = detailed && camera.zoom >= roadNumberZoom ?
+        const roadNameCentre = detailed && camera.zoom >= roadNumberReadZoom ?
             [camera.latitude, camera.longitude].map(value => Math.round(value * 500) * 2000) : undefined;
         const poiKeys = showPois && detailed && camera.zoom >= poiMapZoom ? tiles.reduce((ids, key) => {
             const cell = tileOrigin(key);
@@ -134,8 +134,8 @@ function createBmwMap(invalidate, start) {
             if (!ids.includes(parent)) ids.push(parent);
             return ids;
         }, []) : undefined;
-        source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed && camera.zoom >= roadNumberZoom,
-            roadNameCentre, poiKeys, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetLabelZoom,
+        source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed && camera.zoom >= roadNumberReadZoom,
+            roadNameCentre, poiKeys, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetNameReadZoom,
             models: detailed && camera.zoom >= buildingZoom,
             relief: detailed && camera.perspective ? reliefKeys(tiles, zoom) : undefined });
     }
@@ -210,7 +210,7 @@ function createBmwMap(invalidate, start) {
         },
         localPois: () => active && ready && camera.zoom >= poiMapZoom ? source.localPois() : [],
         streetNames() {
-            if (!ready || !active || camera.zoom < roadNumberZoom) return [];
+            if (!ready || !active || camera.zoom < roadNumberReadZoom) return [];
             const overlaps = boundsIntersection(projection, window);
             return source.namedRoads(tiles).filter(road => overlaps(road.bounds));
         },

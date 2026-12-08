@@ -2,7 +2,7 @@
 
 const { Canvas } = require('./vendor/kit_canvas');
 const { makeImage, dropImage } = require('./vendor/kit_record');
-const { day, night, placeLabels, surfaceLabels, streetLabels, roadShieldColors } = require('./map-style');
+const { day, night, labelZoomBand, placeLabels, surfaceLabels, streetLabels, roadShieldColors } = require('./map-style');
 const { distance } = require('./navigation-model');
 const { world, clipSegment } = require('./navigation-map');
 const { endpointKey } = require('./navigation-map-roads');
@@ -287,6 +287,13 @@ function createMapLabels() {
         }
         return parts;
     }
+    function labelOpacity(id, zoom, min, max = Infinity) {
+        const slack = previous.has(id) ? labelZoomBand : 0;
+        if (zoom < min - slack || zoom >= max + slack) return 0;
+        const fadeWidth = 2 * labelZoomBand;
+        return Math.min(1, (zoom - (min - labelZoomBand)) / fadeWidth,
+            (max + labelZoomBand - zoom) / fadeWidth);
+    }
     function draw(cv, features, roads, box, projection, zoom, dark, obstacles, pois = [], streets = [], routePixels) {
         const labels = (dark ? night : day).label, candidates = [];
         const shieldDistance = 320 - 70 * Math.max(0, Math.min(1, (zoom - 14) / 2));
@@ -296,13 +303,14 @@ function createMapLabels() {
         const municipalities = new Map(), placeNames = new Set();
         for (const feature of features) {
             const style = feature.surface ? surfaceLabels[feature.surface.kind] : placeLabels[feature.kind || 'landmark'];
-            if (zoom < style.min || zoom >= style.max) continue;
-            const p = projection.screen(feature);
-            if (!p || !feature.surface && !inside(p[0], p[1], 0)) continue;
             const id = feature.kind ? feature.region + ':' + feature.id :
                 feature.name + ':' + Math.round(feature.latitude * 10000) + ':' + Math.round(feature.longitude * 10000);
+            const opacity = labelOpacity(id, zoom, style.min, style.max);
+            if (!opacity) continue;
+            const p = projection.screen(feature);
+            if (!p || !feature.surface && !inside(p[0], p[1], 0)) continue;
             const distance = Math.hypot(p[0] - box.x - box.w / 2, p[1] - box.y - box.h / 2);
-            const candidate = { id, text: feature.name, p, priority: style.priority - distance / 90,
+            const candidate = { id, text: feature.name, p, opacity, priority: style.priority - distance / 90,
                 size: style.size, kind: feature.kind, surface: feature.surface, parent: feature.kind === 'settlement' ? feature.region + ':' + feature.parent : undefined };
             if (feature.kind) placeNames.add(feature.name);
             if (feature.kind === 'municipality') municipalities.set(id, candidate);
@@ -315,11 +323,12 @@ function createMapLabels() {
                 (zoom < threshold ? candidate : municipality).hidden = true;
             }
         }
-        if (zoom >= 16) for (const { marker, x, y, lifted } of pois) {
+        for (const { marker, x, y, lifted } of pois) {
             if (!marker.ambient || typeof marker.name !== 'string' || !marker.name.trim()) continue;
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
-            if (!priority || !inside(x, y, 0)) continue;
-            candidates.push({ id: 'poi:' + marker.id, text: marker.name, priority: marker.priority ? marker.priority * .54 + 14 : priority, size: 14,
+            const id = 'poi:' + marker.id, opacity = labelOpacity(id, zoom, 16);
+            if (!priority || !opacity || !inside(x, y, 0)) continue;
+            candidates.push({ id, text: marker.name, opacity, priority: marker.priority ? marker.priority * .54 + 14 : priority, size: 14,
                 p: [x, y + (marker.category ? (lifted ? -64 : 34) : 39)], poi: true });
         }
         for (const road of roads) {
@@ -333,7 +342,9 @@ function createMapLabels() {
         const projections = new Map();
         for (const street of streets) {
             const style = streetLabels[street.kind], shield = street.shield;
-            if (!style || zoom < (shield ? style.shieldMin : style.min)) continue;
+            if (!style) continue;
+            const opacity = labelOpacity(street.id, zoom, shield ? style.shieldMin : style.min);
+            if (!opacity) continue;
             const size = shield ? 14 : style.size, width = cv.textWidth(street.text, size);
             if (!width || width > 225) continue;
             const old = previous.get(street.id);
@@ -349,7 +360,7 @@ function createMapLabels() {
                 anchor: projected && projected.anchor, margin: shield ? 4 : width / 2 + 8 };
             for (const { run, length, retained } of streetSections(street.points, projection, box, minLength, placement)) {
                 const side = retained === undefined ? undefined : projected.side;
-                candidates.push({ id: street.id, text: street.text, line: run, street: true, width, shield, size, retained, side,
+                candidates.push({ id: street.id, text: street.text, line: run, street: true, width, shield, size, retained, side, opacity,
                     road: shield ? undefined : street,
                     priority: style.priority + (shield ? 11 : 0) + Math.min(length / 55, 4) + (retained === undefined ? 0 : 5) });
             }
@@ -412,6 +423,8 @@ function createMapLabels() {
                     placed.set(id, { offset: i, anchor, label });
                 }
                 const ink = item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
+                const translucent = item.opacity < 1;
+                if (translucent) cv.alpha(item.opacity);
                 if (shield) {
                     const hue = /^E-/.test(text) ? roadShieldColors.european : /^N-/.test(text) ? roadShieldColors.national :
                         /^(?:A|AP)-/.test(text) ? roadShieldColors.motorway : roadShieldColors.regional;
@@ -438,6 +451,7 @@ function createMapLabels() {
                     }
                     cv.image(image, x - image.w / 4, y - image.h / 4, image.w / 2, image.h / 2, 0);
                 } else haloText(cv, text, x, y, size, ink, labels.halo);
+                if (translucent) cv.alpha(1);
                 break;
             }
         }

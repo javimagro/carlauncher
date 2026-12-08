@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Fundido de rótulos al cambiar de escala · rama local
+
+- El zoom cerca de un umbral hacía desaparecer de golpe el texto y podía cambiar la consulta de nombres a solo escudos. La retención del rótulo y la lectura BMW comparten una banda de 0,18 niveles. El dibujo atenúa el texto progresivamente en esa banda.
+- Se reprodujeron ambos fallos y se compararon 540 poses con datos BMW de Lorca, Dénia y València. Hubo 337 entradas y salidas de rótulos locales antes y 205 después. Pasaron 773 pruebas del emulador y la carga con Node 8.16.2. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#estabilidad-de-rótulos-al-cruzar-el-umbral-de-zoom).
+
 ## Nombres dentro de superficies del mapa principal · 0.2.84
 
 - Vincula el anclaje del nombre con una superficie de la cartografía BMW. Une las tiras de

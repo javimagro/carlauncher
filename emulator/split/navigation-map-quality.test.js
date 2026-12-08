@@ -265,6 +265,33 @@ test('BMW watercourses inherit independently of the street network and draw only
     assert.equal(calls[0][5], night.terrain.water);
 });
 
+test('street labels fade through a small zoom retreat and require the entry scale again after hiding', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const cv = new Recorder(600, 400), engine = createMapLabels();
+    let opacity, drawn;
+    cv.alpha = value => { opacity = value; return cv; };
+    cv.text = (text,x,y,size,color) => { if (color === day.label.muted) drawn = opacity; };
+    cv.textWidth = () => 96;
+    const streets = [{ id: 'm:arterial', text: 'Avenida del ensayo', kind: 'arterial', points: [[90, 150], [400, 150]] }];
+    const frame = zoom => {
+        drawn = undefined;
+        opacity = 1;
+        engine.draw(cv, [], [], box, projection, zoom, false, [], [], streets);
+        assert.equal(opacity, 1, 'subsequent panel drawing is opaque');
+        return drawn;
+    };
+    assert.equal(frame(14.85), undefined);
+    const entered = frame(14.92);
+    const retained = frame(14.84);
+    assert.ok(entered >= .5 && entered < 1);
+    assert.ok(retained > 0 && retained < entered);
+    assert.equal(frame(14.65), undefined);
+    assert.equal(frame(14.85), undefined);
+    assert.equal(frame(15.1), 1);
+    engine.clear();
+});
+
 test('named surfaces use their BMW mesh and place the full label inside available space', () => {
     const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
     const box = { x: 0, y: 0, w: 360, h: 250 };

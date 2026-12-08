@@ -181,6 +181,36 @@ test('BMW navigation prepares the local map before opening and reuses it across 
     assert.equal(child.requests.length, 1, 'reopening uses the existing tile window');
 });
 
+test('a zoom retreat within the label band keeps the full BMW name request', t => {
+    const child = worker(), bmw = createBmwMap(() => {}, () => child), cv = new Recorder(1960, 520);
+    t.after(() => bmw.close());
+    const draw = (zoom, now) => {
+        bmw.update({ ...location, zoom }, true, now);
+        bmw.draw(cv.reset(), false);
+    };
+    const deliverCover = () => {
+        const { seq, keys } = child.requests.at(-1);
+        const line = ['highway', 40410000, -3703000, 40410000, -3697000];
+        child.emit('message', { seq, version: 'test', tiles: keys.map(key => [key, [line], []]) });
+    };
+    draw(14.7, 1000);
+    deliverCover();
+    bmw.draw(cv.reset(), false);
+    assert.equal(bmw.status().ready, true, 'the detailed lookup starts after the first usable map frame');
+    draw(14.7, 1300);
+    const full = child.requests.at(-1);
+    assert.equal(full.names, true);
+    assert.equal(full.roadNumbersOnly, undefined);
+    deliverCover();
+    draw(14.55, 1600);
+    const retained = child.requests.at(-1);
+    assert.equal(retained.names, true);
+    assert.equal(retained.roadNumbersOnly, undefined);
+    if (retained !== full) deliverCover();
+    draw(14.25, 1900);
+    assert.equal(child.requests.at(-1).roadNumbersOnly, true);
+});
+
 test('BMW map requests nearby points once, draws a selectable POI and cancels when hidden', t => {
     const child = worker(), sent = [];
     const ui = createNavigationUI({ createNavigationMap: invalidate => createBmwMap(invalidate, () => child),

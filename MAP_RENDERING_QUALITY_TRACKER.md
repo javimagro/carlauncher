@@ -215,7 +215,7 @@ a la versión activa del producto.
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
-| Colisiones y estabilidad del texto | Implementado | Prioridad y preferencia anterior, caja orientada. Pendiente observación continuada con captura física. |
+| Colisiones y estabilidad del texto | Validado en PC con muestra regional | Caja orientada, conservación de rótulos existentes y transición de opacidad al cambiar de escala. Pendientes observación física y reutilización del cálculo en poses consecutivas. |
 | Tráfico real y alternativa | Tráfico de tramo integrado, verificación física pendiente | La tarjeta de llegada muestra avisos de `Routing2` para el tramo activo. Los intervalos geográficos y los trazados alternativos siguen pendientes. |
 | Rendimiento central y ciclo gráfico | Verificado en PC, pendiente en MGU | Las vías reutilizan sus vértices proyectados y conservan el recorte. El tiempo de GPU, IPC y presentación sigue por medir en el i4. |
 | Cockpit | Fuera de alcance | Hashes del renderer, geometría, fondo y marcador comparados con la referencia local. |
@@ -663,3 +663,34 @@ cuyos tres vértices están fuera y tiras que rebasan cada lado.
 Las palabras corresponden al fotograma 85 del recorrido de cada escena. La reducción del tamaño
 se comprobó en las nueve muestras. Los tiempos de generación variaron por escena. Queda medir
 el transporte y la cadencia de presentación en la MGU.
+
+### Estabilidad de rótulos al cruzar el umbral de zoom
+
+El navegador principal descartaba los rótulos en el mismo nivel en el que los admitía.
+La petición de nombres completos también pasaba a solo escudos al bajar de zoom 14,6.
+Al oscilar el zoom, un rótulo legible podía perder su posición aunque la calle siguiera visible.
+
+Se conserva el umbral de admisión por categoría. Un rótulo ya colocado puede seguir
+hasta 0,18 niveles de zoom más allá del umbral si pasa las mismas pruebas de espacio y
+colisión. La opacidad varía con la escala en una banda de 0,36 niveles. Se aplica a nombres
+de vías, escudos, localidades, superficies y nombres de POI que tienen marcador visible.
+El lector pide los datos hasta el extremo de la banda y el resto de la interfaz sigue
+dibujándose con opacidad completa. No se utilizan temporizadores adicionales.
+
+Comparación alternada con la 0.2.84 en PC y Node 24.12.0. Se mantuvieron la posición y
+la muestra BMW de cada localidad. Se hicieron 180 poses por localidad con la misma
+oscilación de zoom entre 16,51 y 16,69. Se cuentan entradas y salidas de rótulos de
+calles locales entre fotogramas, además del coste de preparar todos los rótulos.
+
+| Escena | Entradas y salidas antes → después | p95 de generación de rótulos antes → después |
+| --- | ---: | ---: |
+| Lorca | 97 → 61 | 5,03 → 4,83 ms |
+| Dénia | 216 → 144 | 2,68 → 2,77 ms |
+| València | 24 → 0 | 0,98 → 1,00 ms |
+
+La captura emparejada de València muestra que Calle Avellanas y Calle Mar conservan su
+posición y se atenúan a 16,51, mientras Plaza Tetuán y Calle de la Paz mantienen la
+lectura. Dos regresiones reproducen la pérdida del rótulo y el cambio prematuro de
+consulta. Se verificaron con Node 8.16.2 la sintaxis y la carga de los módulos instalados.
+Falta comprobar cadencia y legibilidad en el i4 cuando cambia el zoom en marcha, y
+medir las sustituciones que aún provoca el espacio disponible.
