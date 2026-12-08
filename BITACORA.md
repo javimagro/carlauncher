@@ -1,13 +1,13 @@
 # Bitácora técnica de BMWLauncher
 
-## Nombres dentro de superficies del mapa principal · rama local
+## Nombres dentro de superficies del mapa principal · 0.2.84
 
 - Vincula el anclaje del nombre con una superficie de la cartografía BMW. Une las tiras de
   la misma geometría para buscar espacio interior y evita el trazado y las zonas ocupadas.
 - La vista mantiene el nombre del Parque de Orriols e incorpora el del Mar Menor, l’Albufera
   y Sierra Espuña en las capturas regionales. [Fuentes y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-dentro-de-parques-y-masas-de-agua).
 
-## Identidad de calles y escudos de vías largas · rama local
+## Identidad de calles y escudos de vías largas · 0.2.84
 
 - El nombre de una calle utiliza el identificador de BMW, su referencia o la continuidad
   por un extremo compartido al detectar duplicados. Una carretera larga puede mostrar
@@ -15,7 +15,7 @@
 - Las muestras de Lorca, Elx y Cartagena conservaron al menos 320 px de separación
   en 360 poses de prueba a escala regional. [Evidencia, mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#identidad-del-nombre-y-repetición-de-escudos).
 
-## Densidad local de nombres de calles y escudos · rama local
+## Densidad local de nombres de calles y escudos · 0.2.84
 
 - El mapa principal sustituye los topes globales por una reserva de espacio que evita concentrar
   nombres en un mismo sector. Los intentos de colocación de vías largas aprovechan también sus
@@ -23,17 +23,17 @@
 - El simulador verifica que un sector saturado no agota el espacio del resto y que los escudos
   duplicados siguen separados. [Comparación en tres ciudades y límites](MAP_RENDERING_QUALITY_TRACKER.md#densidad-por-espacio-disponible).
 
-## Estabilidad de nombres durante los giros · rama local
+## Estabilidad de nombres durante los giros · 0.2.84
 
 - El giro vertical podía desplazar el rótulo al lado contrario y un tramo recto nuevo podía sustituir un tramo curvo válido. Se conserva el lado y el tramo cuando hay espacio y se prueban desplazamientos cortos al acercarse al borde.
 - Tres regresiones específicas, 764 pruebas en total y carga en Node 8.16.2. El mismo replay bajó de 22 a 6 saltos visibles de más de 25 px en 720 poses. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#conservación-del-lado-y-del-tramo-del-nombre).
 
-## Nombres de calles en curvas suaves · rama local
+## Nombres de calles en curvas suaves · 0.2.84
 
 - El nombre se perdía cuando ningún fragmento recto era lo bastante largo. El mapa principal busca un tramo continuo con curvatura acotada y conserva las comprobaciones de colisiones. El texto con halo se reutiliza al cambiar el rumbo.
 - Verificación con la regresión de curva suave y giro cerrado, una secuencia de 240 poses por ciudad en Lorca, Dénia y València y capturas emparejadas. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#nombres-sobre-curvas-suaves).
 
-## Menos triángulos fuera del mapa principal · rama local
+## Menos triángulos fuera del mapa principal · 0.2.84
 
 - El Renderer recibía triángulos fuera del panel cuando la tira de terreno completa lo intersectaba. Se conserva el formato y el orden de dibujo y se descarta cada triángulo que quede por completo fuera de un mismo borde.
 - Nueve trayectorias sobre cartografía BMW en el PC redujeron el volumen de comandos. Las 18 comparaciones de píxeles dentro del panel fueron idénticas. [Cifras por escena y límites de la prueba](MAP_RENDERING_QUALITY_TRACKER.md#recorte-del-terreno-antes-de-enviarlo-al-renderer).
