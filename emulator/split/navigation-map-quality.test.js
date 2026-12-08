@@ -550,6 +550,41 @@ test('a street label can slide along the same road near the clipped edge', () =>
     engine.clear();
 });
 
+test('street names use free map space beyond a fixed count and reserve gaps in dense areas', () => {
+    const box = { x: 0, y: 0, w: 1038, h: 512 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const engine = createMapLabels(), cv = new Recorder(1038, 512), drawn = new Map();
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) drawn.set(text, { x, y }); };
+    const street = (text, x, y, kind = 'local') => ({ id: text, text, kind, points: [[x - 90, y], [x + 90, y]] });
+    const spread = [125, 380, 636, 892].flatMap((x, col) =>
+        [84, 204, 324, 444].map((y, row) => street('Calle ' + col + ' ' + row, x, y)));
+    const paint = (streets, obstacles = []) => engine.draw(cv, [], [], box, projection, 17.8, false, obstacles, [], streets);
+    paint(spread);
+    assert.deepEqual([...drawn.keys()].sort(), spread.map(road => road.text).sort(), 'free space accommodates all sixteen names');
+    engine.clear();
+    drawn.clear();
+    const dense = [street('Avenida Mayor', 180, 122, 'arterial'), street('Calle Norte', 180, 90),
+        street('Calle Sur', 180, 154), street('Calle Lejana', 862, 405)];
+    paint(dense);
+    assert.ok(drawn.has('Avenida Mayor') && drawn.has('Calle Lejana'));
+    assert.equal(drawn.size, 3, 'thin only the dense group while preserving a distant street');
+    engine.clear();
+});
+
+test('a long street can place its name in free space near the end of the visible line', () => {
+    const box = { x: 0, y: 0, w: 1038, h: 512 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const engine = createMapLabels(), cv = new Recorder(1038, 512), drawn = [];
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) drawn.push(x); };
+    const street = { id: 'm:long', text: 'Avenida del ensayo', kind: 'arterial', points: [[95, 220], [925, 220]] };
+    engine.draw(cv, [], [], box, projection, 17.8, false, [{ x: 252, y: 183, w: 528, h: 90 }], [], [street]);
+    assert.equal(drawn.length, 1);
+    assert.ok(drawn[0] < 180 || drawn[0] > 840);
+    engine.clear();
+});
+
 test('road shields appear at regional zoom and share the obstacle and duplicate rules', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const projection = { ground: p => p, segment: (a, b) => [a, b] };
@@ -570,6 +605,22 @@ test('road shields appear at regional zoom and share the obstacle and duplicate 
     engine.clear();
 });
 
+
+test('motorway shields use the available space while close duplicates share a slot', () => {
+    const box = { x: 0, y: 0, w: 1038, h: 512 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const cv = new Recorder(1038, 512), engine = createMapLabels(), labels = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.shieldInk) labels.push(text); };
+    cv.textWidth = text => text.length * 7;
+    const refs = [125, 380, 636, 892].flatMap((x, col) => [155, 363].map((y, row) => {
+        const text = 'A-' + (col * 2 + row + 1);
+        return { id: text, kind: 'highway', text, shield: true, points: [[x - 30, y], [x + 30, y]] };
+    }));
+    const main = refs[0], duplicate = { ...main, id: 'm:parallel', points: [[102, 158], [162, 158]] };
+    engine.draw(cv, [], [], box, projection, 12, false, [], [], refs.concat(duplicate));
+    assert.deepEqual(labels.sort(), refs.map(ref => ref.text).sort());
+    engine.clear();
+});
 
 test('the software preview assigns shared terrain triangle pixels exactly once', () => {
     const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');

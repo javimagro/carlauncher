@@ -45,10 +45,26 @@ function occupation(obstacles) {
         index.get(key).push(box);
     });
     for (const { x, y, w, h } of obstacles) add(rectangle(x + w / 2, y + h / 2, w, h));
-    return { add, occupied: box => visit(box, key => {
-        const entries = index.get(key);
-        return entries && entries.some(other => crosses(box, other));
-    }) };
+    function occupied(box) {
+        return visit(box, key => {
+            const entries = index.get(key);
+            return entries && entries.some(other => crosses(box, other));
+        });
+    }
+    function crowded(box) {
+        let first;
+        return visit(box, key => {
+            const entries = index.get(key);
+            if (!entries) return false;
+            for (const other of entries) {
+                if (other === first || !crosses(box, other)) continue;
+                if (first) return true;
+                first = other;
+            }
+            return false;
+        });
+    }
+    return { add, occupied, crowded };
 }
 
 function upright(angle) {
@@ -65,6 +81,7 @@ function lineCandidates(a, b, labelWidth, retained, side) {
     // The text may reverse to stay upright; its offset follows the road side.
     const offset = side && nx * side[0] + ny * side[1] < 0 ? -streetLabelOffset : streetLabelOffset;
     const fractions = [.5, Math.max(.29, margin), Math.min(.71, 1 - margin)];
+    if (margin < .29) fractions.push(margin, 1 - margin);
     if (retained !== undefined) {
         const step = 10 / length;
         const along = [retained, Math.max(margin, retained - step), Math.min(1 - margin, retained + step)];
@@ -324,12 +341,11 @@ function createMapLabels() {
         const stableBonus = id => previous.has(id) ? 5 : 0;
         candidates.sort((a, b) => b.priority + stableBonus(b.id) - a.priority - stableBonus(a.id) ||
             (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-        const layout = occupation(obstacles), placed = new Map(), repeat = new Map();
-        let streetCount = 0, shieldCount = 0;
+        const layout = occupation(obstacles), roadSpace = occupation([]), placed = new Map(), repeat = new Map();
         for (const item of candidates) {
             if (item.hidden || !item.kind && !item.line && !item.poi && placeNames.has(item.text)) continue;
             const { id, text, size, shield } = item;
-            if (placed.has(id) || item.street && (shield ? shieldCount >= 5 : streetCount >= 12)) continue;
+            if (placed.has(id)) continue;
             const width = item.width || cv.textWidth(text, size);
             if (!width || width > 225) continue;
             const positions = item.street && shield ? shieldCandidates(item.line, width, item.retained) :
@@ -343,11 +359,16 @@ function createMapLabels() {
                 const shape = rectangle(x, y, width + (shield ? 22 : 14), size + 8, rotation);
                 if (!inside(x, y, pad) || x - shape.ex < box.x + pad || x + shape.ex > right - pad ||
                     y - shape.ey < box.y + pad || y + shape.ey > bottom - pad || layout.occupied(shape)) continue;
+                // Reserve reading space around a road label without imposing a limit across the panel.
+                const spacing = item.line && rectangle(x, y, Math.max(shield ? 76 : 126, 2 * shape.a + 14),
+                    Math.max(shield ? 46 : 68, 2 * shape.b + 14), rotation);
+                if (item.street && roadSpace.crowded(spacing)) continue;
                 let repeats = repeat.get(text);
                 if (repeats && repeats.some(p => Math.hypot(x - p[0], y - p[1]) < Math.max(150, width + 60))) continue;
                 if (!repeats) repeat.set(text, repeats = []);
                 repeats.push([x, y]);
                 layout.add(shape);
+                if (spacing) roadSpace.add(spacing);
                 let anchor, label;
                 if (item.street && projection.toWorld) {
                     anchor = projection.toWorld([x - lateral * Math.sin(angle), y + lateral * Math.cos(angle)])
@@ -355,10 +376,6 @@ function createMapLabels() {
                     if (lateral) label = projection.toWorld([x, y]).map(value => value / projection.scale);
                 }
                 placed.set(id, { offset: i, anchor, label });
-                if (item.street) {
-                    if (shield) shieldCount++;
-                    else streetCount++;
-                }
                 const ink = item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
                 if (shield) {
                     const hue = /^E-/.test(text) ? roadShieldColors.european : /^N-/.test(text) ? roadShieldColors.national :

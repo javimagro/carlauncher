@@ -1,5 +1,13 @@
 # Bitácora técnica de BMWLauncher
 
+## Densidad local de nombres de calles y escudos · rama local
+
+- El mapa principal sustituye los topes globales por una reserva de espacio que evita concentrar
+  nombres en un mismo sector. Los intentos de colocación de vías largas aprovechan también sus
+  extremos visibles.
+- El simulador verifica que un sector saturado no agota el espacio del resto y que los escudos
+  duplicados siguen separados. [Comparación en tres ciudades y límites](MAP_RENDERING_QUALITY_TRACKER.md#densidad-por-espacio-disponible).
+
 ## Estabilidad de nombres durante los giros · rama local
 
 - El giro vertical podía desplazar el rótulo al lado contrario y un tramo recto nuevo podía sustituir un tramo curvo válido. Se conserva el lado y el tramo cuando hay espacio y se prueban desplazamientos cortos al acercarse al borde.

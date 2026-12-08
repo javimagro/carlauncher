@@ -174,10 +174,10 @@ El lector del mapa principal pide hasta 144 nombres cercanos por ventana en un s
 La selección se actualiza al cambiar de tesela o celda de búsqueda, y el padre acepta la respuesta
 de la ventana vigente. La caché del auxiliar se limita a 2.048 nombres por producto. Las calles se
 priorizan por clase desde el zoom 14,6, se colocan junto a tramos rectos visibles y comparten el
-control de colisiones de localidades, POI, vehículo y paneles. Se pueden dibujar hasta 12 por vista.
+control de colisiones de localidades, POI, vehículo y paneles. La densidad depende del espacio local.
 El texto de la vía del guiado conserva prioridad. Los escudos del fondo se consultan desde el zoom 11,6
 para autopistas y se anclan sobre la línea. Su prioridad y mínimo de escala dependen de la clase. Comparten
-la rejilla de colisiones y admiten hasta cinco elementos por vista. El cuadro sigue recibiendo su geometría habitual.
+la rejilla de colisiones y la reserva de espacio local. El cuadro sigue recibiendo su geometría habitual.
 
 
 map-style.js fija tonos de día/noche, orden de terreno, rango continuo de grosores, borde, filtro por zoom y
@@ -539,3 +539,35 @@ entre poses consecutivas en las que se dibuja el mismo identificador.
 En los fotogramas 88 y 89 de Lorca, la etiqueta de Calle Selgas mantiene su lado tras aplicar
 el cambio. La comprobación de bordes y colisiones sigue en la selección de cada posición. Siguen apareciendo saltos al salir un tramo
 de la vista. Falta medir la presentación y la lectura en la MGU.
+
+### Densidad por espacio disponible
+
+El tope de doce nombres y cinco escudos podía omitir un sector libre cuando los primeros
+candidatos ocupaban otro sector. La selección conserva la prioridad y la colisión del rótulo
+real. Además, busca posiciones en la rejilla de ocupación con una reserva orientada por rótulo.
+Si la reserva del candidato toca dos reservas diferentes ya colocadas, prueba otra posición.
+Los nombres en líneas largas prueban los extremos que conservan espacio para todo el texto.
+El rótulo de la maniobra sigue teniendo prioridad y consume espacio en torno a él.
+
+La regresión con espacio repartido da cabida a dieciséis nombres. Una región densa conserva
+la arteria y adelgaza el grupo sin retirar el nombre lejano. Con ocho referencias regionales
+legibles y una calzada paralela de la misma referencia, el mapa coloca ocho escudos.
+Un nombre que no cabe en el centro de una avenida se dibuja cerca de su extremo libre.
+
+Replay de 240 poses por ciudad, mismo encuadre y geometría BMW con Node 8.16.2. Se comparó
+el mapa libre y una vista que reserva el espacio del buscador con tres destinos. Las zonas
+se cuentan como sectores ocupados por frame de una cuadrícula de 4×2, independiente del
+algoritmo de colocación. La medición es del PC.
+
+| Escena | Apariciones antes → después | Zonas ocupadas antes → después | p95 antes → después |
+| --- | ---: | ---: | ---: |
+| Lorca | 2.479 → 2.371 | 1.397 → 1.438 | 5,34 → 4,97 ms |
+| Dénia | 2.528 → 2.362 | 1.485 → 1.474 | 3,61 → 4,23 ms |
+| València | 801 → 801 | 587 → 587 | 1,41 → 1,60 ms |
+| Lorca con buscador | 1.635 → 1.570 | 1.073 → 1.062 | 2,28 → 2,53 ms |
+| Dénia con buscador | 1.290 → 1.284 | 925 → 925 | 1,99 → 2,31 ms |
+| València con buscador | 688 → 688 | 533 → 533 | 1,50 → 1,36 ms |
+
+En un fotograma libre de Lorca se dibujan 15 nombres repartidos frente a los 12 anteriores.
+El aumento describe ese encuadre. En el replay completo la densidad baja en varios escenarios.
+Queda comprobar la lectura y la cadencia en el i4.
