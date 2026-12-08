@@ -1,5 +1,13 @@
 # Bitácora técnica de BMWLauncher
 
+## Identidad de calles y escudos de vías largas · rama local
+
+- El nombre de una calle utiliza el identificador de BMW, su referencia o la continuidad
+  por un extremo compartido al detectar duplicados. Una carretera larga puede mostrar
+  varios escudos con un intervalo mínimo dependiente del zoom.
+- Las muestras de Lorca, Elx y Cartagena conservaron al menos 320 px de separación
+  en 360 poses de prueba a escala regional. [Evidencia, mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#identidad-del-nombre-y-repetición-de-escudos).
+
 ## Densidad local de nombres de calles y escudos · rama local
 
 - El mapa principal sustituye los topes globales por una reserva de espacio que evita concentrar

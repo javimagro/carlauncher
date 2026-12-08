@@ -428,6 +428,7 @@ test('street name replies belong to the requested map window and never replace l
     child.emit('message', { seq: requests[1].seq, tiles: packed, version: 'v' });
     child.emit('message', { seq: requests[1].seq, mapNames: [], roadNames: [[road.nameKey, 'Calle nueva'], [road.numberKey, 'CV-725']], version: 'v' });
     assert.equal(loader.namedRoads(ids)[0].text, 'Calle nueva');
+    assert.equal(loader.namedRoads(ids)[0].numberKey, road.numberKey);
     assert.strictEqual(loader.namedRoads(ids)[0].points, original.points);
     assert.deepEqual(loader.namedRoads(ids).map(({ text, shield }) => [text, !!shield]), [['Calle nueva', false], ['CV-725', true]]);
     assert.strictEqual(loader.roads(ids)[1], original);
@@ -605,6 +606,50 @@ test('road shields appear at regional zoom and share the obstacle and duplicate 
     engine.clear();
 });
 
+
+test('homonymous streets stay distinct unless geometry or the native road reference joins them', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 40, longitude: -3, zoom: 17.4, viewport: box };
+    const projection = cameraProjection(camera);
+    const street = (id, x, y, numberKey) => ({ id, text: 'Calle Nueva', kind: 'local', numberKey,
+        points: [[x, y], [x + 105, y]].map(point => ({
+            mercator: projection.toWorld(point).map(value => value / projection.scale)
+        })) });
+    const cv = new Recorder(600, 400), engine = createMapLabels(), labels = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) labels.push(text); };
+    cv.textWidth = text => text.length * 7;
+    const draw = roads => {
+        labels.length = 0;
+        engine.clear();
+        engine.draw(cv, [], [], box, projection, camera.zoom, false, [], [], roads);
+        return labels.slice();
+    };
+    assert.deepEqual(draw([street('west:1', 100, 150), street('east:2', 222, 188)]), ['Calle Nueva', 'Calle Nueva']);
+    assert.deepEqual(draw([street('west:1', 100, 150), street('east:2', 205, 150)]), ['Calle Nueva']);
+    assert.deepEqual(draw([street('west:1', 100, 150, 'west:14'), street('east:2', 222, 188, 'west:14')]), ['Calle Nueva']);
+    engine.clear();
+});
+
+test('one long motorway reference can repeat across the view with space between shields', () => {
+    const box = { x: 0, y: 0, w: 1038, h: 512 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const cv = new Recorder(1038, 512), engine = createMapLabels(), labels = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.shieldInk) labels.push({ text, x }); };
+    cv.textWidth = text => text.length * 7;
+    const road = (start, end) => ({ id: 'm:43', text: 'A-7', kind: 'highway', shield: true,
+        points: [[start, 210], [end, 210]] });
+    engine.draw(cv, [], [], box, projection, 12.7, false, [], [], [road(106, 238), road(640, 750), road(270, 350)]);
+    assert.deepEqual(labels.map(label => label.text), ['A-7', 'A-7']);
+    assert.ok(Math.abs(labels[0].x - labels[1].x) >= 320);
+    const counts = [14.99, 15.01, 16].map(zoom => {
+        labels.length = 0;
+        engine.clear();
+        engine.draw(cv, [], [], box, projection, zoom, false, [], [], [road(106, 126), road(384, 404)]);
+        return labels.length;
+    });
+    assert.deepEqual(counts, [1, 1, 2]);
+    engine.clear();
+});
 
 test('motorway shields use the available space while close duplicates share a slot', () => {
     const box = { x: 0, y: 0, w: 1038, h: 512 };

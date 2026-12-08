@@ -5,6 +5,7 @@ const { makeImage, dropImage } = require('./vendor/kit_record');
 const { day, night, placeLabels, streetLabels, roadShieldColors } = require('./map-style');
 const { distance } = require('./navigation-model');
 const { world, clipSegment } = require('./navigation-map');
+const { endpointKey } = require('./navigation-map-roads');
 
 const cell = 64;
 const pointOffsets = [[0, 0], [0, -21], [0, 21], [-22, 0], [22, 0], [0, -66], [0, 62]];
@@ -252,6 +253,18 @@ function rotatedLabel(source, angle) {
     return makeImage(w, h, data);
 }
 
+function closerThan(x, y, point, square) {
+    const dx = x - point.x, dy = y - point.y;
+    return dx * dx + dy * dy < square;
+}
+
+function sameNamedRoad(a, b) {
+    if (a.id === b.id || a.numberKey && a.numberKey === b.numberKey) return true;
+    const start = endpointKey(a.points[0]), end = endpointKey(a.points[a.points.length - 1]);
+    return [endpointKey(b.points[0]), endpointKey(b.points[b.points.length - 1])]
+        .some(point => point && (point === start || point === end));
+}
+
 function createMapLabels() {
     let previous = new Map(), routeKey, previousRoute, parts = [];
     const images = new Map(), bitmaps = new Map();
@@ -275,6 +288,7 @@ function createMapLabels() {
     }
     function draw(cv, features, roads, box, projection, zoom, dark, obstacles, pois = [], streets = []) {
         const labels = (dark ? night : day).label, candidates = [];
+        const shieldDistance = 320 - 70 * Math.max(0, Math.min(1, (zoom - 14) / 2));
         const pad = 7, right = box.x + box.w, bottom = box.y + box.h;
         const inside = (x, y, margin) => x >= box.x + margin && x <= right - margin &&
             y >= box.y + margin && y <= bottom - margin;
@@ -335,6 +349,7 @@ function createMapLabels() {
             for (const { run, length, retained } of streetSections(street.points, projection, box, minLength, placement)) {
                 const side = retained === undefined ? undefined : projected.side;
                 candidates.push({ id: street.id, text: street.text, line: run, street: true, width, shield, size, retained, side,
+                    road: shield ? undefined : street,
                     priority: style.priority + (shield ? 11 : 0) + Math.min(length / 55, 4) + (retained === undefined ? 0 : 5) });
             }
         }
@@ -344,10 +359,19 @@ function createMapLabels() {
         const layout = occupation(obstacles), roadSpace = occupation([]), placed = new Map(), repeat = new Map();
         for (const item of candidates) {
             if (item.hidden || !item.kind && !item.line && !item.poi && placeNames.has(item.text)) continue;
-            const { id, text, size, shield } = item;
-            if (placed.has(id)) continue;
+            const { id, text, size, shield, road } = item;
+            const canRepeat = item.street && shield;
+            if (placed.has(id) && !canRepeat) continue;
             const width = item.width || cv.textWidth(text, size);
             if (!width || width > 225) continue;
+            const minDistance = canRepeat ? shieldDistance : Math.max(150, width + 60);
+            const distanceSquare = minDistance * minDistance;
+            let repeats = repeat.get(text);
+            // All shield positions lie on this straight run. If both endpoints
+            // are inside one exclusion circle, no position can be used.
+            if (canRepeat && repeats && repeats.some(point =>
+                closerThan(item.line[0][0], item.line[0][1], point, distanceSquare) &&
+                closerThan(item.line[1][0], item.line[1][1], point, distanceSquare))) continue;
             const positions = item.street && shield ? shieldCandidates(item.line, width, item.retained) :
                 item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side) :
                     pointOffsets.map(([dx, dy]) => [item.p[0] + dx, item.p[1] + dy, 0]);
@@ -356,6 +380,8 @@ function createMapLabels() {
             if (offset > 0 && positions[offset]) order.unshift(order.splice(offset, 1)[0]);
             for (const i of order) {
                 const [x, y, angle, lateral = 0] = positions[i], rotation = shield ? 0 : angle;
+                if (repeats && repeats.some(p => closerThan(x, y, p, distanceSquare) &&
+                    (!road || !p.road || sameNamedRoad(road, p.road)))) continue;
                 const shape = rectangle(x, y, width + (shield ? 22 : 14), size + 8, rotation);
                 if (!inside(x, y, pad) || x - shape.ex < box.x + pad || x + shape.ex > right - pad ||
                     y - shape.ey < box.y + pad || y + shape.ey > bottom - pad || layout.occupied(shape)) continue;
@@ -363,19 +389,19 @@ function createMapLabels() {
                 const spacing = item.line && rectangle(x, y, Math.max(shield ? 76 : 126, 2 * shape.a + 14),
                     Math.max(shield ? 46 : 68, 2 * shape.b + 14), rotation);
                 if (item.street && roadSpace.crowded(spacing)) continue;
-                let repeats = repeat.get(text);
-                if (repeats && repeats.some(p => Math.hypot(x - p[0], y - p[1]) < Math.max(150, width + 60))) continue;
                 if (!repeats) repeat.set(text, repeats = []);
-                repeats.push([x, y]);
+                repeats.push({ x, y, road });
                 layout.add(shape);
                 if (spacing) roadSpace.add(spacing);
-                let anchor, label;
-                if (item.street && projection.toWorld) {
-                    anchor = projection.toWorld([x - lateral * Math.sin(angle), y + lateral * Math.cos(angle)])
-                        .map(value => value / projection.scale);
-                    if (lateral) label = projection.toWorld([x, y]).map(value => value / projection.scale);
+                if (!placed.has(id)) {
+                    let anchor, label;
+                    if (item.street && projection.toWorld) {
+                        anchor = projection.toWorld([x - lateral * Math.sin(angle), y + lateral * Math.cos(angle)])
+                            .map(value => value / projection.scale);
+                        if (lateral) label = projection.toWorld([x, y]).map(value => value / projection.scale);
+                    }
+                    placed.set(id, { offset: i, anchor, label });
                 }
-                placed.set(id, { offset: i, anchor, label });
                 const ink = item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
                 if (shield) {
                     const hue = /^E-/.test(text) ? roadShieldColors.european : /^N-/.test(text) ? roadShieldColors.national :

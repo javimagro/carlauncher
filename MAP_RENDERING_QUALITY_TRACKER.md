@@ -571,3 +571,34 @@ algoritmo de colocación. La medición es del PC.
 En un fotograma libre de Lorca se dibujan 15 nombres repartidos frente a los 12 anteriores.
 El aumento describe ese encuadre. En el replay completo la densidad baja en varios escenarios.
 Queda comprobar la lectura y la cadencia en el i4.
+
+### Identidad del nombre y repetición de escudos
+
+El rótulo de la calle conserva el NamedObject regional y la referencia de carretera BMW
+cuando viene en la misma línea. Dos registros con el mismo texto pueden coexistir. Solo se
+tratan como la misma calle si comparten identificador, referencia nativa o un extremo
+geográfico exacto. Los otros tipos de etiqueta conservan su política de duplicados.
+La comparación de doce ventanas urbanas recuperó 719 nombres sin homónimos con dos
+identificadores visibles en la misma ventana. Las regresiones de homónimos, extremos
+compartidos y calzadas con referencia común usan datos sintéticos.
+
+Un escudo puede volver a aparecer en otro tramo de la misma referencia si ambos rótulos
+quedan separados. La distancia es 320 px a zoom regional y baja gradualmente hasta 250 px
+entre los niveles 14 y 16. Conserva el primer anclaje temporal para que un tramo secundario
+no sustituya al principal. Se descartan antes del cálculo de colisiones las líneas que
+quedan completas dentro de la separación mínima de un escudo ya dibujado.
+
+En la cartografía BMW de Lorca a zoom 12,7, la A-7 usa un identificador en 49 fragmentos
+con centros separados hasta 864 px. La captura local muestra tres escudos sobre la vía.
+Replay alternado de 120 poses por escena y Node 8.16.2:
+
+| Escena | Escudos del mismo código antes → después | Separación mínima observada | p95 de etiquetas en el PC |
+| --- | ---: | ---: | ---: |
+| Lorca, A-7 | 120 → 308 | 320,1 px | 13,98 → 7,04 ms |
+| Elx, A-7 | 120 → 291 | 320,0 px | 4,31 → 3,00 ms |
+| Cartagena, AP-7 | 120 → 321 | 327,9 px | 1,99 → 2,67 ms |
+
+La primera variante recorría las posiciones de todos los fragmentos. En Lorca registró
+23,56 ms de p95 frente a 2,56 ms de la base en esa ejecución. El rechazo temprano
+conservó las mismas 308 colocaciones y la medida del PC mostró variación entre pasadas.
+Queda medir la carga gráfica y la legibilidad en la unidad.
