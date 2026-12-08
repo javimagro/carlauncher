@@ -63,8 +63,9 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
             const box = layout.viewport(s);
             const view = mapDrawing.cameraProjection(s.camera);
             cv.clip(box.x, box.y, box.w, box.h);
+            let routePixels;
             if (route.length && !(s.panel === 'search' && !s.keyboard) && s.panel !== 'detail') {
-                ui.routeLayer.draw(cv, route, s.camera, view, box, night);
+                routePixels = ui.routeLayer.draw(cv, route, s.camera, view, box, night);
             }
             const markers = scene.placedMarkers(s, view.screen, ui.tiles.localPois && ui.tiles.localPois());
             if (status.ready && ui.mapLabels) {
@@ -90,7 +91,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 const following = nav.state === 'active' && s.panel === 'none' && s.follow;
                 const roads = following ? ui.mapLabels.guidance(route, vehicle.location, nav) : [];
                 const streets = ui.tiles.streetNames ? ui.tiles.streetNames() : [];
-                ui.mapLabels.draw(cv, ui.tiles.names ? ui.tiles.names() : [], roads, box, view, s.camera.zoom, night, obstacles, markers, streets);
+                ui.mapLabels.draw(cv, ui.tiles.names ? ui.tiles.names() : [], roads, box, view, s.camera.zoom, night, obstacles, markers, streets, routePixels);
             }
             markers.forEach(({ marker: m, x, y, lifted }) => {
                 const glyph = m.glyph || { charge: 'chargers', parking: 'parking', fuel: 'fuel', poi: 'info' }[m.kind] || 'destination';

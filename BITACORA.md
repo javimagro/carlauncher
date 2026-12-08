@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## Nombres dentro de superficies del mapa principal · rama local
+
+- Vincula el anclaje del nombre con una superficie de la cartografía BMW. Une las tiras de
+  la misma geometría para buscar espacio interior y evita el trazado y las zonas ocupadas.
+- La vista mantiene el nombre del Parque de Orriols e incorpora el del Mar Menor, l’Albufera
+  y Sierra Espuña en las capturas regionales. [Fuentes y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-dentro-de-parques-y-masas-de-agua).
+
 ## Identidad de calles y escudos de vías largas · rama local
 
 - El nombre de una calle utiliza el identificador de BMW, su referencia o la continuidad

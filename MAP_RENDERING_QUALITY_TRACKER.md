@@ -602,3 +602,35 @@ La primera variante recorría las posiciones de todos los fragmentos. En Lorca r
 23,56 ms de p95 frente a 2,56 ms de la base en esa ejecución. El rechazo temprano
 conservó las mismas 308 colocaciones y la medida del PC mostró variación entre pasadas.
 Queda medir la carga gráfica y la legibilidad en la unidad.
+
+### Rótulos dentro de parques y masas de agua
+
+BMW entrega nombres puntuales para el Parque de Orriols, el Parc del Ginjoler, l’Albufera,
+el Mar Menor y el Parque Regional de Sierra Espuña. En las muestras cargadas, los anclajes
+coinciden con triángulos BMW de parque, agua, agua litoral o zona protegida. Se exige que el
+nombre indique el tipo de superficie y que su posición pertenezca a esa capa. Un anclaje sin
+coincidencia conserva el tratamiento de punto. La clasificación evita interpretar un parque
+industrial como zona verde.
+
+Se enlazan tiras del mismo tipo y nivel si comparten al menos dos vértices BMW, con un límite
+de 32 tiras y 4.096 vértices por superficie rotulada. El Parque de Orriols necesitó las piezas
+de ambos lados de un borde de tesela para que cupiese el texto. El mapa busca espacio interior
+mediante los intervalos cubiertos a la altura superior, central e inferior del rótulo. Comprueba
+los obstáculos del panel, los otros rótulos y el grosor real de la ruta dibujada en el panel.
+En una superficie amplia puede usar un punto visible del mismo terreno cuando su anclaje queda
+fuera de pantalla.
+
+Replay local con una base cartográfica fija, 100 poses por sitio y Node 8.16.2. Se comparó
+la generación de etiquetas con el mismo conjunto de nombres y el mismo encuadre.
+
+| Escena | Fotogramas con el nombre antes → después | p95 de etiquetas en PC |
+| --- | ---: | ---: |
+| Parque de Orriols | 100 → 100 | 4,00 → 4,47 ms |
+| l’Albufera | 0 → 100 | 0,46 → 1,78 ms |
+| Mar Menor | 0 → 100 | 1,04 → 3,19 ms |
+| Parque Regional de Sierra Espuña | 0 → 100 | 0,05 → 0,78 ms |
+
+El anclaje del Mar Menor está por debajo del panel en la captura local y se recupera dentro
+del agua visible. Los casos con entrantes, uniones de tesela, trazado superpuesto y paneles
+cubiertos se probaron con fixtures. Queda validar la colocación y el coste en la MGU, y ampliar
+la comprobación a nombres de superficie sin un tipo reconocible en su texto.

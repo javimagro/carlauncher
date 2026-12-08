@@ -2,10 +2,11 @@
 
 const { Canvas } = require('./vendor/kit_canvas');
 const { makeImage, dropImage } = require('./vendor/kit_record');
-const { day, night, placeLabels, streetLabels, roadShieldColors } = require('./map-style');
+const { day, night, placeLabels, surfaceLabels, streetLabels, roadShieldColors } = require('./map-style');
 const { distance } = require('./navigation-model');
 const { world, clipSegment } = require('./navigation-map');
 const { endpointKey } = require('./navigation-map-roads');
+const { surfacePositions } = require('./navigation-surface-labels');
 
 const cell = 64;
 const pointOffsets = [[0, 0], [0, -21], [0, 21], [-22, 0], [22, 0], [0, -66], [0, 62]];
@@ -286,7 +287,7 @@ function createMapLabels() {
         }
         return parts;
     }
-    function draw(cv, features, roads, box, projection, zoom, dark, obstacles, pois = [], streets = []) {
+    function draw(cv, features, roads, box, projection, zoom, dark, obstacles, pois = [], streets = [], routePixels) {
         const labels = (dark ? night : day).label, candidates = [];
         const shieldDistance = 320 - 70 * Math.max(0, Math.min(1, (zoom - 14) / 2));
         const pad = 7, right = box.x + box.w, bottom = box.y + box.h;
@@ -294,15 +295,15 @@ function createMapLabels() {
             y >= box.y + margin && y <= bottom - margin;
         const municipalities = new Map(), placeNames = new Set();
         for (const feature of features) {
-            const style = placeLabels[feature.kind || 'landmark'];
+            const style = feature.surface ? surfaceLabels[feature.surface.kind] : placeLabels[feature.kind || 'landmark'];
             if (zoom < style.min || zoom >= style.max) continue;
             const p = projection.screen(feature);
-            if (!p || !inside(p[0], p[1], 0)) continue;
+            if (!p || !feature.surface && !inside(p[0], p[1], 0)) continue;
             const id = feature.kind ? feature.region + ':' + feature.id :
                 feature.name + ':' + Math.round(feature.latitude * 10000) + ':' + Math.round(feature.longitude * 10000);
             const distance = Math.hypot(p[0] - box.x - box.w / 2, p[1] - box.y - box.h / 2);
             const candidate = { id, text: feature.name, p, priority: style.priority - distance / 90,
-                size: style.size, kind: feature.kind, parent: feature.kind === 'settlement' ? feature.region + ':' + feature.parent : undefined };
+                size: style.size, kind: feature.kind, surface: feature.surface, parent: feature.kind === 'settlement' ? feature.region + ':' + feature.parent : undefined };
             if (feature.kind) placeNames.add(feature.name);
             if (feature.kind === 'municipality') municipalities.set(id, candidate);
             candidates.push(candidate);
@@ -363,7 +364,7 @@ function createMapLabels() {
             const canRepeat = item.street && shield;
             if (placed.has(id) && !canRepeat) continue;
             const width = item.width || cv.textWidth(text, size);
-            if (!width || width > 225) continue;
+            if (!width || width > (item.surface ? 280 : 225)) continue;
             const minDistance = canRepeat ? shieldDistance : Math.max(150, width + 60);
             const distanceSquare = minDistance * minDistance;
             let repeats = repeat.get(text);
@@ -372,11 +373,14 @@ function createMapLabels() {
             if (canRepeat && repeats && repeats.some(point =>
                 closerThan(item.line[0][0], item.line[0][1], point, distanceSquare) &&
                 closerThan(item.line[1][0], item.line[1][1], point, distanceSquare))) continue;
-            const positions = item.street && shield ? shieldCandidates(item.line, width, item.retained) :
+            const old = previous.get(id);
+            const retained = item.surface && old && old.label && projection.screen({ mercator: old.label });
+            const positions = item.surface ? surfacePositions(item.surface, item.p, projection, box, width + 14, size + 8, retained) :
+                item.street && shield ? shieldCandidates(item.line, width, item.retained) :
                 item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side) :
                     pointOffsets.map(([dx, dy]) => [item.p[0] + dx, item.p[1] + dy, 0]);
-            const old = previous.get(id), order = positions.map((_, i) => i);
-            const offset = !item.street && old && old.offset;
+            const order = positions.map((_, i) => i);
+            const offset = !item.street && !item.surface && old && old.offset;
             if (offset > 0 && positions[offset]) order.unshift(order.splice(offset, 1)[0]);
             for (const i of order) {
                 const [x, y, angle, lateral = 0] = positions[i], rotation = shield ? 0 : angle;
@@ -385,6 +389,11 @@ function createMapLabels() {
                 const shape = rectangle(x, y, width + (shield ? 22 : 14), size + 8, rotation);
                 if (!inside(x, y, pad) || x - shape.ex < box.x + pad || x + shape.ex > right - pad ||
                     y - shape.ey < box.y + pad || y + shape.ey > bottom - pad || layout.occupied(shape)) continue;
+                if (item.surface && routePixels) {
+                    const halfWidth = shape.ex + routePixels.padding, halfHeight = shape.ey + routePixels.padding;
+                    const textBox = { x: x - halfWidth, y: y - halfHeight, w: 2 * halfWidth, h: 2 * halfHeight };
+                    if (routePixels.segments.some(([a, b]) => clipSegment(a, b, textBox))) continue;
+                }
                 // Reserve reading space around a road label without imposing a limit across the panel.
                 const spacing = item.line && rectangle(x, y, Math.max(shield ? 76 : 126, 2 * shape.a + 14),
                     Math.max(shield ? 46 : 68, 2 * shape.b + 14), rotation);
@@ -398,8 +407,8 @@ function createMapLabels() {
                     if (item.street && projection.toWorld) {
                         anchor = projection.toWorld([x - lateral * Math.sin(angle), y + lateral * Math.cos(angle)])
                             .map(value => value / projection.scale);
-                        if (lateral) label = projection.toWorld([x, y]).map(value => value / projection.scale);
                     }
+                    if ((lateral || item.surface) && projection.toWorld) label = projection.toWorld([x, y]).map(value => value / projection.scale);
                     placed.set(id, { offset: i, anchor, label });
                 }
                 const ink = item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;

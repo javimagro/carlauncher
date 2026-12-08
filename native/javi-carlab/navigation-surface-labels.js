@@ -1,0 +1,187 @@
+'use strict';
+
+const { world } = require('./navigation-map');
+
+const waterKinds = new Set(['water', 'canal', 'coastalWater']);
+const greenKinds = new Set(['park', 'woodland', 'protected', 'recreation']);
+const waterName = /^(?:l['’])?(?:mar|lago|laguna|embalse|estany|albufera|pantano|canal)(?:\s|$)/i;
+const greenName = /^(?:(?:antiguos?\s+)?jard(?:[ií]n(?:es|s)?|[ií])|parc|parque)\s/i;
+const industrialName = /^parque (?:industrial|empresarial|tecnol[oó]gico)\b/i;
+const maxSurfaceVertices = 4096;
+
+function relativePoint([x, y], [centreX, centreY]) {
+    return [(x - centreX + 384) % 256 - 128, y - centreY];
+}
+
+function cross(a, b) { return a[0] * b[1] - a[1] * b[0]; }
+
+function contains(mesh, point) {
+    const limits = mesh.bounds;
+    if (limits) {
+        const [left, top, right, bottom] = limits, width = right - left;
+        const x = (point[0] - left + 384) % 256 - 128;
+        if (point[1] < top || point[1] > bottom || width <= 128 && (x < 0 || x > width)) return false;
+    }
+    const points = mesh.points;
+    let a = relativePoint(points[0].mercator, point), b = relativePoint(points[1].mercator, point);
+    for (let i = 2; i < points.length; i++) {
+        const c = relativePoint(points[i].mercator, point);
+        const u = cross(a, b), v = cross(b, c), w = cross(c, a);
+        if (Math.abs(u + v + w) > 1e-18 && (u >= 0 && v >= 0 && w >= 0 || u <= 0 && v <= 0 && w <= 0)) return true;
+        a = b; b = c;
+    }
+    return false;
+}
+
+function vertexKey(point) {
+    return (point.mercator[0] % 256) + ':' + point.mercator[1];
+}
+
+function connectedPoints(seed, meshes, indices, components) {
+    if (components.has(seed)) return components.get(seed);
+    const key = seed.kind + ':' + seed.level;
+    let index = indices.get(key);
+    if (!index) {
+        index = new Map();
+        for (const mesh of meshes) {
+            if (mesh.kind !== seed.kind || mesh.level !== seed.level) continue;
+            for (const point of new Set(mesh.points.map(vertexKey))) {
+                if (!index.has(point)) index.set(point, []);
+                index.get(point).push(mesh);
+            }
+        }
+        indices.set(key, index);
+    }
+    const joined = new Set([seed]), queue = [seed], points = [];
+    let vertices = seed.points.length;
+    // Two shared vertices are required. A point contact cannot join separate places.
+    for (let i = 0; i < queue.length; i++) {
+        const mesh = queue[i], hits = new Set();
+        if (points.length) points.push(null);
+        points.push(...mesh.points);
+        if (queue.length >= 32) continue;
+        for (const point of new Set(mesh.points.map(vertexKey))) for (const adjacent of index.get(point)) {
+            if (joined.has(adjacent) || queue.length >= 32) continue;
+            if (hits.has(adjacent)) {
+                if (vertices + adjacent.points.length > maxSurfaceVertices) continue;
+                joined.add(adjacent);
+                queue.push(adjacent);
+                vertices += adjacent.points.length;
+            } else hits.add(adjacent);
+        }
+    }
+    for (const mesh of joined) components.set(mesh, points);
+    return points;
+}
+
+function matchSurfaceNames(features, tiles) {
+    const water = [], green = [], indices = new Map(), components = new Map();
+    for (const tile of tiles) for (const mesh of tile.terrain) {
+        if (mesh.points.length < 3 || mesh.points.length > maxSurfaceVertices) continue;
+        if (waterKinds.has(mesh.kind)) water.push(Object.assign({ level: tile.level }, mesh));
+        else if (greenKinds.has(mesh.kind)) green.push(Object.assign({ level: tile.level }, mesh));
+    }
+    return features.map(feature => {
+        if (feature.kind) return feature;
+        const meshes = waterName.test(feature.name) ? water :
+            greenName.test(feature.name) && !industrialName.test(feature.name) ? green : null;
+        if (!meshes || !meshes.length) return feature;
+        const point = world(feature, 0);
+        // Prefer the finest covering mesh. Terrain arrives ordered by level.
+        for (let i = meshes.length - 1; i >= 0; i--) {
+            const mesh = meshes[i];
+            if (contains(mesh, point)) return Object.assign({}, feature, {
+                surface: { kind: meshes === water ? 'water' : mesh.kind === 'protected' ? 'protected' : 'green',
+                    points: connectedPoints(mesh, meshes, indices, components) }
+            });
+        }
+        return feature;
+    });
+}
+
+function spansAt(points, y) {
+    const ranges = [];
+    for (let i = 2; i < points.length; i++) {
+        const a = points[i - 2], b = points[i - 1], c = points[i];
+        if (!a || !b || !c || y < Math.min(a[1], b[1], c[1]) || y > Math.max(a[1], b[1], c[1])) continue;
+        if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) < 1e-6) continue;
+        const vertices = [a, b, c];
+        let left = Infinity, right = -Infinity;
+        for (let j = 0; j < 3; j++) {
+            const p = vertices[j], q = vertices[(j + 1) % 3];
+            if (y < Math.min(p[1], q[1]) || y > Math.max(p[1], q[1])) continue;
+            const x = p[1] === q[1] ? q[0] : p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]);
+            left = Math.min(left, x); right = Math.max(right, x);
+        }
+        if (left < right) ranges.push([left, right]);
+    }
+    ranges.sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const range of ranges) {
+        const last = merged[merged.length - 1];
+        if (last && last[1] + .01 >= range[0]) last[1] = Math.max(last[1], range[1]);
+        else merged.push(range);
+    }
+    return merged;
+}
+
+function intersect(first, second) {
+    const result = [];
+    let i = 0, j = 0;
+    while (i < first.length && j < second.length) {
+        const a = first[i], b = second[j], left = Math.max(a[0], b[0]), right = Math.min(a[1], b[1]);
+        if (left <= right) result.push([left, right]);
+        if (a[1] < b[1]) i++; else j++;
+    }
+    return result;
+}
+
+function surfacePositions(surface, anchor, projection, box, width, height, retained) {
+    const pad = 7, halfWidth = width / 2, halfHeight = height / 2;
+    const minY = box.y + pad + halfHeight, maxY = box.y + box.h - pad - halfHeight;
+    const minX = box.x + pad, maxX = box.x + box.w - pad;
+    const result = [], rows = new Set();
+    if (minY > maxY || minX + width > maxX) return result;
+    const points = surface.points.map(point => point && projection.screen(point));
+    let reference = anchor;
+    if (surface.kind !== 'green' && (anchor[1] < minY || anchor[1] > maxY || anchor[0] < minX || anchor[0] > maxX)) {
+        const visible = points.filter(Boolean);
+        if (!visible.length) return result;
+        const xs = visible.map(p => p[0]), ys = visible.map(p => p[1]);
+        const left = Math.max(minX, Math.min(...xs)), right = Math.min(maxX, Math.max(...xs));
+        const top = Math.max(minY, Math.min(...ys)), bottom = Math.min(maxY, Math.max(...ys));
+        if (left + width > right || top > bottom) return result;
+        reference = [anchor[0] < left || anchor[0] > right ? (left + right) / 2 : anchor[0],
+            anchor[1] < top || anchor[1] > bottom ? (top + bottom) / 2 : anchor[1]];
+    }
+    if (reference[1] < minY - 75 || reference[1] > maxY + 75 || reference[0] < minX - 145 || reference[0] > maxX + 145) return result;
+    const preferred = retained && Math.abs(retained[0] - reference[0]) <= 145 &&
+        Math.abs(retained[1] - reference[1]) <= 75 ? retained : reference;
+    const choices = [0, -22, 22, -44, 44, -70, 70].map(dy => reference[1] + dy);
+    if (preferred !== reference) choices.unshift(preferred[1]);
+    for (const choice of choices) {
+        const y = Math.max(minY, Math.min(maxY, choice));
+        if (rows.has(y) || Math.abs(y - reference[1]) > 75) continue;
+        rows.add(y);
+        // Intersect the spans at the top, centre and bottom. This avoids
+        // choosing a centroid or placing the text across a concave gap.
+        const start = spansAt(points, y - halfHeight);
+        if (!start.length) continue;
+        const middle = intersect(start, spansAt(points, y));
+        if (!middle.length) continue;
+        const inside = intersect(middle, spansAt(points, y + halfHeight));
+        for (const [left, right] of inside) {
+            const from = Math.max(left, minX) + halfWidth, to = Math.min(right, maxX) - halfWidth;
+            if (from > to) continue;
+            const xs = new Set([Math.max(from, Math.min(to, preferred[0])), (from + to) / 2, from, to]);
+            for (const x of xs) if (Math.abs(x - reference[0]) <= 145) result.push([x, y, 0]);
+        }
+    }
+    function distance([x, y]) {
+        const dx = x - preferred[0], dy = y - preferred[1];
+        return dx * dx + dy * dy;
+    }
+    return result.sort((a, b) => distance(a) - distance(b));
+}
+
+module.exports = { matchSurfaceNames, surfacePositions };

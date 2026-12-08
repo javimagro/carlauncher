@@ -9,6 +9,7 @@ const { terrainOrder, roadStyles, railwayStyle, watercourseStyle, streetLabels, 
 const { prepareMesh, prepareRelief, drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
 const { maxCells } = require('./navigation-nds-pois');
 const { reliefKeys } = require('./navigation-nds-relief');
+const { matchSurfaceNames } = require('./navigation-surface-labels');
 const { Recorder } = require('./vendor/kit_record');
 
 const streetZoom = 18.2;
@@ -86,6 +87,7 @@ function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
     let recording;
     let rawModels, buildings, rawRelief, relief;
+    let rawNames, namesTerrain, surfaceNames;
     let camera, projection, window, level, windowKey, tileKey, tiles, renderKey, nextReadAt = 0, active = false;
     let ready = false;
     function signature(c) {
@@ -100,6 +102,7 @@ function createBmwMap(invalidate, start) {
         nextReadAt = 0;
         recording = undefined;
         rawModels = buildings = rawRelief = relief = undefined;
+        rawNames = namesTerrain = surfaceNames = undefined;
     }
     function prepare(next, now, widestZoom, showPois) {
         camera = next;
@@ -194,7 +197,17 @@ function createBmwMap(invalidate, start) {
             }
             if (ready) cv.append(recording);
         },
-        names: () => source.mapNames(),
+        names() {
+            const names = source.mapNames();
+            if (!tiles || !names.length) return names;
+            const terrain = source.terrain(tiles);
+            if (names !== rawNames || terrain !== namesTerrain) {
+                surfaceNames = matchSurfaceNames(names, terrain);
+                rawNames = names;
+                namesTerrain = terrain;
+            }
+            return surfaceNames;
+        },
         localPois: () => active && ready && camera.zoom >= poiMapZoom ? source.localPois() : [],
         streetNames() {
             if (!ready || !active || camera.zoom < roadNumberZoom) return [];

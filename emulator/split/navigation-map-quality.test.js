@@ -265,6 +265,45 @@ test('BMW watercourses inherit independently of the street network and draw only
     assert.equal(calls[0][5], night.terrain.water);
 });
 
+test('named surfaces use their BMW mesh and place the full label inside available space', () => {
+    const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
+    const box = { x: 0, y: 0, w: 360, h: 250 };
+    const camera = { latitude: 39.49, longitude: -.36, zoom: 16.3, viewport: box };
+    const projection = cameraProjection(camera);
+    const ground = point => projection.toWorld(point).map(value => value / projection.scale);
+    const vertex = point => ({ mercator: ground(point) });
+    const park = { kind: 'park', points: [[40, 35], [103, 35], [40, 103], [103, 103], [40, 225], [103, 225]].map(vertex) };
+    const nextTile = { kind: 'park', points: [[103, 35], [270, 35], [103, 103], [270, 103]].map(vertex) };
+    const named = (name, p) => ({ name, ...geo(...ground(p), 0) });
+    const features = [named('Parque del ensayo', [78, 159]), named('Jardín al otro lado', [196, 159]),
+        named('Parque Industrial de prueba', [78, 159])];
+    const prepared = matchSurfaceNames(features, [{ level: 13, terrain: [park, nextTile] }]);
+    assert.ok(prepared[0].surface);
+    assert.equal(prepared[1], features[1], 'a name outside the green area remains a point label');
+    assert.equal(prepared[2], features[2], 'an industrial name cannot be inferred to name a garden');
+    const positions = surfacePositions(prepared[0].surface, projection.screen(features[0]), projection, box, 104, 22);
+    assert.ok(positions.length > 1);
+    assert.ok(positions.every(([x,y]) => x >= 92 && x <= 218 && y >= 46 && y <= 92));
+    const engine = createMapLabels(), cv = new Recorder(360, 250), drawn = [];
+    cv.text = (text,x,y,size,color) => { if (text === features[0].name && color !== day.label.halo) drawn.push([x, y]); };
+    cv.textWidth = () => 90;
+    engine.draw(cv, prepared.slice(0, 1), [], box, projection, camera.zoom, false, [{ x: 40, y: 36, w: 74, h: 66 }]);
+    assert.equal(drawn.length, 1, 'a covered interior position has an alternative');
+    assert.ok(drawn[0][0] >= 166, 'the text box stays clear of the obstacle');
+    engine.clear();
+    drawn.length = 0;
+    engine.draw(cv, prepared.slice(0, 1), [], box, projection, camera.zoom, false, [], [], [],
+        { segments: [[[85, 25], [85, 125]]], padding: 5 });
+    assert.equal(drawn.length, 1);
+    assert.ok(drawn[0][0] > 142, 'the label avoids the visible route stroke');
+    const water = { kind: 'coastalWater', points: [[40, 35], [270, 35], [40, 610], [270, 610]].map(vertex) };
+    const [lagoon] = matchSurfaceNames([named('Mar del ensayo', [120, 500])], [{ level: 13, terrain: [water] }]);
+    assert.ok(projection.screen(lagoon)[1] > box.h);
+    assert.ok(surfacePositions(lagoon.surface, projection.screen(lagoon), projection, box, 104, 22)
+        .some(([x, y]) => x >= 92 && x <= 218 && y >= 46 && y < box.h));
+    engine.clear();
+});
+
 test('labels avoid protected UI, keep alternate placements and use the short upright angle', () => {
     const renderer = new Recorder(600, 400), engine = createMapLabels();
     const seen = [];
