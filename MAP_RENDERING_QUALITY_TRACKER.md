@@ -33,6 +33,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD 0x97 y malla terrestre costera | Agua interior y separación mar/tierra | Azules de agua |
 | BMD 0x52 | Suelo de espacios protegidos, coincide con perímetros de l’Albufera, Pego-Oliva y Sierra Espuña | Verde propio por debajo de otros usos y del agua |
 | BMD 0x4a y 0x4b | Recinto y superficies de rodaje o pista del aeropuerto de València | Dos grises aeronáuticos |
+| BMD superficie 0x40 | Dos recintos de aparcamiento en Son Sant Joan, comprobados en niveles 11 y 13 | Relleno gris azulado, bajo los accesos y con el POI de aparcamiento independiente |
 | BMD 0x54 y 0x59 | Terrenos deportivos y de recreo en la muestra | Verde de instalaciones recreativas |
 | BMD 0x56 | Parques de atracciones y parques acuáticos cotejados con puntos BMW | Verde oliva suave bajo carreteras y zonas de agua |
 | BMD 0x53 y 0x61 | Cementerios y parques de fauna, respectivamente | Dos verdes apagados |
@@ -1778,3 +1779,46 @@ símbolos hasta GLIBC 2.14. SHA-256 del lector
 Pasaron las 808 pruebas del emulador, con el arranque en un proceso
 de prueba separado. Los módulos cambiados cargaron con Node 8.16.2.
 Queda comprobar en el i4 la lectura y el encuadre durante la marcha.
+
+### Superficies de aparcamiento
+
+En `NHE19EI9` de Europe JOY 2026-4 se localizaron dos contornos de
+tipo `0x40` dentro del grupo BMD de superficies. Cada contorno
+aparece en niveles 11 y 13. En nivel 13 corresponden al aparcamiento
+de larga estancia y a Park&Fly, junto al aeropuerto de Son Sant
+Joan. Los puntos BMW de aparcamiento respectivos caen dentro de las
+mallas. Sus contornos se cotejaron con las hileras de vehículos, las
+marquesinas y los accesos de la ortofoto. [Ortofotos del Govern de
+les Illes Balears](https://ideib.caib.es/geoserveis/rest/services/imatges/GOIB_Orto_IB/MapServer).
+[Aparcamiento de larga estancia de Aena](https://www.aena.es/es/palma-de-mallorca/parking/nt/larga-estancia.html).
+
+| Recinto | Tesela de nivel 13 | Área aproximada | Fracción del contorno fino cubierta por el nivel 11 |
+| --- | ---: | ---: | ---: |
+| Larga estancia | 539628911 | 9.340 m² | 96,9 % |
+| Park&Fly | 539628922 | 7.450 m² | 95,9 % |
+
+El mapa principal añade un gris azulado debajo de los accesos, con
+colores propios para día y noche. El relleno se toma de la geometría
+BMD. Los puntos de aparcamiento siguen saliendo de su catálogo
+independiente. La clase `0x04` de detalle sigue sin atribuirse a
+aparcamientos cubiertos por la mera cercanía de sus puntos.
+
+El índice de la copia local carece de entradas para esta zona de
+Palma. Se preparó un índice de ensayo que apunta al miembro BMW
+original usando IDs de tesela presentes en él. Con ese índice, el
+trabajador, el lector y el dibujante de producción presentaron ambos
+recintos. Se tocó el icono de cada uno y abrió la ficha del punto BMW.
+El índice de ensayo y las ortofotos quedan fuera del paquete.
+
+En Node 8.16.2, las medianas de dibujo de 42 cuadros por vista
+pasaron de 1,60 a 1,77 ms en larga estancia en planta y de 2,13 a
+2,22 ms en Park&Fly en perspectiva. Los p95 fluctuaron entre
+repeticiones. La vista de control de Orriols mantiene sus órdenes
+de dibujo. Queda validar la cobertura del índice activo y la
+presentación en el i4.
+
+Las pruebas de decodificación y orden de capas pasan, incluida la
+exclusión de esta clase del perfil del cuadro. Pasaron 806 de las
+808 pruebas en el primer recorrido. Dos comprobaciones asíncronas
+de los logotipos de radio agotaron su espera. Las 39 pruebas de
+radio pasaron al ejecutar ese archivo por separado.

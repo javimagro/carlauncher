@@ -40,6 +40,9 @@ function deliver(child) {
                 ['cemetery', 40409900, -3700740, 40409900, -3700510, 40410100, -3700740],
                 ['animalPark', 40409900, -3700730, 40409900, -3700500, 40410100, -3700730],
                 ['amusementPark', 40409900, -3700725, 40409900, -3700495, 40410100, -3700725],
+                ['airfield', 40409900, -3700724, 40409900, -3700494, 40410100, -3700724],
+                ['parkingArea', 40409900, -3700723, 40409900, -3700493, 40410100, -3700723],
+                ['runway', 40409900, -3700722, 40409900, -3700492, 40410100, -3700722],
                 ['beach', 40409900, -3700720, 40409900, -3700490, 40410100, -3700720],
                 ['woodland', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800],
                 ['park', 40410050, -3700400, 40410050, -3700200, 40410200, -3700400],
@@ -278,7 +281,8 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     assert.ok(night.includes(pack('#536A80')));
     for (const [words, { terrain }] of [[day, styles.day], [night, styles.night]]) {
         const layers = ['land', 'protected', 'urban', 'industrialCommercial', 'commercialArea',
-            'education', 'healthcare', 'woodland', 'park', 'cemetery', 'animalPark', 'amusementPark', 'beach', 'water', 'canal'];
+            'education', 'healthcare', 'woodland', 'park', 'cemetery', 'animalPark', 'amusementPark',
+            'airfield', 'parkingArea', 'runway', 'beach', 'water', 'canal'];
         const order = layers.map(kind => words.indexOf(pack(terrain[kind])));
         assert.ok(order.every((index, i) => index >= 0 && (!i || index > order[i - 1])));
     }

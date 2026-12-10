@@ -228,7 +228,7 @@ const detailedTerrainTypes = {
     0x59: 'recreation', 0x95: 'canal', 0x99: 'coastalWater'
 };
 const mainTerrainTypes = {
-    0x06: 'commercialArea', 0x38: 'industrialCommercial', 0x53: 'cemetery',
+    0x06: 'commercialArea', 0x38: 'industrialCommercial', 0x40: 'parkingArea', 0x53: 'cemetery',
     0x54: 'recreation', 0x56: 'amusementPark', 0x61: 'animalPark', 0x88: 'beach',
     0xb1: 'education', 0xb3: 'healthcare'
 };

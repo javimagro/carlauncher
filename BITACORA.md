@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Superficies de aparcamiento en el navegador principal · rama local
+
+- El lector BMD incorpora el tipo de superficie `0x40`. Los accesos y el icono de aparcamiento conservan su propio dibujo.
+- Comparados larga estancia y Park&Fly con los contornos BMW de dos niveles y con la ortofoto balear. El índice de ensayo permitió cargar ambas zonas con el lector habitual y abrir sus fichas. Falta comprobar el índice activo en el i4. [Capturas, cobertura y límites](MAP_RENDERING_QUALITY_TRACKER.md#superficies-de-aparcamiento).
+
 ## Nombres de parques de ocio en el navegador principal · rama local
 
 - Los puntos de la categoría BMW 20060 se comprueban contra el recinto BMD 0x56 antes de usar el icono de parque. Aqualandia puede mantener su propio icono junto al aparcamiento con un solo nombre y el anclaje original.
