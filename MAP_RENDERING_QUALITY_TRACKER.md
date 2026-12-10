@@ -34,6 +34,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD 0x52 | Suelo de espacios protegidos, coincide con perímetros de l’Albufera, Pego-Oliva y Sierra Espuña | Verde propio por debajo de otros usos y del agua |
 | BMD 0x4a y 0x4b | Recinto y superficies de rodaje o pista del aeropuerto de València | Dos grises aeronáuticos |
 | BMD 0x54 y 0x59 | Terrenos deportivos y de recreo en la muestra | Verde de instalaciones recreativas |
+| BMD 0x56 | Parques de atracciones y parques acuáticos cotejados con puntos BMW | Verde oliva suave bajo carreteras y zonas de agua |
 | BMD 0x53 y 0x61 | Cementerios y parques de fauna, respectivamente | Dos verdes apagados |
 | BMD 0xb1 y 0xb3 | Campus universitarios y recintos hospitalarios, respectivamente | Gris violáceo y gris rosado |
 | BMD 0x95 y 0x99 | Canales con superficie y agua litoral, respectivamente | Azules separados del azul de mar de fondo |
@@ -50,6 +51,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | Otros tipos del grupo de líneas | Familias suplementarias sin identificación individual acreditada | Trazo auxiliar |
 | BMD superficie 0x01 en nivel 15 | Huellas de edificios cotejadas con fachadas de València | Silueta plana en acercamiento y por debajo de las calles |
 | BMD superficie 0x05 en nivel 15 | Huellas de edificaciones comerciales en el producto comprobado | Silueta de tono cálido en acercamiento y por debajo de las calles |
+| BMD 0xb2 en nivel 15 | Planta simplificada de instalaciones hospitalarias, contrastada con edificios de Catastro | Silueta gris rosada bajo las calles a escala urbana |
 | LME / DTM | Triángulos XYZ y relieve validado, cobertura regional | Techo de planta real en 2D o malla completa en 3D, sombra de relieve |
 | namedObjectTable 0009, 000a y 000e | Municipio, núcleo y punto con nombre, respectivamente | Nombre regional, nombre local y punto de detalle, con jerarquía según zoom |
 | BMD grupos 0x04 y 0x01, atributo 0x96, y objeto 000b | ID exacto de línea → ID de nombre → texto local | Calle alineada a la vía por clase, zoom y espacio disponible |
@@ -1681,3 +1683,56 @@ En la suite, 805 de 806 pruebas terminaron y la comprobación de arranque del
 motor agotó su límite de cinco segundos. Esa comprobación pasó en 3,11 s
 al ejecutarla de forma aislada. El módulo instalado también cargó con
 Node 8.16.2.
+
+### Parques de ocio y huellas hospitalarias
+
+En el miembro `NHE19EI9` de Europe JOY 2026-4 se agruparon los
+triángulos del grupo de superficies BMD `0x40` por clase y nivel.
+Los ocho recintos de clase `0x56` a nivel 13 contienen un punto BMW
+del establecimiento o de su aparcamiento. Se identificaron Terra
+Mítica, Aqualandia, Aquópolis Cullera, Aqualand El Arenal, Western
+Water Park, Hidropark, Aguamar y Marineland. El recinto pintado
+puede incluir viales internos y aparcamientos. [Terra Mítica](https://www.comunitatvalenciana.com/es/alacant-alicante/benidorm/parques-de-ocio/terra-mitica).
+[Aquópolis Cullera](https://cullera.aquopolis.es/descubre-el-parque/mapa-del-parque).
+[Hidropark](https://hidroparkalcudia.com/mapa/).
+
+La clase `0xb2` a nivel 15 aporta superficies distintas de los recintos
+sanitarios `0xb3`. En el cotejo con las plantas de Catastro, estas
+fracciones de superficie de BMW coinciden con edificios.
+
+| Instalación | Coincidencia de superficie | Con tolerancia de 3 m en EPSG:3857 |
+| --- | ---: | ---: |
+| Hospital Can Misses | 77,6 % | 89,8 % |
+| Hospital Reina Sofía de Murcia | 78,6 % | 91,1 % |
+| Hospital Juaneda Miramar | 96,6 % | 99,9 % |
+| Clínica Rotger | 98,0 % | 100,0 % |
+
+Las plantas son simplificadas y pueden incluir superficies asociadas
+al edificio. Se dibujan como siluetas
+planas con el fundido de huellas que ya empleaba el mapa principal.
+Los recintos de ocio se pintan bajo las vías y las masas de agua.
+Ambas clases utilizan exclusivamente los vértices BMW. La referencia
+de edificios solo intervino en el cotejo. [Servicio de edificios del
+Catastro](https://datos.gob.es/es/catalogo/e05250001-servicio-de-edificios-inspire).
+
+Se compararon capturas con el trabajador real y el mismo encuadre en
+Terra Mítica, Aqualandia, Aquópolis Cullera, Reina Sofía y Morales
+Meseguer. La vista de control de Orriols coincide píxel a píxel en
+ambos temas. El recorte local permite cotejar las plantas del miembro
+regional en Baleares, aunque la selección de producto de la copia
+activa del PC no permitió renderizar Can Misses.
+
+Con Node 8.16.2 se midió el p95 de dibujo tras 12 cuadros de calentamiento,
+en 42 cuadros por escena. En Terra Mítica pasó de 3,76 a 3,70 ms y en
+Reina Sofía de 1,86 a 2,61 ms. El coste mediano de ambas vistas aumentó
+menos de 0,1 ms. Las medidas excluyen transferencia y presentación.
+La visibilidad y la cadencia en la MGU quedan pendientes.
+
+Pasaron las 806 pruebas del emulador, con el arranque en un proceso
+de prueba separado. La decodificación contrasta ambos perfiles y
+el orden de pintado conserva las calles sobre las nuevas huellas.
+
+También se inventariaron geometrías de nivel 15 alrededor de Feria
+Valencia (`0x04`), del Oceanogràfic (`0xb5`) y de referencias
+monumentales (`0xb6`). La proximidad a los POI todavía no permite
+atribuir un uso único a cada clase.

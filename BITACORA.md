@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Parques de ocio y plantas de hospitales en el navegador principal · rama local
+
+- El lector BMD incorpora los recintos de parques de ocio de clase `0x56` y las huellas hospitalarias de detalle de clase `0xb2`. Se dibujan debajo de las calles y tienen color propio en ambos temas.
+- El cotejo cubre ocho recintos con POI del catálogo BMW y cuatro plantas hospitalarias con edificios del Catastro. La cartografía instalada aporta todos los vértices del dibujo. [Clasificación y verificación](MAP_RENDERING_QUALITY_TRACKER.md#parques-de-ocio-y-huellas-hospitalarias).
+
 ## Conservación de calles entre ventanas del navegador principal · rama local
 
 - Una tesela ya completa se sustituía al recibir otra lectura que recortaba sus vías para cumplir el presupuesto del mensaje. Ahora se conserva la red completa del mismo producto y se sigue aceptando una lectura íntegra cuando solo está disponible una parcial.

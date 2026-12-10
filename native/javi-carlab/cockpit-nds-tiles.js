@@ -229,9 +229,10 @@ const detailedTerrainTypes = {
 };
 const mainTerrainTypes = {
     0x06: 'commercialArea', 0x38: 'industrialCommercial', 0x53: 'cemetery',
-    0x54: 'recreation', 0x61: 'animalPark', 0x88: 'beach', 0xb1: 'education', 0xb3: 'healthcare'
+    0x54: 'recreation', 0x56: 'amusementPark', 0x61: 'animalPark', 0x88: 'beach',
+    0xb1: 'education', 0xb3: 'healthcare'
 };
-const buildingTerrainTypes = { 0x01: 'buildingFootprint', 0x05: 'commercialFootprint' };
+const buildingTerrainTypes = { 0x01: 'buildingFootprint', 0x05: 'commercialFootprint', 0xb2: 'healthcareFootprint' };
 const buildingTerrainKinds = Object.values(buildingTerrainTypes);
 const detailedTerrainKinds = new Set(Object.values(detailedTerrainTypes).concat(Object.values(mainTerrainTypes)));
 

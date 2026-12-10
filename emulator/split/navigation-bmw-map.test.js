@@ -39,6 +39,7 @@ function deliver(child) {
                 ['healthcare', 40409900, -3700750, 40409900, -3700520, 40410100, -3700750],
                 ['cemetery', 40409900, -3700740, 40409900, -3700510, 40410100, -3700740],
                 ['animalPark', 40409900, -3700730, 40409900, -3700500, 40410100, -3700730],
+                ['amusementPark', 40409900, -3700725, 40409900, -3700495, 40410100, -3700725],
                 ['beach', 40409900, -3700720, 40409900, -3700490, 40410100, -3700720],
                 ['woodland', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800],
                 ['park', 40410050, -3700400, 40410050, -3700200, 40410200, -3700400],
@@ -277,7 +278,7 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     assert.ok(night.includes(pack('#536A80')));
     for (const [words, { terrain }] of [[day, styles.day], [night, styles.night]]) {
         const layers = ['land', 'protected', 'urban', 'industrialCommercial', 'commercialArea',
-            'education', 'healthcare', 'woodland', 'park', 'cemetery', 'animalPark', 'beach', 'water', 'canal'];
+            'education', 'healthcare', 'woodland', 'park', 'cemetery', 'animalPark', 'amusementPark', 'beach', 'water', 'canal'];
         const order = layers.map(kind => words.indexOf(pack(terrain[kind])));
         assert.ok(order.every((index, i) => index >= 0 && (!i || index > order[i - 1])));
     }
@@ -344,7 +345,8 @@ test('close BMW views draw native building footprints under the roads in both th
     const road = ['local', 40410000, -3703000, 40410000, -3697000];
     const coverage = ['urban', 40408000, -3702500, 40408000, -3697500, 40412000, -3702500];
     const commercial = ['commercialFootprint', ...footprint.slice(1)];
-    child.emit('message', { seq, version: 'test', tiles: [[keys[0], [road], [coverage, footprint, commercial]]] });
+    const healthcare = ['healthcareFootprint', ...footprint.slice(1)];
+    child.emit('message', { seq, version: 'test', tiles: [[keys[0], [road], [coverage, footprint, commercial, healthcare]]] });
     const cv = new Recorder(1960, 520);
     for (const [dark, theme] of [[false, styles.day], [true, styles.night]]) {
         tiles.draw(cv.reset(), dark);
@@ -352,9 +354,10 @@ test('close BMW views draw native building footprints under the roads in both th
         const building = words.indexOf(pack(theme.terrain.buildingFootprint));
         assert.ok(theme.terrain.commercialFootprint);
         const shop = words.indexOf(pack(theme.terrain.commercialFootprint));
+        const clinic = words.indexOf(pack(theme.terrain.healthcareFootprint));
         const street = words.indexOf(pack(theme.road.local[0]));
         assert.ok(building >= 0);
-        assert.ok(shop > building && street > shop, 'commercial buildings remain under the roads');
+        assert.ok(shop > building && clinic > shop && street > clinic, 'detailed footprints remain under the roads');
     }
     const turned = { ...camera, bearing: 31 };
     tiles.update(turned, true, 1050);
@@ -366,6 +369,7 @@ test('close BMW views draw native building footprints under the roads in both th
     tiles.draw(cv.reset(), false);
     assert.ok(!cv.words().includes(pack(styles.day.terrain.buildingFootprint)), 'building detail is hidden at distant scales');
     assert.ok(!cv.words().includes(pack(styles.day.terrain.commercialFootprint)));
+    assert.ok(!cv.words().includes(pack(styles.day.terrain.healthcareFootprint)));
 });
 
 test('active route traffic reaches the ETA card only for the matching route and a valid delay', t => {

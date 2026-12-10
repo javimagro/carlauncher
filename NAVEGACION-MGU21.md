@@ -110,6 +110,12 @@ En el navegador principal, las superficies `0x38` y `0x06` identifican zonas de 
 
 Los hospitales, campus universitarios, cementerios, recintos deportivos y parques de fauna tienen rellenos de día y noche en la misma vista. Se dibujan las mallas del grupo BMD `0x40` bajo la red viaria. Los POI conservan su propio proceso de lectura y zoom. [Asociaciones contrastadas](MAP_RENDERING_QUALITY_TRACKER.md#equipamientos-urbanos).
 
+El mapa principal recupera también los recintos de atracciones y parques
+acuáticos `0x56` y las plantas hospitalarias `0xb2` en teselas de nivel 15.
+Las plantas hospitalarias se distinguen del suelo sanitario `0xb3` y no
+reciben altura. La selección usa el presupuesto existente de superficies
+opcionales y huellas. [Cotejo regional y capturas](MAP_RENDERING_QUALITY_TRACKER.md#parques-de-ocio-y-huellas-hospitalarias).
+
 El mapa inicia una consulta de POI tras dibujar la cartografía a partir de zoom 15,5. Usa `POISearch.setCCPLocation` y las categorías de recarga, aparcamiento y combustible de `POICategoryTree.specialCategoryList`, más otras que devuelva su atributo de solo lectura `visibleCategories`. Resuelve la posición con `getPOIDetail`, limpia listas y sesiones y cancela la publicación cuando se oculta el mapa o una orden explícita adquiere prioridad. Descarta los resultados de más de cuatro minutos y limita la densidad a doce marcadores visibles. No cambia la configuración de categorías de BMW ni inicia guiado. La prueba local usó catálogos y eventos simulados. Falta comprobar qué categorías devuelve el i4 con sus preferencias actuales.
 
 ### Calibración del mapa central 0.2.78
