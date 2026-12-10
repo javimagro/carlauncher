@@ -92,6 +92,7 @@ const localPoiStyles = {
     14080: { type: 'poi', glyph: 'rail-station', label: 'Estación de ferrocarril', min: 15, priority: 78 },
     15030: { type: 'poi', glyph: 'education', label: 'Universidad', min: 16.4, priority: 65 },
     16020: { type: 'poi', glyph: 'hospital', label: 'Centro sanitario', min: 14.9, priority: 89 },
+    17020: { type: 'poi', glyph: 'shopping', label: 'Recinto comercial', min: 15.3, priority: 64 },
     20020: { type: 'poi', glyph: 'sport', label: 'Campo de golf', min: 16.7, priority: 51 },
     20040: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 17.1, priority: 49 },
     20050: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 16.5, priority: 55 },
@@ -103,7 +104,8 @@ const localPoiStyles = {
 const localPoiColors = {
     chargers: ['#136A4A', '#8FDCB7'], fuel: ['#23665E', '#91D6D0'], parking: ['#2F5782', '#A1CAFA'],
     hospital: ['#98374D', '#F6A9B6'], transport: ['#3E527F', '#B4C7F4'],
-    landmark: ['#695438', '#E4C698'], sport: ['#3D6447', '#ABD1AE'], common: ['#42576C', '#B9CCDB']
+    landmark: ['#695438', '#E4C698'], sport: ['#3D6447', '#ABD1AE'], shopping: ['#765333', '#E5C199'],
+    common: ['#42576C', '#B9CCDB']
 };
 function localPoiColor(glyph, dark) {
     const group = /^(rail-station|bus-station|airport|ferry)$/.test(glyph) ? 'transport' : glyph;

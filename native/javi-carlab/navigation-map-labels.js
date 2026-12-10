@@ -276,7 +276,7 @@ function sameObstacle(a, b) { return a.x === b.x && a.y === b.y && a.w === b.w &
 function samePoi(a, b) {
     const p = a.marker, q = b.marker;
     return a.x === b.x && a.y === b.y && a.lifted === b.lifted && p.id === q.id && p.kind === q.kind &&
-        p.name === q.name && p.priority === q.priority && !!p.category === !!q.category;
+        p.name === q.name && p.priority === q.priority && p.glyph === q.glyph && !!p.category === !!q.category;
 }
 
 function createMapLabels() {
@@ -369,7 +369,8 @@ function createMapLabels() {
             const id = 'poi:' + marker.id, opacity = labelOpacity(id, zoom, 16);
             if (!priority || !opacity || !inside(x, y, 0)) continue;
             candidates.push({ id, text: marker.name, opacity, priority: marker.priority ? marker.priority * .54 + 14 : priority, size: 14,
-                p: [x, y + (marker.category ? (lifted ? -64 : 34) : 39)], poi: true });
+                p: [x, y + (marker.category ? (lifted ? -64 : 34) : 39)], poi: true,
+                commercialPin: marker.glyph === 'shopping' ? [x, y - (lifted ? 30 : 0)] : undefined });
         }
         for (const road of roads) {
             const points = projection.segment(projection.ground(road.from), projection.ground(road.to));
@@ -430,6 +431,11 @@ function createMapLabels() {
                 item.street && shield ? shieldCandidates(item.line, width, item.retained) :
                 item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side) :
                     pointOffsets.map(([dx, dy]) => [item.p[0] + dx, item.p[1] + dy, 0]);
+            if (item.commercialPin) {
+                const [x, y] = item.commercialPin, lateral = width / 2 + 40;
+                positions.splice(1, 0, [x, y + (item.p[1] < y ? 34 : -34), 0],
+                    [x - lateral, y, 0], [x + lateral, y, 0]);
+            }
             const order = positions.map((_, i) => i);
             const offset = !item.street && !item.surface && old && old.offset;
             if (offset > 0 && positions[offset]) order.unshift(order.splice(offset, 1)[0]);

@@ -2,6 +2,8 @@
 
 ## POI del mapa principal
 
+Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
+
 El motor solicita puntos de interés por el puente local solo cuando el mapa de calle está visible y preparado. El puente usa sesiones propias de búsqueda, reutiliza la lectura de categorías y cancela la consulta al cerrar el mapa o comenzar una orden explícita. Los marcadores y sus áreas táctiles comparten la misma proyección. Tocar un punto pide su ficha BMW y conserva sus datos de navegación.
 
 ## Capa del cuadro y órdenes de navegación desde 0.2.77

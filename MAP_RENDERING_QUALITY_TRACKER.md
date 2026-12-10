@@ -57,6 +57,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | currentRoad, ruta activa e indicación | Texto BMW y geometría real del guiado | Nombre alineado si la posición coincide con la ruta y existe un tramo legible antes de la maniobra |
 | POI BMW existentes | Punto, categoría, nombre y disponibilidad descriptiva cuando llegan del puente | Pines y ficha de detalle |
 | POI almacenados en NDS | Registro local con categoría, posición y nombre del miembro regional | Pines del navegador principal y ficha local con categoría y coordenadas |
+| POI 17020 con relación principal de tipo 0 | Recintos de comercio con centros, parques comerciales y mercados cotejados | Bolsa, nombre BMW y ficha local a escala urbana |
 
 ## Hallazgos de firmware y cobertura
 
@@ -931,6 +932,46 @@ por escena, el p95 de generación en Node 8.16.2 pasó de 2,57 a 4,03 ms en Bona
 9,54 a 9,33 ms en Nuevo Centro. Las palabras de órdenes pasaron de 8.624 a 9.845 y de
 42.200 a 42.728, respectivamente. Son medidas de generación de órdenes en PC.
 Queda verificar cobertura y cadencia en el i4.
+
+### Puntos de interés de recintos comerciales
+
+En el miembro NHE19EI9 comprobado hay 1.343 registros de la categoría 17020. El nombre y el
+icono de categoría por sí solos incluyen tiendas, recintos y entradas. Los 49 registros que
+actúan como padre en `poiRelationTable` con tipo 0 incluyen Bonaire, Nuevo Centro,
+Nueva Condomina, Thader, Portal la Marina y la Galería Jorge Juan. Las entradas de Bonaire
+y Nueva Condomina pertenecen a los registros principales. También se observó algún mercado
+y grandes superficies, por lo que la ficha usa «Recinto comercial».
+[Bonaire](https://bonaire.es/como-llegar/).
+[Nueva Condomina](https://itrem.carm.es/es/centro_comercial/parque-comercial-nueva-condomina-1378/).
+[Thader](https://itrem.carm.es/es/centro_comercial/parque-comercial-thader-1374/).
+
+El lector emite hasta ocho padres sin dependencia de tipo 0 por tesela de nivel 13,
+con presupuesto independiente de los 128 POI que ya admitía. Si falta la tabla de relaciones,
+conserva la consulta original. Los alias de igual nombre normalizado y a 100 m o menos se
+agrupan antes de enviar el resultado al mapa. La Galería Jorge Juan pasa de dos registros
+principales en la lectura a un punto visible. La normalización sirve para comparar nombres,
+que se muestran y se abren con sus datos de BMW.
+
+El icono y su nombre usan las reglas existentes de densidad y filtros de POI. Si el centro
+coincide en pantalla con un cargador u otro marcador, el icono puede ocupar una posición
+lateral con una línea hasta su anclaje real. Los nombres pueden quedar debajo, arriba o al
+lado según el espacio disponible. Se comprobó el punto de Bonaire en planta de día y noche,
+Nueva Condomina en perspectiva, la Galería Jorge Juan y la apertura táctil de la ficha de
+Bonaire. En la vista comprobada de Bonaire se conservan los mismos tres cargadores y tres
+aparcamientos visibles.
+
+El binario x86-64 final se compiló con Clang 19.0.1 y avisos como errores para el lector.
+Intérprete `/lib/ld-linux-x86-64.so.2`, dependencias `libc.so.6` y `libm.so.6`,
+símbolos hasta GLIBC_2.14. SHA-256
+`1cbe89d6c228573c2a63263ba5c3dffd8376bf4f8bf7e3cec2108f285c1962b1`.
+Se ejecutó bajo QEMU Linux con las tres teselas reales de Bonaire, Nuevo Centro y Nueva
+Condomina. Una tesela sintética saturada conserva 128 puntos generales y hasta ocho recintos.
+El miembro de prueba sin tabla de relaciones conserva sus 128 puntos generales.
+
+En 40 aperturas alternadas del lector de PC por escenario, la mediana de lectura
+incluyendo arranque de proceso pasó de 21,3 a 22,2 ms en Bonaire y de 30,2 a 36,1 ms
+en una ventana de 12 teselas de València. En esta última el p95 pasó de 50,5 a 74,6 ms.
+La lectura se ejecuta en el auxiliar. Queda medir el coste y la cobertura en el i4.
 
 ### Calles ausentes de la capa de dibujo en Ciutat Vella
 

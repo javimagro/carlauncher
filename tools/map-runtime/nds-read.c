@@ -287,16 +287,49 @@ static sqlite3_int64 poi_morton(int32_t east, int32_t north) {
     return code > INT64_MAX ? INT64_MIN + (sqlite3_int64)(code & INT64_MAX) : (sqlite3_int64)code;
 }
 
+static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 high, size_t *written) {
+    if (sqlite3_bind_int64(rows, 1, low) != SQLITE_OK || sqlite3_bind_int64(rows, 2, high) != SQLITE_OK) return 0;
+    int rc;
+    while ((rc = sqlite3_step(rows)) == SQLITE_ROW) {
+        sqlite3_int64 id = sqlite3_column_int64(rows, 0);
+        uint64_t coordinate = (uint64_t)sqlite3_column_int64(rows, 2);
+        const unsigned char *name = sqlite3_column_text(rows, 3);
+        int size = sqlite3_column_bytes(rows, 3);
+        if (id <= 0 || id > UINT32_MAX || !name || size < 1 || size > 200) continue;
+        unsigned char payload[12];
+        put32(payload, (uint32_t)sqlite3_column_int(rows, 1));
+        put32(payload + 4, morton_axis(coordinate));
+        put32(payload + 8, morton_axis(coordinate >> 1));
+        if (!write_header((uint32_t)id, sizeof(payload) + (size_t)size, written) ||
+            fwrite(payload, 1, sizeof(payload), stdout) != sizeof(payload) ||
+            fwrite(name, 1, (size_t)size, stdout) != (size_t)size) return 0;
+    }
+    return rc == SQLITE_DONE && sqlite3_reset(rows) == SQLITE_OK;
+}
+
+#define POI_BY_CELL \
+    "SELECT poiId,catId,mortonCode," \
+    "(SELECT nameString FROM poiNameStringCollTable n WHERE n.poiId=p.poiId " \
+    "AND n.nameStringRelationType=6 AND n.nameStringUsageType=2 ORDER BY n.seqNr LIMIT 1) " \
+    "FROM poiTable p WHERE mortonCode BETWEEN ?1 AND ?2 "
+
 static int read_pois(sqlite3 *db, int count, char **args) {
-    const char *sql =
-        "SELECT poiId,catId,mortonCode,"
-        "(SELECT nameString FROM poiNameStringCollTable n WHERE n.poiId=p.poiId "
-        "AND n.nameStringRelationType=6 AND n.nameStringUsageType=2 ORDER BY n.seqNr LIMIT 1) "
-        "FROM poiTable p WHERE mortonCode BETWEEN ?1 AND ?2 "
+    const char *sql = POI_BY_CELL
         "AND catId IN (11020,11030,11040,12000,13000,14010,14030,14050,14060,14080,15030,16020,"
         "20020,20040,20050,20070,21060,21070,21090) ORDER BY mortonCode LIMIT 128";
-    sqlite3_stmt *rows = NULL;
+    // In this product 17020 includes individual shops and entrances. Only a
+    // parent record represents the commercial site for the overview.
+    const char *commercial_sql = POI_BY_CELL
+        "AND catId=17020 AND EXISTS(SELECT 1 FROM poiRelationTable r WHERE r.parentPoiId=p.poiId AND r.relationType=0) "
+        "AND NOT EXISTS(SELECT 1 FROM poiRelationTable r WHERE r.childPoiId=p.poiId AND r.relationType=0) "
+        "ORDER BY mortonCode LIMIT 8";
+    sqlite3_stmt *rows = NULL, *commercial = NULL;
     int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK;
+    // Members without POI relationships retain the established POI list.
+    if (ok && sqlite3_prepare_v2(db, commercial_sql, -1, &commercial, NULL) != SQLITE_OK) {
+        sqlite3_finalize(commercial);
+        commercial = NULL;
+    }
     size_t written = 0;
     for (int i = 0; ok && i < count; ++i) {
         char *end, *next;
@@ -306,29 +339,16 @@ static int read_pois(sqlite3 *db, int count, char **args) {
         if (next == end + 1 || *next || y < -4096 || y >= 4096) { ok = 0; break; }
         const int32_t step = 1 << 18;
         int32_t east = (int32_t)(x * step), north = (int32_t)(y * step);
-        sqlite3_bind_int64(rows, 1, poi_morton(east, north));
-        sqlite3_bind_int64(rows, 2, poi_morton(east + (step - 1), north + (step - 1)));
-        int rc;
-        while ((rc = sqlite3_step(rows)) == SQLITE_ROW) {
-            sqlite3_int64 id = sqlite3_column_int64(rows, 0);
-            uint64_t coordinate = (uint64_t)sqlite3_column_int64(rows, 2);
-            const unsigned char *name = sqlite3_column_text(rows, 3);
-            int size = sqlite3_column_bytes(rows, 3);
-            if (id <= 0 || id > UINT32_MAX || !name || size < 1 || size > 200) continue;
-            unsigned char payload[12];
-            put32(payload, (uint32_t)sqlite3_column_int(rows, 1));
-            put32(payload + 4, morton_axis(coordinate));
-            put32(payload + 8, morton_axis(coordinate >> 1));
-            ok = write_header((uint32_t)id, sizeof(payload) + (size_t)size, &written) &&
-                fwrite(payload, 1, sizeof(payload), stdout) == sizeof(payload) &&
-                fwrite(name, 1, (size_t)size, stdout) == (size_t)size;
-            if (!ok) break;
-        }
-        if (rc != SQLITE_DONE || sqlite3_reset(rows) != SQLITE_OK) ok = 0;
+        sqlite3_int64 low = poi_morton(east, north);
+        sqlite3_int64 high = poi_morton(east + (step - 1), north + (step - 1));
+        ok = write_poi_cell(rows, low, high, &written) &&
+            (!commercial || write_poi_cell(commercial, low, high, &written));
     }
+    sqlite3_finalize(commercial);
     sqlite3_finalize(rows);
     return ok;
 }
+#undef POI_BY_CELL
 
 static int read_relief(sqlite3 *db, int count, char **args) {
     const char *sql =

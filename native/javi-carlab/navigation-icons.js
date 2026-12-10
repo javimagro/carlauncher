@@ -66,6 +66,9 @@ function icon(cv, name, x, y, ink, surface, scale) {
         path([[-4, 8], [-4, -8], [3, -8], [6, -6], [6, -2], [3, 0], [-4, 0]]);
     } else if (name === 'hospital') {
         path([[-11, 0], [11, 0]], 5); path([[0, -11], [0, 11]], 5);
+    } else if (name === 'shopping') {
+        cv.strokeRoundRect(x - 11 * scale, y - 5 * scale, 22 * scale, 17 * scale, 3 * scale, 2.5 * scale, ink);
+        path([[-5, -5], [-5, -10], [-3, -13], [3, -13], [5, -10], [5, -5]]);
     } else if (name === 'rail-station' || name === 'bus-station') {
         cv.strokeRoundRect(x - 10 * scale, y - 13 * scale, 20 * scale, 23 * scale, 4 * scale, 2 * scale, ink);
         path([[-7, -3], [7, -3]]);

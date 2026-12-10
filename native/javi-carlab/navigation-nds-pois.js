@@ -3,10 +3,30 @@
 const path = require('path');
 const { tileId, tileOrigin } = require('./cockpit-nds-tiles');
 const { localPoiStyles } = require('./map-style');
+const { distance } = require('./navigation-model');
 
 const degrees = 360 / 0x100000000;
 const cellSize = 1 << 18;
 const maxCells = 12;
+
+function mergeCommercialAliases(points) {
+    const commerce = new Map(), result = [];
+    for (const point of points) {
+        if (localPoiStyles[point.category].glyph !== 'shopping') {
+            result.push(point);
+            continue;
+        }
+        const name = point.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+            .replace(/\./g, ' ').replace(/\s+/g, ' ').trim()
+            .replace(/^(?:(?:centro|centre|parque|parc) comercial|c c) /, '');
+        if (!commerce.has(name)) commerce.set(name, []);
+        const grouped = commerce.get(name), same = grouped.findIndex(other => distance(other, point) <= 100);
+        if (same < 0) grouped.push(point);
+        else if (point.id < grouped[same].id) grouped[same] = point;
+    }
+    for (const sites of commerce.values()) result.push(...sites);
+    return result;
+}
 
 function decodePois(buffer, keys, member) {
     const cells = new Map(keys.map(key => [key, []]));
@@ -66,7 +86,7 @@ function createLocalPoiSource(run) {
                 }
             }
         }
-        return Array.from(selected.values());
+        return mergeCommercialAliases(selected.values());
     };
 }
 

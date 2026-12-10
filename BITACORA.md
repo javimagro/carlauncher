@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Puntos de interés de recintos comerciales · rama local
+
+- La categoría 17020 del NDS incluye tiendas y entradas. El lector selecciona los padres de la relación 0 y reserva un cupo propio. Los alias cercanos se consolidan y el marcador conserva su anclaje al esquivar otros iconos. En el replay de Bonaire se abre la ficha local del centro con cargadores y aparcamientos visibles.
+- El ELF final pasó las lecturas con cartografía real y dos variantes de esquema bajo QEMU Linux. Queda comprobar la cadencia y cobertura en la MGU. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
+
 ## Huellas de edificios comerciales en el mapa principal · rama local
 
 - Se verificó la clase BMD `0x05` en 29 superficies de nivel 15. El mapa dibuja sus huellas al acercar y mantiene la prioridad de las huellas ordinarias y el terreno. Se comprobó la incorporación de una clase recibida tras otra y el resultado en Bonaire, Nuevo Centro, Thader y Nueva Condomina. [Evidencia y medidas](MAP_RENDERING_QUALITY_TRACKER.md#huellas-de-edificios-comerciales).

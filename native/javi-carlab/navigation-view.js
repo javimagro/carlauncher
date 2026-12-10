@@ -94,19 +94,23 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 ui.mapLabels.drawFrame(cv, { features: ui.tiles.names ? ui.tiles.names() : [], roads, box, projection: view,
                     camera: s.camera, dark: night, obstacles, markers, streets, routePixels });
             }
-            markers.forEach(({ marker: m, x, y, lifted }) => {
+            markers.forEach(({ marker: m, x, y, lifted, anchorX = x }) => {
                 const glyph = m.glyph || { charge: 'chargers', parking: 'parking', fuel: 'fuel', poi: 'info' }[m.kind] || 'destination';
                 const tint = m.category ? localPoiColor(glyph, night) : undefined;
                 if (lifted) {
                     if (placeAlert) s.roadAlertObstacles.push({ x: x - 20, y: y - 50, w: 40, h: 54 });
-                    cv.circle(x, y, 4, tint || p.accent);
-                    cv.polyline([[x, y - 2], [x, y - 22]], 2, tint || p.accent);
+                    cv.circle(anchorX, y, 4, tint || p.accent);
+                    cv.polyline([[anchorX, y - 2], [x, y - 22]], 2, tint || p.accent);
                     cv.circle(x, y - 30, 18, p.surface);
                     if (m.ambient) cv.arc(x, y - 30, 17, 18.5, 0, 360, tint || p.accent);
                     icon(cv, glyph, x, y - 30, tint || p.text, p.surface, .76);
                     return;
                 }
                 if (placeAlert) s.roadAlertObstacles.push({ x: x - 22, y: y - 22, w: 44, h: 44 });
+                if (anchorX !== x) {
+                    cv.polyline([[anchorX, y], [x, y]], 1.5, tint);
+                    cv.circle(anchorX, y, 2.5, tint);
+                }
                 if (m.action && s.routeFocus === m.action) cv.circle(x, y, 24, p.accent);
                 cv.circle(x, y, m.action && s.focus === m.action ? 22 : 19, p.surface);
                 const ink = tint || (m.kind === 'destination' ? p.danger : p.primaryText);

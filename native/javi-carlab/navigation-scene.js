@@ -8,6 +8,7 @@ const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longi
 const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
 const poiTypes = { charger: 'Cargadores', parking: 'Aparcamientos', fuel: 'Gasolineras', poi: 'Otros puntos de BMW' };
 const noPoints = [];
+const commercialOffsets = [-32, 32, -52, 52];
 function switching(s) {
     const data = s.controls || {};
     return data.status === 'guiding' && data.managed && data.managed.key !== (s.nav || {}).routeKey;
@@ -121,20 +122,32 @@ function placedMarkers(s, screen, localPois) {
         if (marker.kind === 'origin' && s.location && s.panel === 'none') continue;
         const point = screen(marker);
         if (!point) continue;
-        const [x, y] = point;
-        if (x < box.x + 22 || x > box.x + box.w - 22 || y < box.y + 22 || y > box.y + box.h - 22) continue;
+        const [anchorX, y] = point;
+        const inside = x => x >= box.x + 22 && x <= box.x + box.w - 22;
+        if (!inside(anchorX) || y < box.y + 22 || y > box.y + box.h - 22) continue;
+        let x = anchorX;
         const lifted = s.camera.perspective && (marker.ambient || ['charge', 'parking'].includes(marker.kind)) && y >= box.y + 52;
         const glyphCount = perGlyph.get(marker.glyph) || 0;
-        if (marker.ambient && (ambient >= 12 || marker.category && glyphCount >= 3 || y < box.y + 54 ||
-            ambientObstacles.some(o => x + 20 > o.x && x - 20 < o.x + o.w &&
-                y + 20 > o.y && y - (lifted ? 48 : 20) < o.y + o.h) ||
-            vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale ||
-            placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54))) continue;
+        if (marker.ambient) {
+            if (ambient >= 12 || marker.category && glyphCount >= 3 || y < box.y + 54) continue;
+            const clear = x => inside(x) && !ambientObstacles.some(o => x + 20 > o.x && x - 20 < o.x + o.w &&
+                y + 20 > o.y && y - (lifted ? 48 : 20) < o.y + o.h) &&
+                !(vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale) &&
+                !placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54);
+            if (!clear(x)) {
+                if (marker.glyph !== 'shopping') continue;
+                const offset = commercialOffsets.find(dx => clear(anchorX + dx));
+                if (offset === undefined) continue;
+                x += offset;
+            }
+        }
         if (lifted && raised.some(p => Math.abs(x - p[0]) < 40 && Math.abs(y - p[1]) < 42)) continue;
         if (marker.ambient) ambient++;
         if (marker.category) perGlyph.set(marker.glyph, glyphCount + 1);
-        if (lifted) raised.push(point);
-        placed.push({ marker, x, y, lifted });
+        if (lifted) raised.push([x, y]);
+        const placement = { marker, x, y, lifted };
+        if (x !== anchorX) placement.anchorX = anchorX;
+        placed.push(placement);
     }
     return placed;
 }

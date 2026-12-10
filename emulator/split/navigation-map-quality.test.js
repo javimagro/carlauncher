@@ -863,3 +863,62 @@ test('NDS POI records retain exact signed coordinates and stay within the reques
     assert.throws(() => decodePois(record.subarray(0, -1), [tile], 'sample.NDS'), /record/);
     assert.throws(() => decodePois(record, [], 'sample.NDS'), /coordinates/);
 });
+
+test('commercial places merge nearby aliases without removing a separate place with the same name', async () => {
+    const { createLocalPoiSource } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { markers } = require('../../native/javi-carlab/navigation-scene');
+    const latitude = 39.4684, longitude = -0.3685, scale = 2 ** 32 / 360;
+    const north = Math.round(latitude * scale), east = Math.round(longitude * scale);
+    const key = tileId(13, Math.floor(east / 2 ** 18), Math.floor(north / 2 ** 18));
+    const record = (id, name, offset, category = 17020) => {
+        const bytes = Buffer.from(name), part = Buffer.alloc(20 + bytes.length);
+        part.writeUInt32LE(id, 0); part.writeUInt32LE(12 + bytes.length, 4);
+        part.writeUInt32LE(category, 8); part.writeInt32LE(east, 12);
+        part.writeInt32LE(Math.round((latitude + offset) * scale), 16);
+        bytes.copy(part, 20);
+        return part;
+    };
+    const payload = Buffer.concat([
+        record(47, 'C. C. La Galeria Jorge Juan', .00026), record(32, 'La Galería Jorge Juan', 0),
+        record(81, 'Centre Comercial La Galería Jorge Juan', .004), record(90, 'Aparcamiento', .00003, 11030)
+    ]);
+    const read = createLocalPoiSource(async () => payload);
+    const points = await read(new Map([['sample.NDS', [key]]]), 'v1');
+    assert.deepEqual(points.filter(point => point.category === 17020).map(point => point.id),
+        ['sample.NDS:32:poi', 'sample.NDS:81:poi']);
+    const scene = { panel: 'none', camera: { zoom: 16.8 } };
+    assert.equal(markers(scene, points).filter(point => point.glyph === 'shopping').length, 2);
+    assert.equal(markers(scene, points).filter(point => point.kind === 'parking').length, 1);
+    assert.ok(!markers({ ...scene, preferences: { 'poi-poi': false } }, points).some(point => point.glyph === 'shopping'));
+    assert.ok(!markers({ ...scene, camera: { zoom: 14.8 } }, points).some(point => point.glyph === 'shopping'));
+});
+
+test('a commercial pin keeps its ground position when its icon must clear a charger', () => {
+    const { placedMarkers } = require('../../native/javi-carlab/navigation-scene');
+    const state = { panel: 'none', camera: { zoom: 16.4 } };
+    const charger = { id: 'm:1', category: 13000, latitude: 39.47, longitude: -.48 };
+    const market = { id: 'm:2', category: 17020, latitude: 39.471, longitude: -.483 };
+    const screen = point => point.category === 13000 ? [754, 176] : [724, 181];
+    const [charge, shopping] = placedMarkers(state, screen, [charger, market]);
+    assert.deepEqual([charge.x, charge.y], [754, 176]);
+    assert.equal(shopping.anchorX, 724);
+    assert.equal(shopping.y, 181);
+    assert.equal(shopping.marker.longitude, market.longitude);
+    assert.ok(shopping.x < 711);
+    const [unblocked] = placedMarkers(state, screen, [market]);
+    assert.deepEqual([unblocked.x, unblocked.anchorX], [724, undefined]);
+});
+
+test('a commercial label can use a clear side of its pin', t => {
+    const labels = createMapLabels();
+    t.after(() => labels.clear());
+    const cv = new Recorder(650, 400), drawn = [];
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) drawn.push([text, x]); };
+    cv.textWidth = text => text.length * 7;
+    const box = { x: 0, y: 0, w: 650, h: 400 };
+    const pin = { marker: { id: 'm:2', category: 17020, kind: 'poi', glyph: 'shopping', name: 'Parque comercial',
+        priority: 64, ambient: true }, x: 300, y: 180, lifted: false };
+    labels.draw(cv, [], [], box, {}, 16.7, false, [{ x: 270, y: 138, w: 60, h: 150 }], [pin]);
+    assert.equal(drawn.length, 1);
+    assert.ok(drawn[0][1] < 205);
+});
