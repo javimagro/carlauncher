@@ -12,7 +12,7 @@ const { prepareMesh, prepareRelief, drawMapMeshes, drawMapRelief } = require('./
 const { maxCells } = require('./navigation-nds-pois');
 const { reliefKeys } = require('./navigation-nds-relief');
 const { matchSurfaceNames } = require('./navigation-surface-labels');
-const { Recorder } = require('./vendor/kit_record');
+const { Recorder, pack } = require('./vendor/kit_record');
 
 const streetZoom = 18.2;
 const minimumZoom = 10;
@@ -78,21 +78,33 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom) {
     }
     if (zoom <= buildingZoom) return visible;
     const screen = [], ground = [0, 0], opacity = Math.min(1, (zoom - buildingZoom) / .55);
+    // The projected coordinates can only be reused within this camera frame.
+    const frame = {}, left = area.x, right = area.x + area.w, top = area.y, bottom = area.y + area.h;
+    const behind = 16;
     for (const kind of buildingTerrainKinds) {
-        const color = withOpacity(colors[kind], opacity);
+        const color = pack(withOpacity(colors[kind], opacity));
         for (const tile of tiles) for (const mesh of tile.terrain) {
             if (mesh.kind !== kind || !projection.overlaps(mesh.bounds)) continue;
             const points = mesh.points;
-            let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, i = 0;
+            let outside = 15, i = 0;
             for (; i < points.length; i++) {
-                projection.groundInto(points[i], ground);
-                if (ground[1] > projection.near) break;
-                const point = projection.displayInto(ground, screen[i] || (screen[i] = [0, 0]));
-                left = Math.min(left, point[0]); top = Math.min(top, point[1]);
-                right = Math.max(right, point[0]); bottom = Math.max(bottom, point[1]);
+                const vertex = points[i];
+                if (vertex.frame !== frame) {
+                    vertex.frame = frame;
+                    projection.groundWorld(vertex.mercator[0], vertex.mercator[1], ground);
+                    if (ground[1] > projection.near) vertex.outside = behind;
+                    else {
+                        const point = projection.displayInto(ground, vertex.projected);
+                        const x = point[0], y = point[1];
+                        vertex.outside = (x < left ? 1 : x > right ? 2 : 0) | (y < top ? 4 : y > bottom ? 8 : 0);
+                    }
+                }
+                if (vertex.outside === behind) break;
+                screen[i] = vertex.projected;
+                outside &= vertex.outside;
             }
             if (i !== points.length) strip(points, color, true);
-            else if (right >= area.x && left <= area.x + area.w && bottom >= area.y && top <= area.y + area.h) {
+            else if (!outside) {
                 screen.length = points.length;
                 cv.triangleStrip(screen, color, area);
             }

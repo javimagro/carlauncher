@@ -966,6 +966,37 @@ por escena, el p95 de generación en Node 8.16.2 pasó de 2,57 a 4,03 ms en Bona
 42.200 a 42.728, respectivamente. Son medidas de generación de órdenes en PC.
 Queda verificar cobertura y cadencia en el i4.
 
+### Reutilización de la proyección de huellas
+
+En la ventana densa de Santa Cruz, 20.681 referencias de las tiras candidatas
+corresponden a 10.238 posiciones distintas contando por tesela y clase. El
+cliente comparte los vértices BMW idénticos al decodificar cada entrega de
+huellas al navegador principal. La proyección y el código de recorte se
+reutilizan dentro del fotograma y caducan al cambiar de cámara. Los buffers
+se liberan con la tesela. El recorte de las tiras que atraviesan el plano
+cercano sigue el mismo recorrido geométrico.
+
+Se comparó con el commit 42cfbfa en Windows y Node 8.16.2. Los dos clientes
+recibieron la misma secuencia del lector BMW. Se midieron 120 poses después
+de 15 de calentamiento en cada vista y se alternó el orden de las variantes.
+
+| Vista | Huellas p50 antes → ahora (ms) | Huellas p95 antes → ahora (ms) | Huellas máximo antes → ahora (ms) | Mapa completo p95 antes → ahora (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Santa Cruz 2D | 10,50 → 7,38 | 12,07 → 9,77 | 13,59 → 12,76 | 15,25 → 13,16 |
+| Alicante 3D | 13,25 → 8,52 | 16,43 → 10,28 | 18,71 → 12,20 | 22,04 → 15,98 |
+| València 3D | 6,87 → 4,71 | 9,22 → 6,58 | 21,54 → 13,38 | 15,21 → 12,73 |
+| València 2D cercana | 1,55 → 1,11 | 2,12 → 1,47 | 13,41 → 2,92 | 3,81 → 2,94 |
+| Bonaire 2D | 0,13 → 0,12 | 0,25 → 0,21 | 1,08 → 0,44 | 2,02 → 1,84 |
+| Benimaclet 3D alto | 0,33 → 0,31 | 1,30 → 0,84 | 2,96 → 2,42 | 11,75 → 8,80 |
+| Baladrar sin huellas | 0,03 → 0,03 | 0,06 → 0,06 | 0,09 → 0,09 | 4,17 → 4,29 |
+
+Los 945 fotogramas generaron las mismas órdenes y coordenadas. Dos encuadres
+densos se rasterizaron además en ambos temas con igualdad píxel a píxel. Las
+regresiones comprueban la rotación con los vértices reutilizados y la llegada
+tardía de huellas comerciales. La medición excluye rasterizado, transporte
+y presentación. Quedan por medir en el i4 la memoria residente, el coste al
+cambiar de tesela y la cadencia de presentación.
+
 ### Puntos de interés de recintos comerciales
 
 En el miembro NHE19EI9 comprobado hay 1.343 registros de la categoría 17020. El nombre y el

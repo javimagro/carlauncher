@@ -6,14 +6,25 @@ const { tileOrigin, tileParents, tileCorners, buildingTerrainKinds } = require('
 const { world } = require('./navigation-map');
 const { joinNamedRoads } = require('./navigation-map-roads');
 
-function unpack(line, includeBounds) {
+function unpack(line, includeBounds, shared) {
     const points = [];
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let i = 1; i + 1 < line.length; i += 2) {
-        const point = { latitude: line[i] / 1e6, longitude: line[i + 1] / 1e6 };
-        const mercator = world(point, 0);
-        points.push({ mercator });
+        const key = shared && (line[i] + ':' + line[i + 1]);
+        let vertex = shared && shared.get(key);
+        if (!vertex) {
+            vertex = { mercator: world({ latitude: line[i] / 1e6, longitude: line[i + 1] / 1e6 }, 0) };
+            if (shared) {
+                // The main map owns this projection buffer for the lifetime of the tile.
+                vertex.projected = [0, 0];
+                vertex.frame = null;
+                vertex.outside = 0;
+                shared.set(key, vertex);
+            }
+        }
+        points.push(vertex);
         if (includeBounds) {
+            const mercator = vertex.mercator;
             minX = Math.min(minX, mercator[0]); maxX = Math.max(maxX, mercator[0]);
             minY = Math.min(minY, mercator[1]); maxY = Math.max(maxY, mercator[1]);
         }
@@ -27,6 +38,17 @@ function unpack(line, includeBounds) {
         if (last[3]) feature.nameOwnerKey = last[3];
     }
     return feature;
+}
+
+function unpackTerrain(meshes, includeBounds) {
+    let shared;
+    return meshes.map(mesh => {
+        if (includeBounds && buildingTerrainKinds.includes(mesh[0])) {
+            if (!shared) shared = new Map();
+            return unpack(mesh, true, shared);
+        }
+        return unpack(mesh, includeBounds);
+    });
 }
 
 function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-worker.js'), [],
@@ -168,9 +190,9 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         if (completed.viewRoads && (!old.footprintKinds || old.footprintKinds.size < buildingTerrainKinds.length)) {
                             const extra = meshes.filter(([kind]) => buildingTerrainKinds.includes(kind) &&
                                 (!old.footprintKinds || !old.footprintKinds.has(kind)));
-                            if (extra.length) terrain = terrain.concat(extra.map(mesh => unpack(mesh, true)));
+                            if (extra.length) terrain = terrain.concat(unpackTerrain(extra, true));
                         }
-                    } else terrain = meshes.map(mesh => unpack(mesh, completed.viewRoads));
+                    } else terrain = unpackTerrain(meshes, completed.viewRoads);
                     const corners = old && terrain === old.terrain ? old.corners : terrain.some(mesh => mesh.kind === 'land') ?
                         tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) })) : [];
                     const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);

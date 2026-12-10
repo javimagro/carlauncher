@@ -321,14 +321,16 @@ test('building footprints received later augment retained base terrain', t => {
     response(['land']);
     const retained = loader.terrain([detail])[0].terrain[0];
     loader.update([detail], 62000, { viewRoads: true });
-    response(['buildingFootprint']);
+    response(['buildingFootprint', 'buildingFootprint']);
     const ordinary = loader.terrain([detail])[0].terrain[1];
     loader.update([detail], 128000, { viewRoads: true });
     response(['commercialFootprint', 'buildingFootprint']);
     const visible = loader.terrain([detail])[0].terrain;
     assert.equal(visible[0], retained);
     assert.equal(visible[1], ordinary);
-    assert.deepEqual(visible.map(mesh => mesh.kind), ['land', 'buildingFootprint', 'commercialFootprint']);
+    assert.equal(visible[1].points[0], visible[2].points[0], 'coincident vertices reuse one Mercator object');
+    assert.notEqual(visible[1].points[0], visible[2].points[1]);
+    assert.deepEqual(visible.map(mesh => mesh.kind), ['land', 'buildingFootprint', 'buildingFootprint', 'commercialFootprint']);
 });
 
 test('detailed terrain can coexist with roads from a coarser tile', t => {

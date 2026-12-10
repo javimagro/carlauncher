@@ -243,6 +243,12 @@ test('close BMW views draw native building footprints under the roads in both th
         assert.ok(building >= 0);
         assert.ok(shop > building && street > shop, 'commercial buildings remain under the roads');
     }
+    const turned = { ...camera, bearing: 31 };
+    tiles.update(turned, true, 1050);
+    tiles.draw(cv.reset(), false);
+    const colorIndex = cv.words().indexOf(pack(styles.day.terrain.buildingFootprint));
+    const corner = cameraProjection(turned).screen({ latitude: footprint[1] / 1e6, longitude: footprint[2] / 1e6 });
+    assert.deepEqual(Array.from(cv.f.slice(colorIndex - 2, colorIndex)), corner.map(Math.fround));
     tiles.update({ ...camera, zoom: 15.9 }, true, 1100);
     tiles.draw(cv.reset(), false);
     assert.ok(!cv.words().includes(pack(styles.day.terrain.buildingFootprint)), 'building detail is hidden at distant scales');

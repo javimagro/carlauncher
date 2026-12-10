@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Menos coste de dibujo en huellas de edificios · rama local
+
+- El navegador principal comparte los vértices BMW de las huellas por tesela y calcula una vez su posición en cada fotograma. En Alicante 3D, el p95 de generación de órdenes del mapa bajó de 22,04 a 15,98 ms en PC. Las 945 secuencias de órdenes coincidieron con las de la referencia.
+- Pasaron las 791 pruebas, la comprobación de carga con Node 8.16.2 y el cotejo del paquete local. Queda medir la presentación en la unidad. [Método y resultados](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-la-proyección-de-huellas).
+
 ## Playas, calas y miradores en el mapa principal · rama local
 
 - Los nombres explícitos en los registros de interés general de BMW permiten mostrar una sombrilla junto a la costa y unos prismáticos en los miradores. Se conservaron los anclajes BMW y se comprobaron el filtro, la ficha de Punta del Raset y las vistas de Santa Cruz y Baladrar. [Cotejo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-costeros-y-panorámicos).
