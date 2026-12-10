@@ -4,6 +4,21 @@ const { cameraKey, clipSegment, world } = require('./navigation-map');
 const { routeStyle } = require('./map-style');
 
 const segmentsPerRange = 64;
+const projectedRoutes = new WeakMap();
+
+// The navigation model replaces the route array when its geometry changes.
+function routeCoordinates(route) {
+    let points = projectedRoutes.get(route);
+    if (!points) {
+        points = new Float64Array(route.length * 2);
+        for (let i = 0; i < route.length; i++) {
+            const [x, y] = route[i].mercator || world(route[i], 0);
+            points[i * 2] = x; points[i * 2 + 1] = y;
+        }
+        projectedRoutes.set(route, points);
+    }
+    return points;
+}
 
 function routeRanges(points) {
     const ranges = [];
@@ -36,11 +51,7 @@ function createRouteLayer() {
     return { clear, draw(cv, route, camera, projection, box, night) {
         const key = cameraKey(camera, box) + ',' + night;
         if (lastRoute !== route) {
-            points = new Float64Array(route.length * 2);
-            for (let i = 0; i < route.length; i++) {
-                const [x, y] = route[i].mercator || world(route[i], 0);
-                points[i * 2] = x; points[i * 2 + 1] = y;
-            }
+            points = routeCoordinates(route);
             ranges = routeRanges(points);
             lastRoute = route; lastKey = undefined;
         }
@@ -75,4 +86,4 @@ function createRouteLayer() {
         return routePixels;
     } };
 }
-module.exports = { createRouteLayer };
+module.exports = { createRouteLayer, routeCoordinates };

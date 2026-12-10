@@ -398,6 +398,37 @@ test('current-road labels are confined to the BMW route before the next maneuver
     assert.equal(imageById.size, start);
 });
 
+test('guidance labels distinguish dense detail from two different visits to the same position', () => {
+    const at = { latitude: 37, longitude: -1 };
+    const nearby = Array.from({ length: 60 }, (_, i) =>
+        ({ ...at, longitude: at.longitude + i * .000011 }));
+    const dense = nearby.concat({ ...at, longitude: -.998 });
+    const text = 'Calle del ensayo', matched = currentRoadParts(dense, at, 90, text);
+    assert.equal(matched.length, 1, 'nearby sections of the same leg are not competing matches');
+    assert.ok(matched[0].points.length > 30, 'small surveyed edges retain the whole leg');
+    assert.ok(matched[0].to.longitude > nearby[40].longitude);
+
+    const outward = { ...at, latitude: at.latitude - .000016 };
+    const back = { ...at, latitude: at.latitude + .000016 };
+    const loop = [{ ...outward, longitude: -1.001 }, { ...outward, longitude: -.999 },
+        { ...back, longitude: -.999 }, { ...back, longitude: -1.001 }];
+    assert.deepEqual(currentRoadParts(loop, at, 90, text), [], 'two near passes separated by route distance are ambiguous');
+    assert.ok(currentRoadParts(loop, outward, 90, text).length === 0, 'a similar nearby return still prevents a guess');
+});
+
+test('guidance labels stay off the chord of a densely sampled tight curve', () => {
+    const engine = createMapLabels(), cv = new Recorder(600, 400), box = { x: 0, y: 0, w: 600, h: 400 };
+    cv.textWidth = () => 44;
+    const project = { ground: p => p, segment: (a, b) => [a, b] };
+    const points = Array.from({ length: 60 }, (_, i) => {
+        const angle = i * Math.PI / (2 * 59);
+        return [220 + 45 * Math.cos(angle), 140 + 45 * Math.sin(angle)];
+    });
+    engine.draw(cv, [], [{ id: 'curve', text: 'Calle del giro', points }], box, project, 18, false, []);
+    assert.equal(cv.words().length, 0, 'a label cannot bridge the inside of a turn');
+    engine.clear();
+});
+
 test('next-maneuver labels use the named BMW street that matches the route after the turn', () => {
     const { instruction } = require('../../apps/javi_carlauncher/navegacion-indicaciones');
     const { distance } = require('../../native/javi-carlab/navigation-model');

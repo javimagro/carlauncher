@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Rótulos del guiado con geometría densa · rama local
+
+- El mapa principal distingue las visitas cercanas de una ruta por la distancia recorrida. Con geometría densa conserva los rótulos en tramos legibles y descarta las líneas de texto que cortarían una curva cerrada. La prueba reproduce una calle detallada y dos pasadas paralelas.
+- En el giro Palau–Avellanas, densificado a 211 vértices, reaparecen los dos nombres de guiado de día y de noche. Se comparó también la preparación con 12.000 vértices de ensayo. [Comparación y medidas](MAP_RENDERING_QUALITY_TRACKER.md#avance-del-guiado-sobre-rutas-de-alta-densidad).
+
 ## Calle de la próxima maniobra en el mapa principal · rama local
 
 - El nombre anunciado por BMW obtiene prioridad y tinta de ruta si la vía local con ese nombre coincide con la geometría activa después de la maniobra. Se excluyen coincidencias de texto en una calle paralela, en un cruce y en otra zona. La prueba incluye un tramo formado por piezas cortas consecutivas.

@@ -415,6 +415,40 @@ El ensayo utiliza un giro reconstruido a partir de cartografía real.
 Queda comprobar el texto y la distancia emitidos durante un guiado activo
 en el i4, incluidas incorporaciones y rotondas.
 
+### Avance del guiado sobre rutas de alta densidad
+
+El mapa principal consideraba ambiguo un punto cercano al GPS cuando
+lo separaban más de dos índices del candidato anterior. Una calle con
+vértices separados un metro podía perder ambos rótulos del guiado,
+mientras dos pasadas de una ruta con pocos vértices podían aceptarse
+como un mismo tramo. El emparejamiento compara la distancia recorrida
+entre candidatos. Se buscan tramos a un máximo de 30 m del GPS y se
+descarta la selección si dos candidatos con un error similar, dentro
+de 4 m del mejor, quedan a más de 20 m de recorrido.
+
+La sección se corta por distancia conservando los vértices intermedios.
+El nombre requiere un tramo suficientemente largo y alineado. El
+ajuste de la línea del nombre verifica que sus vértices intermedios
+queden a un máximo de 6 píxeles de la alineación. Las regresiones
+cubren una calle detallada, dos pasadas paralelas de la ruta y una
+curva de 90 grados con 60 vértices.
+
+En València se densificó el mismo giro cartográfico Palau–Avellanas
+hasta 211 vértices sin alterar su geometría. Con la misma instrucción
+de ensayo se recuperaron los dos rótulos del guiado en ambos temas.
+La capa de ruta y las etiquetas reutilizan los mismos vértices
+proyectados mientras vive el array de geometría BMW.
+
+Se añadieron puntos de ensayo fuera del encuadre hasta el límite de
+12.000 del decodificador y se alternó el orden de las variantes en
+Node 8.16.2. En seis preparaciones de ruta y cálculo de rótulos, la
+mediana pasó de 12,22 a 5,13 ms. En 150 muestras con la ruta ya
+preparada, el p50/p95/máximo de la selección de rótulos pasó de
+5,14/8,60/9,87 a 0,80/1,30/11,06 ms. La segunda serie mide la
+selección geométrica y excluye la colocación final de texto, el
+rasterizado y la MGU. Queda validar la asociación y la cadencia con
+una ruta real que repita la misma zona en el i4.
+
 ### Superficies de uso del suelo y agua
 
 Se leyó el grupo BMD 0x40 de las 10.627 filas de NHE19EI9 y se cruzaron los triángulos de nivel 13

@@ -7,6 +7,7 @@ const { distance } = require('./navigation-model');
 const { world, clipSegment, cameraKey } = require('./navigation-map');
 const { endpointKey } = require('./navigation-map-roads');
 const { surfacePositions } = require('./navigation-surface-labels');
+const { routeCoordinates } = require('./navigation-route-layer');
 
 const cell = 64;
 const pointOffsets = [[0, 0], [0, -21], [0, 21], [-22, 0], [22, 0], [0, -66], [0, 62]];
@@ -147,8 +148,8 @@ function gentleSections(segments, minLength, maxDeviation, anchor, margin) {
     return longest;
 }
 
-function streetSections(points, projection, box, minLength, { maxDeviation = 0, anchor, margin } = {}) {
-    const longest = [], segments = maxDeviation ? [] : null;
+function streetSections(points, projection, box, minLength, { maxDeviation = 0, maxRunDeviation, anchor, margin } = {}) {
+    const longest = [], segments = maxDeviation ? [] : null, vertices = maxRunDeviation ? [] : null;
     function save(run) {
         const length = Math.hypot(run[1][0] - run[0][0], run[1][1] - run[0][1]);
         if (length >= minLength) addStreetSection(longest, run, length, anchor, margin);
@@ -158,8 +159,12 @@ function streetSections(points, projection, box, minLength, { maxDeviation = 0, 
         const x = end[0] - start[0], y = end[1] - start[1], dx = to[0] - from[0], dy = to[1] - from[1];
         const length = Math.hypot(x, y), total = Math.hypot(to[0] - start[0], to[1] - start[1]);
         // Prefer nearly straight runs. A second pass handles gentle bends when needed.
-        return length && total && Math.hypot(from[0] - end[0], from[1] - end[1]) < 0.1 &&
-            x * dx + y * dy > 0 && Math.abs(x * dy - y * dx) < Math.min(2.5 * length, 2.5 * total);
+        if (!length || !total || Math.hypot(from[0] - end[0], from[1] - end[1]) >= .1 ||
+            x * dx + y * dy <= 0 || Math.abs(x * dy - y * dx) >= Math.min(2.5 * length, 2.5 * total)) return false;
+        // A series of short edges can gradually turn far away from its chord.
+        const ux = to[0] - start[0], uy = to[1] - start[1];
+        return !vertices || vertices.every(([px, py]) =>
+            Math.abs(ux * (py - start[1]) - uy * (px - start[0])) <= maxRunDeviation * total);
     }
     let from = projection.ground(points[0]), run;
     for (let i = 1; i < points.length; i++) {
@@ -167,9 +172,17 @@ function streetSections(points, projection, box, minLength, { maxDeviation = 0, 
         const next = segment && clipSegment(segment[0], segment[1], box);
         if (segments) segments.push(next);
         from = to;
-        if (next && run && joins(run, next)) { run[1] = next[1]; continue; }
+        if (next && run && joins(run, next)) {
+            run[1] = next[1];
+            if (vertices) vertices.push(next[1]);
+            continue;
+        }
         if (run) save(run);
         run = next && (segments ? next.slice() : next);
+        if (vertices) {
+            vertices.length = 0;
+            if (run) vertices.push(run[1]);
+        }
     }
     if (run) save(run);
     if (!segments || longest.length && (!anchor || longest[0].retained !== undefined)) return longest;
@@ -180,26 +193,50 @@ function streetSections(points, projection, box, minLength, { maxDeviation = 0, 
     return longest;
 }
 
+function separateRouteVisits(route, earlier, later) {
+    let metres = 0;
+    for (let i = earlier.index; i <= later.index; i++) {
+        const begin = i === earlier.index ? earlier.fraction : 0, end = i === later.index ? later.fraction : 1;
+        metres += (end - begin) * distance(route[i - 1], route[i]);
+        if (metres > 20) return true;
+    }
+    return false;
+}
+
 function routeProgress(route, at) {
     if (!at || route.length < 2) return;
-    const [x, y] = world(at, 0), metres = worldCircumference * Math.cos(at.latitude * Math.PI / 180) / 256;
+    const coordinates = routeCoordinates(route), [x, y] = world(at, 0);
+    const metresPerPixel = worldCircumference * Math.cos(at.latitude * Math.PI / 180) / 256;
+    const radius = 30 / metresPerPixel, radiusSquared = radius * radius, nearby = [];
     const localX = px => (px - x + 384) % 256 - 128;
-    let best = 30 / metres, index, fraction, ambiguous = false;
-    let [px, py] = world(route[0], 0);
-    for (let i = 1; i < route.length; i++) {
-        const [qx, qy] = world(route[i], 0), ax = localX(px), ay = py - y, bx = localX(qx), by = qy - y;
-        px = qx; py = qy;
-        if (Math.abs(ax - bx) > 128) continue;
-        const dx = bx - ax, dy = by - ay, square = dx * dx + dy * dy;
-        if (!square) continue;
-        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / square));
-        const error = Math.hypot(ax + t * dx, ay + t * dy);
-        if (error < best) {
-            ambiguous = index !== undefined && i - index > 2 && best - error < 4 / metres;
-            best = error; index = i; fraction = t;
-        } else if (index !== undefined && i - index > 2 && error - best < 4 / metres) ambiguous = true;
+    let best;
+    let ax = localX(coordinates[0]), ay = coordinates[1] - y;
+    for (let offset = 2; offset < coordinates.length; offset += 2) {
+        const bx = localX(coordinates[offset]), by = coordinates[offset + 1] - y;
+        if (Math.abs(ax - bx) <= 128 &&
+            Math.min(ax, bx) <= radius && Math.max(ax, bx) >= -radius &&
+            Math.min(ay, by) <= radius && Math.max(ay, by) >= -radius) {
+            const dx = bx - ax, dy = by - ay, square = dx * dx + dy * dy;
+            if (square) {
+                const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / square));
+                const ex = ax + t * dx, ey = ay + t * dy, errorSquared = ex * ex + ey * ey;
+                if (errorSquared <= radiusSquared) {
+                    const match = { index: offset / 2, fraction: t, errorSquared };
+                    if (!best || errorSquared < best.errorSquared) best = match;
+                    nearby.push(match);
+                }
+            }
+        }
+        ax = bx; ay = by;
     }
-    if (index !== undefined && !ambiguous) return { index, fraction };
+    if (!best) return;
+    // Dense samples on the same road are one match. A separate visit at a
+    // similar distance from the GPS fix would put the labels on the wrong leg.
+    const similarError = Math.sqrt(best.errorSquared) + 4 / metresPerPixel;
+    const similar = nearby.filter(match => match.errorSquared <= similarError * similarError);
+    if (separateRouteVisits(route, similar[0], best) ||
+        separateRouteVisits(route, best, similar[similar.length - 1])) return;
+    return best;
 }
 
 function between(from, to, fraction) {
@@ -208,31 +245,33 @@ function between(from, to, fraction) {
         longitude: ((from.longitude + fraction * longitude + 540) % 360) - 180 };
 }
 
-function roadParts(route, progress, begin, end, text, next) {
-    const parts = [], { index, fraction } = progress;
-    const id = 'guidance:' + (next ? 'next:' : '') + text;
-    let from = route[index - 1], travelled = 0;
-    if (fraction) from = between(from, route[index], fraction);
-    const maxSegments = next ? 80 : 16;
-    for (let i = index; i < route.length && i < index + maxSegments && travelled < end; i++) {
-        const to = route[i], length = distance(from, to), finish = travelled + length;
-        if (finish > begin && length > 2) {
-            const start = travelled < begin ? between(from, to, (begin - travelled) / length) : from;
-            const stop = finish > end ? between(from, to, (end - travelled) / length) : to;
-            const part = { id, text, from: start, to: stop };
-            if (next) part.next = true;
-            parts.push(part);
+function routeSection(route, progress, begin, end) {
+    const points = [];
+    let travelled = 0, start = progress.fraction;
+    for (let i = progress.index; i < route.length && travelled < end; i++) {
+        const from = route[i - 1], to = route[i], length = distance(from, to);
+        const finish = travelled + (1 - start) * length;
+        if (length && finish > begin) {
+            const first = start + Math.max(0, begin - travelled) / length;
+            if (!points.length) points.push(first ? between(from, to, first) : from);
+            points.push(finish > end ? between(from, to, start + (end - travelled) / length) : to);
         }
-        from = to;
         travelled = finish;
+        start = 0;
     }
-    return parts;
+    return points;
+}
+
+function currentSection(route, progress, until, text) {
+    const points = routeSection(route, progress, 0, Math.min(250, until - 8));
+    return points.length > 1 ? [{ id: 'guidance:' + text, text, points, from: points[0],
+        to: points[points.length - 1] }] : [];
 }
 
 function currentRoadParts(route, at, until, text) {
     if (!text || !Number.isFinite(until) || until < 20) return [];
     const progress = routeProgress(route, at);
-    return progress ? roadParts(route, progress, 0, Math.min(250, until - 8), text, false) : [];
+    return progress ? currentSection(route, progress, until, text) : [];
 }
 
 function roadTextKey(text) {
@@ -262,22 +301,22 @@ function nextRoadParts(route, progress, metres, text, streets) {
     if (!named.length) return [];
     // The maneuver distance gives a search window. The actual street must
     // cover the route beyond the turn, including its middle, to use the name.
-    const sections = [];
+    const points = routeSection(route, progress, metres + 8, metres + 140), sections = [];
     let section;
-    for (const part of roadParts(route, progress, metres + 8, metres + 140, text, true)) {
-        const tolerance = 8 * 256 / (worldCircumference * Math.cos(part.from.latitude * Math.PI / 180));
-        const samples = [.1, .5, .9].map(fraction => world(between(part.from, part.to, fraction), 0));
+    for (let i = 1; i < points.length; i++) {
+        const from = points[i - 1], to = points[i], length = distance(from, to);
+        const tolerance = 8 * 256 / (worldCircumference * Math.cos(from.latitude * Math.PI / 180));
+        const samples = [.1, .5, .9].map(fraction => world(between(from, to, fraction), 0));
         if (!named.some(street => samples.every(point => touchesStreet(point, street, tolerance)))) {
             section = undefined;
             continue;
         }
-        const length = distance(part.from, part.to);
-        if (section && section.to === part.from) {
-            section.to = part.to;
+        if (section) {
+            section.to = to;
             section.length += length;
-            section.points.push(part.to);
+            section.points.push(to);
         } else {
-            section = Object.assign(part, { length, points: [part.from, part.to] });
+            section = { id: 'guidance:next:' + text, text, next: true, from, to, length, points: [from, to] };
             sections.push(section);
         }
     }
@@ -365,7 +404,7 @@ function createMapLabels() {
             previousRoute = route; routeKey = key; previousStreets = streets;
             const current = text && Number.isFinite(metres) && metres >= 20;
             const progress = (current || next) && routeProgress(route, at);
-            parts = progress && current ? roadParts(route, progress, 0, Math.min(250, metres - 8), text, false) : [];
+            parts = progress && current ? currentSection(route, progress, metres, text) : [];
             if (progress && next) parts = parts.concat(nextRoadParts(route, progress, metres, next, streets));
         }
         return parts;
@@ -441,12 +480,12 @@ function createMapLabels() {
         }
         for (const road of roads) {
             const shield = /^(?:AP|A|N|E)-\d{1,4}[A-Z]?$/.test(road.text);
-            if (road.next) {
+            if (road.points) {
                 const width = cv.textWidth(road.text, 15);
                 for (const { run, length } of streetSections(road.points, projection, box, shield ? width + 14 : width + 18,
-                    { maxDeviation: shield ? 0 : 6 })) {
+                    { maxDeviation: shield ? 0 : 6, maxRunDeviation: 6 })) {
                     candidates.push({ id: road.id, text: road.text, line: run, width,
-                        priority: 124 + Math.min(length / 32, 6), size: 15, shield });
+                        priority: (road.next ? 124 : 115) + Math.min(length / 32, 6), size: 15, shield });
                 }
             } else {
                 const points = projection.segment(projection.ground(road.from), projection.ground(road.to));
