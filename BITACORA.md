@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Cruces a distinta altura en el mapa principal · rama local
+
+- El lector nativo incorpora el nivel de guiado de BMW. Cuando dos vías de superficie coinciden con los enlaces BMW en un cruce y se confirma qué nivel está arriba, el mapa repinta solo ese tramo. La unión de dos fragmentos exige un extremo común y una correspondencia de ambos brazos.
+- Comprobados cuatro cruces con cartografía real de València y la A-7. El ELF entregó tres teselas de guiado en Linux bajo QEMU. Quedan el cotejo en la MGU y las formas de rango fuera del contrato verificado. [Resultados y límites](MAP_RENDERING_QUALITY_TRACKER.md#orden-entre-vías-según-el-nivel-bmw).
+
 ## Niveles BMW en cruces de carreteras · investigación local
 
 - El mapa principal ordena superficie, puente y túnel mediante las marcas de BMD. Eso deja cruces sin separar aunque BMW disponga de niveles por enlace en la capa de guiado.

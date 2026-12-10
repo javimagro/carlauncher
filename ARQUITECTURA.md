@@ -236,6 +236,12 @@ principal agrupa tramos de igual nombre, clase y altura con extremos
 comunes para la colocación. La capa de líneas conserva sus tramos originales.
 [Geometría de guiado y validación visual](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
 
+El auxiliar del mapa principal transmite los cruces con niveles BMW
+distintos junto con el callejero adicional de la ventana. El mapa
+coteja las marcas con sus líneas visibles una vez por selección y
+repinta el tramo superior con el ancho y la perspectiva del fotograma.
+[Contrato y verificación](MAP_RENDERING_QUALITY_TRACKER.md#orden-entre-vías-según-el-nivel-bmw).
+
 `navigation-map-vegetation.js` agrupa mallas contiguas de parque y bosque al mismo nivel y conserva área y centro mientras sigue vigente el conjunto de teselas. El dibujo del mapa principal usa la proyección de esa área para calcular el fundido. La caché pertenece a la instancia del mapa y se libera al cerrarla. [Mediciones y prueba de borde de tesela](MAP_RENDERING_QUALITY_TRACKER.md#aparición-progresiva-de-parques-y-bosques).
 
 El trabajador prepara el sombreado de relieve DTM para todas las teselas de la selección de perspectiva. Los vértices XYZ que coinciden en los bordes comparten la normal antes de codificar el paquete. El cliente valida sus límites al recibirlo y lo conserva por producto y selección, incluso si se renuevan los nombres. [Protocolo y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#carga-y-continuidad-del-relieve).

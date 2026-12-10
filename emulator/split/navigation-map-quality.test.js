@@ -1059,3 +1059,48 @@ test('BMW scenic POIs distinguish names of beaches, coves and viewpoints within 
         entries.slice(0, 3).map(([name]) => name));
     assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
 });
+test('BMW orders an exact grade-separated crossing without reordering adjacent junctions', () => {
+    const { levelCrossings } = require('../../native/javi-carlab/navigation-road-crossings');
+    const { drawMapRoads } = require('../../native/javi-carlab/navigation-map-roads');
+    const { world, cameraProjection } = require('../../native/javi-carlab/navigation-map');
+    const { roadStyles, day } = require('../../native/javi-carlab/map-style');
+    const box = { x: 0, y: 0, w: 420, h: 300 }, middle = { longitude: -0.408, latitude: 39.5 };
+    const at = (x, y) => ({ longitude: middle.longitude + x / 86100, latitude: middle.latitude + y / 111320 });
+    const road = (kind, points, level) => ({ kind, points, levelPoints: [[1, level]] });
+    const upper = road('collector', [at(-46, 0), at(0, 0), at(46, 0)], 8);
+    const lower = road('arterial', [at(0, -46), at(0, 0), at(0, 46)], 0);
+    const adjacent = road('local', [at(26, 34), at(26, 0)], 0);
+    const parsed = item => {
+        const points = item.points.map(p => ({ mercator: world(p, 0) }));
+        const xs = points.map(p => p.mercator[0]), ys = points.map(p => p.mercator[1]);
+        return { kind: item.kind, points, bounds: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    };
+    const left = parsed({ kind: upper.kind, points: upper.points.slice(0, 2) });
+    const right = parsed({ kind: upper.kind, points: upper.points.slice(1) });
+    const roads = [left, right, parsed(lower), parsed(adjacent)];
+    const hints = levelCrossings(new Map([[629101683, [lower, upper]]]));
+    assert.equal(hints.length, 1);
+    assert.deepEqual(levelCrossings(new Map([[629101683, [lower, upper, adjacent]]])), hints,
+        'a road without that interior vertex is not part of the grade crossing');
+    const projected = cameraProjection({ ...middle, zoom: 18.4, viewport: box });
+    const projection = { ...projected, overlaps: () => true };
+    const styles = roadStyles(18.4, day);
+    function paint(streets, crossings) {
+        const lines = [];
+        drawMapRoads({ line: (...args) => lines.push(args) }, box, projection, streets, styles, crossings);
+        return lines;
+    }
+    const original = paint(roads);
+    const ordered = paint(roads, hints);
+    assert.deepEqual(ordered.slice(0, original.length), original);
+    const overlay = ordered.slice(original.length);
+    assert.ok(overlay.length >= 2, 'the upper path is found even across two BMD fragments');
+    assert.equal(overlay.at(-1)[5], styles.collector.ink);
+    assert.ok(overlay.every(([x, y, x2, y2]) => Math.max(Math.abs(x - x2), Math.abs(y - y2)) < 30));
+    const missing = roads.filter(item => item.kind !== lower.kind);
+    assert.deepEqual(paint(missing, hints), paint(missing), 'both visible roads must be present');
+    const sameClass = levelCrossings(new Map([[629101683, [upper, { ...lower, kind: upper.kind }]]]));
+    const joined = [parsed({ kind: upper.kind, points: upper.points.concat(lower.points) })];
+    assert.deepEqual(paint(joined, sameClass), paint(joined), 'two directions of one displayed road cannot become a grade crossing');
+    assert.deepEqual(levelCrossings(new Map([[629101683, [lower, { ...upper, levelPoints: [[1, 0]] }]]])), []);
+});

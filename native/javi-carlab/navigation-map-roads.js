@@ -2,6 +2,7 @@
 
 const { clipSegment } = require('./navigation-map');
 const { roadOrder, withOpacity } = require('./map-style');
+const { registeredCrossings } = require('./navigation-road-crossings');
 
 const roadsByKind = new WeakMap();
 const continuationCosine = -.93;
@@ -171,10 +172,55 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1
     return visibleRoads;
 }
 
-function drawMapRoads(cv, area, projection, roads, styles) {
+function crossingSide(points, index, step, centre, length, projection, area, segments) {
+    let start = centre;
+    for (let i = index; i >= 0 && i < points.length && length > .01; i += step) {
+        const end = projection.screen(points[i]);
+        if (!end) break;
+        const dx = end[0] - start[0], dy = end[1] - start[1], extent = Math.hypot(dx, dy);
+        if (extent < .01) continue;
+        const part = Math.min(1, length / extent);
+        const clipped = clipSegment(start, [start[0] + dx * part, start[1] + dy * part], area);
+        if (clipped) segments.push(clipped);
+        length -= extent;
+        start = end;
+    }
+}
+
+function drawLevelCrossings(cv, area, projection, roads, styles, hints, surface) {
+    for (const crossing of registeredCrossings(roads, hints, surface)) {
+        const { upperKind, lowerKind, centre, points, index, lowerSegment } = crossing;
+        const top = styles[upperKind], bottom = styles[lowerKind];
+        if (!top || !bottom || Array.isArray(top.ink) || Array.isArray(bottom.ink)) continue;
+        const casing = top.casing || bottom.casing;
+        if (!casing) continue;
+        const screen = projection.screen({ mercator: centre });
+        const a = projection.screen(points[index - 1]), b = projection.screen(points[index]);
+        const c = projection.screen(lowerSegment[0]), d = projection.screen(lowerSegment[1]);
+        if (!screen || !a || !b || !c || !d) continue;
+        const ux = b[0] - a[0], uy = b[1] - a[1], vx = d[0] - c[0], vy = d[1] - c[1];
+        const sine = Math.abs(ux * vy - uy * vx) / (Math.hypot(ux, uy) * Math.hypot(vx, vy));
+        if (!(sine >= .26)) continue;
+        const scale = projection.strokeScale(screen[1]);
+        const edge = Math.min(2, Math.max(.55, top.edge) * bridgeCasingScale) * scale;
+        if (edge < .35) continue;
+        const length = Math.min(26, ((bottom.width / 2 + bottom.edge) * scale + edge + 1) / sine);
+        const segments = [];
+        crossingSide(points, index - 1, -1, screen, length, projection, area, segments);
+        const left = segments.length;
+        crossingSide(points, index, 1, screen, length, projection, area, segments);
+        if (!left || left === segments.length) continue;
+        const width = top.width * scale;
+        for (const [from, to] of segments) cv.line(from[0], from[1], to[0], to[1], width + 2 * edge, casing);
+        for (const [from, to] of segments) cv.line(from[0], from[1], to[0], to[1], width, top.ink);
+    }
+}
+
+function drawMapRoads(cv, area, projection, roads, styles, crossings) {
     const { groups: [below, surface, above], joins } = groupedRoads(roads);
     const tunnel = below && drawMapStrokes(cv, area, projection, below, styles, roadOrder, .57);
     const ground = surface && drawMapStrokes(cv, area, projection, surface, styles, roadOrder);
+    if (ground && crossings && crossings.length) drawLevelCrossings(cv, area, projection, roads, styles, crossings, surface);
     const bridge = above && drawMapStrokes(cv, area, projection, above, styles, roadOrder, 1, bridgeCasingScale);
     if (bridge) {
         for (const { point, next, kind } of joins) {

@@ -345,9 +345,18 @@ BMD de la misma clase en cinco puntos entre 4 m antes y 4 m después
 del cruce. En tres se encontraron ambas líneas con separaciones
 máximas entre 0,25 y 2,25 m. En otros cuatro apareció solo una línea
 dentro del margen de 5 m y en el último no apareció ninguna. El
-ensayo compara con una sola línea BMD por enlace. Queda considerar
-las líneas partidas y la capa adicional del navegador antes de
-aplicar el orden al dibujo.
+ensayo compara con una sola línea BMD por enlace.
+
+El lector de producción añade `routing-with-levels` con topología,
+geometría, nombres y capa de guiado en la misma respuesta. En una
+base sin la columna opcional devuelve igualmente las vías y los
+nombres. El auxiliar solo propone cruces con dos enlaces de nivel
+distinto, el mismo vértice interior y cuatro brazos que se alternan.
+La visualización coteja ambos enlaces con las líneas visibles,
+incluidas las partidas y el callejero adicional. Se contrasta la
+clase, la proximidad de ambos brazos y el cruce geométrico de las
+dos líneas que se van a dibujar. Coincidencias ambiguas o ausentes
+conservan el trazado base. [Resultados visuales](MAP_RENDERING_QUALITY_TRACKER.md#orden-entre-vías-según-el-nivel-bmw).
 
 #### Nombres y escudos de los enlaces base
 

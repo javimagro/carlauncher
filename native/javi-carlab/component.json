@@ -616,6 +616,11 @@
       "mode": "0644"
     },
     {
+      "path": "navigation-road-crossings.js",
+      "from": "navigation-road-crossings.js",
+      "mode": "0644"
+    },
+    {
       "path": "navigation-ui.js",
       "from": "navigation-ui.js",
       "mode": "0644"

@@ -5,6 +5,7 @@ const { tileOrigin, buildingTerrainKinds, detailedTerrainKinds } = require('./co
 const { maxCells } = require('./navigation-nds-pois');
 const { localPoiStyle } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
+const { levelCrossings } = require('./navigation-road-crossings');
 const { maxReliefTiles } = require('./navigation-nds-relief');
 
 const networkOrder = ['highway', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse'];
@@ -238,8 +239,9 @@ if (require.main === module && typeof process.send === 'function') {
                     Array.from(geometry).every(([id, roads]) => packedRouting.geometry.get(id) === roads);
                 const signature = result.version + ':' + keys.join(',');
                 if (!packedRouting || signature !== packedRouting.signature || !unchangedRoads || !unchangedGeometry)
-                    packedRouting = { signature, tiles: result.tiles, geometry, roads: packRouting(result.tiles, geometry, keys) };
-                process.send({ seq, version: result.version, routingRoads: packedRouting.roads });
+                    packedRouting = { signature, tiles: result.tiles, geometry, roads: packRouting(result.tiles, geometry, keys),
+                        crossings: levelCrossings(geometry, viewBounds(keys)) };
+                process.send({ seq, version: result.version, routingRoads: packedRouting.roads, crossings: packedRouting.crossings });
                 if (centre) {
                     const records = [[0, packedRouting.roads]];
                     const roadKeys = nearbyRoadNames(records, centre, numbersOnly).slice(0, 72);

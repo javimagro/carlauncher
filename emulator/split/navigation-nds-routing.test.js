@@ -106,6 +106,26 @@ test('joins routing names to stable IDs and reads packed 15-bit link sets', () =
         decodeRoutingRoads(629101684, topology, geometry));
 });
 
+test('reads exact road levels from the sparse base-link layer with the geometry frame', () => {
+    const { readRoutingReply } = require('../../native/javi-carlab/navigation-nds-routing');
+    const tile = 629101684;
+    const block = Buffer.concat([bytes([2, 2], [10, 8], [0, 2], [3, 2], [2, 8]),
+        bytes([248, 8], [1, 4], [1, 4], [8, 8], [2, 4], [2, 4], [0, 6], [2, 2]), bytes([0, 8], [0, 8])]);
+    const levels = attributes([[[0x85, 0], 2, block]]);
+    function frame(payload) {
+        const header = Buffer.alloc(20);
+        header.writeUInt32LE(tile);
+        header.writeUInt32LE(12 + topology.length + geometry.length + payload.length, 4);
+        header.writeUInt32LE(topology.length, 8);
+        header.writeUInt32LE(geometry.length, 12);
+        return Buffer.concat([header, topology, geometry, payload]);
+    }
+    const list = readRoutingReply(frame(levels), new Set([tile]), true).get(tile);
+    assert.deepEqual(list.map(road => road.levelPoints), [[[1, -8], [2, 8]], undefined]);
+    const truncated = readRoutingReply(frame(levels.subarray(0, -1)), new Set([tile]), true).get(tile);
+    assert.deepEqual(truncated, decodeRoutingRoads(tile, topology, geometry));
+});
+
 test('reads the owner tile once and retains the regional identity of names and shields', async () => {
     const tile = 629101684, region = 'NHE19EI9.NDS', owner = `${region}:${tile}:2`, requests = [];
     const values = id => Buffer.concat([bytes([0, 2], [1, 8]), bytes([2, 15]), bytes([id, 32])]);

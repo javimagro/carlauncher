@@ -260,8 +260,9 @@ function createBmwMap(invalidate, start) {
                 const tracks = railwayStyle(zoom, colors);
                 const railways = tracks && drawMapRailways(recording, area, boundedProjection, source.railways(tiles), tracks);
                 const styles = roadStyles(zoom, colors);
-                const roads = drawMapRoads(recording, area, boundedProjection, source.roads(tiles), styles) ||
-                    drawMapRoads(recording, area, boundedProjection, source.roads(tiles, true), styles);
+                const crossings = zoom >= 15.5 ? source.crossings() : undefined;
+                const roads = drawMapRoads(recording, area, boundedProjection, source.roads(tiles), styles, crossings) ||
+                    drawMapRoads(recording, area, boundedProjection, source.roads(tiles, true), styles, crossings);
                 ready = terrain || roads || !!railways || !!watercourses;
                 if (ready && camera.perspective && zoom >= buildingZoom)
                     drawMapMeshes(recording, area, projection, buildings, 0, colors.buildings);

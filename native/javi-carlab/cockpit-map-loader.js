@@ -60,7 +60,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let modelPending, modelView, attemptedModelView, modelSignature, modelsLimited = false;
     let modelRevision = 0, nextModelAt = 0;
     let roadNames = new Map(), localPois = [], namesOwner;
-    let routingOwner, routingNameOwner, routing = [], routingNames = new Map(), nameOwners = new Map();
+    let routingOwner, routingNameOwner, routing = [], routingCrossings = [], routingNames = new Map(), nameOwners = new Map();
     const views = new WeakMap();
     function finishModelRequest() {
         if (modelPending) clearTimeout(modelPending.timeout);
@@ -104,6 +104,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             roadNames.clear();
             localPois = [];
             routing = [];
+            routingCrossings = [];
             routingNames = new Map();
             nameOwners = new Map();
             namesSeq = 0;
@@ -138,6 +139,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     routingNameOwner = routingOwner;
                     routingOwner = undefined;
                     routing = message.routingRoads.map(line => unpack(line, true));
+                    routingCrossings = Array.isArray(message.crossings) ? message.crossings : [];
                     revision++;
                     onChange();
                 }
@@ -209,6 +211,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     roadNames.clear();
                     localPois = [];
                     routing = [];
+                    routingCrossings = [];
                     routingNames = new Map();
                     nameOwners = new Map();
                     namesSeq = 0;
@@ -385,6 +388,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             }
             return cached[key];
         },
+        crossings: () => routingCrossings,
         railways(ids) {
             const cached = view(ids);
             if (!cached.railways) cached.railways = [].concat(...selectTiles(ids, 'railways', 11, false).map(tile => tile.railways));

@@ -220,7 +220,7 @@ a la versión activa del producto.
 | --- | --- | --- |
 | Proveedor BMW, zoom máximo y marcador | Validado técnicamente | Misma fuente NDS, los límites y el archivo del marcador se comparan con la referencia local. |
 | Jerarquía, anchos continuos, contornos y cruces al mismo nivel | Implementado | Pruebas sobre anchos y orden de comandos. Comparación de cruces reales en capturas. |
-| Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Calzadas BMW separadas y marcas 0x10/0x20. La capa de guiado permite ordenar cruces concretos. Falta cotejar la unión con BMD para aplicarla al dibujo y completar las entradas y salidas. |
+| Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Calzadas BMW separadas y marcas 0x10/0x20. El nivel de guiado ordena cruces puntuales que coinciden con las líneas visibles. Quedan los rangos, las entradas y salidas que requieran otros datos y la comprobación en la MGU. |
 | Capa ferroviaria | Validado visualmente en PC | La clase 5 se distingue de una calle en Dénia, Lorca y Cartagena. La ventana con ferrocarril conserva las carreteras de su padre. |
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
@@ -717,10 +717,47 @@ exactamente los 140 fotogramas de órdenes. Falta verificar presentación físic
 En la capa de guiado se ha verificado el atributo BMW `0x85`. Dentro del
 miembro E19, 192 cruces comparten un vértice interior con niveles distintos
 en enlaces que la base clasifica como superficie. La evidencia corresponde
-a marcadores sobre vértices concretos. Quedan por validar la correspondencia
-del enlace con la línea BMD y el significado de todos los rangos. El mapa
-sigue usando las marcas de puente y túnel que ya tenía comprobadas.
+a marcadores sobre vértices concretos. El mapa combina su identificación
+con el dibujo de superficie en los cruces verificados y conserva las marcas
+de puente y túnel donde ya existían.
 [Formato, recuento y reproducción](NAVEGACION-MGU21.md#nivel-de-un-enlace-en-los-cruces).
+
+#### Orden entre vías según el nivel BMW
+
+Cuando dos líneas que el navegador dibuja como superficie cruzan a
+distinta altura, se repinta solo el tramo local de la vía superior con
+su contorno y su color. El dibujo sigue su geometría de pantalla y
+ajusta la longitud al ancho y ángulo del cruce. Las calles principales
+conservan su jerarquía fuera de ese tramo. Los cruces empatados, las
+uniones en T y las coincidencias dudosas conservan el trazo anterior.
+
+El flujo de producción con Node 8.16.2, el lector nativo de Windows
+y la cartografía BMW encontró cuatro cruces al cotejar las líneas
+dibujadas de València y la A-7. En València, dos vías de servicio de
+la misma clase se separan por sus niveles 0 y −8. El recorte diurno
+cambió en 46 píxeles y el nocturno en 41. En ambos casos los cambios
+quedaron dentro de 12 × 12 píxeles en el centro del cruce.
+
+En PC se ensayaron 120 registros en frío por encuadre tras dos
+muestras de calentamiento. El p95 de cotejo en cuatro encuadres con
+cruces estuvo entre 0,11 y 2,95 ms. Al repetir la prueba mientras
+se ejecutaba la suite de pruebas, el p95 máximo fue de 4,98 ms.
+Durante los giros se reutiliza el
+resultado mientras se mantengan las mismas vías y marcas. El p95
+de grabación de carreteras en otros 100 fotogramas por vista cambió
+entre −0,38 y +0,96 ms para los cuatro cruces comprobados. El caso
+de túnel que ya estaba marcado conservó las órdenes exactas de los
+110 fotogramas. Los tiempos se midieron antes del transporte y
+dibujo en la MGU. El ELF x86-64 entregó 196.240 bytes de guiado
+de tres teselas en Linux bajo QEMU. Una base SQLite de ensayo sin
+la columna de guiado conservó idénticos los 180.531 bytes de
+topología, geometría y nombres de una tesela.
+
+En tres encuadres de Eivissa el catálogo de ensayo no sirvió el
+callejero de guiado a través del proceso auxiliar. Esos encuadres
+quedan fuera de la comprobación visual. También quedan pendientes
+las transiciones en la unidad y las variantes de posición que
+describen intervalos o carecen de su enlace completo.
 
 #### Uniones entre calzada de superficie y paso elevado
 

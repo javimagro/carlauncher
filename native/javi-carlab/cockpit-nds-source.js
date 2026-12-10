@@ -145,7 +145,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         const owner = catalog;
         for (const [member, ids] of files) {
             try {
-                const reply = readRoutingReply(await run(['routing', member].concat(Array.from(ids, String)), 1100), ids);
+                const reply = readRoutingReply(await run(['routing-with-levels', member].concat(Array.from(ids, String)), 1100), ids, true);
                 const region = path.basename(member);
                 for (const [key, roads] of reply) if (roads.length) {
                     for (const road of roads) {

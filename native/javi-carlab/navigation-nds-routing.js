@@ -1,7 +1,7 @@
 'use strict';
 
 const { tileOrigin, roadClass } = require('./cockpit-nds-tiles');
-const { routingReferences } = require('./navigation-nds-road-references');
+const { routingReferences, routingLevels } = require('./navigation-nds-road-references');
 
 const maximumPoints = 24000;
 
@@ -198,7 +198,7 @@ function borderRoads(reader, palette, coordinate, references, neighbours, budget
     return roads;
 }
 
-function decodeRoutingRoads(id, topology, auxiliary, nameLayer) {
+function decodeRoutingRoads(id, topology, auxiliary, nameLayer, levelLayer) {
     const { level, x, y } = tileOrigin(id), result = [];
     if (level !== 13) throw Error('NDS routing level');
     const raw = groups(topology);
@@ -208,10 +208,14 @@ function decodeRoutingRoads(id, topology, auxiliary, nameLayer) {
     const { local: reader, border } = shapeGroups(auxiliary, words.length);
     const ids = reader && denseIds(raw.get(0x008), words.length);
     const ends = reader && localEnds(raw.get(0x100));
-    let references;
+    let references, levels;
     if (nameLayer && nameLayer.length) {
         try { references = routingReferences(nameLayer, bits); }
         catch (_) { /* The street geometry is independent of its labels. */ }
+    }
+    if (ids && levelLayer && levelLayer.length) {
+        try { levels = routingLevels(levelLayer, bits, ids); }
+        catch (_) { /* Optional, independent of geometry and names. */ }
     }
     const span = 180 / 8192;
     const coordinate = (east, north) => ({ longitude: (x + .5 + east / 4096) * span,
@@ -239,7 +243,12 @@ function decodeRoutingRoads(id, topology, auxiliary, nameLayer) {
         if (type !== 2 && reader.read(1)) reader.read(8);
         if (draw && (points.length > 1 || start[0] !== end[0] || start[1] !== end[1])) {
             points.push(coordinate(end[0], end[1]));
-            result.push(makeRoad(words[i], points, ids[i], references));
+            const road = makeRoad(words[i], points, ids[i], references), marks = levels && levels.get(ids[i]);
+            if (marks) {
+                const local = Array.from(marks).filter(([index, level]) => index + 1 < points.length && level !== null);
+                if (local.length) road.levelPoints = local;
+            }
+            result.push(road);
         }
     }
     if (reader) reader.end();
@@ -323,21 +332,25 @@ function uncoveredRoads(bmd, routing, latitude) {
     }));
 }
 
-function readRoutingReply(buffer, requested) {
+function readRoutingReply(buffer, requested, withLevels = false) {
     const tiles = new Map(), seen = new Set();
+    const lengths = withLevels ? 12 : 8;
     let at = 0;
     while (at < buffer.length) {
-        if (buffer.length - at < 16) throw Error('NDS routing reply header');
+        if (buffer.length - at < 8 + lengths) throw Error('NDS routing reply header');
         const key = buffer.readUInt32LE(at), size = buffer.readUInt32LE(at + 4);
         const topology = buffer.readUInt32LE(at + 8);
         const auxiliary = buffer.readUInt32LE(at + 12);
-        at += 16;
-        const geometry = at + topology, names = geometry + auxiliary, end = at + size - 8;
-        if (!requested.has(key) || seen.has(key) || topology <= 2 || auxiliary <= 2 || names > end || end > buffer.length)
+        const nameLength = withLevels ? buffer.readUInt32LE(at + 16) : size - lengths - topology - auxiliary;
+        at += 8 + lengths;
+        const geometry = at + topology, names = geometry + auxiliary, levels = names + nameLength, end = at + size - lengths;
+        if (!requested.has(key) || seen.has(key) || topology <= 2 || auxiliary <= 2 || nameLength < 0 ||
+            levels > end || end > buffer.length)
             throw Error('NDS routing reply size');
         seen.add(key);
         try {
-            tiles.set(key, decodeRoutingRoads(key, buffer.slice(at, geometry), buffer.slice(geometry, names), buffer.slice(names, end)));
+            tiles.set(key, decodeRoutingRoads(key, buffer.slice(at, geometry), buffer.slice(geometry, names),
+                buffer.slice(names, levels), withLevels && buffer.slice(levels, end)));
         }
         catch (_) { /* Another tile in the reply may still have valid geometry. */ }
         at = end;
