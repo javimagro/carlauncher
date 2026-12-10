@@ -69,6 +69,11 @@ assert.strictEqual(member(ns + 'RoutingTypes.RouteInfoValues', 'trafficStatus'),
 assert.strictEqual(member(ns + 'RoutingTypes.TrafficStatus', 'roadBlocked'), 'Bool');
 assert.strictEqual(member(ns + 'RoutingTypes.TrafficStatus', 'delay'), ns + 'NavigationDataTypes.Duration');
 assert.deepStrictEqual(types[ns + 'RoutingTypes.TrafficOnrouteStatus'].items, { GREEN: 1, YELLOW: 2, RED: 3 });
+const trafficValidation = ns + 'TrafficSituationValidationDataTypes.';
+assert.strictEqual(member(ns + 'RoutingTypes.TrafficStatus', 'trafficSituationValidation'), trafficValidation + 'TrafficSituationValidation');
+assert.strictEqual(member(trafficValidation + 'TrafficSituationValidation', 'trafficSituation'), trafficValidation + 'TrafficSituation');
+const trafficSituation = types[trafficValidation + 'TrafficSituation'].items;
+assert.deepStrictEqual([trafficSituation.QUEUING_TRAFFIC, trafficSituation.STATIONARY_TRAFFIC], [4, 5]);
 const timebase = types[ns + 'TimeDataTypes.Timebase'].items;
 assert.deepStrictEqual([timebase.MILLISECONDS, timebase.SECONDS, timebase.MINUTES, timebase.HOURS], [1, 2, 3, 4]);
 assert.strictEqual(poi.events.searchStatus.outputs.find((m) => m.name === 'searchState').dataRef, ns + 'POISearchTypes.SearchState');

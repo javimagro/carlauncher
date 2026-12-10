@@ -397,6 +397,8 @@ test('active route traffic reaches the ETA card only for the matching route and 
     assert.equal(validate({ ...report, traffic: { ...traffic, key: '2:3' } }), false);
     assert.equal(validate({ ...report, traffic: { status: 'delay', key: '2:4' } }), false);
     assert.equal(validate({ ...report, traffic: { ...traffic, delaySeconds: -1 } }), false);
+    assert.equal(validate({ ...report, traffic: { ...traffic, detail: 'jam' } }), false);
+    assert.equal(validate({ ...report, traffic: { ...traffic, status: 'heavy', detail: 'unknown' } }), false);
     assert.equal(validate({ ...report, traffic }), true);
     cv.text = value => labels.push(value);
     const show = data => {
@@ -410,8 +412,14 @@ test('active route traffic reaches the ETA card only for the matching route and 
     assert.ok(labels.includes('Tráfico lento'));
     assert.ok(labels.includes('+7 min'));
     assert.ok(labels.includes('20 min'));
+    show({ ...report, at: 1500, traffic: { ...traffic, status: 'heavy', detail: 'jam' } });
+    assert.ok(labels.includes('Atasco en ruta'));
+    assert.ok(labels.includes('+7 min') && labels.includes('20 min'));
+    show({ ...report, at: 1600, destinations: [{ ...report.destinations[0], seconds: 3960 }],
+        traffic: { ...traffic, status: 'heavy', detail: 'queue' } });
+    assert.ok(labels.includes('Retención en ruta') && labels.includes('1 h y 6 min'));
     show({ ...report, at: 2000, routeKey: '2:5' });
-    assert.ok(!labels.includes('Tráfico lento') && !labels.includes('+7 min'));
+    assert.ok(!labels.includes('Tráfico lento') && !labels.includes('Atasco en ruta') && !labels.includes('+7 min'));
     assert.ok(labels.includes('20 min'));
 });
 

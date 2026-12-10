@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Retenciones y atascos en la tarjeta de navegación · rama local
+
+- Confirmados los valores de severidad de `Routing2` en el catálogo MGU21. El navegador principal distingue retención, atasco y corte. La tarjeta ajusta la tipografía para que la duración se pueda leer entera junto al aviso.
+- Las pruebas y capturas usan mensajes reproducidos. La consulta de intervalos queda pendiente de una muestra de guiado con geometría e incidencia coincidentes. [Contratos y evidencia](MAP_RENDERING_QUALITY_TRACKER.md#severidad-del-tráfico-e-intervalos-sobre-la-ruta).
+
 ## Plantas de edificios singulares en el navegador principal · rama local
 
 - El lector recupera cuatro tipos BMD comprobados con plantas del Catastro. El mapa pinta la Plaza de Toros de València, Sant Agustí, las Torres de Quart, hoteles de Bonaire y la terminal de Castellón con geometría BMW.

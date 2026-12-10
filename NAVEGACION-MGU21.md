@@ -4,6 +4,11 @@
 
 El lector de teselas mantiene separadas la geometría, los nombres y los puntos de interés. La lectura de nombres y fichas usa la misma revisión de cartografía que el dibujo y se descarta al cambiar de ventana. Cuando Routing2 entrega tráfico para el tramo activo, se muestra en la tarjeta de llegada. Las pruebas, el formato y los límites están en el [seguimiento del mapa](MAP_RENDERING_QUALITY_TRACKER.md).
 
+El resumen `TRAFFIC_STATUS` incluye un estado detallado opcional. La tarjeta del
+navegador principal distingue retención de atasco cuando BMW comunica esos valores.
+Para poder situar las incidencias sobre la ruta hacen falta los intervalos de otra
+interfaz y una correspondencia comprobada con el trazado. [Contratos BMW y comprobaciones pendientes](MAP_RENDERING_QUALITY_TRACKER.md#severidad-del-tráfico-e-intervalos-sobre-la-ruta).
+
 La geometría próxima del navegador principal incluye huellas de edificios de la clase 0x01 de BMD nivel 15. Se conservan las mallas con altura cuando las entrega BMW. El lector reserva primero el espacio de transferencia para el resto del terreno. [Cotejo en València](MAP_RENDERING_QUALITY_TRACKER.md#huellas-de-edificios-bmd-en-el-centro-de-valència).
 
 ## 0.2.77 · Contratos y cámara

@@ -121,7 +121,9 @@ function validate(frame) {
         frame.routeKey.length > 32 || !/^\d+:\d+$/.test(frame.routeKey))) return false;
     const traffic = frame.traffic;
     if (traffic !== undefined && (!traffic || frame.state !== 'active' || !frame.routeKey || traffic.key !== frame.routeKey ||
-        !['blocked', 'heavy', 'slow', 'delay'].includes(traffic.status) || (traffic.status === 'delay' || traffic.delaySeconds !== undefined) &&
+        !['blocked', 'heavy', 'slow', 'delay'].includes(traffic.status) ||
+        traffic.detail !== undefined && (traffic.status !== 'heavy' || !['queue', 'jam'].includes(traffic.detail)) ||
+        (traffic.status === 'delay' || traffic.delaySeconds !== undefined) &&
             (!Number.isInteger(traffic.delaySeconds) || traffic.delaySeconds <= 0 || traffic.delaySeconds > 86400))) return false;
     if (frame.energy != null && (frame.energy.source !== 'bmw' ||
         ['destinationSoc', 'stopSoc', 'chargedSoc'].some((k) => frame.energy[k] !== null &&

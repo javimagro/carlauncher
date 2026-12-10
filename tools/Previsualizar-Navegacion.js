@@ -68,7 +68,7 @@ async function main() {
         const energyReferences = new Map();
         const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
             'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'voz-activa', 'voz-silenciada', 'guiado-noche',
-            'guiado-sin-bateria', 'guiado-trafico-prueba', 'guiado-corte-prueba-noche',
+            'guiado-sin-bateria', 'guiado-trafico-prueba', 'guiado-retencion-prueba', 'guiado-atasco-prueba-noche', 'guiado-corte-prueba-noche',
             'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-cargadores', 'radar-bmw-teclado', 'radar-aa-noche', 'radar-aa-completo', 'radar-aa-controles'];
         const realStatus = ui.tiles.status, realDraw = ui.tiles.draw;
         const fixture = await previewFixture();
@@ -105,6 +105,8 @@ async function main() {
                 nav.at = new Date(2026, 0, 1, 21, 36).getTime();
                 if (scenario !== 'guiado-sin-bateria') nav.energy = { source: 'bmw', destinationSoc: 17 };
                 if (scenario === 'guiado-trafico-prueba') nav.traffic = { key: '80:3', status: 'slow', delaySeconds: 420 };
+                if (scenario === 'guiado-retencion-prueba') nav.traffic = { key: '80:3', status: 'heavy', delaySeconds: 420, detail: 'queue' };
+                if (scenario === 'guiado-atasco-prueba-noche') nav.traffic = { key: '80:3', status: 'heavy', delaySeconds: 900, detail: 'jam' };
                 if (scenario === 'guiado-corte-prueba-noche') nav.traffic = { key: '80:3', status: 'blocked' };
             }
             const routeExample = ['ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante'].includes(scenario);

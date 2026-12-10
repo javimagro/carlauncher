@@ -25,8 +25,12 @@ function trafficValue(values) {
     const info = row && row.value && row.value.trafficStatus;
     if (!info) return null;
     const delay = seconds(info.delay), delaySeconds = delay > 0 && delay < 86400 ? Math.ceil(delay) : undefined;
-    const status = info.roadBlocked === true ? 'blocked' : [3, 'RED'].includes(info.onrouteStatus) ? 'heavy' :
-        [2, 'YELLOW'].includes(info.onrouteStatus) ? 'slow' : delaySeconds ? 'delay' : undefined;
+    if (info.roadBlocked === true) return { status: 'blocked', delaySeconds };
+    const situation = info.trafficSituationValidation && info.trafficSituationValidation.trafficSituation;
+    if (situation === 5 || situation === 'STATIONARY_TRAFFIC') return { status: 'heavy', delaySeconds, detail: 'jam' };
+    if (situation === 4 || situation === 'QUEUING_TRAFFIC') return { status: 'heavy', delaySeconds, detail: 'queue' };
+    const status = [3, 'RED'].includes(info.onrouteStatus) ? 'heavy' : [2, 'YELLOW'].includes(info.onrouteStatus) ? 'slow' :
+        delaySeconds ? 'delay' : undefined;
     return status ? { status, delaySeconds } : null;
 }
 

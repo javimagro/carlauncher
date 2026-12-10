@@ -233,7 +233,7 @@ a la versión activa del producto.
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
-| Tráfico real y alternativa | Tráfico de tramo integrado, verificación física pendiente | La tarjeta de llegada muestra avisos de `Routing2` para el tramo activo. Los intervalos geográficos y los trazados alternativos siguen pendientes. |
+| Tráfico real y alternativa | Resumen validado en simulador y catálogo, pendiente en el i4 | La tarjeta distingue retención y atasco cuando `Routing2` los comunica para el tramo activo. La asociación de los intervalos al trazado y las geometrías alternativas siguen pendientes. |
 | Rendimiento central y ciclo gráfico | Verificado en PC, pendiente en MGU | Las vías reutilizan sus vértices proyectados y conservan el recorte. El tiempo de GPU, IPC y presentación sigue por medir en el i4. |
 | Cockpit | Fuera de alcance | Hashes del renderer, geometría, fondo y marcador comparados con la referencia local. |
 | Comparación contra Google Maps y BMW a la misma escala | Pendiente físico | Requiere secuencia reproducible en la unidad. Las capturas del PC usan teselas BMW de la zona indicada y no acreditan el fotograma presentado en MGU. |
@@ -1880,3 +1880,45 @@ presentado, la cobertura del índice activo y el coste de composición en la MGU
 Pasaron las 808 pruebas en grupos separados y la carga de los módulos cambiados
 con Node 8.16.2. Una comprobación asíncrona de logotipos de radio agotó la espera
 en el primer pase. Las 39 de radio pasaron al repetir el archivo de forma aislada.
+
+### Severidad del tráfico e intervalos sobre la ruta
+
+`Routing2.routeInfoUpdate` entrega `TRAFFIC_STATUS` con sesión, ruta y tramo.
+En el catálogo local MGU21, `TrafficStatus.trafficSituationValidation.trafficSituation`
+distingue `QUEUING_TRAFFIC` (4) y `STATIONARY_TRAFFIC` (5). El puente conserva
+el estado general `heavy` y transmite el detalle opcional. Con ambos módulos
+actualizados, la tarjeta distingue «Retención en ruta» y «Atasco en ruta». El corte
+explícito mantiene prioridad. La duración reduce la tipografía cuando comparte
+espacio con un aviso largo. El primer render del ensayo cortaba «1 h y 6 min».
+
+Las pruebas reproducen mensajes con otra identidad de ruta, segmentos aún no
+activos, detalle inválido, caducidad a los 30 s y cambio de ruta.
+Las capturas de la tarjeta se generaron con `tools/Previsualizar-Navegacion.js`
+en los dos tamaños del simulador (41 por tamaño). Los avisos de las capturas son
+de ensayo. Pasaron 808 pruebas en grupos separados y la carga de los tres módulos
+instalados con Node 8.16.2.
+
+| Origen BMW | Campos comprobados | Límite para dibujarlo |
+| --- | --- | --- |
+| `Routing2.routeInfoUpdate` | Estado y retraso de un tramo del itinerario | El resumen carece de extremos. |
+| `TrafficInformation2` | IDs y detalles textuales de incidencias | Un texto con la vía y sus poblaciones carece de coordenadas fiables. |
+| `GuidanceEventList.queryContent` | `TrafficFlowItem` hereda `distanceToDestination`, `unreliable` y `length`. La consulta devuelve también distancias del vehículo. | Candidata a lectura acotada. Falta comprobar el anclaje en guiados con paradas y tras un recálculo. |
+| `TrafficWidget.trafficLineForActiveGuidedRoute` | Flujos con distancias al horizonte y referencia `ccpDistanceToHorizont` | Hace falta medir la relación con la distancia de la geometría exportada y la sustitución de ruta. |
+| `DataProfile.getTrafficFlows` | Distancia solicitada, `originalLength`, `remainingLength`, demora y velocidad | Falta una entrega que permita confirmar el origen y sentido de la distancia de cada fila. |
+| `Routing.currentAlternativeRoutes` | Relaciona los identificadores de alternativas y su ruta padre. | `exportActiveRoute` no acepta un identificador de alternativa. |
+
+En `NavController` original de SHA-256
+`f504557e86b7dbe49527008cf23ca4e7e834afb0027f2689cc22515299f7f400`, el
+pseudocódigo local de `0x2abb590` muestra que `getTrafficFlows` pasa el parámetro
+de distancia al proveedor y devuelve una lista adaptada. Las funciones de diagnóstico
+`0x01d35660` y `0x02ca9a50` exhiben los dos extremos del intervalo y el horizonte
+del vehículo en el formato de `TrafficWidget`. El descriptor de `TrafficFlowInterval`
+en `.rodata` (`0x02ed4eec`) identifica dos distancias al destino final en el modelo
+interno. Estos resultados no fijan una conversión entre los tres contratos. Los
+valores exactos del resumen y los permisos ya instalados se contrastaron con
+`tools/Verificar-Navegacion-MGU.js` y la copia privada del catálogo.
+
+La validación de la capa precisa una entrega BMW del mismo guiado con geometría
+exportada y al menos una incidencia con longitud positiva. Se debe comparar su
+anclaje BMW con los dos extremos visibles y repetir después de sustituir la ruta.
+Queda por demostrar la correspondencia cuando la exportación simplifica el trazado.
