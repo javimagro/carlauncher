@@ -398,6 +398,55 @@ test('current-road labels are confined to the BMW route before the next maneuver
     assert.equal(imageById.size, start);
 });
 
+test('next-maneuver labels use the named BMW street that matches the route after the turn', () => {
+    const { instruction } = require('../../apps/javi_carlauncher/navegacion-indicaciones');
+    const { distance } = require('../../native/javi-carlab/navigation-model');
+    const { world } = require('../../native/javi-carlab/navigation-map');
+    const at = { latitude: 37, longitude: -1 }, turn = { latitude: 37.001, longitude: -1 };
+    const after = { latitude: turn.latitude, longitude: -.997 };
+    const route = [at, turn, after];
+    const nav = { currentRoad: 'Calle del ensayo', instruction: instruction({ maneuver: { intersection: {
+        direction: 'RIGHT', formattedDistance: { rawDistance: distance(at, turn) },
+        description: { elements: [{ text: 'Avenida del Árbol' }] }
+    } } }) };
+    const road = (start, end, text = ' avenida  del árbol ') => ({
+        text, points: [start, end].map(point => ({ mercator: world(point, 0) }))
+    });
+    const good = road(turn, after);
+    const crossing = road({ latitude: 37.0005, longitude: -.9997 }, { latitude: 37.0015, longitude: -.9997 });
+    const parallel = road({ ...turn, latitude: 37.0013 }, { ...after, latitude: 37.0013 });
+    const elsewhere = road({ ...turn, longitude: -.993 }, { ...after, longitude: -.99 });
+    const engine = createMapLabels();
+    const next = parts => parts.filter(part => part.next);
+    assert.deepEqual(next(engine.guidance(route, at, nav, [crossing, parallel, elsewhere])), []);
+    const parts = engine.guidance(route, at, nav, [crossing, good]);
+    assert.equal(parts[0].text, nav.currentRoad);
+    assert.equal(next(parts).length, 1);
+    const [label] = next(parts);
+    assert.equal(label.text, nav.instruction.road);
+    assert.equal(label.from.latitude, turn.latitude);
+    assert.ok(label.from.longitude > turn.longitude && label.to.longitude <= after.longitude);
+    const detailed = [at, turn, ...Array.from({ length: 10 }, (_, i) =>
+        ({ ...turn, longitude: turn.longitude + (i + 1) * .0002 })), after];
+    const [connected] = next(engine.guidance(detailed, at, nav, [good]));
+    assert.ok(connected.points.length > 3, 'short segments stay connected across the verified street');
+    const cv = new Recorder(600, 400), recorded = [], text = cv.text.bind(cv);
+    cv.text = (label, x, y, size, ink, options) => {
+        recorded.push({ label, x, y, ink });
+        return text(label, x, y, size, ink, options);
+    };
+    const screen = p => [80 + (p.longitude - at.longitude) * 145000, 330 - (p.latitude - at.latitude) * 135000];
+    engine.draw(cv, [], [connected], { x: 0, y: 0, w: 600, h: 400 },
+        { ground: p => p, segment: (a, b) => [screen(a), screen(b)] }, 18, false, []);
+    assert.ok(recorded.some(item => item.label === nav.instruction.road && item.ink === day.label.route &&
+        item.x > screen(turn)[0] && item.x < screen(connected.to)[0]));
+    assert.deepEqual(next(engine.guidance(route, at, { ...nav, instruction: {
+        ...nav.instruction, kind: 'destinationManeuver'
+    } }, [good])), []);
+    assert.deepEqual(engine.guidance(route, { ...at, latitude: 37.005 }, nav, [good]), []);
+    engine.clear();
+});
+
 test('central map probes only the indexed ancestor member for an unlisted detailed tile', () => {
     const city = tileId(11, 1, 441), neighbor = tileId(11, 2, 441);
     const fine = tileId(13, 4, 1767), outside = tileId(11, 4, 441);

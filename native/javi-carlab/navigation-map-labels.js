@@ -12,6 +12,7 @@ const cell = 64;
 const pointOffsets = [[0, 0], [0, -21], [0, 21], [-22, 0], [22, 0], [0, -66], [0, 62]];
 const angleStep = Math.PI / 12;
 const streetLabelOffset = 13;
+const worldCircumference = 40075017;
 const centre = { align: 'center' };
 
 function rectangle(x, y, w, h, angle = 0) {
@@ -179,9 +180,9 @@ function streetSections(points, projection, box, minLength, { maxDeviation = 0, 
     return longest;
 }
 
-function currentRoadParts(route, at, until, text) {
-    if (!at || !text || !Number.isFinite(until) || until < 20 || route.length < 2) return [];
-    const [x, y] = world(at, 0), metres = 40075017 * Math.cos(at.latitude * Math.PI / 180) / 256;
+function routeProgress(route, at) {
+    if (!at || route.length < 2) return;
+    const [x, y] = world(at, 0), metres = worldCircumference * Math.cos(at.latitude * Math.PI / 180) / 256;
     const localX = px => (px - x + 384) % 256 - 128;
     let best = 30 / metres, index, fraction, ambiguous = false;
     let [px, py] = world(route[0], 0);
@@ -198,27 +199,89 @@ function currentRoadParts(route, at, until, text) {
             best = error; index = i; fraction = t;
         } else if (index !== undefined && i - index > 2 && error - best < 4 / metres) ambiguous = true;
     }
-    if (index === undefined || ambiguous) return [];
-    const parts = [];
-    let limit = Math.min(250, until - 8);
-    let from = route[index - 1];
-    if (fraction) {
-        const to = route[index], longitude = ((to.longitude - from.longitude + 540) % 360) - 180;
-        from = { latitude: from.latitude + fraction * (to.latitude - from.latitude),
-            longitude: ((from.longitude + fraction * longitude + 540) % 360) - 180 };
-    }
-    for (let i = index; i < route.length && limit > 0 && i < index + 16; i++) {
-        const to = route[i], length = distance(from, to);
-        if (length > limit) {
-            const t = limit / length, delta = ((to.longitude - from.longitude + 540) % 360) - 180;
-            parts.push({ id: 'guidance:' + text, text, from,
-                to: { latitude: from.latitude + t * (to.latitude - from.latitude),
-                    longitude: ((from.longitude + t * delta + 540) % 360) - 180 } });
-        } else if (length > 2) parts.push({ id: 'guidance:' + text, text, from, to });
+    if (index !== undefined && !ambiguous) return { index, fraction };
+}
+
+function between(from, to, fraction) {
+    const longitude = ((to.longitude - from.longitude + 540) % 360) - 180;
+    return { latitude: from.latitude + fraction * (to.latitude - from.latitude),
+        longitude: ((from.longitude + fraction * longitude + 540) % 360) - 180 };
+}
+
+function roadParts(route, progress, begin, end, text, next) {
+    const parts = [], { index, fraction } = progress;
+    const id = 'guidance:' + (next ? 'next:' : '') + text;
+    let from = route[index - 1], travelled = 0;
+    if (fraction) from = between(from, route[index], fraction);
+    const maxSegments = next ? 80 : 16;
+    for (let i = index; i < route.length && i < index + maxSegments && travelled < end; i++) {
+        const to = route[i], length = distance(from, to), finish = travelled + length;
+        if (finish > begin && length > 2) {
+            const start = travelled < begin ? between(from, to, (begin - travelled) / length) : from;
+            const stop = finish > end ? between(from, to, (end - travelled) / length) : to;
+            const part = { id, text, from: start, to: stop };
+            if (next) part.next = true;
+            parts.push(part);
+        }
         from = to;
-        limit -= length;
+        travelled = finish;
     }
     return parts;
+}
+
+function currentRoadParts(route, at, until, text) {
+    if (!text || !Number.isFinite(until) || until < 20) return [];
+    const progress = routeProgress(route, at);
+    return progress ? roadParts(route, progress, 0, Math.min(250, until - 8), text, false) : [];
+}
+
+function roadTextKey(text) {
+    return text.normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function touchesStreet([x, y], street, tolerance) {
+    const points = street.points;
+    const relative = px => (px - x + 384) % 256 - 128;
+    const a = points[0].mercator;
+    let ax = relative(a[0]), ay = a[1] - y;
+    for (let i = 1; i < points.length; i++) {
+        const b = points[i].mercator, bx = relative(b[0]), by = b[1] - y;
+        const dx = bx - ax, dy = by - ay, square = dx * dx + dy * dy;
+        if (square && Math.abs(dx) <= 128) {
+            const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / square));
+            if (Math.hypot(ax + t * dx, ay + t * dy) <= tolerance) return true;
+        }
+        ax = bx; ay = by;
+    }
+    return false;
+}
+
+function nextRoadParts(route, progress, metres, text, streets) {
+    const key = roadTextKey(text);
+    const named = streets.filter(street => street.points.length > 1 && roadTextKey(street.text) === key);
+    if (!named.length) return [];
+    // The maneuver distance gives a search window. The actual street must
+    // cover the route beyond the turn, including its middle, to use the name.
+    const sections = [];
+    let section;
+    for (const part of roadParts(route, progress, metres + 8, metres + 140, text, true)) {
+        const tolerance = 8 * 256 / (worldCircumference * Math.cos(part.from.latitude * Math.PI / 180));
+        const samples = [.1, .5, .9].map(fraction => world(between(part.from, part.to, fraction), 0));
+        if (!named.some(street => samples.every(point => touchesStreet(point, street, tolerance)))) {
+            section = undefined;
+            continue;
+        }
+        const length = distance(part.from, part.to);
+        if (section && section.to === part.from) {
+            section.to = part.to;
+            section.length += length;
+            section.points.push(part.to);
+        } else {
+            section = Object.assign(part, { length, points: [part.from, part.to] });
+            sections.push(section);
+        }
+    }
+    return sections.filter(section => section.length >= 24);
 }
 
 function haloText(cv, text, x, y, size, ink, halo) {
@@ -280,7 +343,7 @@ function samePoi(a, b) {
 }
 
 function createMapLabels() {
-    let previous = new Map(), routeKey, previousRoute, parts = [];
+    let previous = new Map(), routeKey, previousRoute, previousStreets, parts = [];
     const images = new Map(), bitmaps = new Map();
     let cached, streetMetrics = new WeakMap();
     function clear() {
@@ -290,16 +353,20 @@ function createMapLabels() {
         images.forEach(dropImage);
         images.clear();
         bitmaps.clear();
-        previousRoute = routeKey = undefined;
+        previousRoute = routeKey = previousStreets = undefined;
         parts = [];
     }
-    function guidance(route, at, nav) {
-        const metres = nav.instruction && nav.instruction.metres;
-        const text = nav.currentRoad || '';
-        const key = at ? [at.latitude.toFixed(5), at.longitude.toFixed(5), metres, text].join(':') : '';
-        if (route !== previousRoute || key !== routeKey) {
-            previousRoute = route; routeKey = key;
-            parts = currentRoadParts(route, at, metres, text);
+    function guidance(route, at, nav, streets = []) {
+        const turn = nav.instruction, metres = turn && turn.metres, text = nav.currentRoad || '';
+        const next = turn && Number.isFinite(metres) && metres >= 0 && metres <= 650 &&
+            turn.kind !== 'destinationManeuver' && turn.road && roadTextKey(turn.road) !== roadTextKey(text) ? turn.road : '';
+        const key = at ? JSON.stringify([at.latitude.toFixed(5), at.longitude.toFixed(5), metres, text, next]) : '';
+        if (route !== previousRoute || key !== routeKey || next && !sameItems(streets, previousStreets)) {
+            previousRoute = route; routeKey = key; previousStreets = streets;
+            const current = text && Number.isFinite(metres) && metres >= 20;
+            const progress = (current || next) && routeProgress(route, at);
+            parts = progress && current ? roadParts(route, progress, 0, Math.min(250, metres - 8), text, false) : [];
+            if (progress && next) parts = parts.concat(nextRoadParts(route, progress, metres, next, streets));
         }
         return parts;
     }
@@ -373,12 +440,21 @@ function createMapLabels() {
                 labelPin: marker.glyph === 'shopping' || marker.scenic ? [x, y - (lifted ? 30 : 0)] : undefined });
         }
         for (const road of roads) {
-            const points = projection.segment(projection.ground(road.from), projection.ground(road.to));
-            if (!points) continue;
             const shield = /^(?:AP|A|N|E)-\d{1,4}[A-Z]?$/.test(road.text);
-            const length = Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]);
-            candidates.push({ id: road.id, text: road.text, line: points,
-                priority: 115 + Math.min(length / 32, 6), size: 15, shield });
+            if (road.next) {
+                const width = cv.textWidth(road.text, 15);
+                for (const { run, length } of streetSections(road.points, projection, box, shield ? width + 14 : width + 18,
+                    { maxDeviation: shield ? 0 : 6 })) {
+                    candidates.push({ id: road.id, text: road.text, line: run, width,
+                        priority: 124 + Math.min(length / 32, 6), size: 15, shield });
+                }
+            } else {
+                const points = projection.segment(projection.ground(road.from), projection.ground(road.to));
+                if (!points) continue;
+                const length = Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]);
+                candidates.push({ id: road.id, text: road.text, line: points,
+                    priority: 115 + Math.min(length / 32, 6), size: 15, shield });
+            }
         }
         const projections = new Map();
         for (const street of streets) {

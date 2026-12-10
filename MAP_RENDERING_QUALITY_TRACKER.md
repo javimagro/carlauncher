@@ -384,6 +384,37 @@ del trazado en el PC. Los valores p95 para cada altura fueron los siguientes.
 El descarte aporta la mayor reducción cerca del vehículo. No se observa mejora en esta repetición
 del caso con horizonte. La comprobación de latencia y cadencia presentada sigue pendiente en MGU.
 
+### Nombres de la próxima maniobra
+
+El mapa principal recupera el texto y la distancia de la instrucción ya
+decodificada de `Guidance.conclusiveDart`. Usa asimismo la geometría
+exportada y validada de la ruta activa y los nombres locales BMW/NDS. La
+distancia anunciada delimita dónde buscar, mientras el nombre y la
+coincidencia con el tramo BMW confirman qué vía puede resaltarse. La
+normalización conserva tildes y letras, y admite cambios de caja, espacios
+y normalización Unicode. Las descripciones de destino quedan fuera de
+la búsqueda de calles.
+
+El intervalo examina de 8 a 140 m después de la distancia de maniobra
+cuando faltan como máximo 650 m. Se contrasta el trazado con una tolerancia
+de 8 m en tres posiciones por tramo. Los tramos consecutivos confirmados
+se unen y se comprueba que al menos 24 m queden en la misma sección. El
+dibujo exige además espacio legible, reutiliza el ajuste a la geometría de
+la calle y respeta los obstáculos. La calle confirmada tiene prioridad
+sobre los nombres ambientales y usa el azul de la ruta en ambos temas.
+Cuando falta la geometría o no hay coincidencia, se conserva la tarjeta
+de maniobra y los nombres cartográficos ordinarios.
+
+En València se tomó el cruce BMW de la calle del Palau y la calle Avellanas.
+La vista de día y noche usa nueve vértices de las calles NDS y una
+instrucción de ensayo con el contrato de producción. La etiqueta de
+Avellanas pasa de ambiental a destacada, manteniendo el número de
+rótulos en el encuadre. El cálculo de prioridad y coincidencia de 150
+muestras en Node 8.16.2 tuvo p50/p95/máximo de 0,19/0,39/4,64 ms en PC.
+El ensayo utiliza un giro reconstruido a partir de cartografía real.
+Queda comprobar el texto y la distancia emitidos durante un guiado activo
+en el i4, incluidas incorporaciones y rotondas.
+
 ### Superficies de uso del suelo y agua
 
 Se leyó el grupo BMD 0x40 de las 10.627 filas de NHE19EI9 y se cruzaron los triángulos de nivel 13

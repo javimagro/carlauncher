@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Calle de la próxima maniobra en el mapa principal · rama local
+
+- El nombre anunciado por BMW obtiene prioridad y tinta de ruta si la vía local con ese nombre coincide con la geometría activa después de la maniobra. Se excluyen coincidencias de texto en una calle paralela, en un cruce y en otra zona. La prueba incluye un tramo formado por piezas cortas consecutivas.
+- Se cotejó el giro Palau–Avellanas con cartografía real de València e indicación de ensayo en ambos temas. La tarjeta conserva la instrucción de BMW. Queda validar la coincidencia durante guiado en la unidad. [Método y límites](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-la-próxima-maniobra).
+
 ## Rótulos independientes de la prioridad de las teselas · rama local
 
 - El orden de las teselas cambiaba al variar el encuadre aunque la cobertura fuese la misma. Los rótulos mantienen su selección durante esos cambios, con la cartografía y las consultas de dibujo en el orden anterior. La regresión reproduce un cambio de prioridad y el paso posterior a otra zona.
