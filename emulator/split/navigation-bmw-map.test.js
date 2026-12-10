@@ -44,19 +44,30 @@ test('supplemental BMW geometry is optional and a delayed reply cannot replace t
     const first = 629101684, next = 629101685;
     const child = worker(), loader = createMapLoader({ start: () => child });
     const baseline = [['arterial', 39474000, -379600, 39475000, -379200]];
-    const extra = [['local', 39474300, -379400, 39474600, -379330]];
+    const extra = [
+        ['local', 39474300, -379400, 39474600, -379330, ['region:135', '']],
+        ['local', 39474900, -379260, 39474600, -379330, ['region:135', '']]
+    ];
     try {
         loader.update([first], 1000, { viewRoads: true });
         const request = child.requests.at(-1);
         child.emit('message', { seq: request.seq, version: 'v1', tiles: [[first, baseline, []]] });
         assert.deepEqual(loader.roads([first]).map(r => r.kind), ['arterial']);
         child.emit('message', { seq: request.seq, version: 'v1', routingRoads: extra });
-        assert.deepEqual(loader.roads([first]).map(r => r.kind), ['arterial', 'local']);
+        assert.deepEqual(loader.roads([first]).map(r => r.kind), ['arterial', 'local', 'local']);
+        child.emit('message', { seq: request.seq, version: 'v1', routingNames: [['region:135', 'Calle del ensayo']] });
+        const named = loader.namedRoads([first]);
+        assert.deepEqual(named.map(r => [r.text, r.points.length]), [['Calle del ensayo', 3]]);
+        assert.deepEqual(named[0].points.map(point => point.mercator),
+            [39474300, 39474600, 39474900].map((latitude, index) => world({ latitude: latitude / 1e6,
+                longitude: (-379400 + 70 * index) / 1e6 }, 0)));
         loader.update([next], 2000, { viewRoads: true });
         const future = child.requests.at(-1);
         child.emit('message', { seq: future.seq, version: 'v2', tiles: [[next, baseline, []]] });
         child.emit('message', { seq: request.seq, version: 'v1', routingRoads: extra });
+        child.emit('message', { seq: request.seq, version: 'v1', routingNames: [['region:135', 'Calle antigua']] });
         assert.deepEqual(loader.roads([next]).map(r => r.kind), ['arterial']);
+        assert.deepEqual(loader.namedRoads([next]), []);
     } finally { loader.close(); }
 });
 

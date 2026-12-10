@@ -287,6 +287,29 @@ y 4.336 enlaces base, 2.955 y 2.557 puntos de forma, y `exact_matches: 108`.
 El análisis pertenece al navegador
 principal y la sonda queda fuera del paquete MGU. [Validación y alcance](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
 
+#### Nombres y escudos de los enlaces base
+
+En el mismo `libnav_ndslib.so`, la entrada 27 de la tabla de saltos de
+`0x28eb4f` llega a `0x28f604` y consulta `nameAttributeLayer` de
+`routingAuxTileTable`. El pseudocódigo de Ghidra en `0x25e1bc` y `0x25df8c`
+muestra la lista opcional de teselas vecinas y el directorio de bloques
+con desplazamientos absolutos en bytes. El selector `0x241814` lee 15 bits
+para la entidad enlace base (`target = 2`, caso `0x241879`). `0x25d750` y
+`0x25d802` distinguen las entradas directas de las listas compactas; los
+identificadores de una lista se leen sin relleno entre ellos.
+
+En Europe JOY E19, `0x96` refiere a nombres y `0x90` a escudos. En las formas
+verificadas pueden compartir bloque con `0x99` sin campos adicionales.
+Las referencias de enlace se resuelven por su identificador de 15 bits antes
+de seleccionar el ordinal de geometría. El índice `crossroadFtsTable`
+confirma 6.959 de 6.965 comprobaciones nominales en cruces de las dos teselas
+de València. En la tesela este, los diez cruces que publican el escudo de la
+muestra coinciden con la referencia leída. Una tercera tesela de E19 conserva
+las mismas formas de bloque. La aplicación ignora entidades y atributos
+que estas comprobaciones todavía no cubren. Las referencias con valores
+incompatibles se quedan sin rótulo y un bloque opcional truncado conserva
+la geometría.
+
 ### Aplicación al cuadro
 
 - **Marcha libre.** Con una muestra completa de Basic Map Display, aislar una tesela de nivel de zoom bajo, validar su geometría y comparar sus carreteras y superficies con el mapa original de esa zona. Solo con esa prueba tiene sentido un lector por ventana y nivel, con E/S en un auxiliar, caché acotada y una paleta propia. La posición GPS normalizada ya llega al cuadro.

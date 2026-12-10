@@ -191,7 +191,8 @@ static int read_blobs(sqlite3 *db, int count, char **args, const char *sql, int 
 }
 
 static int read_routing(sqlite3 *db, int count, char **args) {
-    const char *sql = "SELECT m.ndsData,a.ndsData FROM routingTileTable m JOIN routingAuxTileTable a USING(id) "
+    const char *sql = "SELECT m.ndsData,a.ndsData,a.nameAttributeLayer FROM routingTileTable m "
+        "JOIN routingAuxTileTable a USING(id) "
         "WHERE m.id=?1 AND m.versionId=a.versionId AND length(m.ndsData)>2 AND length(a.ndsData)>2";
     sqlite3_stmt *tile = NULL;
     int ok = count > 0 && count <= 4 && sqlite3_prepare_v2(db, sql, -1, &tile, NULL) == SQLITE_OK;
@@ -205,12 +206,15 @@ static int read_routing(sqlite3 *db, int count, char **args) {
         if (step == SQLITE_ROW) {
             const size_t topology = (size_t)sqlite3_column_bytes(tile, 0);
             const size_t geometry = (size_t)sqlite3_column_bytes(tile, 1);
-            unsigned char length[4];
+            const size_t names = (size_t)sqlite3_column_bytes(tile, 2);
+            unsigned char length[8];
             put32(length, (uint32_t)topology);
-            ok = write_header((uint32_t)id, sizeof(length) + topology + geometry, &written) &&
+            put32(length + 4, (uint32_t)geometry);
+            ok = write_header((uint32_t)id, sizeof(length) + topology + geometry + names, &written) &&
                 fwrite(length, 1, sizeof(length), stdout) == sizeof(length) &&
                 fwrite(sqlite3_column_blob(tile, 0), 1, topology, stdout) == topology &&
-                fwrite(sqlite3_column_blob(tile, 1), 1, geometry, stdout) == geometry;
+                fwrite(sqlite3_column_blob(tile, 1), 1, geometry, stdout) == geometry &&
+                (!names || fwrite(sqlite3_column_blob(tile, 2), 1, names, stdout) == names);
         } else if (step != SQLITE_DONE) ok = 0;
         if (sqlite3_reset(tile) != SQLITE_OK) ok = 0;
     }

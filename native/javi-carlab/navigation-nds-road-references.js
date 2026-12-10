@@ -73,4 +73,56 @@ function roadReferences(blob, ranges, attributes, total) {
     return result;
 }
 
-module.exports = { roadReferences };
+function routingReferences(blob, bits) {
+    const names = new Map(), numbers = new Map();
+    const directory = bits(blob);
+    if (directory.read(1)) {
+        const neighbours = directory.var15();
+        for (let i = 0; i < neighbours; i++) directory.read(32);
+    }
+    const count = directory.var15(), blocks = [];
+    if (count > 128) throw Error('NDS routing attribute count');
+    let prior = 0;
+    for (let i = 0; i < count; i++) {
+        const types = directory.read(8);
+        const first = types ? directory.read(16) : 0;
+        const second = types > 1 ? directory.read(16) : 0;
+        for (let j = 2; j < types; j++) directory.read(16);
+        const target = directory.read(4), offset = directory.read(32) >>> 0;
+        if (offset <= prior || offset >= blob.length) throw Error('NDS routing attribute offset');
+        const field = target === 2 && (types === 1 || types === 2 && second === 0x99) &&
+            (first === 0x96 ? names : first === 0x90 ? numbers : undefined);
+        blocks.push({ field, offset });
+        prior = offset;
+    }
+    if (blocks.length && blocks[0].offset !== directory.bytePosition())
+        throw Error('NDS routing attribute directory');
+    for (let i = 0; i < blocks.length; i++) {
+        const { field, offset } = blocks[i];
+        if (!field) continue;
+        const body = bits(blob.slice(offset, blocks[i + 1] ? blocks[i + 1].offset : blob.length));
+        const mode = body.read(2);
+        if (mode > 1) continue;
+        const size = body.var15(), references = [];
+        for (let j = 0; j < size; j++) {
+            body.align();
+            const links = mode ? body.var15() : 1;
+            if (!links || links > 32768 - references.length) throw Error('NDS routing name links');
+            body.align();
+            const ids = [];
+            for (let k = 0; k < links; k++) ids.push(body.read(15));
+            body.align();
+            const name = body.read(32) >>> 0;
+            for (const id of ids) references.push([id, name]);
+        }
+        body.end();
+        for (const [id, name] of references) {
+            if (!name) continue;
+            const old = field.get(id);
+            field.set(id, old === undefined || old === name ? name : 0);
+        }
+    }
+    return { names, numbers };
+}
+
+module.exports = { roadReferences, routingReferences };

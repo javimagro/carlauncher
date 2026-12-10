@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Nombres del callejero complementario del navegador principal · rama local
+
+- El lector une las referencias de nombre y escudo de `nameAttributeLayer` al identificador estable de cada enlace BMW. Coinciden 6.959 de 6.965 comprobaciones nominales del índice de cruces. La geometría se publica primero y permanece visible si faltan referencias legibles o se descarta una respuesta antigua.
+- El dibujo aprovecha tramos contiguos del mismo nombre, clase y altura para la colocación de rótulos. Las capturas equivalentes en Ciutat Vella muestran diez rótulos nuevos en 2D cercano y catorce en 3D cercano, en ambos temas. La perspectiva abierta conserva los nueve de la referencia. Se verificaron Node 8.16.2, 783 pruebas del emulador y dos lecturas del ELF final bajo QEMU Linux. Queda la validación en la MGU. [Cotejo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-bmw-del-callejero-complementario).
+
 ## Callejero complementario del navegador principal · rama local
 
 - El mapa principal ya usa los puntos de forma y las clases de las teselas de guiado BMW para completar huecos de BMD. El trabajador envía la geometría adicional tras el primer dibujo y verifica coincidencia de traza y altura para conservar las calzadas paralelas y los cruces a distinto nivel.

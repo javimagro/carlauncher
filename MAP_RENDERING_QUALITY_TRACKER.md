@@ -829,8 +829,8 @@ Se inspeccionaron capturas 2D y 3D de día y de noche en València con los
 mismos encuadres antes y después. Aparecen calles de Ciutat Vella y
 trazados del jardín del Turia. La densidad de caminos peatonales del
 jardín sigue pendiente de ajustar según su clase BMW. También falta
-resolver los enlaces que requieren una tesela vecina y los nombres que
-solo publica la tabla auxiliar.
+resolver los enlaces que requieren una tesela vecina. Los nombres se
+documentan en la sección siguiente.
 
 | Vista en el PC, Node 8.16.2 | p50 sin → con callejero | p95 sin → con callejero | Mediana de palabras de órdenes |
 | --- | ---: | ---: | ---: |
@@ -846,3 +846,37 @@ Linux x86-64 bajo QEMU. La validación en la MGU sigue pendiente, en particular
 el coste de dibujo en 3D y la continuidad visual al cambiar de tesela.
 [Sonda local](tools/map-runtime/Inspect-NdsRouting.py) ·
 [Detalle de la investigación](NAVEGACION-MGU21.md#red-de-guiado-bmw-y-calles-ausentes-en-el-dibujo).
+
+### Rótulos BMW del callejero complementario
+
+El lector difiere la resolución de los textos hasta después de entregar el
+callejero. Selecciona hasta 72 referencias próximas de esa capa y reutiliza
+el lector y la caché de nombres por miembro regional. En las dos teselas
+reales se recuperaron referencias nominales para 2.655 de 3.955 tramos
+completos al oeste y 2.167 de 4.259 al este, con 26 referencias de escudo
+al este. Una referencia puede quedar sin texto si no se decodifica de
+forma inequívoca. El mapa acepta los textos de su misma ventana y versión.
+
+Las calles de Ciutat Vella incluyen enlaces cortos. Para elegir una posición
+con espacio de lectura se encadenan enlaces del mismo nombre, clase y altura
+cuando sus extremos coinciden y hay una única continuación. Los cruces, las
+bifurcaciones y el orden visual de las líneas permanecen en la geometría
+original. Se aplica el filtro existente de zoom y colisiones. En particular,
+muchas calles del casco son de clase 6 o 7 y aparecen con su rótulo al llegar
+a la escala de detalle de servicio.
+
+| Captura en el PC, cámara y geometría fijas | Rótulos anteriores | Con nombres complementarios |
+| --- | ---: | ---: |
+| Ciutat Vella en planta, zoom 18,5 | 0 | 10 |
+| Ciutat Vella en perspectiva, zoom 18,8 | 0 | 14 |
+| València en perspectiva abierta, zoom 17,65 | 9 | 9 |
+| Lorca en perspectiva, zoom 17,65 | 12 | 12 |
+
+Los dos encuadres cercanos se inspeccionaron de día y de noche. Las capturas
+comparativas se guardaron fuera del repositorio. La referencia de cada par
+usa el mismo dibujo de calles y desactiva únicamente los nombres adicionales.
+El ELF x86-64 devolvió topología, geometría auxiliar y los nombres de las
+dos teselas bajo QEMU Linux. SHA-256 del lector
+`8c90ad7d50aff4fb3e4a1886b8f031cdd5d9a29384b29f601b10b620cc1d96d5`.
+En la MGU faltan medir el coste y la estabilidad al atravesar una tesela.
+[Formato y cotejo del índice de cruces](NAVEGACION-MGU21.md#nombres-y-escudos-de-los-enlaces-base).

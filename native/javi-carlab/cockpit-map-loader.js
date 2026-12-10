@@ -4,6 +4,7 @@ const path = require('path');
 const { fork } = require('child_process');
 const { tileOrigin, tileParents, tileCorners, buildingFootprint } = require('./cockpit-nds-tiles');
 const { world } = require('./navigation-map');
+const { joinNamedRoads } = require('./navigation-map-roads');
 
 function unpack(line, includeBounds) {
     const points = [];
@@ -34,11 +35,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let version, cachedVertices = 0, currentKeys = [], latestIds, latestAt;
     let models = [], relief = [], details = {}, mapNames = [], namesSeq = 0;
     let roadNames = new Map(), localPois = [], namesOwner;
-    let routingOwner, routing = [];
+    let routingOwner, routingNameOwner, routing = [], routingNames = new Map();
     const views = new WeakMap();
     function stop(keepTiles) {
         const previous = child;
-        child = namesOwner = routingOwner = undefined;
+        child = namesOwner = routingOwner = routingNameOwner = undefined;
         if (pending) clearTimeout(pending.timeout);
         pending = undefined;
         if (previous) previous.kill();
@@ -51,6 +52,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             roadNames.clear();
             localPois = [];
             routing = [];
+            routingNames = new Map();
             namesSeq = 0;
             version = undefined;
             loaded = '';
@@ -80,9 +82,19 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             if (Array.isArray(message.routingRoads)) {
                 if (routingOwner && routingOwner.key === wanted && routingOwner.seq === message.seq &&
                     message.version === version) {
+                    routingNameOwner = routingOwner;
                     routingOwner = undefined;
                     routing = message.routingRoads.map(line => unpack(line, true));
                     revision++;
+                    onChange();
+                }
+                return;
+            }
+            if (Array.isArray(message.routingNames)) {
+                if (routingNameOwner && routingNameOwner.key === wanted && routingNameOwner.seq === message.seq &&
+                    message.version === version) {
+                    routingNameOwner = undefined;
+                    routingNames = new Map(message.routingNames);
                     onChange();
                 }
                 return;
@@ -119,6 +131,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 if (!stale) {
                     namesOwner = completed.names ? completed : undefined;
                     routingOwner = completed.viewRoads ? completed : undefined;
+                    routingNameOwner = undefined;
                 }
                 loadedUntil = completed.now + (message.incomplete ? 5000 : 60000);
                 if (message.version !== version) {
@@ -130,6 +143,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     roadNames.clear();
                     localPois = [];
                     routing = [];
+                    routingNames = new Map();
                     namesSeq = 0;
                     version = message.version;
                 }
@@ -283,16 +297,19 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             return cached.terrain;
         },
         namedRoads(ids) {
-            if (!roadNames.size) return [];
+            if (!roadNames.size && !routingNames.size) return [];
             const cached = view(ids);
-            if (cached.namesSeq !== namesSeq) {
+            if (cached.namesSeq !== namesSeq || cached.routingNames !== routingNames) {
                 cached.namesSeq = namesSeq;
-                cached.namedRoads = [];
-                for (const { nameKey, numberKey, kind, points, bounds } of this.roads(ids)) {
-                    const name = roadNames.get(nameKey), number = roadNames.get(numberKey);
-                    if (name) cached.namedRoads.push({ id: nameKey, text: name, kind, points, bounds, numberKey });
-                    if (number) cached.namedRoads.push({ id: numberKey, text: number, kind, points, bounds, shield: true });
+                cached.routingNames = routingNames;
+                const named = [];
+                for (const { nameKey, numberKey, kind, points, bounds, structure } of this.roads(ids)) {
+                    const name = roadNames.get(nameKey) || routingNames.get(nameKey);
+                    const number = roadNames.get(numberKey) || routingNames.get(numberKey);
+                    if (name) named.push({ id: nameKey, text: name, kind, points, bounds, structure, numberKey });
+                    if (number) named.push({ id: numberKey, text: number, kind, points, bounds, structure, shield: true });
                 }
+                cached.namedRoads = joinNamedRoads(named);
             }
             return cached.namedRoads;
         },

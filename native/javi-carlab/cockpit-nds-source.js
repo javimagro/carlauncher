@@ -146,7 +146,14 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         for (const [member, ids] of files) {
             try {
                 const reply = readRoutingReply(await run(['routing', member].concat(Array.from(ids, String)), 1100), ids);
-                for (const [key, roads] of reply) if (roads.length) found.set(key, (found.get(key) || []).concat(roads));
+                const region = path.basename(member);
+                for (const [key, roads] of reply) if (roads.length) {
+                    for (const road of roads) {
+                        if (road.nameId) road.nameKey = region + ':' + road.nameId;
+                        if (road.numberId) road.numberKey = region + ':' + road.numberId;
+                    }
+                    found.set(key, (found.get(key) || []).concat(roads));
+                }
             } catch (_) { for (const key of ids) failed.add(key); }
             if (catalog !== owner) return new Map();
         }

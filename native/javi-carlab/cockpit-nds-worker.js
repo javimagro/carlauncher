@@ -116,12 +116,21 @@ function packRouting(tiles, routing, keys) {
     const detailed = [].concat(...Array.from(routing.values(), lines => lines.filter(visible)));
     const uncovered = uncoveredRoads(baseline, detailed, (window.north + window.south) / 2);
     let budget = 10000;
-    const records = [], seen = new Set();
+    const records = [], indices = new Map();
     for (const line of uncovered) {
+        const record = coordinates(line);
+        const metadata = record[record.length - 1];
+        const geometry = Array.isArray(metadata) ? record.slice(0, -1) : record;
+        const key = JSON.stringify(geometry.concat(line.structure || ''));
+        const previous = indices.get(key);
+        if (previous !== undefined) {
+            const old = records[previous][records[previous].length - 1];
+            if (Array.isArray(metadata) && (metadata[0] || metadata[1]) &&
+                (!Array.isArray(old) || !old[0] && !old[1])) records[previous] = record;
+            continue;
+        }
         if (line.points.length > budget) continue;
-        const record = coordinates(line), key = JSON.stringify(record);
-        if (seen.has(key)) continue;
-        seen.add(key);
+        indices.set(key, records.length);
         records.push(record);
         budget -= line.points.length;
     }
@@ -176,14 +185,15 @@ function nearestPois(points, centre) {
 
 if (require.main === module && typeof process.send === 'function') {
     const read = createSource(process.argv.length > 3 ? { root: process.argv[2], binary: process.argv[3] } : undefined);
-    let active = false, writingNames = false, nextNames, readingRouting = false, nextRouting, latest, packedRouting;
+    let active = false, writingNames = false, nextNames, nextRoutingNames;
+    let readingRouting = false, nextRouting, latest, packedRouting;
     async function sendRouting() {
         if (readingRouting || !nextRouting) return;
         readingRouting = true;
         const request = nextRouting;
         nextRouting = undefined;
         try {
-            const { seq, keys, result } = request;
+            const { seq, keys, result, centre, numbersOnly } = request;
             const geometry = await read.routing(keys, result.version);
             if (process.connected && seq === latest && geometry.size) {
                 const unchangedRoads = packedRouting && packedRouting.tiles.length === result.tiles.length &&
@@ -194,16 +204,27 @@ if (require.main === module && typeof process.send === 'function') {
                 if (!packedRouting || signature !== packedRouting.signature || !unchangedRoads || !unchangedGeometry)
                     packedRouting = { signature, tiles: result.tiles, geometry, roads: packRouting(result.tiles, geometry, keys) };
                 process.send({ seq, version: result.version, routingRoads: packedRouting.roads });
+                if (centre) {
+                    const roadKeys = nearbyRoadNames([[0, packedRouting.roads]], centre, numbersOnly).slice(0, 72);
+                    nextRoutingNames = { seq, version: result.version, roadKeys, routing: true };
+                    sendNames();
+                }
             }
         } catch (_) { /* A missing route tile leaves the BMD frame available. */ }
         finally { readingRouting = false; if (process.connected) sendRouting(); }
     }
     async function sendNames() {
-        if (writingNames || !nextNames) return;
+        if (writingNames || !nextNames && !nextRoutingNames) return;
         writingNames = true;
-        const { seq, keys, version, roadKeys, poiKeys, centre } = nextNames;
-        nextNames = undefined;
+        const { seq, keys, version, roadKeys, poiKeys, centre, routing } = nextNames || nextRoutingNames;
+        if (routing) nextRoutingNames = undefined; else nextNames = undefined;
         try {
+            if (routing) {
+                if (seq !== latest) return;
+                const names = roadKeys.length ? await read.roadNames(roadKeys, version) : [];
+                if (process.connected && seq === latest) process.send({ seq, version, routingNames: names });
+                return;
+            }
             const [mapNames, roadNames, localPois] = await Promise.all([
                 read.mapNames(keys, version), roadKeys.length ? read.roadNames(roadKeys, version) : [],
                 poiKeys.length ? read.localPois(poiKeys, version) : []
@@ -219,21 +240,22 @@ if (require.main === module && typeof process.send === 'function') {
             request.keys.length > 64 || request.keys.some(key => !Number.isInteger(key) || (key | 0) !== key)) return;
         active = true;
         latest = request.seq;
+        nextRoutingNames = undefined;
         try {
             const relief = Array.isArray(request.relief) && request.relief.length <= 24 &&
                 request.relief.every(key => Number.isInteger(key) && (key | 0) === key) ? request.relief : undefined;
             const viewRoads = request.viewRoads === true;
             const result = await read(request.keys, { models: request.models === true, landCover: request.landCover === true, viewRoads, relief });
             const tiles = pack(result.tiles, viewRoads ? request.keys : undefined);
+            const coordinates = request.roadNameCentre;
+            const centre = request.names === true && viewRoads && Array.isArray(coordinates) && coordinates.length === 2 &&
+                coordinates.every(value => Number.isInteger(value) && Math.abs(value) <= 180e6) ? coordinates : undefined;
             if (process.connected) process.send({ seq: request.seq, tiles, version: result.version,
                 models: result.models, relief: result.relief, incomplete: result.incomplete });
             nextRouting = viewRoads && request.keys.some(key => tileOrigin(key).level >= 13) ?
-                { seq: request.seq, keys: request.keys, result } : undefined;
+                { seq: request.seq, keys: request.keys, result, centre, numbersOnly: request.roadNumbersOnly === true } : undefined;
             sendRouting();
             if (request.names === true && process.connected) {
-                const coordinates = request.roadNameCentre;
-                const centre = viewRoads && Array.isArray(coordinates) && coordinates.length === 2 &&
-                    coordinates.every(value => Number.isInteger(value) && Math.abs(value) <= 180e6) ? coordinates : undefined;
                 const poiKeys = centre && Array.isArray(request.poiKeys) && request.poiKeys.length <= maxCells ?
                     request.poiKeys.filter(key => Number.isInteger(key) && (key | 0) === key && tileOrigin(key).level === 13) : [];
                 const roadKeys = centre ? nearbyRoadNames(tiles, centre, request.roadNumbersOnly === true) : [];

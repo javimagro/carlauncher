@@ -41,6 +41,16 @@ const geometry = sections(Buffer.from([0x40]), Buffer.from([0, 2]), [
     Buffer.alloc(2)
 ]);
 
+function attributes(blocks) {
+    let offset = Math.ceil((9 + blocks.reduce((sum, [types]) => sum + 44 + 16 * types.length, 0)) / 8);
+    const header = [[0, 1], [blocks.length, 8]];
+    for (const [types, target, payload] of blocks) {
+        header.push([types.length, 8], ...types.map(type => [type, 16]), [target, 4], [offset, 32]);
+        offset += payload.length;
+    }
+    return Buffer.concat([bytes(...header), ...blocks.map(block => block[2])]);
+}
+
 test('joins stable link IDs to shape ordinals and reconstructs signed deltas', () => {
     const result = decodeRoutingRoads(629101684, topology, geometry);
     assert.deepEqual(result.map(road => [road.kind, road.structure, road.points.length]), [
@@ -59,6 +69,20 @@ test('rejects a mismatched shape count or an incomplete geometry frame', () => {
     mismatch[14] = 3;
     assert.throws(() => decodeRoutingRoads(629101684, topology, mismatch));
     assert.throws(() => decodeRoutingRoads(629101684, topology, geometry.subarray(0, 17)));
+});
+
+test('joins routing names to stable IDs and reads packed 15-bit link sets', () => {
+    const group = Buffer.concat([bytes([1, 2], [1, 8]), bytes([2, 8], [2, 15], [9, 15]),
+        bytes([345678, 32])]);
+    const shield = Buffer.concat([bytes([0, 2], [1, 8]), bytes([9, 15]), bytes([456789, 32])]);
+    const notBaseLink = Buffer.concat([bytes([0, 2], [1, 8]), bytes([2, 15]), bytes([987654, 32])]);
+    const names = attributes([
+        [[0x96, 0x99], 2, group], [[0x90], 2, shield], [[0x96], 4, notBaseLink]
+    ]);
+    assert.deepEqual(decodeRoutingRoads(629101684, topology, geometry, names)
+        .map(road => [road.nameId, road.numberId]), [[345678, undefined], [345678, 456789]]);
+    assert.deepEqual(decodeRoutingRoads(629101684, topology, geometry, names.subarray(0, 7)),
+        decodeRoutingRoads(629101684, topology, geometry));
 });
 
 test('supplements streets absent from BMD and preserves parallel roads and different heights', () => {

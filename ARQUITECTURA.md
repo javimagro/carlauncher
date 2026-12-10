@@ -226,6 +226,10 @@ hasta cuatro teselas de nivel 13. Se conservan las vías BMD y se comprueba
 la proximidad, la orientación y la altura de los tramos adicionales
 antes de enviarlos con un presupuesto independiente. La respuesta se
 aplica únicamente a la ventana y el producto cartográfico vigentes.
+Una respuesta posterior resuelve los identificadores BMW de nombre y escudo
+del callejero adicional a través de la caché regional de textos. El mapa
+principal agrupa tramos de igual nombre, clase y altura con extremos
+comunes para la colocación. La capa de líneas conserva sus tramos originales.
 [Geometría de guiado y validación visual](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
 
 Las sesiones OAP de búsqueda, cálculo y detalle tienen propietarios independientes. La ficha de cargador seleccionada abre una sola suscripción privada a POISearch. Cada evento debe corresponder a su sesión y al identificador completo del POI. El dibujo guarda los comandos de la ruta por geometría y cámara. El atlas y los registros de imagen se liberan al cerrar la sesión que los creó.

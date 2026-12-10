@@ -1,6 +1,7 @@
 'use strict';
 
 const { tileOrigin } = require('./cockpit-nds-tiles');
+const { routingReferences } = require('./navigation-nds-road-references');
 
 const classes = ['highway', 'highway', 'arterial', 'arterial', 'collector', 'local', 'service', 'service'];
 const maximumPoints = 24000;
@@ -23,6 +24,8 @@ function bits(buffer) {
         read,
         signed(size) { const shift = 32 - size; return (read(size) << shift) >> shift; },
         var15() { const n = read(8); return n < 128 ? n : ((n & 127) << 8) | read(8); },
+        bytePosition: () => Math.ceil(cursor / 8),
+        align() { read((8 - (cursor & 7)) & 7); },
         end() { if (limit - cursor >= 8 || read(limit - cursor)) throw Error('NDS routing padding'); }
     };
 }
@@ -124,7 +127,7 @@ function shapeReader(aux, count) {
     return flags & 1 ? bits(aux.slice(spans[1], spans[2])) : undefined;
 }
 
-function decodeRoutingRoads(id, topology, auxiliary) {
+function decodeRoutingRoads(id, topology, auxiliary, nameLayer) {
     const { level, x, y } = tileOrigin(id), result = [];
     if (level !== 13) throw Error('NDS routing level');
     const raw = groups(topology);
@@ -134,6 +137,11 @@ function decodeRoutingRoads(id, topology, auxiliary) {
     if (!reader) return result;
     const ids = denseIds(raw.get(0x008), words.length);
     const ends = localEnds(raw.get(0x100));
+    let references;
+    if (nameLayer && nameLayer.length) {
+        try { references = routingReferences(nameLayer, bits); }
+        catch (_) { /* The street geometry is independent of its labels. */ }
+    }
     const span = 180 / 8192;
     const coordinate = (east, north) => ({ longitude: (x + .5 + east / 4096) * span,
         latitude: (y + .5 + north / 4096) * span });
@@ -163,7 +171,12 @@ function decodeRoutingRoads(id, topology, auxiliary) {
         if (draw && (points.length > 1 || start[0] !== end[0] || start[1] !== end[1])) {
             const flags = words[i] & 48;
             points.push(coordinate(end[0], end[1]));
-            result.push({ kind, points, structure: flags === 16 ? 'bridge' : flags === 32 ? 'tunnel' : undefined });
+            const road = { kind, points, structure: flags === 16 ? 'bridge' : flags === 32 ? 'tunnel' : undefined };
+            if (references) {
+                road.nameId = references.names.get(ids[i]) || undefined;
+                road.numberId = references.numbers.get(ids[i]) || undefined;
+            }
+            result.push(road);
         }
     }
     reader.end();
@@ -246,15 +259,18 @@ function readRoutingReply(buffer, requested) {
     const tiles = new Map(), seen = new Set();
     let at = 0;
     while (at < buffer.length) {
-        if (buffer.length - at < 12) throw Error('NDS routing reply header');
+        if (buffer.length - at < 16) throw Error('NDS routing reply header');
         const key = buffer.readUInt32LE(at), size = buffer.readUInt32LE(at + 4);
         const topology = buffer.readUInt32LE(at + 8);
-        at += 12;
-        const geometry = at + topology, end = at + size - 4;
-        if (!requested.has(key) || seen.has(key) || topology <= 2 || end <= geometry + 2 || end > buffer.length)
+        const auxiliary = buffer.readUInt32LE(at + 12);
+        at += 16;
+        const geometry = at + topology, names = geometry + auxiliary, end = at + size - 8;
+        if (!requested.has(key) || seen.has(key) || topology <= 2 || auxiliary <= 2 || names > end || end > buffer.length)
             throw Error('NDS routing reply size');
         seen.add(key);
-        try { tiles.set(key, decodeRoutingRoads(key, buffer.slice(at, geometry), buffer.slice(geometry, end))); }
+        try {
+            tiles.set(key, decodeRoutingRoads(key, buffer.slice(at, geometry), buffer.slice(geometry, names), buffer.slice(names, end)));
+        }
         catch (_) { /* Another tile in the reply may still have valid geometry. */ }
         at = end;
     }

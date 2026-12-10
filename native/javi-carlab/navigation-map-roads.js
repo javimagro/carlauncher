@@ -11,6 +11,46 @@ function endpointKey(point) {
     const position = point && point.mercator;
     return position && (position[0] % 256) + ',' + position[1];
 }
+
+// Name placement needs a continuous stretch. Keep each junction, fork and
+// height change in the geometry used to draw the road itself.
+function joinNamedRoads(roads) {
+    const nodes = new Map(), pieces = [], joined = [];
+    for (const road of roads) {
+        const group = [road.id, road.kind, road.structure, road.shield, road.numberKey].join(':') + '|';
+        const { points } = road;
+        const piece = { road, ends: [group + endpointKey(points[0]), group + endpointKey(points[points.length - 1])], used: false };
+        pieces.push(piece);
+        for (const key of piece.ends) {
+            if (!nodes.has(key)) nodes.set(key, []);
+            nodes.get(key).push(piece);
+        }
+    }
+    function follow(part, enter) {
+        const first = part.road, bounds = first.bounds.slice(), points = [];
+        while (part && !part.used) {
+            part.used = true;
+            const reverse = enter === part.ends[1] && enter !== part.ends[0];
+            const section = part.road.points;
+            for (let i = points.length ? 1 : 0; i < section.length; i++)
+                points.push(section[reverse ? section.length - 1 - i : i]);
+            const other = part.road.bounds;
+            bounds[0] = Math.min(bounds[0], other[0]); bounds[1] = Math.min(bounds[1], other[1]);
+            bounds[2] = Math.max(bounds[2], other[2]); bounds[3] = Math.max(bounds[3], other[3]);
+            enter = part.ends[reverse ? 0 : 1];
+            const next = nodes.get(enter);
+            part = next.length === 2 ? next.find(item => !item.used) : undefined;
+        }
+        joined.push(points.length === first.points.length ? first : Object.assign({}, first, { points, bounds }));
+    }
+    for (const part of pieces) {
+        const terminal = part.ends.find(key => nodes.get(key).length !== 2);
+        if (terminal && !part.used) follow(part, terminal);
+    }
+    for (const part of pieces) if (!part.used) follow(part, part.ends[0]);
+    return joined;
+}
+
 function outward(point, next) {
     if (!next || !next.mercator) return null;
     const dx = (next.mercator[0] - point.mercator[0] + 384) % 256 - 128;
@@ -194,4 +234,4 @@ function drawMapRailways(cv, area, projection, tracks, style) {
     return visibleTracks;
 }
 
-module.exports = { endpointKey, drawMapRoads, drawMapRailways, drawMapWatercourses };
+module.exports = { endpointKey, joinNamedRoads, drawMapRoads, drawMapRailways, drawMapWatercourses };
