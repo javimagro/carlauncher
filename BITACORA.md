@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Equipamientos urbanos en el mapa principal · rama local
+
+- Se asignaron colores de día y noche a los contornos BMW de hospitales, campus universitarios, cementerios, recintos deportivos y parques de fauna. Los puntos NDS y las referencias oficiales se cotejaron por recinto. Las capas aparecen debajo de vías y símbolos en el navegador principal. [Cotejo](MAP_RENDERING_QUALITY_TRACKER.md#equipamientos-urbanos).
+
 ## Zonas de actividad y recintos comerciales en el mapa principal · rama local
 
 - Se contrastaron superficies BMW de nivel 13 con CORINE 2018 en seis zonas. La clase `0x38` coincide entre un 59,6 % y un 87,0 % con polígonos industriales o comerciales. La clase `0x06` identifica recintos comerciales como Bonaire y Nueva Condomina. En Vara de Quart se cotejaron los usos con SIOSE de alta resolución.

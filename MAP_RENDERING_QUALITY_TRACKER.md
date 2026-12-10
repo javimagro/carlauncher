@@ -33,7 +33,9 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD 0x97 y malla terrestre costera | Agua interior y separación mar/tierra | Azules de agua |
 | BMD 0x52 | Suelo de espacios protegidos, coincide con perímetros de l’Albufera, Pego-Oliva y Sierra Espuña | Verde propio por debajo de otros usos y del agua |
 | BMD 0x4a y 0x4b | Recinto y superficies de rodaje o pista del aeropuerto de València | Dos grises aeronáuticos |
-| BMD 0x59 | Terrenos deportivos y de recreo en la muestra | Verde de instalaciones recreativas |
+| BMD 0x54 y 0x59 | Terrenos deportivos y de recreo en la muestra | Verde de instalaciones recreativas |
+| BMD 0x53 y 0x61 | Cementerios y parques de fauna, respectivamente | Dos verdes apagados |
+| BMD 0xb1 y 0xb3 | Campus universitarios y recintos hospitalarios, respectivamente | Gris violáceo y gris rosado |
 | BMD 0x95 y 0x99 | Canales con superficie y agua litoral, respectivamente | Azules separados del azul de mar de fondo |
 | BMD grupo 0x20, tipo 1, clase 0–1 | Red de mayor jerarquía, con ejes de autopista observados | Autopista/autovía, color y ancho principales |
 | BMD grupo 0x20, tipo 1, bits 0x10 y 0x20 del atributo de 17 bits | Marcas de estructura contrastadas con pasos elevados y subterráneos | Contorno elevado sobre las calles de superficie y paso inferior atenuado |
@@ -451,6 +453,40 @@ escena después de 10 de calentamiento. En Paterna 3D el p95 de preparación de 
 pasó de 2,39 a 2,52 ms y de 24.682 a 33.126 palabras. En Vara de Quart 3D pasó de 6,13 a
 6,63 ms y de 35.792 a 38.323 palabras. La preparación excluye rasterizado, transporte y
 presentación. Queda medir el coste de las mismas vistas en el i4.
+
+### Equipamientos urbanos
+
+Se unieron los triángulos del grupo 0x40 de nivel 13 por clase geométrica. El cruce de cada
+polígono con los puntos BMW y las referencias públicas dio las siguientes asociaciones.
+Los puntos se usaron para validar la clase. El relleno toma el contorno directamente de BMW.
+
+| Clase | Evidencia |
+| --- | --- |
+| 0xb1 | Las cinco superficies de la muestra contienen un POI universitario BMW 15030. Incluyen Vera, Tarongers, Blasco Ibáñez, Burjassot y el campus de la Universidad de Alicante. |
+| 0xb3 | Las diez superficies de la muestra contienen un POI sanitario BMW 16020. El inventario municipal independiente confirma La Fe, el General y Doctor Peset. La muestra regional incluye Santa Lucía, la Arrixaca, Mislata, San Juan, Alicante, Dénia y Morales Meseguer. |
+| 0x53 | Los contornos comprobados coinciden con cementerios, entre ellos el General y Campanar en València y Nuestro Padre Jesús en Murcia. |
+| 0x54 | Recintos de estadios y polideportivos comprobados con puntos deportivos 20040, entre ellos Mestalla, El Saler, Quatre Carreres y el Monte Tossal. Se reutiliza el estilo de instalaciones de recreo. |
+| 0x61 | Los tres contornos de la muestra coinciden con el Bioparc y el Oceanogràfic de València y con Terra Natura Murcia. |
+
+[Campus de Vera](https://www.upv.es/plano/directorio#page=1).
+[Campus de Tarongers](https://www.uv.es/campus-tarongers/planol).
+[Cartografía universitaria de Alicante](https://web.ua.es/es/sigua/mapa-de-la-universidad-de-alicante.html).
+[Inventario municipal de hospitales de València](https://opendata.vlci.valencia.es/es/dataset/hospitales).
+[Cementerio General](https://www.valencia.es/documents/20142/629631/9.06%2BCEMENTERIO%2BGENERAL%2BBRL_firmado.pdf/48183567-b366-8ecc-86b7-76931c0364da#page=1).
+[Cementerio de Campanar](https://inmuebles.edu.gva.es/recursos/planeamientos/4024/20/1/17196.pdf#page=1).
+[Cementerio Nuestro Padre Jesús](https://cementerionpj.murcia.es/).
+[Instalaciones del Monte Tossal](https://www.alicante.es/es/noticias/alicante-habilita-renovacion-del-area-del-tossal-nuevos-accesos-y-zonas-verdes).
+[Mestalla](https://www.valenciacf.com/mestalla).
+[Bioparc](https://www.bioparcvalencia.es/ca/prepara-la-teva-visita/informaci%C3%B3-d%27inter%C3%A8s/com-arribar/).
+[Oceanogràfic](https://www.oceanografic.org/planifica-tu-visita/como-llegar-y-parking/).
+[Terra Natura Murcia](https://murcia.terranatura.com/como-llegar/).
+
+Se generaron seis comparaciones día/noche con el commit 97f4761. La preparación de dibujo de
+90 posiciones por escena con Node 8.16.2 dio p95 de 4,85 → 4,91 ms en Vera, 5,50 → 4,92 ms
+en La Fe y 7,20 → 7,39 ms en el Bioparc. El volumen mediano de comandos pasó de 32.401 a
+35.321, de 53.336 a 54.808 y de 55.437 a 56.756 palabras, respectivamente. La detección del
+dato y el presupuesto de teselas están verificados en el simulador. La cadencia presentada
+en la MGU queda pendiente.
 
 ### Cauces de agua lineales
 

@@ -108,6 +108,8 @@ Las superficies BMD leídas por el mapa principal incluyen `0x82` además de tie
 
 En el navegador principal, las superficies `0x38` y `0x06` identifican zonas de actividad y recintos comerciales a partir de sus propias mallas BMW. El cotejo con CORINE y SIOSE apoya esta clasificación a escala de recinto. Los viales y parcelas de otros usos que caen dentro de esas mallas conservan el fondo del recinto. El resto del tejido urbano conserva su color general. [Cotejo por zona](MAP_RENDERING_QUALITY_TRACKER.md#zonas-de-actividad-y-recintos-comerciales).
 
+Los hospitales, campus universitarios, cementerios, recintos deportivos y parques de fauna tienen rellenos de día y noche en la misma vista. Se dibujan las mallas del grupo BMD `0x40` bajo la red viaria. Los POI conservan su propio proceso de lectura y zoom. [Asociaciones contrastadas](MAP_RENDERING_QUALITY_TRACKER.md#equipamientos-urbanos).
+
 El mapa inicia una consulta de POI tras dibujar la cartografía a partir de zoom 15,5. Usa `POISearch.setCCPLocation` y las categorías de recarga, aparcamiento y combustible de `POICategoryTree.specialCategoryList`, más otras que devuelva su atributo de solo lectura `visibleCategories`. Resuelve la posición con `getPOIDetail`, limpia listas y sesiones y cancela la publicación cuando se oculta el mapa o una orden explícita adquiere prioridad. Descarta los resultados de más de cuatro minutos y limita la densidad a doce marcadores visibles. No cambia la configuración de categorías de BMW ni inicia guiado. La prueba local usó catálogos y eventos simulados. Falta comprobar qué categorías devuelve el i4 con sus preferencias actuales.
 
 ### Calibración del mapa central 0.2.78

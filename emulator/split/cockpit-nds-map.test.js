@@ -257,7 +257,8 @@ test('an obsolete tile is rejected before its coordinates are accessed; its shar
 });
 
 test('BMD terrain distinguishes urban parks, woodland and water and preserves strip breaks', () => {
-    const types = [0x9f, 0x34, 0x97, 0x84, 0x51, 0x82, 0x4a, 0x4b, 0x52, 0x59, 0x95, 0x99, 0x06, 0x38, 0x01];
+    const types = [0x9f, 0x34, 0x97, 0x84, 0x51, 0x82, 0x4a, 0x4b, 0x52, 0x59, 0x95, 0x99,
+        0x06, 0x38, 0x53, 0x54, 0x61, 0xb1, 0xb3, 0x01];
     const fields = [[types.length, 8]];
     for (const type of types) {
         fields.push([type, 8], [1, 16], [0, 1], [6, 4], [100, 13], [50, 13], [3, 4], [0, 2]);
@@ -275,7 +276,8 @@ test('BMD terrain distinguishes urban parks, woodland and water and preserves st
     assert.deepEqual(decodeTerrain(blob, id, true).slice(decoded.length).map(mesh => [mesh.kind, mesh.points.length]),
         mainLayers.flatMap(kind => [[kind, 3], [kind, 3]]));
     assert.deepEqual(decodeTerrain(blob, id, true, true).slice(decoded.length).map(mesh => [mesh.kind, mesh.points.length]),
-        mainLayers.concat('commercialArea', 'industrialCommercial').flatMap(kind => [[kind, 3], [kind, 3]]));
+        mainLayers.concat('commercialArea', 'industrialCommercial', 'cemetery', 'recreation', 'animalPark',
+            'education', 'healthcare').flatMap(kind => [[kind, 3], [kind, 3]]));
     assert(decoded[1].points[0].longitude > decoded[0].points[2].longitude);
     assert(decoded[1].points[0].latitude > decoded[0].points[2].latitude);
     const downtown = tileId(15, 2632, 6532);
@@ -293,7 +295,7 @@ test('optional central terrain leaves room for complete baseline tiles', () => {
         [first, { roads: [], terrain: [land(20000), { kind, points: Array(count).fill(malta) }] }],
         [second, { roads: [], terrain: [land(15000), footprints] }]
     ], [second]).map(record => record[2].map(mesh => mesh[0]));
-    for (const kind of ['canal', 'industrialCommercial', 'commercialArea']) {
+    for (const kind of ['canal', 'industrialCommercial', 'commercialArea', 'cemetery', 'animalPark', 'education', 'healthcare']) {
         assert.deepEqual(records(kind, 1001), [['land'], ['land', 'buildingFootprint']]);
         assert.deepEqual(records(kind, 1000), [['land', kind], ['land']]);
         assert.deepEqual(records(kind, 950), [['land', kind], ['land', 'buildingFootprint']]);
