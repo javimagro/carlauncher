@@ -58,6 +58,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | POI BMW existentes | Punto, categoría, nombre y disponibilidad descriptiva cuando llegan del puente | Pines y ficha de detalle |
 | POI almacenados en NDS | Registro local con categoría, posición y nombre del miembro regional | Pines del navegador principal y ficha local con categoría y coordenadas |
 | POI 17020 con relación principal de tipo 0 | Recintos de comercio con centros, parques comerciales y mercados cotejados | Bolsa, nombre BMW y ficha local a escala urbana |
+| POI 21090 con denominación explícita de playa, cala o mirador | Puntos costeros y panorámicos de la categoría de interés general | Sombrilla o prismáticos con rótulo y ficha propios |
 
 ## Hallazgos de firmware y cobertura
 
@@ -507,6 +508,38 @@ La comparación con 9f2a5f8 mostró el arenal visible tanto de día como de noch
 de 90 posiciones con Node 8.16.2 el p95 de preparación de dibujo pasó de 4,24 a 4,77 ms en
 la Malvarrosa, de 4,65 a 5,42 ms en Les Bovetes y de 6,05 a 5,78 ms en el Postiguet.
 Las comparaciones usan el renderizador de software del PC. Queda medir presentación en la MGU.
+
+### Puntos costeros y panorámicos
+
+De los 682 nombres principales de la categoría BMW 21090 en NHE19EI9, 403 comienzan con
+una denominación de playa o cala y siete, con mirador. Los campos inspeccionados de icono
+de categoría y máscara de atributos tienen el mismo valor en los tres grupos. La
+clasificación al leer el NDS usa la denominación explícita y conserva el nombre íntegro.
+Los nombres ambiguos se muestran como lugares de interés.
+
+Como contraste se usó la copia de 2020 de la Guía de Playas del MITECO publicada en ArcGIS.
+En la ventana cotejada, con 1.153 playas de referencia, 378 de los 403 candidatos BMW
+quedan a menos de 1 km de una playa de la guía y 245 tienen el mismo nombre o alias
+normalizado a menos de 2 km. Las distancias comparan anclajes de registros distintos.
+No se emplean para cambiar la ubicación del pin. Las coordenadas, el nombre y la
+cartografía en ejecución siguen siendo BMW.
+[Metadatos de la Guía de Playas](https://www.arcgis.com/sharing/rest/content/items/84ddbc8cf4104a579d579f6441fcaa8a/info/metadata/metadata.xml?format=default&output=html).
+[Punta del Raset y playas de Dénia](https://denia.net/servicio-temporal/accesibilidad-bano-adaptado/).
+[Mirador de Santa Cruz](https://alicanteturismo.com/jardines/).
+[Mirador de ses Barques](https://www.illesbalears.travel/index.php/es/mallorca/pedaleando-entre-olivos-en-mallorca).
+
+La selección separa el cupo de playas y calas, compartido por ambas, del de miradores y
+del de lugares genéricos. Se mantienen los topes de 112 registros en el auxiliar, doce
+marcadores ambientales en pantalla y tres marcadores por símbolo. Los pines costeros y
+panorámicos aparecen a zoom 15,4–15,5. El nombre tiene alternativas junto al icono y sigue
+sujeto a la detección de colisiones. La ficha y el filtro de puntos de BMW usan el flujo
+habitual. Se comprobó Punta del Raset de día y de noche, Santa Cruz en planta y Baladrar
+en perspectiva de noche.
+
+El replay en PC con Node 8.16.2 comparó 100 poses por escena con el commit 56b1566 y la
+misma cartografía local. El p95 de generación de órdenes pasó de 9,84 a 7,79 ms
+en Punta del Raset, de 29,83 a 33,35 ms en Santa Cruz y de 12,88 a 13,48 ms en
+Baladrar. La cadencia de presentación y el coste en la MGU quedan pendientes.
 
 ### Aparición progresiva de parques y bosques
 

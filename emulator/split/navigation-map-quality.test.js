@@ -922,3 +922,29 @@ test('a commercial label can use a clear side of its pin', t => {
     assert.equal(drawn.length, 1);
     assert.ok(drawn[0][1] < 205);
 });
+
+test('BMW scenic POIs distinguish names of beaches, coves and viewpoints within the mixed category', () => {
+    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { markers } = require('../../native/javi-carlab/navigation-scene');
+    const entries = [
+        ['Platja de les Bovetes', 21090], ['Es Caló Blanc', 21090], ['Mirador de Santa Cruz', 21090],
+        ['Aquarium Cap Blanc', 21090], ['Calescoves', 21090], ['Club Playa de San Juan', 21090],
+        ['Cala de la Fustera', 21060]
+    ];
+    const payload = Buffer.concat(entries.map(([name, category], index) => {
+        const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
+        record.writeUInt32LE(index + 1, 0); record.writeUInt32LE(12 + bytes.length, 4);
+        record.writeUInt32LE(category, 8);
+        bytes.copy(record, 20);
+        return record;
+    }));
+    const key = tileId(13, 0, 0), places = decodePois(payload, [key], 'scenic.NDS').get(key);
+    const scene = { panel: 'none', camera: { zoom: 17.4 } };
+    assert.deepEqual(markers(scene, places).map(point => [point.glyph, point.categoryLabel]), [
+        ['beach', 'Playa'], ['beach', 'Cala'], ['viewpoint', 'Mirador'],
+        ['info', 'Lugar de interés'], ['info', 'Lugar de interés'], ['info', 'Lugar de interés'], ['landmark', 'Lugar de interés']
+    ]);
+    assert.deepEqual(markers({ ...scene, camera: { zoom: 15.8 } }, places).map(point => point.name),
+        entries.slice(0, 3).map(([name]) => name));
+    assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
+});

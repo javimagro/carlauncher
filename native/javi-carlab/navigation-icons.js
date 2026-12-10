@@ -69,6 +69,12 @@ function icon(cv, name, x, y, ink, surface, scale) {
     } else if (name === 'shopping') {
         cv.strokeRoundRect(x - 11 * scale, y - 5 * scale, 22 * scale, 17 * scale, 3 * scale, 2.5 * scale, ink);
         path([[-5, -5], [-5, -10], [-3, -13], [3, -13], [5, -10], [5, -5]]);
+    } else if (name === 'beach') {
+        path([[-14, 0], [-11, -6], [-5, -10], [2, -11], [9, -8], [13, -3], [14, 1], [-14, 0]]);
+        path([[1, 1], [-2, 12], [2, 13]]);
+    } else if (name === 'viewpoint') {
+        path([[-11, -2], [-9, -10], [-4, -10], [-2, -2], [2, -2], [4, -10], [9, -10], [11, -2]]);
+        for (const sign of [-1, 1]) cv.arc(x + 7 * sign * scale, y + 4 * scale, 4.5 * scale, 7 * scale, 0, 360, ink);
     } else if (name === 'rail-station' || name === 'bus-station') {
         cv.strokeRoundRect(x - 10 * scale, y - 13 * scale, 20 * scale, 23 * scale, 4 * scale, 2 * scale, ink);
         path([[-7, -3], [7, -3]]);

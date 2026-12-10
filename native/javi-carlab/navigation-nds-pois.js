@@ -2,17 +2,25 @@
 
 const path = require('path');
 const { tileId, tileOrigin } = require('./cockpit-nds-tiles');
-const { localPoiStyles } = require('./map-style');
+const { localPoiStyle } = require('./map-style');
 const { distance } = require('./navigation-model');
 
 const degrees = 360 / 0x100000000;
 const cellSize = 1 << 18;
 const maxCells = 12;
 
+function scenicKind(name) {
+    const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+        .replace(/^(?:(?:el|la|los|las|les|es|sa|ses)\s+|[ls]['’])/, '');
+    if (/^mirad(?:or|ouro)(?:\s|$)/.test(place)) return 'viewpoint';
+    if (/^(?:playas?|platges|platja|platgetes|playeta)(?:\s|$)/.test(place)) return 'beach';
+    if (/^(?:cala|cales|calo|caleta)(?:\s|$)/.test(place)) return 'cove';
+}
+
 function mergeCommercialAliases(points) {
     const commerce = new Map(), result = [];
     for (const point of points) {
-        if (localPoiStyles[point.category].glyph !== 'shopping') {
+        if (localPoiStyle(point).glyph !== 'shopping') {
             result.push(point);
             continue;
         }
@@ -37,13 +45,19 @@ function decodePois(buffer, keys, member) {
         at += 8;
         if (!id || size < 13 || size > 212 || at + size > buffer.length) throw Error('NDS POI record');
         const category = buffer.readUInt32LE(at), east = buffer.readInt32LE(at + 4), north = buffer.readInt32LE(at + 8);
-        const style = localPoiStyles[category];
         const key = tileId(13, Math.floor(east / cellSize), Math.floor(north / cellSize));
         const cell = cells.get(key);
         if (!cell || Math.abs(north) >= 0x40000000) throw Error('NDS POI coordinates');
         const name = buffer.toString('utf8', at + 12, at + size).trim();
-        if (style && name && name.length <= 120 && !/[\x00-\x1f\x7f\ufffd]/.test(name)) {
-            cell.push({ id: member + ':' + id + ':' + style.type, category, name, latitude: north * degrees, longitude: east * degrees });
+        if (name && name.length <= 120 && !/[\x00-\x1f\x7f\ufffd]/.test(name)) {
+            const point = { category, name, latitude: north * degrees, longitude: east * degrees };
+            const scenic = category === 21090 && scenicKind(name);
+            if (scenic) point.scenic = scenic;
+            const style = localPoiStyle(point);
+            if (style) {
+                point.id = member + ':' + id + ':' + style.type;
+                cell.push(point);
+            }
         }
         at += size;
     }
@@ -81,7 +95,7 @@ function createLocalPoiSource(run) {
             for (const key of keys) {
                 for (const item of cache.get(member + ':' + key) || []) {
                     const old = selected.get(item.id);
-                    if (!old || localPoiStyles[item.category].priority > localPoiStyles[old.category].priority)
+                    if (!old || localPoiStyle(item).priority > localPoiStyle(old).priority)
                         selected.set(item.id, item);
                 }
             }

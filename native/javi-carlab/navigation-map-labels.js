@@ -366,11 +366,11 @@ function createMapLabels() {
         for (const { marker, x, y, lifted } of pois) {
             if (!marker.ambient || typeof marker.name !== 'string' || !marker.name.trim()) continue;
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
-            const id = 'poi:' + marker.id, opacity = labelOpacity(id, zoom, 16);
+            const id = 'poi:' + marker.id, opacity = labelOpacity(id, zoom, marker.scenic ? 15.65 : 16);
             if (!priority || !opacity || !inside(x, y, 0)) continue;
             candidates.push({ id, text: marker.name, opacity, priority: marker.priority ? marker.priority * .54 + 14 : priority, size: 14,
                 p: [x, y + (marker.category ? (lifted ? -64 : 34) : 39)], poi: true,
-                commercialPin: marker.glyph === 'shopping' ? [x, y - (lifted ? 30 : 0)] : undefined });
+                labelPin: marker.glyph === 'shopping' || marker.scenic ? [x, y - (lifted ? 30 : 0)] : undefined });
         }
         for (const road of roads) {
             const points = projection.segment(projection.ground(road.from), projection.ground(road.to));
@@ -431,8 +431,8 @@ function createMapLabels() {
                 item.street && shield ? shieldCandidates(item.line, width, item.retained) :
                 item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side) :
                     pointOffsets.map(([dx, dy]) => [item.p[0] + dx, item.p[1] + dy, 0]);
-            if (item.commercialPin) {
-                const [x, y] = item.commercialPin, lateral = width / 2 + 40;
+            if (item.labelPin) {
+                const [x, y] = item.labelPin, lateral = width / 2 + 40;
                 positions.splice(1, 0, [x, y + (item.p[1] < y ? 34 : -34), 0],
                     [x - lateral, y, 0], [x + lateral, y, 0]);
             }

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Playas, calas y miradores en el mapa principal · rama local
+
+- Los nombres explícitos en los registros de interés general de BMW permiten mostrar una sombrilla junto a la costa y unos prismáticos en los miradores. Se conservaron los anclajes BMW y se comprobaron el filtro, la ficha de Punta del Raset y las vistas de Santa Cruz y Baladrar. [Cotejo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-costeros-y-panorámicos).
+
 ## Puntos de interés de recintos comerciales · rama local
 
 - La categoría 17020 del NDS incluye tiendas y entradas. El lector selecciona los padres de la relación 0 y reserva un cupo propio. Los alias cercanos se consolidan y el marcador conserva su anclaje al esquivar otros iconos. En el replay de Bonaire se abre la ficha local del centro con cargadores y aparcamientos visibles.

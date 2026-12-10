@@ -3,7 +3,7 @@
 const { createSource } = require('./cockpit-nds-source');
 const { tileOrigin, buildingTerrainKinds, detailedTerrainKinds } = require('./cockpit-nds-tiles');
 const { maxCells } = require('./navigation-nds-pois');
-const { localPoiStyles } = require('./map-style');
+const { localPoiStyle } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
 
 const networkOrder = ['highway', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse'];
@@ -174,12 +174,13 @@ function nearestPois(points, centre) {
     const score = point => {
         const longitudeDelta = ((point.longitude * 1e6 - centre[1] + 540e6) % 360e6) - 180e6;
         return Math.hypot(point.latitude * 1e6 - centre[0], longitudeDelta * longitudeWeight) -
-            localPoiStyles[point.category].priority * 180;
+            localPoiStyle(point).priority * 180;
     };
     const ranked = points.map(point => ({ point, score: score(point) }))
         .sort((a, b) => a.score - b.score || (a.point.id < b.point.id ? -1 : 1));
     for (const { point } of ranked) {
-        const category = point.category, count = byCategory.get(category) || 0;
+        const category = point.scenic ? localPoiStyle(point).glyph : point.category;
+        const count = byCategory.get(category) || 0;
         if (count >= 12) continue;
         byCategory.set(category, count + 1);
         filtered.push(point);

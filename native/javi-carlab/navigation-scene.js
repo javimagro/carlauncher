@@ -3,7 +3,7 @@
 const layout = require('./navigation-layout');
 const { navigationMarkerScale } = require('./navigation-vehicle-marker');
 const { fit, project } = require('./navigation-map');
-const { localPoiStyles } = require('./map-style');
+const { localPoiStyle } = require('./map-style');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
 const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
 const poiTypes = { charger: 'Cargadores', parking: 'Aparcamientos', fuel: 'Gasolineras', poi: 'Otros puntos de BMW' };
@@ -91,7 +91,7 @@ function markers(s, localPois = noPoints) {
         }
         const resolved = list.slice();
         for (const result of localPois) {
-            const style = localPoiStyles[result.category];
+            const style = localPoiStyle(result);
             if (!style || !enabled(style.type) || s.camera.zoom < style.min || !valid(result)) continue;
             const kind = poiKinds[style.type];
             const duplicate = resolved.some(p => p.kind === kind && (p.action || p.ambient) &&
@@ -102,7 +102,7 @@ function markers(s, localPois = noPoints) {
     }
     return list;
 }
-function localMarker(result, style = localPoiStyles[result.category]) {
+function localMarker(result, style = localPoiStyle(result)) {
     return Object.assign({ kind: poiKinds[style.type], glyph: style.glyph, categoryLabel: style.label,
         priority: style.priority, ambient: true, action: 'local-poi:' + result.id }, result);
 }
