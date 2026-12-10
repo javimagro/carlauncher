@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Renovación de modelos al girar el mapa principal · rama local
+
+- El giro dentro de las mismas teselas podía conservar una selección 3D que dejaba edificios fuera del presupuesto. La cámara puede ahora renovar esa selección por separado, con un mínimo de 800 ms entre lecturas y prioridad para la base.
+- El lector de producción recuperó modelos visibles en dos giros de València sin volver a cargar calles ni terreno. Las regresiones cubren la respuesta de otra vista, una lectura incompleta y una selección ya dibujada. [Comparación y medidas](MAP_RENDERING_QUALITY_TRACKER.md#renovación-de-modelos-al-girar-dentro-de-las-mismas-teselas).
+
 ## Modelos BMW visibles al frente del presupuesto · rama local
 
 - El orden de las hojas LME podía gastar el cupo en mallas fuera de pantalla. El navegador principal usa su cámara para priorizar los modelos que intersectan el mapa. En la avenida del Puerto se recuperaron seis mallas con altura real y el callejero fue idéntico.

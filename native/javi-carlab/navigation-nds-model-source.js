@@ -129,14 +129,16 @@ function createModelSource(run) {
         }
         const windows = keys.map(boundsForTile), view = modelView(camera);
         const directories = Array.from(new Set(Array.from(members, file => path.dirname(file)))).slice(0, 2);
-        const result = [];
-        let faceBudget = 4400, vertexBudget = 7200;
+        const models = [], selectedIds = [];
+        let faceBudget = 4400, vertexBudget = 7200, modelsLimited = false, modelsIncomplete = false;
         for (const dir of directories) {
             for (const file of await modelFiles(dir)) {
                 try {
                     const selected = modelLeaves(await leaves(file, read), windows, view);
                     if (!selected.length) continue;
-                    const refs = selected.reduce((all, leaf) => all.concat(leaf.references), []).slice(0, 8);
+                    const references = selected.reduce((all, leaf) => all.concat(leaf.references), []);
+                    if (references.length > 8) modelsLimited = true;
+                    const refs = references.slice(0, 8);
                     await loadBodies(file, refs, read);
                     const decoded = new Map(), used = new Set();
                     for (const leaf of selected) {
@@ -151,20 +153,25 @@ function createModelSource(run) {
                             for (let i = ref.first; i < ref.first + ref.count && i < groups.length; i++) {
                                 const group = groups[i], id = ref.body + ':' + i;
                                 const count = group.indices.length / 3;
-                                if (used.has(id) || !count || count > faceBudget || group.points.length > vertexBudget ||
-                                    !fitsBounds(group, leaf)) continue;
+                                if (used.has(id) || !count) continue;
+                                if (count > faceBudget || group.points.length > vertexBudget) {
+                                    if (!modelsLimited && fitsBounds(group, leaf)) modelsLimited = true;
+                                    continue;
+                                }
+                                if (!fitsBounds(group, leaf)) continue;
                                 used.add(id);
                                 faceBudget -= count;
                                 vertexBudget -= group.points.length;
-                                result.push({ points: group.points.map(([x, y, z]) => [x, y, z - leaf.lowest]),
+                                models.push({ points: group.points.map(([x, y, z]) => [x, y, z - leaf.lowest]),
                                     indices: group.indices });
+                                selectedIds.push(path.basename(dir) + '/' + path.basename(file) + ':' + id + ':' + leaf.lowest);
                             }
                         }
                     }
-                } catch (_) { /* Optional model member; the base map remains available. */ }
+                } catch (_) { modelsIncomplete = true; }
             }
         }
-        return result;
+        return { models, modelsLimited, modelsIncomplete, modelSignature: selectedIds.sort().join('|') };
     };
 }
 

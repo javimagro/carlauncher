@@ -121,6 +121,77 @@ test('supplemental BMW geometry is optional and a delayed reply cannot replace t
     } finally { loader.close(); }
 });
 
+test('a change of model view refreshes only the limited 3D selection and rejects an obsolete reply', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const keys = [629101684], elsewhere = [629101700];
+    const camera = bearing => ({ ...location, bearing, pitch: 65, perspective: true, zoom: 17 });
+    const terrain = [['arterial', 40410000, -3703000, 40410000, -3697000]];
+    const update = (modelView, now, ids = keys) =>
+        loader.update(ids, now, { viewRoads: true, models: true, modelCamera: camera(modelView * 25), modelView });
+
+    update(1, 1000);
+    const original = child.requests.at(-1), models = [{ id: 'initial' }];
+    child.emit('message', { seq: original.seq, version: 'v1', tiles: [[keys[0], terrain, []]],
+        models, modelsLimited: true, modelSignature: 'initial' });
+    const revision = loader.revision(), roads = loader.roads(keys);
+    update(1, 1300);
+    assert.equal(child.requests.length, 1);
+
+    update(2, 1900);
+    const refresh = child.requests.at(-1);
+    assert.equal(refresh.modelsOnly, true);
+    assert.equal(refresh.modelCamera.bearing, 50);
+    assert.equal(loader.models(), models, 'the previous selection remains visible during the read');
+    update(3, 2200);
+    child.emit('message', { seq: refresh.seq, version: 'v1', modelRefresh: true, models: [{ id: 'obsolete' }],
+        modelsLimited: true, modelSignature: 'obsolete' });
+    assert.equal(loader.models(), models);
+    update(3, 3000);
+    const next = child.requests.at(-1), replacement = [{ id: 'new' }];
+    assert.notEqual(next, refresh);
+    child.emit('message', { seq: next.seq, version: 'v1', modelRefresh: true, models: replacement,
+        modelsLimited: true, modelSignature: 'new' });
+    assert.equal(loader.models(), replacement);
+    assert.equal(loader.revision(), revision, 'model refresh does not invalidate geographic data');
+    assert.equal(loader.roads(keys), roads);
+
+    const modelRevision = loader.modelRevision();
+    update(4, 4000);
+    const repeated = child.requests.at(-1);
+    child.emit('message', { seq: repeated.seq, version: 'v1', modelRefresh: true, models: [{ id: 'same content' }],
+        modelsLimited: true, modelSignature: 'new' });
+    assert.equal(loader.modelRevision(), modelRevision);
+    assert.equal(loader.models(), replacement, 'the same selection reuses the already prepared meshes');
+    update(5, 5000);
+    const incomplete = child.requests.at(-1);
+    child.emit('message', { seq: incomplete.seq, version: 'v1', modelRefresh: true, models: [],
+        modelsLimited: true, modelsIncomplete: true, modelSignature: '' });
+    assert.equal(loader.models(), replacement, 'a partial model read keeps the last valid selection');
+
+    update(6, 6000);
+    const failed = child.requests.at(-1);
+    child.emit('message', { seq: failed.seq, version: 'v1', modelRefresh: true });
+    update(6, 7000);
+    assert.equal(child.requests.at(-1), failed, 'a failed model read does not loop for a stationary view');
+
+    update(7, 8000);
+    const onTurn = child.requests.at(-1);
+    update(8, 8300, elsewhere);
+    const onMove = child.requests.at(-1);
+    assert.notEqual(onTurn, onMove, 'a pending model read does not block the base map');
+    assert.deepEqual(onMove.keys, elsewhere);
+    assert.equal(onMove.modelsOnly, undefined);
+    child.emit('message', { seq: onMove.seq, version: 'v1', tiles: [[elsewhere[0], terrain, []]],
+        models: [{ id: 'elsewhere' }], modelsLimited: false, modelSignature: 'elsewhere' });
+    child.emit('message', { seq: onTurn.seq, version: 'v1', modelRefresh: true, models,
+        modelsLimited: true, modelSignature: 'initial' });
+    assert.equal(loader.models()[0].id, 'elsewhere');
+    update(9, 9200, elsewhere);
+    assert.equal(child.requests.at(-1), onMove, 'a complete selection needs no read on a camera change');
+});
+
 test('BMW panel loads local roads by GPS, keeps day/night geometry and returns to the car after a pan', (t) => {
     const child = worker();
     const ui = createNavigationUI({ createNavigationMap: invalidate => createBmwMap(invalidate, () => child) }, () => {});

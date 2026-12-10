@@ -97,8 +97,9 @@ test('visible BMW model bodies take priority over prefetched models when the que
     const camera = { longitude: origin[0] * degrees, latitude: origin[1] * degrees, zoom: 19, pitch: 65,
         perspective: true, streetView: true, viewport: map, bearing: 0 };
     const read = createModelSource(run);
-    const models = await read([tileId(13, x, y)], [path.join(dir, 'NHE19EI9.NDS')], 'test', camera);
+    const { models, modelsLimited } = await read([tileId(13, x, y)], [path.join(dir, 'NHE19EI9.NDS')], 'test', camera);
     assert.equal(requested.length, 8);
+    assert.equal(modelsLimited, true);
     assert.equal(requested[0], 9);
     assert.ok(models.some(model => model.points[0][0] === origin[0]), 'the visible model is included without enlarging the budget');
 });

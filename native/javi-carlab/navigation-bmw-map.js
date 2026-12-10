@@ -1,7 +1,7 @@
 'use strict';
 
 const { map } = require('./drivehub-state');
-const { world, geo, cameraProjection, streetPitch } = require('./navigation-map');
+const { world, geo, cameraProjection, angleDelta, streetPitch } = require('./navigation-map');
 const { createMapLoader } = require('./cockpit-map-loader');
 const { mapDetailLevel, tileWindow, tileOrigin, tileId, buildingTerrainKinds } = require('./cockpit-nds-tiles');
 const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('./navigation-map-roads');
@@ -134,11 +134,23 @@ function boundsIntersection(projection, box) {
     };
 }
 
+function newModelView(previous, camera) {
+    if (!previous || previous.perspective !== camera.perspective || previous.streetView !== camera.streetView ||
+        Math.abs(angleDelta(previous.bearing || 0, camera.bearing || 0)) >= 15 ||
+        Math.abs((previous.pitch || 0) - (camera.pitch || 0)) >= 8 ||
+        Math.abs(previous.zoom - camera.zoom) >= .4) return true;
+    const a = previous.viewport || map, b = camera.viewport || map;
+    if (Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h)) >= 48) return true;
+    const [x, y] = world(camera, 0), [previousX, previousY] = world(previous, 0);
+    const dx = (x - previousX + 384) % 256 - 128;
+    return Math.hypot(dx, y - previousY) * Math.pow(2, camera.zoom) >= 96;
+}
+
 function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
     let vegetation = createVegetation();
     let recording;
-    let rawModels, buildings, rawRelief, relief;
+    let rawModels, buildings, rawRelief, relief, referenceModelCamera, modelView = 0;
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
     let camera, projection, window, level, windowKey, tileKey, tiles, renderKey, nextReadAt = 0, active = false;
     let ready = false;
@@ -154,7 +166,7 @@ function createBmwMap(invalidate, start) {
         windowKey = tileKey = renderKey = tiles = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
-        rawModels = buildings = rawRelief = relief = undefined;
+        rawModels = buildings = rawRelief = relief = referenceModelCamera = undefined;
         rawNames = namesTerrain = surfaceNames = labelTiles = labelCoverage = undefined;
     }
     function prepare(next, now, widestZoom, showPois) {
@@ -188,6 +200,12 @@ function createBmwMap(invalidate, start) {
         }
         nextReadAt = now + 250;
         const detailed = active && ready, models = detailed && camera.zoom >= buildingZoom;
+        const modelCamera = models ? Object.assign({}, camera) : undefined;
+        if (!modelCamera) referenceModelCamera = undefined;
+        else if (newModelView(referenceModelCamera, modelCamera)) {
+            referenceModelCamera = modelCamera;
+            modelView++;
+        }
         const roadNameCentre = detailed && camera.zoom >= roadNumberReadZoom ?
             [camera.latitude, camera.longitude].map(value => Math.round(value * 500) * 2000) : undefined;
         const poiKeys = showPois && detailed && camera.zoom >= poiMapZoom ? tiles.reduce((ids, key) => {
@@ -199,12 +217,14 @@ function createBmwMap(invalidate, start) {
         }, []) : undefined;
         source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed && camera.zoom >= roadNumberReadZoom,
             roadNameCentre, poiKeys, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetNameReadZoom,
-            models, modelCamera: models ? camera : undefined,
+            models, modelCamera, modelView: models ? modelView : undefined,
             relief: detailed && camera.perspective ? reliefKeys(tiles, zoom) : undefined });
     }
     return {
         update(next, visible, now = Date.now(), widestZoom, showPois = true) {
-            active = !!(visible && next && next.zoom >= minimumZoom);
+            const shown = !!(visible && next && next.zoom >= minimumZoom);
+            if (active && !shown) source.hideModels();
+            active = shown;
             if (active) prepare(next, now, widestZoom, showPois);
             else camera = visible ? next : undefined;
         },
@@ -213,7 +233,7 @@ function createBmwMap(invalidate, start) {
         },
         draw(cv, night) {
             if (!active) return;
-            const key = windowKey + ':' + source.revision() + ':' + night;
+            const key = windowKey + ':' + source.revision() + ':' + source.modelRevision() + ':' + night;
             if (key !== renderKey) {
                 const colors = night ? dark : day, zoom = camera.zoom;
                 if (recording) recording.reset(); else recording = new Recorder(map.x + map.w, map.y + map.h);

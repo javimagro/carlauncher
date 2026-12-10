@@ -1143,6 +1143,42 @@ fue de 7,89 → 7,97 ms. La comparación solo mide los modelos y excluye
 el envío y la presentación en la unidad. Falta observar la cobertura
 sobre el producto del i4 y el cambio de prioridad en movimiento.
 
+### Renovación de modelos al girar dentro de las mismas teselas
+
+La ventana de teselas base conservaba la misma clave al girar, aunque
+el orden de modelos visibles cambiase. En un barrido de vistas de la
+muestra BMW, 728 giros sobre ventanas con presión de presupuesto
+mantuvieron las mismas teselas. Volver a ordenar las hojas incorporó
+mallas visibles en 119 de esos giros en el ensayo aislado.
+
+El mapa principal pide una renovación de los modelos cuando cambia la
+vista de forma apreciable y la selección anterior alcanzó un límite
+del lector. Se detectan giros de 15 grados, cambios de inclinación de
+8 grados, cambios de zoom de 0,4 niveles y desplazamientos de cámara
+de 96 píxeles lógicos. Los cambios de modo o de encuadre también
+actualizan la referencia. Hay como máximo una petición opcional en
+curso y un intervalo mínimo de 800 ms entre peticiones. El mismo
+encuadre fallido no se reintenta en bucle.
+
+El lector trata los modelos por separado, con prioridad para la
+lectura de la base. La respuesta se acepta solo con el catálogo, la
+ventana y la vista vigentes. Se conserva la selección anterior durante
+la espera o si la lectura es parcial. Si no cambia el conjunto de
+mallas, se conserva su identidad gráfica. Su revisión no invalida las
+calles, superficies ni nombres asociados a la selección geográfica.
+
+| Giro de cámara en la cartografía BMW local | Modelos visibles antes → ahora | Caras visibles antes → ahora | Tiempo del auxiliar en PC |
+| --- | ---: | ---: | ---: |
+| Palau de la Música, 25° | 3 → 4 | 1.754 → 2.177 | 175–328 ms |
+| Estació del Nord, 35° | 3 → 5 | 1.634 → 2.130 | 102–139 ms |
+
+Ambas pruebas usaron el lector de producción y la misma vista final.
+Hubo una petición de modelos por giro y la base no se volvió a leer.
+La captura del Palau conserva el callejero y el encuadre en ambos temas.
+Las regresiones comprueban respuestas obsoletas, igualdad de selección,
+fallo de lectura y prioridad de una nueva ventana de base. Falta medir
+cadencia y carga durante giros en el i4.
+
 ### Huellas de edificios comerciales
 
 Se aislaron 29 superficies de la clase `0x05` en el BMD de nivel 15 de la muestra NHE19.

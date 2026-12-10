@@ -191,7 +191,7 @@ function nearestPois(points, centre) {
 
 if (require.main === module && typeof process.send === 'function') {
     const read = createSource(process.argv.length > 3 ? { root: process.argv[2], binary: process.argv[3] } : undefined);
-    let active = false, writingNames = false, nextNames, nextRoutingNames;
+    let active = false, readingModels = false, writingNames = false, nextNames, nextRoutingNames;
     let readingRouting = false, nextRouting, latest, packedRouting;
     async function sendRouting() {
         if (readingRouting || !nextRouting) return;
@@ -252,8 +252,20 @@ if (require.main === module && typeof process.send === 'function') {
     }
     process.on('disconnect', () => process.exit(0));
     process.on('message', async request => {
-        if (active || !request || !Number.isInteger(request.seq) || !Array.isArray(request.keys) ||
+        if (!request || !Number.isInteger(request.seq) || !Array.isArray(request.keys) ||
             request.keys.length > 64 || request.keys.some(key => !Number.isInteger(key) || (key | 0) !== key)) return;
+        if (request.modelsOnly === true) {
+            const response = { seq: request.seq, version: request.version, modelRefresh: true };
+            if (!active && !readingModels) {
+                readingModels = true;
+                try { Object.assign(response, await read.models(request.keys, request.version, request.modelCamera)); }
+                catch (_) { /* A missing optional model leaves the existing selection in use. */ }
+                finally { readingModels = false; }
+            }
+            if (process.connected) process.send(response);
+            return;
+        }
+        if (active) return;
         active = true;
         latest = request.seq;
         nextRoutingNames = undefined;
@@ -261,14 +273,15 @@ if (require.main === module && typeof process.send === 'function') {
             const relief = Array.isArray(request.relief) && request.relief.length <= 24 &&
                 request.relief.every(key => Number.isInteger(key) && (key | 0) === key) ? request.relief : undefined;
             const viewRoads = request.viewRoads === true;
-            const result = await read(request.keys, { models: request.models === true,
+            const result = await read(request.keys, { models: request.models === true && !readingModels,
                 modelCamera: viewRoads ? request.modelCamera : undefined, landCover: request.landCover === true, viewRoads, relief });
             const tiles = pack(result.tiles, viewRoads ? request.keys : undefined);
             const coordinates = request.roadNameCentre;
             const centre = request.names === true && viewRoads && Array.isArray(coordinates) && coordinates.length === 2 &&
                 coordinates.every(value => Number.isInteger(value) && Math.abs(value) <= 180e6) ? coordinates : undefined;
             if (process.connected) process.send({ seq: request.seq, tiles, version: result.version,
-                models: result.models, relief: result.relief, incomplete: result.incomplete });
+                models: result.models, modelSignature: result.modelSignature, modelsLimited: result.modelsLimited,
+                modelsIncomplete: result.modelsIncomplete, relief: result.relief, incomplete: result.incomplete });
             nextRouting = viewRoads && request.keys.some(key => tileOrigin(key).level >= 13) ?
                 { seq: request.seq, keys: request.keys, result, centre, numbersOnly: request.roadNumbersOnly === true } : undefined;
             sendRouting();
