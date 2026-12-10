@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect the NDS level 13 routing topology without exporting coordinates."""
+"""Inspect NDS level 13 routing topology and geometry without exporting coordinates."""
 
 import argparse
 import json
@@ -14,6 +14,7 @@ COORD_SHIFT = 6
 PALETTE = 0x200
 INTERSECTIONS = 0x100
 BASE_LINKS = 0x080
+LINK_ID_RANGES = 0x008
 
 
 class Reader:
@@ -70,7 +71,7 @@ def groups(blob):
                     (blob[start:end] for start, end in zip(offsets, offsets[1:] + [len(blob)]))))
 
 
-def read_intersections(data, coordinate_bits):
+def read_intersections(data, coordinate_bits, endpoints=None):
     reader = Reader(data)
     count = reader.read(16)
     nodes = []
@@ -80,9 +81,17 @@ def read_intersections(data, coordinate_bits):
         if not 1 <= degree <= 16:
             raise ValueError(f'grado {degree} nudo {index}')
         for _ in range(degree):
-            if reader.read(1):
+            external = reader.read(1)
+            if external:
                 reader.var15()
-            reader.read(16)
+            reference = reader.read(16)
+            if endpoints is not None and not external:
+                # The high bit marks the starting endpoint of the stored trace.
+                ends = endpoints.setdefault(reference & 0x7fff, {})
+                direction = reference >> 15
+                if direction in ends:
+                    raise ValueError("extremo de enlace repetido")
+                ends[direction] = (east, north)
         nodes.append((east, north))
     reader.finish()
     return nodes
@@ -113,6 +122,81 @@ def read_links(data, palette):
     return count
 
 
+def read_link_ids(data, link_count):
+    if data is None:
+        return range(link_count)
+    reader = Reader(data)
+    link_ids = []
+    for _ in range(reader.read(16)):
+        start, end = reader.read(16), reader.read(16)
+        if (start > end or end >= 0x8000 or
+                (link_ids and start <= link_ids[-1]) or len(link_ids) + end - start >= link_count):
+            raise ValueError("rangos de identificadores de enlaces inválidos")
+        link_ids.extend(range(start, end + 1))
+    reader.finish()
+    if len(link_ids) != link_count:
+        raise ValueError("los rangos no abarcan todos los enlaces base")
+    return link_ids
+
+
+def read_shape_points(raw, link_count):
+    header = Reader(raw)
+    flags = header.read(2)
+    if header.read(6):
+        raise ValueError("cabecera geométrica sin alinear")
+    offsets = [header.read(32) for _ in range(2 + flags.bit_count())]
+    if header.read(16) != link_count:
+        raise ValueError("las teselas de topología y geometría difieren en el número de enlaces")
+    if (offsets[0] != header.position // 8 or offsets != sorted(set(offsets)) or
+            offsets[-1] >= len(raw)):
+        raise ValueError("desplazamientos inválidos de la geometría")
+    if not flags & 1:
+        return None
+
+    reader = Reader(raw[offsets[1]:offsets[2]])
+    records = []
+    for _ in range(link_count):
+        kind = reader.read(2)
+        if kind == 3:
+            raise ValueError("tipo de geometría reservado")
+        points = [] if kind != 2 else None
+        if kind == 1:
+            size = reader.read(4)
+            if not size:
+                size = reader.read(8)
+                if size == 255:
+                    size = reader.read(16)
+            if not size:
+                raise ValueError("enlace con geometría sin puntos")
+            width = reader.read(4) + 1
+            x = y = 0
+            for _ in range(size):
+                x += reader.signed(width)
+                y += reader.signed(width)
+                if not (-32768 <= x <= 32767 and -32768 <= y <= 32767):
+                    raise ValueError("punto de forma fuera de rango")
+                points.append((x, y))
+        if kind != 2 and reader.read(1):
+            reader.read(8)
+        records.append(points)
+    reader.finish()
+    return records
+
+
+def summarize_geometry(link_ids, records, endpoints):
+    summary = {"complete_straight_links": 0, "complete_shaped_links": 0,
+               "unresolved_links": 0, "shape_points": 0}
+    for link_id, points in zip(link_ids, records):
+        if points is None or len(endpoints.get(link_id, {})) != 2:
+            summary["unresolved_links"] += 1
+        elif points:
+            summary["complete_shaped_links"] += 1
+            summary["shape_points"] += len(points)
+        else:
+            summary["complete_straight_links"] += 1
+    return summary
+
+
 def morton_axis(value):
     value &= 0x5555555555555555
     value = (value | value >> 1) & 0x3333333333333333
@@ -141,7 +225,7 @@ def inside(point, bounds):
     return west <= east * COORDINATE_SCALE <= east_limit and south <= north * COORDINATE_SCALE <= north_limit
 
 
-def inspect_tile(db, tile):
+def inspect_tile(db, tile, geometry=False):
     if not LEVEL_BIT <= tile < LEVEL_BIT * 2:
         raise ValueError(f"{tile}: solo nivel 13")
     row = db.execute("SELECT versionId, ndsData FROM routingTileTable WHERE id = ?", (tile,)).fetchone()
@@ -155,15 +239,24 @@ def inspect_tile(db, tile):
     palette = read_attributes(sections.get(PALETTE, b"\x00"))
     links = read_links(sections.get(BASE_LINKS, empty_count), palette)
     coord_bits = 32 - TILE_LEVEL - COORD_SHIFT
-    nodes = read_intersections(sections.get(INTERSECTIONS, empty_count), coord_bits)
-    return {
+    endpoints = {} if geometry else None
+    nodes = read_intersections(sections.get(INTERSECTIONS, empty_count), coord_bits, endpoints)
+    counts = {
         "tile": tile,
         "revision": revision,
         "group_sizes": {f"{flag:#05x}": len(data) for flag, data in sections.items()},
         "attribute_palette": len(palette),
         "intersections": len(nodes),
         "base_links": links,
-    }, tile_nodes(tile, nodes)
+    }
+    if geometry:
+        row = db.execute("SELECT versionId, ndsData FROM routingAuxTileTable WHERE id = ?", (tile,)).fetchone()
+        if row is not None and row[0] != revision:
+            raise ValueError(f"{tile}: revisiones de topología y geometría diferentes")
+        shapes = read_shape_points(row[1], links) if row is not None else None
+        link_ids = read_link_ids(sections.get(LINK_ID_RANGES), links)
+        counts["geometry"] = summarize_geometry(link_ids, shapes, endpoints) if shapes is not None else None
+    return counts, tile_nodes(tile, nodes)
 
 
 def compare_index(db, nodes, bounds):
@@ -185,6 +278,7 @@ def main():
     parser.add_argument("database", type=Path)
     parser.add_argument("tiles", nargs="+", type=int)
     parser.add_argument("--bounds", nargs=4, type=float, metavar=("WEST", "SOUTH", "EAST", "NORTH"))
+    parser.add_argument("--geometry", action="store_true", help="Coteja los puntos de forma y sus extremos locales")
     args = parser.parse_args()
     if args.bounds and not (-180 <= args.bounds[0] < args.bounds[2] <= 180 and
                             -90 <= args.bounds[1] < args.bounds[3] <= 90):
@@ -195,7 +289,7 @@ def main():
     with sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True) as db:
         try:
             for tile in args.tiles:
-                counts, coordinates = inspect_tile(db, tile)
+                counts, coordinates = inspect_tile(db, tile, args.geometry)
                 tiles.append(counts)
                 if args.bounds:
                     nodes.update(coordinates)

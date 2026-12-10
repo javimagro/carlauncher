@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Geometría auxiliar de guiado BMW · rama local
+
+- La consulta 25 del motor lee la geometría de `routingAuxTileTable`. La tabla de rangos de la tesela principal asocia los identificadores de los cruces con los registros de forma. La sonda recompone 8.214 tramos con extremos locales y recupera 5.512 puntos de forma de las dos teselas de València.
+- La comparación gráfica de Ciutat Vella muestra calles ausentes en BMD. La cobertura de ejes municipales a 6 m pasa del 10,9 % al 94,0 % en esa ventana de diagnóstico. Sigue pendiente integrar el dibujo con las clases y las uniones entre teselas. [Medición y alcance](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
+
 ## Topología de guiado BMW para el navegador principal · rama local
 
 - El centro de València carece de ejes viales en parte de las teselas de dibujo disponibles. La sonda local recupera 8.368 enlaces base de las dos teselas de guiado de la escena. Los 108 cruces del índice BMW de la ventana coinciden exactamente con las coordenadas decodificadas.

@@ -246,22 +246,45 @@ coincidencias exactas de 108 en la ventana examinada.
 El desensamblado de `0x136a48` distingue la variante de enlace con puntos de forma
 de la variante que solo requiere extremos. La variante con puntos pasa por
 `0x135b94` y solicita `CRoutingGeoTile` mediante `0x149aba`. El lector
-`0x2504b0` recibe un bloque de geometría con su propia cabecera. La procedencia
-del bloque que corresponde a las dos teselas E19 sigue pendiente de contrastar.
-`roadGeometry3DTileTable` tiene cero filas en este miembro. NDS.Classic documenta
+`0x2504b0` recibe un bloque de geometría con su propia cabecera. La rama de
+consulta 25 de la tabla de saltos de `0x28eb4f` carga `ndsData, versionId`
+de `routingAuxTileTable` en `0x28f5d8`. En el miembro E19 las dos revisiones de
+cada tesela coinciden. El grupo auxiliar leído por `0x2503ca` contiene una
+entrada por enlace base. El lector `0x25010a` acumula los deltas con signo de
+cada punto. `0x13756c` añade el extremo inicial y `0x138626` aplica el
+desplazamiento de coordenadas y el origen de la tesela. NDS.Classic documenta
 que el trazado se construye incorporando los extremos procedentes de las
 intersecciones a los puntos de forma. [Descripción de NDS.Classic](https://nds-association.org/nds-live-nds-classic-conceptual-differences/).
+
+El identificador de 15 bits que se lee en cada cruce puede tener huecos. El
+grupo principal `0x008` contiene rangos inclusivos que `0x31f432` convierte a
+ordinales. En 629101684, 145 rangos describen 4.032 enlaces. La dirección del
+extremo se obtiene del bit alto y se invierte al llenar la tabla nativa de
+extremos en `0x31cda0`. La prueba gráfica une el punto inicial desde ese
+extremo, añade los puntos de forma en orden y termina en el otro extremo.
+Queda por reconstruir la variante de geometría extendida y los extremos de
+teselas vecinas.
+
+La función `0x18f612` solicita los atributos fijos del enlace y extrae
+`(atributo >>> 13) & 0x0f`. En el cotejo de las trazas de València, los
+valores 2 y 3 coinciden con arterias BMD, el 4 con colectoras salvo un tramo,
+el 5 con calles locales y el 6 con vías de servicio. Los bits `0x10` y
+`0x20` coinciden con las marcas de puente y túnel de BMD en 73 casos de 74.
+Este resultado permite contrastar la jerarquía y las estructuras al trasladar
+la geometría a la pantalla principal. Queda pendiente el cotejo de autovías
+y carreteras fuera de esa ventana.
 
 La sonda de PC requiere Python 3.10+ y abre el SQLite reconstruido en modo
 de solo lectura. Devuelve tamaños y recuentos. El rectángulo del ejemplo
 corresponde a una zona pública de València.
 
 ```powershell
-python tools/map-runtime/Inspect-NdsRouting.py RUTA_NHE19_SQLITE 629101684 629101685 --bounds -0.379 39.4745 -0.3755 39.478
+python tools/map-runtime/Inspect-NdsRouting.py RUTA_NHE19_SQLITE 629101684 629101685 --geometry --bounds -0.379 39.4745 -0.3755 39.478
 ```
 
-La salida esperada contiene 2.870 y 3.019 intersecciones por tesela, 4.032 y 4.336
-enlaces base, y `exact_matches: 108`. El análisis pertenece al navegador
+La salida esperada contiene 2.870 y 3.019 intersecciones por tesela, 4.032
+y 4.336 enlaces base, 2.955 y 2.557 puntos de forma, y `exact_matches: 108`.
+El análisis pertenece al navegador
 principal y la sonda queda fuera del paquete MGU. [Validación y alcance](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
 
 ### Aplicación al cuadro

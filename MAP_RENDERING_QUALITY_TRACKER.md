@@ -797,10 +797,29 @@ El barrido del miembro Europe JOY E19 leyó 9.861 teselas de nivel 13. De ellas,
 8.591 contienen enlaces base, 893 contienen otros grupos y 377 están vacías.
 También se comprobó el rechazo de cabeceras incompletas y desplazamientos inválidos.
 
-Estado del callejero adicional del navegador principal **en análisis**. El lector
-de diagnóstico funciona en el PC sobre una copia SQLite de BMW. Para pintar ejes
-falta validar la procedencia de los puntos intermedios, su asociación con cada
-enlace y su clasificación. La prueba visual pendiente consiste en volver a
-encuadrar Ciutat Vella y corroborar curvas, cruces y rotondas antes de integrar
-la capa. [Sonda local](tools/map-runtime/Inspect-NdsRouting.py) ·
+El auxiliar de guiado contiene los puntos de forma. La reconstrucción aplica
+la tabla de rangos de identificadores antes de asociarlos con cruces. En las
+dos teselas de la escena quedan 8.214 tramos completos con extremos locales.
+De ellos, 2.518 incorporan 5.512 puntos de forma. Otros 154 tramos requieren
+resolver geometría o conexiones fuera de su tesela.
+
+En una vista de diagnóstico con la misma ventana y escala, la geometría
+de guiado dibuja la red de Ciutat Vella. El 94,0 % de los 11,18 km de ejes
+municipales de referencia queda a menos de 6 m, frente al 10,9 % con las líneas
+BMD. El 94,8 % de la longitud BMW reconstruida queda a esa distancia de los
+ejes municipales. La imagen se compone exclusivamente con geometría BMW.
+La referencia municipal se emplea para medir la cobertura.
+
+Se procesaron los bloques auxiliares de las 9.861 teselas E19. El grupo
+de geometría es legible en las 8.591 teselas con enlaces base. El cotejo
+con BMD aceptó 3.009 tramos que comparten traza en València y encontró
+coincidencia de clase en 3.008, aplicando los bits altos del atributo vial
+de 17 bits. De los 74 tramos del cotejo con puente o túnel BMD, 73
+comparten su marca de estructura en ambas fuentes. Las clases observadas
+van de 2 a 6 y este cotejo se limita a ese rango.
+
+Estado **geometría validada localmente**. Sigue pendiente integrar la fuente
+en el mapa principal, comprobar la jerarquía fuera de la escena urbana,
+resolver la unión con las teselas adyacentes y verificar la composición en la MGU.
+[Sonda local](tools/map-runtime/Inspect-NdsRouting.py) ·
 [Detalle de la investigación](NAVEGACION-MGU21.md#red-de-guiado-bmw-y-calles-ausentes-en-el-dibujo).
