@@ -327,10 +327,20 @@ respecto del origen. En la frontera común hay 49 coordenadas distintas y
 coinciden exactamente a ambos lados. En 185 fragmentos con enlace en la
 propia tesela, de tres muestras, coinciden todos los atributos contrastados
 con el enlace del que proceden. El navegador pinta cada fragmento en la
-tesela que lo contiene y conserva la denominación cuando el enlace raíz
-pertenece a esa misma tesela. El texto de un enlace raíz de otra tesela
-queda pendiente de resolver. El dibujo completo de BMD y los enlaces
-ordinarios siguen disponibles si la lectura de la extensión falla.
+tesela que lo contiene. Los 219 fragmentos externos de esas tres muestras
+identifican su tesela propietaria con un índice desde cero en el grupo
+`0x001` de la topología. El grupo comienza por el número de entradas
+`var15`, seguido por los identificadores de tesela de 32 bits. Se verificó
+el atributo completo de 24 bits de cada referencia contra el enlace
+de la tesela propietaria. El índice iniciado en uno dio solo 12 coincidencias.
+
+El trabajador resuelve las referencias en `nameAttributeLayer` de la
+tesela propietaria y lee los textos desde `namedObjectTable` del mismo
+miembro. La consulta opcional acotada se emite después de la geometría.
+El nombre y escudo conservan su identificador incluso si pasan de un
+fragmento al siguiente. Si la tesela propietaria no existe en ese miembro,
+queda el dibujo disponible y el nombre pendiente. Falta validar la
+resolución entre miembros cartográficos distintos.
 
 ### Aplicación al cuadro
 

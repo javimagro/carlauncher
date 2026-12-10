@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { decodeRoutingRoads, uncoveredRoads } = require('../../native/javi-carlab/navigation-nds-routing');
+const { decodeRoutingRoads, uncoveredRoads, createRoutingNameSource } = require('../../native/javi-carlab/navigation-nds-routing');
 
 function bytes(...values) {
     let bits = '';
@@ -28,13 +28,14 @@ const reference = (key, direction) => [key | (direction << 15), 16];
 const node = (east, north, ...links) => [[east, 13], [north, 13], [links.length, 8],
     ...links.flatMap(link => [[0, 1], link])];
 const link = () => [[1, 8], [0, 1], [0, 8], [12, 8], [0, 12]];
-const topology = sections(Buffer.from([0xe2, 0]), Buffer.alloc(0), [
+const topologyGroups = [
     bytes([1, 8], [bridge, 17], [0, 7]),
     bytes([3, 16], ...node(0, 0, reference(2, 1)), ...node(10, 0, reference(2, 0), reference(9, 1)),
         ...node(20, 0, reference(9, 0))),
     bytes([2, 16], ...link(), ...link()),
     bytes([2, 16], [2, 16], [2, 16], [9, 16], [9, 16])
-]);
+];
+const topology = sections(Buffer.from([0xe2, 0]), Buffer.alloc(0), topologyGroups);
 const geometry = sections(Buffer.from([0x40]), Buffer.from([0, 2]), [
     Buffer.alloc(2),
     bytes([1, 2], [2, 4], [3, 4], [2, 4], [4, 4], [6, 4], [-1, 4], [0, 1], [0, 2], [0, 1]),
@@ -81,11 +82,14 @@ test('draws each recorded border fragment where BMW split a road between tiles',
             bytes([2, 2], [0, 2], [0, 1]), bytes(...row)]);
     }
     const west = decodeRoutingRoads(629101684, topology, atBorder(2048, false));
-    const east = decodeRoutingRoads(629101685, topology, atBorder(-2048, true));
+    const eastTopology = sections(Buffer.from([0xe2, 0x40]), Buffer.alloc(0),
+        topologyGroups.concat(bytes([1, 8], [629101684, 32])));
+    const east = decodeRoutingRoads(629101685, eastTopology, atBorder(-2048, true));
     assert.deepEqual(west.map(road => [road.kind, road.structure, road.points.length]),
         [['collector', 'bridge', 2], ['collector', 'bridge', 2]]);
     assert.deepEqual(west[1].points[0], east[1].points[0]);
     assert.ok(west[1].points[1].longitude < east[1].points[1].longitude);
+    assert.deepEqual(east[1].nameOwner, [629101684, 2]);
 });
 
 test('joins routing names to stable IDs and reads packed 15-bit link sets', () => {
@@ -100,6 +104,25 @@ test('joins routing names to stable IDs and reads packed 15-bit link sets', () =
         .map(road => [road.nameId, road.numberId]), [[345678, undefined], [345678, 456789]]);
     assert.deepEqual(decodeRoutingRoads(629101684, topology, geometry, names.subarray(0, 7)),
         decodeRoutingRoads(629101684, topology, geometry));
+});
+
+test('reads the owner tile once and retains the regional identity of names and shields', async () => {
+    const tile = 629101684, region = 'NHE19EI9.NDS', owner = `${region}:${tile}:2`, requests = [];
+    const values = id => Buffer.concat([bytes([0, 2], [1, 8]), bytes([2, 15]), bytes([id, 32])]);
+    const payload = attributes([[[0x96], 2, values(345678)], [[0x90], 2, values(456789)]]);
+    const header = Buffer.alloc(8);
+    header.writeUInt32LE(tile); header.writeUInt32LE(payload.length, 4);
+    const names = createRoutingNameSource(async args => {
+        requests.push(args);
+        return Buffer.concat([header, payload]);
+    });
+    const members = new Map([[region, '/e19/NHE19EI9.NDS']]);
+    const expected = [[owner, [`${region}:345678`, `${region}:456789`]]];
+    assert.deepEqual(await names([owner, `${region}:${tile}:5`], members, 'v1'), expected);
+    assert.deepEqual(await names([owner], members, 'v1'), expected);
+    assert.deepEqual(requests, [['routing-name-refs', members.get(region), String(tile)]]);
+    assert.deepEqual(await names([owner], members, 'v2'), expected);
+    assert.equal(requests.length, 2);
 });
 
 test('supplements streets absent from BMD and preserves parallel roads and different heights', () => {

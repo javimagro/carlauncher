@@ -153,9 +153,17 @@ function makeRoad(word, points, id, references) {
     return road;
 }
 
+function neighbouringTiles(data) {
+    if (!data) return [];
+    const reader = bits(data), count = reader.var15(), tiles = [];
+    for (let i = 0; i < count; i++) tiles.push(reader.read(32) >>> 0);
+    reader.end();
+    return tiles;
+}
+
 // Border fragments already contain their clipped endpoints and every bend.
 // Read them in the tile they occupy, even when the parent link lives elsewhere.
-function borderRoads(reader, palette, coordinate, references, budget) {
+function borderRoads(reader, palette, coordinate, references, neighbours, budget) {
     const count = reader.read(16), roads = [];
     if (count > 32768) throw Error('NDS routing border count');
     for (let i = 0; i < count; i++) {
@@ -176,12 +184,16 @@ function borderRoads(reader, palette, coordinate, references, budget) {
             usable = usable && bound <= 2048;
             points.push(coordinate(east, north));
         }
-        const neighbour = reader.read(1);
-        if (neighbour) reader.var15();
+        const foreign = reader.read(1);
+        const neighbour = foreign ? neighbours[reader.var15()] : undefined;
         const link = reader.read(15);
         reader.var15();
         if (reader.read(1)) reader.read(8);
-        if (usable && edge && distinct) roads.push(makeRoad(word, points, neighbour ? undefined : link, references));
+        if (usable && edge && distinct) {
+            const road = makeRoad(word, points, foreign ? undefined : link, references);
+            if (neighbour >= 0x20000000 && neighbour < 0x40000000) road.nameOwner = [neighbour, link];
+            roads.push(road);
+        }
     }
     reader.end();
     return roads;
@@ -232,7 +244,10 @@ function decodeRoutingRoads(id, topology, auxiliary, nameLayer) {
         }
     }
     if (reader) reader.end();
-    try { return result.concat(borderRoads(border, palette, coordinate, references, maximumPoints - vertices)); }
+    let neighbours;
+    try { neighbours = neighbouringTiles(raw.get(0x001)); }
+    catch (_) { neighbours = []; }
+    try { return result.concat(borderRoads(border, palette, coordinate, references, neighbours, maximumPoints - vertices)); }
     catch (_) { /* A damaged border group does not replace the complete local links. */ }
     return result;
 }
@@ -331,4 +346,75 @@ function readRoutingReply(buffer, requested) {
     return tiles;
 }
 
-module.exports = { decodeRoutingRoads, uncoveredRoads, readRoutingReply };
+function readNameReferences(buffer, requested) {
+    const found = new Map(), seen = new Set();
+    let at = 0;
+    while (at < buffer.length) {
+        if (at + 8 > buffer.length) throw Error('NDS routing names header');
+        const id = buffer.readUInt32LE(at), size = buffer.readUInt32LE(at + 4);
+        at += 8;
+        if (!requested.has(id) || seen.has(id) || size <= 1 || size > 512 * 1024 || at + size > buffer.length)
+            throw Error('NDS routing names size');
+        seen.add(id);
+        try { found.set(id, routingReferences(buffer.slice(at, at + size), bits)); }
+        catch (_) { /* Other owner tiles in the reply may still have usable names. */ }
+        at += size;
+    }
+    return found;
+}
+
+function createRoutingNameSource(run) {
+    const cache = new Map();
+    let product;
+    return async function read(aliases, members, version, current = () => true) {
+        if (product !== version) { cache.clear(); product = version; }
+        const owners = new Map(), pending = new Map(), results = new Map();
+        for (const alias of aliases) {
+            const [region, tileId, linkId] = alias.split(':');
+            const file = members.get(region), tile = Number(tileId), link = Number(linkId), key = region + ':' + tile;
+            if (!file || !Number.isInteger(tile) || tile < 0x20000000 || tile >= 0x40000000 ||
+                !Number.isInteger(link) || link < 0 || link >= 32768) continue;
+            if (!owners.has(key)) {
+                if (owners.size === 4) continue;
+                owners.set(key, []);
+                if (cache.has(key)) {
+                    const refs = cache.get(key);
+                    cache.delete(key);
+                    cache.set(key, refs);
+                    results.set(key, refs);
+                } else {
+                    if (!pending.has(file)) pending.set(file, new Map());
+                    pending.get(file).set(tile, key);
+                }
+            }
+            owners.get(key).push({ alias, region, link });
+        }
+        for (const [file, tiles] of pending) {
+            if (!current()) return [];
+            let reply;
+            try {
+                const ids = new Set(tiles.keys());
+                reply = readNameReferences(await run(['routing-name-refs', file].concat(Array.from(ids, String)), 850), ids);
+            } catch (_) { continue; }
+            if (product !== version || !current()) return [];
+            for (const [tile, key] of tiles) {
+                const refs = reply.get(tile);
+                results.set(key, refs);
+                cache.set(key, refs);
+            }
+            while (cache.size > 8) cache.delete(cache.keys().next().value);
+        }
+        const found = [];
+        for (const [key, entries] of owners) {
+            const refs = results.get(key);
+            if (!refs) continue;
+            for (const { alias, region, link } of entries) {
+                const name = refs.names.get(link), shield = refs.numbers.get(link);
+                if (name || shield) found.push([alias, [name ? region + ':' + name : '', shield ? region + ':' + shield : '']]);
+            }
+        }
+        return found;
+    };
+}
+
+module.exports = { decodeRoutingRoads, uncoveredRoads, readRoutingReply, createRoutingNameSource };

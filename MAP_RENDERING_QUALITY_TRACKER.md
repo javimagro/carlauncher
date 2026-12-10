@@ -905,3 +905,28 @@ entregó 905 enlaces complementarios frente a 880 en planta y 1.245 frente a
 capturas permanecen fuera del repositorio. La comprobación de continuidad
 durante la carga de una ventana nueva en la MGU sigue pendiente.
 [Formato de los fragmentos](NAVEGACION-MGU21.md#fragmentos-que-atraviesan-teselas).
+
+### Nombres de la tesela propietaria
+
+Las tres teselas comprobadas contienen 219 fragmentos cuyo enlace raíz
+pertenece a otra tesela. Los 219 coinciden con la clase y el resto de los
+24 bits de atributos del enlace seleccionado por el índice desde cero.
+Con la pareja de Ciutat Vella se resolvieron 36 de 48 referencias de
+fragmento a nombres o escudos. Tras resolver los identificadores y leer
+los objetos reales quedan 29 textos distintos.
+
+El auxiliar consulta solo los bloques de referencias de las cuatro teselas
+propietarias más próximas que necesita rotular, con un máximo de 36 enlaces
+externos candidatos por ventana. No vuelve a leer sus polilíneas. La caché
+vive en el proceso auxiliar y conserva hasta ocho teselas por producto NDS.
+En una lectura de los datos reales en Windows con Node 8.16.2 se midieron
+62,93 ms en frío para resolver las referencias y 0,51 ms en la repetición
+desde caché. Los tiempos excluyen la lectura de objetos de texto y el dibujo.
+
+Se compararon cinco encuadres con idéntico callejero y cámara. En la
+perspectiva cercana de Ciutat Vella se ve la calle Vergara en ambos temas.
+La captura diurna mantiene 14 rótulos porque entra la calle Vergara y cede
+otro candidato del mismo espacio. Los otros cuatro encuadres conservan los
+rótulos visibles. Se comprobó el lector final en QEMU Linux y la regresión
+del nombre que se coloca sobre dos fragmentos unidos. El resultado queda
+pendiente de comprobar al pasar de tesela en la unidad. [Formato y límites](NAVEGACION-MGU21.md#fragmentos-que-atraviesan-teselas).

@@ -383,6 +383,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[1], "tiles")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT ndsData FROM bmdTileTable WHERE id=?1", 1);
         else if (!strcmp(argv[1], "routing")) ok = read_routing(db, argc - 3, argv + 3);
+        else if (argc <= 7 && !strcmp(argv[1], "routing-name-refs")) ok = read_blobs(db, argc - 3, argv + 3,
+            "SELECT a.nameAttributeLayer FROM routingAuxTileTable a JOIN routingTileTable m USING(id,versionId) "
+            "WHERE a.id=?1 AND length(a.nameAttributeLayer) BETWEEN 2 AND 524288", 0);
         else if (argc == 3 && !strcmp(argv[1], "trees")) ok = read_trees(db);
         else if (argc == 3 && !strcmp(argv[1], "map-names")) ok = read_map_names(db);
         else if (!strcmp(argv[1], "road-names")) ok = read_blobs(db, argc - 3, argv + 3,

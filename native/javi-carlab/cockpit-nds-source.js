@@ -8,7 +8,7 @@ const { createLocalPoiSource } = require('./navigation-nds-pois');
 const { createModelSource } = require('./navigation-nds-model-source');
 const { createReliefSource } = require('./navigation-nds-relief');
 const { createMapNameSource, createRoadNameSource } = require('./navigation-nds-names');
-const { readRoutingReply } = require('./navigation-nds-routing');
+const { readRoutingReply, createRoutingNameSource } = require('./navigation-nds-routing');
 
 const carMaps = '/mnt/dataro/hddata/nav/database/active';
 const maxBytes = 8 * 1024 * 1024;
@@ -151,6 +151,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                     for (const road of roads) {
                         if (road.nameId) road.nameKey = region + ':' + road.nameId;
                         if (road.numberId) road.numberKey = region + ':' + road.numberId;
+                        if (road.nameOwner) road.nameOwnerKey = region + ':' + road.nameOwner.join(':');
                     }
                     found.set(key, (found.get(key) || []).concat(roads));
                 }
@@ -251,6 +252,12 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
     }
     read.routing = (keys, version) =>
         catalog && catalog.version === version ? readRouting(keys, now()) : Promise.resolve(new Map());
+    const routingNameRefs = createRoutingNameSource(run);
+    read.routingNameRefs = (aliases, version, current) => {
+        const owner = catalog;
+        if (!owner || owner.version !== version) return [];
+        return routingNameRefs(aliases, owner.members, version, () => owner === catalog && current());
+    };
     let readNames;
     read.mapNames = (keys, version) => {
         if (!catalog || version !== catalog.version) return [];

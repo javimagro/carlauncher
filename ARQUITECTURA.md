@@ -227,7 +227,9 @@ la proximidad, la orientación y la altura de los tramos adicionales
 antes de enviarlos con un presupuesto independiente. La respuesta se
 aplica únicamente a la ventana y el producto cartográfico vigentes.
 Una respuesta posterior resuelve los identificadores BMW de nombre y escudo
-del callejero adicional a través de la caché regional de textos. El mapa
+del callejero adicional a través de la caché regional de textos. Cuando el
+enlace pertenece a otra tesela del mismo miembro, se consulta su bloque de
+referencias y se utiliza el identificador del enlace propietario. El mapa
 principal agrupa tramos de igual nombre, clase y altura con extremos
 comunes para la colocación. La capa de líneas conserva sus tramos originales.
 [Geometría de guiado y validación visual](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).

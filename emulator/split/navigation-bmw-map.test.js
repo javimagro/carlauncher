@@ -46,7 +46,7 @@ test('supplemental BMW geometry is optional and a delayed reply cannot replace t
     const baseline = [['arterial', 39474000, -379600, 39475000, -379200]];
     const extra = [
         ['local', 39474300, -379400, 39474600, -379330, ['region:135', '']],
-        ['local', 39474900, -379260, 39474600, -379330, ['region:135', '']]
+        ['local', 39474900, -379260, 39474600, -379330, ['', '', '', 'region:629101684:2']]
     ];
     try {
         loader.update([first], 1000, { viewRoads: true });
@@ -55,7 +55,8 @@ test('supplemental BMW geometry is optional and a delayed reply cannot replace t
         assert.deepEqual(loader.roads([first]).map(r => r.kind), ['arterial']);
         child.emit('message', { seq: request.seq, version: 'v1', routingRoads: extra });
         assert.deepEqual(loader.roads([first]).map(r => r.kind), ['arterial', 'local', 'local']);
-        child.emit('message', { seq: request.seq, version: 'v1', routingNames: [['region:135', 'Calle del ensayo']] });
+        child.emit('message', { seq: request.seq, version: 'v1', routingNames: [['region:135', 'Calle del ensayo']],
+            nameOwners: [['region:629101684:2', ['region:135', '']]] });
         const named = loader.namedRoads([first]);
         assert.deepEqual(named.map(r => [r.text, r.points.length]), [['Calle del ensayo', 3]]);
         assert.deepEqual(named[0].points.map(point => point.mercator),

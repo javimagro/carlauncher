@@ -32,9 +32,10 @@ function coordinates(feature) {
     const values = [feature.kind];
     for (const { latitude, longitude } of feature.points)
         values.push(Math.round(latitude * 1e6), Math.round(longitude * 1e6));
-    if (feature.nameKey || feature.numberKey || feature.structure) {
+    if (feature.nameKey || feature.numberKey || feature.structure || feature.nameOwnerKey) {
         const metadata = [feature.nameKey || '', feature.numberKey || ''];
-        if (feature.structure) metadata.push(feature.structure);
+        if (feature.nameOwnerKey) metadata.push(feature.structure || '', feature.nameOwnerKey);
+        else if (feature.structure) metadata.push(feature.structure);
         values.push(metadata);
     }
     return values;
@@ -125,8 +126,8 @@ function packRouting(tiles, routing, keys) {
         const previous = indices.get(key);
         if (previous !== undefined) {
             const old = records[previous][records[previous].length - 1];
-            if (Array.isArray(metadata) && (metadata[0] || metadata[1]) &&
-                (!Array.isArray(old) || !old[0] && !old[1])) records[previous] = record;
+            if (Array.isArray(metadata) && (!Array.isArray(old) || !old[0] && !old[1]) &&
+                (metadata[0] || metadata[1] || metadata[3] && !old[3])) records[previous] = record;
             continue;
         }
         if (line.points.length > budget) continue;
@@ -137,11 +138,13 @@ function packRouting(tiles, routing, keys) {
     return records;
 }
 
-function nearbyRoadNames(tiles, centre, numbersOnly) {
+function nearbyRoadNames(tiles, centre, numbersOnly, ownersOnly = false) {
     const rank = new Map(), priority = networkOrder.slice(0, 6);
     for (const [, lines] of tiles) for (const line of lines) {
         const refs = line[line.length - 1];
-        if (!Array.isArray(refs) || numbersOnly && !refs[1]) continue;
+        if (!Array.isArray(refs)) continue;
+        const [name, number, , owner] = refs;
+        if (ownersOnly ? !owner : !number && (numbersOnly || !name)) continue;
         const roadClass = priority.indexOf(line[0]);
         if (roadClass < 0) continue;
         // Score the closest vertex or segment rather than the centre of a long road.
@@ -155,9 +158,12 @@ function nearbyRoadNames(tiles, centre, numbersOnly) {
             x = nx; y = ny;
         }
         const score = distance + 130 * roadClass;
-        const [name, number] = refs;
-        if (number && (!rank.has(number) || score - 1000 < rank.get(number))) rank.set(number, score - 1000);
-        if (!numbersOnly && name && (!rank.has(name) || score < rank.get(name))) rank.set(name, score);
+        if (ownersOnly) {
+            if (!rank.has(owner) || score < rank.get(owner)) rank.set(owner, score);
+        } else {
+            if (number && (!rank.has(number) || score - 1000 < rank.get(number))) rank.set(number, score - 1000);
+            if (!numbersOnly && name && (!rank.has(name) || score < rank.get(name))) rank.set(name, score);
+        }
     }
     return Array.from(rank).sort((a, b) => a[1] - b[1]).slice(0, 144).map(item => item[0]);
 }
@@ -205,8 +211,10 @@ if (require.main === module && typeof process.send === 'function') {
                     packedRouting = { signature, tiles: result.tiles, geometry, roads: packRouting(result.tiles, geometry, keys) };
                 process.send({ seq, version: result.version, routingRoads: packedRouting.roads });
                 if (centre) {
-                    const roadKeys = nearbyRoadNames([[0, packedRouting.roads]], centre, numbersOnly).slice(0, 72);
-                    nextRoutingNames = { seq, version: result.version, roadKeys, routing: true };
+                    const records = [[0, packedRouting.roads]];
+                    const roadKeys = nearbyRoadNames(records, centre, numbersOnly).slice(0, 72);
+                    const owners = nearbyRoadNames(records, centre, numbersOnly, true).slice(0, 36);
+                    nextRoutingNames = { seq, version: result.version, roadKeys, owners, numbersOnly, routing: true };
                     sendNames();
                 }
             }
@@ -216,13 +224,21 @@ if (require.main === module && typeof process.send === 'function') {
     async function sendNames() {
         if (writingNames || !nextNames && !nextRoutingNames) return;
         writingNames = true;
-        const { seq, keys, version, roadKeys, poiKeys, centre, routing } = nextNames || nextRoutingNames;
+        const { seq, keys, version, roadKeys, poiKeys, centre, routing, owners, numbersOnly } = nextNames || nextRoutingNames;
         if (routing) nextRoutingNames = undefined; else nextNames = undefined;
         try {
             if (routing) {
-                if (seq !== latest) return;
-                const names = roadKeys.length ? await read.roadNames(roadKeys, version) : [];
-                if (process.connected && seq === latest) process.send({ seq, version, routingNames: names });
+                const current = () => process.connected && seq === latest;
+                if (!current()) return;
+                const nameOwners = owners.length ? await read.routingNameRefs(owners, version, current) : [];
+                if (!current()) return;
+                const requested = new Set(roadKeys);
+                for (const [, [name, number]] of nameOwners) {
+                    if (number) requested.add(number);
+                    if (!numbersOnly && name) requested.add(name);
+                }
+                const names = requested.size ? await read.roadNames(Array.from(requested), version) : [];
+                if (current()) process.send({ seq, version, routingNames: names, nameOwners });
                 return;
             }
             const [mapNames, roadNames, localPois] = await Promise.all([

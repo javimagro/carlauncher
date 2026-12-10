@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Nombres de vías que pertenecen a la tesela vecina · rama local
+
+- El índice de vecinas del bloque topológico `0x001` identifica, desde cero, la tesela propietaria de cada fragmento. Se contrastaron los atributos de los 219 enlaces referidos en tres teselas reales. El lector resuelve los nombres y los escudos después de enviar la geometría y agrupa los tramos bajo el identificador de nombre de BMW.
+- En cinco capturas con la misma cartografía y el mismo encuadre se comprobó la colocación. En la perspectiva cercana a la frontera reaparece el rótulo de la calle Vergara. El ELF final leyó las dos capas de nombres esperadas bajo QEMU Linux. Pasaron 785 pruebas y la comprobación de carga con Node 8.16.2. Quedan la lectura entre miembros cartográficos distintos y la estabilidad al mover el mapa del i4. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-la-tesela-propietaria).
+
 ## Calles en el borde de las teselas del navegador principal · rama local
 
 - La geometría ordinaria deja vacío un grupo de enlaces que BMW divide entre teselas. El lector ya dibuja cada fragmento de la geometría extendida en su propia tesela, con sus curvas, clase y estructura. En el límite de las dos teselas de València, los 49 extremos coinciden exactamente a ambos lados.

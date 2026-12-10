@@ -24,6 +24,7 @@ function unpack(line, includeBounds) {
         if (last[0]) feature.nameKey = last[0];
         if (last[1]) feature.numberKey = last[1];
         if (last[2] === 'bridge' || last[2] === 'tunnel') feature.structure = last[2];
+        if (last[3]) feature.nameOwnerKey = last[3];
     }
     return feature;
 }
@@ -35,7 +36,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let version, cachedVertices = 0, currentKeys = [], latestIds, latestAt;
     let models = [], relief = [], details = {}, mapNames = [], namesSeq = 0;
     let roadNames = new Map(), localPois = [], namesOwner;
-    let routingOwner, routingNameOwner, routing = [], routingNames = new Map();
+    let routingOwner, routingNameOwner, routing = [], routingNames = new Map(), nameOwners = new Map();
     const views = new WeakMap();
     function stop(keepTiles) {
         const previous = child;
@@ -53,6 +54,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             localPois = [];
             routing = [];
             routingNames = new Map();
+            nameOwners = new Map();
             namesSeq = 0;
             version = undefined;
             loaded = '';
@@ -95,6 +97,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     message.version === version) {
                     routingNameOwner = undefined;
                     routingNames = new Map(message.routingNames);
+                    nameOwners = new Map(Array.isArray(message.nameOwners) ? message.nameOwners : []);
                     onChange();
                 }
                 return;
@@ -144,6 +147,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     localPois = [];
                     routing = [];
                     routingNames = new Map();
+                    nameOwners = new Map();
                     namesSeq = 0;
                     version = message.version;
                 }
@@ -303,7 +307,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 cached.namesSeq = namesSeq;
                 cached.routingNames = routingNames;
                 const named = [];
-                for (const { nameKey, numberKey, kind, points, bounds, structure } of this.roads(ids)) {
+                for (const road of this.roads(ids)) {
+                    const { kind, points, bounds, structure } = road;
+                    const owner = nameOwners.get(road.nameOwnerKey);
+                    const nameKey = road.nameKey || owner && owner[0], numberKey = road.numberKey || owner && owner[1];
                     const name = roadNames.get(nameKey) || routingNames.get(nameKey);
                     const number = roadNames.get(numberKey) || routingNames.get(numberKey);
                     if (name) named.push({ id: nameKey, text: name, kind, points, bounds, structure, numberKey });
