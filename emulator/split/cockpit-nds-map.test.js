@@ -258,7 +258,7 @@ test('an obsolete tile is rejected before its coordinates are accessed; its shar
 
 test('BMD terrain distinguishes urban parks, woodland and water and preserves strip breaks', () => {
     const types = [0x9f, 0x34, 0x97, 0x84, 0x51, 0x82, 0x4a, 0x4b, 0x52, 0x59, 0x95, 0x99,
-        0x06, 0x38, 0x53, 0x54, 0x61, 0x88, 0xb1, 0xb3, 0x01];
+        0x06, 0x38, 0x53, 0x54, 0x61, 0x88, 0xb1, 0xb3, 0x01, 0x05];
     const fields = [[types.length, 8]];
     for (const type of types) {
         fields.push([type, 8], [1, 16], [0, 1], [6, 4], [100, 13], [50, 13], [3, 4], [0, 2]);
@@ -281,9 +281,11 @@ test('BMD terrain distinguishes urban parks, woodland and water and preserves st
     assert(decoded[1].points[0].longitude > decoded[0].points[2].longitude);
     assert(decoded[1].points[0].latitude > decoded[0].points[2].latitude);
     const downtown = tileId(15, 2632, 6532);
-    assert.deepEqual(decodeTerrain(blob, downtown, true, true).filter(mesh => mesh.kind === 'buildingFootprint').map(mesh => mesh.points.length), [3, 3]);
-    assert.ok(decodeTerrain(blob, downtown, true).every(mesh => mesh.kind !== 'buildingFootprint'));
-    assert.ok(decodeTerrain(blob, id, true, true).every(mesh => mesh.kind !== 'buildingFootprint'));
+    const footprintKinds = ['buildingFootprint', 'commercialFootprint'];
+    const footprints = meshes => meshes.filter(mesh => footprintKinds.includes(mesh.kind)).map(mesh => [mesh.kind, mesh.points.length]);
+    assert.deepEqual(footprints(decodeTerrain(blob, downtown, true, true)), footprintKinds.flatMap(kind => [[kind, 3], [kind, 3]]));
+    assert.deepEqual(footprints(decodeTerrain(blob, downtown, true)), []);
+    assert.deepEqual(footprints(decodeTerrain(blob, id, true, true)), []);
     assert.throws(() => decodeTerrain(blob.subarray(0, -1), id), /BMD size/);
 });
 
@@ -291,12 +293,13 @@ test('optional central terrain leaves room for complete baseline tiles', () => {
     const first = tileId(11, 40, 350), second = tileId(13, 160, 1400);
     const land = count => ({ kind: 'land', points: Array(count).fill(malta) });
     const footprints = { kind: 'buildingFootprint', points: Array(50).fill(malta) };
+    const commercial = { kind: 'commercialFootprint', points: Array(50).fill(malta) };
     const records = (kind, count) => pack([
         [first, { roads: [], terrain: [land(20000), { kind, points: Array(count).fill(malta) }] }],
-        [second, { roads: [], terrain: [land(15000), footprints] }]
+        [second, { roads: [], terrain: [land(15000), commercial, footprints] }]
     ], [second]).map(record => record[2].map(mesh => mesh[0]));
     for (const kind of ['canal', 'industrialCommercial', 'commercialArea', 'cemetery', 'animalPark', 'beach', 'education', 'healthcare']) {
-        assert.deepEqual(records(kind, 1001), [['land'], ['land', 'buildingFootprint']]);
+        assert.deepEqual(records(kind, 1001), [['land'], ['land', 'buildingFootprint', 'commercialFootprint']]);
         assert.deepEqual(records(kind, 1000), [['land', kind], ['land']]);
         assert.deepEqual(records(kind, 950), [['land', kind], ['land', 'buildingFootprint']]);
     }
@@ -319,9 +322,13 @@ test('building footprints received later augment retained base terrain', t => {
     const retained = loader.terrain([detail])[0].terrain[0];
     loader.update([detail], 62000, { viewRoads: true });
     response(['buildingFootprint']);
+    const ordinary = loader.terrain([detail])[0].terrain[1];
+    loader.update([detail], 128000, { viewRoads: true });
+    response(['commercialFootprint', 'buildingFootprint']);
     const visible = loader.terrain([detail])[0].terrain;
     assert.equal(visible[0], retained);
-    assert.deepEqual(visible.map(mesh => mesh.kind), ['land', 'buildingFootprint']);
+    assert.equal(visible[1], ordinary);
+    assert.deepEqual(visible.map(mesh => mesh.kind), ['land', 'buildingFootprint', 'commercialFootprint']);
 });
 
 test('detailed terrain can coexist with roads from a coarser tile', t => {

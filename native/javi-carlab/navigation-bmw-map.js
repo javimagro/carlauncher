@@ -3,7 +3,7 @@
 const { map } = require('./drivehub-state');
 const { world, geo, cameraProjection, streetPitch } = require('./navigation-map');
 const { createMapLoader } = require('./cockpit-map-loader');
-const { mapDetailLevel, tileWindow, tileOrigin, tileId, buildingFootprint } = require('./cockpit-nds-tiles');
+const { mapDetailLevel, tileWindow, tileOrigin, tileId, buildingTerrainKinds } = require('./cockpit-nds-tiles');
 const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('./navigation-map-roads');
 const { terrainOrder, vegetationFade, roadStyles, railwayStyle, watercourseStyle, streetLabels, labelZoomBand, poiMapZoom,
     withOpacity, day, night: dark } = require('./map-style');
@@ -76,11 +76,12 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom) {
             if (color) strip(mesh.points, color);
         }
     }
-    if (zoom > buildingZoom) {
-        const color = withOpacity(colors.buildingFootprint, Math.min(1, (zoom - buildingZoom) / .55));
-        const screen = [], ground = [0, 0];
+    if (zoom <= buildingZoom) return visible;
+    const screen = [], ground = [0, 0], opacity = Math.min(1, (zoom - buildingZoom) / .55);
+    for (const kind of buildingTerrainKinds) {
+        const color = withOpacity(colors[kind], opacity);
         for (const tile of tiles) for (const mesh of tile.terrain) {
-            if (mesh.kind !== buildingFootprint || !projection.overlaps(mesh.bounds)) continue;
+            if (mesh.kind !== kind || !projection.overlaps(mesh.bounds)) continue;
             const points = mesh.points;
             let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, i = 0;
             for (; i < points.length; i++) {

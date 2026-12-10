@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Huellas de edificios comerciales en el mapa principal · rama local
+
+- Se verificó la clase BMD `0x05` en 29 superficies de nivel 15. El mapa dibuja sus huellas al acercar y mantiene la prioridad de las huellas ordinarias y el terreno. Se comprobó la incorporación de una clase recibida tras otra y el resultado en Bonaire, Nuevo Centro, Thader y Nueva Condomina. [Evidencia y medidas](MAP_RENDERING_QUALITY_TRACKER.md#huellas-de-edificios-comerciales).
+
 ## Aparición gradual de la vegetación del navegador principal · rama local
 
 - Los parques y bosques usaban opacidad completa desde el primer dibujo de la tesela. El mapa principal regula la opacidad según el área y la perspectiva, y agrupa las tiras contiguas del mismo tipo y nivel. Se añadió una regresión con un jardín dividido entre teselas. [Método y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#aparición-progresiva-de-parques-y-bosques).

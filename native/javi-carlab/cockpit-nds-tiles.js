@@ -231,7 +231,8 @@ const mainTerrainTypes = {
     0x06: 'commercialArea', 0x38: 'industrialCommercial', 0x53: 'cemetery',
     0x54: 'recreation', 0x61: 'animalPark', 0x88: 'beach', 0xb1: 'education', 0xb3: 'healthcare'
 };
-const buildingFootprint = 'buildingFootprint';
+const buildingTerrainTypes = { 0x01: 'buildingFootprint', 0x05: 'commercialFootprint' };
+const buildingTerrainKinds = Object.values(buildingTerrainTypes);
 const detailedTerrainKinds = new Set(Object.values(detailedTerrainTypes).concat(Object.values(mainTerrainTypes)));
 
 function decodeTerrain(blob, id, landCover, mainMap = false) {
@@ -246,7 +247,8 @@ function decodeTerrain(blob, id, landCover, mainMap = false) {
         const type = read(8), length = read(16);
         const cover = landCover ? landCoverTypes[type] || detailedTerrainTypes[type] ||
             (mainMap ? mainTerrainTypes[type] : undefined) : undefined;
-        const kind = mainMap && level === 15 && type === 0x01 ? buildingFootprint : terrainTypes[type] || cover;
+        const building = mainMap && level === 15 && buildingTerrainTypes[type];
+        const kind = building || terrainTypes[type] || cover;
         for (let mesh = 0; mesh < length; mesh++) {
             if (read(1)) read(8);
             const count = group.count();
@@ -276,4 +278,5 @@ function decodeTerrain(blob, id, landCover, mainMap = false) {
     return meshes;
 }
 
-module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, roadClass, buildingFootprint, detailedTerrainKinds };
+module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, roadClass,
+    buildingTerrainKinds, detailedTerrainKinds };

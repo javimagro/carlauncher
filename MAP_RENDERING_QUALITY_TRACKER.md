@@ -49,6 +49,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD grupo 0x20, tipo 16 | Ejes hidrográficos cotejados con el IGN, incluidos cauces naturales y artificiales | Trazo continuo azul por debajo de las carreteras |
 | Otros tipos del grupo de líneas | Familias suplementarias sin identificación individual acreditada | Trazo auxiliar |
 | BMD superficie 0x01 en nivel 15 | Huellas de edificios cotejadas con fachadas de València | Silueta plana en acercamiento y por debajo de las calles |
+| BMD superficie 0x05 en nivel 15 | Huellas de edificaciones comerciales en el producto comprobado | Silueta de tono cálido en acercamiento y por debajo de las calles |
 | LME / DTM | Triángulos XYZ y relieve validado, cobertura regional | Techo de planta real en 2D o malla completa en 3D, sombra de relieve |
 | namedObjectTable 0009, 000a y 000e | Municipio, núcleo y punto con nombre, respectivamente | Nombre regional, nombre local y punto de detalle, con jerarquía según zoom |
 | BMD grupos 0x04 y 0x01, atributo 0x96, y objeto 000b | ID exacto de línea → ID de nombre → texto local | Calle alineada a la vía por clase, zoom y espacio disponible |
@@ -906,6 +907,30 @@ Se inspeccionaron comparaciones diurna y nocturna de València en perspectiva y 
 La vista recupera manzanas con geometría BMW; falta recuperar los ejes etiquetables de
 las calles que siguen ausentes. En la MGU queda comprobar coste del dibujo y del
 transporte de órdenes, cadencia de presentación y cobertura con el mapa instalado.
+
+### Huellas de edificios comerciales
+
+Se aislaron 29 superficies de la clase `0x05` en el BMD de nivel 15 de la muestra NHE19.
+El 93,4 % de su área cae en recintos BMW `0x06` de nivel 13. Las huellas coinciden con
+Bonaire, Nuevo Centro, Nueva Condomina y Thader. Dentro de los polígonos y en sus accesos
+se comprobaron POI BMW con nombres de los centros o de sus locales. Una de las dos huellas
+exteriores tiene un supermercado en el límite. La clasificación de los edificios ordinarios
+sigue usando la geometría `0x01` y la altura de los modelos BMW cuando está disponible.
+[Plano de Bonaire](https://bonaire.es/wp-content/uploads/2025/06/BO_Guia-Usuario-2025.pdf#page=5).
+[Inventario de centros comerciales de Murcia](https://itrem.carm.es/es/centros_comerciales/).
+
+Las huellas comerciales entran después de las huellas ordinarias en el presupuesto de
+geometría. Al recibir una clase que faltaba, el cliente la añade a la tesela conservando
+las huellas que ya tenía. En planta y en perspectiva se dibujan en el suelo, bajo las vías,
+con opacidad gradual desde zoom 16,25.
+
+Se compararon cuatro escenas con el commit 1eb5ef6, dos en planta y dos en perspectiva.
+En Bonaire se recibieron 38 tiras comerciales que antes se omitían. En Nuevo Centro
+llegaron 12 tiras junto con las mismas 3.237 tiras ordinarias. En el replay con 90 fotogramas
+por escena, el p95 de generación en Node 8.16.2 pasó de 2,57 a 4,03 ms en Bonaire y de
+9,54 a 9,33 ms en Nuevo Centro. Las palabras de órdenes pasaron de 8.624 a 9.845 y de
+42.200 a 42.728, respectivamente. Son medidas de generación de órdenes en PC.
+Queda verificar cobertura y cadencia en el i4.
 
 ### Calles ausentes de la capa de dibujo en Ciutat Vella
 
