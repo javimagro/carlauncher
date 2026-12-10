@@ -5,7 +5,9 @@ const { world, geo, cameraProjection, streetPitch } = require('./navigation-map'
 const { createMapLoader } = require('./cockpit-map-loader');
 const { mapDetailLevel, tileWindow, tileOrigin, tileId, buildingFootprint } = require('./cockpit-nds-tiles');
 const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('./navigation-map-roads');
-const { terrainOrder, roadStyles, railwayStyle, watercourseStyle, streetLabels, labelZoomBand, poiMapZoom, withOpacity, day, night: dark } = require('./map-style');
+const { terrainOrder, vegetationFade, roadStyles, railwayStyle, watercourseStyle, streetLabels, labelZoomBand, poiMapZoom,
+    withOpacity, day, night: dark } = require('./map-style');
+const { createVegetation } = require('./navigation-map-vegetation');
 const { prepareMesh, prepareRelief, drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
 const { maxCells } = require('./navigation-nds-pois');
 const { reliefKeys } = require('./navigation-nds-relief');
@@ -33,8 +35,9 @@ function orderedTerrain(terrain) {
     return ordered;
 }
 
-function drawMapTerrain(cv, projection, tiles, colors, zoom) {
+function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom) {
     let visible = false;
+    const vegetationColors = new Map();
     function paint(points, color, footprint) {
         if (points.length < 3) return;
         const left = area.x, right = left + area.w, top = area.y, bottom = top + area.h;
@@ -56,7 +59,21 @@ function drawMapTerrain(cv, projection, tiles, colors, zoom) {
     for (const tile of tiles) {
         strip(tile.corners, colors.sea);
         for (const mesh of orderedTerrain(tile.terrain)) {
-            if (projection.overlaps(mesh.bounds)) strip(mesh.points, colors[mesh.kind]);
+            if (!projection.overlaps(mesh.bounds)) continue;
+            let color = colors[mesh.kind];
+            const fade = vegetationFade[mesh.kind];
+            const surface = fade && vegetation.get(mesh);
+            if (surface) {
+                if (!vegetationColors.has(surface)) {
+                    const [minimum, full] = fade;
+                    const area = surface.area * projection.areaScale(surface.centre);
+                    const progress = Math.max(0, Math.min(1, (area - minimum) / (full - minimum)));
+                    const opacity = progress * progress * (3 - 2 * progress);
+                    vegetationColors.set(surface, Math.round(255 * opacity) ? withOpacity(color, opacity) : null);
+                }
+                color = vegetationColors.get(surface);
+            }
+            if (color) strip(mesh.points, color);
         }
     }
     if (zoom > buildingZoom) {
@@ -106,6 +123,7 @@ function boundsIntersection(projection, box) {
 
 function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
+    let vegetation = createVegetation();
     let recording;
     let rawModels, buildings, rawRelief, relief;
     let rawNames, namesTerrain, surfaceNames;
@@ -118,6 +136,7 @@ function createBmwMap(invalidate, start) {
     }
     function close() {
         source.close();
+        vegetation = createVegetation();
         active = ready = false;
         windowKey = tileKey = renderKey = tiles = window = projection = undefined;
         nextReadAt = 0;
@@ -178,7 +197,8 @@ function createBmwMap(invalidate, start) {
                 recording.clip(area.x, area.y, area.w, area.h);
                 recording.fillRect(area.x, area.y, area.w, area.h, colors.terrain.land);
                 const boundedProjection = Object.assign({ overlaps: boundsIntersection(projection, window) }, projection);
-                const terrain = drawMapTerrain(recording, boundedProjection, source.terrain(tiles), colors.terrain, zoom);
+                const groundTiles = source.terrain(tiles);
+                const terrain = drawMapTerrain(recording, boundedProjection, groundTiles, vegetation(groundTiles), colors.terrain, zoom);
                 if (camera.perspective) {
                     const ground = source.relief();
                     if (ground !== rawRelief) {

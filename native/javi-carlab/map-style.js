@@ -5,6 +5,8 @@ const terrainOrder = ['land', 'protected', 'urban', 'industrialCommercial', 'com
     'woodland', 'park', 'cemetery', 'animalPark', 'recreation',
     'airfield', 'runway', 'beach', 'water', 'canal', 'coastalWater'];
 const roadOrder = ['minorAccess', 'service', 'road', 'local', 'linked', 'collector', 'arterial', 'highway'];
+// Projected square pixels for invisible and fully opaque vegetation.
+const vegetationFade = { park: [12, 120], woodland: [8, 80] };
 const stops = [10, 12, 14, 16, 18, 19.2];
 
 // Logical pixels at the vehicle plane. The central perspective compresses
@@ -160,5 +162,5 @@ function routeStyle(zoom, dark) {
     return Object.assign({ width, outer: width + 3.5 }, route[dark ? 'night' : 'day']);
 }
 
-module.exports = { terrainOrder, roadOrder, roadStyles, railwayStyle, watercourseStyle, withOpacity, day, night,
+module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, watercourseStyle, withOpacity, day, night,
     labelZoomBand, placeLabels, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyles, localPoiColor, poiMapZoom };

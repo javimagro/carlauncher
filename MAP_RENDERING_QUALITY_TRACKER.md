@@ -506,6 +506,35 @@ de 90 posiciones con Node 8.16.2 el p95 de preparación de dibujo pasó de 4,24 
 la Malvarrosa, de 4,65 a 5,42 ms en Les Bovetes y de 6,05 a 5,78 ms en el Postiguet.
 Las comparaciones usan el renderizador de software del PC. Queda medir presentación en la MGU.
 
+### Aparición progresiva de parques y bosques
+
+El mapa principal dibujaba cada tira verde con opacidad completa al entrar su tesela. El
+clasificador agrupa las tiras de parque `0x51` y bosque `0x82` que comparten un borde
+BMW al mismo nivel. Calcula el área de los triángulos y su centro en Mercator una vez por
+conjunto de mallas. Reutiliza el cálculo si se mueve la cámara o llega una respuesta de nombres
+y las mallas siguen siendo las mismas.
+
+El área estimada en pantalla se obtiene a partir de la escala y de la perspectiva a la altura
+del centro del polígono. El parque se funde de 12 a 120 píxeles cuadrados lógicos y el
+bosque de 8 a 80. La curva de suavizado conserva el mismo color en todos los trozos de una
+superficie. El área considera el contorno completo de las teselas cargadas, por lo que un jardín
+que entra lateralmente mantiene su opacidad al quedar cortado por el panel. Las zonas protegidas
+conservan su presencia en la vista regional.
+
+La regresión emite órdenes de dibujo desde el mapa principal con un jardín partido por dos
+teselas de nivel 13. Comprueba el bosque visible en la vista abierta, la opacidad común
+intermedia, el relleno completo al acercarse y la atenuación por perspectiva.
+
+Se comparó con 4b08e7f en seis escenas con cartografía BMW. En un jardín de València, a zoom
+14,55 el píxel central de día pasó de RGB 196/228/201 a 211/230/214. A zoom 15,2 los dos
+dibujos recuperan el mismo verde 196/228/201. También se compararon Benimaclet, Sierra Espuña
+y l’Albufera en perspectiva. En el replay con 90 fotogramas por escena y Node 8.16.2 el p95
+de preparación de dibujo pasó de 19,08 a 18,47 ms a 14,55, de 10,75 a 12,93 ms a 15,2 y
+de 62,72 a 61,55 ms en Benimaclet. El volumen mediano de comandos se mantuvo en cinco
+escenas y pasó de 156.705 a 156.658 palabras en Benimaclet. Se midió con la ventana de
+cartografía cargada. El coste de recambiar las teselas, el transporte y la cadencia de
+presentación requieren comprobación en la MGU.
+
 ### Cauces de agua lineales
 
 En las mismas 14 teselas de contraste se midió la longitud de los trazos del grupo 0x20 a

@@ -112,6 +112,12 @@ function cameraProjection(camera) {
     function strokeScale(screenY) {
         return clamp(1 + (screenY - y) * depth / vertical, 0.55, 1.35);
     }
+    function areaScale([px, py]) {
+        if (!depth) return scale * scale;
+        const down = groundWorld(px, py)[1], weight = Math.max(0.1, 1 - down * depth);
+        // The determinant of the screen projection on the ground plane.
+        return scale * scale * vertical / (weight * weight * weight);
+    }
     function elevated(point, metres) {
         const [across, down] = ground(point);
         const up = metres * pixelsPerMetre;
@@ -144,7 +150,7 @@ function cameraProjection(camera) {
         return (polygon.length === 4 ? [polygon[0], polygon[1], polygon[3], polygon[2]] : polygon).map(projectVertex);
     }
     return { ground, groundInto, groundWorld, groundBounds, near, display, displayInto, toWorld,
-        screen, segment, clipTriangle, scale, strokeScale, elevated };
+        screen, segment, clipTriangle, scale, strokeScale, areaScale, elevated };
 }
 function project(point, camera) {
     return cameraProjection(camera).screen(point);

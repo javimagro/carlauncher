@@ -234,6 +234,8 @@ principal agrupa tramos de igual nombre, clase y altura con extremos
 comunes para la colocación. La capa de líneas conserva sus tramos originales.
 [Geometría de guiado y validación visual](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
 
+`navigation-map-vegetation.js` agrupa mallas contiguas de parque y bosque al mismo nivel y conserva área y centro mientras sigue vigente el conjunto de teselas. El dibujo del mapa principal usa la proyección de esa área para calcular el fundido. La caché pertenece a la instancia del mapa y se libera al cerrarla. [Mediciones y prueba de borde de tesela](MAP_RENDERING_QUALITY_TRACKER.md#aparición-progresiva-de-parques-y-bosques).
+
 Las sesiones OAP de búsqueda, cálculo y detalle tienen propietarios independientes. La ficha de cargador seleccionada abre una sola suscripción privada a POISearch. Cada evento debe corresponder a su sesión y al identificador completo del POI. El dibujo guarda los comandos de la ruta por geometría y cámara. El atlas y los registros de imagen se liberan al cerrar la sesión que los creó.
 
 La cámara central guarda su orientación en las preferencias de BMWLauncher y aplica zoom por velocidad durante el seguimiento. El cuadro mantiene una interpolación independiente. Una lectura regional incompleta publica la geometría válida sin dar la tesela por completa. Una lectura posterior puede completar sus calles y terreno dentro del mismo producto NDS.

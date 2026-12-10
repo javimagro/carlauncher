@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Aparición gradual de la vegetación del navegador principal · rama local
+
+- Los parques y bosques usaban opacidad completa desde el primer dibujo de la tesela. El mapa principal regula la opacidad según el área y la perspectiva, y agrupa las tiras contiguas del mismo tipo y nivel. Se añadió una regresión con un jardín dividido entre teselas. [Método y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#aparición-progresiva-de-parques-y-bosques).
+
 ## Arenales costeros en el mapa principal · rama local
 
 - La clase BMW `0x88` coincide con playas como la Malvarrosa, el Postiguet y Les Bovetes. La arena se distingue del suelo general y del azul del agua en los dos temas. Se compararon las tres localizaciones en el PC. [Evidencia y medidas](MAP_RENDERING_QUALITY_TRACKER.md#playas-y-dunas).

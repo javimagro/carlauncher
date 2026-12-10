@@ -41,6 +41,11 @@
       "mode": "0644"
     },
     {
+      "path": "navigation-map-vegetation.js",
+      "from": "navigation-map-vegetation.js",
+      "mode": "0644"
+    },
+    {
       "path": "navigation-nds-names.js",
       "from": "navigation-nds-names.js",
       "mode": "0644"

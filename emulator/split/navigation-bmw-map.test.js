@@ -7,6 +7,7 @@ const { createBmwMap, streetZoom } = require('../../native/javi-carlab/navigatio
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
 const { cameraProjection, clipSegment, geo, world } = require('../../native/javi-carlab/navigation-map');
+const { tileId } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { degrees } = require('../../native/javi-carlab/navigation-nds-mesh');
 const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
@@ -45,6 +46,47 @@ function deliver(child) {
                 ['canal', 40410010, -3700000, 40410010, -3699000, 40410050, -3700000],
                 ['protected', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800]]]] });
 }
+
+test('small gardens fade with projected area and adjacent tiles use the same opacity', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const level = 13, spacing = 180 / (2 ** level);
+    const x = Math.floor(location.longitude / spacing), y = Math.floor(location.latitude / spacing);
+    const border = Math.round(x * spacing * 1e6), longitude = border / 1e6;
+    const cv = new Recorder(1960, 520), pose = { ...location, longitude, viewport: map, zoom: 13.95 };
+    const parkColor = pack(styles.day.terrain.park), forestColor = pack(styles.day.terrain.woodland);
+    const alpha = (frame, color) => [...new Set(frame.filter(word => word >>> 8 === color >>> 8)
+        .map(word => word & 255))];
+    engine.update(pose, true, 1000);
+    const request = child.requests.at(-1), west = tileId(level, x - 1, y), east = tileId(level, x, y);
+    assert.ok(request.keys.includes(west) && request.keys.includes(east));
+    const garden = [
+        ['park', 40409930, border - 70, 40410070, border - 70, 40409930, border, 40410070, border],
+        ['park', 40409930, border, 40410070, border, 40409930, border + 70, 40410070, border + 70]
+    ];
+    const forest = ['woodland', 40409000, border - 4000, 40413000, border - 4000, 40409000, border - 1000];
+    child.emit('message', { seq: request.seq, version: 'test',
+        tiles: [[west, [], [garden[0], forest]], [east, [], [garden[1]]]] });
+    const frame = (zoom, perspective = false, latitude = location.latitude) => {
+        engine.update({ ...pose, zoom, perspective, pitch: 60, latitude }, true, 1001);
+        engine.draw(cv.reset(), false);
+        return cv.words().slice();
+    };
+    const overview = frame(13.95);
+    assert.deepEqual(alpha(overview, parkColor), []);
+    assert.deepEqual(alpha(overview, forestColor), [255]);
+    const middle = frame(15.85), intermediate = alpha(middle, parkColor);
+    assert.equal(intermediate.length, 1);
+    assert.ok(intermediate[0] > 0 && intermediate[0] < 255, 'the garden uses a single intermediate fill');
+    assert.equal(middle.filter(word => word === ((parkColor & ~255) | intermediate[0]) >>> 0).length, 12,
+        'both halves of the garden receive the same fill');
+    const near = alpha(frame(16.2), parkColor);
+    assert.equal(near.length, 1);
+    assert.ok(near[0] > intermediate[0] && near[0] < 255);
+    assert.deepEqual(alpha(frame(17), parkColor), [255]);
+    const distant = alpha(frame(16.2, true, location.latitude - .004), parkColor);
+    assert.ok(distant.length === 0 || distant[0] < near[0], 'perspective reduces the projected area');
+});
 
 test('supplemental BMW geometry is optional and a delayed reply cannot replace the next window', () => {
     const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
