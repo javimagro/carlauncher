@@ -5,6 +5,7 @@ const path = require('path');
 const { bitReader, readRecords, skipAttributes, skipTextureDescriptor } = require('./navigation-nds-mesh');
 const { tileId, tileOrigin } = require('./cockpit-nds-tiles');
 const partitions = { 9: [117, 81], 10: [56, 39], 11: [27, 19] };
+const maxReliefTiles = 24, maxReliefVertices = 2048, maxReliefFaces = 6000;
 
 function reliefKeys(keys, zoom) {
     const level = Math.max(9, Math.min(11, Math.floor(zoom - 3)));
@@ -13,7 +14,7 @@ function reliefKeys(keys, zoom) {
         const origin = tileOrigin(id), shift = Math.pow(2, origin.level - level);
         result.add(tileId(level, Math.floor(origin.x / shift), Math.floor(origin.y / shift)));
     }
-    return Array.from(result).slice(0, 24);
+    return Array.from(result).slice(0, maxReliefTiles);
 }
 
 function parseStrip(bits, pointCount, emit) {
@@ -45,7 +46,7 @@ function decodeRelief(blob, id, altitude) {
     if (flags !== 0 || exponent !== 0) throw Error('NDS relief encoding');
     bits.align();
     const count = bits.var32(), half = Math.pow(2, 30 - level);
-    if (count < 3 || count > 2048) throw Error('NDS relief vertices');
+    if (count < 3 || count > maxReliefVertices) throw Error('NDS relief vertices');
     const cx = (2 * x + 1) * half, cy = (2 * y + 1) * half;
     const points = [];
     for (let i = 0; i < count; i++) {
@@ -93,29 +94,39 @@ function createReliefSource(run) {
     const cache = new Map();
     return async function readRelief(keys, mapDirectory, mapVersion) {
         if (mapVersion !== version) {
-            version = mapVersion;
-            cache.clear();
             const dir = path.join(path.dirname(mapDirectory), 'TE__');
-            const files = await new Promise(resolve => fs.readdir(dir, (error, names) => resolve(error ? [] : names)));
-            const terrain = files.filter(name => /^NDE__[A-Z0-9]+\.NDS$/.test(name));
-            const products = files.filter(name => /^0TE__[A-Z0-9]+\.NDS$/.test(name));
-            member = undefined;
-            if (terrain.length === 1 && products.length === 1) {
-                try {
+            let nextMember;
+            try {
+                const files = await new Promise((resolve, reject) => fs.readdir(dir, (error, names) => {
+                    if (error && error.code !== 'ENOENT') reject(error);
+                    else resolve(names || []);
+                }));
+                const terrain = files.filter(name => /^NDE__[A-Z0-9]+\.NDS$/.test(name));
+                const products = files.filter(name => /^0TE__[A-Z0-9]+\.NDS$/.test(name));
+                if (terrain.length === 1 && products.length === 1) {
                     const metadata = await run(['relief-metadata', path.join(dir, products[0])], 500);
-                    if (metadata.length > 8) member = path.join(dir, terrain[0]);
-                } catch (_) { /* The active map may have no digital terrain product. */ }
-            }
+                    if (metadata.length > 8) nextMember = path.join(dir, terrain[0]);
+                }
+            } catch (_) { return { reliefIncomplete: true }; }
+            version = mapVersion;
+            member = nextMember;
+            cache.clear();
         }
-        if (!member || !keys.length) return [];
-        const missing = keys.filter(key => !cache.has(key));
+        if (!member || !keys.length) return { relief: [], reliefSignature: '' };
+        const selected = Array.from(new Set(keys));
+        // Keep this window's cached tiles when a new set pushes older ones out.
+        for (const key of selected) if (cache.has(key)) {
+            const mesh = cache.get(key);
+            cache.delete(key);
+            cache.set(key, mesh);
+        }
+        const missing = selected.filter(key => !cache.has(key));
         if (missing.length) {
             let rows;
             try { rows = readRecords(await run(['relief', member].concat(missing.map(String)), 850)); }
-            catch (_) { /* A temporary read error should not fill the cache with misses. */ }
+            catch (_) { return { reliefIncomplete: true }; }
             for (const key of missing) {
                 let mesh;
-                if (!rows) break;
                 const row = rows.get(key);
                 if (row && row.length > 12 && row.readInt32LE(4) === 0 && row.readUInt32LE(8) === row.length - 12) {
                     try { mesh = decodeRelief(row.slice(12), key, row.readInt32LE(0)); }
@@ -125,16 +136,17 @@ function createReliefSource(run) {
                 cache.set(key, mesh);
             }
         }
-        const result = [];
-        let budget = 6000;
-        for (const key of keys) {
+        const relief = [], signature = [];
+        let budget = maxReliefFaces;
+        for (const key of selected) {
             const mesh = cache.get(key);
             if (!mesh || mesh.indices.length / 3 > budget) continue;
             budget -= mesh.indices.length / 3;
-            result.push(mesh);
+            relief.push(mesh);
+            signature.push(key);
         }
-        return result;
+        return { relief, reliefSignature: signature.join(',') };
     };
 }
 
-module.exports = { createReliefSource, decodeRelief, reliefKeys };
+module.exports = { createReliefSource, decodeRelief, reliefKeys, maxReliefTiles, maxReliefVertices, maxReliefFaces };

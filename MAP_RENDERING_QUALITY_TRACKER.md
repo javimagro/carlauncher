@@ -1222,6 +1222,43 @@ observados del auxiliar incluyen lectura y codificación y variaron
 entre escenas. Queda medir la llegada de los modelos y la cadencia
 de presentación en la unidad.
 
+### Carga y continuidad del relieve
+
+El mapa principal calculaba las normales durante el primer dibujo de
+cada respuesta DTM. Los cambios de nombres o de puntos de interés podían
+volver a enviar la misma geometría. Ahora el auxiliar calcula la luz una
+vez para la selección. Los vértices XYZ coincidentes acumulan las
+normales de todas las teselas seleccionadas antes del empaquetado. El
+paquete contiene coordenadas BMW enteras, contraste de doble precisión
+e índices de caras. La selección conserva su límite de 24 teselas y
+6.000 caras.
+
+El cliente anuncia el producto y la firma de la selección que tiene
+disponible. Cuando coinciden, el auxiliar omite la geometría. Una
+lectura incompleta o un paquete corrupto del mismo producto conserva
+las mallas válidas y acorta el plazo de renovación a cinco segundos.
+El cambio de producto descarta la caché anterior.
+
+| Vista BMW | Teselas | Bytes de relieve antes → ahora | Recepción y preparación p95 antes → ahora |
+| --- | ---: | ---: | ---: |
+| Sierra Espuña | 9 | 45.638 → 35.276 | 14,76 → 2,75 ms |
+| Teide | 24 | 77.168 → 61.437 | 9,46 → 2,32 ms |
+| València | 9 | 12.244 → 10.844 | 2,03 → 0,18 ms |
+| Sierra de Guadarrama | 24 | 119.452 → 91.113 | 15,48 → 2,19 ms |
+| Benidorm | 9 | 30.879 → 25.732 | 5,15 → 0,63 ms |
+
+Prueba en Windows con Node 8.16.2, las dos versiones del productor
+del mapa y el mismo lector NDS sobre archivos BMW. Se alternaron las
+variantes durante 145 fotogramas por vista, con 25 de calentamiento.
+La medición incluye el parseo JSON y la preparación en el cliente.
+Se comprobaron los índices, las coordenadas y el sombreado por
+vértice, y coincidieron todos los comandos de los 725 fotogramas
+con cámara y tema variables. La vista de València conservó su
+relieve por debajo del umbral de sombreado. En las cinco vistas
+la consulta de nombres posterior conservó la misma selección
+y el auxiliar omitió el paquete. Quedan la latencia completa y
+la cadencia real al cambiar de zona en la MGU.
+
 ### Huellas de edificios comerciales
 
 Se aislaron 29 superficies de la clase `0x05` en el BMD de nivel 15 de la muestra NHE19.

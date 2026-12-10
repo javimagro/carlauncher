@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Relieve BMW preparado en el auxiliar · rama local
+
+- Al renovar los nombres o los puntos de interés, el mapa principal recibía de nuevo el relieve y recalculaba sus pendientes en el primer dibujo. El auxiliar calcula la iluminación conjunta de las teselas, conserva la continuidad de sus bordes y omite el paquete si la selección ya está cargada.
+- El mapa conserva el último relieve válido del mismo producto durante una lectura incompleta y vuelve a comprobarla transcurridos cinco segundos. Una selección vacía confirmada reemplaza el relieve anterior.
+- Con el lector de producción y Node 8.16.2 coincidieron los comandos de relieve en 725 fotogramas. En Guadarrama el p95 local de recepción y preparación pasó de 15,48 a 2,19 ms. Pasaron las 801 pruebas del emulador. Queda medir el cambio de zona en el i4. [Método y resultados](MAP_RENDERING_QUALITY_TRACKER.md#carga-y-continuidad-del-relieve).
+
 ## Mallas BMW preparadas en el auxiliar · rama local
 
 - La interfaz del mapa principal recibe la proyección inicial y la iluminación ya calculadas. Los modelos comparten vértices XYZ repetidos y se conservan cuando vuelve la misma selección o llega un paquete inválido.

@@ -5,6 +5,7 @@ const { tileOrigin, buildingTerrainKinds, detailedTerrainKinds } = require('./co
 const { maxCells } = require('./navigation-nds-pois');
 const { localPoiStyle } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
+const { maxReliefTiles } = require('./navigation-nds-relief');
 
 const networkOrder = ['highway', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse'];
 function viewBounds(keys) {
@@ -193,7 +194,7 @@ if (require.main === module && typeof process.send === 'function') {
     const read = createSource(process.argv.length > 3 ? { root: process.argv[2], binary: process.argv[3] } : undefined);
     let active = false, readingModels = false, writingNames = false, nextNames, nextRoutingNames;
     let readingRouting = false, nextRouting, latest, packedRouting;
-    let packModelMeshes;
+    let packModelMeshes, packReliefMeshes;
     function modelPayload(result, packets, knownSignature) {
         if (!result || !Array.isArray(result.models)) return {};
         const payload = { modelSignature: result.modelSignature, modelsLimited: result.modelsLimited,
@@ -208,6 +209,18 @@ if (require.main === module && typeof process.send === 'function') {
             } catch (_) { payload.modelsIncomplete = true; }
         }
         return payload;
+    }
+
+    function reliefPayload(result, known) {
+        if (result.reliefIncomplete) return { reliefIncomplete: true };
+        if (!result.relief) return {};
+        const { reliefSignature } = result;
+        if (known && known.version === result.version && known.signature === reliefSignature)
+            return { reliefSignature };
+        try {
+            if (!packReliefMeshes) packReliefMeshes = require('./navigation-relief-packet').packReliefMeshes;
+            return { relief: packReliefMeshes(result.relief), reliefSignature };
+        } catch (_) { return { reliefIncomplete: true }; }
     }
 
     async function sendRouting() {
@@ -290,7 +303,7 @@ if (require.main === module && typeof process.send === 'function') {
         latest = request.seq;
         nextRoutingNames = undefined;
         try {
-            const relief = Array.isArray(request.relief) && request.relief.length <= 24 &&
+            const relief = Array.isArray(request.relief) && request.relief.length <= maxReliefTiles &&
                 request.relief.every(key => Number.isInteger(key) && (key | 0) === key) ? request.relief : undefined;
             const viewRoads = request.viewRoads === true;
             const result = await read(request.keys, { models: request.models === true && !readingModels,
@@ -300,7 +313,7 @@ if (require.main === module && typeof process.send === 'function') {
             const centre = request.names === true && viewRoads && Array.isArray(coordinates) && coordinates.length === 2 &&
                 coordinates.every(value => Number.isInteger(value) && Math.abs(value) <= 180e6) ? coordinates : undefined;
             if (process.connected) process.send(Object.assign({ seq: request.seq, tiles, version: result.version,
-                relief: result.relief, incomplete: result.incomplete }, modelPayload(result, request.modelPackets)));
+                incomplete: result.incomplete }, modelPayload(result, request.modelPackets), reliefPayload(result, request.knownRelief)));
             nextRouting = viewRoads && request.keys.some(key => tileOrigin(key).level >= 13) ?
                 { seq: request.seq, keys: request.keys, result, centre, numbersOnly: request.roadNumbersOnly === true } : undefined;
             sendRouting();

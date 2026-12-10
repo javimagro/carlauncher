@@ -8,7 +8,7 @@ const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('./naviga
 const { terrainOrder, vegetationFade, roadStyles, railwayStyle, watercourseStyle, streetLabels, labelZoomBand, poiMapZoom,
     withOpacity, day, night: dark } = require('./map-style');
 const { createVegetation } = require('./navigation-map-vegetation');
-const { prepareRelief, drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
+const { drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
 const { unpackModelMeshes } = require('./navigation-model-packet');
 const { maxCells } = require('./navigation-nds-pois');
 const { reliefKeys } = require('./navigation-nds-relief');
@@ -151,7 +151,7 @@ function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
     let vegetation = createVegetation();
     let recording;
-    let rawModels, rawRelief, relief, referenceModelCamera, buildings = [], modelView = 0;
+    let rawModels, referenceModelCamera, buildings = [], modelView = 0;
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
     let camera, projection, window, level, windowKey, tileKey, tiles, renderKey, nextReadAt = 0, active = false;
     let ready = false;
@@ -167,7 +167,7 @@ function createBmwMap(invalidate, start) {
         windowKey = tileKey = renderKey = tiles = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
-        rawModels = rawRelief = relief = referenceModelCamera = undefined;
+        rawModels = referenceModelCamera = undefined;
         buildings = [];
         rawNames = namesTerrain = surfaceNames = labelTiles = labelCoverage = undefined;
     }
@@ -244,14 +244,7 @@ function createBmwMap(invalidate, start) {
                 const boundedProjection = Object.assign({ overlaps: boundsIntersection(projection, window) }, projection);
                 const groundTiles = source.terrain(tiles);
                 const terrain = drawMapTerrain(recording, boundedProjection, groundTiles, vegetation(groundTiles), colors.terrain, zoom);
-                if (camera.perspective) {
-                    const ground = source.relief();
-                    if (ground !== rawRelief) {
-                        relief = prepareRelief(ground);
-                        rawRelief = ground;
-                    }
-                    drawMapRelief(recording, area, projection, relief, colors.relief);
-                }
+                if (camera.perspective) drawMapRelief(recording, area, projection, source.relief(), colors.relief);
                 if (zoom >= buildingZoom) {
                     const models = source.models();
                     if (models !== rawModels) {

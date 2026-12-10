@@ -121,6 +121,47 @@ test('supplemental BMW geometry is optional and a delayed reply cannot replace t
     } finally { loader.close(); }
 });
 
+test('BMW relief survives a label refresh or an incomplete read and expires with the map product', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const { packReliefMeshes } = require('../../native/javi-carlab/navigation-relief-packet');
+    const ids = [tileId(15, -674, 7356)], cell = tileId(11, -43, 459);
+    const relief = packReliefMeshes([{ points: [[-44000000, 480000000, 10000],
+        [-43980000, 480000000, 18000], [-44000000, 480020000, 15000]], indices: [0, 1, 2] }]);
+    const layers = { viewRoads: true, relief: [cell] };
+    const update = (now, extra) => {
+        loader.update(ids, now, { ...layers, ...extra });
+        return child.requests.at(-1);
+    };
+    const reply = (request, data, version = 'v1') => child.emit('message', {
+        seq: request.seq, tiles: [[ids[0], [['arterial', 40410000, -3703000, 40410000, -3697000]], []]],
+        version, ...data
+    });
+
+    const initial = update(0);
+    reply(initial, { relief, reliefSignature: String(cell) });
+    const retained = loader.relief();
+    assert.equal(retained[0].faces.length, 1);
+    const labels = update(1000, { names: true });
+    assert.deepEqual(labels.knownRelief, { version: 'v1', signature: String(cell) });
+    reply(labels, { reliefSignature: String(cell) });
+    assert.equal(loader.relief(), retained);
+    const partial = update(2000, { names: true, roadNameCentre: [40410000, -3700000] });
+    reply(partial, { relief: [], reliefIncomplete: true });
+    assert.equal(loader.relief(), retained);
+    assert.equal(update(6900, { names: true, roadNameCentre: [40410000, -3700000] }), partial);
+    const retry = update(7000, { names: true, roadNameCentre: [40410000, -3700000] });
+    assert.notEqual(retry, partial);
+    reply(retry, { relief: ['truncated'], reliefSignature: 'changed' });
+    assert.equal(loader.relief(), retained);
+    const replacement = update(8000);
+    assert.deepEqual(replacement.knownRelief, { version: 'v1', signature: String(cell) });
+    reply(replacement, { relief: [], reliefSignature: '' }, 'v2');
+    assert.deepEqual(loader.relief(), []);
+    assert.deepEqual(update(9000, { names: true }).knownRelief, { version: 'v2', signature: '' });
+});
+
 test('a change of model view refreshes only the limited 3D selection and rejects an obsolete reply', t => {
     const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
     const child = worker(), loader = createMapLoader({ start: () => child });

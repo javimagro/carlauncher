@@ -611,6 +611,11 @@
       "mode": "0644"
     },
     {
+      "path": "navigation-relief-packet.js",
+      "from": "navigation-relief-packet.js",
+      "mode": "0644"
+    },
+    {
       "path": "navigation-ui.js",
       "from": "navigation-ui.js",
       "mode": "0644"

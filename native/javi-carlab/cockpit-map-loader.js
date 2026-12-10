@@ -56,7 +56,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let child, pending, sequence = 0, retryAt = 0, loadedUntil = 0;
     let wanted = '', loaded = '', state = 'waiting', tiles = new Map(), revision = 0;
     let version, cachedVertices = 0, currentKeys = [], latestIds, latestAt;
-    let models = [], relief = [], details = {}, mapNames = [], namesSeq = 0;
+    let models = [], relief = [], reliefSignature, unpackReliefMeshes, details = {}, mapNames = [], namesSeq = 0;
     let modelPending, modelView, attemptedModelView, modelSignature, modelsLimited = false;
     let modelRevision = 0, nextModelAt = 0;
     let roadNames = new Map(), localPois = [], namesOwner;
@@ -99,6 +99,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             modelsLimited = false;
             nextModelAt = 0;
             relief = [];
+            reliefSignature = undefined;
             mapNames = [];
             roadNames.clear();
             localPois = [];
@@ -194,7 +195,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     routingOwner = completed.viewRoads ? completed : undefined;
                     routingNameOwner = undefined;
                 }
-                loadedUntil = completed.now + (message.incomplete ? 5000 : 60000);
+                loadedUntil = completed.now + (message.incomplete || message.reliefIncomplete ? 5000 : 60000);
                 if (message.version !== version) {
                     tiles.clear();
                     cachedVertices = 0;
@@ -203,6 +204,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     modelsLimited = false;
                     finishModelRequest();
                     relief = [];
+                    reliefSignature = undefined;
                     mapNames = [];
                     roadNames.clear();
                     localPois = [];
@@ -213,7 +215,15 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     version = message.version;
                 }
                 if (!stale && completed.models) acceptModels(message, completed.modelView);
-                if (!stale && completed.relief) relief = Array.isArray(message.relief) ? message.relief : [];
+                if (!stale && completed.relief && !message.reliefIncomplete && Array.isArray(message.relief) &&
+                    (reliefSignature === undefined || message.reliefSignature !== reliefSignature)) {
+                    if (!unpackReliefMeshes) unpackReliefMeshes = require('./navigation-relief-packet').unpackReliefMeshes;
+                    const prepared = unpackReliefMeshes(message.relief);
+                    if (prepared) {
+                        relief = prepared;
+                        reliefSignature = message.reliefSignature;
+                    } else loadedUntil = completed.now + 5000;
+                }
                 for (const [id, lines, meshes, roadSlice] of message.tiles) {
                     if ((useful && !useful.has(id)) || (!lines.length && !meshes.length)) continue;
                     const old = tiles.get(id);
@@ -294,7 +304,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (details.roadNameCentre) message.roadNameCentre = details.roadNameCentre;
         if (details.roadNumbersOnly) message.roadNumbersOnly = true;
         if (details.poiKeys) message.poiKeys = details.poiKeys;
-        if (details.relief) message.relief = details.relief;
+        if (details.relief) {
+            message.relief = details.relief;
+            if (reliefSignature !== undefined) message.knownRelief = { version, signature: reliefSignature };
+        }
         worker.send(message, error => {
             if (error && child === worker && pending && pending.seq === seq) {
                 retryAt = now + 5000;

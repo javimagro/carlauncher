@@ -184,3 +184,27 @@ test('BMW relief uses the two surface strips and shades the actual altitude chan
     assert.equal(drawn.length, 2);
     assert.ok(new Set(drawn.flat().map(color => color.join(','))).size > 1);
 });
+
+test('packed BMW relief keeps vertex shading identical across a seam and a tilted horizon', () => {
+    const { packReliefMeshes, unpackReliefMeshes } = require('../../native/javi-carlab/navigation-relief-packet');
+    const [x, y] = origin, a = [x, y, 30000], b = [x, y + 30000, 38000];
+    const records = [
+        { points: [[x - 19000, y, 26000], a, b], indices: [0, 1, 2] },
+        { points: [a, [x + 37000, y, 22000], b], indices: [0, 1, 2] }
+    ];
+    const direct = prepareRelief(records), packets = packReliefMeshes(records);
+    const recovered = unpackReliefMeshes(JSON.parse(JSON.stringify(packets)));
+    assert.equal(recovered[0].points[1].contrast, recovered[1].points[0].contrast);
+    assert.equal(recovered[0].points[2].contrast, recovered[1].points[2].contrast);
+    const palette = { light: [255, 254, 240], shade: [50, 64, 77] };
+    const camera = { longitude: x * degrees, latitude: y * degrees, zoom: 16, perspective: true, pitch: 62 };
+    const draw = meshes => {
+        const cv = new Recorder(1960, 520);
+        drawMapRelief(cv, map, cameraProjection(camera), meshes, palette);
+        return cv.words();
+    };
+    const original = draw(direct);
+    assert.ok(original.length > 0);
+    assert.deepEqual(draw(recovered), original);
+    assert.equal(unpackReliefMeshes([packets[0].slice(0, -8)]), null);
+});
