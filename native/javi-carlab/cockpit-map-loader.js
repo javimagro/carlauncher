@@ -241,7 +241,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             onChange();
         }, 6500) };
         const message = { seq, keys: ids };
-        if (details.models) message.models = true;
+        if (details.models) {
+            message.models = true;
+            if (details.modelCamera) message.modelCamera = details.modelCamera;
+        }
         if (details.landCover) message.landCover = true;
         if (details.viewRoads) message.viewRoads = true;
         if (details.names) message.names = true;

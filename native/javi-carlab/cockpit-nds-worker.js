@@ -261,7 +261,8 @@ if (require.main === module && typeof process.send === 'function') {
             const relief = Array.isArray(request.relief) && request.relief.length <= 24 &&
                 request.relief.every(key => Number.isInteger(key) && (key | 0) === key) ? request.relief : undefined;
             const viewRoads = request.viewRoads === true;
-            const result = await read(request.keys, { models: request.models === true, landCover: request.landCover === true, viewRoads, relief });
+            const result = await read(request.keys, { models: request.models === true,
+                modelCamera: viewRoads ? request.modelCamera : undefined, landCover: request.landCover === true, viewRoads, relief });
             const tiles = pack(result.tiles, viewRoads ? request.keys : undefined);
             const coordinates = request.roadNameCentre;
             const centre = request.names === true && viewRoads && Array.isArray(coordinates) && coordinates.length === 2 &&

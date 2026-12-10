@@ -187,7 +187,7 @@ function createBmwMap(invalidate, start) {
             tileKey = nextTileKey;
         }
         nextReadAt = now + 250;
-        const detailed = active && ready;
+        const detailed = active && ready, models = detailed && camera.zoom >= buildingZoom;
         const roadNameCentre = detailed && camera.zoom >= roadNumberReadZoom ?
             [camera.latitude, camera.longitude].map(value => Math.round(value * 500) * 2000) : undefined;
         const poiKeys = showPois && detailed && camera.zoom >= poiMapZoom ? tiles.reduce((ids, key) => {
@@ -199,7 +199,7 @@ function createBmwMap(invalidate, start) {
         }, []) : undefined;
         source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed && camera.zoom >= roadNumberReadZoom,
             roadNameCentre, poiKeys, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetNameReadZoom,
-            models: detailed && camera.zoom >= buildingZoom,
+            models, modelCamera: models ? camera : undefined,
             relief: detailed && camera.perspective ? reliefKeys(tiles, zoom) : undefined });
     }
     return {

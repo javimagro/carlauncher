@@ -803,6 +803,7 @@ test('BMW map draws first and adds the verified roofs to both camera modes', (t)
     bmw.update(camera, true, 300);
     const detail = child.requests[1];
     assert.equal(detail.models, true);
+    assert.deepEqual(detail.modelCamera, camera, 'the model query uses the camera that draws the map');
     const east = Math.round(location.longitude / degrees), north = Math.round(location.latitude / degrees);
     const models = [{ points: [[east, north, 1700], [east + 3000, north, 1700], [east, north + 3000, 1700]],
         indices: [0, 1, 2] }];

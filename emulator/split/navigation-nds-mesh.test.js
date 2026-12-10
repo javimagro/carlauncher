@@ -8,6 +8,7 @@ const { decodeRelief, reliefKeys } = require('../../native/javi-carlab/navigatio
 const { tileId } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { cameraProjection } = require('../../native/javi-carlab/navigation-map');
 const { map } = require('../../native/javi-carlab/drivehub-state');
+const { Recorder, OP } = require('../../native/javi-carlab/vendor/kit_record');
 
 const origin = [-46000000, 481000000, 0];
 
@@ -21,10 +22,10 @@ function packed(build) {
     return Buffer.from(bits.match(/.{8}/g).map(byte => parseInt(byte, 2)));
 }
 
-function object() {
+function object(at = origin) {
     return packed(write => {
         write(15, 5); write(15, 5); write(0, 16);
-        for (const coordinate of origin) write(coordinate, 32);
+        for (const coordinate of at) write(coordinate, 32);
         write(1, 32); // group count
         write(0, 15); write(1, 8); // indexed triangles
         write(0, 5); write(4, 16); // no vertex attributes
@@ -62,6 +63,46 @@ test('NDS leaf links the oriented bounds to the exact body and group', () => {
     assert.deepEqual(leaf.references, [{ body: 7, first: 2, count: 1 }]);
 });
 
+test('visible BMW model bodies take priority over prefetched models when the query reaches its limit', async t => {
+    const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
+    const { createModelSource } = require('../../native/javi-carlab/navigation-nds-model-source');
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-models-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    await fs.writeFile(path.join(dir, 'LME19EI9.NDS'), '');
+    const records = pairs => Buffer.concat(pairs.flatMap(([id, blob]) => {
+        const header = Buffer.alloc(8);
+        header.writeUInt32LE(id);
+        header.writeUInt32LE(blob.length, 4);
+        return [header, blob];
+    }));
+    const locations = Array.from({ length: 9 }, (_, i) =>
+        [origin[0] + (i === 8 ? 0 : 48000 + i * 3000), origin[1], 0]);
+    const tree = packed(write => {
+        write(locations.length, 16);
+        locations.forEach(([x, y], i) => {
+            for (const axis of [x + 1000, y + 1200, -1]) write(axis, 32);
+            write(12, 5);
+            for (const value of [1001, 0, 0, 1201, 1201, 0]) write(value, 13);
+            write(-1, 4); write(0, 2); write(0, 1);
+            write(8, 4); write(i + 1, 32); write(0, 32); write(1, 16); write(195, 8);
+        });
+    });
+    let requested;
+    const run = ([mode, , ...ids]) => {
+        if (mode === 'trees') return records([[1, tree]]);
+        requested = ids.map(Number);
+        return records(requested.map(id => [id, object(locations[id - 1])]));
+    };
+    const x = Math.floor(origin[0] / (2 ** 18)), y = Math.floor(origin[1] / (2 ** 18));
+    const camera = { longitude: origin[0] * degrees, latitude: origin[1] * degrees, zoom: 19, pitch: 65,
+        perspective: true, streetView: true, viewport: map, bearing: 0 };
+    const read = createModelSource(run);
+    const models = await read([tileId(13, x, y)], [path.join(dir, 'NHE19EI9.NDS')], 'test', camera);
+    assert.equal(requested.length, 8);
+    assert.equal(requested[0], 9);
+    assert.ok(models.some(model => model.points[0][0] === origin[0]), 'the visible model is included without enlarging the budget');
+});
+
 test('map draws shaded elevated faces at their geographic position', () => {
     const [geometry] = decodeBody(object());
     const prepared = prepareMesh(geometry.points, geometry.indices);
@@ -71,11 +112,13 @@ test('map draws shaded elevated faces at their geographic position', () => {
     const [roofX, roofY] = view.elevated(camera, 12);
     assert.equal(roofX, groundX);
     assert.ok(roofY < groundY);
-    const painted = [];
-    const cv = { triangleStrip: (points, color) => painted.push({ points, color }) };
+    const cv = new Recorder(1960, 520);
     const palette = { roof: [220, 223, 228], wall: [160, 174, 186], contrast: 24 };
     assert.equal(drawMapMeshes(cv, map, view, [prepared], 0, palette), 2);
-    assert.notDeepEqual(painted[0].color, painted[1].color);
+    const words = cv.words();
+    assert.deepEqual(Array.from(words.slice(0, 2)), [OP.TRIS, 2]);
+    assert.equal(words.length, 20, 'the two ordered faces share one command');
+    assert.notEqual(words[4], words[13], 'the two surfaces keep their individual shade');
     const distant = cameraProjection({ ...camera, longitude: camera.longitude + 1 });
     assert.equal(drawMapMeshes(cv, map, distant, [prepared], 0, palette), 0);
 });

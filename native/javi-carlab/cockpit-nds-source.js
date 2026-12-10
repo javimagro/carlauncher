@@ -245,7 +245,8 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         // A cache hit must not move a prefetched tile ahead of the visible ones.
         const tiles = Array.from(wanted).filter(key => available.has(key)).map(key => [key, available.get(key)]);
         const [models, relief] = await Promise.all([
-            details.models && readModels(keys, memberRequests(wanted, catalog.rows).files.keys(), catalog.version),
+            details.models && readModels(keys, memberRequests(wanted, catalog.rows).files.keys(), catalog.version,
+                details.modelCamera),
             details.relief && readRelief(details.relief, catalog.dir, catalog.version)
         ]);
         return { version: catalog.version, tiles, models, relief, incomplete: incomplete.size > 0 };

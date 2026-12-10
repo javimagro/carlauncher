@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Modelos BMW visibles al frente del presupuesto · rama local
+
+- El orden de las hojas LME podía gastar el cupo en mallas fuera de pantalla. El navegador principal usa su cámara para priorizar los modelos que intersectan el mapa. En la avenida del Puerto se recuperaron seis mallas con altura real y el callejero fue idéntico.
+- Sus caras salen en un único lote por cuadro. En 650 poses se verificaron las mismas coordenadas, colores y orden que al emitirlas de una en una. Quedan la presentación y la cobertura en el i4. [Capturas y medidas](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-modelos-con-altura-real).
+
 ## Separación de los nombres respecto al trazado · rama local
 
 - El mapa principal usa el grosor y la orientación del trazo visible para evitar solapes. Cuando hace falta, los nombres prueban el lado opuesto, reservan espacio para paneles y conservan la última alternativa si sigue siendo válida.

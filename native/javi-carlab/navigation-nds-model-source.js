@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { decodeBody, decodeSpatialTree, degrees, readRecords } = require('./navigation-nds-mesh');
 const { tileCorners } = require('./cockpit-nds-tiles');
+const { cameraProjection } = require('./navigation-map');
+const { map } = require('./drivehub-state');
 
 function overlaps(a, b) {
     return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
@@ -17,6 +19,54 @@ function boundsForTile(key) {
 function fitsBounds(group, { bounds, lowest, highest }) {
     return group.points.every(([x, y, z]) => x >= bounds[0] && x <= bounds[2] && y >= bounds[1] && y <= bounds[3] &&
         z >= lowest && z <= highest);
+}
+
+function modelView(camera) {
+    if (!camera) return;
+    const { latitude, longitude, zoom, pitch, bearing, viewport = map } = camera;
+    if (![latitude, longitude, zoom].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 ||
+        zoom < 0 || zoom > 20 || pitch !== undefined && (!Number.isFinite(pitch) || pitch < 0 || pitch > 80) ||
+        bearing !== undefined && !Number.isFinite(bearing) ||
+        !viewport || ![viewport.x, viewport.y, viewport.w, viewport.h].every(Number.isFinite) ||
+        viewport.w <= 0 || viewport.h <= 0) return;
+    const projection = cameraProjection(camera);
+    return { projection, anchor: projection.screen(camera) };
+}
+
+function screenRank(leaf, { projection, anchor }) {
+    const [west, south, east, north] = leaf.bounds;
+    const height = (leaf.highest - leaf.lowest) / 100;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, corners = 0;
+    for (const longitude of [west * degrees, east * degrees]) for (const latitude of [south * degrees, north * degrees]) {
+        const point = { latitude, longitude };
+        for (const metres of [0, height]) {
+            const screen = projection.elevated(point, metres);
+            if (!screen) continue;
+            const [x, y] = screen;
+            left = Math.min(left, x); top = Math.min(top, y);
+            right = Math.max(right, x); bottom = Math.max(bottom, y);
+            corners++;
+        }
+    }
+    // Mixed depth cannot be ruled out by the projected corners alone.
+    if (!corners) return { visibility: 2, distance: 0 };
+    if (corners < 8) return { visibility: 1, distance: 0 };
+    if (left > map.x + map.w || right < map.x || top > map.y + map.h || bottom < map.y)
+        return { visibility: 2, distance: 0 };
+    return { visibility: 0, distance: Math.hypot(Math.max(0, left - anchor[0], anchor[0] - right),
+        Math.max(0, top - anchor[1], anchor[1] - bottom)) };
+}
+
+function modelLeaves(leaves, windows, view) {
+    if (!view) return leaves.filter(leaf => windows.some(window => overlaps(window, leaf.bounds)));
+    const candidates = [];
+    for (let i = 0; i < leaves.length; i++) {
+        const leaf = leaves[i], tile = windows.findIndex(window => overlaps(window, leaf.bounds));
+        if (tile >= 0) candidates.push({ leaf, tile, index: i, rank: screenRank(leaf, view) });
+    }
+    candidates.sort((a, b) => a.rank.visibility - b.rank.visibility || a.rank.distance - b.rank.distance ||
+        a.tile - b.tile || a.index - b.index);
+    return candidates.map(candidate => candidate.leaf);
 }
 
 function createModelSource(run) {
@@ -64,7 +114,7 @@ function createModelSource(run) {
         }
     }
 
-    return async function readModels(keys, members, version) {
+    return async function readModels(keys, members, version, camera) {
         if (version !== catalogVersion) {
             catalogVersion = version;
             directoryFiles.clear();
@@ -77,14 +127,14 @@ function createModelSource(run) {
             if (timeLeft <= 0) throw Error('NDS model deadline');
             return run(args, Math.min(timeLeft, 750));
         }
-        const windows = keys.map(boundsForTile);
+        const windows = keys.map(boundsForTile), view = modelView(camera);
         const directories = Array.from(new Set(Array.from(members, file => path.dirname(file)))).slice(0, 2);
         const result = [];
         let faceBudget = 4400, vertexBudget = 7200;
         for (const dir of directories) {
             for (const file of await modelFiles(dir)) {
                 try {
-                    const selected = (await leaves(file, read)).filter(leaf => windows.some(window => overlaps(window, leaf.bounds)));
+                    const selected = modelLeaves(await leaves(file, read), windows, view);
                     if (!selected.length) continue;
                     const refs = selected.reduce((all, leaf) => all.concat(leaf.references), []).slice(0, 8);
                     await loadBodies(file, refs, read);

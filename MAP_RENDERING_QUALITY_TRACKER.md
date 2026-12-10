@@ -1099,6 +1099,50 @@ La vista recupera manzanas con geometría BMW; falta recuperar los ejes etiqueta
 las calles que siguen ausentes. En la MGU queda comprobar coste del dibujo y del
 transporte de órdenes, cadencia de presentación y cobertura con el mapa instalado.
 
+### Prioridad de modelos con altura real
+
+En la muestra BMW se leyeron 95 hojas LME con 58.181 caras y una
+malla de ciudad MCE con 2.744 caras en Praga. El lector antes tomaba
+las primeras referencias del árbol espacial que caían en la ventana
+de teselas. Esa ventana incluye precarga y se amplía con la inclinación.
+En varios encuadres de València, las referencias fuera de pantalla
+agotaban el cupo antes de consultar los modelos visibles.
+
+El navegador principal pasa la cámara de dibujo en la petición de
+modelos que ya hacía. El auxiliar proyecta los límites de cada hoja,
+incluida su altura, y da prioridad a las que intersectan el panel.
+Dentro de ese grupo ordena por cercanía al anclaje de cámara. Una
+hoja que atraviesa el plano cercano se conserva como posible. No
+cambian los periodos de lectura, el límite de ocho referencias por
+miembro ni los máximos de 4.400 caras y 7.200 vértices. La prioridad
+se actualiza al consultar. Las huellas procedentes de BMD siguen
+ocupando la planta cuando falta una malla real.
+
+| Escena del lector de producción | Mallas visibles antes → ahora | Caras visibles antes → ahora |
+| --- | ---: | ---: |
+| València, avenida del Puerto | 0 → 6 | 0 → 2.801 |
+| València, Jardín del Turia | 0 → 6 | 0 → 2.543 |
+| València, centro | 0 → 5 | 0 → 2.767 |
+| Lorca | 2 → 2 | 944 → 944 |
+| València, planta | 4 → 5 | 409 → 896 |
+
+En las cinco consultas comparadas coincidieron las teselas de base.
+El barrido aislado de hojas y presupuestos de la muestra LME incluyó
+4.560 cámaras. El orden por proyección recuperó grupos visibles en
+641 y eligió menos grupos en 37. El presupuesto sigue obligando a
+elegir entre mallas del mismo entorno.
+
+El grabador agrupa las caras en el comando de triángulos ya existente
+y reutiliza los colores por sombra y tema. Se compararon 650 poses
+con la misma selección de mallas y el orden, las coordenadas y los
+colores coincidieron en todas. También coincidió el rasterizado de la
+avenida del Puerto. Para el Jardín del Turia, la mediana de palabras
+de dibujo de edificios bajó de 26.103 a 21.359 y el p95 de generación
+del lote de 14,96 a 8,13 ms en PC con Node 8.16.2. En planta el p95
+fue de 7,89 → 7,97 ms. La comparación solo mide los modelos y excluye
+el envío y la presentación en la unidad. Falta observar la cobertura
+sobre el producto del i4 y el cambio de prioridad en movimiento.
+
 ### Huellas de edificios comerciales
 
 Se aislaron 29 superficies de la clase `0x05` en el BMD de nivel 15 de la muestra NHE19.
