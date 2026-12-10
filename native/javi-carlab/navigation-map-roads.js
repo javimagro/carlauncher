@@ -352,8 +352,10 @@ function drawMapWatercourses(cv, area, projection, lines, style) {
     return drawMapStrokes(cv, area, projection, { watercourse: lines }, { watercourse: style }, watercourseOrder);
 }
 
-function drawMapRailways(cv, area, projection, tracks, style) {
+function drawMapDashedLines(cv, area, projection, tracks, style) {
     const { screen, overlaps, ground, segment, strokeScale } = projection, project = ground || screen;
+    const { dash = 8, gap = 4, solidBelow = 1 } = style;
+    const period = dash + gap;
     let visibleTracks = false;
     for (const track of tracks) {
         if (track.points.length < 2 || !overlaps(track.bounds)) continue;
@@ -369,22 +371,22 @@ function drawMapRailways(cv, area, projection, tracks, style) {
             if (clipped) {
                 const [start, end] = clipped, dx = (b[0] - a[0]) / length, dy = (b[1] - a[1]) / length;
                 const width = style.width * (strokeScale ? strokeScale((start[1] + end[1]) / 2) : 1);
-                if (width < 1) cv.line(start[0], start[1], end[0], end[1], width, style.ink);
+                if (width < solidBelow) cv.line(start[0], start[1], end[0], end[1], width, style.ink);
                 else {
                     const span = Math.hypot(end[0] - start[0], end[1] - start[1]);
-                    const offset = (phase + Math.hypot(start[0] - a[0], start[1] - a[1])) % 12;
-                    for (let i = -offset; i < span; i += 12) {
-                        const from = Math.max(i, 0), to = Math.min(i + 8, span);
+                    const offset = (phase + Math.hypot(start[0] - a[0], start[1] - a[1])) % period;
+                    for (let i = -offset; i < span; i += period) {
+                        const from = Math.max(i, 0), to = Math.min(i + dash, span);
                         if (to > from) cv.line(start[0] + dx * from, start[1] + dy * from,
                             start[0] + dx * to, start[1] + dy * to, width, style.ink);
                     }
                 }
                 visibleTracks = true;
             }
-            phase = (phase + length) % 12;
+            phase = (phase + length) % period;
         }
     }
     return visibleTracks;
 }
 
-module.exports = { endpointKey, joinNamedRoads, drawMapRoads, drawMapRailways, drawMapWatercourses };
+module.exports = { endpointKey, joinNamedRoads, drawMapRoads, drawMapDashedLines, drawMapWatercourses };

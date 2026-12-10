@@ -4,14 +4,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { decodeNames, roadText, roadNumberText } = require('../../native/javi-carlab/navigation-nds-names');
 const { createMapLabels, currentRoadParts, lineCandidates, streetSections, rectangle, crosses } = require('../../native/javi-carlab/navigation-map-labels');
-const { roadStyles, railwayStyle, watercourseStyle, day, night } = require('../../native/javi-carlab/map-style');
-const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('../../native/javi-carlab/navigation-map-roads');
+const { roadStyles, railwayStyle, ferryStyle, watercourseStyle, day, night } = require('../../native/javi-carlab/map-style');
+const { drawMapRoads, drawMapDashedLines, drawMapWatercourses } = require('../../native/javi-carlab/navigation-map-roads');
 const { cameraProjection, clipSegment, geo } = require('../../native/javi-carlab/navigation-map');
 const { maximumZoom } = require('../../native/javi-carlab/navigation-bmw-map');
 const { Recorder, imageById } = require('../../native/javi-carlab/vendor/kit_record');
 const { roadReferences } = require('../../native/javi-carlab/navigation-nds-road-references');
-const { pack, nearbyRoadNames } = require('../../native/javi-carlab/cockpit-nds-worker');
-const { tileId, decodeRoads } = require('../../native/javi-carlab/cockpit-nds-tiles');
+const { pack, packRouting, nearbyRoadNames } = require('../../native/javi-carlab/cockpit-nds-worker');
+const { tileId, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { memberRequests } = require('../../native/javi-carlab/cockpit-nds-source');
 const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
 const { EventEmitter } = require('node:events');
@@ -284,11 +284,68 @@ test('Railway geometry and minor access lines leave the ancestor street network 
     const area = { x: 4, y: 0, w: 40, h: 20 }, projection = { screen: point => point, overlaps: () => true };
     const style = railwayStyle(17, day);
     assert.equal(railwayStyle(12, night), undefined);
-    drawMapRailways(cv, area, projection, [{ points: [[0, 10], [13, 10], [33, 10]] }], style);
+    drawMapDashedLines(cv, area, projection, [{ points: [[0, 10], [13, 10], [33, 10]] }], style);
     assert.deepEqual(calls.map(call => [call[0], call[2], call[5]]),
         [[4, 8, day.rail], [12, 13, day.rail], [13, 20, day.rail], [24, 32, day.rail]]);
     assert.equal(drawMapRoads(cv, area, projection, [{ kind: 'rail', points: [[0, 10], [33, 10]] }], roadStyles(17, day)), false);
     assert.equal(calls.length, 4);
+});
+
+test('BMW ferry polylines bypass terrestrial road rendering and keep the street network from the ancestor', t => {
+    const fields = [[1, 8], [0x41c0, 17], [1, 8], [1, 8], [3, 16]];
+    for (const attr of [null, 0x61c0, 0x6180]) {
+        fields.push([0, 1], [attr === null ? 0 : 1, 1], [attr || 0, attr === null ? 8 : 17],
+            [2, 4], [0, 13], [0, 13], [4, 4], [11, 5], [0, 5]);
+    }
+    const bits = fields.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    const raw = Buffer.concat([Buffer.from([0x40, 0, 0, 0, 5]),
+        Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)))]);
+    const parent = tileId(11, 0, 0), fine = tileId(13, 0, 0);
+    const [palette, inline, street] = decodeRoads(raw, fine, undefined, true);
+    assert.deepEqual([palette.kind, inline.kind], ['ferry', 'ferry']);
+    assert.notEqual(street.kind, 'ferry');
+    assert.ok(decodeRoads(raw, fine).every(line => line.kind !== 'ferry'));
+    assert.deepEqual(packRouting([], new Map([[fine, [inline]]]), [fine]), []);
+
+    const requests = [], child = new EventEmitter();
+    child.send = value => requests.push(value);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    loader.update([fine], 0, { viewRoads: true });
+    child.emit('message', { seq: requests[0].seq, tiles: pack([
+        [fine, { roads: [inline], terrain: [] }], [parent, { roads: [street], terrain: [] }]
+    ], [fine]), version: 'v' });
+    assert.equal(loader.ferries([fine]).length, 1);
+    assert.ok(loader.roads([fine]).some(road => road.kind === street.kind));
+
+    const calls = [], cv = { line: (...args) => calls.push(args) };
+    const area = { x: 4, y: 0, w: 40, h: 20 }, projection = { screen: point => point, overlaps: () => true };
+    const points = [[0, 10], [10, 10], [32, 10]];
+    const style = ferryStyle(11, day);
+    assert.equal(drawMapRoads(cv, area, projection, [{ kind: 'ferry', points }], roadStyles(17, day)), false);
+    assert.equal(drawMapDashedLines(cv, area, projection, [{ points }], style), true);
+    assert.deepEqual(calls.map(call => [call[0], call[2]]), [[4, 6], [14, 20], [28, 32]]);
+});
+
+test('A complete BMW ferry-only tile supplies a sea background without filling absent or mixed tiles', () => {
+    function tile(attributes) {
+        const fields = [[0, 8], [1, 8], [1, 8], [attributes.length, 16]];
+        for (const word of attributes)
+            fields.push([0, 1], [1, 1], [word, 17], [2, 4], [0, 13], [0, 13], [4, 4], [11, 5], [0, 5]);
+        const bits = fields.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+        const lines = Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)));
+        const tail = 13 + lines.length;
+        return Buffer.concat([Buffer.from([0x4a, 0, 0, 0, 13, 0, 0, 0, tail, 0, 0, 0, tail]), lines]);
+    }
+    for (const level of [9, 11]) {
+        const id = tileId(level, 1, 1), sea = tile([0x61c0]), mixed = tile([0x61c0, 0x6180]);
+        const read = blob => decodeTerrain(blob, id, true, true, decodeRoads(blob, id, undefined, true));
+        assert.deepEqual(read(sea).map(mesh => [mesh.kind, mesh.points.length]), [['sea', 4]]);
+        assert.deepEqual(read(mixed), []);
+        assert.deepEqual(read(Buffer.alloc(0)), []);
+        assert.deepEqual(decodeTerrain(sea, id, true), []);
+    }
 });
 
 test('BMW watercourses inherit independently of the street network and draw only in their own layer', t => {

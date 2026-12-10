@@ -72,6 +72,13 @@ test('rejects a mismatched shape count or an incomplete geometry frame', () => {
     assert.throws(() => decodeRoutingRoads(629101684, topology, geometry.subarray(0, 17)));
 });
 
+test('The routing layer does not classify verified ferry links as terrestrial roads', () => {
+    const maritime = sections(Buffer.from([0xe2, 0]), Buffer.alloc(0), [
+        bytes([1, 8], [0x61c0, 17], [0, 7]), ...topologyGroups.slice(1)
+    ]);
+    assert.deepEqual(decodeRoutingRoads(629101684, maritime, geometry).map(link => link.kind), ['ferry', 'ferry']);
+});
+
 test('draws each recorded border fragment where BMW split a road between tiles', () => {
     function atBorder(east, neighbour) {
         const row = [[1, 16], [0, 8], [0, 1], [0, 8], [2, 4], [east, 13], [50, 13],

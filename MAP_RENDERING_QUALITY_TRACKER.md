@@ -202,7 +202,7 @@ la colectora 1,3/5,2/8,3 y la calle local queda oculta/3,45/5,9. La perspectiva 
 ancho exterior es relleno + dos veces el borde, limitado a 2 px lógicos por lado. Se proyecta cada
 red de la ventana y se emiten todos sus bordes antes de todos sus rellenos para que las uniones de distintas
 categorías no queden separadas por una línea. Las calzadas provienen de la geometría BMW original. Las
-capas comprobadas son fondo, usos de suelo, vegetación, agua, relieve, huellas en planta, ferrocarril,
+capas comprobadas son fondo, usos de suelo, vegetación, agua, relieve, huellas en planta, ferris, ferrocarril,
 carreteras, volúmenes 3D, ruta, etiquetas y pines. La capa ferroviaria se desvanece entre 12,6 y 13,7,
 mantiene fase de la línea discontinua entre vértices y se selecciona por separado del callejero.
 La cámara y el dibujo del marcador conservan su propio contrato.
@@ -220,6 +220,59 @@ se reservan para referencias BMW explícitas. Las imágenes de texto rotado usan
 lectura de nombres se hace aparte del primer fotograma y conserva como máximo tres miembros. La caché se liga
 a la versión activa del producto.
 
+## Travesías de ferri y mar abierto
+
+La muestra Europe JOY 2026-4 de `NHE19EI9.NDS` (SHA-256
+`56191f2df96da00858244179d1379048d9fff95df60db1b5e26f9522d1a8e71d`)
+contiene cuatro valores de tipo de línea 1 que coinciden con travesías.
+Son `0x41c0`, `0x61c0`, `0x81c0` y `0xa1c0`. Comparten los 13 bits
+bajos `0x01c0`. En el nivel 11 hubo 233 segmentos con 1.545 km de
+longitud aproximada, un 1,03 % dentro de la máscara terrestre BMD y
+ningún segmento íntegramente en tierra. En los niveles 7 y 9 hubo 24 y
+65 segmentos, respectivamente. Algunas líneas salen de terminales
+identificables en Dénia y València y continúan hacia las Baleares.
+La comprobación geográfica usa los itinerarios publicados como referencia,
+sin incorporarlos a la app. [Baleària](https://helpcenter.balearia.com/hc/en-gb/articles/360008128818-Routes-and-times-between-D%C3%A9nia-and-the-Balearic-Islands) · [Valenciaport](https://www.valenciaport.com/en/ports/passengers/ferries/).
+
+La cartografía de Routing de Dénia contiene el mismo atributo. Añadía
+segmentos sólidos encima de los ferris BMD al completar el callejero.
+El suplente de Routing los descarta ahora. El fondo principal dibuja
+las travesías de BMD con trazo de 6 px y hueco de 8 px lógicos, en azul
+grisáceo diurno y azul claro nocturno. El grosor asciende de 1,2 a 2,2 px
+con el zoom. Se recorta el dibujo al viewport y se mantiene la fase del
+trazo entre vértices de cada polilínea. Las carreteras conservan su propio
+orden y visibilidad.
+
+Se identificaron 14 teselas de nivel 9 y 114 de nivel 11 de cabecera
+`0x4a` con solo líneas de ferri y sin grupo de superficies. La versión
+anterior dejaba ver el fondo terrestre entre teselas costeras. El lector
+aporta el fondo marino en las teselas verificadas con esa estructura. Las
+teselas sin datos y las regiones sin muestra permanecen como límites de
+cobertura. Se conservan las terminales de ferri `14060`. La categoría
+`20070` mezcla puertos con instalaciones náuticas y no se usa para inferir
+el recinto de un puerto.
+
+Se renderizaron Dénia en 2D, València en perspectiva, Formentera, el paso
+a las Baleares y el control interior de Orriols con el lector de
+producción, en día y noche. El binario Windows usa el mismo código del
+lector que el paquete. Las comparativas parten de `695fa0b`, a igual pose
+y cartografía. Las capturas de Orriols coinciden píxel a píxel en ambos
+temas. Se generaron 72 fotogramas de medición por lado y encuadre
+en Node 8.16.2. La tabla mide generación de órdenes en PC e incluye los
+picos de la ejecución. Quedan por medir GPU, transferencia y fotograma
+presentado en la unidad.
+
+| Encuadre | Mediana antes → después (ms) | p95 antes → después (ms) | Palabras de órdenes antes → después |
+| --- | ---: | ---: | ---: |
+| Dénia | 8,68 → 8,63 | 55,99 → 48,96 | 57.605 → 58.390 |
+| València | 8,10 → 8,09 | 150,70 → 89,27 | 39.781 → 41.490 |
+| Formentera | 1,17 → 1,31 | 3,16 → 2,55 | 10.786 → 11.066 |
+| Mar abierto | 0,35 → 0,68 | 0,96 → 2,29 | 613 → 2.966 |
+| Orriols | 1,53 → 1,55 | 3,51 → 3,19 | 6.141 → 6.141 |
+
+Pasaron 813 pruebas en los tres grupos del simulador y la comprobación de
+sintaxis y carga en Node 8.16.2 de los ocho módulos instalados modificados.
+
 ## Seguimiento
 
 | Criterio | Estado | Evidencia y siguiente comprobación |
@@ -228,6 +281,7 @@ a la versión activa del producto.
 | Jerarquía, anchos continuos, contornos y cruces al mismo nivel | Implementado | Pruebas sobre anchos y orden de comandos. Comparación de cruces reales en capturas. |
 | Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Las marcas 0x10/0x20 y el nivel de guiado ordenan los cruces. Las bocas con una transición BMW verificable tienen un borde plano. Quedan la presentación en la MGU y las bocas sin correspondencia geométrica confirmada. |
 | Capa ferroviaria | Validado visualmente en PC | La clase 5 se distingue de una calle en Dénia, Lorca y Cartagena. La ventana con ferrocarril conserva las carreteras de su padre. |
+| Ferris y mar abierto | Validado visualmente en PC con muestra regional | Travesías locales y fondo marítimo en los puertos de Dénia y València y junto a Formentera. Faltan una clase propia de recintos portuarios y la presentación en la MGU. |
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
 | Plantas de edificios singulares | Validado visualmente en PC | Cuatro tipos BMD verificados con el Catastro y seis encuadres reproducidos con el lector de producción. Pendiente comprobar la cobertura de la cartografía activa en el i4. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |

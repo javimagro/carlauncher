@@ -4,8 +4,8 @@ const { map } = require('./drivehub-state');
 const { world, geo, cameraProjection, angleDelta, streetPitch } = require('./navigation-map');
 const { createMapLoader } = require('./cockpit-map-loader');
 const { mapDetailLevel, tileWindow, tileOrigin, tileId, buildingTerrainKinds } = require('./cockpit-nds-tiles');
-const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('./navigation-map-roads');
-const { terrainOrder, vegetationFade, roadStyles, railwayStyle, watercourseStyle, streetLabels, labelZoomBand, poiMapZoom,
+const { drawMapRoads, drawMapDashedLines, drawMapWatercourses } = require('./navigation-map-roads');
+const { terrainOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, streetLabels, labelZoomBand, poiMapZoom,
     withOpacity, day, night: dark } = require('./map-style');
 const { createVegetation } = require('./navigation-map-vegetation');
 const { drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
@@ -265,12 +265,13 @@ function createBmwMap(invalidate, start) {
                 const watercourses = streamStyle &&
                     drawMapWatercourses(recording, area, boundedProjection, source.watercourses(tiles), streamStyle);
                 const tracks = railwayStyle(zoom, colors);
-                const railways = tracks && drawMapRailways(recording, area, boundedProjection, source.railways(tiles), tracks);
+                const railways = tracks && drawMapDashedLines(recording, area, boundedProjection, source.railways(tiles), tracks);
+                const ferries = drawMapDashedLines(recording, area, boundedProjection, source.ferries(tiles), ferryStyle(zoom, colors));
                 const styles = roadStyles(zoom, colors);
                 const crossings = zoom >= 15.5 ? source.crossings() : undefined;
                 const roads = drawMapRoads(recording, area, boundedProjection, source.roads(tiles), styles, crossings) ||
                     drawMapRoads(recording, area, boundedProjection, source.roads(tiles, true), styles, crossings);
-                ready = terrain || roads || !!railways || !!watercourses;
+                ready = terrain || roads || ferries || !!railways || !!watercourses;
                 if (ready && camera.perspective && zoom >= buildingZoom)
                     drawMapMeshes(recording, area, projection, buildings, 0, colors.buildings);
                 if (ready && camera.perspective) {

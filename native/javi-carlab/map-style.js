@@ -1,7 +1,7 @@
 'use strict';
 
 // Semantic categories emitted by the BMW BMD decoder, in paint order.
-const terrainOrder = ['land', 'protected', 'urban', 'industrialCommercial', 'commercialArea', 'education', 'healthcare',
+const terrainOrder = ['sea', 'land', 'protected', 'urban', 'industrialCommercial', 'commercialArea', 'education', 'healthcare',
     'woodland', 'park', 'cemetery', 'animalPark', 'recreation', 'amusementPark',
     'airfield', 'parkingArea', 'runway', 'beach', 'water', 'canal', 'coastalWater'];
 const roadOrder = ['minorAccess', 'service', 'road', 'local', 'linked', 'collector', 'arterial', 'highway'];
@@ -39,7 +39,7 @@ const day = {
         linked: ['#D6E1E9', '#A5B6C1'], collector: ['#F5F7F8', '#B4C3C8'],
         arterial: ['#D4DFE7', '#9EAFBB'], highway: ['#AEBFCC', '#8298A7']
     },
-    rail: '#95918C',
+    rail: '#95918C', ferry: '#366683',
     label: { ink: '#344956', muted: '#4C656E', halo: '#F4F7F4', route: '#155395', shieldInk: '#FFFFFF' }
 };
 const night = {
@@ -60,7 +60,7 @@ const night = {
         linked: ['#536A80', '#32485C'], collector: ['#5D7388', '#374C61'],
         arterial: ['#728A9D', '#435B72'], highway: ['#8AA4B8', '#506C81']
     },
-    rail: '#827E73',
+    rail: '#827E73', ferry: '#75B2D0',
     label: { ink: '#DFEBF2', muted: '#BED0DC', halo: '#22323F', route: '#A9D3FF', shieldInk: '#FFFFFF' }
 };
 const labelZoomBand = .18;
@@ -169,6 +169,11 @@ function railwayStyle(zoom, profile) {
     return { ink: withOpacity(profile.rail, opacity), width: mainWidth([.35, .50, .83, 1.25, 1.75, 2.15], zoom) };
 }
 
+function ferryStyle(zoom, profile) {
+    return { ink: withOpacity(profile.ferry, .82), width: mainWidth([1.2, 1.35, 1.5, 1.7, 1.95, 2.2], zoom),
+        dash: 6, gap: 8, solidBelow: 0 };
+}
+
 function watercourseStyle(zoom, profile) {
     const opacity = unit((zoom - 11.6) / 1.2);
     if (!opacity) return;
@@ -181,5 +186,5 @@ function routeStyle(zoom, dark) {
     return Object.assign({ width, outer: width + 3.5 }, route[dark ? 'night' : 'day']);
 }
 
-module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, watercourseStyle, withOpacity, day, night,
+module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, withOpacity, day, night,
     labelZoomBand, placeLabels, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiColor, poiMapZoom };

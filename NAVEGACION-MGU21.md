@@ -499,6 +499,22 @@ La página raíz 37 del fragmento `NHEA2EI9.NDS` llevó a 199 páginas hoja comp
 
 El análisis de la biblioteca original sigue la lectura de la tesela hasta el despachador BMD en `0x2e314c` y `0x25e36c`. También identifica conversiones de coordenadas de la salida de línea. La relación entre los campos binarios de la tesela, las clases de vía y sus polilíneas sigue pendiente de validar. La versión de prueba separa esta evidencia de la geometría sintética que usa para verificar solo la presentación en la unidad. [Empaquetado de identificadores NDS](https://nds.live/specs/tiling-and-coordinates)
 
+### Ferris de la cartografía local
+
+En `bmdTileTable` del miembro `NHE19EI9.NDS` de Europe JOY 2026-4, las
+líneas del grupo BMD `0x20`, tipo `1`, llevan el atributo de 17 bits
+tanto en línea como en paleta. Cuando `atributo & 0x1fff` vale `0x01c0`
+se ha comprobado que esas líneas corresponden a travesías. Las fichas de
+`routingTileTable` de Dénia mantienen ese valor aunque subdividan la
+misma geometría en más enlaces. El navegador principal dibuja la fuente
+BMD y excluye esos enlaces del suplemento de carreteras y cruces.
+
+Las teselas existentes de niveles 9 y 11 con cabecera `0x4a` y solo
+travesías se reconocen como agua abierta. La tesela de nivel 9 aporta
+superficie y las líneas se seleccionan desde el nivel 11. Las costas
+mixtas siguen delimitadas por las máscaras BMD `0x9f`. Se mantiene el
+tratamiento de las teselas ausentes. [Muestras y contraste geográfico](MAP_RENDERING_QUALITY_TRACKER.md#travesías-de-ferri-y-mar-abierto).
+
 ## Qué falta para usar el mapa original
 
 ### Muestras íntegras del i4 · 03-12-2026

@@ -97,7 +97,8 @@ function readTileReply(buffer, requested, landCover, viewRoads, member) {
                 }
             }
         } catch (_) { /* Keep independent groups. */ }
-        try { tile.terrain = decodeTerrain(blob, key, landCover, viewRoads); } catch (_) { /* Keep independent groups. */ }
+        try { tile.terrain = decodeTerrain(blob, key, landCover, viewRoads, tile.roads); } catch (_) { /* Keep independent groups. */ }
+        if (tile.roads.length && tileOrigin(key).level === 9) tile.roads = [];
         results.set(key, tile);
         at += size;
     }

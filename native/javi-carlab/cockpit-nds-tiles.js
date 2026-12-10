@@ -4,10 +4,13 @@ const { geo, world } = require('./navigation-map');
 const { mapOrientation } = require('./cockpit-free-map');
 const { roadReferences } = require('./navigation-nds-road-references');
 const levels = [11, 13, 15];
+const ferryOnlyLayout = 0x4a;
 const roadClasses = ['highway', 'highway', 'arterial', 'arterial', 'collector', 'local', 'service', 'service'];
 
 function roadClass(attributes, mainMap) {
     if (attributes === undefined) return 'linked';
+    // Both BMD and routing use this ferry attribute independently of rank.
+    if (mainMap && (attributes & 0x1fff) === 0x01c0) return 'ferry';
     const rank = attributes >>> 13;
     return mainMap && rank === 7 ? 'minorAccess' : roadClasses[rank] || 'linked';
 }
@@ -163,7 +166,7 @@ function bmdGroup(blob, flag) {
 
 function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
     const { level, x, y } = tileOrigin(id);
-    if (!levels.includes(level) || !blob.length) return [];
+    if (!(levels.includes(level) || mainMap && level === 9 && blob[0] === ferryOnlyLayout) || !blob.length) return [];
     const group = bmdGroup(blob, 0x20);
     if (!group) return [];
     const { read, signed, var15 } = group;
@@ -181,7 +184,7 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
                 // The BMD road hierarchy occupies the high bits of the same
                 // attribute word in both the palette and the inline form.
                 kind = roadClass(attributes, mainMap);
-                if (mainMap && attributes !== undefined) {
+                if (mainMap && attributes !== undefined && kind !== 'ferry') {
                     const flags = attributes & 0x30;
                     if (flags === 0x10) structure = 'bridge';
                     else if (flags === 0x20) structure = 'tunnel';
@@ -201,7 +204,7 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
                 const path = { kind, points: coordinates };
                 if (structure) path.structure = structure;
                 paths.push(path);
-                if (ordinals) ordinals.push(type === 1 ? ordinal : -1);
+                if (ordinals) ordinals.push(type === 1 && kind !== 'ferry' ? ordinal : -1);
             }
             ordinal++;
         }
@@ -240,11 +243,17 @@ const buildingTerrainTypes = new Map([
 const buildingTerrainKinds = Array.from(new Set(buildingTerrainTypes.values()));
 const detailedTerrainKinds = new Set(Object.values(detailedTerrainTypes).concat(Object.values(mainTerrainTypes)));
 
-function decodeTerrain(blob, id, landCover, mainMap = false) {
+function decodeTerrain(blob, id, landCover, mainMap = false, roads = []) {
     const { level, x, y } = tileOrigin(id);
     if (!(level === 9 || levels.includes(level)) || !blob.length) return [];
     const group = bmdGroup(blob, 0x40);
-    if (!group) return [];
+    if (!group) {
+        // BMW stores open-water tiles as a line group with ferry legs and no land strips.
+        if (mainMap && (level === 9 || level === 11) && blob[0] === ferryOnlyLayout &&
+            roads.length && roads.every(line => line.kind === 'ferry'))
+            return [{ kind: 'sea', points: tileCorners(id) }];
+        return [];
+    }
     const { read, signed } = group;
     const meshes = [], layers = read(8);
     let vertices = 0;

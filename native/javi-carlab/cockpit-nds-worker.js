@@ -8,7 +8,7 @@ const { uncoveredRoads } = require('./navigation-nds-routing');
 const { levelCrossings } = require('./navigation-road-crossings');
 const { maxReliefTiles } = require('./navigation-nds-relief');
 
-const networkOrder = ['highway', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse'];
+const networkOrder = ['highway', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse', 'ferry'];
 function viewBounds(keys) {
     const bounds = { west: 180, east: -180, south: 90, north: -90 };
     for (const id of keys) {
@@ -115,7 +115,8 @@ function packRouting(tiles, routing, keys) {
     const window = viewBounds(keys);
     const visible = line => touchesWindow(line, window);
     const baseline = [].concat(...tiles.map(([, tile]) => tile.roads.filter(visible)));
-    const detailed = [].concat(...Array.from(routing.values(), lines => lines.filter(visible)));
+    // The BMD maritime layer already supplies these links across the visible window.
+    const detailed = [].concat(...Array.from(routing.values(), lines => lines.filter(line => line.kind !== 'ferry' && visible(line))));
     const uncovered = uncoveredRoads(baseline, detailed, (window.north + window.south) / 2);
     let budget = 10000;
     const records = [], indices = new Map();

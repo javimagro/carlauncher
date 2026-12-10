@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Travesías de ferri y mar abierto en el navegador principal · rama local
+
+- En las comparativas del puerto de Dénia se veían carreteras sobre el agua. BMW codifica los ferris como líneas de la red BMD y también como enlaces de Routing. Ambos lectores reconocen ahora su atributo y el mapa pinta una sola capa marítima discontinua.
+- Corregido el fondo terrestre de las teselas BMW reconocidas como mar abierto. Se compararon Dénia, València, Formentera, el paso hacia las Baleares y un control en Orriols con Node 8.16.2. Queda validar la presentación en la unidad. [Geometría, capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#travesías-de-ferri-y-mar-abierto).
+
 ## Prioridad de la salida durante el guiado · rama local
 
 - Confirmada la asociación entre los POI de salida y los enlaces NDS. La tarjeta conserva el carácter de salida comunicado por BMW y el mapa principal destaca la placa cuando puede identificar el acceso por enlace o por el nudo de la maniobra.

@@ -143,8 +143,10 @@ function shapeLength(reader) {
 }
 
 function makeRoad(word, points, id, references) {
+    const kind = roadClass(word, true);
+    if (kind === 'ferry') return { kind, points };
     const flags = word & 48;
-    const road = { kind: roadClass(word, true), points, structure: flags === 16 ? 'bridge' : flags === 32 ? 'tunnel' : undefined };
+    const road = { kind, points, structure: flags === 16 ? 'bridge' : flags === 32 ? 'tunnel' : undefined };
     if (references && id !== undefined) {
         road.nameId = references.names.get(id) || undefined;
         road.numberId = references.numbers.get(id) || undefined;
@@ -244,7 +246,7 @@ function decodeRoutingRoads(id, topology, auxiliary, nameLayer, levelLayer) {
         if (draw && (points.length > 1 || start[0] !== end[0] || start[1] !== end[1])) {
             points.push(coordinate(end[0], end[1]));
             const road = makeRoad(words[i], points, ids[i], references), marks = levels && levels.get(ids[i]);
-            if (marks) {
+            if (marks && road.kind !== 'ferry') {
                 const local = Array.from(marks.points).filter(([index]) => index > 0 && index + 1 < points.length);
                 if (local.length) road.levelPoints = local;
                 const ranges = marks.ranges.filter(([, end]) => end < points.length);
@@ -287,7 +289,7 @@ function uncoveredRoads(bmd, routing, latitude) {
     };
     const cellKey = (x, y) => x + ':' + y;
     for (const road of bmd) {
-        if (road.kind === 'rail' || road.kind === 'watercourse' || road.kind === 'road') continue;
+        if (road.kind === 'rail' || road.kind === 'watercourse' || road.kind === 'road' || road.kind === 'ferry') continue;
         segments(road, (x, y, dx, dy, length2) => {
             const segment = { x, y, dx, dy, length2, structure: road.structure };
             const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / cellSize);

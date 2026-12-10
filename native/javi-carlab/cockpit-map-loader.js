@@ -260,9 +260,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                             new Set(buildingTerrainKinds.filter(kind => terrain.some(mesh => mesh.kind === kind)))),
                         railways: sameRoads ? old.railways : completed.viewRoads && roads.filter(road => road.kind === 'rail'),
                         watercourses: sameRoads ? old.watercourses : completed.viewRoads && roads.filter(road => road.kind === 'watercourse'),
+                        ferries: sameRoads ? old.ferries : completed.viewRoads && roads.filter(road => road.kind === 'ferry'),
                         hasRoadNetwork: sameRoads ? old.hasRoadNetwork :
                             roads.some(road => road.kind !== 'road' && road.kind !== 'rail' &&
-                                road.kind !== 'watercourse' && road.kind !== 'minorAccess'),
+                                road.kind !== 'watercourse' && road.kind !== 'minorAccess' && road.kind !== 'ferry'),
                         roadSlice: roads === (old && old.roads) ? old.roadSlice : !!roadSlice,
                         completeRoads: keepRoads ? old.completeRoads : completeRoads,
                         complete: complete || old && old.complete });
@@ -399,6 +400,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             const cached = view(ids);
             if (!cached.railways) cached.railways = [].concat(...selectTiles(ids, 'railways', 11, false).map(tile => tile.railways));
             return cached.railways;
+        },
+        ferries(ids) {
+            const cached = view(ids);
+            if (!cached.ferries) cached.ferries = [].concat(...selectTiles(ids, 'ferries', 11, false).map(tile => tile.ferries));
+            return cached.ferries;
         },
         watercourses(ids) {
             const cached = view(ids);
