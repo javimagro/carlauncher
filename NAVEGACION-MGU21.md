@@ -134,6 +134,10 @@ sin asignar alturas a las plantas. [Cotejo y medición](MAP_RENDERING_QUALITY_TR
 
 El mapa inicia una consulta de POI tras dibujar la cartografía a partir de zoom 15,5. Usa `POISearch.setCCPLocation` y las categorías de recarga, aparcamiento y combustible de `POICategoryTree.specialCategoryList`, más otras que devuelva su atributo de solo lectura `visibleCategories`. Resuelve la posición con `getPOIDetail`, limpia listas y sesiones y cancela la publicación cuando se oculta el mapa o una orden explícita adquiere prioridad. Descarta los resultados de más de cuatro minutos y limita la densidad a doce marcadores visibles. No cambia la configuración de categorías de BMW ni inicia guiado. La prueba local usó catálogos y eventos simulados. Falta comprobar qué categorías devuelve el i4 con sus preferencias actuales.
 
+Las salidas de autovía del mapa principal proceden de `poiTable.catId=219`
+en el lector local. La ficha muestra el número y la vía del nombre principal
+BMW y conserva la posición del punto. [Muestras y comprobación del lector](MAP_RENDERING_QUALITY_TRACKER.md#salidas-de-autovía-y-autopista).
+
 ### Calibración del mapa central 0.2.78
 
 Se rectificó la perspectiva de dos fotografías de la tarjeta y una del navegador ampliado usando los cuatro bordes visibles. En la ampliada se ajustó una cámara sobre 18 puntos de ejes viales reconocibles usando [cartografía pública de OpenStreetMap](https://www.openstreetmap.org/copyright) como regla de medida. La mediana del error respecto a los ejes es de unos 3,6 píxeles en una imagen normalizada a 512 píxeles de alto. Al omitir las vías con mayor influencia se obtienen 1,21–1,36 px/m al nivel del vehículo. La inclinación de 71° es un ajuste fotográfico, no un valor leído del firmware.

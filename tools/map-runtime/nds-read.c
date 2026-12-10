@@ -336,9 +336,12 @@ static int read_pois(sqlite3 *db, int count, char **args) {
     // The map checks membership in the matching BMD surface before labelling it.
     const char *leisure_sql = POI_BY_CELL
         "AND catId=20060 ORDER BY mortonCode,poiId LIMIT 8";
-    sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL;
+    const char *exit_sql = POI_BY_CELL
+        "AND catId=219 ORDER BY mortonCode,poiId LIMIT 12";
+    sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL, *exits = NULL;
     int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK &&
-        sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK;
+        sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK &&
+        sqlite3_prepare_v2(db, exit_sql, -1, &exits, NULL) == SQLITE_OK;
     // Members without POI relationships retain the established POI list.
     if (ok && sqlite3_prepare_v2(db, commercial_sql, -1, &commercial, NULL) != SQLITE_OK) {
         sqlite3_finalize(commercial);
@@ -357,8 +360,10 @@ static int read_pois(sqlite3 *db, int count, char **args) {
         sqlite3_int64 high = poi_morton(east + (step - 1), north + (step - 1));
         ok = write_poi_cell(rows, low, high, &written) &&
             (!commercial || write_poi_cell(commercial, low, high, &written)) &&
-            write_poi_cell(leisure, low, high, &written);
+            write_poi_cell(leisure, low, high, &written) &&
+            write_poi_cell(exits, low, high, &written);
     }
+    sqlite3_finalize(exits);
     sqlite3_finalize(leisure);
     sqlite3_finalize(commercial);
     sqlite3_finalize(rows);

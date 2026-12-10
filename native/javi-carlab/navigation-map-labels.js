@@ -527,7 +527,7 @@ function createMapLabels() {
             }
         }
         for (const { marker, x, y, lifted } of pois) {
-            if (!marker.ambient || typeof marker.name !== 'string' || !marker.name.trim()) continue;
+            if (!marker.ambient || marker.glyph === 'motorway-exit' || typeof marker.name !== 'string' || !marker.name.trim()) continue;
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
             const id = 'poi:' + marker.id, opacity = labelOpacity(id, zoom, marker.scenic ? 15.65 : 16);
             if (!priority || !opacity || !inside(x, y, 0)) continue;

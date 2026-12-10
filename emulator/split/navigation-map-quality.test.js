@@ -1103,6 +1103,31 @@ test('BMW scenic POIs distinguish names of beaches, coves and viewpoints within 
         entries.slice(0, 3).map(([name]) => name));
     assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
 });
+test('BMW motorway exits retain their original numbers and show one badge per road and exit', () => {
+    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');
+    const entries = [['AP-7,62', 219], ['AP-7,62', 219], ['RM-12,1 Norte', 219], ['HIGHWAY EXIT CV-10', 219],
+        ['AP-7,no disponible', 219], ['AP-7,63', 21090]];
+    const buffer = Buffer.concat(entries.map(([name, category], index) => {
+        const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
+        record.writeUInt32LE(index + 1, 0); record.writeUInt32LE(12 + bytes.length, 4);
+        record.writeUInt32LE(category, 8);
+        bytes.copy(record, 20);
+        return record;
+    }));
+    const key = tileId(13, 0, 0), places = decodePois(buffer, [key], 'exits.NDS').get(key);
+    const scene = { panel: 'none', camera: { zoom: 16.5, perspective: true } };
+    const exits = list => list.filter(point => point.glyph === 'motorway-exit');
+    assert.deepEqual(exits(markers(scene, places)).map(point => [point.name, point.exitNumber]), [
+        ['Salida 62 · AP-7', '62'], ['Salida 62 · AP-7', '62'], ['Salida 1 Norte · RM-12', '1 Norte'],
+        ['Salida · CV-10', '']
+    ]);
+    assert.deepEqual(exits(markers({ ...scene, camera: { zoom: 15 } }, places)).map(point => point.exitNumber), ['62', '62', '1 Norte']);
+    const points = [[526, 210], [650, 210], [765, 220], [900, 220], [944, 220]];
+    const located = placedMarkers(scene, item => points[Number(item.id.split(':')[1]) - 1], places)
+        .filter(p => p.marker.glyph === 'motorway-exit');
+    assert.deepEqual(located.map(p => [p.marker.exitNumber, p.x, p.lifted]), [['62', 526, false], ['1 Norte', 765, false], ['', 900, false]]);
+});
 test('BMW only labels a leisure POI as an amusement park inside its own BMD surface', () => {
     const { decodePois, amusementParkSurfaces, confirmAmusementParks } = require('../../native/javi-carlab/navigation-nds-pois');
     const { markers } = require('../../native/javi-carlab/navigation-scene');

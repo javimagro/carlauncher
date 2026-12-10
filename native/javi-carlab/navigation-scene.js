@@ -9,6 +9,7 @@ const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'po
 const poiTypes = { charger: 'Cargadores', parking: 'Aparcamientos', fuel: 'Gasolineras', poi: 'Otros puntos de BMW' };
 const noPoints = [];
 const siteOffsets = [-32, 32, -52, 52];
+const motorwayExitHeight = 32;
 function switching(s) {
     const data = s.controls || {};
     return data.status === 'guiding' && data.managed && data.managed.key !== (s.nav || {}).routeKey;
@@ -94,7 +95,7 @@ function markers(s, localPois = noPoints) {
             const style = localPoiStyle(result);
             if (!style || !enabled(style.type) || s.camera.zoom < style.min || !valid(result)) continue;
             const kind = poiKinds[style.type];
-            const duplicate = resolved.some(p => p.kind === kind && (p.action || p.ambient) &&
+            const duplicate = style.glyph !== 'motorway-exit' && resolved.some(p => p.kind === kind && (p.action || p.ambient) &&
                 Math.abs(p.latitude - result.latitude) < .00014 &&
                 Math.abs(p.longitude - result.longitude) < .00020);
             if (!duplicate) list.push(localMarker(result, style));
@@ -118,6 +119,7 @@ function placedMarkers(s, screen, localPois) {
     } else ambientObstacles.push({ x: panel.x, y: panel.y, w: layout.searchWidth, h: 88 });
     let ambient = 0;
     const perGlyph = new Map();
+    const numberedExits = new Set();
     for (const marker of markers(s, localPois)) {
         if (marker.kind === 'origin' && s.location && s.panel === 'none') continue;
         const point = screen(marker);
@@ -126,12 +128,14 @@ function placedMarkers(s, screen, localPois) {
         const inside = x => x >= box.x + 22 && x <= box.x + box.w - 22;
         if (!inside(anchorX) || y < box.y + 22 || y > box.y + box.h - 22) continue;
         let x = anchorX;
-        const lifted = s.camera.perspective && (marker.ambient || ['charge', 'parking'].includes(marker.kind)) && y >= box.y + 52;
+        const exit = marker.glyph === 'motorway-exit';
+        const lifted = !exit && s.camera.perspective && (marker.ambient || ['charge', 'parking'].includes(marker.kind)) && y >= box.y + 52;
         const glyphCount = perGlyph.get(marker.glyph) || 0;
         if (marker.ambient) {
             if (ambient >= 12 || marker.category && glyphCount >= 3 || y < box.y + 54) continue;
+            if (exit && marker.exitNumber && numberedExits.has(marker.name)) continue;
             const clear = x => inside(x) && !ambientObstacles.some(o => x + 20 > o.x && x - 20 < o.x + o.w &&
-                y + 20 > o.y && y - (lifted ? 48 : 20) < o.y + o.h) &&
+                y + 20 > o.y && y - (lifted ? 48 : exit ? motorwayExitHeight : 20) < o.y + o.h) &&
                 !(vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale) &&
                 !placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54);
             if (!clear(x)) {
@@ -148,14 +152,15 @@ function placedMarkers(s, screen, localPois) {
         const placement = { marker, x, y, lifted };
         if (x !== anchorX) placement.anchorX = anchorX;
         placed.push(placement);
+        if (exit && marker.exitNumber) numberedExits.add(marker.name);
     }
     return placed;
 }
 function hits(s, localPois) {
     if (!s.camera) return [];
-    return placedMarkers(s, marker => project(marker, s.camera), localPois).filter(p => p.marker.action).map(({ marker, x, y, lifted }) => ({
-        id: s.panel === 'route' ? 'marker:' + marker.action : marker.action,
-        x: x - 22, y: y - (lifted ? 52 : 22), w: 44, h: lifted ? 74 : 44
-    }));
+    return placedMarkers(s, marker => project(marker, s.camera), localPois).filter(p => p.marker.action).map(({ marker, x, y, lifted }) => {
+        const top = lifted ? 52 : marker.glyph === 'motorway-exit' ? motorwayExitHeight : 22;
+        return { id: s.panel === 'route' ? 'marker:' + marker.action : marker.action, x: x - 22, y: y - top, w: 44, h: top + 22 };
+    });
 }
-module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, localMarker, markers, placedMarkers, hits, switching, poiTypes };
+module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, localMarker, markers, placedMarkers, hits, switching, poiTypes, motorwayExitHeight };

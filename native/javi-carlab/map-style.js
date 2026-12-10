@@ -111,7 +111,10 @@ const scenicPoiStyles = {
     cove: { type: 'poi', glyph: 'beach', label: 'Cala', min: 15.5, priority: 54 },
     viewpoint: { type: 'poi', glyph: 'viewpoint', label: 'Mirador', min: 15.5, priority: 59 }
 };
+const exitPoi = { type: 'poi', glyph: 'motorway-exit', label: 'Salida de autovía', min: 14.8, priority: 85 };
+const unnamedExitPoi = Object.assign({}, exitPoi, { min: 16.25, priority: 62 });
 function localPoiStyle(point) {
+    if (point.category === 219 && typeof point.exitNumber === 'string') return point.exitNumber ? exitPoi : unnamedExitPoi;
     return (point.category === 21090 && scenicPoiStyles[point.scenic]) || localPoiStyles[point.category];
 }
 const localPoiColors = {
@@ -119,7 +122,7 @@ const localPoiColors = {
     hospital: ['#98374D', '#F6A9B6'], transport: ['#3E527F', '#B4C7F4'],
     landmark: ['#695438', '#E4C698'], sport: ['#3D6447', '#ABD1AE'], shopping: ['#765333', '#E5C199'],
     beach: ['#216775', '#9CDCE7'], viewpoint: ['#684C80', '#D6BCEB'],
-    'amusement-park': ['#465B35', '#C6D9A7'], common: ['#42576C', '#B9CCDB']
+    'amusement-park': ['#465B35', '#C6D9A7'], 'motorway-exit': ['#275487', '#9DC9F2'], common: ['#42576C', '#B9CCDB']
 };
 function localPoiColor(glyph, dark) {
     const group = /^(rail-station|bus-station|airport|ferry)$/.test(glyph) ? 'transport' : glyph;

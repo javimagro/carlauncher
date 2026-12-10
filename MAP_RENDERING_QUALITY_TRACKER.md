@@ -35,6 +35,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD 0x4a y 0x4b | Recinto y superficies de rodaje o pista del aeropuerto de València | Dos grises aeronáuticos |
 | BMD superficie 0x40 | Dos recintos de aparcamiento en Son Sant Joan, comprobados en niveles 11 y 13 | Relleno gris azulado, bajo los accesos y con el POI de aparcamiento independiente |
 | BMD detalle 0x03, 0x11, 0x1a y 0xb6 | Plantas de hoteles, una terminal, una iglesia y edificios singulares en València y Castellón | Rellenos según uso a escala próxima, sobre el terreno y bajo las calles |
+| POI `catId=219` | Salidas numeradas y sin número con referencia al enlace vial | Placa del número BMW sobre su anclaje, o «Salida» a escala próxima para los registros sin número |
 | BMD 0x54 y 0x59 | Terrenos deportivos y de recreo en la muestra | Verde de instalaciones recreativas |
 | BMD 0x56 | Parques de atracciones y parques acuáticos cotejados con puntos BMW | Verde oliva suave bajo carreteras y zonas de agua |
 | BMD 0x53 y 0x61 | Cementerios y parques de fauna, respectivamente | Dos verdes apagados |
@@ -230,6 +231,7 @@ a la versión activa del producto.
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
 | Plantas de edificios singulares | Validado visualmente en PC | Cuatro tipos BMD verificados con el Catastro y seis encuadres reproducidos con el lector de producción. Pendiente comprobar la cobertura de la cartografía activa en el i4. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
+| Señales de salida | Validado visualmente en PC | Cuatro enlaces en la AP-7, V-30 y CV-10. La ficha y los dos temas se comprobaron con la cartografía BMW. Pendiente presentación y lectura en marcha. |
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
@@ -1922,3 +1924,50 @@ La validación de la capa precisa una entrega BMW del mismo guiado con geometrí
 exportada y al menos una incidencia con longitud positiva. Se debe comparar su
 anclaje BMW con los dos extremos visibles y repetir después de sustituir la ruta.
 Queda por demostrar la correspondencia cuando la exportación simplifica el trazado.
+
+### Salidas de autovía y autopista
+
+En `NHE19EI9`, Europe JOY 2026-4, el grupo POI `219` contiene 1.151 puntos
+con un registro por punto en `poiLinkAccessTable`. Las formas principales
+(`nameStringRelationType=6`, `nameStringUsageType=2`) dan 940 referencias
+con número y 211 nombres prefijados `HIGHWAY EXIT`. La AP-7 aporta dos
+puntos para la salida 62 de Ondara y dos para la 63 de Benissa. Los números
+coinciden con el esquema del BOE. Los distintivos regionales se conservan,
+incluidos `1 Norte`, `1-B` y `6BIS`. [Relación oficial de salidas de la AP-7](https://www.boe.es/eli/es/res/2018/08/02/%284%29/dof/spa/pdf#page=89).
+
+El lector incorpora una consulta con su propio límite de doce filas por
+celda de nivel 13. Las 597 celdas que contienen salidas en la muestra cumplen
+ese límite. En cuatro ventanas, los registros de las demás categorías
+coincidieron byte a byte con la versión anterior. Los campos de enlace
+prueban la naturaleza de estos registros. La placa se ancla a la coordenada
+BMW del punto, que puede quedar antes de la bifurcación, según el enlace.
+
+Las placas numeradas aparecen desde zoom 14,8 y las genéricas desde 16,25.
+El mapa sigue aplicando presupuesto, colisiones y preferencias de POI. Solo
+queda una placa visible por carretera y número, elegida entre los candidatos
+que caben. Al tocarla se abre su ficha con los datos BMW. La prioridad
+direccional de la próxima maniobra requiere asociar el enlace al guiado.
+
+Se compararon cinco encuadres con los dos lectores y el mismo dibujante
+en Node 8.16.2. Las capturas muestran la AP-7 en Ondara y Benissa, la V-30
+y la CV-10. Las de Orriols coinciden píxel a píxel en ambos temas. El índice
+local de ensayo se reconstruyó con 430 IDs del miembro original y se excluye
+del paquete. Los tiempos abarcan la generación de órdenes en PC para 56
+cuadros por vista y excluyen la presentación en la unidad.
+
+| Encuadre | Mediana antes → después (ms) | p95 antes → después (ms) |
+| --- | ---: | ---: |
+| Ondara, AP-7 | 3,94 → 3,67 | 6,93 → 7,01 |
+| Benissa, AP-7 | 3,04 → 3,14 | 6,46 → 6,08 |
+| València, V-30 | 7,32 → 7,08 | 14,53 → 11,86 |
+| Castelló, CV-10 | 0,84 → 0,85 | 1,85 → 1,95 |
+| Orriols, control | 4,05 → 3,88 | 13,53 → 7,35 |
+
+El ELF se compiló con el NDK 28.2.13676358 y avisos como errores para el
+lector. Usa x86-64, `/lib/ld-linux-x86-64.so.2` y GLIBC hasta 2.14.
+El SHA-256 del binario es `95d23cfeca010ec25389089a47ec3621734f4791042890b05b4840f4a31ee32a`.
+En QEMU con Linux y glibc 2.27 se leyeron los 28 puntos esperados en
+la ventana de Ondara, incluidos los dos registros de la salida 62.
+Pasaron 809 pruebas en grupos separados y la carga de los cinco módulos
+JavaScript modificados con Node 8.16.2. Queda verificar la cobertura y la
+presentación en el i4.

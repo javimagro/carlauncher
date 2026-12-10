@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Salidas numeradas en el navegador principal · rama local
+
+- Incorporada la categoría local BMW `219`. Las placas distinguen el número del escudo de la vía, conservan el anclaje BMW y abren la ficha de la salida. Los puntos en ambos sentidos comparten una placa por referencia visible.
+- Comparadas las salidas 62 y 63 de la AP-7 y los enlaces de la V-30 y CV-10. El lector Linux recuperó en QEMU los dos puntos de Ondara. [Mediciones, clasificación y límites](MAP_RENDERING_QUALITY_TRACKER.md#salidas-de-autovía-y-autopista).
+
 ## Retenciones y atascos en la tarjeta de navegación · rama local
 
 - Confirmados los valores de severidad de `Routing2` en el catálogo MGU21. El navegador principal distingue retención, atasco y corte. La tarjeta ajusta la tipografía para que la duración se pueda leer entera junto al aviso.

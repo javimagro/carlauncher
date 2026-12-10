@@ -19,6 +19,13 @@ function scenicKind(name) {
     if (/^(?:cala|cales|calo|caleta)(?:\s|$)/.test(place)) return 'cove';
 }
 
+function motorwayExit(name) {
+    const numbered = /^(.*\S),\s*(\d{1,4}(?:-?[A-Z]{1,3}| (?:NORTE|SUR|ESTE|OESTE))?|(?:NORTE|SUR|ESTE|OESTE)\s*\d{1,4})$/i.exec(name);
+    if (numbered) return { name: 'Salida ' + numbered[2] + ' · ' + numbered[1], exitNumber: numbered[2] };
+    const unnamed = /^HIGHWAY EXIT\s+(.+)$/i.exec(name);
+    if (unnamed) return { name: /^\d+$/.test(unnamed[1]) ? 'Salida de autovía' : 'Salida · ' + unnamed[1], exitNumber: '' };
+}
+
 function mergeCommercialAliases(points) {
     const commerce = new Map(), result = [];
     for (const point of points) {
@@ -90,6 +97,7 @@ function decodePois(buffer, keys, member) {
         const name = buffer.toString('utf8', at + 12, at + size).trim();
         if (name && name.length <= 120 && !/[\x00-\x1f\x7f\ufffd]/.test(name)) {
             const point = { category, name, latitude: north * degrees, longitude: east * degrees };
+            if (category === 219) Object.assign(point, motorwayExit(name));
             const scenic = category === 21090 && scenicKind(name);
             if (scenic) point.scenic = scenic;
             const style = localPoiStyle(point);

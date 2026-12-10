@@ -23,6 +23,16 @@ function button(cv, box, label, colors) {
     cv.text(label, box.x + box.w / 2, box.y + box.h / 2 + 7, 18, colors.text, center);
 }
 function clipText(s, max) { return s.length <= max ? s : s.slice(0, max - 1) + '…'; }
+function drawMotorwayExit(cv, marker, x, y, p, color) {
+    const top = y - scene.motorwayExitHeight, label = marker.exitNumber || 'Salida';
+    const ink = marker.exitNumber ? color : p.secondary;
+    const size = Math.min(15, 15 * 34 / Math.max(1, cv.textWidth(label, 15, { font: 'bold' })));
+    cv.line(x, top + 22, x, y, 1.5, ink);
+    cv.circle(x, y, 2.5, ink);
+    cv.roundRect(x - 21, top, 42, 22, 5, p.surface);
+    cv.strokeRoundRect(x - 21, top, 42, 22, 5, 1, ink);
+    cv.text(label, x, top + 12 + size * .29, size, ink, { align: 'center', font: 'bold' });
+}
 function projection(points, zoom) {
     const anchor = points[0].longitude;
     const mercator = (p) => {
@@ -69,8 +79,10 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
             }
             const markers = scene.placedMarkers(s, view.screen, ui.tiles.localPois && ui.tiles.localPois());
             if (status.ready && ui.mapLabels) {
-                const obstacles = markers.map(({ x, y, lifted }) =>
-                    ({ x: x - 24, y: y - (lifted ? 54 : 24), w: 48, h: lifted ? 62 : 48 }));
+                const obstacles = markers.map(({ marker, x, y, lifted }) => {
+                    const top = lifted ? 54 : marker.glyph === 'motorway-exit' ? scene.motorwayExitHeight : 24;
+                    return { x: x - 24, y: y - top, w: 48, h: lifted ? 62 : top + 24 };
+                });
                 if (s.panel === 'none') {
                     const panel = layout.panel(s), eta = layout.eta();
                     if (nav.state === 'active') {
@@ -97,6 +109,11 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
             markers.forEach(({ marker: m, x, y, lifted, anchorX = x }) => {
                 const glyph = m.glyph || { charge: 'chargers', parking: 'parking', fuel: 'fuel', poi: 'info' }[m.kind] || 'destination';
                 const tint = m.category ? localPoiColor(glyph, night) : undefined;
+                if (glyph === 'motorway-exit') {
+                    if (placeAlert) s.roadAlertObstacles.push({ x: x - 22, y: y - scene.motorwayExitHeight, w: 44, h: scene.motorwayExitHeight + 4 });
+                    drawMotorwayExit(cv, m, x, y, p, tint);
+                    return;
+                }
                 if (lifted) {
                     if (placeAlert) s.roadAlertObstacles.push({ x: x - 20, y: y - 50, w: 40, h: 54 });
                     cv.circle(anchorX, y, 4, tint || p.accent);
