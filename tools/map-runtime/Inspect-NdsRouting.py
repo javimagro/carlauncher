@@ -4,6 +4,7 @@
 import argparse
 import json
 import sqlite3
+from collections import Counter, defaultdict
 from pathlib import Path
 
 COORDINATE_SCALE = 180 / (1 << 31)
@@ -183,6 +184,98 @@ def read_shape_points(raw, link_count):
     return records
 
 
+def guidance_blocks(blob):
+    directory = Reader(blob)
+    if directory.read(1):
+        for _ in range(directory.var15()):
+            directory.read(32)
+    headers = []
+    for _ in range(directory.var15()):
+        types = tuple(directory.read(16) for _ in range(directory.read(8)))
+        headers.append((types, directory.read(4), directory.read(32)))
+    starts = [start for _, _, start in headers]
+    if starts and (starts[0] != (directory.position + 7) // 8 or
+                   starts != sorted(set(starts)) or starts[-1] >= len(blob)):
+        raise ValueError("desplazamientos inválidos de la capa de guiado")
+    for (types, target, start), end in zip(headers, starts[1:] + [len(blob)]):
+        yield types, target, blob[start:end]
+
+
+def read_level_position(reader):
+    position = reader.read(4)
+    if position == 15:
+        position = reader.read(8)
+        if position == 255:
+            position = reader.read(16)
+    return position
+
+
+def road_level_records(blob, link_ids):
+    records = defaultdict(list)
+    if not blob:
+        return records
+    valid_ids = set(link_ids)
+    sparse_size = link_ids[-1] + 1 if link_ids else 0
+    for types, target, block in guidance_blocks(blob):
+        if types != (0x85, 0) or target != 2:
+            continue
+        reader = Reader(block)
+        if reader.read(2) != 2 or reader.var15() != sparse_size:
+            raise ValueError("formato Z de enlace distinto del cotejado")
+        # A nonzero slot starts with 10 for one value or 11 for a list.
+        # Values follow that slot immediately, before the next presence bit.
+        for link_id in range(sparse_size):
+            if not reader.read(1):
+                continue
+            if link_id not in valid_ids:
+                raise ValueError("referencia Z a un enlace inexistente")
+            count = reader.read(8) if reader.read(1) else 1
+            reader.read(-reader.position % 8)
+            for _ in range(count):
+                level = reader.signed(8)
+                start = read_level_position(reader)
+                end = read_level_position(reader)
+                records[link_id].append((level, start, end))
+        reader.finish()
+    return records
+
+
+def summarize_road_levels(blob, link_ids, shapes, endpoints):
+    records = road_level_records(blob, link_ids)
+    values = Counter()
+    missing_geometry = ranges = external_positions = 0
+    shared = defaultdict(dict)
+    if shapes is None:
+        shapes = [None] * len(link_ids)
+    for link_id, shape in zip(link_ids, shapes):
+        start_end = endpoints.get(link_id, {})
+        for level, start, end in records.get(link_id, ()):
+            values[level] += 1
+            ranges += start != end
+            if shape is None or len(start_end) != 2:
+                missing_geometry += 1
+                continue
+            if not 0 <= start <= end <= len(shape) + 1:
+                external_positions += 1
+                continue
+            if start == end and 0 < start <= len(shape):
+                x, y = start_end[1]
+                dx, dy = shape[start - 1]
+                shared[x + dx, y + dy].setdefault(link_id, set()).add(level)
+    shared_disagreements = sum(
+        len({next(iter(levels)) for levels in links.values() if len(levels) == 1}) >= 2
+        for links in shared.values()
+    )
+    return {
+        "links_with_levels": len(records),
+        "encoded_levels": dict(sorted(values.items())),
+        "positions_without_local_geometry": missing_geometry,
+        "ranges": ranges,
+        "positions_outside_shape_indices": external_positions,
+        "shared_interior_vertices_with_distinct_levels": shared_disagreements,
+    }
+
+
 def summarize_geometry(link_ids, records, endpoints):
     summary = {"complete_straight_links": 0, "complete_shaped_links": 0,
                "unresolved_links": 0, "shape_points": 0}
@@ -225,7 +318,7 @@ def inside(point, bounds):
     return west <= east * COORDINATE_SCALE <= east_limit and south <= north * COORDINATE_SCALE <= north_limit
 
 
-def inspect_tile(db, tile, geometry=False):
+def inspect_tile(db, tile, geometry=False, road_levels=False):
     if not LEVEL_BIT <= tile < LEVEL_BIT * 2:
         raise ValueError(f"{tile}: solo nivel 13")
     row = db.execute("SELECT versionId, ndsData FROM routingTileTable WHERE id = ?", (tile,)).fetchone()
@@ -239,7 +332,7 @@ def inspect_tile(db, tile, geometry=False):
     palette = read_attributes(sections.get(PALETTE, b"\x00"))
     links = read_links(sections.get(BASE_LINKS, empty_count), palette)
     coord_bits = 32 - TILE_LEVEL - COORD_SHIFT
-    endpoints = {} if geometry else None
+    endpoints = {} if geometry or road_levels else None
     nodes = read_intersections(sections.get(INTERSECTIONS, empty_count), coord_bits, endpoints)
     counts = {
         "tile": tile,
@@ -249,13 +342,17 @@ def inspect_tile(db, tile, geometry=False):
         "intersections": len(nodes),
         "base_links": links,
     }
-    if geometry:
-        row = db.execute("SELECT versionId, ndsData FROM routingAuxTileTable WHERE id = ?", (tile,)).fetchone()
+    if geometry or road_levels:
+        columns = "versionId, ndsData, guidanceAttributeLayer" if road_levels else "versionId, ndsData"
+        row = db.execute(f"SELECT {columns} FROM routingAuxTileTable WHERE id = ?", (tile,)).fetchone()
         if row is not None and row[0] != revision:
             raise ValueError(f"{tile}: revisiones de topología y geometría diferentes")
         shapes = read_shape_points(row[1], links) if row is not None else None
         link_ids = read_link_ids(sections.get(LINK_ID_RANGES), links)
-        counts["geometry"] = summarize_geometry(link_ids, shapes, endpoints) if shapes is not None else None
+        if geometry:
+            counts["geometry"] = summarize_geometry(link_ids, shapes, endpoints) if shapes is not None else None
+        if road_levels:
+            counts["road_levels"] = summarize_road_levels(row[2] if row else None, link_ids, shapes, endpoints)
     return counts, tile_nodes(tile, nodes)
 
 
@@ -279,6 +376,7 @@ def main():
     parser.add_argument("tiles", nargs="+", type=int)
     parser.add_argument("--bounds", nargs=4, type=float, metavar=("WEST", "SOUTH", "EAST", "NORTH"))
     parser.add_argument("--geometry", action="store_true", help="Coteja los puntos de forma y sus extremos locales")
+    parser.add_argument("--road-levels", action="store_true", help="Coteja niveles Z BMW con los enlaces y sus posiciones de forma")
     args = parser.parse_args()
     if args.bounds and not (-180 <= args.bounds[0] < args.bounds[2] <= 180 and
                             -90 <= args.bounds[1] < args.bounds[3] <= 90):
@@ -289,7 +387,7 @@ def main():
     with sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True) as db:
         try:
             for tile in args.tiles:
-                counts, coordinates = inspect_tile(db, tile, args.geometry)
+                counts, coordinates = inspect_tile(db, tile, args.geometry, args.road_levels)
                 tiles.append(counts)
                 if args.bounds:
                     nodes.update(coordinates)

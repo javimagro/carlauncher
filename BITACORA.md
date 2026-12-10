@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Niveles BMW en cruces de carreteras · investigación local
+
+- El mapa principal ordena superficie, puente y túnel mediante las marcas de BMD. Eso deja cruces sin separar aunque BMW disponga de niveles por enlace en la capa de guiado.
+- La sonda `Inspect-NdsRouting.py --road-levels` recupera los niveles originales y verifica sus IDs y posiciones. Se confirmaron 224 cruces puntuales con niveles distintos en el miembro E19, incluidos 192 sin marcas de puente ni túnel. El cotejo inicial encontró ambas líneas BMD en tres de ocho cruces. Queda resolver las líneas partidas y el callejero adicional antes de aplicar esta información al dibujo. [Evidencia y reproducción](NAVEGACION-MGU21.md#nivel-de-un-enlace-en-los-cruces).
+
 ## Relieve BMW preparado en el auxiliar · rama local
 
 - Al renovar los nombres o los puntos de interés, el mapa principal recibía de nuevo el relieve y recalculaba sus pendientes en el primer dibujo. El auxiliar calcula la iluminación conjunta de las teselas, conserva la continuidad de sus bordes y omite el paquete si la selección ya está cargada.

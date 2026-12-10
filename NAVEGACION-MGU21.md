@@ -298,6 +298,57 @@ y 4.336 enlaces base, 2.955 y 2.557 puntos de forma, y `exact_matches: 108`.
 El análisis pertenece al navegador
 principal y la sonda queda fuera del paquete MGU. [Validación y alcance](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
 
+#### Nivel de un enlace en los cruces
+
+En `libnav_ndslib.so` x86-64 de la MGU21, SHA-256
+`37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce`,
+la tabla virtual `0x9d3b48` identifica por RTTI a
+`CRoadZLevelHandler`. Su constructor `0x194464` almacena el tipo de la
+interfaz `0x51`. Los accesores `0x22c5c1` y `0x2384f7` comprueban
+`eROAD_Z_LEVEL` con valor binario `0x85`. Para la codificación de
+disco, el selector `0x25a342` lee ocho bits en `0x85`. La entrada
+`0x0` llama al lector `0x240b46` para dos descriptores de posición.
+Cada descriptor empieza con cuatro bits y el valor 15 da paso a
+la forma extendida de ocho bits, con otros 16 si aparece 255.
+
+El directorio de `guidanceAttributeLayer` presenta ese par de tipos
+en bloques de entidad 2, que corresponde al enlace base. El grupo
+disperso de modo 2 de `0x25db26` recorre los IDs hasta el último,
+incluidos los huecos. Un registro activo empieza por `10` si hay un
+valor y por `11` si sigue un contador de ocho bits. La alineación y
+la lectura de la lista siguen `0x25d9fa` y `0x25d94e`. Se han
+contrastado el pseudocódigo de Ghidra 12.1.4 y las instrucciones x86-64.
+
+El miembro regional E19 contiene 9.484 capas de guiado de nivel 13. En
+2.267 bloques de nivel se decodificaron 15.480 valores y todos enlazan
+con un ID original de la propia tesela. Se obtuvieron 9.168 valores
+`+8`, 5.077 valores `0` y 1.235 valores `−8` al leer el byte con signo.
+Los cruces exactos confirmaron 224 pares de enlaces con dos niveles
+distintos en un vértice interior, 192 de ellos sin marca de puente ni
+túnel en ninguna de las dos vías. Se exigió que la intersección de las
+polilíneas fuese un punto. Los valores ordenan los pasos en estas
+muestras. Falta acreditar una unidad física y la regla de los rangos.
+
+```powershell
+python tools/map-runtime/Inspect-NdsRouting.py RUTA_NHE19_SQLITE 629101684 629101683 629013572 --road-levels
+```
+
+La sonda abre la base en solo lectura. Comprueba ID, tamaño, posición
+dentro de los vértices y niveles distintos en un vértice compartido.
+Ese último contador incluye candidatos geométricos y requiere el
+cotejo de intersección puntual para confirmar los pares. En estas
+tres teselas devuelve 1, 2 y 2 vértices comunes con niveles distintos.
+La salida contiene recuentos, sin coordenadas ni geometría. Se
+compararon ocho cruces puntuales de Eivissa, la A-7 y València
+con BMD. Para cada enlace se midió la separación máxima de la línea
+BMD de la misma clase en cinco puntos entre 4 m antes y 4 m después
+del cruce. En tres se encontraron ambas líneas con separaciones
+máximas entre 0,25 y 2,25 m. En otros cuatro apareció solo una línea
+dentro del margen de 5 m y en el último no apareció ninguna. El
+ensayo compara con una sola línea BMD por enlace. Queda considerar
+las líneas partidas y la capa adicional del navegador antes de
+aplicar el orden al dibujo.
+
 #### Nombres y escudos de los enlaces base
 
 En el mismo `libnav_ndslib.so`, la entrada 27 de la tabla de saltos de

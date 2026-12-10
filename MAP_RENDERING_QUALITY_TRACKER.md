@@ -220,7 +220,7 @@ a la versión activa del producto.
 | --- | --- | --- |
 | Proveedor BMW, zoom máximo y marcador | Validado técnicamente | Misma fuente NDS, los límites y el archivo del marcador se comparan con la referencia local. |
 | Jerarquía, anchos continuos, contornos y cruces al mismo nivel | Implementado | Pruebas sobre anchos y orden de comandos. Comparación de cruces reales en capturas. |
-| Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Calzadas BMW separadas y tratamiento de las marcas 0x10/0x20. Falta ordenar dos pasos de la misma clase a cotas diferentes y completar las entradas y salidas. |
+| Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Calzadas BMW separadas y marcas 0x10/0x20. La capa de guiado permite ordenar cruces concretos. Falta cotejar la unión con BMD para aplicarla al dibujo y completar las entradas y salidas. |
 | Capa ferroviaria | Validado visualmente en PC | La clase 5 se distingue de una calle en Dénia, Lorca y Cartagena. La ventana con ferrocarril conserva las carreteras de su padre. |
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
@@ -713,6 +713,14 @@ del viaducto de la MU-33, la A-30 de Cartagena y València comprueban el resulta
 Node 8.16.2, 120 giros medidos dentro de cada escena, el p95 de preparación pasó de 1,76 a
 2,20 ms en la MU-33 cercana y de 9,61 a 9,23 ms en su vista regional. En Orriols se conservaron
 exactamente los 140 fotogramas de órdenes. Falta verificar presentación física.
+
+En la capa de guiado se ha verificado el atributo BMW `0x85`. Dentro del
+miembro E19, 192 cruces comparten un vértice interior con niveles distintos
+en enlaces que la base clasifica como superficie. La evidencia corresponde
+a marcadores sobre vértices concretos. Quedan por validar la correspondencia
+del enlace con la línea BMD y el significado de todos los rangos. El mapa
+sigue usando las marcas de puente y túnel que ya tenía comprobadas.
+[Formato, recuento y reproducción](NAVEGACION-MGU21.md#nivel-de-un-enlace-en-los-cruces).
 
 #### Uniones entre calzada de superficie y paso elevado
 
