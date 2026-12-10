@@ -149,13 +149,16 @@ function routingLevels(blob, bits, ids) {
             if (!known.has(id)) throw Error('NDS road level link');
             const count = body.read(1) ? body.read(8) : 1;
             body.align();
-            let points = levels.get(id);
+            let marks = levels.get(id);
             for (let i = 0; i < count; i++) {
                 const level = body.signed(8), start = levelPosition(body), end = levelPosition(body);
-                if (!start || start !== end || level !== -8 && level !== 0 && level !== 8) continue;
-                if (!points) levels.set(id, points = new Map());
-                const previous = points.get(start);
-                points.set(start, previous === undefined || previous === level ? level : null);
+                if (start > end || level !== -8 && level !== 0 && level !== 8) continue;
+                if (!marks) levels.set(id, marks = { points: new Map(), ranges: [] });
+                if (start < end) marks.ranges.push([start, end, level]);
+                else {
+                    const previous = marks.points.get(start);
+                    marks.points.set(start, previous === undefined || previous === level ? level : null);
+                }
             }
         }
         body.end();

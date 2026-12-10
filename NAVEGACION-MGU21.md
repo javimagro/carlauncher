@@ -327,7 +327,7 @@ Los cruces exactos confirmaron 224 pares de enlaces con dos niveles
 distintos en un vértice interior, 192 de ellos sin marca de puente ni
 túnel en ninguna de las dos vías. Se exigió que la intersección de las
 polilíneas fuese un punto. Los valores ordenan los pasos en estas
-muestras. Falta acreditar una unidad física y la regla de los rangos.
+muestras. Falta acreditar una unidad física para los valores.
 
 ```powershell
 python tools/map-runtime/Inspect-NdsRouting.py RUTA_NHE19_SQLITE 629101684 629101683 629013572 --road-levels
@@ -357,6 +357,30 @@ incluidas las partidas y el callejero adicional. Se contrasta la
 clase, la proximidad de ambos brazos y el cruce geométrico de las
 dos líneas que se van a dibujar. Coincidencias ambiguas o ausentes
 conservan el trazado base. [Resultados visuales](MAP_RENDERING_QUALITY_TRACKER.md#orden-entre-vías-según-el-nivel-bmw).
+
+#### Cruces con un nivel indicado por intervalo
+
+Se cotejaron 1.696 registros con posiciones inicial y final
+distintas en enlaces con los dos extremos locales y geometría
+completa. En 1.680 registros los dos índices pertenecen a los
+vértices reconstruidos. Dieciséis quedan fuera. El lector conserva
+los intervalos con inicio y fin dentro del enlace y descarta las
+posiciones restantes sin ajustarlas al extremo más cercano.
+
+El cotejo independiente de las polilíneas obtuvo 279 cruces con
+niveles distintos y al menos un intervalo. En 211 los dos enlaces
+figuran como superficie. El auxiliar ordena los segmentos candidatos
+por la longitud geográfica de su extremo occidental y exige un nivel
+conocido para cada vía en el punto de cruce. Ese nivel puede proceder
+de un intervalo o de un vértice. Se descartan los extremos de enlace,
+los valores que se contradicen y los contactos sin cuatro brazos
+alternados. La superposición con las líneas visibles sigue
+validándose antes de dibujar.
+
+Los intervalos dan orden relativo en el cruce. La longitud del
+túnel y la posición exacta del portal requieren evidencia de obra
+adicional.
+[Escenas y coste local](MAP_RENDERING_QUALITY_TRACKER.md#niveles-bmw-por-intervalo).
 
 #### Nombres y escudos de los enlaces base
 

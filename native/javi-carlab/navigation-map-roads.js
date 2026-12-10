@@ -187,12 +187,21 @@ function crossingSide(points, index, step, centre, length, projection, area, seg
     }
 }
 
+function crossingStroke(points, index, centre, length, projection, area) {
+    const segments = [];
+    crossingSide(points, index - 1, -1, centre, length, projection, area, segments);
+    if (!segments.length) return;
+    const left = segments.length;
+    crossingSide(points, index, 1, centre, length, projection, area, segments);
+    if (left !== segments.length) return segments;
+}
+
 function drawLevelCrossings(cv, area, projection, roads, styles, hints, surface) {
     for (const crossing of registeredCrossings(roads, hints, surface)) {
-        const { upperKind, lowerKind, centre, points, index, lowerSegment } = crossing;
+        const { upperKind, lowerKind, centre, points, index, lowerSegment, overlapping } = crossing;
         const top = styles[upperKind], bottom = styles[lowerKind];
         if (!top || !bottom || Array.isArray(top.ink) || Array.isArray(bottom.ink)) continue;
-        const casing = top.casing || bottom.casing;
+        const casing = top.casing || bottom.casing || top.width >= 1.25 && styles.service && styles.service.casing;
         if (!casing) continue;
         const screen = projection.screen({ mercator: centre });
         const a = projection.screen(points[index - 1]), b = projection.screen(points[index]);
@@ -205,14 +214,25 @@ function drawLevelCrossings(cv, area, projection, roads, styles, hints, surface)
         const edge = Math.min(2, Math.max(.55, top.edge) * bridgeCasingScale) * scale;
         if (edge < .35) continue;
         const length = Math.min(26, ((bottom.width / 2 + bottom.edge) * scale + edge + 1) / sine);
-        const segments = [];
-        crossingSide(points, index - 1, -1, screen, length, projection, area, segments);
-        const left = segments.length;
-        crossingSide(points, index, 1, screen, length, projection, area, segments);
-        if (!left || left === segments.length) continue;
+        const segments = crossingStroke(points, index, screen, length, projection, area);
+        if (!segments) continue;
         const width = top.width * scale;
+        // The round cap must stay outside the interior of the upper road.
+        // At the fill edge the cap extends by sqrt((r + edge)^2 - r^2).
+        const cap = Math.sqrt(edge * (width + edge)) + .55;
+        const fill = crossingStroke(points, index, screen, length + cap, projection, area);
+        if (!fill) continue;
         for (const [from, to] of segments) cv.line(from[0], from[1], to[0], to[1], width + 2 * edge, casing);
-        for (const [from, to] of segments) cv.line(from[0], from[1], to[0], to[1], width, top.ink);
+        for (const [from, to] of fill) cv.line(from[0], from[1], to[0], to[1], width, top.ink);
+        for (const path of overlapping) {
+            const start = projection.screen({ mercator: path.at });
+            if (!start) continue;
+            const visible = crossingStroke(path.points, path.index, start, length + cap, projection, area);
+            if (!visible) continue;
+            // These parallel fragments already share this stroke in the base
+            // frame. Restore their fill where the local casing covered it.
+            for (const [from, to] of visible) cv.line(from[0], from[1], to[0], to[1], width, top.ink);
+        }
     }
 }
 

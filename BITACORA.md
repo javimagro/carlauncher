@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Cruces con nivel BMW por intervalo · rama local
+
+- Los intervalos del guiado permiten separar cruces entre los vértices de las vías. En diez cruces de València y la Región de Murcia se verificaron los niveles y las líneas visibles con el lector de producción.
+- El relleno conserva el interior de la vía superior en la unión con el trazo normal. El caso de Lorca también conserva el relleno de los dos fragmentos que se solapan. Quedan los accesos a túneles que requieren otros datos y la observación en la MGU. [Capturas, ámbito y medidas](MAP_RENDERING_QUALITY_TRACKER.md#niveles-bmw-por-intervalo).
+
 ## Cruces a distinta altura en el mapa principal · rama local
 
 - El lector nativo incorpora el nivel de guiado de BMW. Cuando dos vías de superficie coinciden con los enlaces BMW en un cruce y se confirma qué nivel está arriba, el mapa repinta solo ese tramo. La unión de dos fragmentos exige un extremo común y una correspondencia de ambos brazos.

@@ -1097,10 +1097,47 @@ test('BMW orders an exact grade-separated crossing without reordering adjacent j
     assert.ok(overlay.length >= 2, 'the upper path is found even across two BMD fragments');
     assert.equal(overlay.at(-1)[5], styles.collector.ink);
     assert.ok(overlay.every(([x, y, x2, y2]) => Math.max(Math.abs(x - x2), Math.abs(y - y2)) < 30));
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const ink = styles.collector.ink.slice(1).match(/../g).map(value => parseInt(value, 16)).concat(255);
+    const nearby = parsed({ kind: upper.kind, points: [at(-46, 2), at(46, 2)] });
+    for (const [streets, coordinate] of [[roads, middle], [roads.concat(nearby), at(0, 2)]]) {
+        const canvas = new Canvas(box.w, box.h);
+        drawMapRoads(canvas, box, projection, streets, styles, hints);
+        const [centreX, centreY] = projected.screen(coordinate).map(Math.round);
+        for (let x = centreX - 28; x <= centreX + 28; x++) {
+            const index = (centreY * canvas.w + x) * 4;
+            assert.deepEqual(Array.from(canvas.d.subarray(index, index + 4)), ink,
+                'the casing leaves the interior of overlapping upper strokes uninterrupted');
+        }
+    }
     const missing = roads.filter(item => item.kind !== lower.kind);
     assert.deepEqual(paint(missing, hints), paint(missing), 'both visible roads must be present');
     const sameClass = levelCrossings(new Map([[629101683, [upper, { ...lower, kind: upper.kind }]]]));
     const joined = [parsed({ kind: upper.kind, points: upper.points.concat(lower.points) })];
     assert.deepEqual(paint(joined, sameClass), paint(joined), 'two directions of one displayed road cannot become a grade crossing');
     assert.deepEqual(levelCrossings(new Map([[629101683, [lower, { ...upper, levelPoints: [[1, 0]] }]]])), []);
+});
+test('BMW orders crossings inside recorded intervals and rejects an unverified or conflicting level', () => {
+    const { levelCrossings } = require('../../native/javi-carlab/navigation-road-crossings');
+    const p = (longitude, latitude) => ({ longitude, latitude });
+    const first = { kind: 'service', points: [p(-.005, 40), p(-.001, 40), p(.001, 40), p(.005, 40)],
+        levelRanges: [[1, 2, 8]] };
+    const second = { kind: 'local', points: [p(0, 39.998), p(0, 40), p(0, 40.002)], levelPoints: [[1, 0]] };
+    const from = (a, b) => levelCrossings(new Map([[629101683, [a, b]]]));
+    const result = from(first, second);
+    assert.equal(result.length, 1, 'both segments of the point-marked road describe the same crossing');
+    assert.equal(result[0].upper.kind, 'service');
+    assert.deepEqual(result[0].upper.points, [first.points[1], p(0, 40), first.points[2]]);
+    assert.deepEqual(from(first, { ...second, levelPoints: undefined }), []);
+    assert.deepEqual(from({ ...first, levelRanges: [[1, 2, 8], [1, 2, -8]] }, second), []);
+    assert.deepEqual(from({ ...first, levelRanges: [[0, 1, 8]] }, second), []);
+    const vertex = { ...first, points: [p(-.005, 40), p(0, 40), p(.005, 40)],
+        levelPoints: [[1, 8]], levelRanges: [[0, 2, -8]] };
+    assert.deepEqual(from(vertex, second), [], 'an interval can invalidate a conflicting exact mark');
+
+    const through = { ...second, levelPoints: undefined, points: [p(0, 39.998), p(0, 40.002)],
+        levelRanges: [[0, 1, -8]] };
+    assert.equal(from(first, through).length, 1, 'both spans can cross between existing vertices');
+    assert.deepEqual(from(first, { ...through, points: [p(0, 40), p(0, 40.002)] }), [],
+        'a road ending in this position is not a two-level crossing');
 });

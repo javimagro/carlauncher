@@ -245,8 +245,10 @@ function decodeRoutingRoads(id, topology, auxiliary, nameLayer, levelLayer) {
             points.push(coordinate(end[0], end[1]));
             const road = makeRoad(words[i], points, ids[i], references), marks = levels && levels.get(ids[i]);
             if (marks) {
-                const local = Array.from(marks).filter(([index, level]) => index + 1 < points.length && level !== null);
+                const local = Array.from(marks.points).filter(([index]) => index > 0 && index + 1 < points.length);
                 if (local.length) road.levelPoints = local;
+                const ranges = marks.ranges.filter(([, end]) => end < points.length);
+                if (ranges.length) road.levelRanges = ranges;
             }
             result.push(road);
         }

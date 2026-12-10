@@ -2,27 +2,120 @@
 
 const { world } = require('./navigation-map');
 const maxLevelCrossings = 48;
+const maxLevelSegmentsPerTile = 640;
+const vertexEpsilon = 1e-8;
 const registrations = new WeakMap();
 const empty = [];
 
-function levelCrossings(tiles, bounds) {
-    const shared = new Map(), result = [];
-    for (const roads of tiles.values()) for (const road of roads) {
-        if (road.structure || !road.levelPoints) continue;
-        for (const [index, level] of road.levelPoints) {
-            const point = road.points[index];
-            if (bounds && (point.longitude < bounds.west || point.longitude > bounds.east ||
-                point.latitude < bounds.south || point.latitude > bounds.north)) continue;
-            const key = point.longitude + ',' + point.latitude;
-            const entry = { road, level, kind: road.kind, points: [road.points[index - 1], point, road.points[index + 1]] };
-            const group = shared.get(key);
-            if (group) group.push(entry);
-            else shared.set(key, [entry]);
+function fractions(a, b, c, d, minSine) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], vx = d[0] - c[0], vy = d[1] - c[1];
+    const winding = ux * vy - uy * vx;
+    if (!winding || Math.abs(winding) < minSine * Math.hypot(ux, uy) * Math.hypot(vx, vy)) return;
+    const dx = c[0] - a[0], dy = c[1] - a[1];
+    const t = (dx * vy - dy * vx) / winding, s = (dx * uy - dy * ux) / winding;
+    if (Math.min(t, s) >= -vertexEpsilon && Math.max(t, s) <= 1 + vertexEpsilon) return [t, s];
+}
+
+function inWindow(longitude, latitude, bounds) {
+    return !bounds || longitude >= bounds.west && longitude <= bounds.east && latitude >= bounds.south && latitude <= bounds.north;
+}
+
+function mergeLevel(previous, level) {
+    return previous === undefined || previous === level ? level : null;
+}
+
+function markedSegments(roads, bounds) {
+    const segments = [];
+    for (const road of roads) {
+        const points = road.points, levels = [], between = [];
+        for (const [index, level] of road.levelPoints || empty) levels[index] = mergeLevel(levels[index], level);
+        for (const [from, to, level] of road.levelRanges || empty) {
+            for (let i = from; i <= to; i++) {
+                levels[i] = mergeLevel(levels[i], level);
+                if (i < to) between[i] = mergeLevel(between[i], level);
+            }
+        }
+        for (let i = 0; i + 1 < points.length; i++) {
+            const start = levels[i], end = levels[i + 1], inside = between[i];
+            if (!Number.isInteger(inside) && !Number.isInteger(start) && !Number.isInteger(end)) continue;
+            const a = [points[i].longitude, points[i].latitude], b = [points[i + 1].longitude, points[i + 1].latitude];
+            const west = Math.min(a[0], b[0]), east = Math.max(a[0], b[0]);
+            const south = Math.min(a[1], b[1]), north = Math.max(a[1], b[1]);
+            if (bounds && (east < bounds.west || west > bounds.east || north < bounds.south || south > bounds.north)) continue;
+            segments.push({ road, index: i, a, b, start, end, inside, west, east, south, north });
+            if (segments.length > maxLevelSegmentsPerTile) return empty;
         }
     }
+    return segments;
+}
+
+function atLevel(segment, part) {
+    if (part <= vertexEpsilon) return segment.start;
+    if (part >= 1 - vertexEpsilon) return segment.end;
+    return segment.inside;
+}
+
+function rangeCrossings(roads, bounds, add) {
+    if (!roads.some(road => road.levelRanges)) return;
+    const segments = markedSegments(roads, bounds).sort((a, b) => a.west - b.west);
+    for (let i = 0; i < segments.length; i++) {
+        const a = segments[i];
+        for (let j = i + 1; j < segments.length; j++) {
+            const b = segments[j];
+            if (b.west > a.east) break;
+            if (a.road === b.road || !Number.isInteger(a.inside) && !Number.isInteger(b.inside) ||
+                a.north < b.south || a.south > b.north) continue;
+            const hit = fractions(a.a, a.b, b.a, b.b, .12);
+            if (!hit) continue;
+            let [t, s] = hit;
+            t = t <= vertexEpsilon ? 0 : t >= 1 - vertexEpsilon ? 1 : t;
+            s = s <= vertexEpsilon ? 0 : s >= 1 - vertexEpsilon ? 1 : s;
+            const levelA = atLevel(a, t), levelB = atLevel(b, s);
+            if (!Number.isInteger(levelA) || !Number.isInteger(levelB) || levelA === levelB) continue;
+            const pa = a.index + t, pb = b.index + s;
+            if (!pa || pa >= a.road.points.length - 1 || !pb || pb >= b.road.points.length - 1) continue;
+            const longitude = a.a[0] + (a.b[0] - a.a[0]) * t, latitude = a.a[1] + (a.b[1] - a.a[1]) * t;
+            const point = { longitude, latitude };
+            if (!inWindow(longitude, latitude, bounds)) continue;
+            add(point, a.road, pa, levelA);
+            add(point, b.road, pb, levelB);
+        }
+    }
+}
+
+function levelCrossings(tiles, bounds) {
+    const shared = new Map(), result = [];
+    function add(point, road, position, level) {
+        const key = point.longitude.toFixed(8) + ',' + point.latitude.toFixed(8);
+        let group = shared.get(key);
+        if (!group) shared.set(key, group = new Map());
+        const previous = group.get(road);
+        if (previous && Math.abs(previous.position - position) < vertexEpsilon && previous.level === level) return;
+        const index = Math.floor(position), exact = index === position;
+        const points = [road.points[exact ? index - 1 : index], point, road.points[index + 1]];
+        group.set(road, { position, level: previous ? null : level, kind: road.kind, points });
+    }
+    for (const roads of tiles.values()) {
+        const marked = [];
+        for (const road of roads) {
+            if (road.structure || !road.levelPoints && !road.levelRanges) continue;
+            marked.push(road);
+            for (const [index, mark] of road.levelPoints || empty) {
+                const point = road.points[index];
+                if (!inWindow(point.longitude, point.latitude, bounds)) continue;
+                let level = mark;
+                for (const [from, to, specified] of road.levelRanges || empty)
+                    if (index >= from && index <= to) level = mergeLevel(level, specified);
+                add(point, road, index, level);
+            }
+        }
+        rangeCrossings(marked, bounds, add);
+    }
     for (const group of shared.values()) {
-        if (group.length !== 2 || group[0].level === group[1].level || group[0].road === group[1].road) continue;
-        const [upper, lower] = group[0].level > group[1].level ? group : group.slice().reverse();
+        if (group.size !== 2) continue;
+        const [a, b] = group.values();
+        if (!Number.isInteger(a.level) || !Number.isInteger(b.level) || a.level === b.level) continue;
+        const [upper, lower] = a.level > b.level ? [a, b] : [b, a];
         const centre = upper.points[1], spread = [];
         for (const edge of [upper, lower]) for (const point of [edge.points[0], edge.points[2]]) {
             const x = point.longitude - centre.longitude, y = point.latitude - centre.latitude;
@@ -61,7 +154,16 @@ function nearest(points, point) {
     if (at) return { points, at, error: Math.sqrt(best), index };
 }
 
-function matchPath(roads, hint, anchor, unit) {
+function sameDirection(a, b) {
+    const tangent = ({ points, index }) => [
+        points[index].mercator[0] - points[index - 1].mercator[0],
+        points[index].mercator[1] - points[index - 1].mercator[1]
+    ];
+    const [x, y] = tangent(a), [dx, dy] = tangent(b);
+    return Math.abs(x * dx + y * dy) >= .95 * Math.hypot(x, y) * Math.hypot(dx, dy);
+}
+
+function matchPath(roads, hint, anchor, unit, findOverlapping = false) {
     const margin = 3.2 * unit, search = 7.2 * unit, candidates = [];
     for (const road of roads) {
         if (!road.bounds) continue;
@@ -99,9 +201,12 @@ function matchPath(roads, hint, anchor, unit) {
         return [anchor[0] + (xy[0] - anchor[0]) * scale, anchor[1] + (xy[1] - anchor[1]) * scale];
     });
     let best, ambiguous = false;
+    const fitted = [];
     for (const path of paths) {
         const errors = probes.map(point => nearest(path.points, point).error);
-        if (Math.max(...errors) > 2.6 * unit) continue;
+        const tolerance = Math.max(...errors);
+        if (findOverlapping && tolerance <= margin) fitted.push(path);
+        if (tolerance > 2.6 * unit) continue;
         const score = path.error + errors[0] + errors[1];
         if (!best || score < best.score - .6 * unit) {
             best = { ...path, score };
@@ -110,26 +215,24 @@ function matchPath(roads, hint, anchor, unit) {
             ambiguous = true;
         }
     }
-    return ambiguous ? undefined : best;
+    if (ambiguous || !best) return;
+    if (findOverlapping) best.overlapping = fitted.filter(path =>
+        !path.fragments.some(points => best.fragments.includes(points)) && sameDirection(best, path) &&
+        distance(best.at, path.at) <= 2.6 * unit).slice(0, 3);
+    return best;
 }
 
 function sharedIntersection(upper, lower, anchor, unit) {
     let best;
-    const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
     // Test contiguous segments next to each closest point. This also handles
     // a crossing at the vertex shared by two displayed fragments.
     for (let i = Math.max(1, upper.index - 1); i <= upper.index + 1 && i < upper.points.length; i++) {
         const a = upper.points[i - 1].mercator, b = upper.points[i].mercator;
-        const u = [b[0] - a[0], b[1] - a[1]];
         for (let j = Math.max(1, lower.index - 1); j <= lower.index + 1 && j < lower.points.length; j++) {
             const c = lower.points[j - 1].mercator, d = lower.points[j].mercator;
-            const v = [d[0] - c[0], d[1] - c[1]];
-            const winding = cross(u, v);
-            if (!winding || Math.abs(winding) < .28 * Math.hypot(...u) * Math.hypot(...v)) continue;
-            const delta = [c[0] - a[0], c[1] - a[1]];
-            const t = cross(delta, v) / winding, s = cross(delta, u) / winding;
-            if (Math.min(t, s) < -1e-8 || Math.max(t, s) > 1 + 1e-8) continue;
-            const centre = [a[0] + u[0] * t, a[1] + u[1] * t], error = distance(anchor, centre);
+            const hit = fractions(a, b, c, d, .28);
+            if (!hit) continue;
+            const centre = [a[0] + (b[0] - a[0]) * hit[0], a[1] + (b[1] - a[1]) * hit[0]], error = distance(anchor, centre);
             if (error <= 3.2 * unit && (!best || error < best.error))
                 best = { centre, error, points: upper.points, index: i, lowerSegment: [lower.points[j - 1], lower.points[j]] };
         }
@@ -147,10 +250,11 @@ function registeredCrossings(roads, hints, surface) {
         if (!above || !below) continue;
         const coordinate = upper.points[1], anchor = world(coordinate, 0);
         const unit = 256 / (40075017 * Math.cos(coordinate.latitude * Math.PI / 180));
-        const top = matchPath(above, upper, anchor, unit), bottom = matchPath(below, lower, anchor, unit);
+        const top = matchPath(above, upper, anchor, unit, true), bottom = matchPath(below, lower, anchor, unit);
         if (!top || !bottom || top.fragments.some(points => bottom.fragments.includes(points))) continue;
         const hit = sharedIntersection(top, bottom, anchor, unit);
-        if (hit) result.push({ ...hit, upperKind: upper.kind, lowerKind: lower.kind });
+        if (hit) result.push({ ...hit, upperKind: upper.kind, lowerKind: lower.kind, overlapping: top.overlapping
+            .filter(path => !path.fragments.some(points => bottom.fragments.includes(points))) });
     }
     registrations.set(roads, { hints, result });
     return result;

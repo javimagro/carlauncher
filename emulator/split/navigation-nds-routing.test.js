@@ -109,8 +109,9 @@ test('joins routing names to stable IDs and reads packed 15-bit link sets', () =
 test('reads exact road levels from the sparse base-link layer with the geometry frame', () => {
     const { readRoutingReply } = require('../../native/javi-carlab/navigation-nds-routing');
     const tile = 629101684;
-    const block = Buffer.concat([bytes([2, 2], [10, 8], [0, 2], [3, 2], [2, 8]),
-        bytes([248, 8], [1, 4], [1, 4], [8, 8], [2, 4], [2, 4], [0, 6], [2, 2]), bytes([0, 8], [0, 8])]);
+    const block = Buffer.concat([bytes([2, 2], [10, 8], [0, 2], [3, 2], [4, 8]),
+        bytes([248, 8], [1, 4], [1, 4], [8, 8], [2, 4], [2, 4], [8, 8], [2, 4], [3, 4],
+            [8, 8], [3, 4], [4, 4], [0, 6], [2, 2]), bytes([0, 8], [0, 8])]);
     const levels = attributes([[[0x85, 0], 2, block]]);
     function frame(payload) {
         const header = Buffer.alloc(20);
@@ -122,6 +123,7 @@ test('reads exact road levels from the sparse base-link layer with the geometry 
     }
     const list = readRoutingReply(frame(levels), new Set([tile]), true).get(tile);
     assert.deepEqual(list.map(road => road.levelPoints), [[[1, -8], [2, 8]], undefined]);
+    assert.deepEqual(list.map(road => road.levelRanges), [[[2, 3, 8]], undefined]);
     const truncated = readRoutingReply(frame(levels.subarray(0, -1)), new Set([tile]), true).get(tile);
     assert.deepEqual(truncated, decodeRoutingRoads(tile, topology, geometry));
 });

@@ -220,7 +220,7 @@ a la versión activa del producto.
 | --- | --- | --- |
 | Proveedor BMW, zoom máximo y marcador | Validado técnicamente | Misma fuente NDS, los límites y el archivo del marcador se comparan con la referencia local. |
 | Jerarquía, anchos continuos, contornos y cruces al mismo nivel | Implementado | Pruebas sobre anchos y orden de comandos. Comparación de cruces reales en capturas. |
-| Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Calzadas BMW separadas y marcas 0x10/0x20. El nivel de guiado ordena cruces puntuales que coinciden con las líneas visibles. Quedan los rangos, las entradas y salidas que requieran otros datos y la comprobación en la MGU. |
+| Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Calzadas BMW separadas y marcas 0x10/0x20. El nivel de guiado por punto o intervalo ordena los cruces identificados. Quedan los portales y la comprobación en la MGU. |
 | Capa ferroviaria | Validado visualmente en PC | La clase 5 se distingue de una calle en Dénia, Lorca y Cartagena. La ventana con ferrocarril conserva las carreteras de su padre. |
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
@@ -756,8 +756,36 @@ topología, geometría y nombres de una tesela.
 En tres encuadres de Eivissa el catálogo de ensayo no sirvió el
 callejero de guiado a través del proceso auxiliar. Esos encuadres
 quedan fuera de la comprobación visual. También quedan pendientes
-las transiciones en la unidad y las variantes de posición que
-describen intervalos o carecen de su enlace completo.
+las transiciones en la unidad y los cruces que carecen de su enlace
+completo.
+
+#### Niveles BMW por intervalo
+
+Se comprobaron diez cruces que la versión anterior clasificaba como
+superficie, en València, Lorca y otras vistas de la
+Región de Murcia. Las pruebas usaron el lector de producción y las
+capas BMW reales. Incluyen dos vías de la misma clase y cruces
+entre dos segmentos cuyos vértices están fuera de la intersección.
+Una regresión reproduce los intervalos contradictorios y los
+extremos de enlace.
+
+El extremo redondeado del contorno local podía verse sobre el
+interior de la vía superior. El relleno se prolonga a lo largo de
+la línea real lo necesario para cubrirlo. En Lorca, dos trazos de
+la misma clase se solapan con una separación de 2,47 m en el
+cruce. Los dos cubrían la calzada antes del repintado. Se restaura
+el relleno del fragmento paralelo en ese punto, si coincide en
+dirección y posición, para evitar que el contorno local corte el
+trazo compuesto. Una regresión comprueba 57 píxeles consecutivos
+en cada eje probado. Los recortes finales de Lorca de día y de
+la Región de Murcia de noche cambian en 99 y 52 píxeles.
+
+Durante 120 repeticiones por tesela con Node 8.16.2, la selección
+de la tesela más densa, con 4.122 vías y 98 enlaces con intervalo,
+pasó de 2,13 ms a 3,91 ms en p95. Una variante previa que comparaba
+todos los segmentos candidatos dio 7,27 ms. La búsqueda se ejecuta
+en el auxiliar cuando cambia la selección. Los tiempos no incluyen
+la transferencia ni la presentación en la MGU.
 
 #### Uniones entre calzada de superficie y paso elevado
 
