@@ -71,6 +71,23 @@ test('rejects a mismatched shape count or an incomplete geometry frame', () => {
     assert.throws(() => decodeRoutingRoads(629101684, topology, geometry.subarray(0, 17)));
 });
 
+test('draws each recorded border fragment where BMW split a road between tiles', () => {
+    function atBorder(east, neighbour) {
+        const row = [[1, 16], [0, 8], [0, 1], [0, 8], [2, 4], [east, 13], [50, 13],
+            [2, 4], [east < 0 ? 3 : -3, 3], [3, 3], [neighbour ? 1 : 0, 1]];
+        if (neighbour) row.push([0, 8]);
+        row.push([2, 15], [neighbour ? 1 : 0, 8], [0, 1]);
+        return sections(Buffer.from([0x40]), Buffer.from([0, 2]), [Buffer.alloc(2),
+            bytes([2, 2], [0, 2], [0, 1]), bytes(...row)]);
+    }
+    const west = decodeRoutingRoads(629101684, topology, atBorder(2048, false));
+    const east = decodeRoutingRoads(629101685, topology, atBorder(-2048, true));
+    assert.deepEqual(west.map(road => [road.kind, road.structure, road.points.length]),
+        [['collector', 'bridge', 2], ['collector', 'bridge', 2]]);
+    assert.deepEqual(west[1].points[0], east[1].points[0]);
+    assert.ok(west[1].points[1].longitude < east[1].points[1].longitude);
+});
+
 test('joins routing names to stable IDs and reads packed 15-bit link sets', () => {
     const group = Buffer.concat([bytes([1, 2], [1, 8]), bytes([2, 8], [2, 15], [9, 15]),
         bytes([345678, 32])]);

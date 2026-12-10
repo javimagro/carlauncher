@@ -828,9 +828,8 @@ El mapa rechaza resultados de otra ventana o revisión.
 Se inspeccionaron capturas 2D y 3D de día y de noche en València con los
 mismos encuadres antes y después. Aparecen calles de Ciutat Vella y
 trazados del jardín del Turia. La densidad de caminos peatonales del
-jardín sigue pendiente de ajustar según su clase BMW. También falta
-resolver los enlaces que requieren una tesela vecina. Los nombres se
-documentan en la sección siguiente.
+jardín sigue pendiente de ajustar según su clase BMW. Los nombres y los
+fragmentos de calles en el límite de tesela se documentan más abajo.
 
 | Vista en el PC, Node 8.16.2 | p50 sin → con callejero | p95 sin → con callejero | Mediana de palabras de órdenes |
 | --- | ---: | ---: | ---: |
@@ -889,3 +888,20 @@ dos teselas bajo QEMU Linux. SHA-256 del lector
 `8c90ad7d50aff4fb3e4a1886b8f031cdd5d9a29384b29f601b10b620cc1d96d5`.
 En la MGU faltan medir el coste y la estabilidad al atravesar una tesela.
 [Formato y cotejo del índice de cruces](NAVEGACION-MGU21.md#nombres-y-escudos-de-los-enlaces-base).
+
+### Continuidad en el borde de las teselas
+
+Las dos teselas analizadas en València incorporan 167 y 171 fragmentos de
+la capa de guiado BMW, con 380 y 448 vértices. En su frontera común se
+encuentran 49 extremos distintos y hay coincidencia exacta en los 49.
+No se añaden líneas entre extremos. Se utilizan los puntos de forma del
+registro en la tesela que ocupa cada fragmento y se aplica la deduplicación
+frente a BMD. La muestra mantiene la misma superficie y estilo.
+
+En la captura de planta y perspectiva cercana, la calle que atraviesa la
+frontera al oeste de Barón de Hervés recupera su tramo central. El trabajador
+entregó 905 enlaces complementarios frente a 880 en planta y 1.245 frente a
+1.206 en perspectiva, una vez eliminadas las líneas ya cubiertas por BMD. Las
+capturas permanecen fuera del repositorio. La comprobación de continuidad
+durante la carga de una ventana nueva en la MGU sigue pendiente.
+[Formato de los fragmentos](NAVEGACION-MGU21.md#fragmentos-que-atraviesan-teselas).

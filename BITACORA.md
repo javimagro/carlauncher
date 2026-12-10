@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Calles en el borde de las teselas del navegador principal · rama local
+
+- La geometría ordinaria deja vacío un grupo de enlaces que BMW divide entre teselas. El lector ya dibuja cada fragmento de la geometría extendida en su propia tesela, con sus curvas, clase y estructura. En el límite de las dos teselas de València, los 49 extremos coinciden exactamente a ambos lados.
+- En PC se compararon planta y perspectiva de día y de noche. Se conserva el callejero ordinario si falla el bloque extendido. Pasaron 784 pruebas y se comprobó el decodificador con Node 8.16.2. Queda probar el paso de una ventana a otra en la MGU. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-en-el-borde-de-las-teselas).
+
 ## Nombres del callejero complementario del navegador principal · rama local
 
 - El lector une las referencias de nombre y escudo de `nameAttributeLayer` al identificador estable de cada enlace BMW. Coinciden 6.959 de 6.965 comprobaciones nominales del índice de cruces. La geometría se publica primero y permanece visible si faltan referencias legibles o se descarta una respuesta antigua.

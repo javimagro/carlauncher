@@ -24,6 +24,7 @@ function bits(buffer) {
         read,
         signed(size) { const shift = 32 - size; return (read(size) << shift) >> shift; },
         var15() { const n = read(8); return n < 128 ? n : ((n & 127) << 8) | read(8); },
+        skipVar29() { if (read(8) & 128 && read(8) & 128 && read(8) & 128) read(8); },
         bytePosition: () => Math.ceil(cursor / 8),
         align() { read((8 - (cursor & 7)) & 7); },
         end() { if (limit - cursor >= 8 || read(limit - cursor)) throw Error('NDS routing padding'); }
@@ -54,7 +55,7 @@ function groups(blob) {
     return new Map(keys.map((key, index) => [key, blob.slice(spans[index], spans[index + 1])]));
 }
 
-function attributes(paletteData, data) {
+function readPalette(paletteData) {
     const palette = bits(paletteData);
     const words = new Uint32Array(palette.var15());
     for (let i = 0; i < words.length; i++) {
@@ -62,20 +63,28 @@ function attributes(paletteData, data) {
         palette.read(7);
     }
     palette.end();
+    return words;
+}
+
+function attribute(reader, palette) {
+    if (reader.read(1)) {
+        const word = reader.read(17);
+        reader.read(7);
+        return word;
+    }
+    const index = reader.var15();
+    if (index >= palette.length) throw Error('NDS routing palette');
+    return palette[index];
+}
+
+function attributes(data, palette) {
     const links = bits(data);
     const values = new Uint32Array(links.read(16));
     if (values.length > 32768) throw Error('NDS routing link count');
     for (let i = 0; i < values.length; i++) {
         // The variable-length value preceding the fixed attributes is not used for drawing.
-        if (links.read(8) & 128 && links.read(8) & 128 && links.read(8) & 128) links.read(8);
-        if (links.read(1)) {
-            values[i] = links.read(17);
-            links.read(7);
-        } else {
-            const index = links.var15();
-            if (index >= words.length) throw Error('NDS routing palette');
-            values[i] = words[index];
-        }
+        links.skipVar29();
+        values[i] = attribute(links, palette);
         if (!links.read(8)) throw Error('NDS routing link attribute');
         links.read(12);
     }
@@ -119,12 +128,63 @@ function localEnds(data) {
     return ends;
 }
 
-function shapeReader(aux, count) {
+function shapeGroups(aux, count) {
     if (!aux.length || aux[0] & 63) throw Error('NDS geometry header');
     const flags = aux[0] >>> 6, groups = 2 + (flags & 1) + (flags >>> 1);
     const spans = offsets(aux, 1, groups, 2);
     if (aux.readUInt16BE(spans[0] - 2) !== count) throw Error('NDS geometry link count');
-    return flags & 1 ? bits(aux.slice(spans[1], spans[2])) : undefined;
+    return { local: flags & 1 ? bits(aux.slice(spans[1], spans[2])) : undefined,
+        border: bits(aux.slice(spans[spans.length - 2])) };
+}
+
+function shapeLength(reader) {
+    let count = reader.read(4);
+    if (!count) { count = reader.read(8); if (count === 255) count = reader.read(16); }
+    return count;
+}
+
+function makeRoad(word, points, id, references) {
+    const flags = word & 48;
+    const road = { kind: classes[word >>> 13], points, structure: flags === 16 ? 'bridge' : flags === 32 ? 'tunnel' : undefined };
+    if (references && id !== undefined) {
+        road.nameId = references.names.get(id) || undefined;
+        road.numberId = references.numbers.get(id) || undefined;
+    }
+    return road;
+}
+
+// Border fragments already contain their clipped endpoints and every bend.
+// Read them in the tile they occupy, even when the parent link lives elsewhere.
+function borderRoads(reader, palette, coordinate, references, budget) {
+    const count = reader.read(16), roads = [];
+    if (count > 32768) throw Error('NDS routing border count');
+    for (let i = 0; i < count; i++) {
+        reader.skipVar29();
+        const word = attribute(reader, palette), size = shapeLength(reader);
+        if (!size || (budget -= size) < 0) throw Error('NDS routing border points');
+        let east = reader.signed(13), north = reader.signed(13);
+        const width = reader.read(4) + 1, points = [];
+        let edge = false, usable = true, distinct = false;
+        for (let j = 0; j < size; j++) {
+            if (j) {
+                const dx = reader.signed(width), dy = reader.signed(width);
+                east += dx; north += dy;
+                distinct = distinct || dx !== 0 || dy !== 0;
+            }
+            const bound = Math.max(Math.abs(east), Math.abs(north));
+            edge = edge || bound === 2048 && (j === 0 || j === size - 1);
+            usable = usable && bound <= 2048;
+            points.push(coordinate(east, north));
+        }
+        const neighbour = reader.read(1);
+        if (neighbour) reader.var15();
+        const link = reader.read(15);
+        reader.var15();
+        if (reader.read(1)) reader.read(8);
+        if (usable && edge && distinct) roads.push(makeRoad(word, points, neighbour ? undefined : link, references));
+    }
+    reader.end();
+    return roads;
 }
 
 function decodeRoutingRoads(id, topology, auxiliary, nameLayer) {
@@ -132,11 +192,11 @@ function decodeRoutingRoads(id, topology, auxiliary, nameLayer) {
     if (level !== 13) throw Error('NDS routing level');
     const raw = groups(topology);
     if (!raw.has(0x080)) return result;
-    const words = attributes(raw.get(0x200) || Buffer.from([0]), raw.get(0x080));
-    const reader = shapeReader(auxiliary, words.length);
-    if (!reader) return result;
-    const ids = denseIds(raw.get(0x008), words.length);
-    const ends = localEnds(raw.get(0x100));
+    const palette = readPalette(raw.get(0x200) || Buffer.from([0]));
+    const words = attributes(raw.get(0x080), palette);
+    const { local: reader, border } = shapeGroups(auxiliary, words.length);
+    const ids = reader && denseIds(raw.get(0x008), words.length);
+    const ends = reader && localEnds(raw.get(0x100));
     let references;
     if (nameLayer && nameLayer.length) {
         try { references = routingReferences(nameLayer, bits); }
@@ -146,16 +206,14 @@ function decodeRoutingRoads(id, topology, auxiliary, nameLayer) {
     const coordinate = (east, north) => ({ longitude: (x + .5 + east / 4096) * span,
         latitude: (y + .5 + north / 4096) * span });
     let vertices = 0;
-    for (let i = 0; i < words.length; i++) {
+    for (let i = 0; reader && i < words.length; i++) {
         const type = reader.read(2);
         if (type === 3) throw Error('NDS geometry type');
         const start = ends.get(ids[i] | 32768), end = ends.get(ids[i]);
-        const kind = classes[words[i] >>> 13];
-        const draw = type !== 2 && start && end && kind;
+        const draw = type !== 2 && start && end;
         const points = draw ? [coordinate(start[0], start[1])] : [];
         if (type === 1) {
-            let count = reader.read(4);
-            if (!count) { count = reader.read(8); if (count === 255) count = reader.read(16); }
+            const count = shapeLength(reader);
             if (!count || (vertices += count) > maximumPoints) throw Error('NDS geometry point count');
             const width = reader.read(4) + 1;
             let east = 0, north = 0;
@@ -169,17 +227,13 @@ function decodeRoutingRoads(id, topology, auxiliary, nameLayer) {
         }
         if (type !== 2 && reader.read(1)) reader.read(8);
         if (draw && (points.length > 1 || start[0] !== end[0] || start[1] !== end[1])) {
-            const flags = words[i] & 48;
             points.push(coordinate(end[0], end[1]));
-            const road = { kind, points, structure: flags === 16 ? 'bridge' : flags === 32 ? 'tunnel' : undefined };
-            if (references) {
-                road.nameId = references.names.get(ids[i]) || undefined;
-                road.numberId = references.numbers.get(ids[i]) || undefined;
-            }
-            result.push(road);
+            result.push(makeRoad(words[i], points, ids[i], references));
         }
     }
-    reader.end();
+    if (reader) reader.end();
+    try { return result.concat(borderRoads(border, palette, coordinate, references, maximumPoints - vertices)); }
+    catch (_) { /* A damaged border group does not replace the complete local links. */ }
     return result;
 }
 

@@ -262,8 +262,8 @@ ordinales. En 629101684, 145 rangos describen 4.032 enlaces. La dirección del
 extremo se obtiene del bit alto y se invierte al llenar la tabla nativa de
 extremos en `0x31cda0`. La prueba gráfica une el punto inicial desde ese
 extremo, añade los puntos de forma en orden y termina en el otro extremo.
-Queda por reconstruir la variante de geometría extendida y los extremos de
-teselas vecinas.
+El grupo de geometría extendida resuelve los tramos con extremos en teselas
+vecinas como fragmentos locales, descritos más abajo.
 
 La función `0x18f612` solicita los atributos fijos del enlace y extrae
 `(atributo >>> 13) & 0x0f`. En el cotejo de las trazas de València, los
@@ -309,6 +309,28 @@ las mismas formas de bloque. La aplicación ignora entidades y atributos
 que estas comprobaciones todavía no cubren. Las referencias con valores
 incompatibles se quedan sin rótulo y un bloque opcional truncado conserva
 la geometría.
+
+#### Fragmentos que atraviesan teselas
+
+El pseudocódigo de `0x2504b0` llega a `0x24fbee` tras leer la geometría
+ordinaria. `0x24faac` lee la geometría dividida. `0x248b32` elige entre un
+índice de paleta y atributos de 24 bits en línea. `0x240a46`, `0x2640aa` y
+`0x24f338` leen el número de puntos, las coordenadas iniciales con signo y
+los deltas. `0x2489b6` y `0x248940` leen el identificador de 15 bits en la
+tesela propietaria, con índice de vecina opcional. Se comprobó la anchura
+de 13 bits para el primer vértice contra tres teselas reales. Las demás
+anchuras ensayadas no recorren los registros completos.
+
+Cada fragmento conserva la polilínea hasta el límite de su propia tesela.
+Los 380 y 448 vértices leídos en València quedan dentro de ±2.048 unidades
+respecto del origen. En la frontera común hay 49 coordenadas distintas y
+coinciden exactamente a ambos lados. En 185 fragmentos con enlace en la
+propia tesela, de tres muestras, coinciden todos los atributos contrastados
+con el enlace del que proceden. El navegador pinta cada fragmento en la
+tesela que lo contiene y conserva la denominación cuando el enlace raíz
+pertenece a esa misma tesela. El texto de un enlace raíz de otra tesela
+queda pendiente de resolver. El dibujo completo de BMD y los enlaces
+ordinarios siguen disponibles si la lectura de la extensión falla.
 
 ### Aplicación al cuadro
 
