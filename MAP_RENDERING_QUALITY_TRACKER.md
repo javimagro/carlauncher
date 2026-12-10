@@ -60,6 +60,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | POI BMW existentes | Punto, categoría, nombre y disponibilidad descriptiva cuando llegan del puente | Pines y ficha de detalle |
 | POI almacenados en NDS | Registro local con categoría, posición y nombre del miembro regional | Pines del navegador principal y ficha local con categoría y coordenadas |
 | POI 17020 con relación principal de tipo 0 | Recintos de comercio con centros, parques comerciales y mercados cotejados | Bolsa, nombre BMW y ficha local a escala urbana |
+| POI 20060 situado dentro de un recinto BMD 0x56 de nivel 13 | Parque de atracciones o acuático con nombre y posición del catálogo BMW | Noria, nombre compartido con sus referencias cercanas y ficha local |
 | POI 21090 con denominación explícita de playa, cala o mirador | Puntos costeros y panorámicos de la categoría de interés general | Sombrilla o prismáticos con rótulo y ficha propios |
 
 ## Hallazgos de firmware y cobertura
@@ -1736,3 +1737,44 @@ También se inventariaron geometrías de nivel 15 alrededor de Feria
 Valencia (`0x04`), del Oceanogràfic (`0xb5`) y de referencias
 monumentales (`0xb6`). La proximidad a los POI todavía no permite
 atribuir un uso único a cada clase.
+
+### Nombres y fichas de parques de ocio
+
+En `NHE19EI9` se consultaron los 23 puntos de la categoría BMW `20060`.
+Ocho recintos BMD `0x56` de nivel 13 tienen puntos de esa categoría
+dentro, con nueve registros en total porque Hidropark tiene dos alias.
+El resto incluye parques sin recinto de esa clase y un quiosco.
+La lectura acepta el nombre canónico que ya usa el lector para los POI.
+
+La consulta nueva devuelve como máximo ocho candidatos por tesela en un
+cupo separado de los 128 POI generales y los ocho recintos comerciales.
+El trabajador comprueba la pertenencia al recinto de la misma tesela
+antes de enviar el punto al mapa. Los alias normalizados se agrupan
+dentro de 75 m. En el mapa, el nombre del parque y las referencias
+homónimas de aparcamiento o lugar situadas a 180 m o menos solo reservan
+un rótulo. Si el del parque no cabe, puede ocuparlo una referencia
+alternativa. Los dos iconos conservan su propio destino y su ficha.
+
+El mapa ofrece el icono a partir del zoom 15,8. Si colisiona, puede
+mover su dibujo a un lado con un conector a la coordenada original.
+Se comprobó en el simulador con el lector de producción en Terra
+Mítica, Aqualandia y Aquópolis Cullera. Aqualandia conserva el icono
+del aparcamiento, el del parque y un solo nombre. La ficha de Terra
+Mítica abre al tocar su icono y vuelve al mapa. La captura de control
+en Cullera, con el registro del quiosco fuera de la malla, coincide
+píxel a píxel.
+
+En seis teselas reales se conservaron el orden y el contenido de todos
+los registros de las dos consultas anteriores. En Windows con Node
+8.16.2, las diferencias entre medianas de la ejecución del lector
+oscilaron entre −8,54 y +4,97 ms (13 lecturas medidas por versión y
+tesela, con arranque del proceso incluido). En QEMU Linux, el ELF
+devolvió 63 registros, entre ellos Terra Mítica, Aqualandia,
+Aquópolis y la estación Lorca-Sutullena. Se compiló con Clang del
+NDK 28.2, con avisos como errores para el auxiliar, para x86-64.
+Usa `/lib/ld-linux-x86-64.so.2`, `libc.so.6` y `libm.so.6`, con
+símbolos hasta GLIBC 2.14. SHA-256 del lector
+`b858ce73d395137054557c4e620223eaf2727276fe7a309a760379b0045f0a08`.
+Pasaron las 808 pruebas del emulador, con el arranque en un proceso
+de prueba separado. Los módulos cambiados cargaron con Node 8.16.2.
+Queda comprobar en el i4 la lectura y el encuadre durante la marcha.

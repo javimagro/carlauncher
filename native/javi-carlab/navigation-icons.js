@@ -95,6 +95,10 @@ function icon(cv, name, x, y, ink, surface, scale) {
         path([[-8, -1], [-8, 7], [0, 11], [8, 7], [8, -1]]); path([[13, -3], [13, 7]]);
     } else if (name === 'sport') {
         ring(12); path([[-10, -5], [0, -2], [10, -5]]); path([[0, -2], [0, 10]]);
+    } else if (name === 'amusement-park') {
+        cv.arc(x, y - 3 * scale, 9.5 * scale, 11.5 * scale, 0, 360, ink);
+        path([[-8, -3], [8, -3]]); path([[0, -12], [0, 6]]);
+        path([[-7, 13], [0, -3], [7, 13]]); path([[-10, 13], [10, 13]]);
     } else if (name === 'rest-area') {
         path([[-14, 4], [14, 4]]); path([[-9, -5], [9, -5]]);
         path([[-4, -5], [-11, 12]]); path([[4, -5], [11, 12]]);

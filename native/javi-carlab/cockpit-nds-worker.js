@@ -2,7 +2,7 @@
 
 const { createSource } = require('./cockpit-nds-source');
 const { tileOrigin, buildingTerrainKinds, detailedTerrainKinds } = require('./cockpit-nds-tiles');
-const { maxCells } = require('./navigation-nds-pois');
+const { amusementParkSurfaces, confirmAmusementParks, maxCells } = require('./navigation-nds-pois');
 const { localPoiStyle } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
 const { levelCrossings } = require('./navigation-road-crossings');
@@ -256,7 +256,7 @@ if (require.main === module && typeof process.send === 'function') {
     async function sendNames() {
         if (writingNames || !nextNames && !nextRoutingNames) return;
         writingNames = true;
-        const { seq, keys, version, roadKeys, poiKeys, centre, routing, owners, numbersOnly } = nextNames || nextRoutingNames;
+        const { seq, keys, version, roadKeys, poiKeys, centre, routing, owners, numbersOnly, parks } = nextNames || nextRoutingNames;
         if (routing) nextRoutingNames = undefined; else nextNames = undefined;
         try {
             if (routing) {
@@ -278,7 +278,7 @@ if (require.main === module && typeof process.send === 'function') {
                 poiKeys.length ? read.localPois(poiKeys, version) : []
             ]);
             if (process.connected && !nextNames) process.send({ seq, version, mapNames, roadNames,
-                localPois: nearestPois(localPois, centre) });
+                localPois: nearestPois(confirmAmusementParks(localPois, parks), centre) });
         } catch (_) { /* Optional labels never invalidate geometry. */ }
         finally { writingNames = false; if (process.connected) sendNames(); }
     }
@@ -323,7 +323,8 @@ if (require.main === module && typeof process.send === 'function') {
                 const poiKeys = centre && Array.isArray(request.poiKeys) && request.poiKeys.length <= maxCells ?
                     request.poiKeys.filter(key => Number.isInteger(key) && (key | 0) === key && tileOrigin(key).level === 13) : [];
                 const roadKeys = centre ? nearbyRoadNames(tiles, centre, request.roadNumbersOnly === true) : [];
-                nextNames = { seq: request.seq, keys: request.keys, version: result.version, roadKeys, poiKeys, centre };
+                nextNames = { seq: request.seq, keys: request.keys, version: result.version, roadKeys, poiKeys, centre,
+                    parks: amusementParkSurfaces(result.tiles, poiKeys) };
                 sendNames();
             }
         } catch (_) {

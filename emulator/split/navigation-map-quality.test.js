@@ -1046,20 +1046,22 @@ test('commercial places merge nearby aliases without removing a separate place w
     assert.ok(!markers({ ...scene, camera: { zoom: 14.8 } }, points).some(point => point.glyph === 'shopping'));
 });
 
-test('a commercial pin keeps its ground position when its icon must clear a charger', () => {
+test('named sites keep their ground position when their icon must clear a charger', () => {
     const { placedMarkers } = require('../../native/javi-carlab/navigation-scene');
     const state = { panel: 'none', camera: { zoom: 16.4 } };
     const charger = { id: 'm:1', category: 13000, latitude: 39.47, longitude: -.48 };
-    const market = { id: 'm:2', category: 17020, latitude: 39.471, longitude: -.483 };
     const screen = point => point.category === 13000 ? [754, 176] : [724, 181];
-    const [charge, shopping] = placedMarkers(state, screen, [charger, market]);
-    assert.deepEqual([charge.x, charge.y], [754, 176]);
-    assert.equal(shopping.anchorX, 724);
-    assert.equal(shopping.y, 181);
-    assert.equal(shopping.marker.longitude, market.longitude);
-    assert.ok(shopping.x < 711);
-    const [unblocked] = placedMarkers(state, screen, [market]);
-    assert.deepEqual([unblocked.x, unblocked.anchorX], [724, undefined]);
+    for (const category of [17020, 20060]) {
+        const site = { id: 'm:2', category, latitude: 39.471, longitude: -.483 };
+        const [charge, located] = placedMarkers(state, screen, [charger, site]);
+        assert.deepEqual([charge.x, charge.y], [754, 176]);
+        assert.equal(located.anchorX, 724);
+        assert.equal(located.y, 181);
+        assert.equal(located.marker.longitude, site.longitude);
+        assert.ok(located.x < 711);
+        const [unblocked] = placedMarkers(state, screen, [site]);
+        assert.deepEqual([unblocked.x, unblocked.anchorX], [724, undefined]);
+    }
 });
 
 test('a commercial label can use a clear side of its pin', t => {
@@ -1101,6 +1103,66 @@ test('BMW scenic POIs distinguish names of beaches, coves and viewpoints within 
         entries.slice(0, 3).map(([name]) => name));
     assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
 });
+test('BMW only labels a leisure POI as an amusement park inside its own BMD surface', () => {
+    const { decodePois, amusementParkSurfaces, confirmAmusementParks } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { markers } = require('../../native/javi-carlab/navigation-scene');
+    const entries = [
+        ['Hidropark', 20060, .002, .002], ['Hidro Park', 20060, .0021, .0021],
+        ['Kiosco El Parque', 20060, .0071, .0071], ['Punto en otro sector', 20060, .008, .008],
+        ['Gasolinera', 12000, .007, .007]
+    ];
+    const coordinate = value => Math.round(value / 360 * 0x100000000);
+    const payload = Buffer.concat(entries.map(([name, category, latitude, longitude], index) => {
+        const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
+        record.writeUInt32LE(index + 1, 0); record.writeUInt32LE(12 + bytes.length, 4);
+        record.writeUInt32LE(category, 8);
+        record.writeInt32LE(coordinate(longitude), 12); record.writeInt32LE(coordinate(latitude), 16);
+        bytes.copy(record, 20);
+        return record;
+    }));
+    const cell = tileId(13, 0, 0);
+    const places = decodePois(payload, [cell], 'leisure.NDS').get(cell);
+    const shape = (kind, a, b) => ({
+        kind, points: [[a, a], [b, a], [a, b], [b, b]].map(([latitude, longitude]) => ({ latitude, longitude }))
+    });
+    const tiles = [[cell, { terrain: [shape('amusementPark', .001, .003), shape('park', .007, .0075),
+        shape('amusementPark', .008, .008)] }],
+    [tileId(11, 0, 0), { terrain: [shape('amusementPark', .006, .01)] }]];
+    const confirmed = confirmAmusementParks(places, amusementParkSurfaces(tiles, [cell]));
+    const scene = { panel: 'none', camera: { zoom: 16.8 } };
+    assert.deepEqual(markers(scene, confirmed).map(point => [point.name, point.glyph, point.categoryLabel]), [
+        ['Hidropark', 'amusement-park', 'Parque de atracciones'], ['Gasolinera', 'fuel', 'Gasolinera']
+    ]);
+    assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, confirmed)
+        .map(point => point.name), ['Gasolinera']);
+});
+
+test('a visible park shares one title with its nearby BMW landmark and parking aliases', t => {
+    const labels = createMapLabels();
+    t.after(() => labels.clear());
+    const cv = new Recorder(850, 430), drawn = [];
+    cv.text = (text, x, y, size, color) => {
+        if (color === day.label.ink || color === day.label.muted) drawn.push([text, x]);
+    };
+    cv.textWidth = text => text.length * 7;
+    const park = { id: 'm:1', glyph: 'amusement-park', category: 20060, kind: 'poi', priority: 63,
+        ambient: true, latitude: 38.54, longitude: -.094, name: 'Aqualandia' };
+    const parking = { ...park, id: 'm:2', glyph: 'parking', category: 11030, kind: 'parking', priority: 72,
+        longitude: -.0939 };
+    const localName = { name: park.name, latitude: park.latitude, x: 470, longitude: -.09425 };
+    const anotherName = { ...localName, x: 700, longitude: -.088 };
+    const pins = [{ marker: parking, x: 450, y: 120, lifted: false },
+        { marker: park, x: 225, y: 120, lifted: false }];
+    const draw = obstacles => labels.draw(cv, [localName, anotherName], [], { x: 0, y: 0, w: 850, h: 430 },
+        { screen: point => [point.x, 215] }, 17, false, obstacles, pins);
+    draw([]);
+    assert.deepEqual(drawn, [['Aqualandia', 225], ['Aqualandia', 700]]);
+    labels.clear();
+    drawn.length = 0;
+    draw([{ x: 0, y: 0, w: 385, h: 260 }]);
+    assert.deepEqual(drawn, [['Aqualandia', 470], ['Aqualandia', 700]]);
+});
+
 test('BMW orders an exact grade-separated crossing without reordering adjacent junctions', () => {
     const { levelCrossings } = require('../../native/javi-carlab/navigation-road-crossings');
     const { drawMapRoads } = require('../../native/javi-carlab/navigation-map-roads');

@@ -7,6 +7,7 @@ const { distance } = require('./navigation-model');
 const { world, clipSegment, cameraKey } = require('./navigation-map');
 const { endpointKey } = require('./navigation-map-roads');
 const { surfacePositions } = require('./navigation-surface-labels');
+const { amusementParkName } = require('./navigation-nds-pois');
 const { routeCoordinates } = require('./navigation-route-layer');
 
 const cell = 64;
@@ -417,7 +418,8 @@ function sameObstacle(a, b) { return a.x === b.x && a.y === b.y && a.w === b.w &
 function samePoi(a, b) {
     const p = a.marker, q = b.marker;
     return a.x === b.x && a.y === b.y && a.lifted === b.lifted && p.id === q.id && p.kind === q.kind &&
-        p.name === q.name && p.priority === q.priority && p.glyph === q.glyph && !!p.category === !!q.category;
+        p.name === q.name && p.priority === q.priority && p.glyph === q.glyph && !!p.category === !!q.category &&
+        p.latitude === q.latitude && p.longitude === q.longitude;
 }
 
 function createMapLabels() {
@@ -490,6 +492,17 @@ function createMapLabels() {
         const inside = (x, y, margin) => x >= box.x + margin && x <= right - margin &&
             y >= box.y + margin && y <= bottom - margin;
         const municipalities = new Map(), placeNames = new Set();
+        const parks = [];
+        for (const { marker } of pois) {
+            if (marker.glyph === 'amusement-park' && marker.name)
+                parks.push({ id: marker.id, name: amusementParkName(marker.name), marker });
+        }
+        const nearbyPark = point => {
+            if (!parks.length || !point.name) return;
+            const name = amusementParkName(point.name);
+            const park = parks.find(park => park.name === name && distance(park.marker, point) <= 180);
+            return park && park.id;
+        };
         for (const feature of features) {
             const style = feature.surface ? surfaceLabels[feature.surface.kind] : placeLabels[feature.kind || 'landmark'];
             const id = feature.kind ? feature.region + ':' + feature.id :
@@ -501,6 +514,7 @@ function createMapLabels() {
             const distance = Math.hypot(p[0] - box.x - box.w / 2, p[1] - box.y - box.h / 2);
             const candidate = { id, text: feature.name, p, opacity, priority: style.priority - distance / 90,
                 size: style.size, kind: feature.kind, surface: feature.surface, parent: feature.kind === 'settlement' ? feature.region + ':' + feature.parent : undefined };
+            if (!feature.kind || feature.kind === 'landmark') candidate.park = nearbyPark(feature);
             if (feature.kind) placeNames.add(feature.name);
             if (feature.kind === 'municipality') municipalities.set(id, candidate);
             candidates.push(candidate);
@@ -517,9 +531,14 @@ function createMapLabels() {
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
             const id = 'poi:' + marker.id, opacity = labelOpacity(id, zoom, marker.scenic ? 15.65 : 16);
             if (!priority || !opacity || !inside(x, y, 0)) continue;
-            candidates.push({ id, text: marker.name, opacity, priority: marker.priority ? marker.priority * .54 + 14 : priority, size: 14,
+            const park = marker.glyph === 'amusement-park';
+            const namePriority = marker.priority ? marker.priority * .54 + 14 : priority;
+            const titleGroup = marker.kind === 'parking' || marker.kind === 'poi' ? nearbyPark(marker) : undefined;
+            candidates.push({ id, text: marker.name, opacity, priority: park ? 74 : namePriority,
+                park: park ? marker.id : titleGroup, size: 14,
                 p: [x, y + (marker.category ? (lifted ? -64 : 34) : 39)], poi: true,
-                labelPin: marker.glyph === 'shopping' || marker.scenic ? [x, y - (lifted ? 30 : 0)] : undefined });
+                labelPin: marker.glyph === 'shopping' || park || marker.scenic ?
+                    [x, y - (lifted ? 30 : 0)] : undefined });
         }
         for (const road of roads) {
             const shield = /^(?:AP|A|N|E)-\d{1,4}[A-Z]?$/.test(road.text);
@@ -568,8 +587,10 @@ function createMapLabels() {
         candidates.sort((a, b) => b.priority + stableBonus(b.id) - a.priority - stableBonus(a.id) ||
             (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         const layout = occupation(obstacles), roadSpace = occupation([]), placed = new Map(), repeat = new Map();
+        const placedParks = new Set();
         for (const item of candidates) {
             if (item.hidden || !item.kind && !item.line && !item.poi && placeNames.has(item.text)) continue;
+            if (item.park && placedParks.has(item.park)) continue;
             const { id, text, size, shield, road } = item;
             const canRepeat = item.street && shield;
             if (placed.has(id) && !canRepeat) continue;
@@ -642,6 +663,7 @@ function createMapLabels() {
                     placed.set(id, { offset: i, anchor, label });
                 }
                 placements.push({ item, x, y, width, rotation });
+                if (item.park) placedParks.add(item.park);
                 break;
             }
         }

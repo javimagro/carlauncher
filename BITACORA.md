@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Nombres de parques de ocio en el navegador principal · rama local
+
+- Los puntos de la categoría BMW 20060 se comprueban contra el recinto BMD 0x56 antes de usar el icono de parque. Aqualandia puede mantener su propio icono junto al aparcamiento con un solo nombre y el anclaje original.
+- Comprobadas capturas de tres parques, la ficha de Terra Mítica y el control del quiosco de Cullera. El auxiliar Linux recuperó los tres nombres y mantuvo la estación de referencia en QEMU. Queda validar la presentación en la unidad. [Evidencia y medidas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-y-fichas-de-parques-de-ocio).
+
 ## Parques de ocio y plantas de hospitales en el navegador principal · rama local
 
 - El lector BMD incorpora los recintos de parques de ocio de clase `0x56` y las huellas hospitalarias de detalle de clase `0xb2`. Se dibujan debajo de las calles y tienen color propio en ambos temas.

@@ -15,7 +15,7 @@ function relativePoint([x, y], [centreX, centreY]) {
 
 function cross(a, b) { return a[0] * b[1] - a[1] * b[0]; }
 
-function contains(mesh, point) {
+function containsSurface(mesh, point) {
     const limits = mesh.bounds;
     if (limits) {
         const [left, top, right, bottom] = limits, width = right - left;
@@ -90,7 +90,7 @@ function matchSurfaceNames(features, tiles) {
         // Prefer the finest covering mesh. Terrain arrives ordered by level.
         for (let i = meshes.length - 1; i >= 0; i--) {
             const mesh = meshes[i];
-            if (contains(mesh, point)) return Object.assign({}, feature, {
+            if (containsSurface(mesh, point)) return Object.assign({}, feature, {
                 surface: { kind: meshes === water ? 'water' : mesh.kind === 'protected' ? 'protected' : 'green',
                     points: connectedPoints(mesh, meshes, indices, components) }
             });
@@ -184,4 +184,4 @@ function surfacePositions(surface, anchor, projection, box, width, height, retai
     return result.sort((a, b) => distance(a) - distance(b));
 }
 
-module.exports = { matchSurfaceNames, surfacePositions };
+module.exports = { matchSurfaceNames, surfacePositions, containsSurface };

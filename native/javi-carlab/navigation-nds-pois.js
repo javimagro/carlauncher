@@ -4,6 +4,8 @@ const path = require('path');
 const { tileId, tileOrigin } = require('./cockpit-nds-tiles');
 const { localPoiStyle } = require('./map-style');
 const { distance } = require('./navigation-model');
+const { world } = require('./navigation-map');
+const { containsSurface } = require('./navigation-surface-labels');
 
 const degrees = 360 / 0x100000000;
 const cellSize = 1 << 18;
@@ -34,6 +36,43 @@ function mergeCommercialAliases(points) {
     }
     for (const sites of commerce.values()) result.push(...sites);
     return result;
+}
+
+function amusementParkSurfaces(tiles, keys) {
+    const surfaces = new Map();
+    for (const [key, { terrain }] of tiles) {
+        if (!keys.includes(key)) continue;
+        const parks = terrain.filter(mesh => mesh.kind === 'amusementPark');
+        if (parks.length) surfaces.set(key, parks);
+    }
+    return surfaces;
+}
+
+function amusementParkName(name) {
+    return name.normalize('NFD').toLowerCase().replace(/[\u0300-\u036f\s.'’()-]/g, '');
+}
+
+function confirmAmusementParks(points, surfaces) {
+    if (!points.some(point => point.category === 20060)) return points;
+    const aliases = new Map(), projected = new Map(), step = cellSize * degrees;
+    return points.filter(point => {
+        if (point.category !== 20060) return true;
+        const key = tileId(13, Math.floor(point.longitude / step), Math.floor(point.latitude / step));
+        const parks = surfaces.get(key);
+        if (!parks) return false;
+        if (!projected.has(key)) projected.set(key, parks.map(park => ({
+            points: park.points.map(vertex => ({ mercator: world(vertex, 0) }))
+        })));
+        const position = world(point, 0);
+        if (!projected.get(key).some(park => containsSurface(park, position))) return false;
+
+        const name = amusementParkName(point.name);
+        if (!aliases.has(name)) aliases.set(name, []);
+        const nearby = aliases.get(name);
+        if (nearby.some(other => distance(other, point) <= 75)) return false;
+        nearby.push(point);
+        return true;
+    });
 }
 
 function decodePois(buffer, keys, member) {
@@ -104,4 +143,4 @@ function createLocalPoiSource(run) {
     };
 }
 
-module.exports = { createLocalPoiSource, decodePois, maxCells };
+module.exports = { createLocalPoiSource, decodePois, amusementParkSurfaces, amusementParkName, confirmAmusementParks, maxCells };

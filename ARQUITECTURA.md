@@ -4,6 +4,12 @@
 
 Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
 
+Para parques de ocio, la categoría de POI 20060 se lee con un cupo propio.
+El trabajador solo envía al mapa los puntos que caen dentro de una malla
+BMW 0x56 de la misma tesela de nivel 13. El mapa comparte el nombre con
+las referencias cercanas al mismo lugar y conserva la selección individual
+de parque y aparcamiento. [Cotejo local](MAP_RENDERING_QUALITY_TRACKER.md#nombres-y-fichas-de-parques-de-ocio).
+
 El motor solicita puntos de interés por el puente local solo cuando el mapa de calle está visible y preparado. El puente usa sesiones propias de búsqueda, reutiliza la lectura de categorías y cancela la consulta al cerrar el mapa o comenzar una orden explícita. Los marcadores y sus áreas táctiles comparten la misma proyección. Tocar un punto pide su ficha BMW y conserva sus datos de navegación.
 
 ## Capa del cuadro y órdenes de navegación desde 0.2.77

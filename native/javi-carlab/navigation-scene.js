@@ -8,7 +8,7 @@ const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longi
 const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
 const poiTypes = { charger: 'Cargadores', parking: 'Aparcamientos', fuel: 'Gasolineras', poi: 'Otros puntos de BMW' };
 const noPoints = [];
-const commercialOffsets = [-32, 32, -52, 52];
+const siteOffsets = [-32, 32, -52, 52];
 function switching(s) {
     const data = s.controls || {};
     return data.status === 'guiding' && data.managed && data.managed.key !== (s.nav || {}).routeKey;
@@ -135,8 +135,8 @@ function placedMarkers(s, screen, localPois) {
                 !(vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale) &&
                 !placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54);
             if (!clear(x)) {
-                if (marker.glyph !== 'shopping') continue;
-                const offset = commercialOffsets.find(dx => clear(anchorX + dx));
+                if (marker.glyph !== 'shopping' && marker.glyph !== 'amusement-park') continue;
+                const offset = siteOffsets.find(dx => clear(anchorX + dx));
                 if (offset === undefined) continue;
                 x += offset;
             }
