@@ -220,7 +220,7 @@ a la versión activa del producto.
 | --- | --- | --- |
 | Proveedor BMW, zoom máximo y marcador | Validado técnicamente | Misma fuente NDS, los límites y el archivo del marcador se comparan con la referencia local. |
 | Jerarquía, anchos continuos, contornos y cruces al mismo nivel | Implementado | Pruebas sobre anchos y orden de comandos. Comparación de cruces reales en capturas. |
-| Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Calzadas BMW separadas y marcas 0x10/0x20. El nivel de guiado por punto o intervalo ordena los cruces identificados. Quedan los portales y la comprobación en la MGU. |
+| Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Las marcas 0x10/0x20 y el nivel de guiado ordenan los cruces. Las bocas con una transición BMW verificable tienen un borde plano. Quedan la presentación en la MGU y las bocas sin correspondencia geométrica confirmada. |
 | Capa ferroviaria | Validado visualmente en PC | La clase 5 se distingue de una calle en Dénia, Lorca y Cartagena. La ventana con ferrocarril conserva las carreteras de su padre. |
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
@@ -804,6 +804,41 @@ mientras que los recortes de 21 × 21 píxeles sobre los dos cruces inferiores c
 exactamente los colores. La captura de Orriols y las dos vistas de túnel verificadas a cámara
 fija conservaron los píxeles. En el replay con Node 8.16.2, el p95 de preparación de la MU-33
 cercana pasó de 2,35 a 2,36 ms. Se trata de preparación en PC.
+
+#### Entradas y salidas de túneles
+
+Se cotejaron los extremos de vías BMD con marca de túnel `0x20`
+en tres zonas. Se encontró una continuación de superficie en el
+mismo punto y clase en 6 de 16 extremos de la A-7, 2 de 2 de la
+CV-35 y 14 de 18 de València. El ángulo máximo de desvío de la
+continuación es 21,6°. El mapa también coteja el nombre y la
+referencia cuando llegan en ambas vías. Una segunda rama
+subterránea o una continuación de superficie ambigua excluye el
+marcador. Son transiciones de la geometría BMW.
+
+En cada boca validada, dos trazos cortos enmarcan la transición
+por debajo de las calles de superficie. Su visibilidad aumenta
+gradualmente a partir de 3,5 píxeles de ancho proyectado. El extremo
+de la calle de superficie usa un corte plano en la coordenada
+BMW. Así conserva el relleno subterráneo atenuado sin el remate
+redondeado de la calle encima. La figura se limita al extremo que
+requiere el corte. El otro conserva el remate ordinario.
+
+El lector de producción y el mapa dibujaron cambios en seis
+encuadres con datos reales de la A-7, la CV-35 y València. Se
+probaron planta, perspectiva, día y noche. En dos recortes de
+308 × 216 píxeles cambiaron 327 píxeles en València de día y
+855 en la A-7 de noche. Las capturas ampliadas muestran el cambio
+de tono a lo largo de la calzada. En Orriols no hubo comandos
+adicionales en los recortes y el fotograma final fue idéntico.
+
+En Windows con Node 8.16.2, se midieron 120 fotogramas por vista
+tras 60 de calentamiento. En la A-7 oeste, el p95 de grabación
+de carreteras pasó de 0,91 a 1,58 ms. En el encuadre este pasó
+de 0,57 a 0,85 ms y en València oeste de 0,48 a 0,60 ms.
+Queda medir la presentación en la MGU. Las bocas cuya transición
+carece de una continuación verificable conservan el trazo
+atenuado original.
 
 ### Retención de los nombres al mover la cámara
 

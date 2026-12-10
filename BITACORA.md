@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Entradas y salidas de túneles en el mapa principal · rama local
+
+- La unión entre el tramo atenuado y la vía de superficie se marca solo si ambas líneas BMW tienen una continuación identificable. Se elimina el extremo redondeado en ese lado. Una unión entre dos tramos subterráneos conserva el dibujo anterior.
+- Se revisaron seis encuadres con el lector de producción en la A-7, la CV-35 y València. Se comprobó el control de Orriols y la continuidad del eje en el rasterizador. Queda validar la presentación en la unidad. [Geometría, capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#entradas-y-salidas-de-túneles).
+
 ## Cruces con nivel BMW por intervalo · rama local
 
 - Los intervalos del guiado permiten separar cruces entre los vértices de las vías. En diez cruces de València y la Región de Murcia se verificaron los niveles y las líneas visibles con el lector de producción.

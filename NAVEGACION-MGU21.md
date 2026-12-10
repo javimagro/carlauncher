@@ -377,9 +377,11 @@ los valores que se contradicen y los contactos sin cuatro brazos
 alternados. La superposición con las líneas visibles sigue
 validándose antes de dibujar.
 
-Los intervalos dan orden relativo en el cruce. La longitud del
-túnel y la posición exacta del portal requieren evidencia de obra
-adicional.
+Los intervalos dan orden relativo en el cruce. Las entradas y
+salidas se colocan en la unión de las líneas BMW con marca de
+túnel y sus continuaciones de superficie verificadas. Esa posición
+corresponde a la transición del mapa. La posición física de la
+obra requiere otra comprobación.
 [Escenas y coste local](MAP_RENDERING_QUALITY_TRACKER.md#niveles-bmw-por-intervalo).
 
 #### Nombres y escudos de los enlaces base

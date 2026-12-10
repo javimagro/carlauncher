@@ -186,6 +186,48 @@ test('bridge casing is filled at a unique connected endpoint and remains intact 
     assert.equal(draw([crossing, bridge, make('highway', [[48, 28], [48, 62]])]).length, 6);
 });
 
+test('marks only verified tunnel mouths and keeps their side walls below the surface', () => {
+    const make = (kind, points, extra) => Object.assign({ kind, points: points.map(mercator => ({ mercator })) }, extra);
+    const tunnel = make('highway', [[48, 62], [104, 62]], { structure: 'tunnel', numberKey: 'member:9' });
+    const surface = make('highway', [[16, 62], [48, 62]], { numberKey: 'member:9' });
+    const crossing = make('local', [[76, 22], [76, 100]]);
+    const seam = make('arterial', [[25, 61], [48, 62]], { structure: 'tunnel' });
+    const area = { x: 0, y: 0, w: 140, h: 120 }, styles = roadStyles(17.5, day);
+    const copy = ([x, y], target) => { target[0] = x; target[1] = y; return target; };
+    const projection = { groundInto: (point, target) => copy(point.mercator, target), displayInto: copy,
+        screen: point => point.mercator, near: Infinity, strokeScale: () => 1, overlaps: () => true };
+    const draw = (roads, paint = styles) => {
+        const calls = [];
+        drawMapRoads({ line: (...args) => calls.push(args), quad: (points, color) => calls.push({ points, color }) },
+            area, projection, roads, paint);
+        return calls;
+    };
+    const roadOnly = draw([tunnel, crossing, { ...surface, numberKey: 'member:7' }]);
+    const withMouth = draw([tunnel, crossing, surface]);
+    assert.deepEqual(withMouth.slice(0, 2), roadOnly.slice(0, 2));
+    const [upper, lower] = withMouth.slice(2, 4);
+    assert.ok(upper[1] < 62 && upper[3] < 62 && lower[1] > 62 && lower[3] > 62);
+    assert.ok(upper[0] >= 48 && upper[2] > upper[0] && upper[2] < 60);
+    const rectangles = withMouth.filter(call => call.points);
+    assert.equal(rectangles.length, 2, 'the silhouette is flat at the marked edge for casing and fill');
+    assert.ok(rectangles.every(call => Math.max(...call.points.map(point => point[0])) === 48));
+    assert.ok(withMouth.some(call => Array.isArray(call) && call[0] === 76 && call[2] === 76));
+    assert.equal(draw([tunnel, surface, seam]).length, 6, 'a classified continuation underneath is a seam, not a mouth');
+    assert.equal(draw([tunnel, { ...tunnel, points: tunnel.points.slice() }, surface]).length, 10,
+        'duplicate tunnel geometry produces only one pair of marks');
+    const narrow = roadStyles(11, day);
+    assert.ok(!draw([tunnel, surface], narrow).some(call => Array.isArray(call) && call[4] <= 1.7));
+
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const alpha = road => {
+        const canvas = new Canvas(area.w, area.h);
+        drawMapRoads(canvas, area, projection, [tunnel, road], styles);
+        return canvas.d[(62 * canvas.w + 51) * 4 + 3];
+    };
+    assert.equal(alpha({ ...surface, numberKey: 'member:7' }), 255, 'the round surface cap spills into the tunnel');
+    assert.ok(alpha(surface) < 255, 'the verified mouth leaves the tunnel tone unchanged past the endpoint');
+});
+
 test('road projection reuses shared vertices and preserves both perspective and viewport clipping', () => {
     const area = { x: 0, y: 0, w: 1050, h: 500 };
     const projection = cameraProjection({ latitude: 0, longitude: 0, zoom: 16, perspective: true, viewport: area });
