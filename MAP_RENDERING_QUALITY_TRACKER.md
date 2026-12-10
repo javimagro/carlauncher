@@ -777,3 +777,30 @@ Se inspeccionaron comparaciones diurna y nocturna de València en perspectiva y 
 La vista recupera manzanas con geometría BMW; falta recuperar los ejes etiquetables de
 las calles que siguen ausentes. En la MGU queda comprobar coste del dibujo y del
 transporte de órdenes, cadencia de presentación y cobertura con el mapa instalado.
+
+### Calles ausentes de la capa de dibujo en Ciutat Vella
+
+En la vista de València a zoom 17,2, seis de los 18 sectores inspeccionados carecían de
+ejes viales incluso al leer la geometría BMD antes de dibujarla. El nivel 9 devuelve vías
+en sectores ya cubiertos y los niveles 13 y 15 de esta muestra aportan superficies,
+edificios y algunas líneas de ferrocarril. La topología de guiado BMW sí tiene detalle
+en la zona que queda vacía.
+
+| Tesela de guiado de nivel 13 | Intersecciones | Enlaces base | Entradas de la paleta de atributos |
+| --- | ---: | ---: | ---: |
+| 629101684 | 2.870 | 4.032 | 47 |
+| 629101685 | 3.019 | 4.336 | 61 |
+
+En la ventana de Ciutat Vella hay 147 cruces en la topología. Las 108 coordenadas
+distintas que publica el índice de cruces BMW para esa ventana coinciden bit a bit.
+El barrido del miembro Europe JOY E19 leyó 9.861 teselas de nivel 13. De ellas,
+8.591 contienen enlaces base, 893 contienen otros grupos y 377 están vacías.
+También se comprobó el rechazo de cabeceras incompletas y desplazamientos inválidos.
+
+Estado del callejero adicional del navegador principal **en análisis**. El lector
+de diagnóstico funciona en el PC sobre una copia SQLite de BMW. Para pintar ejes
+falta validar la procedencia de los puntos intermedios, su asociación con cada
+enlace y su clasificación. La prueba visual pendiente consiste en volver a
+encuadrar Ciutat Vella y corroborar curvas, cruces y rotondas antes de integrar
+la capa. [Sonda local](tools/map-runtime/Inspect-NdsRouting.py) ·
+[Detalle de la investigación](NAVEGACION-MGU21.md#red-de-guiado-bmw-y-calles-ausentes-en-el-dibujo).

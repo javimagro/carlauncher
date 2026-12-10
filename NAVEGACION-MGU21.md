@@ -230,6 +230,40 @@ Del ZIP parcial local se verificó el CRC de diez miembros regionales de hasta 9
 
 REA identificó `libnav_ndslib.so` x86-64, SHA-256 `37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce`. El proveedor profundo no estaba configurado en la sesión de REA. El desensamblado local con Capstone comprobó que las referencias en `0x28f512`, `0x28f528` y `0x28f554` cargan, respectivamente, consultas SQL sobre `bmdTileTable`, `bmdTilePatternTable` y `routingTileTable`, y llaman al mismo preparador en `0x167776`. El dibujo recupera el BLOB `ndsData`, la versión y un identificador de patrón por tesela. El enrutamiento recupera su BLOB en otra tabla. Esto demuestra la existencia de las consultas en esta biblioteca, sin demostrar la decodificación de su geometría ni la igualdad de esquemas entre regiones o versiones.
 
+### Red de guiado BMW y calles ausentes en el dibujo
+
+El pseudocódigo local de Ghidra para ese mismo ELF permite seguir la topología
+desde `0x2f70ce` hasta el lector `0x25e63e`. La cabecera distingue grupos mediante
+diez bits. Cada grupo presente tiene un desplazamiento de 32 bits alineado al byte.
+Se cotejaron los lectores `0x248d84` para la paleta de atributos, `0x251ae2` para
+intersecciones y `0x248ca8` para enlaces base. El grupo de intersecciones usa
+coordenadas con signo de 13 bits en la muestra de nivel 13. La tabla regional
+`levelMetadataTable` declara el desplazamiento de coordenadas 6, coherente con la
+conversión aplicada por `0x31f268`. El origen del centro de la tesela sigue
+`0x273cd9`. El cotejo con las coordenadas Morton de `crossroadFtsTable` da 108
+coincidencias exactas de 108 en la ventana examinada.
+
+El desensamblado de `0x136a48` distingue la variante de enlace con puntos de forma
+de la variante que solo requiere extremos. La variante con puntos pasa por
+`0x135b94` y solicita `CRoutingGeoTile` mediante `0x149aba`. El lector
+`0x2504b0` recibe un bloque de geometría con su propia cabecera. La procedencia
+del bloque que corresponde a las dos teselas E19 sigue pendiente de contrastar.
+`roadGeometry3DTileTable` tiene cero filas en este miembro. NDS.Classic documenta
+que el trazado se construye incorporando los extremos procedentes de las
+intersecciones a los puntos de forma. [Descripción de NDS.Classic](https://nds-association.org/nds-live-nds-classic-conceptual-differences/).
+
+La sonda de PC requiere Python 3.10+ y abre el SQLite reconstruido en modo
+de solo lectura. Devuelve tamaños y recuentos. El rectángulo del ejemplo
+corresponde a una zona pública de València.
+
+```powershell
+python tools/map-runtime/Inspect-NdsRouting.py RUTA_NHE19_SQLITE 629101684 629101685 --bounds -0.379 39.4745 -0.3755 39.478
+```
+
+La salida esperada contiene 2.870 y 3.019 intersecciones por tesela, 4.032 y 4.336
+enlaces base, y `exact_matches: 108`. El análisis pertenece al navegador
+principal y la sonda queda fuera del paquete MGU. [Validación y alcance](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
+
 ### Aplicación al cuadro
 
 - **Marcha libre.** Con una muestra completa de Basic Map Display, aislar una tesela de nivel de zoom bajo, validar su geometría y comparar sus carreteras y superficies con el mapa original de esa zona. Solo con esa prueba tiene sentido un lector por ventana y nivel, con E/S en un auxiliar, caché acotada y una paleta propia. La posición GPS normalizada ya llega al cuadro.

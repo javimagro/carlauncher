@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Topología de guiado BMW para el navegador principal · rama local
+
+- El centro de València carece de ejes viales en parte de las teselas de dibujo disponibles. La sonda local recupera 8.368 enlaces base de las dos teselas de guiado de la escena. Los 108 cruces del índice BMW de la ventana coinciden exactamente con las coordenadas decodificadas.
+- Se revisaron las 9.861 teselas de nivel 13 del miembro E19 y se comprobó el rechazo de cabeceras truncadas. La geometría intermedia de curvas y rotondas sigue pendiente de validar antes de conectar esta fuente al dibujo. [Cotejo y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
+
 ## Huellas de edificios BMW en el navegador principal · rama local
 
 - El vacío del centro de València ya existía en el grupo de líneas leído. Las teselas BMW de nivel 15 sí contienen huellas 0x01. En la muestra, el 94 % del trazado municipal de fachadas está a menos de 3 m de su borde.
