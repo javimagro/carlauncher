@@ -927,6 +927,39 @@ En Benimaclet siguió cambiando la selección con frecuencia. En Lorca
 el máximo de preparación de rótulos pasó de 5,81 a 9,59 ms. Quedan por
 comprobar la cadencia y los picos del conjunto en la MGU.
 
+### Prioridad de lectura y estabilidad de los rótulos
+
+En Benimaclet, con la cámara inclinada a 71°, la muestra de movimiento produjo
+26 órdenes diferentes para cuatro conjuntos de teselas. En 21 transiciones
+cambió el orden sin cambiar la cobertura. Usar ese orden para buscar y unir
+nombres invalidaba la caché incluso con la misma cartografía disponible.
+El mapa principal mantiene la selección de los rótulos hasta que cambian sus
+teselas, y conserva la prioridad por cercanía para las consultas y el dibujo
+del terreno. Las revisiones cartográficas siguen invalidando la caché.
+
+En Windows con Node 8.16.2 se repitieron 161 poses por escena y se midieron
+140 de cada una. Se comparó con el commit b9632e6 usando una secuencia común
+de respuestas del lector. La preparación geográfica incluye la unión de
+tramos y la búsqueda de superficies. La medida del cuadro local añade
+proyección, geometría, colocación y grabación de rótulos.
+
+| Vista | Reagrupaciones de nombres antes → ahora | Preparación geográfica p95 (ms) | Cuadro local p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Santa Cruz 2D | 3 → 0 | 0,21 → 0,19 | 22,84 → 21,81 |
+| Alicante 3D | 3 → 0 | 0,19 → 0,16 | 23,11 → 21,92 |
+| València 3D | 5 → 1 | 0,25 → 0,20 | 27,75 → 26,04 |
+| València 2D cercana | 0 → 0 | 0,16 → 0,13 | 8,79 → 8,68 |
+| Benimaclet con inclinación alta | 20 → 3 | 6,92 → 0,20 | 21,93 → 18,93 |
+| Lorca 3D | 7 → 1 | 0,86 → 0,18 | 11,49 → 10,69 |
+
+Coincidieron las consultas, las órdenes de geometría, los textos colocados,
+sus posiciones y su giro en las 966 poses. La comparación de Benimaclet
+conservó los 531.456 píxeles de la zona rasterizada. En València 3D se
+observó un máximo aislado de 112,35 ms con la variante nueva. En una
+repetición el máximo fue de 39,38 → 42,75 ms y el p95 de 25,64 → 25,92 ms.
+El coste de transporte y presentación, la presión de memoria y los picos
+reales quedan por medir en la unidad.
+
 ### Huellas de edificios BMD en el centro de València
 
 Con la cámara en 39,4754 N y 0,3743 O, zoom 17,2 y giro 13°, seis de dieciocho sectores

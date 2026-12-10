@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Rótulos independientes de la prioridad de las teselas · rama local
+
+- El orden de las teselas cambiaba al variar el encuadre aunque la cobertura fuese la misma. Los rótulos mantienen su selección durante esos cambios, con la cartografía y las consultas de dibujo en el orden anterior. La regresión reproduce un cambio de prioridad y el paso posterior a otra zona.
+- En Benimaclet el p95 de preparación geográfica bajó de 6,92 a 0,20 ms en el PC. Coincidieron textos, posiciones y giro en 966 poses de seis escenas. El cotejo rasterizado y la segunda medición de València 3D quedan registrados con sus límites. [Resultados](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-lectura-y-estabilidad-de-los-rótulos).
+
 ## Reutilización de calles y nombres al mover el mapa principal · rama local
 
 - El navegador principal conserva la selección de teselas cuando los identificadores y su orden coinciden. Así evita volver a agrupar geometría y resolver nombres en los movimientos de cámara que conservan la cobertura. La regresión incluye el cambio de zona y la llegada de nuevos nombres.

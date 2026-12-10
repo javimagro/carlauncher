@@ -139,7 +139,7 @@ function createBmwMap(invalidate, start) {
     let vegetation = createVegetation();
     let recording;
     let rawModels, buildings, rawRelief, relief;
-    let rawNames, namesTerrain, surfaceNames;
+    let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
     let camera, projection, window, level, windowKey, tileKey, tiles, renderKey, nextReadAt = 0, active = false;
     let ready = false;
     function signature(c) {
@@ -155,7 +155,7 @@ function createBmwMap(invalidate, start) {
         nextReadAt = 0;
         recording = undefined;
         rawModels = buildings = rawRelief = relief = undefined;
-        rawNames = namesTerrain = surfaceNames = undefined;
+        rawNames = namesTerrain = surfaceNames = labelTiles = labelCoverage = undefined;
     }
     function prepare(next, now, widestZoom, showPois) {
         camera = next;
@@ -175,7 +175,15 @@ function createBmwMap(invalidate, start) {
             level = mapDetailLevel(zoom, level);
             const nextTiles = tileWindow(centre, null, right - left, bottom - top, zoom, undefined, level);
             // The loader caches geographic selections by the identity of this ordered list.
-            if (!tiles || nextTiles.length !== tiles.length || nextTiles.some((id, i) => tiles[i] !== id)) tiles = nextTiles;
+            if (!tiles || nextTiles.length !== tiles.length || nextTiles.some((id, i) => tiles[i] !== id)) {
+                const membership = nextTiles.slice().sort((a, b) => a - b).join(',');
+                // Labels keep a stable order while the reader reprioritizes the same coverage.
+                if (membership !== labelCoverage) {
+                    labelTiles = nextTiles;
+                    labelCoverage = membership;
+                }
+                tiles = nextTiles;
+            }
             tileKey = nextTileKey;
         }
         nextReadAt = now + 250;
@@ -255,8 +263,8 @@ function createBmwMap(invalidate, start) {
         },
         names() {
             const names = source.mapNames();
-            if (!tiles || !names.length) return names;
-            const terrain = source.terrain(tiles);
+            if (!labelTiles || !names.length) return names;
+            const terrain = source.terrain(labelTiles);
             if (names !== rawNames || terrain !== namesTerrain) {
                 surfaceNames = matchSurfaceNames(names, terrain);
                 rawNames = names;
@@ -268,7 +276,7 @@ function createBmwMap(invalidate, start) {
         streetNames() {
             if (!ready || !active || camera.zoom < roadNumberReadZoom) return [];
             const overlaps = boundsIntersection(projection, window);
-            return source.namedRoads(tiles).filter(road => overlaps(road.bounds));
+            return source.namedRoads(labelTiles).filter(road => overlaps(road.bounds));
         },
         status() {
             const available = active && ready;
