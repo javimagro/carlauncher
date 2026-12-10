@@ -8,6 +8,7 @@ const { createLocalPoiSource } = require('./navigation-nds-pois');
 const { createModelSource } = require('./navigation-nds-model-source');
 const { createReliefSource } = require('./navigation-nds-relief');
 const { createMapNameSource, createRoadNameSource } = require('./navigation-nds-names');
+const { readRoutingReply } = require('./navigation-nds-routing');
 
 const carMaps = '/mnt/dataro/hddata/nav/database/active';
 const maxBytes = 8 * 1024 * 1024;
@@ -112,6 +113,9 @@ function ancestors(keys) {
 function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-read'), now = Date.now } = {}) {
     let catalog, nextCheck = 0, cachedPoints = 0, landCover = false, windowedRoads = false;
     const cache = new Map();
+    const routingCache = new Map();
+    let routingPoints = 0;
+    function clearRouting() { routingCache.clear(); routingPoints = 0; }
     function run(args, timeout = 1250) {
         return new Promise((resolve, reject) => {
             execFile(binary, args, { encoding: 'buffer', maxBuffer: maxBytes, timeout, windowsHide: true },
@@ -120,6 +124,47 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
     }
     const readModels = createModelSource(run);
     const readRelief = createReliefSource(run);
+    async function readRouting(keys, at) {
+        const wanted = new Set();
+        for (const key of keys) {
+            const parent = tileParents(key, 13).find(id => tileOrigin(id).level === 13);
+            if (parent !== undefined) wanted.add(parent);
+            if (wanted.size === 4) break;
+        }
+        const missing = new Set(), found = new Map();
+        for (const key of wanted) {
+            const entry = routingCache.get(key);
+            if (entry && entry.until > at) {
+                routingCache.delete(key);
+                routingCache.set(key, entry);
+                if (entry.roads.length) found.set(key, entry.roads);
+            } else missing.add(key);
+        }
+        const files = memberRequests(missing, catalog.rows, true).files;
+        const failed = new Set();
+        const owner = catalog;
+        for (const [member, ids] of files) {
+            try {
+                const reply = readRoutingReply(await run(['routing', member].concat(Array.from(ids, String)), 1100), ids);
+                for (const [key, roads] of reply) if (roads.length) found.set(key, (found.get(key) || []).concat(roads));
+            } catch (_) { for (const key of ids) failed.add(key); }
+            if (catalog !== owner) return new Map();
+        }
+        for (const key of missing) {
+            const previous = routingCache.get(key);
+            if (previous) { routingPoints -= previous.points; routingCache.delete(key); }
+            const roads = found.get(key) || [];
+            const points = roads.reduce((sum, road) => sum + road.points.length, 0);
+            routingCache.set(key, { roads, points, until: at + (failed.has(key) ? 5000 : 60000) });
+            routingPoints += points;
+        }
+        while (routingCache.size > 12 || routingPoints > 46000) {
+            const key = routingCache.keys().next().value;
+            routingPoints -= routingCache.get(key).points;
+            routingCache.delete(key);
+        }
+        return found;
+    }
     function remember(key, tile) {
         const vertices = tile.roads.concat(tile.terrain).reduce((sum, feature) => sum + feature.points.length, 0);
         cache.set(key, { tile, vertices });
@@ -135,11 +180,13 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         if (landCover !== !!details.landCover || windowedRoads !== !!details.viewRoads) {
             landCover = !!details.landCover;
             windowedRoads = !!details.viewRoads;
-            cache.clear(); cachedPoints = 0;
+                cache.clear(); cachedPoints = 0;
+            clearRouting();
         }
         if (!catalog || at >= nextCheck) {
             const info = product(root);
             if (!catalog || catalog.version !== info.version) {
+                clearRouting();
                 const rows = readIndex(await run(['index', info.file]), info.dir);
                 catalog = { version: info.version, dir: info.dir, rows, members: new Map(rows.map(row => [path.basename(row.file), row.file])) };
                 cache.clear();
@@ -195,6 +242,8 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         ]);
         return { version: catalog.version, tiles, models, relief, incomplete: incomplete.size > 0 };
     }
+    read.routing = (keys, version) =>
+        catalog && catalog.version === version ? readRouting(keys, now()) : Promise.resolve(new Map());
     let readNames;
     read.mapNames = (keys, version) => {
         if (!catalog || version !== catalog.version) return [];

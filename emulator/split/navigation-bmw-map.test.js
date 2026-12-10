@@ -39,6 +39,27 @@ function deliver(child) {
                 ['protected', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800]]]] });
 }
 
+test('supplemental BMW geometry is optional and a delayed reply cannot replace the next window', () => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const first = 629101684, next = 629101685;
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    const baseline = [['arterial', 39474000, -379600, 39475000, -379200]];
+    const extra = [['local', 39474300, -379400, 39474600, -379330]];
+    try {
+        loader.update([first], 1000, { viewRoads: true });
+        const request = child.requests.at(-1);
+        child.emit('message', { seq: request.seq, version: 'v1', tiles: [[first, baseline, []]] });
+        assert.deepEqual(loader.roads([first]).map(r => r.kind), ['arterial']);
+        child.emit('message', { seq: request.seq, version: 'v1', routingRoads: extra });
+        assert.deepEqual(loader.roads([first]).map(r => r.kind), ['arterial', 'local']);
+        loader.update([next], 2000, { viewRoads: true });
+        const future = child.requests.at(-1);
+        child.emit('message', { seq: future.seq, version: 'v2', tiles: [[next, baseline, []]] });
+        child.emit('message', { seq: request.seq, version: 'v1', routingRoads: extra });
+        assert.deepEqual(loader.roads([next]).map(r => r.kind), ['arterial']);
+    } finally { loader.close(); }
+});
+
 test('BMW panel loads local roads by GPS, keeps day/night geometry and returns to the car after a pan', (t) => {
     const child = worker();
     const ui = createNavigationUI({ createNavigationMap: invalidate => createBmwMap(invalidate, () => child) }, () => {});

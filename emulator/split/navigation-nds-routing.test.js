@@ -1,0 +1,77 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { decodeRoutingRoads, uncoveredRoads } = require('../../native/javi-carlab/navigation-nds-routing');
+
+function bytes(...values) {
+    let bits = '';
+    for (const [value, size] of values)
+        bits += ((value + 2 ** size) % 2 ** size).toString(2).padStart(size, '0');
+    return Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(bit => parseInt(bit, 2)));
+}
+
+function sections(header, size, groups) {
+    const table = Buffer.alloc(header.length + groups.length * 4 + size.length);
+    header.copy(table);
+    size.copy(table, table.length - size.length);
+    let offset = table.length;
+    groups.forEach((value, index) => {
+        table.writeUInt32BE(offset, header.length + index * 4);
+        offset += value.length;
+    });
+    return Buffer.concat([table, ...groups]);
+}
+
+const bridge = (4 << 13) | 16;
+const reference = (key, direction) => [key | (direction << 15), 16];
+const node = (east, north, ...links) => [[east, 13], [north, 13], [links.length, 8],
+    ...links.flatMap(link => [[0, 1], link])];
+const link = () => [[1, 8], [0, 1], [0, 8], [12, 8], [0, 12]];
+const topology = sections(Buffer.from([0xe2, 0]), Buffer.alloc(0), [
+    bytes([1, 8], [bridge, 17], [0, 7]),
+    bytes([3, 16], ...node(0, 0, reference(2, 1)), ...node(10, 0, reference(2, 0), reference(9, 1)),
+        ...node(20, 0, reference(9, 0))),
+    bytes([2, 16], ...link(), ...link()),
+    bytes([2, 16], [2, 16], [2, 16], [9, 16], [9, 16])
+]);
+const geometry = sections(Buffer.from([0x40]), Buffer.from([0, 2]), [
+    Buffer.alloc(2),
+    bytes([1, 2], [2, 4], [3, 4], [2, 4], [4, 4], [6, 4], [-1, 4], [0, 1], [0, 2], [0, 1]),
+    Buffer.alloc(2)
+]);
+
+test('joins stable link IDs to shape ordinals and reconstructs signed deltas', () => {
+    const result = decodeRoutingRoads(629101684, topology, geometry);
+    assert.deepEqual(result.map(road => [road.kind, road.structure, road.points.length]), [
+        ['collector', 'bridge', 4], ['collector', 'bridge', 2]
+    ]);
+    const scale = 180 / (8192 * 4096);
+    const points = result[0].points;
+    const east = points.map(p => Math.round((p.longitude - points[0].longitude) / scale));
+    const north = points.map(p => Math.round((p.latitude - points[0].latitude) / scale));
+    assert.deepEqual(east, [0, 2, 8, 10]);
+    assert.deepEqual(north, [0, 4, 3, 0]);
+});
+
+test('rejects a mismatched shape count or an incomplete geometry frame', () => {
+    const mismatch = Buffer.from(geometry);
+    mismatch[14] = 3;
+    assert.throws(() => decodeRoutingRoads(629101684, topology, mismatch));
+    assert.throws(() => decodeRoutingRoads(629101684, topology, geometry.subarray(0, 17)));
+});
+
+test('supplements streets absent from BMD and preserves parallel roads and different heights', () => {
+    const midpoint = 40;
+    const route = (x1, y1, x2, y2, structure) => ({ kind: 'local', structure, points: [
+        { latitude: midpoint + y1 / 111320, longitude: x1 / (111320 * Math.cos(midpoint * Math.PI / 180)) },
+        { latitude: midpoint + y2 / 111320, longitude: x2 / (111320 * Math.cos(midpoint * Math.PI / 180)) }
+    ] });
+    const existing = [route(0, 0, 40, 0), route(40, 0, 80, 0)];
+    const same = route(70, 0.3, 10, 0.3);
+    const parallel = route(10, 4, 70, 4);
+    const cross = route(30, -10, 30, 10);
+    const bridge = route(10, 0, 30, 0, 'bridge');
+    assert.deepEqual(uncoveredRoads(existing, [same, parallel, cross, bridge], midpoint),
+        [parallel, cross, bridge]);
+});

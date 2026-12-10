@@ -190,6 +190,34 @@ static int read_blobs(sqlite3 *db, int count, char **args, const char *sql, int 
     return ok;
 }
 
+static int read_routing(sqlite3 *db, int count, char **args) {
+    const char *sql = "SELECT m.ndsData,a.ndsData FROM routingTileTable m JOIN routingAuxTileTable a USING(id) "
+        "WHERE m.id=?1 AND m.versionId=a.versionId AND length(m.ndsData)>2 AND length(a.ndsData)>2";
+    sqlite3_stmt *tile = NULL;
+    int ok = count > 0 && count <= 4 && sqlite3_prepare_v2(db, sql, -1, &tile, NULL) == SQLITE_OK;
+    size_t written = 0;
+    for (int i = 0; ok && i < count; ++i) {
+        char *end;
+        const long long id = strtoll(args[i], &end, 10);
+        if (end == args[i] || *end || id < (1LL << 29) || id >= (1LL << 30)) { ok = 0; break; }
+        sqlite3_bind_int64(tile, 1, id);
+        const int step = sqlite3_step(tile);
+        if (step == SQLITE_ROW) {
+            const size_t topology = (size_t)sqlite3_column_bytes(tile, 0);
+            const size_t geometry = (size_t)sqlite3_column_bytes(tile, 1);
+            unsigned char length[4];
+            put32(length, (uint32_t)topology);
+            ok = write_header((uint32_t)id, sizeof(length) + topology + geometry, &written) &&
+                fwrite(length, 1, sizeof(length), stdout) == sizeof(length) &&
+                fwrite(sqlite3_column_blob(tile, 0), 1, topology, stdout) == topology &&
+                fwrite(sqlite3_column_blob(tile, 1), 1, geometry, stdout) == geometry;
+        } else if (step != SQLITE_DONE) ok = 0;
+        if (sqlite3_reset(tile) != SQLITE_OK) ok = 0;
+    }
+    sqlite3_finalize(tile);
+    return ok;
+}
+
 static int read_trees(sqlite3 *db) {
     const char *sql = "SELECT spatialSubTreeId,spatialTreeBlob FROM spatialSubTreeTable ORDER BY spatialSubTreeId LIMIT 256";
     sqlite3_stmt *rows = NULL;
@@ -350,6 +378,7 @@ int main(int argc, char **argv) {
         if (argc == 3 && !strcmp(argv[1], "index")) ok = read_index(db);
         else if (!strcmp(argv[1], "tiles")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT ndsData FROM bmdTileTable WHERE id=?1", 1);
+        else if (!strcmp(argv[1], "routing")) ok = read_routing(db, argc - 3, argv + 3);
         else if (argc == 3 && !strcmp(argv[1], "trees")) ok = read_trees(db);
         else if (argc == 3 && !strcmp(argv[1], "map-names")) ok = read_map_names(db);
         else if (!strcmp(argv[1], "road-names")) ok = read_blobs(db, argc - 3, argv + 3,

@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Callejero complementario del navegador principal · rama local
+
+- El mapa principal ya usa los puntos de forma y las clases de las teselas de guiado BMW para completar huecos de BMD. El trabajador envía la geometría adicional tras el primer dibujo y verifica coincidencia de traza y altura para conservar las calzadas paralelas y los cruces a distinto nivel.
+- Inspeccionadas capturas del renderizador local en València en planta y perspectiva, de día y de noche. Las dos teselas reales se leyeron con el ELF x86-64 bajo QEMU. El replay en el PC registró más comandos y mayor tiempo de dibujo en la escena 3D densa. Queda medir ese coste en el i4 y resolver los bordes entre teselas y los nombres del callejero adicional. [Capturas, comparación y medidas](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
+
 ## Geometría auxiliar de guiado BMW · rama local
 
 - La consulta 25 del motor lee la geometría de `routingAuxTileTable`. La tabla de rangos de la tesela principal asocia los identificadores de los cruces con los registros de forma. La sonda recompone 8.214 tramos con extremos locales y recupera 5.512 puntos de forma de las dos teselas de València.

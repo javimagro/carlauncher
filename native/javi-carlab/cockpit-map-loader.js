@@ -5,6 +5,28 @@ const { fork } = require('child_process');
 const { tileOrigin, tileParents, tileCorners, buildingFootprint } = require('./cockpit-nds-tiles');
 const { world } = require('./navigation-map');
 
+function unpack(line, includeBounds) {
+    const points = [];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 1; i + 1 < line.length; i += 2) {
+        const point = { latitude: line[i] / 1e6, longitude: line[i + 1] / 1e6 };
+        const mercator = world(point, 0);
+        points.push({ mercator });
+        if (includeBounds) {
+            minX = Math.min(minX, mercator[0]); maxX = Math.max(maxX, mercator[0]);
+            minY = Math.min(minY, mercator[1]); maxY = Math.max(maxY, mercator[1]);
+        }
+    }
+    const last = line[line.length - 1];
+    const feature = { kind: line[0], points, bounds: includeBounds ? [minX, minY, maxX, maxY] : undefined };
+    if (Array.isArray(last)) {
+        if (last[0]) feature.nameKey = last[0];
+        if (last[1]) feature.numberKey = last[1];
+        if (last[2] === 'bridge' || last[2] === 'tunnel') feature.structure = last[2];
+    }
+    return feature;
+}
+
 function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-worker.js'), [],
     { execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }), onChange = () => {} } = {}) {
     let child, pending, sequence = 0, retryAt = 0, loadedUntil = 0;
@@ -12,10 +34,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let version, cachedVertices = 0, currentKeys = [], latestIds, latestAt;
     let models = [], relief = [], details = {}, mapNames = [], namesSeq = 0;
     let roadNames = new Map(), localPois = [], namesOwner;
+    let routingOwner, routing = [];
     const views = new WeakMap();
     function stop(keepTiles) {
         const previous = child;
-        child = namesOwner = undefined;
+        child = namesOwner = routingOwner = undefined;
         if (pending) clearTimeout(pending.timeout);
         pending = undefined;
         if (previous) previous.kill();
@@ -27,6 +50,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             mapNames = [];
             roadNames.clear();
             localPois = [];
+            routing = [];
             namesSeq = 0;
             version = undefined;
             loaded = '';
@@ -53,6 +77,16 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         current.on('disconnect', failure);
         current.on('message', message => {
             if (current !== child || !message) return;
+            if (Array.isArray(message.routingRoads)) {
+                if (routingOwner && routingOwner.key === wanted && routingOwner.seq === message.seq &&
+                    message.version === version) {
+                    routingOwner = undefined;
+                    routing = message.routingRoads.map(line => unpack(line, true));
+                    revision++;
+                    onChange();
+                }
+                return;
+            }
             if (Array.isArray(message.mapNames)) {
                 if (namesOwner && namesOwner.key === wanted && namesOwner.seq === message.seq &&
                     message.version === version && message.seq > namesSeq) {
@@ -82,7 +116,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 retryAt = completed.now + 5000;
             } else {
                 loaded = completed.key;
-                if (!stale) namesOwner = completed.names ? completed : undefined;
+                if (!stale) {
+                    namesOwner = completed.names ? completed : undefined;
+                    routingOwner = completed.viewRoads ? completed : undefined;
+                }
                 loadedUntil = completed.now + (message.incomplete ? 5000 : 60000);
                 if (message.version !== version) {
                     tiles.clear();
@@ -92,6 +129,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     mapNames = [];
                     roadNames.clear();
                     localPois = [];
+                    routing = [];
                     namesSeq = 0;
                     version = message.version;
                 }
@@ -99,27 +137,6 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 if (!stale && completed.relief) relief = Array.isArray(message.relief) ? message.relief : [];
                 for (const [id, lines, meshes, roadSlice] of message.tiles) {
                     if ((useful && !useful.has(id)) || (!lines.length && !meshes.length)) continue;
-                    const unpack = (line, includeBounds) => {
-                        const points = [];
-                        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-                        for (let i = 1; i + 1 < line.length; i += 2) {
-                            const point = { latitude: line[i] / 1e6, longitude: line[i + 1] / 1e6 };
-                            const mercator = world(point, 0);
-                            points.push({ mercator });
-                            if (includeBounds) {
-                                minX = Math.min(minX, mercator[0]); maxX = Math.max(maxX, mercator[0]);
-                                minY = Math.min(minY, mercator[1]); maxY = Math.max(maxY, mercator[1]);
-                            }
-                        }
-                        const last = line[line.length - 1];
-                        const feature = { kind: line[0], points, bounds: includeBounds ? [minX, minY, maxX, maxY] : undefined };
-                        if (Array.isArray(last)) {
-                            if (last[0]) feature.nameKey = last[0];
-                            if (last[1]) feature.numberKey = last[1];
-                            if (last[2] === 'bridge' || last[2] === 'tunnel') feature.structure = last[2];
-                        }
-                        return feature;
-                    };
                     const old = tiles.get(id);
                     // A partial reply can omit either group. Keep geometry
                     // already decoded for the same map product.
@@ -242,7 +259,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         update,
         roads(ids, includeAncestors = false) {
             const cached = view(ids), key = includeAncestors ? 'ancestors' : 'roads';
-            if (!cached[key]) cached[key] = [].concat(...selectTiles(ids, 'roads', 11, includeAncestors).map(tile => tile.roads));
+            if (!cached[key]) {
+                cached[key] = [].concat(...selectTiles(ids, 'roads', 11, includeAncestors).map(tile => tile.roads));
+                if (routing.length && details.viewRoads && ids.some(id => tileOrigin(id).level >= 13))
+                    cached[key] = cached[key].concat(routing);
+            }
             return cached[key];
         },
         railways(ids) {

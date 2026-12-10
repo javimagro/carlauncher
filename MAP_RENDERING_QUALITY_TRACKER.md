@@ -818,8 +818,31 @@ de 17 bits. De los 74 tramos del cotejo con puente o túnel BMD, 73
 comparten su marca de estructura en ambas fuentes. Las clases observadas
 van de 2 a 6 y este cotejo se limita a ese rango.
 
-Estado **geometría validada localmente**. Sigue pendiente integrar la fuente
-en el mapa principal, comprobar la jerarquía fuera de la escena urbana,
-resolver la unión con las teselas adyacentes y verificar la composición en la MGU.
+Estado **integrado y validado visualmente en el simulador**. El navegador
+principal muestra primero BMD y solicita en segundo plano hasta cuatro
+teselas de guiado de nivel 13. El trabajador compara las trazas con BMD por
+distancia, dirección y marca de estructura antes de enviarlas. Si una
+tesela auxiliar no está disponible, el primer dibujo sigue usando BMD.
+El mapa rechaza resultados de otra ventana o revisión.
+
+Se inspeccionaron capturas 2D y 3D de día y de noche en València con los
+mismos encuadres antes y después. Aparecen calles de Ciutat Vella y
+trazados del jardín del Turia. La densidad de caminos peatonales del
+jardín sigue pendiente de ajustar según su clase BMW. También falta
+resolver los enlaces que requieren una tesela vecina y los nombres que
+solo publica la tabla auxiliar.
+
+| Vista en el PC, Node 8.16.2 | p50 sin → con callejero | p95 sin → con callejero | Mediana de palabras de órdenes |
+| --- | ---: | ---: | ---: |
+| València 3D, zoom 17,2 | 17,66 → 21,01 ms | 34,28 → 45,18 ms | 91.353 → 107.481 |
+| València 2D, zoom 18,2 | 2,10 → 2,57 ms | 3,69 → 4,10 ms | 10.772 → 14.673 |
+| València 3D, zoom 19,1 | 2,27 → 2,46 ms | 3,31 → 4,07 ms | 13.032 → 15.806 |
+| Lorca 3D | 3,95 → 4,57 ms | 6,13 → 7,87 ms | 21.817 → 34.210 |
+| Dénia 3D | 1,96 → 2,74 ms | 3,96 → 5,29 ms | 11.394 → 15.973 |
+
+El replay usa 100 poses por vista en la misma máquina y con los mismos
+datos. El ELF del lector consultó y transmitió las dos teselas reales en
+Linux x86-64 bajo QEMU. La validación en la MGU sigue pendiente, en particular
+el coste de dibujo en 3D y la continuidad visual al cambiar de tesela.
 [Sonda local](tools/map-runtime/Inspect-NdsRouting.py) ·
 [Detalle de la investigación](NAVEGACION-MGU21.md#red-de-guiado-bmw-y-calles-ausentes-en-el-dibujo).

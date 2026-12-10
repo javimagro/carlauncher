@@ -26,6 +26,11 @@
       "mode": "0644"
     },
     {
+      "path": "navigation-nds-routing.js",
+      "from": "navigation-nds-routing.js",
+      "mode": "0644"
+    },
+    {
       "path": "navigation-map-labels.js",
       "from": "navigation-map-labels.js",
       "mode": "0644"

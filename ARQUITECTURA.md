@@ -219,6 +219,15 @@ Los paneles Carlinkit comparten geometría con la cámara y los hitboxes en `nav
 
 El modo Navegación BMW solo admite cartografía local instalada en la MGU. `navigation-bmw-map.js` usa el lector regional NDS del cuadro en un proceso propio que se suspende al dejar de verse el mapa central. La perspectiva define la ventana de lectura, el recorte de superficies y la conversión inversa para arrastrar. La caché cartográfica es volátil y el grabador reutiliza los comandos de geometría mientras la vista permanece estable. El mapa principal conserva la última colocación de rótulos cuando coinciden la cámara, las fuentes y los obstáculos. La medida del texto se asocia a la vida de cada tramo BMW para reutilizarla al mover el mapa. El cálculo y el guiado siguen en BMW. La geometría activa se valida contra el destino y las previsiones ausentes se indican con guiones. [Diseño y verificación](NAVEGACION-MGU21.md).
 
+En las vistas de detalle, el trabajador del mapa principal publica las
+teselas BMD antes de leer la geometría complementaria. El lector NDS
+entrega `routingTileTable` y `routingAuxTileTable` de la misma revisión para
+hasta cuatro teselas de nivel 13. Se conservan las vías BMD y se comprueba
+la proximidad, la orientación y la altura de los tramos adicionales
+antes de enviarlos con un presupuesto independiente. La respuesta se
+aplica únicamente a la ventana y el producto cartográfico vigentes.
+[Geometría de guiado y validación visual](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
+
 Las sesiones OAP de búsqueda, cálculo y detalle tienen propietarios independientes. La ficha de cargador seleccionada abre una sola suscripción privada a POISearch. Cada evento debe corresponder a su sesión y al identificador completo del POI. El dibujo guarda los comandos de la ruta por geometría y cámara. El atlas y los registros de imagen se liberan al cerrar la sesión que los creó.
 
 La cámara central guarda su orientación en las preferencias de BMWLauncher y aplica zoom por velocidad durante el seguimiento. El cuadro mantiene una interpolación independiente. Una lectura regional incompleta publica la geometría válida sin dar la tesela por completa. Una lectura posterior puede completar sus calles y terreno dentro del mismo producto NDS.
