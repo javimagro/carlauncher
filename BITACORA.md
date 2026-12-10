@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Conservación de calles entre ventanas del navegador principal · rama local
+
+- Una tesela ya completa se sustituía al recibir otra lectura que recortaba sus vías para cumplir el presupuesto del mensaje. Ahora se conserva la red completa del mismo producto y se sigue aceptando una lectura íntegra cuando solo está disponible una parcial.
+- Reproducción con cinco pares de respuestas del lector de producción sobre València. La regresión automatizada comprueba el recorte, la llegada posterior de una tesela completa y el cambio de producto. Queda medir la continuidad durante una transición real en el i4. [Cotejo local](MAP_RENDERING_QUALITY_TRACKER.md#conservación-de-calles-al-renovar-la-cobertura).
+
 ## Entradas y salidas de túneles en el mapa principal · rama local
 
 - La unión entre el tramo atenuado y la vía de superficie se marca solo si ambas líneas BMW tienen una continuación identificable. Se elimina el extremo redondeado en ese lado. Una unión entre dos tramos subterráneos conserva el dibujo anterior.

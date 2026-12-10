@@ -217,6 +217,37 @@ test('a partial map reply preserves visible streets until the map product change
     assert.equal(loader.roads([near]).length, 0);
 });
 
+test('a budgeted main-map window cannot replace a full road tile already on screen', t => {
+    const worker = new EventEmitter(), requests = [];
+    worker.send = value => requests.push(value);
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const west = tileId(15, 2638, 6541), east = tileId(15, 2639, 6541);
+    const [, parent] = tileParents(west);
+    const layers = { viewRoads: true };
+    const local = ['local', 35890000, 14461000, 35892000, 14464000];
+    const service = ['service', 35890000, 14462000, 35892000, 14465000];
+    const update = (keys, now) => loader.update(keys, now, layers);
+    const reply = (roads, sliced, version = 'a') => worker.emit('message', {
+        seq: requests[requests.length - 1].seq, version, tiles: [[parent, roads, [], sliced]]
+    });
+
+    update([west], 1000);
+    reply([local, service], false);
+    const full = loader.roads([west]);
+    update([west, east], 1250);
+    reply([local], true);
+    assert.deepEqual(loader.roads([west, east]), full);
+
+    update([east], 1500);
+    reply([local], true, 'b');
+    assert.deepEqual(loader.roads([east]).map(road => road.kind), ['local']);
+    update([west, east], 1750);
+    reply([local, service], false, 'b');
+    assert.deepEqual(loader.roads([east]).map(road => road.kind), ['local', 'service']);
+});
+
 test('a later complete tile adds roads to a previously partial read across regions', t => {
     let request;
     const worker = new EventEmitter();

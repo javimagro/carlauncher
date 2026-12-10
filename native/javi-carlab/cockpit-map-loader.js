@@ -235,7 +235,12 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const complete = !message.incomplete && !stale;
                     const replace = complete && old && !old.complete;
                     const windowChanged = !stale && (roadSlice || old && old.roadSlice);
-                    const roads = old && old.roads.length && !(lines.length && (replace || windowChanged)) ? old.roads : lines.map(line => unpack(line, true));
+                    // A main-map packet may cut a tile to stay within its road budget.
+                    // Keep the full network already available for this map product.
+                    const completeRoads = completed.viewRoads && complete && lines.length > 0 && !roadSlice;
+                    const keepRoads = old && old.roads.length &&
+                        (old.completeRoads || !lines.length || !(replace || windowChanged || completeRoads));
+                    const roads = keepRoads ? old.roads : lines.map(line => unpack(line, true));
                     let terrain;
                     if (old && old.terrain.length && !(replace && meshes.length)) {
                         terrain = old.terrain;
@@ -259,6 +264,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                             roads.some(road => road.kind !== 'road' && road.kind !== 'rail' &&
                                 road.kind !== 'watercourse' && road.kind !== 'minorAccess'),
                         roadSlice: roads === (old && old.roads) ? old.roadSlice : !!roadSlice,
+                        completeRoads: keepRoads ? old.completeRoads : completeRoads,
                         complete: complete || old && old.complete });
                     cachedVertices += vertices;
                 }

@@ -226,6 +226,7 @@ a la versión activa del producto.
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
+| Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
 | Tráfico real y alternativa | Tráfico de tramo integrado, verificación física pendiente | La tarjeta de llegada muestra avisos de `Routing2` para el tramo activo. Los intervalos geográficos y los trazados alternativos siguen pendientes. |
 | Rendimiento central y ciclo gráfico | Verificado en PC, pendiente en MGU | Las vías reutilizan sus vértices proyectados y conservan el recorte. El tiempo de GPU, IPC y presentación sigue por medir en el i4. |
 | Cockpit | Fuera de alcance | Hashes del renderer, geometría, fondo y marcador comparados con la referencia local. |
@@ -1646,3 +1647,37 @@ Node 8.16.2. No se incluye la presentación en la MGU.
 | Ciutat Vella 2D, zoom 18,45 | 2,97 → 3,42 ms | 10.305 → 9.754 |
 | Lorca 3D, zoom 17,75 | 4,22 → 3,99 ms | 24.816 → 24.172 |
 | Dénia 3D, zoom 17,75 | 2,62 → 2,90 ms | 7.387 → 6.869 |
+
+### Conservación de calles al renovar la cobertura
+
+El trabajador del mapa principal puede recortar las vías de una tesela para
+respetar el presupuesto de 40.000 vértices del mensaje. La marca
+`roadSlice` se refiere a ese recorte y es independiente de una lectura
+incompleta del catálogo. La interfaz reemplazaba la tesela completa aunque
+la respuesta posterior trajera solo parte de sus calles.
+
+El mapa principal conserva una red completa en memoria mientras pertenezca
+al mismo producto NDS. Una lectura íntegra sí reemplaza una red parcial.
+El límite de caché permanece en 112 teselas o 114.000 vértices. La política
+solo se usa cuando se solicita la geometría del navegador principal.
+
+El lector de producción devolvió cinco pares con esta situación en
+23 ventanas de València. En un par, la tesela BMW `139982162` pasó de
+2.493 a 541 tramos. La reproducción de los mensajes con la misma cámara
+y el mismo terreno conserva calles en el borde superior derecho del
+fotograma. Cambian 104 píxeles en una de las diez vistas estáticas y hasta
+2.060 durante el giro grabado. Las capturas son de la capa base en el PC.
+
+En Node 8.16.2 se midieron 87 cuadros de dibujo por par, tras descartar
+25 cuadros de calentamiento. Las medianas de los cinco pares variaron
+entre −0,17 y +0,80 ms. En el giro con diferencia visual, la mediana fue
+42,11 → 42,03 ms y el p95 fue 103,80 → 94,44 ms. Los percentiles altos
+variaron entre secuencias y no permiten acreditar una mejora de cadencia.
+Queda medir el transporte, la presentación y la continuidad en la MGU
+con el suplemento de guiado activo.
+
+La regresión de la caché falló con el código anterior y pasó con el cambio.
+En la suite, 805 de 806 pruebas terminaron y la comprobación de arranque del
+motor agotó su límite de cinco segundos. Esa comprobación pasó en 3,11 s
+al ejecutarla de forma aislada. El módulo instalado también cargó con
+Node 8.16.2.
