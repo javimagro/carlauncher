@@ -32,6 +32,8 @@ function deliver(child) {
     child.emit('message', { seq: request.seq, version: 'test',
         tiles: [[key, [['linked', 40410000, -3703000, 40410000, -3697000]],
             [['urban', 40409000, -3702000, 40409000, -3698000, 40411000, -3702000],
+                ['industrialCommercial', 40409900, -3700780, 40409900, -3700580, 40410100, -3700780],
+                ['commercialArea', 40409900, -3700760, 40409900, -3700560, 40410100, -3700760],
                 ['woodland', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800],
                 ['park', 40410050, -3700400, 40410050, -3700200, 40410200, -3700400],
                 ['water', 40410000, -3700000, 40410000, -3699000, 40410500, -3700000],
@@ -114,7 +116,7 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     const night = frame('night');
     assert.ok(night.includes(pack('#536A80')));
     for (const [words, { terrain }] of [[day, styles.day], [night, styles.night]]) {
-        const layers = ['land', 'protected', 'urban', 'woodland', 'park', 'water', 'canal'];
+        const layers = ['land', 'protected', 'urban', 'industrialCommercial', 'commercialArea', 'woodland', 'park', 'water', 'canal'];
         const order = layers.map(kind => words.indexOf(pack(terrain[kind])));
         assert.ok(order.every((index, i) => index >= 0 && (!i || index > order[i - 1])));
     }

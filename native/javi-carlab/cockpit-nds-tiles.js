@@ -227,8 +227,9 @@ const detailedTerrainTypes = {
     0x4a: 'airfield', 0x4b: 'runway', 0x52: 'protected',
     0x59: 'recreation', 0x95: 'canal', 0x99: 'coastalWater'
 };
+const mainTerrainTypes = { 0x06: 'commercialArea', 0x38: 'industrialCommercial' };
 const buildingFootprint = 'buildingFootprint';
-const detailedTerrainKinds = new Set(Object.values(detailedTerrainTypes));
+const detailedTerrainKinds = new Set(Object.values(detailedTerrainTypes).concat(Object.values(mainTerrainTypes)));
 
 function decodeTerrain(blob, id, landCover, mainMap = false) {
     const { level, x, y } = tileOrigin(id);
@@ -240,8 +241,9 @@ function decodeTerrain(blob, id, landCover, mainMap = false) {
     let vertices = 0;
     for (let layer = 0; layer < layers; layer++) {
         const type = read(8), length = read(16);
-        const kind = mainMap && level === 15 && type === 0x01 ? buildingFootprint :
-            terrainTypes[type] || (landCover ? landCoverTypes[type] || detailedTerrainTypes[type] : undefined);
+        const cover = landCover ? landCoverTypes[type] || detailedTerrainTypes[type] ||
+            (mainMap ? mainTerrainTypes[type] : undefined) : undefined;
+        const kind = mainMap && level === 15 && type === 0x01 ? buildingFootprint : terrainTypes[type] || cover;
         for (let mesh = 0; mesh < length; mesh++) {
             if (read(1)) read(8);
             const count = group.count();

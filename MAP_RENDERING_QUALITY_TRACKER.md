@@ -25,7 +25,9 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | Dato BMW | Uso y alcance demostrados | Representación principal |
 | --- | --- | --- |
 | BMD superficie 0x9f | Malla terrestre de la tesela | Fondo cálido suave de día, gris petróleo de noche |
-| BMD 0x34 | Tejido urbano, sin uso residencial o industrial individual probado | Suelo urbano gris |
+| BMD 0x34 | Tejido urbano. Incluye barrios y usos mixtos | Suelo urbano gris |
+| BMD 0x38 | Zonas de actividad industrial y comercial, con parcelas y viales de otros usos dentro | Gris azulado |
+| BMD 0x06 | Recintos comerciales contrastados con centros y parques de tiendas | Beige apagado de día y pardo oscuro de noche |
 | BMD 0x82 | Cobertura arbolada cotejada en Lorca | Verde de bosque |
 | BMD 0x51 | Superficies verdes cotejadas con jardines y parques de València | Verde claro o verde oscuro según tema |
 | BMD 0x97 y malla terrestre costera | Agua interior y separación mar/tierra | Azules de agua |
@@ -390,7 +392,7 @@ BMW se superpone con la categoría de referencia. Se usaron únicamente los vér
 | 0x59 | 80,9 % coincide con instalaciones deportivas | Terreno de recreo, sin separar deportes ni golf |
 | 0x95 | 96,9 % coincide con cauce artificial | Superficie de canal, incluida la salida visible de l’Albufera |
 | 0x99 | 100 % coincide con agua marina | Agua litoral, incluido el Mar Menor |
-| 0x38 | 32,2 % coincide con suelo industrial y 79,9 % con entidades de población | Clase mixta sin estilo semántico añadido |
+| 0x38 | En el primer cotejo, 32,2 % coincide con huellas de construcciones industriales y 79,9 % con entidades de población | La referencia de construcciones mide área edificada. El cotejo posterior usa recintos completos. |
 
 Referencias [BTN del IGN](https://www.ign.es/web/ign/portal/estilos-de-los-servicios-de-teselas-vectoriales),
 [Aena, pista de València](https://www.aena.es/es/prensa/aena-licita-la-renovacion-de-la-pista-del-aeropuerto-de-valencia.html),
@@ -406,6 +408,49 @@ comparados. En el replay con Node.js 8.16.2, 120 giros medidos dentro de cada es
 preparación va de 7,58 a 8,42 ms en el aeropuerto y de 3,55 a 4,35 ms en el Mar Menor. Las medidas
 excluyen rasterizado, IPC y presentación. Pasaron 759 pruebas. Queda validar la lectura en la MGU y
 profundizar en la clasificación urbana e identificación de geometrías pequeñas.
+
+### Zonas de actividad y recintos comerciales
+
+Se cruzó el área de los triángulos BMW de nivel 13 con los polígonos CORINE 2018 121
+(zonas industriales o comerciales). Los porcentajes son fracciones de la superficie BMW en
+cada ventana, agrupadas por clase de origen y sin contar dos veces triángulos superpuestos.
+La clase 0x38 aparece también en niveles 9 y 11. La clase 0x06 se comprobó en niveles 11 y 13.
+
+| Ventana | Área de clase 0x38 sobre CORINE 121 | Área de clase 0x06 sobre CORINE 121 |
+| --- | ---: | ---: |
+| València | 82,2 % | 83,3 % |
+| Lorca | 87,0 % | Sin superficie muestreada |
+| Murcia | 85,3 % | 92,5 % |
+| Cartagena | 59,6 % | 97,6 % |
+| Alicante | 78,7 % | 55,0 % |
+| Dénia y Ondara | 77,2 % | 99,5 % |
+
+En Vara de Quart, el SIOSE de alta resolución muestra para 0x38 un recinto de usos mixtos
+con viales, servicios, logística y en menor proporción fabricación. En Fuente Álamo incluye
+suelo agrícola y parcelas con uso sin especificar. La clase 0x06 cubre el entorno de Bonaire,
+Nueva Condomina y Portal de la Marina. En Vara de Quart, un 87,3 % de su superficie coincide con
+el uso de comercio de SIOSE. En Alicante, el 44,6 % de 0x06 coincide con tejido urbano discontinuo.
+Se conserva el tejido urbano general de 0x34 sin distinguir parcelas residenciales.
+
+[CORINE 2018 del Ministerio](https://mapas.fomento.gob.es/arcgis/rest/services/SIU/CORINE_2018/MapServer/0).
+[Nomenclatura CORINE](https://land.copernicus.eu/content/corine-land-cover-nomenclature-guidelines/docs/pdf/CLC2018_Nomenclature_illustrated_guide_20190510.pdf#page=15).
+[SIOSE de alta resolución](https://servicios.idee.es/wfs-inspire/ocupacion-suelo?service=WFS&request=GetCapabilities).
+[Bonaire](https://bonaire.es/como-llegar/).
+[Nueva Condomina](https://itrem.carm.es/es/centro_comercial/parque-comercial-nueva-condomina-1378/).
+[Portal de la Marina](https://www.portaldelamarina.org/como-llegar/).
+
+En producción, las dos clases se toman del grupo 0x40 del mismo producto local BMW.
+Se dibujan encima del tejido urbano y debajo del verde, el agua y las calles. Entran en el
+presupuesto de detalle después de las mallas ordinarias. El decodificador solo las emite cuando
+se solicita el mapa principal. CORINE y SIOSE se utilizaron una vez en el PC para el cotejo.
+
+Se compararon capturas con el commit 98c8a4e en ocho escenas con la misma cámara y el
+renderizador de software. En el replay con Node 8.16.2 se midieron 90 posiciones y giros por
+escena después de 10 de calentamiento. En Paterna 3D el p95 de preparación de dibujo pasó de
+10,69 a 11,16 ms y el volumen mediano de comandos de 76.137 a 83.600 palabras. En Bonaire 2D
+pasó de 2,39 a 2,52 ms y de 24.682 a 33.126 palabras. En Vara de Quart 3D pasó de 6,13 a
+6,63 ms y de 35.792 a 38.323 palabras. La preparación excluye rasterizado, transporte y
+presentación. Queda medir el coste de las mismas vistas en el i4.
 
 ### Cauces de agua lineales
 

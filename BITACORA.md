@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Zonas de actividad y recintos comerciales en el mapa principal · rama local
+
+- Se contrastaron superficies BMW de nivel 13 con CORINE 2018 en seis zonas. La clase `0x38` coincide entre un 59,6 % y un 87,0 % con polígonos industriales o comerciales. La clase `0x06` identifica recintos comerciales como Bonaire y Nueva Condomina. En Vara de Quart se cotejaron los usos con SIOSE de alta resolución.
+- Las dos clases tienen su propio color de día y de noche en el mapa principal. Se compararon las capturas en ocho escenas y se midió el coste de preparación de dibujo. El auxiliar mantiene el límite de vértices y el cuadro conserva las capas anteriores. Queda medir en la MGU. [Resultados y fuentes](MAP_RENDERING_QUALITY_TRACKER.md#zonas-de-actividad-y-recintos-comerciales).
+
 ## Accesos de menor jerarquía en el mapa principal · rama local
 
 - Se distinguió la clase 7 de BMW de las vías de servicio de clase 6. El cotejo en seis ventanas del BTN encontró la clase 7 en 1.141 de 1.495 caminos, 457 de 776 tramos peatonales y 380 de 14.349 tramos aptos para vehículos. Se utiliza como jerarquía de dibujo de accesos menores.
