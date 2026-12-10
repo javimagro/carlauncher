@@ -99,7 +99,7 @@ function pack(tiles, viewKeys) {
         terrainBudget -= count;
         record[2] = record[2].concat(detail.map(coordinates));
     }
-    // Reserve room for ordinary footprints before adding the optional commercial class.
+    // Reserve room for ordinary footprints before adding the specialised classes.
     for (const kind of buildingTerrainKinds) for (const [record, terrain] of optionalTerrain) {
         const buildings = terrain.filter(mesh => mesh.kind === kind);
         const count = buildings.reduce((sum, strip) => sum + strip.points.length, 0);

@@ -122,6 +122,11 @@ El navegador principal usa esas mallas bajo las vías. Los iconos
 de aparcamiento siguen siendo puntos del catálogo BMW, incluidos los
 lugares sin superficie conocida. [Cotejo](MAP_RENDERING_QUALITY_TRACKER.md#superficies-de-aparcamiento).
 
+Las teselas de nivel 15 aportan también plantas `0x03`, `0x11`, `0x1a` y
+`0xb6`, cotejadas con hoteles, la terminal de Castellón y edificios singulares.
+El navegador principal las agrupa por aspecto y las dibuja bajo las vías
+sin asignar alturas a las plantas. [Cotejo y medición](MAP_RENDERING_QUALITY_TRACKER.md#plantas-de-edificios-singulares).
+
 El mapa inicia una consulta de POI tras dibujar la cartografía a partir de zoom 15,5. Usa `POISearch.setCCPLocation` y las categorías de recarga, aparcamiento y combustible de `POICategoryTree.specialCategoryList`, más otras que devuelva su atributo de solo lectura `visibleCategories`. Resuelve la posición con `getPOIDetail`, limpia listas y sesiones y cancela la publicación cuando se oculta el mapa o una orden explícita adquiere prioridad. Descarta los resultados de más de cuatro minutos y limita la densidad a doce marcadores visibles. No cambia la configuración de categorías de BMW ni inicia guiado. La prueba local usó catálogos y eventos simulados. Falta comprobar qué categorías devuelve el i4 con sus preferencias actuales.
 
 ### Calibración del mapa central 0.2.78

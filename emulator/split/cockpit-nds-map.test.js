@@ -289,7 +289,8 @@ test('an obsolete tile is rejected before its coordinates are accessed; its shar
 
 test('BMD terrain distinguishes urban parks, woodland and water and preserves strip breaks', () => {
     const types = [0x9f, 0x34, 0x97, 0x84, 0x51, 0x82, 0x4a, 0x4b, 0x52, 0x59, 0x95, 0x99,
-        0x06, 0x38, 0x40, 0x53, 0x54, 0x56, 0x61, 0x88, 0xb1, 0xb3, 0x01, 0x04, 0x05, 0xb2];
+        0x06, 0x38, 0x40, 0x53, 0x54, 0x56, 0x61, 0x88, 0xb1, 0xb3,
+        0x01, 0x03, 0x04, 0x05, 0x11, 0x1a, 0xb2, 0xb5, 0xb6, 0xc0];
     const fields = [[types.length, 8]];
     for (const type of types) {
         fields.push([type, 8], [1, 16], [0, 1], [6, 4], [100, 13], [50, 13], [3, 4], [0, 2]);
@@ -312,8 +313,9 @@ test('BMD terrain distinguishes urban parks, woodland and water and preserves st
     assert(decoded[1].points[0].longitude > decoded[0].points[2].longitude);
     assert(decoded[1].points[0].latitude > decoded[0].points[2].latitude);
     const downtown = tileId(15, 2632, 6532);
-    const footprintKinds = ['buildingFootprint', 'commercialFootprint', 'healthcareFootprint'];
-    const footprints = meshes => meshes.filter(mesh => footprintKinds.includes(mesh.kind)).map(mesh => [mesh.kind, mesh.points.length]);
+    const footprintKinds = ['buildingFootprint', 'commercialFootprint', 'commercialFootprint', 'terminalFootprint',
+        'landmarkFootprint', 'healthcareFootprint', 'landmarkFootprint'];
+    const footprints = meshes => meshes.filter(mesh => mesh.kind.endsWith('Footprint')).map(mesh => [mesh.kind, mesh.points.length]);
     assert.deepEqual(footprints(decodeTerrain(blob, downtown, true, true)), footprintKinds.flatMap(kind => [[kind, 3], [kind, 3]]));
     assert.deepEqual(footprints(decodeTerrain(blob, downtown, true)), []);
     assert.deepEqual(footprints(decodeTerrain(blob, id, true, true)), []);

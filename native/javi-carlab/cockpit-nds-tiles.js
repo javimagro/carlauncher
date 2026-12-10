@@ -232,8 +232,12 @@ const mainTerrainTypes = {
     0x54: 'recreation', 0x56: 'amusementPark', 0x61: 'animalPark', 0x88: 'beach',
     0xb1: 'education', 0xb3: 'healthcare'
 };
-const buildingTerrainTypes = { 0x01: 'buildingFootprint', 0x05: 'commercialFootprint', 0xb2: 'healthcareFootprint' };
-const buildingTerrainKinds = Object.values(buildingTerrainTypes);
+const buildingTerrainTypes = new Map([
+    [0x01, 'buildingFootprint'], [0x03, 'commercialFootprint'], [0x05, 'commercialFootprint'],
+    [0xb2, 'healthcareFootprint'], [0x11, 'terminalFootprint'],
+    [0x1a, 'landmarkFootprint'], [0xb6, 'landmarkFootprint']
+]);
+const buildingTerrainKinds = Array.from(new Set(buildingTerrainTypes.values()));
 const detailedTerrainKinds = new Set(Object.values(detailedTerrainTypes).concat(Object.values(mainTerrainTypes)));
 
 function decodeTerrain(blob, id, landCover, mainMap = false) {
@@ -248,7 +252,7 @@ function decodeTerrain(blob, id, landCover, mainMap = false) {
         const type = read(8), length = read(16);
         const cover = landCover ? landCoverTypes[type] || detailedTerrainTypes[type] ||
             (mainMap ? mainTerrainTypes[type] : undefined) : undefined;
-        const building = mainMap && level === 15 && buildingTerrainTypes[type];
+        const building = mainMap && level === 15 && buildingTerrainTypes.get(type);
         const kind = building || terrainTypes[type] || cover;
         for (let mesh = 0; mesh < length; mesh++) {
             if (read(1)) read(8);

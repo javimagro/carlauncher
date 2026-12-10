@@ -27,10 +27,15 @@ const terrainInOrder = new WeakMap();
 function orderedTerrain(terrain) {
     let ordered = terrainInOrder.get(terrain);
     if (!ordered) {
-        ordered = [];
-        for (const kind of terrainOrder) {
-            for (const mesh of terrain) if (mesh.kind === kind) ordered.push(mesh);
+        const groups = new Map();
+        for (const mesh of terrain) {
+            if (!groups.has(mesh.kind)) groups.set(mesh.kind, []);
+            groups.get(mesh.kind).push(mesh);
         }
+        ordered = {
+            ground: [].concat(...terrainOrder.map(kind => groups.get(kind) || [])),
+            footprints: buildingTerrainKinds.map(kind => groups.get(kind) || [])
+        };
         terrainInOrder.set(terrain, ordered);
     }
     return ordered;
@@ -57,9 +62,11 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom) {
             }
         }
     }
-    for (const tile of tiles) {
+    const layers = tiles.map(tile => orderedTerrain(tile.terrain));
+    for (let i = 0; i < tiles.length; i++) {
+        const tile = tiles[i];
         strip(tile.corners, colors.sea);
-        for (const mesh of orderedTerrain(tile.terrain)) {
+        for (const mesh of layers[i].ground) {
             if (!projection.overlaps(mesh.bounds)) continue;
             let color = colors[mesh.kind];
             const fade = vegetationFade[mesh.kind];
@@ -82,10 +89,10 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom) {
     // The projected coordinates can only be reused within this camera frame.
     const frame = {}, left = area.x, right = area.x + area.w, top = area.y, bottom = area.y + area.h;
     const behind = 16;
-    for (const kind of buildingTerrainKinds) {
-        const color = pack(withOpacity(colors[kind], opacity));
-        for (const tile of tiles) for (const mesh of tile.terrain) {
-            if (mesh.kind !== kind || !projection.overlaps(mesh.bounds)) continue;
+    for (let layer = 0; layer < buildingTerrainKinds.length; layer++) {
+        const color = pack(withOpacity(colors[buildingTerrainKinds[layer]], opacity));
+        for (const tile of layers) for (const mesh of tile.footprints[layer]) {
+            if (!projection.overlaps(mesh.bounds)) continue;
             const points = mesh.points;
             let outside = 15, i = 0;
             for (; i < points.length; i++) {

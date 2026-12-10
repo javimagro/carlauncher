@@ -34,6 +34,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD 0x52 | Suelo de espacios protegidos, coincide con perímetros de l’Albufera, Pego-Oliva y Sierra Espuña | Verde propio por debajo de otros usos y del agua |
 | BMD 0x4a y 0x4b | Recinto y superficies de rodaje o pista del aeropuerto de València | Dos grises aeronáuticos |
 | BMD superficie 0x40 | Dos recintos de aparcamiento en Son Sant Joan, comprobados en niveles 11 y 13 | Relleno gris azulado, bajo los accesos y con el POI de aparcamiento independiente |
+| BMD detalle 0x03, 0x11, 0x1a y 0xb6 | Plantas de hoteles, una terminal, una iglesia y edificios singulares en València y Castellón | Rellenos según uso a escala próxima, sobre el terreno y bajo las calles |
 | BMD 0x54 y 0x59 | Terrenos deportivos y de recreo en la muestra | Verde de instalaciones recreativas |
 | BMD 0x56 | Parques de atracciones y parques acuáticos cotejados con puntos BMW | Verde oliva suave bajo carreteras y zonas de agua |
 | BMD 0x53 y 0x61 | Cementerios y parques de fauna, respectivamente | Dos verdes apagados |
@@ -227,6 +228,7 @@ a la versión activa del producto.
 | Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Las marcas 0x10/0x20 y el nivel de guiado ordenan los cruces. Las bocas con una transición BMW verificable tienen un borde plano. Quedan la presentación en la MGU y las bocas sin correspondencia geométrica confirmada. |
 | Capa ferroviaria | Validado visualmente en PC | La clase 5 se distingue de una calle en Dénia, Lorca y Cartagena. La ventana con ferrocarril conserva las carreteras de su padre. |
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
+| Plantas de edificios singulares | Validado visualmente en PC | Cuatro tipos BMD verificados con el Catastro y seis encuadres reproducidos con el lector de producción. Pendiente comprobar la cobertura de la cartografía activa en el i4. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
@@ -1822,3 +1824,59 @@ exclusión de esta clase del perfil del cuadro. Pasaron 806 de las
 808 pruebas en el primer recorrido. Dos comprobaciones asíncronas
 de los logotipos de radio agotaron su espera. Las 39 pruebas de
 radio pasaron al ejecutar ese archivo por separado.
+
+### Plantas de edificios singulares
+
+El grupo de detalle 1 de `bmdAreaFClassHierarchyTable` en `NHE19EI9`,
+Europe JOY 2026-4, incluye los tipos decimales 3, 17, 26 y 182. Se compararon
+sus triángulos de nivel 15 con las plantas de edificios del Catastro en
+EPSG:3857. El porcentaje mide el área de la planta BMW que cubre el Catastro.
+El margen de 3 m se aplica en coordenadas proyectadas a la planta del Catastro.
+[Servicio de edificios del Catastro](https://datos.gob.es/es/catalogo/e05250001-servicio-de-edificios-inspire).
+
+| Tipo | Muestra | Área coincidente | Con margen de 3 m |
+| --- | --- | ---: | ---: |
+| `0x03` | Dos hoteles de Bonaire | 74,8 % / 90,0 % | 93,5 % / 99,8 % |
+| `0x11` | Terminal del aeropuerto de Castellón | 93,4 % | 99,1 % |
+| `0x1a` | Iglesia de Sant Agustí | 95,3 % | 100 % |
+| `0xb6` | Plaza de Toros, edificio de la Alameda y Torres de Quart | 85,4 % / 99,8 % / 93,3 % | 98,3 % / 100 % / 100 % |
+
+El contorno circular corresponde a la Plaza de Toros, junto a la Estació
+del Nord. La proximidad del punto BMW de la estación había llevado a atribuirle
+esa planta durante el primer inventario. Los tipos `0x04`, `0xb5` y `0xc0`
+incluyeron superficies abiertas en las muestras y siguen sin clasificación
+como edificios. [Plaza de Toros](https://cultural.valencia.es/es/monument/plaza-de-toros/).
+[Torres de Quart](https://cultural.valencia.es/es/museu/torres-de-quart/).
+[Iglesia de Sant Agustí](https://cultural.valencia.es/es/monument/esglesia-de-sant-agustin/).
+[Instalaciones del aeropuerto de Castellón](https://aeroportcastello.com/es/aeropuerto/instalaciones/).
+
+El mapa principal recupera estas plantas bajo el mismo presupuesto de transferencia.
+El lector conserva la prioridad de las clases que ya estaban disponibles y reutiliza
+el fundido de edificios al acercarse. El dibujante agrupa las superficies una vez por
+tesela y reutiliza esos grupos en cada cuadro. Terminales y edificios singulares
+tienen tonos propios en ambos temas. Las plantas mantienen su carácter plano y
+la altura solo procede de las mallas tridimensionales de BMW.
+
+Las comparativas locales usan el lector, el trabajador y el dibujante de producción
+con el miembro regional BMW original. El índice de ensayo se reconstruyó a partir de
+sus identificadores. Se inspeccionaron vistas en planta de la Plaza de Toros,
+Sant Agustí y Bonaire, perspectivas de Quart y Castellón y el control de Orriols.
+Los datos regionales y los índices de ensayo están fuera del ZIP.
+El control de Orriols coincide píxel a píxel en los dos temas.
+
+| Escenario | Mediana antes → después (ms) | p95 antes → después (ms) |
+| --- | ---: | ---: |
+| Plaza de Toros en planta | 2,04 → 1,90 | 8,66 → 5,97 |
+| Torres de Quart en perspectiva | 2,55 → 2,02 | 4,80 → 4,09 |
+| Sant Agustí en planta | 1,62 → 1,17 | 4,23 → 5,46 |
+| Bonaire en planta | 0,73 → 0,64 | 2,29 → 1,85 |
+| Terminal de Castellón en perspectiva | 0,56 → 0,54 | 2,07 → 1,83 |
+| Orriols, control | 0,88 → 0,79 | 1,95 → 1,56 |
+
+Cada medición incluye 42 cuadros en Node 8.16.2 en PC y mide la generación
+de órdenes de dibujo. En Sant Agustí subió el p95 de esta serie. El control de
+Orriols mantuvo las 6.052 palabras de órdenes de dibujo. Queda medir el cuadro
+presentado, la cobertura del índice activo y el coste de composición en la MGU.
+Pasaron las 808 pruebas en grupos separados y la carga de los módulos cambiados
+con Node 8.16.2. Una comprobación asíncrona de logotipos de radio agotó la espera
+en el primer pase. Las 39 de radio pasaron al repetir el archivo de forma aislada.

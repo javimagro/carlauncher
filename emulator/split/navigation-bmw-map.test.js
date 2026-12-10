@@ -350,7 +350,9 @@ test('close BMW views draw native building footprints under the roads in both th
     const coverage = ['urban', 40408000, -3702500, 40408000, -3697500, 40412000, -3702500];
     const commercial = ['commercialFootprint', ...footprint.slice(1)];
     const healthcare = ['healthcareFootprint', ...footprint.slice(1)];
-    child.emit('message', { seq, version: 'test', tiles: [[keys[0], [road], [coverage, footprint, commercial, healthcare]]] });
+    const terminal = ['terminalFootprint', ...footprint.slice(1)];
+    const landmark = ['landmarkFootprint', ...footprint.slice(1)];
+    child.emit('message', { seq, version: 'test', tiles: [[keys[0], [road], [coverage, footprint, terminal, landmark, commercial, healthcare]]] });
     const cv = new Recorder(1960, 520);
     for (const [dark, theme] of [[false, styles.day], [true, styles.night]]) {
         tiles.draw(cv.reset(), dark);
@@ -361,7 +363,13 @@ test('close BMW views draw native building footprints under the roads in both th
         const clinic = words.indexOf(pack(theme.terrain.healthcareFootprint));
         const street = words.indexOf(pack(theme.road.local[0]));
         assert.ok(building >= 0);
-        assert.ok(shop > building && clinic > shop && street > clinic, 'detailed footprints remain under the roads');
+        const station = words.indexOf(pack(theme.terrain.terminalFootprint));
+        const monument = words.indexOf(pack(theme.terrain.landmarkFootprint));
+        assert.ok(shop > building && clinic > shop && station > clinic && monument > station && street > monument,
+            'detailed footprints remain under the roads');
+        const footprintInk = kind => words.filter(word => word === pack(theme.terrain[kind])).length;
+        assert.equal(footprintInk('commercialFootprint'), footprintInk('buildingFootprint'));
+        assert.equal(footprintInk('landmarkFootprint'), footprintInk('buildingFootprint'));
     }
     const turned = { ...camera, bearing: 31 };
     tiles.update(turned, true, 1050);
@@ -374,6 +382,8 @@ test('close BMW views draw native building footprints under the roads in both th
     assert.ok(!cv.words().includes(pack(styles.day.terrain.buildingFootprint)), 'building detail is hidden at distant scales');
     assert.ok(!cv.words().includes(pack(styles.day.terrain.commercialFootprint)));
     assert.ok(!cv.words().includes(pack(styles.day.terrain.healthcareFootprint)));
+    assert.ok(!cv.words().includes(pack(styles.day.terrain.terminalFootprint)));
+    assert.ok(!cv.words().includes(pack(styles.day.terrain.landmarkFootprint)));
 });
 
 test('active route traffic reaches the ETA card only for the matching route and a valid delay', t => {

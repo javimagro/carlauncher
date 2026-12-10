@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Plantas de edificios singulares en el navegador principal · rama local
+
+- El lector recupera cuatro tipos BMD comprobados con plantas del Catastro. El mapa pinta la Plaza de Toros de València, Sant Agustí, las Torres de Quart, hoteles de Bonaire y la terminal de Castellón con geometría BMW.
+- Las plantas se ordenan una sola vez por tesela y se dibujan antes de las vías. Comparadas seis vistas sobre cartografía BMW en Node 8.16.2. Queda validar la presentación en la unidad. [Clasificación y medidas](MAP_RENDERING_QUALITY_TRACKER.md#plantas-de-edificios-singulares).
+
 ## Superficies de aparcamiento en el navegador principal · rama local
 
 - El lector BMD incorpora el tipo de superficie `0x40`. Los accesos y el icono de aparcamiento conservan su propio dibujo.
