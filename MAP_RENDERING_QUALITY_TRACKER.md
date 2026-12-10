@@ -894,6 +894,39 @@ rótulos girados en un fotograma y comprueba su liberación.
 Queda medir CPU, composición y cadencia en el i4. La escena de València mostró un p95 algo
 mayor durante el movimiento en el PC, aunque bajaron las medidas de texto y la mediana.
 
+### Reutilización de la selección de teselas
+
+La revisión de cobertura cada 250 ms regeneraba la lista de identificadores
+cuando cambiaba la cámara. Incluso con los mismos identificadores en el
+mismo orden, el cargador interpretaba la nueva lista como otra selección.
+Volvía a agrupar terreno y vías, a unir tramos con nombres y a buscar la
+superficie asociada con cada lugar. El navegador principal conserva la
+lista cuando el contenido y el orden coinciden. El cargador conserva sus
+reglas de revisión y las respuestas nuevas siguen invalidando la caché.
+
+Se repitieron 161 poses por lugar con Node 8.16.2 en Windows y la misma
+secuencia de respuestas del lector BMW para ambas variantes. Se midieron
+140 poses, con pasos de 42 ms en el reloj del mapa. La preparación de
+rótulos de esta tabla reúne la consulta de nombres de lugares y calles,
+sin incluir la tipografía, su proyección ni su colocación en pantalla.
+
+| Vista | Reagrupaciones de nombres de lugares | Rótulos p95 antes → ahora (ms) | Mapa y rótulos p95 antes → ahora (ms) |
+| --- | ---: | ---: | ---: |
+| Santa Cruz 2D | 23 → 3 | 5,24 → 0,11 | 14,23 → 11,86 |
+| Alicante 3D | 23 → 3 | 5,57 → 0,13 | 16,30 → 14,02 |
+| València 3D | 23 → 5 | 8,28 → 0,28 | 24,42 → 20,65 |
+| València 2D cercana | 23 → 0 | 4,78 → 0,09 | 11,12 → 6,32 |
+| Benimaclet con inclinación alta | 24 → 22 | 7,29 → 7,65 | 20,19 → 19,10 |
+| Lorca 3D | 23 → 7 | 3,33 → 0,15 | 9,94 → 10,85 |
+
+En las 966 poses coincidieron las órdenes de la geometría y las consultas
+al lector. Se compararon nombres, posición y geometría cada diez poses.
+La regresión comprobó la reutilización durante un movimiento corto y que
+al entrar en otra zona se piden sus teselas y se muestran sus calles.
+En Benimaclet siguió cambiando la selección con frecuencia. En Lorca
+el máximo de preparación de rótulos pasó de 5,81 a 9,59 ms. Quedan por
+comprobar la cadencia y los picos del conjunto en la MGU.
+
 ### Huellas de edificios BMD en el centro de València
 
 Con la cámara en 39,4754 N y 0,3743 O, zoom 17,2 y giro 13°, seis de dieciocho sectores

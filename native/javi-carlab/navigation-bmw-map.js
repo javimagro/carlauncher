@@ -173,7 +173,9 @@ function createBmwMap(invalidate, start) {
             const { left, right, top, bottom } = survey === camera ? window : coverage(cameraProjection(survey));
             const centre = geo((left + right) / 2, (top + bottom) / 2, zoom);
             level = mapDetailLevel(zoom, level);
-            tiles = tileWindow(centre, null, right - left, bottom - top, zoom, undefined, level);
+            const nextTiles = tileWindow(centre, null, right - left, bottom - top, zoom, undefined, level);
+            // The loader caches geographic selections by the identity of this ordered list.
+            if (!tiles || nextTiles.length !== tiles.length || nextTiles.some((id, i) => tiles[i] !== id)) tiles = nextTiles;
             tileKey = nextTileKey;
         }
         nextReadAt = now + 250;

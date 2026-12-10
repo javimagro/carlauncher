@@ -334,6 +334,47 @@ test('a zoom retreat within the label band keeps the full BMW name request', t =
     assert.equal(child.requests.at(-1).roadNumbersOnly, true);
 });
 
+test('the BMW map keeps geographic names while moving within the same tile selection', t => {
+    const child = worker(), bmw = createBmwMap(() => {}, () => child), cv = new Recorder(1960, 520);
+    t.after(() => bmw.close());
+    const pose = { ...location, zoom: 15.9 };
+    const road = ['local', 40410000, -3703000, 40410000, -3697000, ['street', '']];
+    const draw = (camera, now) => {
+        bmw.update(camera, true, now);
+        bmw.draw(cv.reset(), false);
+    };
+    const deliverCover = request => child.emit('message', { seq: request.seq, version: 'test',
+        tiles: [[request.keys[0], [road], []]] });
+    draw(pose, 1000);
+    deliverCover(child.requests.at(-1));
+    bmw.draw(cv.reset(), false);
+    draw(pose, 1300);
+    const request = child.requests.at(-1);
+    assert.equal(request.names, true);
+    deliverCover(request);
+    const place = { ...location, name: 'Parque del ensayo' };
+    child.emit('message', { seq: request.seq, version: 'test', mapNames: [place], roadNames: [['street', 'Calle del ensayo']] });
+    const firstNames = bmw.names(), [firstStreet] = bmw.streetNames();
+    assert.deepEqual(firstNames, [place]);
+    assert.equal(firstStreet.text, 'Calle del ensayo');
+    draw({ ...pose, longitude: pose.longitude + .00003 }, 1600);
+    assert.equal(child.requests.at(-1), request, 'the same coverage needs no new read');
+    assert.equal(bmw.names(), firstNames, 'surface matching reuses the same geographic inputs');
+    assert.equal(bmw.streetNames()[0], firstStreet, 'connected street geometry is reused across camera frames');
+
+    draw({ ...pose, longitude: pose.longitude + .1 }, 1900);
+    const next = child.requests.at(-1);
+    assert.notEqual(next, request, 'a movement into different tiles requests the new coverage');
+    assert.equal(bmw.streetNames().length, 0, 'old street geometry is outside the new view');
+    child.emit('message', { seq: next.seq, version: 'test', tiles: [[next.keys[0],
+        [['local', 40410000, -3603000, 40410000, -3597000, ['new', '']]], []]] });
+    child.emit('message', { seq: next.seq, version: 'test', mapNames: [{ ...place, name: 'Nuevo parque' }],
+        roadNames: [['new', 'Nueva calle']] });
+    bmw.draw(cv.reset(), false);
+    assert.equal(bmw.names()[0].name, 'Nuevo parque');
+    assert.equal(bmw.streetNames()[0].text, 'Nueva calle');
+});
+
 test('the BMW view reuses label positions until the pose, obstacles or name data change', t => {
     const child = worker(), options = { createNavigationMap: invalidate => createBmwMap(invalidate, () => child) };
     const ui = createNavigationUI(options, () => {});

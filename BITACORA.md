@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Reutilización de calles y nombres al mover el mapa principal · rama local
+
+- El navegador principal conserva la selección de teselas cuando los identificadores y su orden coinciden. Así evita volver a agrupar geometría y resolver nombres en los movimientos de cámara que conservan la cobertura. La regresión incluye el cambio de zona y la llegada de nuevos nombres.
+- En seis escenas BMW, los 966 fotogramas de geometría y las consultas al lector coincidieron. En València 2D, el p95 de generación del mapa y preparación geográfica de rótulos bajó de 11,12 a 6,32 ms en el PC. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-la-selección-de-teselas).
+
 ## Menos coste de dibujo en huellas de edificios · rama local
 
 - El navegador principal comparte los vértices BMW de las huellas por tesela y calcula una vez su posición en cada fotograma. En Alicante 3D, el p95 de generación de órdenes del mapa bajó de 22,04 a 15,98 ms en PC. Las 945 secuencias de órdenes coincidieron con las de la referencia.
