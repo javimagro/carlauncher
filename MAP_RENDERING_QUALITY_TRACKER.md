@@ -871,6 +871,15 @@ a la escala de detalle de servicio.
 | Ciutat Vella en perspectiva, zoom 18,8 | 0 | 14 |
 | València en perspectiva abierta, zoom 17,65 | 9 | 9 |
 | Lorca en perspectiva, zoom 17,65 | 12 | 12 |
+| Dénia en perspectiva, zoom 17,65 | 15 | 15 |
+
+El replay de 100 fotogramas por modo midió solo la colocación y emisión
+de rótulos en Node 8.16.2. En planta cercana y con movimiento, el p95
+pasó de 0,30 a 4,41 ms, y en perspectiva cercana de 0,27 a 3,34 ms.
+En la vista 3D abierta, que conserva los mismos rótulos, el p95 fue de
+3,05 ms en la referencia y 2,88 ms con la nueva fuente. El máximo de la
+muestra en planta cercana fue de 32,78 ms. Estas mediciones no incluyen
+geometría, transporte ni presentación en la unidad.
 
 Los dos encuadres cercanos se inspeccionaron de día y de noche. Las capturas
 comparativas se guardaron fuera del repositorio. La referencia de cada par
