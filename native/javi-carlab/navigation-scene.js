@@ -4,6 +4,7 @@ const layout = require('./navigation-layout');
 const { navigationMarkerScale } = require('./navigation-vehicle-marker');
 const { fit, project } = require('./navigation-map');
 const { localPoiStyle } = require('./map-style');
+const { distance } = require('./navigation-model');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
 const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
 const poiTypes = { charger: 'Cargadores', parking: 'Aparcamientos', fuel: 'Gasolineras', poi: 'Otros puntos de BMW' };
@@ -63,6 +64,23 @@ function frame(s) {
     if (camera) { s.camera = camera; s.follow = false; }
     return camera;
 }
+function nextMotorwayExit(s, points) {
+    const turn = s.nav && s.nav.state === 'active' && s.nav.instruction;
+    if (!s.follow || !turn || !turn.highwayExit || !Number.isFinite(turn.metres) || turn.metres > 1200 ||
+        !turn.exitLinks && !turn.exitPoint) return;
+    const exits = points.filter(point => point.category === 219 && point.exitAccess);
+    for (const link of turn.exitLinks || noPoints) {
+        // The link number alone is local to a routing tile and can be reused by an updated map.
+        const matches = exits.filter(point => point.exitAccess.tile === link.tile &&
+            point.exitAccess.id === link.id && (distance(link.from, point) <= 12 || distance(link.to, point) <= 12));
+        if (matches.length) return matches.length === 1 ? matches[0] : undefined;
+    }
+    // Some signs belong to the carriageway that continues past the fork.
+    if (turn.exitPoint) {
+        const matches = exits.filter(point => distance(point, turn.exitPoint) <= 5);
+        if (matches.length === 1) return matches[0];
+    }
+}
 function markers(s, localPois = noPoints) {
     if (s.panel === 'map-place') return s.pointCard ? [s.pointCard.point] : [];
     if (s.panel === 'search' && !s.keyboard) return layout.visibleResults(s).filter(valid).map((r) =>
@@ -91,9 +109,14 @@ function markers(s, localPois = noPoints) {
                 list.push(Object.assign({ kind, ambient: true, action: 'map-poi:' + result.id }, result));
         }
         const resolved = list.slice();
+        const guided = enabled('poi') && nextMotorwayExit(s, localPois);
+        if (guided) {
+            const firstAmbient = list.findIndex(marker => marker.ambient);
+            list.splice(firstAmbient < 0 ? list.length : firstAmbient, 0, Object.assign(localMarker(guided), { guidedExit: true }));
+        }
         for (const result of localPois) {
             const style = localPoiStyle(result);
-            if (!style || !enabled(style.type) || s.camera.zoom < style.min || !valid(result)) continue;
+            if (result === guided || !style || !enabled(style.type) || s.camera.zoom < style.min || !valid(result)) continue;
             const kind = poiKinds[style.type];
             const duplicate = style.glyph !== 'motorway-exit' && resolved.some(p => p.kind === kind && (p.action || p.ambient) &&
                 Math.abs(p.latitude - result.latitude) < .00014 &&
@@ -139,7 +162,7 @@ function placedMarkers(s, screen, localPois) {
                 !(vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale) &&
                 !placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54);
             if (!clear(x)) {
-                if (marker.glyph !== 'shopping' && marker.glyph !== 'amusement-park') continue;
+                if (!marker.guidedExit && marker.glyph !== 'shopping' && marker.glyph !== 'amusement-park') continue;
                 const offset = siteOffsets.find(dx => clear(anchorX + dx));
                 if (offset === undefined) continue;
                 x += offset;

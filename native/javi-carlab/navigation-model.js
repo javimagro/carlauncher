@@ -132,6 +132,12 @@ function validate(frame) {
     if (turn != null && (!['intersection', 'roundabout', 'branch', 'destinationManeuver'].includes(turn.kind) ||
         typeof turn.direction !== 'string' || turn.direction.length > 20 || typeof turn.road !== 'string' || turn.road.length > 140 ||
         turn.metres !== null && (!Number.isFinite(turn.metres) || turn.metres < 0) || turn.exit !== null && (!Number.isInteger(turn.exit) || turn.exit < 0 || turn.exit > 255))) return false;
+    if (turn && turn.highwayExit !== undefined && (turn.kind !== 'branch' || turn.highwayExit !== true)) return false;
+    if (turn && turn.exitPoint !== undefined && (!turn.highwayExit || !validPoint(turn.exitPoint))) return false;
+    if (turn && turn.exitLinks !== undefined && (!turn.highwayExit || !Array.isArray(turn.exitLinks) ||
+        !turn.exitLinks.length || turn.exitLinks.length > 2 || turn.exitLinks.some(link => !link ||
+            !Number.isInteger(link.tile) || link.tile < 0x20000000 || link.tile >= 0x40000000 ||
+            !Number.isInteger(link.id) || link.id < 0 || link.id >= 32768 || !validPoint(link.from) || !validPoint(link.to)))) return false;
     if (turn && turn.charging !== undefined) {
         const c = turn.charging;
         if (turn.kind !== 'destinationManeuver' || !c || !['UNKNOWN', 'UNAVAILABLE', 'SCARCE', 'AVAILABLE'].includes(c.availability) ||

@@ -1128,6 +1128,44 @@ test('BMW motorway exits retain their original numbers and show one badge per ro
         .filter(p => p.marker.glyph === 'motorway-exit');
     assert.deepEqual(located.map(p => [p.marker.exitNumber, p.x, p.lifted]), [['62', 526, false], ['1 Norte', 765, false], ['', 900, false]]);
 });
+test('BMW next exit prefers the matching link over a duplicate number or recycled link ID', () => {
+    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { placedMarkers } = require('../../native/javi-carlab/navigation-scene');
+    const tile = tileId(13, 0, 0), coord = value => Math.round(value / 360 * 0x100000000);
+    const entries = [[1, .001, 41], [2, .002, 42], [3, .01, 42], [4, .003, null]];
+    const payload = Buffer.concat(entries.map(([id, longitude, link]) => {
+        const name = Buffer.from('AP-7,62'), extra = link === null ? 0 : 8;
+        const record = Buffer.alloc(20 + name.length + extra);
+        record.writeUInt32LE(id, 0); record.writeUInt32LE(12 + name.length + extra, 4);
+        record.writeUInt32LE(219 + (extra ? 0x80000000 : 0), 8);
+        record.writeInt32LE(coord(longitude), 12); record.writeInt32LE(coord(.002), 16);
+        if (extra) { record.writeUInt32LE(tile, 20); record.writeUInt32LE(link, 24); }
+        name.copy(record, 20 + extra);
+        return record;
+    }));
+    const places = decodePois(payload, [tile], 'exits.NDS').get(tile);
+    const turn = { kind: 'branch', highwayExit: true, metres: 340, exitLinks: [{ tile, id: 42,
+        from: { latitude: .002, longitude: .002 }, to: { latitude: .002, longitude: .0025 } }] };
+    const state = { panel: 'none', camera: { zoom: 16.8 }, follow: true, nav: { state: 'active', instruction: turn } };
+    const screen = marker => [575 + 160 * (Number(marker.id.split(':')[1]) - 1), 210];
+    const draw = s => placedMarkers(s, screen, places).map(({ marker }) => [marker.id.split(':')[1], !!marker.guidedExit]);
+    assert.equal(places.length, 4);
+    assert.deepEqual(draw(state), [['2', true]]);
+    assert.deepEqual(draw({ ...state, follow: false }), [['1', false]]);
+    assert.deepEqual(draw({ ...state, nav: { ...state.nav, instruction: { ...turn, metres: 2000 } } }), [['1', false]]);
+    assert.deepEqual(draw({ ...state, nav: { ...state.nav, instruction: { ...turn, exitLinks: [{ ...turn.exitLinks[0], id: 40 }] } } }), [['1', false]]);
+    const node = { latitude: .002, longitude: .00202 };
+    const continuation = { ...turn, exitPoint: node, exitLinks: [{ ...turn.exitLinks[0], id: 40 }] };
+    assert.deepEqual(draw({ ...state, nav: { ...state.nav, instruction: continuation } }), [['2', true]]);
+    assert.deepEqual(draw({ ...state, nav: { ...state.nav, instruction: { ...continuation, exitPoint: { ...node, longitude: .0022 } } } }), [['1', false]]);
+    const destination = { position: { latitude: .002, longitude: .002 }, charging: false, final: true };
+    const grouped = { ...state, nav: { ...state.nav, destinations: [destination] } };
+    const nearDestination = placedMarkers(grouped, marker => marker.id ? screen(marker) : [735, 210], places);
+    const active = nearDestination.find(p => p.marker.guidedExit);
+    assert.ok(active);
+    assert.equal(active.anchorX, 735);
+    assert.ok(Math.abs(active.x - active.anchorX) >= 43);
+});
 test('BMW only labels a leisure POI as an amusement park inside its own BMD surface', () => {
     const { decodePois, amusementParkSurfaces, confirmAmusementParks } = require('../../native/javi-carlab/navigation-nds-pois');
     const { markers } = require('../../native/javi-carlab/navigation-scene');

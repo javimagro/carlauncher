@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Prioridad de la salida durante el guiado · rama local
+
+- Confirmada la asociación entre los POI de salida y los enlaces NDS. La tarjeta conserva el carácter de salida comunicado por BMW y el mapa principal destaca la placa cuando puede identificar el acceso por enlace o por el nudo de la maniobra.
+- Reproducción de Ondara con el trazado BMW y mensaje de guiado de ensayo, más comprobación del lector en Linux. Queda verificar la entrega de `roadlinks` durante el guiado real del i4. [Capturas, contratos y medición](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-la-próxima-salida).
+
 ## Salidas numeradas en el navegador principal · rama local
 
 - Incorporada la categoría local BMW `219`. Las placas distinguen el número del escudo de la vía, conservan el anclaje BMW y abren la ficha de la salida. Los puntos en ambos sentidos comparten una placa por referencia visible.

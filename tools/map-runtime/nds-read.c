@@ -298,6 +298,7 @@ static sqlite3_int64 poi_morton(int32_t east, int32_t north) {
 
 static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 high, size_t *written) {
     if (sqlite3_bind_int64(rows, 1, low) != SQLITE_OK || sqlite3_bind_int64(rows, 2, high) != SQLITE_OK) return 0;
+    const int has_link_column = sqlite3_column_count(rows) == 5;
     int rc;
     while ((rc = sqlite3_step(rows)) == SQLITE_ROW) {
         sqlite3_int64 id = sqlite3_column_int64(rows, 0);
@@ -305,22 +306,34 @@ static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 h
         const unsigned char *name = sqlite3_column_text(rows, 3);
         int size = sqlite3_column_bytes(rows, 3);
         if (id <= 0 || id > UINT32_MAX || !name || size < 1 || size > 200) continue;
-        unsigned char payload[12];
-        put32(payload, (uint32_t)sqlite3_column_int(rows, 1));
+        uint32_t category = (uint32_t)sqlite3_column_int(rows, 1);
+        uint64_t access = has_link_column ? (uint64_t)sqlite3_column_int64(rows, 4) : 0;
+        unsigned char payload[20];
+        size_t bytes = 12;
+        if (access) {
+            // The high bit marks the two routing IDs that precede the exit name.
+            category |= UINT32_C(0x80000000);
+            put32(payload + 12, (uint32_t)(access >> 16));
+            put32(payload + 16, (uint32_t)(access & UINT32_C(0xffff)));
+            bytes = sizeof(payload);
+        }
+        put32(payload, category);
         put32(payload + 4, morton_axis(coordinate));
         put32(payload + 8, morton_axis(coordinate >> 1));
-        if (!write_header((uint32_t)id, sizeof(payload) + (size_t)size, written) ||
-            fwrite(payload, 1, sizeof(payload), stdout) != sizeof(payload) ||
+        if (!write_header((uint32_t)id, bytes + (size_t)size, written) ||
+            fwrite(payload, 1, bytes, stdout) != bytes ||
             fwrite(name, 1, (size_t)size, stdout) != (size_t)size) return 0;
     }
     return rc == SQLITE_DONE && sqlite3_reset(rows) == SQLITE_OK;
 }
 
-#define POI_BY_CELL \
+#define POI_COLUMNS \
     "SELECT poiId,catId,mortonCode," \
     "(SELECT nameString FROM poiNameStringCollTable n WHERE n.poiId=p.poiId " \
-    "AND n.nameStringRelationType=6 AND n.nameStringUsageType=2 ORDER BY n.seqNr LIMIT 1) " \
-    "FROM poiTable p WHERE mortonCode BETWEEN ?1 AND ?2 "
+    "AND n.nameStringRelationType=6 AND n.nameStringUsageType=2 ORDER BY n.seqNr LIMIT 1) "
+#define POI_CELL "FROM poiTable p WHERE mortonCode BETWEEN ?1 AND ?2 "
+#define POI_BY_CELL POI_COLUMNS POI_CELL
+#define POI_EXITS "AND catId=219 ORDER BY mortonCode,poiId LIMIT 12"
 
 static int read_pois(sqlite3 *db, int count, char **args) {
     const char *sql = POI_BY_CELL
@@ -336,12 +349,18 @@ static int read_pois(sqlite3 *db, int count, char **args) {
     // The map checks membership in the matching BMD surface before labelling it.
     const char *leisure_sql = POI_BY_CELL
         "AND catId=20060 ORDER BY mortonCode,poiId LIMIT 8";
-    const char *exit_sql = POI_BY_CELL
-        "AND catId=219 ORDER BY mortonCode,poiId LIMIT 12";
+    const char *exit_sql = POI_COLUMNS
+        ", (SELECT CASE WHEN COUNT(*)=1 THEN MIN(tileId*65536+linkId) END FROM poiLinkAccessTable a "
+        "WHERE a.poiId=p.poiId AND tileId BETWEEN 536870912 AND 1073741823 AND linkId BETWEEN 0 AND 32767) "
+        POI_CELL POI_EXITS;
     sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL, *exits = NULL;
     int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK &&
-        sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK &&
-        sqlite3_prepare_v2(db, exit_sql, -1, &exits, NULL) == SQLITE_OK;
+        sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK;
+    if (ok && sqlite3_prepare_v2(db, exit_sql, -1, &exits, NULL) != SQLITE_OK) {
+        sqlite3_finalize(exits);
+        exits = NULL;
+        ok = sqlite3_prepare_v2(db, POI_BY_CELL POI_EXITS, -1, &exits, NULL) == SQLITE_OK;
+    }
     // Members without POI relationships retain the established POI list.
     if (ok && sqlite3_prepare_v2(db, commercial_sql, -1, &commercial, NULL) != SQLITE_OK) {
         sqlite3_finalize(commercial);
@@ -370,6 +389,9 @@ static int read_pois(sqlite3 *db, int count, char **args) {
     return ok;
 }
 #undef POI_BY_CELL
+#undef POI_EXITS
+#undef POI_CELL
+#undef POI_COLUMNS
 
 static int read_relief(sqlite3 *db, int count, char **args) {
     const char *sql =

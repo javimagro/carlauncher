@@ -23,15 +23,15 @@ function button(cv, box, label, colors) {
     cv.text(label, box.x + box.w / 2, box.y + box.h / 2 + 7, 18, colors.text, center);
 }
 function clipText(s, max) { return s.length <= max ? s : s.slice(0, max - 1) + '…'; }
-function drawMotorwayExit(cv, marker, x, y, p, color) {
+function drawMotorwayExit(cv, marker, x, y, anchorX, p, color) {
     const top = y - scene.motorwayExitHeight, label = marker.exitNumber || 'Salida';
     const ink = marker.exitNumber ? color : p.secondary;
     const size = Math.min(15, 15 * 34 / Math.max(1, cv.textWidth(label, 15, { font: 'bold' })));
-    cv.line(x, top + 22, x, y, 1.5, ink);
-    cv.circle(x, y, 2.5, ink);
-    cv.roundRect(x - 21, top, 42, 22, 5, p.surface);
-    cv.strokeRoundRect(x - 21, top, 42, 22, 5, 1, ink);
-    cv.text(label, x, top + 12 + size * .29, size, ink, { align: 'center', font: 'bold' });
+    cv.line(x, top + 22, anchorX, y, 1.5, ink);
+    cv.circle(anchorX, y, 2.5, ink);
+    cv.roundRect(x - 21, top, 42, 22, 5, marker.guidedExit ? ink : p.surface);
+    cv.strokeRoundRect(x - 21, top, 42, 22, 5, 1, marker.guidedExit ? p.surface : ink);
+    cv.text(label, x, top + 12 + size * .29, size, marker.guidedExit ? p.surface : ink, { align: 'center', font: 'bold' });
 }
 function projection(points, zoom) {
     const anchor = points[0].longitude;
@@ -111,7 +111,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 const tint = m.category ? localPoiColor(glyph, night) : undefined;
                 if (glyph === 'motorway-exit') {
                     if (placeAlert) s.roadAlertObstacles.push({ x: x - 22, y: y - scene.motorwayExitHeight, w: 44, h: scene.motorwayExitHeight + 4 });
-                    drawMotorwayExit(cv, m, x, y, p, tint);
+                    drawMotorwayExit(cv, m, x, y, anchorX, p, tint);
                     return;
                 }
                 if (lifted) {

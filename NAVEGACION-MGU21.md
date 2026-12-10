@@ -138,6 +138,11 @@ Las salidas de autovía del mapa principal proceden de `poiTable.catId=219`
 en el lector local. La ficha muestra el número y la vía del nombre principal
 BMW y conserva la posición del punto. [Muestras y comprobación del lector](MAP_RENDERING_QUALITY_TRACKER.md#salidas-de-autovía-y-autopista).
 
+Durante el guiado, las variantes `HIGHWAY_OUT` de `Guidance.conclusiveDart`
+dan un rótulo de salida específico. Si BMW entrega los enlaces o el nudo
+de la bifurcación, el mapa principal puede relacionar la maniobra con un
+único POI y destacar su placa. [Identidad de los enlaces y prueba pendiente](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-la-próxima-salida).
+
 ### Calibración del mapa central 0.2.78
 
 Se rectificó la perspectiva de dos fotografías de la tarjeta y una del navegador ampliado usando los cuatro bordes visibles. En la ampliada se ajustó una cámara sobre 18 puntos de ejes viales reconocibles usando [cartografía pública de OpenStreetMap](https://www.openstreetmap.org/copyright) como regla de medida. La mediana del error respecto a los ejes es de unos 3,6 píxeles en una imagen normalizada a 512 píxeles de alto. Al omitir las vías con mayor influencia se obtienen 1,21–1,36 px/m al nivel del vehículo. La inclinación de 71° es un ajuste fotográfico, no un valor leído del firmware.

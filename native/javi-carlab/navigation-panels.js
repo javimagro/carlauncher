@@ -467,8 +467,10 @@ function controls(cv, ui, nav, now = Date.now(), part) {
                 const width = layout.searchWidth;
                 if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x, y, w: width, h: 88 });
                 cv.roundRect(x, y, width, 88, 12, '#008A92');
+                const exitHint = { SLIGHT_LEFT: 'Toma la salida a la izquierda', SLIGHT_RIGHT: 'Toma la salida a la derecha' };
                 const heading = turn.kind === 'destinationManeuver' ? (turn.charging ? 'Llegada al cargador' : 'Llegada al destino') :
-                    turn.kind === 'roundabout' ? 'Rotonda · salida ' + (turn.exit || '—') : labels[turn.direction] || 'Continúa por la ruta';
+                    turn.kind === 'roundabout' ? 'Rotonda · salida ' + (turn.exit || '—') :
+                    turn.highwayExit ? exitHint[turn.direction] || 'Toma la salida' : labels[turn.direction] || 'Continúa por la ruta';
                 text(heading, x + 18, y + 34, 23, '#FFFFFF', width - 36, true);
                 const status = { AVAILABLE: 'Disponible', SCARCE: 'Disponibilidad limitada', UNAVAILABLE: 'Sin disponibilidad' };
                 const plugs = { TYPE1: 'Tipo 1', TYPE2: 'Tipo 2', COMBO1: 'CCS1', COMBO2: 'CCS2', GBT_AC: 'GB/T AC', GBT_DC: 'GB/T DC', CHADEMO: 'CHAdeMO' };

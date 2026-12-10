@@ -231,7 +231,7 @@ a la versión activa del producto.
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
 | Plantas de edificios singulares | Validado visualmente en PC | Cuatro tipos BMD verificados con el Catastro y seis encuadres reproducidos con el lector de producción. Pendiente comprobar la cobertura de la cartografía activa en el i4. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
-| Señales de salida | Validado visualmente en PC | Cuatro enlaces en la AP-7, V-30 y CV-10. La ficha y los dos temas se comprobaron con la cartografía BMW. Pendiente presentación y lectura en marcha. |
+| Señales de salida | Validado visualmente en PC | Cuatro enlaces en la AP-7, V-30 y CV-10. La salida activa se priorizó en una reproducción con geometría BMW e instrucción de ensayo. Pendiente la entrega de enlaces del guiado real y la presentación en marcha. |
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
@@ -1945,8 +1945,8 @@ BMW del punto, que puede quedar antes de la bifurcación, según el enlace.
 Las placas numeradas aparecen desde zoom 14,8 y las genéricas desde 16,25.
 El mapa sigue aplicando presupuesto, colisiones y preferencias de POI. Solo
 queda una placa visible por carretera y número, elegida entre los candidatos
-que caben. Al tocarla se abre su ficha con los datos BMW. La prioridad
-direccional de la próxima maniobra requiere asociar el enlace al guiado.
+que caben. Al tocarla se abre su ficha con los datos BMW. El guiado puede
+dar prioridad a una de las placas mediante la asociación descrita abajo.
 
 Se compararon cinco encuadres con los dos lectores y el mismo dibujante
 en Node 8.16.2. Las capturas muestran la AP-7 en Ondara y Benissa, la V-30
@@ -1971,3 +1971,54 @@ la ventana de Ondara, incluidos los dos registros de la salida 62.
 Pasaron 809 pruebas en grupos separados y la carga de los cinco módulos
 JavaScript modificados con Node 8.16.2. Queda verificar la cobertura y la
 presentación en el i4.
+
+### Prioridad de la próxima salida
+
+`Guidance.conclusiveDart` distingue `HIGHWAY_OUT_LEFT`, `HIGHWAY_OUT_RIGHT`
+y `HIGHWAY_OUT_STRAIGHT` en su variante `Branch`. BMWLauncher ya leía esa
+variante para indicar el lado. Ahora la tarjeta identifica la maniobra
+como salida. La propia estructura permite comunicar los enlaces entrante
+y saliente y el punto de bifurcación en WGS84. El contrato se contrastó
+con el catálogo privado y `tools/Verificar-Navegacion-MGU.js`.
+
+Los diez puntos BMW cotejados en la AP-7, A-3, V-30 y CV-10 tenían un
+enlace local de clase principal. Sus coordenadas quedaban a entre 0,25 y
+0,69 m de uno de los extremos del enlace. Algunos POI están vinculados a
+la calzada que continúa tras la bifurcación. Por ejemplo, en Ondara el
+punto de la salida 62 con enlace 487 comparte nudo con la llegada 4 y
+el ramal 204 de la tesela 539535400. El identificador de la rampa y el
+identificador del punto representan enlaces distintos de la misma maniobra.
+
+El lector incorpora tesela y enlace cuando el punto tiene una única
+asociación válida. El código prioriza el enlace de salida y luego el de
+entrada. Exige coincidencia de tesela e ID y un extremo a 12 m o menos del
+punto local. Sin una coincidencia por enlace, acepta un solo punto que
+coincida con el nudo WGS84 a no más de 5 m. Los casos ambiguos mantienen la
+representación ordinaria. La prioridad se muestra en seguimiento hasta
+1,2 km de la salida. Si tapa otro punto, la placa se recoloca lateralmente
+y conserva el anclaje en la carretera. El formato anterior y los miembros
+sin la tabla de acceso siguen entregando las placas ordinarias.
+
+Se reprodujo la salida de Ondara con las polilíneas originales del tramo
+entrante y de un ramal de la tesela. El mensaje de guiado se construyó en
+el PC conforme al catálogo. La captura muestra la placa activa 62 con
+el rótulo de maniobra a 430 m en ambos temas. En 56 cuadros por variante,
+Node 8.16.2 empleó 3,16 → 3,21 ms de mediana y 7,37 → 7,27 ms de p95
+para la generación de órdenes. En el lector Windows se cotejaron 30
+asociaciones en cuatro ventanas con la tabla original. Las comprobaciones
+sin tabla de acceso y con dos asociaciones devolvieron la placa básica.
+
+El lector ELF se compiló con el NDK 28.2.13676358 y avisos como errores.
+Usa x86-64, `/lib/ld-linux-x86-64.so.2` y GLIBC hasta 2.14. El SHA-256
+es `388cbc5bca95d53ee135ec05c97690c5033efdc73b4ee07b202a1f8619670207`.
+En QEMU con Linux y glibc 2.27 devolvió los 28 POI de Ondara, incluidas
+las asociaciones 539535400/487 y 539535401/188.
+Pasaron 810 pruebas en grupos separados y la carga de los módulos cambiados
+con Node 8.16.2.
+
+Falta observar en el i4 si la suscripción vigente a `conclusiveDart`
+rellena el campo opcional `roadlinks` al aproximarse a una salida. Se puede
+comprobar con la vista principal en seguimiento y una captura de solo
+lectura de la maniobra durante un guiado. El rótulo debe cambiar a la
+instrucción de salida y, si llegan los enlaces o el nudo, debe resaltarse
+la placa de ese acceso y desaparecer la prioridad tras la maniobra.
