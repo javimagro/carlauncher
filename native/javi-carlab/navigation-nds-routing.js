@@ -1,9 +1,8 @@
 'use strict';
 
-const { tileOrigin } = require('./cockpit-nds-tiles');
+const { tileOrigin, roadClass } = require('./cockpit-nds-tiles');
 const { routingReferences } = require('./navigation-nds-road-references');
 
-const classes = ['highway', 'highway', 'arterial', 'arterial', 'collector', 'local', 'service', 'service'];
 const maximumPoints = 24000;
 
 function bits(buffer) {
@@ -145,7 +144,7 @@ function shapeLength(reader) {
 
 function makeRoad(word, points, id, references) {
     const flags = word & 48;
-    const road = { kind: classes[word >>> 13], points, structure: flags === 16 ? 'bridge' : flags === 32 ? 'tunnel' : undefined };
+    const road = { kind: roadClass(word, true), points, structure: flags === 16 ? 'bridge' : flags === 32 ? 'tunnel' : undefined };
     if (references && id !== undefined) {
         road.nameId = references.names.get(id) || undefined;
         road.numberId = references.numbers.get(id) || undefined;

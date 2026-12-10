@@ -3,12 +3,13 @@
 // Semantic categories emitted by the BMW BMD decoder, in paint order.
 const terrainOrder = ['land', 'protected', 'urban', 'woodland', 'park', 'recreation',
     'airfield', 'runway', 'water', 'canal', 'coastalWater'];
-const roadOrder = ['service', 'road', 'local', 'linked', 'collector', 'arterial', 'highway'];
+const roadOrder = ['minorAccess', 'service', 'road', 'local', 'linked', 'collector', 'arterial', 'highway'];
 const stops = [10, 12, 14, 16, 18, 19.2];
 
 // Logical pixels at the vehicle plane. The central perspective compresses
 // lines in the distance.
 const roads = {
+    minorAccess: { width: [.22, .30, .44, .85, 1.65, 2.45], min: 17, fade: .65, edge: 0 },
     service:   { width: [.35, .45, .70, 1.65, 3.2, 4.8], min: 15.1, fade: .60, edge: .46 },
     road:      { width: [.40, .65, .95, 2.25, 4.1, 6.0], min: 14.65, fade: .60, edge: .60 },
     local:     { width: [.45, .70, 1.45, 3.45, 5.9, 8.6], min: 14.30, fade: .68, edge: .92 },
@@ -25,6 +26,7 @@ const day = {
     buildings: { roof: [215, 220, 222], wall: [171, 183, 190], contrast: 23 },
     relief: { shade: [50, 64, 77], light: [255, 254, 240] },
     road: {
+        minorAccess: ['#AEB8AC'],
         service: ['#F8F9F6', '#DCDFD8'], road: ['#F7F9F8', '#CBD4D1'], local: ['#FFFFFF', '#C6CFCC'],
         linked: ['#D6E1E9', '#A5B6C1'], collector: ['#F5F7F8', '#B4C3C8'],
         arterial: ['#D4DFE7', '#9EAFBB'], highway: ['#AEBFCC', '#8298A7']
@@ -40,6 +42,7 @@ const night = {
     buildings: { roof: [65, 81, 95], wall: [48, 63, 76], contrast: 18 },
     relief: { shade: [9, 20, 32], light: [104, 123, 140] },
     road: {
+        minorAccess: ['#536758'],
         service: ['#415262', '#293641'], road: ['#506271', '#2D3C49'], local: ['#4C5F70', '#31414F'],
         linked: ['#536A80', '#32485C'], collector: ['#5D7388', '#374C61'],
         arterial: ['#728A9D', '#435B72'], highway: ['#8AA4B8', '#506C81']
@@ -64,7 +67,8 @@ const streetLabels = {
     collector: { min: 15.4, shieldMin: 14.8, priority: 65, size: 14 },
     linked: { min: 16.8, shieldMin: 17.4, priority: 55, size: 14 },
     local: { min: 16.6, shieldMin: 17.4, priority: 52, size: 14 },
-    service: { min: 18.3, shieldMin: 18.8, priority: 38, size: 13 }
+    service: { min: 18.3, shieldMin: 18.8, priority: 38, size: 13 },
+    minorAccess: { min: 18.3, shieldMin: 18.8, priority: 35, size: 13 }
 };
 const localPoiStyles = {
     11020: { type: 'poi', glyph: 'rest-area', label: 'Área de descanso', min: 14.8, priority: 76 },

@@ -22,6 +22,13 @@ El lector de `libnav_ndslib.so` en `0x24ff70` carga una tabla de palabras de 17 
 
 Ambas vistas usan esta jerarquía para elegir el grosor de trazo. La pantalla central modula cada ancho por la perspectiva; el cuadro mantiene una proyección plana. Los grosores son de estilo y no representan metros de calzada ni número de carriles. El auxiliar mantiene el mismo formato de mensajes y carga las mismas teselas. No se incluyen los datos originales de BMW en el paquete.
 
+En el mapa principal la clase 7 se dibuja aparte, con menor grosor y
+una aparición progresiva al acercar. El cotejo con las capas de caminos y
+vías urbanas del BTN encontró caminos, tramos peatonales y accesos para
+vehículos en esa clase. Es una distinción de jerarquía. El permiso de
+circulación, el pavimento y los carriles bici requieren atributos propios.
+[Muestra y comparación](MAP_RENDERING_QUALITY_TRACKER.md#accesos-de-menor-jerarquía).
+
 ## Ensayo local de mallas 3D
 
 Las bases `LME19EI9`, `LME93EI9` y `MCE81EI9` de Europe JOY 2026-4 pasaron CRC del ZIP y `PRAGMA quick_check` tras recuperar las páginas ZV-zstd. Las tres contienen árboles espaciales y 24 registros de geometría en total, uno sin malla. La cartografía y los binarios originales se conservan fuera del repositorio.

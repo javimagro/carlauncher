@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Accesos de menor jerarquía en el mapa principal · rama local
+
+- Se distinguió la clase 7 de BMW de las vías de servicio de clase 6. El cotejo en seis ventanas del BTN encontró la clase 7 en 1.141 de 1.495 caminos, 457 de 776 tramos peatonales y 380 de 14.349 tramos aptos para vehículos. Se utiliza como jerarquía de dibujo de accesos menores.
+- En el mapa principal, el trazo fino aparece progresivamente a partir de zoom 17. El jardín del Turia conserva el detalle al acercar y los caminos dejan de competir con los puentes y las vías principales. Pasaron 786 pruebas y la comprobación de carga con Node 8.16.2. Queda validar la lectura en la MGU. [Capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#accesos-de-menor-jerarquía).
+
 ## Nombres de vías que pertenecen a la tesela vecina · rama local
 
 - El índice de vecinas del bloque topológico `0x001` identifica, desde cero, la tesela propietaria de cada fragmento. Se contrastaron los atributos de los 219 enlaces referidos en tres teselas reales. El lector resuelve los nombres y los escudos después de enviar la geometría y agrupa los tramos bajo el identificador de nombre de BMW.

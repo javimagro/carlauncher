@@ -5,6 +5,12 @@ const { mapOrientation } = require('./cockpit-free-map');
 const { roadReferences } = require('./navigation-nds-road-references');
 const levels = [11, 13, 15];
 const roadClasses = ['highway', 'highway', 'arterial', 'arterial', 'collector', 'local', 'service', 'service'];
+
+function roadClass(attributes, mainMap) {
+    if (attributes === undefined) return 'linked';
+    const rank = attributes >>> 13;
+    return mainMap && rank === 7 ? 'minorAccess' : roadClasses[rank] || 'linked';
+}
 const auxiliaryLines = { 5: 'rail', 16: 'watercourse' };
 
 function tileId(level, x, y) {
@@ -174,7 +180,7 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
                 const attributes = read(1) ? read(17) : references[var15()];
                 // The BMD road hierarchy occupies the high bits of the same
                 // attribute word in both the palette and the inline form.
-                kind = attributes === undefined ? 'linked' : roadClasses[attributes >>> 13] || 'linked';
+                kind = roadClass(attributes, mainMap);
                 if (mainMap && attributes !== undefined) {
                     const flags = attributes & 0x30;
                     if (flags === 0x10) structure = 'bridge';
@@ -265,4 +271,4 @@ function decodeTerrain(blob, id, landCover, mainMap = false) {
     return meshes;
 }
 
-module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, buildingFootprint, detailedTerrainKinds };
+module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, roadClass, buildingFootprint, detailedTerrainKinds };

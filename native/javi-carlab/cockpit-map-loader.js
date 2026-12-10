@@ -179,7 +179,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         railways: sameRoads ? old.railways : completed.viewRoads && roads.filter(road => road.kind === 'rail'),
                         watercourses: sameRoads ? old.watercourses : completed.viewRoads && roads.filter(road => road.kind === 'watercourse'),
                         hasRoadNetwork: sameRoads ? old.hasRoadNetwork :
-                            roads.some(road => road.kind !== 'road' && road.kind !== 'rail' && road.kind !== 'watercourse'),
+                            roads.some(road => road.kind !== 'road' && road.kind !== 'rail' &&
+                                road.kind !== 'watercourse' && road.kind !== 'minorAccess'),
                         roadSlice: roads === (old && old.roads) ? old.roadSlice : !!roadSlice,
                         complete: complete || old && old.complete });
                     cachedVertices += vertices;

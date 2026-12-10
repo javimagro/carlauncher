@@ -101,6 +101,25 @@ test('casings in a mixed-class crossing are all painted before the fills', () =>
     assert.ok(above > below && above - below < .01);
 });
 
+test('BMW lowest-ranked access lines fade in locally without changing the cockpit road class', () => {
+    const fields = [[0, 8], [1, 8], [1, 8], [2, 16]];
+    for (const attr of [0xc180, 0xf000]) fields.push([0, 1], [1, 1], [attr, 17],
+        [2, 4], [0, 13], [0, 13], [4, 4], [11, 5], [0, 5]);
+    const bits = fields.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    const raw = Buffer.concat([Buffer.from([0x40, 0, 0, 0, 5]),
+        Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)))]);
+    const key = tileId(13, 0, 0);
+    assert.deepEqual(decodeRoads(raw, key, undefined, true).map(road => road.kind), ['service', 'minorAccess']);
+    assert.deepEqual(decodeRoads(raw, key).map(road => road.kind), ['service', 'service']);
+    for (const profile of [day, night]) {
+        assert.equal(roadStyles(16.2, profile).minorAccess, undefined);
+        const entering = roadStyles(17.25, profile).minorAccess, near = roadStyles(18.5, profile);
+        assert.ok(entering.ink[3] > 0 && entering.ink[3] < 255);
+        assert.ok(near.minorAccess.width < near.service.width);
+        assert.equal(near.minorAccess.casing, undefined);
+    }
+});
+
 test('BMW bridge and tunnel records preserve relative paint order through the central tile transport', t => {
     const fields = [[1, 8], [0x00a0, 17], [1, 8], [1, 8], [4, 16]];
     for (const attr of [null, 0x6180, 0x0090, 0x00b0]) {
@@ -196,7 +215,7 @@ test('road projection reuses shared vertices and preserves both perspective and 
     assert.deepEqual(calls, expected);
 });
 
-test('BMW railway geometry keeps its own layer and does not displace ancestor roads', t => {
+test('Railway geometry and minor access lines leave the ancestor street network visible', t => {
     const bits = [[0, 8], [1, 8], [5, 8], [1, 16], [0, 1], [2, 4], [0, 13], [0, 13],
         [3, 4], [5, 4], [0, 4]].map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
     const payload = Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)));
@@ -213,10 +232,11 @@ test('BMW railway geometry keeps its own layer and does not displace ancestor ro
     t.after(() => loader.close());
     loader.update([fine], 0, { viewRoads: true });
     const roads = [{ kind: 'local', points: tracks[0].points }];
-    const response = pack([[fine, { roads: tracks, terrain: [] }], [parent, { roads, terrain: [] }]], [fine]);
+    const detail = tracks.concat({ kind: 'minorAccess', points: tracks[0].points });
+    const response = pack([[fine, { roads: detail, terrain: [] }], [parent, { roads, terrain: [] }]], [fine]);
     child.emit('message', { seq: request[0].seq, tiles: response, version: 'v' });
     assert.deepEqual(loader.railways([fine]).map(line => line.kind), ['rail']);
-    assert.deepEqual(loader.roads([fine]).map(line => line.kind), ['rail', 'local']);
+    assert.deepEqual(loader.roads([fine]).map(line => line.kind), ['rail', 'minorAccess', 'local']);
 
     const calls = [], cv = { line: (...args) => calls.push(args) };
     const area = { x: 4, y: 0, w: 40, h: 20 }, projection = { screen: point => point, overlaps: () => true };

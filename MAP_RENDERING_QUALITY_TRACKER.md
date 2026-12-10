@@ -38,7 +38,8 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | Clase 2–3 | Red principal comprobada | Arterial |
 | Clase 4 | Colectoras | Vía intermedia |
 | Clase 5 | Red de detalle predominante en el callejero | Calle local |
-| Clase 6–7 | Vías menores y códigos agrupados sin significado individual demostrado | Servicio y acceso menor |
+| Clase 6 | Vías de servicio y vías menores en el cotejo | Trazo de servicio |
+| Clase 7 | Jerarquía mínima, predominante en caminos y con algunos accesos para vehículos | Trazo local fino, con contraste y prioridad menores |
 | BMD grupo 0x20, tipo 5 | Ferrocarril y tranvía. Trazado cotejado en Lorca, Cartagena, Dénia, València y Águilas | Capa ferroviaria fina y discontinua al acercar, por debajo de las carreteras |
 | BMD grupo 0x20, tipo 16 | Ejes hidrográficos cotejados con el IGN, incluidos cauces naturales y artificiales | Trazo continuo azul por debajo de las carreteras |
 | Otros tipos del grupo de líneas | Familias suplementarias sin identificación individual acreditada | Trazo auxiliar |
@@ -141,8 +142,8 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
   N-332a y V-30. Los otros 62 objetos usan formas que siguen por interpretar y no producen un
   escudo. La fuente también incluye roadNumberClassPrefixTable, pero esta forma conserva el
   prefijo del registro. [Estructura pública de referencia](https://data.epo.org/publication-server/rest/v1.2/publication-dates/20120905/patents/EP2495532NWA1/document.pdf#page=11).
-- Los grupos independientes de caminos, recintos industriales y senderos siguen sin identificación
-  suficiente. El guiado conserva su política vigente.
+- La clase vial 7 se cotejó por separado. Sigue pendiente identificar categorías específicas para
+  senderos, carriles bici y recintos industriales. El guiado conserva su política vigente.
 - En cinco ventanas de la muestra se decodificaron 3, 15, 2, 26 y 6 líneas de clase 5 en Lorca,
   Cartagena, Dénia, València y Águilas. Sus trazos siguen los accesos a estaciones y las redes de
   vías. En Lorca, la distancia a los edificios de Sutullena y San Diego fue 25 y 28 m, respectivamente.
@@ -827,9 +828,8 @@ El mapa rechaza resultados de otra ventana o revisión.
 
 Se inspeccionaron capturas 2D y 3D de día y de noche en València con los
 mismos encuadres antes y después. Aparecen calles de Ciutat Vella y
-trazados del jardín del Turia. La densidad de caminos peatonales del
-jardín sigue pendiente de ajustar según su clase BMW. Los nombres y los
-fragmentos de calles en el límite de tesela se documentan más abajo.
+trazados del jardín del Turia. Los nombres, los fragmentos de calles en el
+límite de tesela y la densidad de los accesos menores se documentan más abajo.
 
 | Vista en el PC, Node 8.16.2 | p50 sin → con callejero | p95 sin → con callejero | Mediana de palabras de órdenes |
 | --- | ---: | ---: | ---: |
@@ -930,3 +930,36 @@ otro candidato del mismo espacio. Los otros cuatro encuadres conservan los
 rótulos visibles. Se comprobó el lector final en QEMU Linux y la regresión
 del nombre que se coloca sobre dos fragmentos unidos. El resultado queda
 pendiente de comprobar al pasar de tesela en la unidad. [Formato y límites](NAVEGACION-MGU21.md#fragmentos-que-atraviesan-teselas).
+
+### Accesos de menor jerarquía
+
+Se compararon los enlaces de guiado BMW con seis ventanas del BTN del IGN.
+El cotejo pide al menos el 80 % de los puntos a 5 m o menos de la clase de
+referencia y descarta las líneas que comparten traza con otra clase. De
+1.495 caminos coincidentes, 1.141 son de clase BMW 7. De 776 tramos urbanos
+peatonales o mixtos de peatón y bici, son 457. Entre 14.349 tramos aptos
+para vehículos hay 380 de esa clase. El resultado diferencia jerarquía
+y no acredita una regla de acceso ni de pavimento. El dibujo utiliza los
+vértices de BMW y la comparación usa el BTN solo como referencia.
+[Capas vectoriales del BTN](https://www.ign.es/web/ign/portal/estilos-de-los-servicios-de-teselas-vectoriales).
+
+La clase 7 del navegador principal aparece entre zoom 17,0 y 17,65 con
+un trazo sin borde, gris verdoso de día y verde grisáceo de noche. A
+zoom 18 mide 1,65 píxeles lógicos frente a 3,2 de la clase 6 y conserva el
+nombre si existe una posición legible. Una tesela de detalle con solo
+estos accesos conserva las calles de su tesela superior. En el cuadro,
+las clases 6 y 7 siguen usando el mismo trazo anterior.
+
+Se inspeccionó el Turia con cámara fija antes y después en planta y en
+perspectiva, de día y de noche. El replay local usó 90 fotogramas medidos
+por vista, tras 10 de calentamiento. Se midió el dibujo de geometría en
+Node 8.16.2. No se incluye la presentación en la MGU.
+
+| Vista | p95 anterior → con accesos diferenciados | Mediana de palabras de órdenes |
+| --- | ---: | ---: |
+| Turia 3D, zoom 16,9 | 22,59 → 20,27 ms | 111.364 → 100.903 |
+| Turia 3D, zoom 17,35 | 19,20 → 18,53 ms | 65.235 → 64.122 |
+| Turia 2D, zoom 18,3 | 1,67 → 1,81 ms | 4.651 → 4.041 |
+| Ciutat Vella 2D, zoom 18,45 | 2,97 → 3,42 ms | 10.305 → 9.754 |
+| Lorca 3D, zoom 17,75 | 4,22 → 3,99 ms | 24.816 → 24.172 |
+| Dénia 3D, zoom 17,75 | 2,62 → 2,90 ms | 7.387 → 6.869 |

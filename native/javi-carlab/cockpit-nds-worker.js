@@ -6,7 +6,7 @@ const { maxCells } = require('./navigation-nds-pois');
 const { localPoiStyles } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
 
-const networkOrder = ['highway', 'arterial', 'collector', 'linked', 'local', 'service', 'rail', 'road', 'watercourse'];
+const networkOrder = ['highway', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse'];
 function viewBounds(keys) {
     const bounds = { west: 180, east: -180, south: 90, north: -90 };
     for (const id of keys) {
@@ -139,7 +139,7 @@ function packRouting(tiles, routing, keys) {
 }
 
 function nearbyRoadNames(tiles, centre, numbersOnly, ownersOnly = false) {
-    const rank = new Map(), priority = networkOrder.slice(0, 6);
+    const rank = new Map(), priority = networkOrder.slice(0, 7);
     for (const [, lines] of tiles) for (const line of lines) {
         const refs = line[line.length - 1];
         if (!Array.isArray(refs)) continue;
