@@ -449,6 +449,32 @@ selección geométrica y excluye la colocación final de texto, el
 rasterizado y la MGU. Queda validar la asociación y la cadencia con
 una ruta real que repita la misma zona en el i4.
 
+### Separación entre rótulos y trazado activo
+
+En el giro Palau–Avellanas, el halo de los nombres tocaba el contorno
+de la ruta. El navegador principal reserva el trazo visible según
+su grosor y la orientación de sus segmentos. Reutiliza el índice
+mientras conserva la proyección y agrupa las piezas cortas de una
+recta contigua. La ocupación compara la caja orientada de cada
+rótulo con el trazo, incluidos el halo y las placas de referencia.
+Cuando la posición habitual queda cubierta, se prueban desplazamientos
+laterales y el lado opuesto. La regresión incluye seguir en ese lado
+cuando se retira un panel y respetar los huecos entre tramos separados.
+
+En 150 poses de planta y perspectiva se mantuvieron las 450
+colocaciones y las mismas identidades de rótulo. El nombre de la
+próxima calle apareció en todas. Pasaron de 300 a cero los contactos
+entre cajas de texto y trazado. En el encuadre rasterizado, los nombres
+anteriores cambiaban 149 píxeles de la ruta de día y 152 de noche.
+Con la nueva colocación, los píxeles de la ruta coinciden con el
+fotograma anterior a dibujar los rótulos en ambos temas.
+
+En la pasada que generó las imágenes, el p50/p95/máximo de la selección
+y grabación de rótulos pasó de 0,94/2,59/17,42 a 1,06/3,69/19,03 ms
+en Node 8.16.2. En la repetición sin generar imágenes los p95 fueron
+6,71 y 5,84 ms. La comparación solo mide el PC y queda pendiente
+observar la colocación y la cadencia con guiado activo en el i4.
+
 ### Superficies de uso del suelo y agua
 
 Se leyó el grupo BMD 0x40 de las 10.627 filas de NHE19EI9 y se cruzaron los triángulos de nivel 13

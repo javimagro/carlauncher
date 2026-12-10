@@ -71,11 +71,41 @@ function occupation(obstacles) {
     return { add, occupied, crowded };
 }
 
+function routeOccupation(routePixels) {
+    const index = occupation([]), padding = routePixels.padding + 1;
+    let start, ux, uy, extent;
+    function addRun() {
+        index.add(rectangle(start[0] + ux * extent / 2, start[1] + uy * extent / 2,
+            extent + padding * 2, padding * 2, Math.atan2(uy, ux)));
+    }
+    for (const [a, b] of routePixels.segments) {
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        if (start) {
+            const ax = a[0] - start[0], ay = a[1] - start[1], along = dx * ux + dy * uy;
+            // Keep short, contiguous pieces of the same straight run in one obstacle.
+            // Test against the initial axis so a succession of small turns cannot drift.
+            if (along > 0 && Math.abs(dx * uy - dy * ux) <= along * .01 &&
+                Math.abs(ax * ux + ay * uy - extent) <= .05 &&
+                Math.abs(ax * uy - ay * ux) <= .05 &&
+                Math.abs((ax + dx) * uy - (ay + dy) * ux) <= .05) {
+                extent = ax * ux + ay * uy + along;
+                continue;
+            }
+            addRun();
+        }
+        start = a; extent = Math.hypot(dx, dy);
+        ux = extent ? dx / extent : 1;
+        uy = extent ? dy / extent : 0;
+    }
+    if (start) addRun();
+    return index;
+}
+
 function upright(angle) {
     return (((angle + Math.PI / 2) % Math.PI + Math.PI) % Math.PI) - Math.PI / 2;
 }
 
-function lineCandidates(a, b, labelWidth, retained, side) {
+function lineCandidates(a, b, labelWidth, retained, side, offsets = [streetLabelOffset]) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (length < labelWidth + 18) return [];
     const direction = upright(Math.atan2(b[1] - a[1], b[0] - a[0]));
@@ -83,7 +113,7 @@ function lineCandidates(a, b, labelWidth, retained, side) {
     const margin = (labelWidth / 2 + 8) / length;
     const nx = Math.sin(angle), ny = -Math.cos(angle);
     // The text may reverse to stay upright; its offset follows the road side.
-    const offset = side && nx * side[0] + ny * side[1] < 0 ? -streetLabelOffset : streetLabelOffset;
+    const sign = side && nx * side[0] + ny * side[1] < 0 ? -1 : 1;
     const fractions = [.5, Math.max(.29, margin), Math.min(.71, 1 - margin)];
     if (margin < .29) fractions.push(margin, 1 - margin);
     if (retained !== undefined) {
@@ -91,10 +121,19 @@ function lineCandidates(a, b, labelWidth, retained, side) {
         const along = [retained, Math.max(margin, retained - step), Math.min(1 - margin, retained + step)];
         fractions.unshift(...along.filter((position, index) => !index || position !== retained));
     }
-    return fractions.map(t => [
-        a[0] + (b[0] - a[0]) * t + nx * offset,
-        a[1] + (b[1] - a[1]) * t + ny * offset, angle, offset
-    ]);
+    const positions = [];
+    for (const distance of offsets) for (const t of fractions) {
+        const offset = sign * distance;
+        positions.push([a[0] + (b[0] - a[0]) * t + nx * offset,
+            a[1] + (b[1] - a[1]) * t + ny * offset, angle, offset]);
+    }
+    return positions;
+}
+
+function lineAlternatives(item, width, clearance) {
+    const offsets = [clearance, -streetLabelOffset, -clearance, clearance + 6, -(clearance + 6)];
+    if (item.street && item.shield) offsets.unshift(streetLabelOffset);
+    return lineCandidates(item.line[0], item.line[1], width + (item.shield ? 14 : 0), item.retained, item.side, offsets);
 }
 
 function shieldCandidates([a, b], width, retained) {
@@ -384,9 +423,9 @@ function samePoi(a, b) {
 function createMapLabels() {
     let previous = new Map(), routeKey, previousRoute, previousStreets, parts = [];
     const images = new Map(), bitmaps = new Map();
-    let cached, streetMetrics = new WeakMap();
+    let cached, indexedRoute, routeStroke, streetMetrics = new WeakMap();
     function clear() {
-        cached = undefined;
+        cached = indexedRoute = routeStroke = undefined;
         streetMetrics = new WeakMap();
         previous.clear();
         images.forEach(dropImage);
@@ -442,6 +481,10 @@ function createMapLabels() {
     }
     function place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels) {
         const candidates = [], placements = [];
+        if (routePixels !== indexedRoute) {
+            indexedRoute = routePixels;
+            routeStroke = routePixels && routePixels.segments.length ? routeOccupation(routePixels) : undefined;
+        }
         const shieldDistance = 320 - 70 * Math.max(0, Math.min(1, (zoom - 14) / 2));
         const pad = 7, right = box.x + box.w, bottom = box.y + box.h;
         const inside = (x, y, margin) => x >= box.x + margin && x <= right - margin &&
@@ -542,6 +585,8 @@ function createMapLabels() {
                 closerThan(item.line[1][0], item.line[1][1], point, distanceSquare))) continue;
             const old = previous.get(id);
             const retained = item.surface && old && old.label && projection.screen({ mercator: old.label });
+            let clearance = item.line && routeStroke ?
+                Math.max(streetLabelOffset + 6, routePixels.padding + (size + 7) / 2 + 3) : 0;
             const positions = item.surface ? surfacePositions(item.surface, item.p, projection, box, width + 14, size + 8, retained) :
                 item.street && shield ? shieldCandidates(item.line, width, item.retained) :
                 item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side) :
@@ -551,20 +596,33 @@ function createMapLabels() {
                 positions.splice(1, 0, [x, y + (item.p[1] < y ? 34 : -34), 0],
                     [x - lateral, y, 0], [x + lateral, y, 0]);
             }
-            const order = positions.map((_, i) => i);
             const offset = !item.street && !item.surface && old && old.offset;
+            if (clearance && offset > 0 && offset >= positions.length) {
+                positions.push(...lineAlternatives(item, width, clearance));
+                clearance = 0;
+            }
+            const order = positions.map((_, i) => i);
             if (offset > 0 && positions[offset]) order.unshift(order.splice(offset, 1)[0]);
-            for (const i of order) {
+            for (let cursor = 0; cursor < order.length || clearance; cursor++) {
+                if (cursor === order.length) {
+                    const alternatives = lineAlternatives(item, width, clearance);
+                    if (!alternatives.length) break;
+                    for (const point of alternatives) {
+                        order.push(positions.length);
+                        positions.push(point);
+                    }
+                    clearance = 0;
+                }
+                const i = order[cursor];
                 const [x, y, angle, lateral = 0] = positions[i], rotation = shield ? 0 : angle;
                 if (repeats && repeats.some(p => closerThan(x, y, p, distanceSquare) &&
                     (!road || !p.road || sameNamedRoad(road, p.road)))) continue;
                 const shape = rectangle(x, y, width + (shield ? 22 : 14), size + 8, rotation);
                 if (!inside(x, y, pad) || x - shape.ex < box.x + pad || x + shape.ex > right - pad ||
                     y - shape.ey < box.y + pad || y + shape.ey > bottom - pad || layout.occupied(shape)) continue;
-                if (item.surface && routePixels) {
-                    const halfWidth = shape.ex + routePixels.padding, halfHeight = shape.ey + routePixels.padding;
-                    const textBox = { x: x - halfWidth, y: y - halfHeight, w: 2 * halfWidth, h: 2 * halfHeight };
-                    if (routePixels.segments.some(([a, b]) => clipSegment(a, b, textBox))) continue;
+                if (routeStroke) {
+                    const ink = item.surface ? shape : rectangle(x, y, width + (shield ? 14 : 6), shield ? 20 : size + 7, rotation);
+                    if (routeStroke.occupied(ink)) continue;
                 }
                 // Reserve reading space around a road label without imposing a limit across the panel.
                 const spacing = item.line && rectangle(x, y, Math.max(shield ? 76 : 126, 2 * shape.a + 14),

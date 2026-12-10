@@ -416,6 +416,37 @@ test('guidance labels distinguish dense detail from two different visits to the 
     assert.ok(currentRoadParts(loop, outward, 90, text).length === 0, 'a similar nearby return still prevents a guess');
 });
 
+test('guidance names clear the painted route and retain the other side when a panel is removed', () => {
+    const engine = createMapLabels(), cv = new Recorder(600, 400), box = { x: 0, y: 0, w: 600, h: 400 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const points = [[80, 180], [520, 180]], text = 'Calle del ensayo';
+    const roads = [{ id: 'guidance:' + text, text, points }];
+    const route = { segments: Array.from({ length: 44 }, (_, i) => [[80 + i * 10, 180], [90 + i * 10, 180]]),
+        padding: 8 };
+    let label;
+    cv.textWidth = () => 96;
+    cv.text = (value, x, y, size, color) => {
+        if (value === text && color === day.label.route) label = { x, y: y - size * .29 };
+        return cv;
+    };
+    const draw = (obstacles, routePixels) => {
+        label = undefined;
+        engine.draw(cv.reset(), [], roads, box, projection, 18, false, obstacles, [], [], routePixels);
+        return label;
+    };
+    const first = draw([], route);
+    assert.ok(first.y < 160, 'the halo clears the route outline');
+    const otherSide = draw([{ x: 0, y: 65, w: 600, h: 114 }], route);
+    assert.ok(otherSide.y > 200, 'a label covered on one side tries the opposite side');
+    assert.deepEqual(draw([], route), otherSide, 'a feasible placement stays in use');
+    engine.clear();
+    const split = { segments: [[[80, 180], [110, 180]], [[490, 180], [520, 180]]], padding: 8 };
+    assert.equal(draw([], split).y, 167, 'collinear segments do not reserve the gap between them');
+    engine.clear();
+    assert.equal(draw([], undefined).y, 167, 'a missing route has no stroke to avoid');
+    engine.clear();
+});
+
 test('guidance labels stay off the chord of a densely sampled tight curve', () => {
     const engine = createMapLabels(), cv = new Recorder(600, 400), box = { x: 0, y: 0, w: 600, h: 400 };
     cv.textWidth = () => 44;

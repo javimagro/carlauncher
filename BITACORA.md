@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Separación de los nombres respecto al trazado · rama local
+
+- El mapa principal usa el grosor y la orientación del trazo visible para evitar solapes. Cuando hace falta, los nombres prueban el lado opuesto, reservan espacio para paneles y conservan la última alternativa si sigue siendo válida.
+- En 150 poses del cruce Palau–Avellanas se conservaron los nombres sin contactos con la ruta. La comparación de día y de noche mantiene intactos todos los píxeles del trazo. [Comprobaciones y coste](MAP_RENDERING_QUALITY_TRACKER.md#separación-entre-rótulos-y-trazado-activo).
+
 ## Rótulos del guiado con geometría densa · rama local
 
 - El mapa principal distingue las visitas cercanas de una ruta por la distancia recorrida. Con geometría densa conserva los rótulos en tramos legibles y descarta las líneas de texto que cortarían una curva cerrada. La prueba reproduce una calle detallada y dos pasadas paralelas.
