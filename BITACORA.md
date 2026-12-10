@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mallas BMW preparadas en el auxiliar · rama local
+
+- La interfaz del mapa principal recibe la proyección inicial y la iluminación ya calculadas. Los modelos comparten vértices XYZ repetidos y se conservan cuando vuelve la misma selección o llega un paquete inválido.
+- En la avenida del Puerto el mensaje de modelos pasó de 226.324 a 143.595 bytes. Coincidieron los comandos de los edificios en 650 poses comparadas. Quedan la presentación y la cadencia de la MGU. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#preparación-de-las-mallas-en-el-auxiliar).
+
 ## Renovación de modelos al girar el mapa principal · rama local
 
 - El giro dentro de las mismas teselas podía conservar una selección 3D que dejaba edificios fuera del presupuesto. La cámara puede ahora renovar esa selección por separado, con un mínimo de 800 ms entre lecturas y prioridad para la base.

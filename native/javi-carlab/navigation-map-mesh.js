@@ -24,7 +24,7 @@ function prepareMesh(points, indices, neighbours) {
         if (!length) continue;
         const upward = Math.abs(nz) / length;
         const light = upward * 0.76 + (-nx * 0.46 + ny * 0.42) / length;
-        faces.push({ a: indices[i], b: indices[i + 1], c: indices[i + 2], light, upward });
+        faces.push({ a: indices[i], b: indices[i + 1], c: indices[i + 2], light, roof: upward > .72 });
         if (neighbours) {
             for (const point of [a, b, c]) {
                 const key = point.join(',');
@@ -53,7 +53,7 @@ function prepareRelief(records) {
 }
 
 function faceColor(face, palette, colors) {
-    const roof = face.upward > .72;
+    const roof = face.roof;
     const cache = roof ? colors.roof : colors.wall;
     const shade = Math.round(face.light * palette.contrast);
     let color = cache.get(shade);
@@ -76,7 +76,7 @@ function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette, roofOn
     for (const mesh of meshes) {
         const screenPoints = mesh.points.map(point => projection.elevated(point, roofOnly ? 0 : point.elevation - baseHeight));
         for (const face of mesh.faces) {
-            if (roofOnly && face.upward <= .72) continue;
+            if (roofOnly && !face.roof) continue;
             const a = screenPoints[face.a], b = screenPoints[face.b], c = screenPoints[face.c];
             if (!a || !b || !c || Math.max(a[0], b[0], c[0]) < left || Math.min(a[0], b[0], c[0]) > right ||
                 Math.max(a[1], b[1], c[1]) < top || Math.min(a[1], b[1], c[1]) > bottom) continue;

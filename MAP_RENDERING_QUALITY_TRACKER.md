@@ -1179,6 +1179,49 @@ Las regresiones comprueban respuestas obsoletas, igualdad de selección,
 fallo de lectura y prioridad de una nueva ventana de base. Falta medir
 cadencia y carga durante giros en el i4.
 
+### Preparación de las mallas en el auxiliar
+
+En el primer dibujo de una selección de edificios, la interfaz
+convertía los vértices BMW a Mercator y calculaba luces y normales.
+Las mallas de la avenida del Puerto contenían 4.502 vértices con
+coordenadas XYZ repetidas dentro de la misma malla. Esos vértices
+también se proyectaban en cada fotograma.
+
+El auxiliar prepara las mallas una vez por selección, unifica los
+vértices XYZ idénticos dentro de cada malla y conserva el orden de
+las caras. Envía coordenadas Mercator de doble precisión, altura
+relativa en centímetros, índices, iluminación y clasificación de
+cubierta. El mapa principal valida el tamaño, índices y valores antes
+de sustituir la selección visible. Un paquete malformado conserva las
+mallas anteriores. El formato compacto se utiliza cuando el cliente lo
+anuncia y se mantiene la lectura de las respuestas antiguas. Si el
+auxiliar vuelve a elegir exactamente la misma selección, confirma la
+firma y el cliente conserva las mallas que ya preparó.
+
+| Vista | Vértices antes → ahora | Bytes de la selección antes → ahora | Recepción y preparación p95 (ms) | Proyección y dibujo p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| València, avenida del Puerto | 7.080 → 2.578 | 226.324 → 143.595 | 13,43 → 4,56 | 12,54 → 6,23 |
+| València, Jardín del Turia | 7.080 → 2.578 | 226.324 → 143.595 | 13,82 → 4,86 | 10,33 → 7,57 |
+| València, centro | 7.141 → 2.376 | 235.716 → 150.967 | 16,66 → 6,70 | 15,02 → 7,05 |
+| Lorca | 2.000 → 923 | 65.510 → 45.647 | 2,13 → 1,19 | 1,81 → 1,21 |
+| València, planta | 5.758 → 2.074 | 195.868 → 135.415 | 11,07 → 4,10 | 5,89 → 2,07 |
+
+Prueba en PC con los dos procesos de lectura de producción y Node
+8.16.2. Coincidieron los comandos de las mallas en 650 poses, en planta
+y perspectiva, con los dos temas. También coincidió el mapa base de
+las cinco vistas al reproducir las mismas teselas y los modelos,
+excluyendo de ambas variantes la entrega tardía del callejero
+complementario. El acuse de selección idéntica ocupó 434 bytes
+incluyendo su envoltorio JSON.
+
+La recepción y preparación mide el parseo local del mensaje y la
+obtención de las mallas. La columna de dibujo mide la grabación de
+órdenes, sin presentar el fotograma. Hubo máximos aislados de 58,72
+y 76,36 ms en el centro de València antes y después. Los tiempos
+observados del auxiliar incluyen lectura y codificación y variaron
+entre escenas. Queda medir la llegada de los modelos y la cadencia
+de presentación en la unidad.
+
 ### Huellas de edificios comerciales
 
 Se aislaron 29 superficies de la clase `0x05` en el BMD de nivel 15 de la muestra NHE19.

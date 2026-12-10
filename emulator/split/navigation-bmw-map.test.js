@@ -160,7 +160,8 @@ test('a change of model view refreshes only the limited 3D selection and rejects
     const modelRevision = loader.modelRevision();
     update(4, 4000);
     const repeated = child.requests.at(-1);
-    child.emit('message', { seq: repeated.seq, version: 'v1', modelRefresh: true, models: [{ id: 'same content' }],
+    assert.equal(repeated.modelSignature, 'new');
+    child.emit('message', { seq: repeated.seq, version: 'v1', modelRefresh: true, modelsUnchanged: true,
         modelsLimited: true, modelSignature: 'new' });
     assert.equal(loader.modelRevision(), modelRevision);
     assert.equal(loader.models(), replacement, 'the same selection reuses the already prepared meshes');
@@ -875,10 +876,12 @@ test('BMW map draws first and adds the verified roofs to both camera modes', (t)
     const detail = child.requests[1];
     assert.equal(detail.models, true);
     assert.deepEqual(detail.modelCamera, camera, 'the model query uses the camera that draws the map');
+    assert.equal(detail.modelPackets, true);
+    const { packModelMeshes } = require('../../native/javi-carlab/navigation-model-packet');
     const east = Math.round(location.longitude / degrees), north = Math.round(location.latitude / degrees);
     const models = [{ points: [[east, north, 1700], [east + 3000, north, 1700], [east, north + 3000, 1700]],
         indices: [0, 1, 2] }];
-    child.emit('message', { seq: detail.seq, version: 'test', tiles: [], models });
+    child.emit('message', { seq: detail.seq, version: 'test', tiles: [], models: packModelMeshes(models) });
     bmw.draw(cv.reset(), false);
     const roof = pack([232, 237, 239, 255]);
     assert.ok(cv.words().length > ground, 'adds the elevated roof to the frame');
@@ -891,6 +894,13 @@ test('BMW map draws first and adds the verified roofs to both camera modes', (t)
     bmw.draw(cv.reset(), false);
     assert.ok(cv.words().includes(roof), 'the overhead view uses the real roof outline at ground level');
     assert.equal(child.requests.at(-1).models, true);
+
+    bmw.update({ ...camera, perspective: false }, true, 62000);
+    const renewal = child.requests.at(-1);
+    assert.notEqual(renewal, planar);
+    child.emit('message', { seq: renewal.seq, version: 'test', tiles: [], models: ['bad packet'] });
+    bmw.draw(cv.reset(), false);
+    assert.ok(cv.words().includes(roof), 'a malformed packet leaves the last valid roof in the frame');
 });
 
 test('BMW map prepares while AA is visible and draws on the first frame after switching', async (t) => {

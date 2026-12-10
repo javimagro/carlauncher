@@ -68,6 +68,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     }
 
     function acceptModels(message, view) {
+        if (message.modelsUnchanged === true && modelSignature !== undefined && message.modelSignature === modelSignature) {
+            modelView = view;
+            modelsLimited = message.modelsLimited === true;
+            return false;
+        }
         if (!Array.isArray(message.models)) return false;
         modelView = view;
         if (message.modelsIncomplete && models.length) return false;
@@ -278,7 +283,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         const message = { seq, keys: ids };
         if (details.models) {
             message.models = true;
-            if (details.modelCamera) message.modelCamera = details.modelCamera;
+            if (details.modelCamera) {
+                message.modelCamera = details.modelCamera;
+                message.modelPackets = true;
+            }
         }
         if (details.landCover) message.landCover = true;
         if (details.viewRoads) message.viewRoads = true;
@@ -306,7 +314,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         attemptedModelView = view;
         nextModelAt = now + 800;
         modelPending = { seq, key: wanted, modelView: view, timeout: setTimeout(finishModelRequest, 2200) };
-        child.send({ seq, keys: ids, version, modelsOnly: true, modelCamera }, error => {
+        child.send({ seq, keys: ids, version, modelsOnly: true, modelPackets: true, modelCamera, modelSignature }, error => {
             if (error && modelPending && modelPending.seq === seq) finishModelRequest();
         });
     }

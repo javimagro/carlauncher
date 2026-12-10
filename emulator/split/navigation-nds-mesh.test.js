@@ -124,6 +124,31 @@ test('map draws shaded elevated faces at their geographic position', () => {
     assert.equal(drawMapMeshes(cv, map, distant, [prepared], 0, palette), 0);
 });
 
+test('prepared BMW model packets reuse vertices and preserve the original face coordinates and colours', () => {
+    const { packModelMeshes, unpackModelMeshes } = require('../../native/javi-carlab/navigation-model-packet');
+    const { day, night } = require('../../native/javi-carlab/map-style');
+    const [geometry] = decodeBody(object());
+    const points = geometry.points.concat([geometry.points[0].slice()]);
+    const indices = [4, 1, 2, 1, 2, 3];
+    const packed = packModelMeshes([{ points, indices }]);
+    const [unpacked] = unpackModelMeshes(packed);
+    assert.equal(unpacked.points.length, 4, 'coincident vertices use the same projected position');
+    assert.equal(unpacked.faces[0].a, 0, 'remapping keeps the face order');
+    const [reference] = unpackModelMeshes([{ points, indices }]);
+    const camera = { longitude: origin[0] * degrees, latitude: origin[1] * degrees, zoom: 16.4, perspective: true };
+    const view = cameraProjection(camera);
+    for (const style of [day, night]) for (const roofOnly of [false, true]) {
+        const a = new Recorder(1960, 520), b = new Recorder(1960, 520);
+        drawMapMeshes(a, map, view, [reference], 0, style.buildings, roofOnly);
+        drawMapMeshes(b, map, view, [unpacked], 0, style.buildings, roofOnly);
+        assert.deepEqual(b.words(), a.words());
+    }
+    const invalid = Buffer.from(packed[0], 'base64');
+    invalid.writeUInt16LE(4401, 6);
+    assert.equal(unpackModelMeshes([invalid.toString('base64')]), null, 'the face limit applies to the received data');
+    assert.equal(unpackModelMeshes([packed[0].slice(0, -8)]), null);
+});
+
 test('BMW relief uses the two surface strips and shades the actual altitude change', () => {
     const tile = tileId(11, -22, 234), half = 524288;
     const blob = packed(write => {

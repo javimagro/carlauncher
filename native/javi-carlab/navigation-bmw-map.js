@@ -8,7 +8,8 @@ const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('./naviga
 const { terrainOrder, vegetationFade, roadStyles, railwayStyle, watercourseStyle, streetLabels, labelZoomBand, poiMapZoom,
     withOpacity, day, night: dark } = require('./map-style');
 const { createVegetation } = require('./navigation-map-vegetation');
-const { prepareMesh, prepareRelief, drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
+const { prepareRelief, drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
+const { unpackModelMeshes } = require('./navigation-model-packet');
 const { maxCells } = require('./navigation-nds-pois');
 const { reliefKeys } = require('./navigation-nds-relief');
 const { matchSurfaceNames } = require('./navigation-surface-labels');
@@ -150,7 +151,7 @@ function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
     let vegetation = createVegetation();
     let recording;
-    let rawModels, buildings, rawRelief, relief, referenceModelCamera, modelView = 0;
+    let rawModels, rawRelief, relief, referenceModelCamera, buildings = [], modelView = 0;
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
     let camera, projection, window, level, windowKey, tileKey, tiles, renderKey, nextReadAt = 0, active = false;
     let ready = false;
@@ -166,7 +167,8 @@ function createBmwMap(invalidate, start) {
         windowKey = tileKey = renderKey = tiles = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
-        rawModels = buildings = rawRelief = relief = referenceModelCamera = undefined;
+        rawModels = rawRelief = relief = referenceModelCamera = undefined;
+        buildings = [];
         rawNames = namesTerrain = surfaceNames = labelTiles = labelCoverage = undefined;
     }
     function prepare(next, now, widestZoom, showPois) {
@@ -253,7 +255,8 @@ function createBmwMap(invalidate, start) {
                 if (zoom >= buildingZoom) {
                     const models = source.models();
                     if (models !== rawModels) {
-                        buildings = models.map(({ points, indices }) => prepareMesh(points, indices));
+                        const prepared = unpackModelMeshes(models);
+                        if (prepared) buildings = prepared;
                         rawModels = models;
                     }
                     if (!camera.perspective) drawMapMeshes(recording, area, projection, buildings, 0, colors.buildings, true);

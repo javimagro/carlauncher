@@ -193,6 +193,23 @@ if (require.main === module && typeof process.send === 'function') {
     const read = createSource(process.argv.length > 3 ? { root: process.argv[2], binary: process.argv[3] } : undefined);
     let active = false, readingModels = false, writingNames = false, nextNames, nextRoutingNames;
     let readingRouting = false, nextRouting, latest, packedRouting;
+    let packModelMeshes;
+    function modelPayload(result, packets, knownSignature) {
+        if (!result || !Array.isArray(result.models)) return {};
+        const payload = { modelSignature: result.modelSignature, modelsLimited: result.modelsLimited,
+            modelsIncomplete: result.modelsIncomplete };
+        if (!result.modelsIncomplete && typeof knownSignature === 'string' && knownSignature === result.modelSignature) {
+            payload.modelsUnchanged = true;
+        } else if (packets !== true) payload.models = result.models;
+        else {
+            try {
+                if (!packModelMeshes) packModelMeshes = require('./navigation-model-packet').packModelMeshes;
+                payload.models = packModelMeshes(result.models);
+            } catch (_) { payload.modelsIncomplete = true; }
+        }
+        return payload;
+    }
+
     async function sendRouting() {
         if (readingRouting || !nextRouting) return;
         readingRouting = true;
@@ -258,7 +275,10 @@ if (require.main === module && typeof process.send === 'function') {
             const response = { seq: request.seq, version: request.version, modelRefresh: true };
             if (!active && !readingModels) {
                 readingModels = true;
-                try { Object.assign(response, await read.models(request.keys, request.version, request.modelCamera)); }
+                try {
+                    const selection = await read.models(request.keys, request.version, request.modelCamera);
+                    Object.assign(response, modelPayload(selection, request.modelPackets, request.modelSignature));
+                }
                 catch (_) { /* A missing optional model leaves the existing selection in use. */ }
                 finally { readingModels = false; }
             }
@@ -279,9 +299,8 @@ if (require.main === module && typeof process.send === 'function') {
             const coordinates = request.roadNameCentre;
             const centre = request.names === true && viewRoads && Array.isArray(coordinates) && coordinates.length === 2 &&
                 coordinates.every(value => Number.isInteger(value) && Math.abs(value) <= 180e6) ? coordinates : undefined;
-            if (process.connected) process.send({ seq: request.seq, tiles, version: result.version,
-                models: result.models, modelSignature: result.modelSignature, modelsLimited: result.modelsLimited,
-                modelsIncomplete: result.modelsIncomplete, relief: result.relief, incomplete: result.incomplete });
+            if (process.connected) process.send(Object.assign({ seq: request.seq, tiles, version: result.version,
+                relief: result.relief, incomplete: result.incomplete }, modelPayload(result, request.modelPackets)));
             nextRouting = viewRoads && request.keys.some(key => tileOrigin(key).level >= 13) ?
                 { seq: request.seq, keys: request.keys, result, centre, numbersOnly: request.roadNumbersOnly === true } : undefined;
             sendRouting();
