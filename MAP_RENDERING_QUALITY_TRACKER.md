@@ -37,6 +37,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD 0x53 y 0x61 | Cementerios y parques de fauna, respectivamente | Dos verdes apagados |
 | BMD 0xb1 y 0xb3 | Campus universitarios y recintos hospitalarios, respectivamente | Gris violáceo y gris rosado |
 | BMD 0x95 y 0x99 | Canales con superficie y agua litoral, respectivamente | Azules separados del azul de mar de fondo |
+| BMD 0x88 | Arenales costeros cotejados con playas y dunas | Arena clara de día y pardo apagado de noche |
 | BMD grupo 0x20, tipo 1, clase 0–1 | Red de mayor jerarquía, con ejes de autopista observados | Autopista/autovía, color y ancho principales |
 | BMD grupo 0x20, tipo 1, bits 0x10 y 0x20 del atributo de 17 bits | Marcas de estructura contrastadas con pasos elevados y subterráneos | Contorno elevado sobre las calles de superficie y paso inferior atenuado |
 | Clase 2–3 | Red principal comprobada | Arterial |
@@ -487,6 +488,23 @@ en La Fe y 7,20 → 7,39 ms en el Bioparc. El volumen mediano de comandos pasó 
 35.321, de 53.336 a 54.808 y de 55.437 a 56.756 palabras, respectivamente. La detección del
 dato y el presupuesto de teselas están verificados en el simulador. La cadencia presentada
 en la MGU queda pendiente.
+
+### Playas y dunas
+
+Las mallas 0x88 del grupo 0x40 se cotejaron con el litoral del IGN y la cartografía municipal.
+Se observan en los tramos de la Malvarrosa, Cabanyal y El Saler, el Postiguet y la Albufereta,
+y Les Bovetes. Una playa puede estar dentro del tejido urbano a escala CORINE. BMW proporciona
+su contorno en una capa propia en esos ejemplos. La cartografía en ejecución usa esos contornos
+BMW y pinta por encima el agua que aporta el mismo producto cuando coinciden ambas capas.
+
+[Plan de playas de València](https://www.valencia.es/documents/20142/31897641/20250417%2BProyecto%2Bdel%2BPlan%2Bde%2BSeguridad%2By%2BSalvamento%2Bde%2BPlayas%2Bde%2BValencia.pdf/0dd11dbe-6cc5-513c-4319-644531ffa7d6?t=1744886357357#page=10).
+[Mapa municipal de Alicante](https://www.alicante.es/sites/default/files/documentos/202105/mapa6-iverde.pdf#page=1).
+[Les Bovetes](https://denia.net/playa/les-bovetes/).
+
+La comparación con 9f2a5f8 mostró el arenal visible tanto de día como de noche. En el replay
+de 90 posiciones con Node 8.16.2 el p95 de preparación de dibujo pasó de 4,24 a 4,77 ms en
+la Malvarrosa, de 4,65 a 5,42 ms en Les Bovetes y de 6,05 a 5,78 ms en el Postiguet.
+Las comparaciones usan el renderizador de software del PC. Queda medir presentación en la MGU.
 
 ### Cauces de agua lineales
 

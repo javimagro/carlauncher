@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Arenales costeros en el mapa principal · rama local
+
+- La clase BMW `0x88` coincide con playas como la Malvarrosa, el Postiguet y Les Bovetes. La arena se distingue del suelo general y del azul del agua en los dos temas. Se compararon las tres localizaciones en el PC. [Evidencia y medidas](MAP_RENDERING_QUALITY_TRACKER.md#playas-y-dunas).
+
 ## Equipamientos urbanos en el mapa principal · rama local
 
 - Se asignaron colores de día y noche a los contornos BMW de hospitales, campus universitarios, cementerios, recintos deportivos y parques de fauna. Los puntos NDS y las referencias oficiales se cotejaron por recinto. Las capas aparecen debajo de vías y símbolos en el navegador principal. [Cotejo](MAP_RENDERING_QUALITY_TRACKER.md#equipamientos-urbanos).

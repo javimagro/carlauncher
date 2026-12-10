@@ -3,7 +3,7 @@
 // Semantic categories emitted by the BMW BMD decoder, in paint order.
 const terrainOrder = ['land', 'protected', 'urban', 'industrialCommercial', 'commercialArea', 'education', 'healthcare',
     'woodland', 'park', 'cemetery', 'animalPark', 'recreation',
-    'airfield', 'runway', 'water', 'canal', 'coastalWater'];
+    'airfield', 'runway', 'beach', 'water', 'canal', 'coastalWater'];
 const roadOrder = ['minorAccess', 'service', 'road', 'local', 'linked', 'collector', 'arterial', 'highway'];
 const stops = [10, 12, 14, 16, 18, 19.2];
 
@@ -24,7 +24,8 @@ const day = {
         education: '#E8E2ED', healthcare: '#ECDDE1', protected: '#D8E9CC', woodland: '#B3D8B9',
         cemetery: '#D6E4D7', animalPark: '#CBE1D6',
         park: '#C4E4C9', recreation: '#BBDDCB', airfield: '#DFE3E8', runway: '#BAC5CE',
-        sea: '#A0D4E8', water: '#A8D9EE', canal: '#9CCFE3', coastalWater: '#95CDE4', buildingFootprint: '#CFD6D8' },
+        beach: '#F2E5C9', sea: '#A0D4E8', water: '#A8D9EE', canal: '#9CCFE3', coastalWater: '#95CDE4',
+        buildingFootprint: '#CFD6D8' },
     distance: [238, 245, 248, 28],
     buildings: { roof: [215, 220, 222], wall: [171, 183, 190], contrast: 23 },
     relief: { shade: [50, 64, 77], light: [255, 254, 240] },
@@ -42,7 +43,8 @@ const night = {
         education: '#393748', healthcare: '#44363D', protected: '#283D36', woodland: '#214638',
         cemetery: '#34463F', animalPark: '#384F47',
         park: '#2A5341', recreation: '#31554C', airfield: '#303B47', runway: '#465768',
-        sea: '#173F56', water: '#163B51', canal: '#214B5F', coastalWater: '#1B4860', buildingFootprint: '#364656' },
+        beach: '#484239', sea: '#173F56', water: '#163B51', canal: '#214B5F', coastalWater: '#1B4860',
+        buildingFootprint: '#364656' },
     distance: [32, 49, 66, 34],
     buildings: { roof: [65, 81, 95], wall: [48, 63, 76], contrast: 18 },
     relief: { shade: [9, 20, 32], light: [104, 123, 140] },
