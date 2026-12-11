@@ -10,6 +10,7 @@ const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'po
 const poiTypes = { charger: 'Cargadores', parking: 'Aparcamientos', fuel: 'Gasolineras', poi: 'Otros puntos de BMW' };
 const noPoints = [];
 const siteOffsets = [-32, 32, -52, 52];
+const offsetSiteGlyphs = new Set(['shopping', 'amusement-park', 'harbor', 'library', 'culture']);
 const motorwayExitHeight = 32;
 function switching(s) {
     const data = s.controls || {};
@@ -173,8 +174,7 @@ function placedMarkers(s, screen, localPois) {
                 !(vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale) &&
                 !placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54);
             if (!clear(x)) {
-                if (!marker.guidedExit && marker.glyph !== 'shopping' && marker.glyph !== 'amusement-park' &&
-                    marker.glyph !== 'harbor') continue;
+                if (!marker.guidedExit && !offsetSiteGlyphs.has(marker.glyph)) continue;
                 const offset = siteOffsets.find(dx => clear(anchorX + dx));
                 if (offset === undefined) continue;
                 x += offset;

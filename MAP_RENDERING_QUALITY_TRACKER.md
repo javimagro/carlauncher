@@ -70,6 +70,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | POI 17020 con relación principal de tipo 0 | Recintos de comercio con centros, parques comerciales y mercados cotejados | Bolsa, nombre BMW y ficha local a escala urbana |
 | POI 20060 situado dentro de un recinto BMD 0x56 de nivel 13 | Parque de atracciones o acuático con nombre y posición del catálogo BMW | Noria, nombre compartido con sus referencias cercanas y ficha local |
 | POI 21090 con denominación explícita de playa, cala o mirador | Puntos costeros y panorámicos de la categoría de interés general | Sombrilla o prismáticos con rótulo y ficha propios |
+| POI 15060 y 21080 | Bibliotecas, auditorios y centros de actividad cultural, contrastados con guías municipales | Libro o escenario, nombre BMW, coordenadas y ficha local a escala urbana |
 
 ## Hallazgos de firmware y cobertura
 
@@ -369,7 +370,7 @@ comprobar.
 | Señales de salida | Validado visualmente en PC | Cuatro enlaces en la AP-7, V-30 y CV-10. La salida activa se priorizó en una reproducción con geometría BMW e instrucción de ensayo. Pendiente la entrega de enlaces del guiado real y la presentación en marcha. |
 | Salida de glorieta | Validado visualmente en PC | El enlace de salida BMW permite destacar la calle correcta aunque el recorrido por la glorieta exceda la ventana habitual. Pendiente comprobar la entrega de sus extremos en la MGU. |
 | Anchura de la ruta activa | Validado visualmente en PC | AP-7 en Ondara y V-30 en 3D. El borde y el relleno se estrechan con la distancia y la colocación de rótulos usa el grosor del tramo. Pendiente presentación en la MGU. |
-| POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
+| POI de fondo y selección | Validado visualmente en PC | 24 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Se comprobaron bibliotecas y centros culturales en tres encuadres con cartografía BMW. Queda el contraste en la MGU y en otras regiones. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Densidad en movimiento | Verificada con cartografía BMW y velocidad simulada | Tres comparaciones con escala fija. En parado coinciden píxel a píxel. En marcha se reduce el detalle secundario y se conserva la información prioritaria. Pendiente validación en el i4. |
 | Continuidad de nombres entre ventanas | Reproducida y corregida en PC | La consulta parcial del mismo producto conserva nombres y escudos de vías que siguen en pantalla. El límite de caché y el cambio de producto se comprobaron por separado. Pendiente presentación en la MGU. |
@@ -3728,3 +3729,62 @@ de PC, sin transferencia ni presentación en el i4.
 Se verificaron los tres tipos y su orden de pintado en las
 regresiones del mapa. Pasaron 832 pruebas y el contraste de
 las diez interfaces.
+
+### Bibliotecas y centros culturales
+
+En NHE19EI9 de Europe JOY 2026-4 se localizaron 218 puntos con
+nombre principal de categoría 15060 y 162 de categoría 21080.
+La primera incluye bibliotecas y agencias de lectura. La segunda
+incluye auditorios, escuelas de música y centros culturales. El
+punto y el nombre proceden de BMW. Las guías públicas confirman la
+clase de los ejemplos cotejados.
+[Plano municipal de Ondara](https://www.ondara.org/wp-content/uploads/2025/09/PLANOL-ONDARA.pdf#page=2).
+[Cultura de Dénia](https://denia.es/es/info/cultura/).
+
+El lector mantiene el presupuesto anterior para cargadores y el
+resto de categorías. Consulta los recintos culturales por separado
+con un límite de 48 entradas por tesela. En 197 teselas de la muestra,
+la mayor concentración fue de 38 entradas con nombre en València.
+Dos teselas superaban el límite inicial de 12. El trabajador sigue
+ordenando por distancia e importancia y la vista aplica sus límites
+de densidad antes de pintar.
+
+La biblioteca figura desde 16,5 con un libro azul y el centro cultural
+desde 16,2 con un escenario violeta. Ambos respetan el filtro «Otros
+puntos de BMW». En El Verger, la biblioteca y un cargador quedaban a
+39 px en horizontal y 44 px en vertical. Al no caber los dos iconos
+en sus coordenadas, la biblioteca busca un hueco horizontal y conserva
+un enlace corto a su anclaje. El cargador mantiene su prioridad y
+sus coordenadas de pantalla.
+
+| Captura comparada | Puntos anteriores idénticos | Puntos culturales nuevos en la tesela | Paquete antes → después (bytes) | p95 PC antes → después (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Ondara, día | 11 | 2 | 344 → 418 | 23,98 → 31,11 |
+| El Verger, noche | 7 | 2 | 250 → 335 | 38,29 → 20,39 |
+| Dénia, día | 41 | 1 | 1.529 → 1.571 | 6,43 → 6,79 |
+
+Capturas locales en pares `cultura-ondara-dia`, `cultura-verger-noche`
+y `cultura-denia-dia`, con fichas obtenidas por toque y vuelta al mapa.
+Se inspeccionaron los iconos, los nombres disponibles y el anclaje
+junto al cargador. Se midieron 130 fotogramas por variante con Node
+8.16.2 en el PC, alternando el orden de dibujo. En una segunda
+medición de Ondara el p95 fue 12,16 → 8,96 ms. La dispersión
+impide atribuir una mejora de rendimiento. La medición solo cubre
+la generación de órdenes. Quedan la presentación y la cadencia en el i4.
+
+El ELF final x86-64, con GLIBC máxima 2.14, leyó las cinco
+teselas en Linux bajo QEMU. La muestra de esa prueba conserva
+las filas de posición, nombre y relaciones de las cinco teselas
+BMW. Se cotejó el contenido del recorte con el miembro original
+mediante el lector Windows. Los 318 registros que la versión
+anterior ya obtenía conservaron sus bytes y el nuevo lector
+entregó 56 puntos culturales adicionales. Las dos teselas de
+València devolvieron 38 y 13 puntos culturales respectivamente.
+SHA-256 del ELF
+485cd8bc73d0508282bde699a0ce84a760498d726ffdce95386f0cebfba86ba5c.
+
+Pasaron las 123 pruebas de los dos archivos del mapa y la carga
+de los módulos instalados con Node 8.16.2. La suite general dio
+885 de 888 con tres vencimientos de plazo en Windows. Las dos
+pruebas del capturador de Android Auto y la del arranque del motor
+pasaron al repetirlas por separado con sus plazos originales.

@@ -111,6 +111,7 @@ const localPoiStyles = {
     14060: { type: 'poi', glyph: 'ferry', label: 'Terminal de ferris', min: 14.6, priority: 83 },
     14080: { type: 'poi', glyph: 'rail-station', label: 'Estación de ferrocarril', min: 15, priority: 78 },
     15030: { type: 'poi', glyph: 'education', label: 'Universidad', min: 16.4, priority: 65 },
+    15060: { type: 'poi', glyph: 'library', label: 'Biblioteca', min: 16.5, priority: 57 },
     16020: { type: 'poi', glyph: 'hospital', label: 'Centro sanitario', min: 14.9, priority: 89 },
     17020: { type: 'poi', glyph: 'shopping', label: 'Recinto comercial', min: 15.3, priority: 64 },
     20020: { type: 'poi', glyph: 'sport', label: 'Campo de golf', min: 16.7, priority: 51 },
@@ -120,6 +121,7 @@ const localPoiStyles = {
     20070: { type: 'poi', glyph: 'water-sport', label: 'Instalación acuática', min: 17.1, priority: 48 },
     21060: { type: 'poi', glyph: 'landmark', label: 'Lugar de interés', min: 16.7, priority: 58 },
     21070: { type: 'poi', glyph: 'landmark', label: 'Museo o colección', min: 16.3, priority: 62 },
+    21080: { type: 'poi', glyph: 'culture', label: 'Centro cultural', min: 16.2, priority: 63 },
     21090: { type: 'poi', glyph: 'info', label: 'Lugar de interés', min: 17.1, priority: 48 }
 };
 const scenicPoiStyles = {
@@ -142,6 +144,7 @@ const localPoiColors = {
     chargers: ['#136A4A', '#8FDCB7'], fuel: ['#23665E', '#91D6D0'], parking: ['#2F5782', '#A1CAFA'],
     hospital: ['#98374D', '#F6A9B6'], transport: ['#3E527F', '#B4C7F4'],
     landmark: ['#695438', '#E4C698'], sport: ['#3D6447', '#ABD1AE'], shopping: ['#765333', '#E5C199'],
+    library: ['#315D70', '#A3CAD5'], culture: ['#784C72', '#D5B0CC'],
     beach: ['#216775', '#9CDCE7'], viewpoint: ['#684C80', '#D6BCEB'],
     harbor: ['#285F83', '#91CDEF'], 'water-sport': ['#216775', '#9CDCE7'],
     'amusement-park': ['#465B35', '#C6D9A7'], 'motorway-exit': ['#275487', '#9DC9F2'], common: ['#42576C', '#B9CCDB']

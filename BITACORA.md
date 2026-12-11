@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · bibliotecas y centros culturales
+
+- Se incorporaron los puntos BMW 15060 y 21080 con iconos y fichas distintos. Una consulta separada mantiene la densidad anterior de los servicios y deja al trabajador ordenar por distancia incluso en las teselas más densas de València.
+- El icono de la biblioteca de El Verger busca un lugar junto a su punto cuando coincide con el de un cargador. Se validaron encuadres de Ondara, El Verger y Dénia, y la selección por toque.
+- Queda medir el dibujo y la estabilidad en la MGU. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#bibliotecas-y-centros-culturales).
+
 ## Continuidad de la red vial al acercar el mapa principal · rama local
 
 - La AP-7 desaparecía al superar el umbral regional mientras el lector aún preparaba el detalle. El mapa principal conserva las vías regionales en caché hasta que la misma región puede seleccionar una red de detalle. El búfer de dibujo se actualiza al cambiar la cobertura aunque la cámara ya se haya detenido.
