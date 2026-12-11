@@ -12,17 +12,17 @@ function touchPoint(frame, box, x, y, clamp) {
 }
 
 // Only assigns UI regions. The adapter owns transport, capture and BMW focus.
-function createAAUI(adapter, changed, notify, action, initial, onList = () => {}) {
-    const state = { source: initial || (adapter ? 'aa' : 'bmw'), hasAA: !!adapter, menu: false, menuIndex: 0 };
+function createAAUI(adapter, changed, action, initial, onList = () => {}, deferPanelOpening = () => false) {
+    const state = { source: initial || (adapter ? 'aa' : 'bmw'), menu: false, menuIndex: 0 };
     let visible = false, active = false, closed = false, inputFocused = false, gesture, lastPoint, unwatch;
     let listOpen = false;
     let waitSince, content = layout.content;
     let menuKnob, menuPressed = false, ignoreMenuPress = false, closing;
-    changed = changed || (() => {}); notify = notify || (() => {});
+    changed = changed || (() => {});
     action = action || (() => {});
     function status() { return adapter && adapter.status() || { state: 'unavailable', inputReady: false }; }
     function frame() { return active && adapter.frame(); }
-    function showingConnectionWait() { return visible && active && !state.menu && showsConnectionWait(status(), frame()); }
+    function showingConnectionWait() { return visible && state.source === 'aa' && !state.menu && showsConnectionWait(status(), frame()); }
     function connectionElapsed(now) {
         if (!showingConnectionWait()) { waitSince = undefined; return undefined; }
         if (waitSince === undefined || now < waitSince) waitSince = now;
@@ -74,7 +74,7 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
         synchronizeTouch();
     }
     function select(source) {
-        if (source === 'aa' && !adapter) return false;
+        if (source !== 'aa' && source !== 'bmw' && source !== 'diagnostics') return false;
         if (source !== state.source) {
             cancel(); state.source = source;
             if (adapter) setActive(visible && source === 'aa');
@@ -90,9 +90,11 @@ function createAAUI(adapter, changed, notify, action, initial, onList = () => {}
         synchronizeTouch(); changed();
     }
     function perform(chosen) {
-        if (chosen === 'settings' || chosen === 'close') showMenu(chosen === 'settings' && !state.menu);
+        if (chosen === 'settings' && !state.menu) {
+            const open = () => { if (!closed && visible && !state.menu) showMenu(true); };
+            if (!deferPanelOpening(open)) open();
+        } else if (chosen === 'settings' || chosen === 'close') showMenu(false);
         else if (select(chosen)) action(chosen);
-        else notify('Android Auto no está disponible', 'warning');
     }
     function actionAt(x, y) {
         if (contains(layout.settings, x, y)) return 'settings';

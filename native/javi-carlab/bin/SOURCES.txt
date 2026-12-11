@@ -61,8 +61,8 @@ SQLite archive SHA-256: 1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee
 https://github.com/facebook/zstd/releases/tag/v1.5.7
 Zstandard source archive SHA-256: eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
 Linux x86-64 ELF, /lib/ld-linux-x86-64.so.2, libc and libm, GLIBC through 2.14.
-Source SHA-256 (LF): 4aafc5f9f0f8ac36419365bd222800889d0dc18ba25f2c029a68f69b627576c8
-Binary SHA-256: 388cbc5bca95d53ee135ec05c97690c5033efdc73b4ee07b202a1f8619670207
+Source SHA-256 (LF): e95b47f8281063b3dad21561d1dab8d26a80c8985862c6af0aa40dfd27131eb6
+Binary SHA-256: 3aa22318cce30ebde1fc0c998f98a8b0ded114320367d804e726162874a9e8e9
 
 TDT live AVC/NV12 and audio diagnostics, 2026-12-05
 All executables below are Linux x86-64. TDT used the 2026-11-15 software/AA

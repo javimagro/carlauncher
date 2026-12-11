@@ -4,9 +4,11 @@ const { world } = require('./navigation-map');
 
 const waterKinds = new Set(['water', 'canal', 'coastalWater']);
 const greenKinds = new Set(['park', 'woodland', 'protected', 'recreation']);
-const waterName = /^(?:l['’])?(?:mar|lago|laguna|embalse|estany|albufera|pantano|canal)(?:\s|$)/i;
+const waterName = /^(?:(?:l['’])?(?:mar|lago|laguna|embalse|embassament|estany|albufera|pantano|pantà|canal)|s['’]albufera)(?:\s|$)/i;
+const reservoirName = /^(?:embalse|embassament|pantano|pantà)\s+(?:del?\s+|d['’])(.+)$/i;
 const greenName = /^(?:(?:antiguos?\s+)?jard(?:[ií]n(?:es|s)?|[ií])|parc|parque)\s/i;
-const industrialName = /^parque (?:industrial|empresarial|tecnol[oó]gico)\b/i;
+const industrialName = /^(?:(?:pol[ií]gono?|parque|parc)\s+(?:industrial|empresarial|tecnol[oòó]gic[oa]?)\b|p\.\s*i\.\s)/i;
+const protectedName = /^(?:sierra|serra)\s+(?:del?\s+|d['’])/i;
 const maxSurfaceVertices = 4096;
 
 function relativePoint([x, y], [centreX, centreY]) {
@@ -74,29 +76,59 @@ function connectedPoints(seed, meshes, indices, components) {
     return points;
 }
 
+function mergeReservoirNames(features) {
+    const bySurface = new Map(), duplicates = new Set();
+    for (const feature of features) {
+        const reservoir = feature.surface && feature.surface.reservoir;
+        if (!reservoir) continue;
+        const points = feature.surface.points;
+        let names = bySurface.get(points);
+        if (!names) {
+            names = new Map();
+            bySurface.set(points, names);
+        }
+        // A shared native anchor, title and mesh are all required to join aliases.
+        const key = feature.latitude + ':' + feature.longitude + ':' + reservoir;
+        const previous = names.get(key);
+        if (!previous || (feature.nameKey || feature.name) < (previous.nameKey || previous.name)) {
+            if (previous) duplicates.add(previous);
+            names.set(key, feature);
+        } else duplicates.add(feature);
+    }
+    return duplicates.size ? features.filter(feature => !duplicates.has(feature)) : features;
+}
+
 function matchSurfaceNames(features, tiles) {
-    const water = [], green = [], indices = new Map(), components = new Map();
+    const water = [], green = [], industrial = [], indices = new Map(), components = new Map();
     for (const tile of tiles) for (const mesh of tile.terrain) {
         if (mesh.points.length < 3 || mesh.points.length > maxSurfaceVertices) continue;
         if (waterKinds.has(mesh.kind)) water.push(Object.assign({ level: tile.level }, mesh));
         else if (greenKinds.has(mesh.kind)) green.push(Object.assign({ level: tile.level }, mesh));
+        else if (mesh.kind === 'industrialCommercial') industrial.push(Object.assign({ level: tile.level }, mesh));
     }
-    return features.map(feature => {
+    const matched = features.map(feature => {
         if (feature.kind) return feature;
+        const protectedArea = protectedName.test(feature.name);
         const meshes = waterName.test(feature.name) ? water :
-            greenName.test(feature.name) && !industrialName.test(feature.name) ? green : null;
+            industrialName.test(feature.name) ? industrial : protectedArea || greenName.test(feature.name) ? green : null;
         if (!meshes || !meshes.length) return feature;
         const point = world(feature, 0);
         // Prefer the finest covering mesh. Terrain arrives ordered by level.
         for (let i = meshes.length - 1; i >= 0; i--) {
             const mesh = meshes[i];
-            if (containsSurface(mesh, point)) return Object.assign({}, feature, {
+            if (protectedArea && mesh.kind !== 'protected') continue;
+            if (!containsSurface(mesh, point)) continue;
+            if (meshes === industrial) return Object.assign({}, feature, { surface: { kind: 'industrial' } });
+            const reservoir = meshes === water && reservoirName.exec(feature.name);
+            return Object.assign({}, feature, {
                 surface: { kind: meshes === water ? 'water' : mesh.kind === 'protected' ? 'protected' : 'green',
-                    points: connectedPoints(mesh, meshes, indices, components) }
+                    points: connectedPoints(mesh, meshes, indices, components),
+                    reservoir: reservoir ? reservoir[1].normalize('NFC').toLowerCase() : undefined }
             });
         }
         return feature;
     });
+    return mergeReservoirNames(matched);
 }
 
 function mergeSpans(ranges) {
@@ -246,6 +278,12 @@ function projectSurface(points, projection) {
 }
 
 function* surfacePositions(surface, anchor, projection, box, width, height, retained) {
+    if (!surface.points) {
+        // The industrial mesh verifies the native point. Adjacent parcels can
+        // share its BMD class without sharing its name.
+        if (anchor) yield [anchor[0], anchor[1], 0];
+        return;
+    }
     const pad = 7, halfWidth = width / 2, halfHeight = height / 2;
     const minY = box.y + pad + halfHeight, maxY = box.y + box.h - pad - halfHeight;
     const minX = box.x + pad, maxX = box.x + box.w - pad;

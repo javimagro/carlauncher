@@ -196,8 +196,9 @@ function createRadioUI(options, invalidate) {
         tune(adjacent(delta));
     }
 
-    function open() {
-        if (state.mode === 'list') return;
+    function open(afterToast) {
+        if (closed || state.mode === 'list') return;
+        if (afterToast !== true && options.deferPanelOpening && options.deferPanelOpening(() => open(true))) return;
         state.index = Math.max(0, rows().indexOf(state.station));
         state.message = '';
         state.filterFocus = -1;

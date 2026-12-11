@@ -48,7 +48,7 @@ function packModelMeshes(records) {
     return packets;
 }
 
-function unpackModelMeshes(records) {
+function unpackModelMeshes(records, previousPackets, previousMeshes) {
     // Older model workers use the raw records, including simulator fixtures.
     if (records.length && typeof records[0] !== 'string') {
         let pointsLeft = maxModelPoints, facesLeft = maxModelFaces;
@@ -60,11 +60,24 @@ function unpackModelMeshes(records) {
         try { return records.map(({ points, indices }) => prepareMesh(points, indices)); }
         catch (_) { return null; }
     }
-    const result = [];
+    const result = [], retained = new Map();
+    if (previousPackets) {
+        for (let i = 0; i < previousPackets.length; i++) {
+            if (typeof previousPackets[i] === 'string') retained.set(previousPackets[i], previousMeshes[i]);
+        }
+    }
     let pointsLeft = maxModelPoints, facesLeft = maxModelFaces;
     for (const encoded of records) {
         const maxBytes = headerBytes + pointsLeft * pointBytes + facesLeft * faceBytes;
         if (typeof encoded !== 'string' || encoded.length > Math.ceil(maxBytes / 3) * 4) return null;
+        const previous = retained.get(encoded);
+        if (previous) {
+            pointsLeft -= previous.points.length;
+            facesLeft -= previous.faces.length;
+            if (pointsLeft < 0 || facesLeft < 0) return null;
+            result.push(previous);
+            continue;
+        }
         const buffer = Buffer.from(encoded, 'base64');
         if (buffer.length < headerBytes || buffer.readUInt32LE(0) !== magic) return null;
         const pointCount = buffer.readUInt16LE(4), faceCount = buffer.readUInt16LE(6);

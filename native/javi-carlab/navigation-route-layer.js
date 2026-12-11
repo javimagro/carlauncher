@@ -75,8 +75,13 @@ function createRouteLayer() {
         if (lastKey !== key) {
             recording = recording || new Recorder(cv.w, cv.h);
             recording.reset();
+            const { ink, edge, width, outer } = routeStyle(camera.zoom, night);
+            // The caller clips the painted pixels. Cull the centreline only
+            // after allowing for the full outline and its antialiased edge.
+            const margin = outer / 2 + 1;
+            const strokeBox = { x: box.x - margin, y: box.y - margin, w: box.w + 2 * margin, h: box.h + 2 * margin };
             const visibleSegments = [];
-            const bounds = ranges.length > 1 && projection.groundBounds && projection.groundBounds(box);
+            const bounds = ranges.length > 1 && projection.groundBounds && projection.groundBounds(strokeBox);
             let previous = [0, 0], next = [0, 0], lastEnd = -1;
             for (const range of ranges) {
                 if (bounds && !visibleRange(range, bounds)) continue;
@@ -85,13 +90,12 @@ function createRouteLayer() {
                     projection.groundWorld(points[i], points[i + 1], next);
                     const line = projection.segment(previous, next), reused = previous;
                     previous = next; next = reused;
-                    const visible = line && clipSegment(line[0], line[1], box);
+                    const visible = line && clipSegment(line[0], line[1], strokeBox);
                     if (visible) visibleSegments.push(visible);
                 }
                 lastEnd = range.end;
             }
             // Draw the whole outline first so the next short segment cannot cover the blue stroke.
-            const { ink, edge, width, outer } = routeStyle(camera.zoom, night);
             const scales = camera.perspective && visibleSegments.map(([a, b]) =>
                 [Math.min(1, projection.strokeScale(a[1])), Math.min(1, projection.strokeScale(b[1]))]);
             visibleSegments.forEach((line, i) => drawStroke(recording, line, outer, edge, scales && scales[i]));
@@ -99,7 +103,8 @@ function createRouteLayer() {
             // Round outward to half pixels so contiguous straight pieces can
             // share label obstacles without hiding a wider part of the stroke.
             const segmentPadding = scales ? scales.map(([a, b]) => Math.ceil(outer * Math.max(a, b)) / 2) : undefined;
-            routePixels = { segments: visibleSegments, padding: outer / 2, segmentPadding };
+            const hasCentreline = visibleSegments.some(([a, b]) => !!clipSegment(a, b, box));
+            routePixels = { segments: visibleSegments, padding: outer / 2, segmentPadding, hasCentreline };
             lastKey = key;
         }
         cv.append(recording);
