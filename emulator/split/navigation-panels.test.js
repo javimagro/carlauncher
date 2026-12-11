@@ -605,7 +605,10 @@ test('a map marker replaces the left itinerary and Back restores its overview th
     r.receive({ status: 'preview', stops: [charger], plan });
     function draw(now) {
         const cv = new Recorder(1960, 520), labels = new Map(), drawText = cv.text.bind(cv);
-        cv.text = (label, x, ...rest) => { labels.set(label, x); return drawText(label, x, ...rest); };
+        cv.text = (label, x, y, size, ...rest) => {
+            if (label !== charger.name || size === 26) labels.set(label, x);
+            return drawText(label, x, y, size, ...rest);
+        };
         paintControls(cv, r.ui, r.nav, now);
         return labels;
     }
@@ -618,17 +621,17 @@ test('a map marker replaces the left itinerary and Back restores its overview th
     draw(1010);
     const moving = draw(1150);
     assert.equal(moving.get('Itinerario'), before.get('Itinerario'));
-    assert(moving.get('Información del lugar') < layout.panel(r.ui.state).x + 69);
+    assert(moving.get(charger.name) < layout.panel(r.ui.state).x + 52);
     assert(r.ui.animating());
     const steady = draw(1290);
     assert(!steady.has('Itinerario'));
-    assert(steady.get('Información del lugar') < layout.viewport(r.ui.state).x);
+    assert.equal(steady.get(charger.name), layout.panel(r.ui.state).x + 52);
     r.tap('point-back');
     draw(1300);
     const returning = draw(1440);
     assert(returning.has('Itinerario'));
-    assert(returning.get('Información del lugar') < steady.get('Información del lugar'));
-    assert.equal(draw(1580).has('Información del lugar'), false);
+    assert(returning.get(charger.name) < steady.get(charger.name));
+    assert.equal(draw(1580).has(charger.name), false);
     assert.deepEqual(r.ui.state.camera, original);
     assert.equal(r.ui.animating(), false);
 });
@@ -821,7 +824,17 @@ test('a map POI opens immediately, then exposes Google reviews and keeps the BMW
     resolveSearch(Buffer.from(JSON.stringify(root)));
     await new Promise(resolve => setImmediate(resolve));
     r.receive({ status: 'detail', selected });
-    r.tap('detail-reviews');
+    r.draw();
+    const viewport = layout.placeBody(r.ui.state), before = r.ui.state.placeOffset;
+    const px = viewport.x + viewport.w / 2, py = viewport.y + viewport.h - 18;
+    r.ui.touch('down', px, py); r.ui.touch('move', px, viewport.y + 22); r.ui.touch('up', px, viewport.y + 22);
+    assert(r.ui.state.placeOffset > before);
+    const labels = [], cv = new Recorder(1960, 520), draw = cv.text.bind(cv);
+    cv.text = (value, ...args) => { labels.push(value); return draw(value, ...args); };
+    controls(cv, r.ui, r.nav);
+    assert(labels.includes('Restaurante de prueba'));
+    assert(labels.includes('Reseñas'));
+    assert(labels.includes('Comida excelente.'));
     assert.equal(r.ui.state.placeDetail.reviews[0].body, 'Comida excelente.');
     assert.equal(r.ui.state.placeDetail.address, address);
     assert.equal(queries, 1);

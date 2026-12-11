@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { decodePlace, reviews } = require('../../native/javi-carlab/navigation-poi-google');
 const { lookupOsm, stationFacts } = require('../../native/javi-carlab/navigation-poi-osm');
-const { createPoiEnrichment, detailForDisplay, pagesForPlace } = require('../../native/javi-carlab/navigation-poi');
+const { createPoiEnrichment, detailForDisplay } = require('../../native/javi-carlab/navigation-poi');
 const turn = () => new Promise(resolve => setImmediate(resolve));
 const site = { name: 'Hotel Las Palmeras Balneario Resort', latitude: 39.47001, longitude: -0.481 };
 
@@ -19,6 +19,7 @@ function googlePlace(name, latitude, longitude, fid) {
     at(node, [10], fid); at(node, [11], name); at(node, [78], 'place-id');
     at(node, [39], 'Paseo de prueba 4'); at(node, [178, 0, 0], '960000000');
     at(node, [4, 7], 4.5); at(node, [4, 8], 37);
+    at(node, [7, 0], '/url?q=https%3A%2F%2Fhotel.example%2F'); at(node, [13], ['Hotel balneario']);
     at(node, [203, 0], [['Lunes', null, null, [['10:00–22:00']]]]);
     at(node, [72, 0, 0, 6, 0], 'https://lh3.googleusercontent.com/p/test=w100');
     at(node, [72, 0, 1, 6, 0], 'https://photos.invalid/p/test');
@@ -32,6 +33,8 @@ test('Google joins an unambiguous place by name and distance and bounds media to
     const place = decodePlace(")]}'\n" + JSON.stringify(root), site);
     assert.deepEqual(place.pictures, ['https://lh3.googleusercontent.com/p/test=w640-h360-k-no']);
     assert.equal(place.phone, '960000000');
+    assert.equal(place.category, 'Hotel balneario');
+    assert.equal(place.website, 'https://hotel.example/');
     assert.deepEqual(place.hours, ['Lunes · 10:00–22:00']);
     assert.match(place.rating, /37 reseñas/);
     const copy = googlePlace('Hotel Balneario Las Palmeras', 39.47010, -0.481, '0x1:0x13');
@@ -92,7 +95,11 @@ test('an aborted details lookup cannot enrich the next place, which keeps origin
     assert(shown.details.includes('Potencia por conector · 250 kW · OSM'));
     assert(shown.details.includes('Tarifa OSM · 0.49 EUR/kWh'));
     assert(!shown.details.some(line => /Google|Sin dato/.test(line)));
-    assert.equal(pagesForPlace(shown, 3).at(-1).review.body, 'Texto');
+    assert.equal(shown.reviews[0].body, 'Texto');
+    assert.deepEqual(shown.placeInfo.contact, [
+        { title: 'Dirección', value: 'Calle BMW 12' }, { title: 'Teléfono', value: 'Teléfono BMW' }
+    ]);
+    assert.deepEqual(shown.placeInfo.hours, [{ value: 'Horario · 24/7' }]);
     const contacts = detailForDisplay({ details: ['Teléfono · 960000000', 'Dirección · Calle BMW 12'] }, next, data);
     assert.equal(contacts.phone, undefined);
     assert(!contacts.details.some(line => /Dirección Google/.test(line)));

@@ -84,8 +84,9 @@ Desde la 0.2.74, tocar una fila del itinerario centra y amplía el punto. Desde 
 - La ficha BMW aparece primero. Al abrir un POI se comprueba su nombre y
   posición frente a Google Maps. Una coincidencia única puede aportar fotos,
   reseñas, horarios y los contactos ausentes en BMW. Las fotos y reseñas
-  muestran la fuente y se consultan mediante las mismas tarjetas del mapa, los
-  resultados y el itinerario. El acceso web anónimo es experimental y puede
+  muestran la fuente. El mapa, los resultados y el itinerario comparten la
+  ficha de Carlinkit, con la cabecera fija, la foto panorámica y las
+  secciones desplazables. La galería solicita miniaturas al verse. El acceso web anónimo es experimental y puede
   cambiar. Su reutilización está sujeta a las condiciones del proveedor.
   [Condiciones de Google Maps](https://www.google.com/help/terms_maps/)
 - Para cargadores se consultan los conectores, los horarios y las tarifas

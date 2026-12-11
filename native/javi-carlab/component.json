@@ -656,6 +656,11 @@
       "mode": "0644"
     },
     {
+      "path": "navigation-place-panel.js",
+      "from": "navigation-place-panel.js",
+      "mode": "0644"
+    },
+    {
       "path": "navigation-poi.js",
       "from": "navigation-poi.js",
       "mode": "0644"

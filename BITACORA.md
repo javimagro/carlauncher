@@ -1,5 +1,20 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Ficha de lugares con el diseño de Carlinkit
+
+- Se cotejó la ficha con el layout y las capturas de BMWLauncher para
+  Carlinkit. La cabecera fija muestra el nombre y la valoración. La foto
+  panorámica y las acciones preceden al contacto, al horario, a la carga y
+  al resto de secciones en un cuerpo desplazable.
+- El mapa, los resultados y el itinerario comparten el dibujo. El toque y
+  el mando desplazan el cuerpo y el cierre queda separado del control HV.
+  La galería carga las miniaturas al entrar en la vista y libera los
+  recursos al cambiar de ficha. El botón Web lleva a la dirección del
+  establecimiento dentro de la propia ficha.
+- En el emulador MGU se comprobaron Casa Carmela y Tesla Supercharger
+  Aldaia con el umbral de más de 100 kW. Se verificaron la carga de las
+  fotos, el desplazamiento y la lectura de la potencia de 250 kW desde OSM.
+
 ## 2026-12-11 · Fichas de puntos de interés y filtro por potencia
 
 - La ficha conserva los datos y la navegación BMW y muestra los datos

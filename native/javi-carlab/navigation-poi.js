@@ -167,20 +167,35 @@ function detailForDisplay(base = {}, point, extra = {}) {
     const hours = details.some(line => /^(?:horario|horas|opening |öffnungszeit)/i.test(line)) ? [] :
         google.hours && google.hours.length ? google.hours.map(line => line + ' · Google Maps') :
             osm.hours ? ['Horario OSM · ' + osm.hours] : [];
+    const phone = base.phone || point && point.phone || (!nativePhoneLine ? google.phone : undefined);
+    const nativeAddress = details.find(line => /^(?:direcci[oó]n|address|anschrift|adresse)\s*[·:]/i.test(line));
+    const nativePhone = details.find(line => /^(?:tel[eé]fono|phone|telefon|t[eé]l[eé]phone)\s*[·:]/i.test(line));
+    const nativeHours = details.filter(line => /^(?:horario|horas|opening |öffnungszeit)/i.test(line));
+    const payment = details.filter(line => /^(?:formas? de pago|m[eé]todos? de pago|payment)/i.test(line));
+    const charge = charger ? details.filter(line => /\b(?:kW|libres|available|ocupad[oa]s?|disponibilidad|conectores?|CCS|tarifa|recarga)\b/i.test(line)) : [];
     const originals = base.pictures || [], pictures = Array.from(new Set(originals.concat(google.pictures || []))).slice(0, 6);
     return Object.assign({}, base, {
-        phone: base.phone || point && point.phone || (!nativePhoneLine ? google.phone : undefined),
+        phone,
+        placeInfo: {
+            contact: [
+                { title: 'Dirección', value: addressLabel(base.address || point && point.address) ||
+                    (nativeAddress && nativeAddress.split(/[·:]/).slice(1).join(':').trim()) || google.address },
+                { title: 'Teléfono', value: phone || (nativePhone && nativePhone.split(/[·:]/).slice(1).join(':').trim()) }
+            ].filter(item => item.value),
+            hours: nativeHours.length ? nativeHours.map(value => ({ value })) : (hours.length && (google.hours || []).length ?
+                google.hours.map(line => { const parts = line.split(' · '); return { day: parts[0], value: parts.slice(1).join(' · ') }; }) :
+                osm.hours ? [{ value: osm.hours + ' · OpenStreetMap' }] : []),
+            payment, powerKw: osm.kw, charger,
+            charge: [power, ...charge, availability, price].filter(Boolean),
+            rating: google.ratingValue && google.ratingValue + ' (' + google.ratingCount + ')',
+            category: charger ? 'Estación de carga de vehículos eléctricos' : google.category,
+            website: google.website,
+            extra: details.filter(line => line !== nativeAddress && line !== nativePhone &&
+                !nativeHours.includes(line) && !payment.includes(line) && !charge.includes(line))
+        },
         pictures, googlePictures: google.pictures || [],
         details: Array.from(new Set([power, price].concat(details, [availability, address, google.rating && 'Google Maps · ' + google.rating], hours).filter(Boolean))),
         reviews: google.reviews || []
     });
 }
-function pagesForPlace(detail, pageSize) {
-    const facts = detail.details || [];
-    const pages = [];
-    for (let i = 0; i < facts.length; i += pageSize) pages.push({ facts: facts.slice(i, i + pageSize) });
-    for (const review of detail.reviews || []) pages.push({ review });
-    return pages.length ? pages : [{ facts: [] }];
-}
-
-module.exports = { createPoiEnrichment, detailForDisplay, pagesForPlace };
+module.exports = { createPoiEnrichment, detailForDisplay };

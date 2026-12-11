@@ -1,6 +1,7 @@
 'use strict';
 
 const { stringify } = require('querystring');
+const { URL } = require('url');
 const urlForm = values => stringify(values, undefined, undefined, { encodeURIComponent: value =>
     encodeURIComponent(value).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%20/g, '+') });
 const { distance } = require('./navigation-model');
@@ -23,6 +24,14 @@ function images(items) {
         .map(url => url.split('=')[0] + '=w640-h360-k-no');
     return Array.from(new Set(urls)).slice(0, 3);
 }
+function website(value) {
+    try {
+        const target = typeof value === 'string' && value.startsWith('/url?') ?
+            new URL(value, endpoint).searchParams.get('q') : value;
+        const url = new URL(target);
+        return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password ? url.href.slice(0, 180) : '';
+    } catch (_) { return ''; }
+}
 function decodePlace(bytes, point) {
     const root = JSON.parse(jsonText(bytes));
     const candidates = [at(root, 0, 1, 0, 14)].concat(rows(at(root, 64), 100).map(row => at(row, 1)));
@@ -43,12 +52,20 @@ function decodePlace(bytes, point) {
         return label && hours.length ? label + ' · ' + hours.join(', ') : '';
     }).filter(Boolean);
     const rating = at(node, 4, 7), count = at(node, 4, 8);
+    const types = rows(at(node, 13), 12);
+    const primary = text(types[0], 82);
+    const labels = [['electric_vehicle_charging_station', 'Estación de carga de vehículos eléctricos'],
+        ['restaurant', 'Restaurante'], ['hotel', 'Hotel'], ['cafe', 'Cafetería'], ['gas_station', 'Gasolinera'], ['parking', 'Aparcamiento']];
+    const category = labels.find(item => types.includes(item[0]));
+    const hasRating = Number.isFinite(rating) && rating > 0 && rating <= 5 && Number.isSafeInteger(count) && count > 0;
     return {
         fid: at(node, 10), address: text(at(node, 39)),
-        charger: rows(at(node, 13), 12).includes('electric_vehicle_charging_station'),
+        charger: types.includes('electric_vehicle_charging_station'),
+        category: category && category[1] || (primary && !/^[a-z0-9_]+$/.test(primary) ? primary : undefined), website: website(at(node, 7, 0)),
+        ratingValue: hasRating ? rating.toFixed(1).replace('.', ',') : undefined, ratingCount: hasRating ? count : undefined,
         phone: text(at(node, 178, 0, 0), 40), hours: days,
         pictures: images(at(node, 72, 0)),
-        rating: Number.isFinite(rating) && rating > 0 && rating <= 5 && Number.isSafeInteger(count) && count > 0 ?
+        rating: hasRating ?
             rating.toFixed(1).replace('.', ',') + '/5 · ' + count + ' reseñas' : ''
     };
 }
