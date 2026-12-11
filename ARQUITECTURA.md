@@ -236,13 +236,17 @@ La red regional se excluye del descarte de duplicados de Routing en
 las vistas cercanas.
 
 El mapa principal conserva el terreno por producto, tesela y clase.
-La transferencia reserva primero espacio para el terreno base y añade
-clases completas dentro del presupuesto. Al estrechar la ventana, las
-clases nuevas se incorporan a la tesela ya visible. Una lectura
+La proyección identifica las teselas del panel y el auxiliar reserva
+espacio para su tierra, mar y agua interior o litoral. Después añade
+clases completas por proximidad visual y usa el sobrante para la
+precarga. La prioridad acompaña las peticiones existentes. Al
+estrechar la ventana, las clases nuevas se incorporan a la tesela
+ya visible. Una lectura
 completa puede actualizar la parte de una clase que llegó de un solo
 miembro. Un fallo de decodificación del terreno marca la lectura como
 incompleta y permite reintentar sin perder lo que ya se puede dibujar.
 [Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-terreno-durante-el-zoom).
+[Prioridad en la primera lectura](MAP_RENDERING_QUALITY_TRACKER.md#terreno-visible-en-la-primera-lectura).
 
 La proyección del terreno del navegador principal reutiliza un
 par de coordenadas intermedias y un búfer de pantalla por instancia.

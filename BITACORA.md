@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Costa y terreno visible en la primera lectura · rama local
+
+- En panorámicas densas, la precarga y las clases de fondo podían ocupar el espacio de la costa y el aeropuerto. El lector central prioriza la máscara de tierra y agua en la proyección visible y asigna el resto por clase y proximidad.
+- Palma recupera la bahía y Son Sant Joan en la primera panorámica con el mismo límite de 36.000 vértices. Ondara coincide píxel a píxel. Pasaron 837 pruebas, la carga con Node 8.16.2 y la comprobación de diez interfaces. [Capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#terreno-visible-en-la-primera-lectura).
+
 ## Proyección del terreno del navegador principal · rama local
 
 - Cada tira generaba listas temporales para las coordenadas de cámara y pantalla. El navegador reutiliza esas coordenadas y comprueba el descarte por lados en la misma pasada. La prueba cubre el recorte al cruzar el plano cercano y el uso de tiras de distinto tamaño.

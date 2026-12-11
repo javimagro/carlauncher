@@ -339,6 +339,31 @@ test('optional central terrain leaves room for complete baseline tiles', () => {
     }
 });
 
+test('visible main-map terrain and its ancestor take precedence over prefetched tiles', () => {
+    const target = tileId(13, 160, 1400), ancestor = tileId(11, 40, 350);
+    const far = tileId(11, 40, 351), border = tileId(11, 41, 350);
+    const mesh = (kind, count) => ({ kind, points: Array(count).fill(malta) });
+    const tiles = [[far, { roads: [], terrain: [mesh('land', 8000)] }],
+        [ancestor, { roads: [], terrain: [mesh('land', 15000)] }],
+        [target, { roads: [], terrain: [mesh('land', 15000), mesh('protected', 3000)] }],
+        [border, { roads: [], terrain: [mesh('land', 2000)] }]];
+    const requested = [target, far, border];
+    const layers = records => records.map(([id, , terrain]) => [id, terrain.map(p => p[0])]);
+    const before = layers(pack(tiles, requested));
+    assert.deepEqual(before.find(([id]) => id === target)[1], []);
+    assert.deepEqual(layers(pack(tiles, requested, [target])), [
+        [far, []], [ancestor, ['land']], [border, ['land']], [target, ['land', 'protected']]
+    ]);
+    assert.deepEqual(layers(pack(tiles, requested, [ancestor])), before, 'a key outside the request cannot change priority');
+    const dense = [
+        [ancestor, { roads: [], terrain: [mesh('land', 9000), mesh('woodland', 18000)] }],
+        [target, { roads: [], terrain: [mesh('land', 12000), mesh('water', 1000), mesh('protected', 1000)] }]
+    ];
+    assert.deepEqual(layers(pack(dense, [target], [target])), [
+        [ancestor, ['land']], [target, ['land', 'water', 'protected']]
+    ], 'a large woodland class cannot exclude the complete coastline or smaller visible classes');
+});
+
 test('main terrain recovers classes omitted by the worker budget and keeps them through later wide views', t => {
     const child = new EventEmitter(), requests = [];
     child.send = request => requests.push(request);

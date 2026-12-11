@@ -69,6 +69,24 @@ test('the main map requests the whole regional view before its detailed fallback
     assert.ok(child.requests.at(-1).keys.every(key => tileOrigin(key).level === 11));
 });
 
+test('the terrain request prioritises cells intersecting the tilted viewport across the date line', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const pose = { latitude: 38, longitude: 179.99, zoom: 12.35, viewport: map, bearing: 25, pitch: 58, perspective: true };
+    engine.update(pose, true, 1000);
+    const request = child.requests[0], priority = request.terrainPriority;
+    assert.ok(priority.length > 0 && priority.length < request.keys.length);
+    assert.ok(priority.every(key => request.keys.includes(key)));
+    const nearDateLine = priority.map(tileOrigin).map(tile => tile.x);
+    assert.ok(nearDateLine.some(x => x > 0) && nearDateLine.some(x => x < 0));
+    deliver(child);
+    engine.update(pose, true, 1400);
+    deliver(child);
+    const count = child.requests.length;
+    engine.update({ ...pose, longitude: pose.longitude + .000001 }, true, 1700);
+    assert.equal(child.requests.length, count, 'a movement within the same tile window does not reload the terrain');
+});
+
 test('small gardens fade with projected area and adjacent tiles use the same opacity', t => {
     const child = worker(), engine = createBmwMap(() => {}, () => child);
     t.after(() => engine.close());

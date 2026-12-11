@@ -2653,6 +2653,44 @@ lecturas, el cambio de producto y el descarte al mover la cámara.
 Pasaron 832 pruebas, la carga con Node 8.16.2 y el contraste de
 las diez interfaces.
 
+### Terreno visible en la primera lectura
+
+En Palma, la primera panorámica podía agotar el presupuesto de
+terreno antes de codificar la bahía y el aeropuerto. La misma
+petición incluía teselas fuera del panel que pertenecían al
+margen de precarga. También podía ocurrir que las tiras de
+arbolado ocuparan el espacio de varias teselas con costa visible.
+
+El mapa pasa al trabajador las teselas que pueden cruzar el
+panel, con un margen de 24 píxeles. La selección usa la
+proyección inclinada y el recorte en el plano cercano. En el
+mensaje, la tierra y las láminas de agua de esas teselas y sus
+padres pasan primero. El orden de las demás clases se calcula
+por distancia a la zona central e inferior del panel. Una clase
+se envía completa o queda pendiente de una petición posterior.
+La precarga aprovecha el presupuesto sobrante. El límite sigue
+en 36.000 vértices y la prioridad viaja en las lecturas normales.
+
+El replay con el lector BMW y Node 8.16.2 comparó la primera
+respuesta con `bc8fcd9`. Palma pasó de 31 a 38 teselas con
+terreno dentro de la selección prioritaria. El mensaje pasó de
+35.987 a 35.991 vértices y de 1.595.477 a 1.598.665 bytes.
+Aparecen el litoral y Son Sant Joan a zoom 12,35. Parte del
+arbolado se pospone en esa panorámica. Benimaclet gana 1.002
+vértices en la selección prioritaria. Ondara coincide píxel a
+píxel de día y de noche.
+
+En 160 fotogramas por escena, el p95 de generación de órdenes
+en PC pasó de 19,00 a 17,77 ms en Palma y de 24,36 a 37,89 ms
+en Benimaclet. Dos repeticiones de Benimaclet dieron
+36,19 → 36,54 ms y 24,83 → 21,75 ms. Son medidas de casos concretos, con distinta
+geometría dibujada tras recuperar las superficies. Las
+regresiones comprueban el presupuesto, la conservación de la
+costa, la degradación de precarga al agotarse el espacio y el
+cruce de la línea internacional de cambio de fecha. Pasaron 837
+pruebas y el contraste de las diez interfaces. Queda
+medir la llegada y la presentación en la MGU.
+
 ### Continuidad del terreno durante el zoom
 
 Las respuestas del trabajador tienen un presupuesto de 36.000

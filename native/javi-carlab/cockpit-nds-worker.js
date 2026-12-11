@@ -9,6 +9,7 @@ const { levelCrossings } = require('./navigation-road-crossings');
 const { maxReliefTiles } = require('./navigation-nds-relief');
 
 const networkOrder = ['highway', 'trunk', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse', 'ferry', 'canalLine'];
+const groundMask = new Set(['land', 'sea', 'water', 'coastalWater']);
 function viewBounds(keys) {
     const bounds = { west: 180, east: -180, south: 90, north: -90 };
     for (const id of keys) {
@@ -42,9 +43,48 @@ function coordinates(feature) {
     return values;
 }
 
-function pack(tiles, viewKeys) {
+function writeTerrain(tiles, budget, windowed, priority) {
+    const optional = [];
+    for (const { record, terrain } of tiles) {
+        const base = priority ? terrain.filter(mesh => groundMask.has(mesh.kind)) :
+            windowed ? terrain.filter(mesh => !buildingTerrainKinds.includes(mesh.kind) &&
+            !detailedTerrainKinds.has(mesh.kind)) : terrain;
+        // Keep the entire base of a tile together so its coastline stays valid.
+        const count = base.reduce((sum, strip) => sum + strip.points.length, 0);
+        if (count > budget) continue;
+        budget -= count;
+        record[2] = base.map(coordinates);
+        if (base.length !== terrain.length) optional.push({ record, terrain });
+    }
+    if (priority) optional.sort((a, b) => priority.get(a.record[0]) - priority.get(b.record[0]));
+    for (const { record, terrain } of optional) {
+        const groups = new Map();
+        for (const mesh of terrain) {
+            if (priority ? groundMask.has(mesh.kind) || buildingTerrainKinds.includes(mesh.kind) :
+                !detailedTerrainKinds.has(mesh.kind)) continue;
+            const key = priority ? mesh.kind : 'detail';
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(mesh);
+        }
+        for (const detail of groups.values()) {
+            const count = detail.reduce((sum, strip) => sum + strip.points.length, 0);
+            if (count > budget) continue;
+            budget -= count;
+            record[2] = record[2].concat(detail.map(coordinates));
+        }
+    }
+    for (const kind of buildingTerrainKinds) for (const { record, terrain } of optional) {
+        const buildings = terrain.filter(mesh => mesh.kind === kind);
+        const count = buildings.reduce((sum, strip) => sum + strip.points.length, 0);
+        if (!count || count > budget) continue;
+        budget -= count;
+        record[2] = record[2].concat(buildings.map(coordinates));
+    }
+    return budget;
+}
+
+function pack(tiles, viewKeys, terrainPriority) {
     let roadBudget = 40000;
-    let terrainBudget = 36000;
     const terrainOrder = tiles.map(([id, tile], index) => ({ id, tile, index, level: tileOrigin(id).level }))
         .sort((a, b) => a.level - b.level || a.index - b.index);
     const linesByTile = new Map(), sliced = new Set(), window = viewKeys && viewBounds(viewKeys);
@@ -80,38 +120,22 @@ function pack(tiles, viewKeys) {
             linesByTile.set(id, roads.map(coordinates));
         }
     }
-    const optionalTerrain = [];
     const records = terrainOrder.map(({ id, tile: { terrain } }) => {
-        const lines = linesByTile.get(id) || [];
-        const base = window ? terrain.filter(mesh => !buildingTerrainKinds.includes(mesh.kind) && !detailedTerrainKinds.has(mesh.kind)) : terrain;
-        // Never send a partial land mesh: a dropped strip would look like sea.
-        const count = base.reduce((sum, strip) => sum + strip.points.length, 0);
-        const record = [id, lines, []];
-        if (count <= terrainBudget) {
-            terrainBudget -= count;
-            record[2] = base.map(coordinates);
-            if (base.length !== terrain.length) optionalTerrain.push([record, terrain]);
-        }
+        const record = [id, linesByTile.get(id) || [], []];
         if (sliced.has(id)) record.push(true);
-        return record;
+        return { record, terrain };
     });
-    // Reserve room for all baseline tile meshes before adding detail.
-    for (const [record, terrain] of optionalTerrain) {
-        const detail = terrain.filter(mesh => detailedTerrainKinds.has(mesh.kind));
-        const count = detail.reduce((sum, strip) => sum + strip.points.length, 0);
-        if (count > terrainBudget) continue;
-        terrainBudget -= count;
-        record[2] = record[2].concat(detail.map(coordinates));
-    }
-    // Reserve room for ordinary footprints before adding the specialised classes.
-    for (const kind of buildingTerrainKinds) for (const [record, terrain] of optionalTerrain) {
-        const buildings = terrain.filter(mesh => mesh.kind === kind);
-        const count = buildings.reduce((sum, strip) => sum + strip.points.length, 0);
-        if (!count || count > terrainBudget) continue;
-        terrainBudget -= count;
-        record[2] = record[2].concat(buildings.map(coordinates));
-    }
-    return records;
+    if (requested && Array.isArray(terrainPriority) && terrainPriority.length &&
+        terrainPriority.length <= requested.size && terrainPriority.every(key => requested.has(key))) {
+        const priority = new Map();
+        terrainPriority.forEach((key, index) => {
+            for (const parent of tileParents(key)) if (!priority.has(parent)) priority.set(parent, index);
+        });
+        const visible = records.filter(({ record }) => priority.has(record[0]));
+        const border = records.filter(({ record }) => !priority.has(record[0]));
+        writeTerrain(border, writeTerrain(visible, 36000, true, priority), true);
+    } else writeTerrain(records, 36000, !!window);
+    return records.map(({ record }) => record);
 }
 
 function regionalFallback(keys, result) {
@@ -345,7 +369,7 @@ if (require.main === module && typeof process.send === 'function') {
                 const detail = regionalFallback(request.keys, result);
                 if (detail.length) result = await read(regional.concat(detail), layers);
             } else result = await read(request.keys, layers);
-            const tiles = pack(result.tiles, viewRoads ? request.keys : undefined);
+            const tiles = pack(result.tiles, viewRoads ? request.keys : undefined, request.terrainPriority);
             const coordinates = request.roadNameCentre;
             const centre = request.names === true && viewRoads && Array.isArray(coordinates) && coordinates.length === 2 &&
                 coordinates.every(value => Number.isInteger(value) && Math.abs(value) <= 180e6) ? coordinates : undefined;

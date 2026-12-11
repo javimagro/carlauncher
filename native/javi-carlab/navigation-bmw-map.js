@@ -3,7 +3,7 @@
 const { map } = require('./drivehub-state');
 const { world, geo, cameraProjection, angleDelta, streetPitch } = require('./navigation-map');
 const { createMapLoader } = require('./cockpit-map-loader');
-const { mapDetailLevel, tileWindow, tileOrigin, tileId, buildingTerrainKinds } = require('./cockpit-nds-tiles');
+const { mapDetailLevel, tileWindow, tileOrigin, tileId, tileCorners, buildingTerrainKinds } = require('./cockpit-nds-tiles');
 const { drawMapRoads, drawMapDashedLines, drawMapWatercourses } = require('./navigation-map-roads');
 const { terrainOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, placeLabels,
     surfaceLabels, streetLabels, labelZoomBand, poiMapZoom,
@@ -26,7 +26,27 @@ const streetNameReadZoom = streetLabels.highway.min - labelZoomBand;
 const roadNumberReadZoom = streetLabels.highway.shieldMin - labelZoomBand;
 const surfaceNameZoom = Math.min(...Object.keys(surfaceLabels).map(kind => surfaceLabels[kind].min)) - labelZoomBand;
 const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
+const terrainMargin = 24;
 const terrainInOrder = new WeakMap();
+
+function visibleTerrainKeys(keys, projection) {
+    const left = area.x - terrainMargin, right = area.x + area.w + terrainMargin;
+    const top = area.y - terrainMargin, bottom = area.y + area.h + terrainMargin;
+    const cx = area.x + area.w / 2, cy = area.y + area.h * .65;
+    const ranked = [];
+    for (const key of keys) {
+        const ground = tileCorners(key).map(projection.ground);
+        const points = ground.every(point => point[1] <= projection.near) ? ground.map(projection.display) :
+            projection.clipTriangle(ground.slice(0, 3)).concat(projection.clipTriangle(ground.slice(1)));
+        if (points.length < 3) continue;
+        const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+        const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+        if (minX > right || maxX < left || minY > bottom || maxY < top) continue;
+        const dx = Math.max(minX - cx, cx - maxX, 0), dy = Math.max(minY - cy, cy - maxY, 0);
+        ranked.push({ key, distance: dx * dx + dy * dy });
+    }
+    return ranked.sort((a, b) => a.distance - b.distance || a.key - b.key).map(item => item.key);
+}
 
 function orderedTerrain(terrain) {
     let ordered = terrainInOrder.get(terrain);
@@ -181,7 +201,7 @@ function createBmwMap(invalidate, start) {
     let recording;
     let rawModels, referenceModelCamera, buildings = [], modelView = 0;
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
-    let camera, projection, window, level, windowKey, tileKey, tiles, renderKey, nextReadAt = 0, active = false;
+    let camera, projection, window, level, windowKey, tileKey, tiles, terrainPriority, renderKey, nextReadAt = 0, active = false;
     let ready = false, regional = false;
     function signature(c) {
         const [x, y] = world(c, c.zoom);
@@ -193,7 +213,7 @@ function createBmwMap(invalidate, start) {
         terrainScratch.vertices.length = terrainScratch.screen.length = 0;
         vegetation = createVegetation();
         active = ready = regional = false;
-        windowKey = tileKey = renderKey = tiles = window = projection = undefined;
+        windowKey = tileKey = renderKey = tiles = terrainPriority = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
         rawModels = referenceModelCamera = undefined;
@@ -232,6 +252,7 @@ function createBmwMap(invalidate, start) {
                 }
                 tiles = nextTiles;
             }
+            terrainPriority = visibleTerrainKeys(nextTiles, projection);
             tileKey = nextTileKey;
         }
         nextReadAt = now + 250;
@@ -252,6 +273,7 @@ function createBmwMap(invalidate, start) {
             return ids;
         }, []) : undefined;
         source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed,
+            terrainPriority,
             regionalPlaces: detailed && camera.zoom < placeLabels.municipality.min - labelZoomBand,
             roadNameCentre, poiKeys, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetNameReadZoom,
             models, modelCamera, modelView: models ? modelView : undefined,
