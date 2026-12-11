@@ -6,7 +6,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { createAAUI } = require('../../native/javi-carlab/aa-ui');
 const { drawAA, drawSettings, drawMenu, layout, menuActions, connectionAnimationActive } = require('../../native/javi-carlab/aa-view');
 const { map, home, viewport, preconditioningButton, energyBar } = require('../../native/javi-carlab/drivehub-state');
-const { toggle } = require('../../native/javi-carlab/navigation-view');
+const formerDiagnosticsButton = { x: map.x + map.w - 186, y: map.y + 10 };
 const { geometry, resolveGeometry, fitGeometry } = require('../../native/javi-carlab/aa-frame');
 const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
 function fixture() {
@@ -18,12 +18,109 @@ function fixture() {
         setInputFocus(on) { calls.push(['focus', on]); }, touch(phase, point) { calls.push(['touch', phase, point]); },
         controller(event) { calls.push(['controller', event]); }, close() { calls.push(['close']); }
     };
-    const ui = createAAUI(adapter, () => {}, message => calls.push(['notice', message]), action => calls.push(['action', action]),
+    const ui = createAAUI(adapter, () => {}, action => calls.push(['action', action]),
         undefined, open => calls.push(['list', open]));
     return { adapter, ui, state, calls, refresh: () => change(), frame: value => { frame = value; } };
 }
 const tap = (ui, box) => { ui.touch('down', box.x + box.w / 2, box.y + box.h / 2); ui.touch('up', box.x + box.w / 2, box.y + box.h / 2); };
 const choose = (ui, action) => { if (!ui.state.menu) tap(ui, layout.settings); tap(ui, layout[action]); };
+test('unavailable AA remains a selectable waiting screen', () => {
+    const chosen = [];
+    const ui = createAAUI(null, null, source => chosen.push(source), 'bmw');
+    ui.update(true, false);
+    choose(ui, 'aa');
+    assert.deepEqual(chosen, ['aa']);
+    assert.equal(ui.state.source, 'aa');
+    assert.equal(ui.status().state, 'unavailable');
+    assert.equal(ui.connectionElapsed(1000), 0);
+    assert.equal(ui.connectionElapsed(1500), 500);
+    ui.close();
+});
+
+test('both settings panels fade out a running toast before opening and cancel the request on Back', async t => {
+    for (const [heading, target] of [
+        ['Ajustes de pantalla', [layout.settings.x + 19, layout.settings.y + 20]],
+        ['Ajustes', [map.x + 42, map.y + 38]]
+    ]) await t.test(heading, t => {
+        t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+        const drawText = Recorder.prototype.text, setAlpha = Recorder.prototype.alpha;
+        const createSession = require('../../native/javi-carlab/drivehub-session');
+        let drawing = [], frame = [], alpha = 1;
+        t.mock.method(Recorder.prototype, 'alpha', function (value) {
+            alpha = value; return setAlpha.call(this, value);
+        });
+        t.mock.method(Recorder.prototype, 'text', function (label, ...args) {
+            drawing.push({ label, alpha }); return drawText.call(this, label, ...args);
+        });
+        const gpu = new EventEmitter();
+        Object.assign(gpu, { place() {}, claim() {}, show() {}, grab() {}, close() {}, frame() {
+            frame = drawing; drawing = []; alpha = 1;
+        } });
+        const session = createSession(gpu, { fixture: {}, area: () => ({ scale: 1 }) });
+        t.after(() => session.close());
+        gpu.emit('ready', {}, { controller: true, touch: true, video: true });
+        session.show(true);
+        gpu.emit('state', { onScreen: true });
+        const press = (x, y) => { gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); };
+        const notice = () => frame.find(entry => entry.label.includes('Esperando el estado'));
+        const settings = () => frame.some(entry => entry.label === heading);
+
+        press(preconditioningButton.x + 16, preconditioningButton.y + 20);
+        t.mock.timers.tick(66);
+        assert.equal(notice().alpha, 1);
+        press(...target);
+        t.mock.timers.tick(66);
+        assert.ok(notice().alpha > 0 && notice().alpha < 1);
+        assert.equal(settings(), false);
+        gpu.emit('ccu', { back: true });
+        t.mock.timers.tick(231);
+        assert.equal(notice(), undefined);
+        assert.equal(settings(), false);
+
+        press(preconditioningButton.x + 16, preconditioningButton.y + 20);
+        t.mock.timers.tick(33);
+        press(...target);
+        for (let frame = 0; frame < 10; frame++) t.mock.timers.tick(33);
+        assert.equal(notice(), undefined);
+        assert.equal(settings(), true);
+    });
+});
+
+test('vehicle diagnostics scroll to the final readouts without a map button', async t => {
+    const createSession = require('../../native/javi-carlab/drivehub-session');
+    const gpu = new EventEmitter(), frames = [];
+    Object.assign(gpu, { place() {}, claim() {}, show() {}, grab() {}, frame(cv) {
+        frames.push(cv.words().slice());
+    }, close() {} });
+    const session = createSession(gpu, { diagnostics: true, fixture: {}, area: () => ({ scale: 1 }) });
+    t.after(() => session.close());
+    gpu.emit('ready', {}, { touch: true, video: true });
+    session.show(true);
+    gpu.emit('state', { onScreen: true });
+    session.telemetry([], null);
+    await delay(70);
+    const first = frames.at(-1);
+    for (let i = 0; i < 2; i++) {
+        gpu.emit('touch', 'down', map.x + 450, map.y + 410);
+        gpu.emit('touch', 'move', map.x + 450, map.y + 97);
+        gpu.emit('touch', 'up', map.x + 450, map.y + 97);
+    }
+    await delay(70);
+    assert.notDeepEqual(frames.at(-1), first);
+    let title, last, mapButton;
+    const cv = new Recorder(1960, 520), draw = cv.text.bind(cv);
+    cv.text = (text, x, y, size, ...other) => {
+        if (text === 'LECTURAS DEL COCHE') title = size;
+        if (text === 'TDT · fotogramas / cola / pausas') last = size;
+        if (text === 'Mapa') mapButton = true;
+        return draw(text, x, y, size, ...other);
+    };
+    const { drawHome, clampDiagnosticOffset } = require('../../native/javi-carlab/drivehub-view');
+    drawHome(cv, { selected: 0 }, 0, { diagnostics: true, diagnosticOffset: clampDiagnosticOffset(100), energy: [] }, () => null, 0);
+    assert.equal(title, 22);
+    assert.equal(last, 17);
+    assert.equal(mapButton, undefined);
+});
 test('source selection ignores rotation and button releases from outside the controller lease', () => {
     const f = fixture();
     f.ui.update(true, false);
@@ -63,25 +160,29 @@ test('a radar uses free AA margins and reserves space at full size with matching
     const f = fixture();
     f.ui.update(true, false);
     const alert = { kind: 'fixed_speed_camera', limit: 90, speed: 96, metres: 320, speeding: true };
-    for (const dimensions of [geometry, resolveGeometry({ display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580 })]) {
+    const panoramic = resolveGeometry({ display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580 });
+    for (const { dimensions, box, reserve } of [
+        { dimensions: geometry, box: { ...map, h: 568 }, reserve: false },
+        { dimensions: panoramic, box: map, reserve: true }
+    ]) {
         f.frame({ id: 8, geometry: dimensions });
-        const baseline = fitGeometry(map, dimensions);
-        const { draws } = recordAA(f.ui, 1000, map, alert);
+        const baseline = fitGeometry(box, dimensions);
+        const { draws } = recordAA(f.ui, 1000, box, alert);
         const [, , x, y, w, h] = draws.find(op => op[0] === 'video');
         const [, bx, by, bw, bh] = draws.find(op => op[0] === 'card');
-        assert.ok(bx >= map.x && by >= map.y && bx + bw <= map.x + map.w && by + bh <= map.y + map.h);
+        assert.ok(bx >= box.x && by >= box.y && bx + bw <= box.x + box.w && by + bh <= box.y + box.h);
         assert.ok(by + bh <= y || bx + bw <= x, 'phone-owned pixels remain fully visible');
-        if (dimensions === geometry) assert.equal(y, baseline.y, 'preserve the original projection when the margin fits');
+        if (!reserve) assert.equal(y, baseline.y, 'preserve the original projection when the margin fits');
         else assert.ok(y > baseline.y);
         const before = f.calls.filter(v => v[0] === 'touch').length;
         tap(f.ui, { x: bx, y: by, w: bw, h: bh });
         assert.equal(f.calls.filter(v => v[0] === 'touch').length, before);
         f.ui.touch('down', x + w / 2, y + h / 2);
         assert.deepEqual(f.calls.at(-1), ['touch', 'down', { x: dimensions.w / 2, y: dimensions.y + dimensions.h / 2 }]);
-        recordAA(f.ui, 1001, map, alert);
+        recordAA(f.ui, 1001, box, alert);
         assert.equal(f.calls.at(-1)[1], 'down');
-        recordAA(f.ui, 1002);
-        if (dimensions !== geometry) assert.equal(f.calls.at(-1)[1], 'cancel');
+        recordAA(f.ui, 1002, box);
+        if (reserve) assert.equal(f.calls.at(-1)[1], 'cancel');
         f.ui.touch('up', x + w / 2, y + h / 2);
     }
     f.ui.close();
@@ -210,13 +311,14 @@ test('AA uses the whole left panel and the same settings dialog opens from all t
     assert.deepEqual(layout.content, map);
     for (const button of [home, preconditioningButton, layout.settings]) {
         assert(button.x >= energyBar.x && button.x + button.w <= energyBar.x + energyBar.w);
-        assert(button.y >= viewport.y + viewport.h && button.y + button.h <= energyBar.y + energyBar.h);
-        assert(button.x >= map.x + map.w);
+        assert(button.y >= map.y + map.h && button.y + button.h <= energyBar.y + energyBar.h);
+        assert(button.x + button.w <= viewport.x);
     }
     const boxes = menuActions.map(id => layout[id]);
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => assert(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y)));
     boxes.forEach(box => assert(box.x >= map.x && box.x + box.w <= map.x + map.w && box.y >= map.y && box.y + box.h <= map.y + map.h));
-    const draws = [], cv = { fillRect() {}, circle() {}, arc() {}, polyline() {}, roundRect() {}, strokeRoundRect() {}, text(...args) { draws.push(['text', ...args]); }, video(...args) { draws.push(['video', ...args]); } };
+    const draws = [], cv = new Recorder(1960, 572);
+    for (const op of ['text', 'video']) cv[op] = (...args) => draws.push([op, ...args]);
     drawAA(cv, f.ui, true);
     const video = draws.find(x => x[0] === 'video'); assert.equal(video[1], 7);
     assert(Math.abs(video[4] / video[5] - 1920 / 560) < 1e-8);
@@ -377,11 +479,20 @@ test('session routes AA settings to Datos/home without hidden BMW hotspots and r
     session.telemetry([], null); await delay(70);
     assert(f.calls.some(x => x[0] === 'visible' && x[1]));
     const touch = box => { gpu.emit('touch', 'down', box.x + 5, box.y + 5); gpu.emit('touch', 'up', box.x + 5, box.y + 5); };
-    touch(toggle); touch(preconditioningButton);
+    touch(formerDiagnosticsButton);
     assert.equal(exits, 0, 'old BMW controls must have no invisible hotspots over AA');
     touch(layout.settings); touch(layout.diagnostics); await delay(60); assert.deepEqual(f.calls.filter(x => x[0] === 'visible').at(-1), ['visible', false]);
-    touch(toggle); await delay(60); assert.deepEqual(f.calls.filter(x => x[0] === 'visible').at(-1), ['visible', true]);
-    touch(home); assert.equal(exits, 1);
+    touch(layout.settings); touch(layout.aa); await delay(60); assert.deepEqual(f.calls.filter(x => x[0] === 'visible').at(-1), ['visible', true]);
+    touch(layout.settings); touch(home);
+    assert.equal(exits, 0);
+    assert.deepEqual(f.calls.filter(x => x[0] === 'visible').at(-1), ['visible', false]);
+    touch(layout.settings); touch(layout.diagnostics); touch(home);
+    assert.equal(exits, 0, 'home leaves Datos and restores the map');
+    touch(home); assert.equal(exits, 0, 'a tap on the main map keeps the launcher open');
+    gpu.emit('touch', 'down', home.x + 5, home.y + 5);
+    await delay(675);
+    gpu.emit('touch', 'up', home.x + 5, home.y + 5);
+    assert.equal(exits, 1, 'holding home retains the native exit from the main map');
     gpu.emit('state', { onScreen: false }); assert.deepEqual(f.calls.filter(x => x[0] === 'visible').at(-1), ['visible', false]);
 });
 
@@ -413,7 +524,7 @@ test('session saves the last selected view and restores Datos without arming And
     const reopened = fixture(), second = open(reopened);
     await delay(100);
     assert(!reopened.calls.some(x => x[0] === 'visible' && x[1]));
-    second.press(toggle);
+    second.press(layout.settings); second.press(layout.aa);
     await second.session.close();
     assert.equal((await fs.readFile(file, 'utf8')).trim(), 'aa');
 });

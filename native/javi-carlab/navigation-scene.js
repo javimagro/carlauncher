@@ -2,17 +2,19 @@
 
 const layout = require('./navigation-layout');
 const { navigationMarkerScale } = require('./navigation-vehicle-marker');
-const { fit, project } = require('./navigation-map');
-const { localPoiStyle, localPoiFilter, poiVisible, mapPoiQueryZoom } = require('./map-style');
+const { fit, cameraProjection } = require('./navigation-map');
+const { localPoiStyle, localPoiFilter, poiVisible, mapPoiQueryZoom, poiZoomFade } = require('./map-style');
 const { distance } = require('./navigation-model');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
 const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
 const poiTypes = { charger: 'Cargadores', parking: 'Aparcamientos', fuel: 'Gasolineras', poi: 'Otros puntos de BMW' };
 const noPoints = [];
 const siteOffsets = [-32, 32, -52, 52];
+const offsetSiteGlyphs = new Set(['shopping', 'amusement-park', 'harbor', 'library', 'culture']);
 const motorwayExitHeight = 32;
-const nearPoi = (p, point) => Math.abs(p.latitude - point.latitude) < .00014 &&
-    Math.abs(p.longitude - point.longitude) < .00020;
+const poiMatchMetres = 20;
+const poiNames = new Map();
+const maxPoiNames = 256;
 function switching(s) {
     const data = s.controls || {};
     return data.status === 'guiding' && data.managed && data.managed.key !== (s.nav || {}).routeKey;
@@ -86,8 +88,52 @@ function nextMotorwayExit(s, points) {
 function detailReduction(s) {
     return s.panel === 'none' && s.follow ? s.drivingDetailReduction || 0 : 0;
 }
-function secondaryPoiOpacity(zoom, minimum, reduction) {
-    return zoom < minimum ? 0 : Math.max(0, Math.min(1, 1 + (zoom - minimum - reduction) / .35));
+function poiOpacity(zoom, full, reduction) {
+    const end = full + reduction;
+    return zoom >= end ? 1 : Math.max(0, 1 + (zoom - end) / poiZoomFade);
+}
+function poiNameKey(point) {
+    if (typeof point.name !== 'string') return;
+    let name = poiNames.get(point.name);
+    if (name === undefined) {
+        name = point.name.normalize('NFD').toLowerCase().replace(/[\u0300-\u036f.'’]/g, '').trim().replace(/\s+/g, ' ');
+        if (poiNames.size === maxPoiNames) poiNames.delete(poiNames.keys().next().value);
+        poiNames.set(point.name, name);
+    }
+    return name && point.kind + ':' + name;
+}
+function combinePois(markers, local) {
+    if (!markers.length) return local;
+    if (!local.length) return markers.filter(point => point.opacity !== 0);
+    const byName = new Map(), matches = new Map();
+    for (const point of markers) {
+        const key = point.action && !point.guidedExit && poiNameKey(point);
+        if (!key) continue;
+        if (!byName.has(key)) byName.set(key, []);
+        byName.get(key).push(point);
+    }
+    if (byName.size) {
+        for (const point of local) {
+            if (point.glyph === 'motorway-exit') continue;
+            const sameName = byName.get(poiNameKey(point));
+            if (!sameName) continue;
+            const nearby = sameName.filter(other => distance(other, point) <= poiMatchMetres);
+            for (const other of nearby)
+                matches.set(other, nearby.length === 1 && !matches.has(other) ? point : undefined);
+        }
+    }
+    if (!matches.size) return markers.concat(local).filter(point => point.opacity !== 0);
+    const replaced = new Set();
+    for (const [other, point] of matches) {
+        if (!point) continue;
+        if (point.hidden) replaced.add(other);
+        else if (other.ambient) {
+            // Keep the NDS marker and touch identity when the OAP detail becomes available.
+            point.mapPoiId = other.id;
+            replaced.add(other);
+        } else replaced.add(point);
+    }
+    return markers.concat(local).filter(point => point.opacity !== 0 && !replaced.has(point));
 }
 function markers(s, localPois = noPoints) {
     if (s.panel === 'map-place') return s.pointCard ? [s.pointCard.point] : [];
@@ -105,45 +151,34 @@ function markers(s, localPois = noPoints) {
     // Search results can otherwise still contain just a name and a distance.
     if (s.panel === 'none' && s.camera && s.camera.zoom >= 14) {
         const enabled = category => poiVisible(category, s.preferences);
-        function overlayEnabled(point) {
-            if (!enabled(point.type)) return false;
-            if (point.type !== 'poi' && point.type !== 'parking') return true;
-            return !localPois.some(local => {
-                if (!nearPoi(local, point) || !local.name || !point.name || local.name.toLowerCase() !== point.name.toLowerCase()) return false;
-                const style = localPoiStyle(local);
-                return style && style.type === point.type && !enabled(localPoiFilter(style));
-            });
-        }
         const results = s.controls && s.controls.results || [];
-        for (const result of results.filter(p => poiKinds[p.type] && p.positionState === 'ready' && valid(p) && overlayEnabled(p)).slice(0, 10)) {
+        for (const result of results.filter(p => poiKinds[p.type] && p.positionState === 'ready' && valid(p) && enabled(p.type)).slice(0, 10)) {
             const kind = poiKinds[result.type];
-            if (!list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
+            if (!list.some(p => p.action && p.id === result.id))
                 list.push(Object.assign({ kind, action: 'result:' + result.id }, result));
         }
         const reduction = detailReduction(s), zoom = s.camera.zoom;
         for (const result of s.mapPois || []) {
             const kind = poiKinds[result.type];
-            const opacity = reduction && (kind === 'parking' || kind === 'poi') ? secondaryPoiOpacity(zoom, mapPoiQueryZoom, reduction) : 1;
-            if (opacity && kind && overlayEnabled(result) && !list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
+            const opacity = poiOpacity(zoom, mapPoiQueryZoom, kind === 'parking' || kind === 'poi' ? reduction : 0);
+            if (kind && enabled(result.type) && !list.some(p => p.action && p.id === result.id))
                 list.push(Object.assign({ kind, ambient: true, action: 'map-poi:' + result.id, opacity }, result));
         }
-        const resolved = list.slice();
         const guided = enabled('motorway-exit') && nextMotorwayExit(s, localPois);
         if (guided) {
             const firstAmbient = list.findIndex(marker => marker.ambient);
             list.splice(firstAmbient < 0 ? list.length : firstAmbient, 0, Object.assign(localMarker(guided), { guidedExit: true }));
         }
+        const local = [];
         for (const result of localPois) {
             const style = localPoiStyle(result);
-            if (result === guided || !style || !enabled(localPoiFilter(style)) || zoom < style.min || !valid(result)) continue;
-            const opacity = reduction && style.priority < 75 && style.glyph !== 'motorway-exit' ?
-                secondaryPoiOpacity(zoom, style.min, reduction) : 1;
-            if (!opacity) continue;
-            const kind = poiKinds[style.type];
-            const duplicate = style.glyph !== 'motorway-exit' && resolved.some(p => p.kind === kind && (p.action || p.ambient) &&
-                nearPoi(p, result));
-            if (!duplicate) list.push(Object.assign(localMarker(result, style), { opacity }));
+            if (result === guided || !style || !valid(result)) continue;
+            const hidden = !enabled(localPoiFilter(style));
+            const opacity = hidden ? 0 : poiOpacity(zoom, style.min,
+                style.priority < 75 && style.glyph !== 'motorway-exit' ? reduction : 0);
+            if (opacity || list.length) local.push(Object.assign(localMarker(result, style), { opacity, hidden }));
         }
+        return combinePois(list, local);
     }
     return list;
 }
@@ -151,16 +186,13 @@ function localMarker(result, style = localPoiStyle(result)) {
     return Object.assign({ kind: poiKinds[style.type], glyph: style.glyph, categoryLabel: style.label,
         priority: style.priority, ambient: true, action: 'local-poi:' + result.id }, result);
 }
-function placedMarkers(s, screen, localPois) {
+function markerTop(marker, lifted) {
+    return lifted ? 52 : marker.glyph === 'motorway-exit' ? motorwayExitHeight : 22;
+}
+function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
     const box = layout.viewport(s), placed = [], raised = [];
     const vehicle = s.panel === 'none' && s.visualLocation ? screen(s.visualLocation) : null;
     const markerScale = navigationMarkerScale(s.orientation);
-    const panel = layout.panel(s), eta = layout.eta();
-    const ambientObstacles = s.nav && s.nav.state === 'active' ? [eta] : [];
-    if (!s.nav || s.nav.state !== 'active' || !s.nav.instruction) {
-        ambientObstacles.push({ x: panel.x, y: panel.y, w: layout.searchWidth,
-            h: 52 + (s.quickDestinations || []).length * 51 });
-    } else ambientObstacles.push({ x: panel.x, y: panel.y, w: layout.searchWidth, h: 88 });
     let ambient = 0;
     const perGlyph = new Map();
     const numberedExits = new Set();
@@ -174,22 +206,23 @@ function placedMarkers(s, screen, localPois) {
         let x = anchorX;
         const exit = marker.glyph === 'motorway-exit';
         const lifted = !exit && s.camera.perspective && (marker.ambient || ['charge', 'parking'].includes(marker.kind)) && y >= box.y + 52;
+        const top = markerTop(marker, lifted);
+        const covered = x => overlays.some(o => x + 22 > o.x && x - 22 < o.x + o.w &&
+            y + 22 > o.y && y - top < o.y + o.h);
         const glyphCount = perGlyph.get(marker.glyph) || 0;
         if (marker.ambient) {
             if (ambient >= 12 || marker.category && glyphCount >= 3 || y < box.y + 54) continue;
             if (exit && marker.exitNumber && numberedExits.has(marker.name)) continue;
-            const clear = x => inside(x) && !ambientObstacles.some(o => x + 20 > o.x && x - 20 < o.x + o.w &&
-                y + 20 > o.y && y - (lifted ? 48 : exit ? motorwayExitHeight : 20) < o.y + o.h) &&
+            const clear = x => inside(x) && !covered(x) &&
                 !(vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale) &&
                 !placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54);
             if (!clear(x)) {
-                if (!marker.guidedExit && marker.glyph !== 'shopping' && marker.glyph !== 'amusement-park' &&
-                    marker.glyph !== 'harbor') continue;
+                if (!marker.guidedExit && !offsetSiteGlyphs.has(marker.glyph)) continue;
                 const offset = siteOffsets.find(dx => clear(anchorX + dx));
                 if (offset === undefined) continue;
                 x += offset;
             }
-        }
+        } else if (covered(x)) continue;
         if (lifted && raised.some(p => Math.abs(x - p[0]) < 40 && Math.abs(y - p[1]) < 42)) continue;
         if (marker.ambient) ambient++;
         if (marker.category) perGlyph.set(marker.glyph, glyphCount + 1);
@@ -201,12 +234,12 @@ function placedMarkers(s, screen, localPois) {
     }
     return placed;
 }
-function hits(s, localPois) {
+function hits(s, localPois, overlays) {
     if (!s.camera) return [];
-    return placedMarkers(s, marker => project(marker, s.camera), localPois)
+    return placedMarkers(s, cameraProjection(s.camera).screen, localPois, overlays)
         .filter(p => p.marker.action && (p.marker.opacity === undefined || p.marker.opacity >= .35))
         .map(({ marker, x, y, lifted }) => {
-            const top = lifted ? 52 : marker.glyph === 'motorway-exit' ? motorwayExitHeight : 22;
+            const top = markerTop(marker, lifted);
             return { id: s.panel === 'route' ? 'marker:' + marker.action : marker.action, x: x - 22, y: y - top, w: 44, h: top + 22 };
         });
 }

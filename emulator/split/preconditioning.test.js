@@ -254,6 +254,7 @@ test('assistant, HV and exit share a centered multiline toast with severity colo
     t.after(() => session.close());
     gpu.emit('ready', {}, { touch: true }); session.show(true);
     await flush();
+    gpu.emit('state', { onScreen: true }); t.mock.timers.tick(33);
     const tap = (x, y) => { gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y); t.mock.timers.tick(33); };
     function toast(color) {
         const card = rectangles.find((r) => r.w >= 500 && r.w <= map.w / 2 && r.h >= 84 && r.color === '#000000' &&

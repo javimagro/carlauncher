@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { URL } = require('url');
 const { execFile, fork } = require('child_process');
 const displayProfile = require('./display-profile');
 if (process.env.JAVI_DRIVEHUB_TALL === '1' && !displayProfile.selectEnvironment(process.env)) {
@@ -9,12 +10,12 @@ if (process.env.JAVI_DRIVEHUB_TALL === '1' && !displayProfile.selectEnvironment(
 }
 const record = require('./vendor/kit_record.js');
 const createSession = require('./drivehub-session.js');
+const { createAudioOrchestrator } = require('./audio-orchestrator');
 const { listen } = require('./controller-input.js');
 const { createLease, createGateProbe, captureReason, projectionBlocker } = require('./controller-lease.js');
 const { createInstallation } = require('./installation.js');
 const { parseContext, isLauncher, isPhoneOverlay, openContext } = require('./home-context.js');
 const { consume: consumeTelemetry } = require('./telemetry-input.js');
-const { consume: consumeRadio } = require('./radio-model.js');
 const { consume: consumeNavigation } = require('./navigation-model.js');
 const { appUid, authorizeApp } = require('./drivehub-uplink.js');
 const { width, height } = require('./drivehub-state.js');
@@ -27,7 +28,7 @@ const { createInput: createAAInput } = require('./aa-input-process');
 const { climateClient } = require('./renderer-climate');
 const { RenderClient } = require('/var/opt/mgu-render/current/mgu_render_client.js');
 const nativeAudio = require('./tdt-bmw-bridge');
-const bmwAudio = nativeAudio.createBridge((message) => audio.send(message));
+const bmwAudio = nativeAudio.createBridge((message) => audio.send(message), () => session.nativeSampleChanged());
 const recordTdt = require('./tdt-trace').createTrace('/run/javi-carlab/tdt-audio.jsonl', console);
 
 const launcherId = 'javi_carlauncher';
@@ -138,7 +139,10 @@ const androidAuto = createAndroidAuto(gpu, {
     createFocus: underlay.acquire,
     vehicleReadings: () => session.aaVehicleReadings()
 });
+const mediaOutput = tdtAudio !== 'off' && { command: path.join(__dirname, 'bin/tdt-pcm'), args: [tdtAudio], handshake: true, bmwFocus: true };
+const mix = mediaOutput && createAudioOrchestrator('/run/javi-carlab', mediaOutput, console);
 const session = createSession(gpu, {
+    audioPolicy: mix || null,
     createNavigationMap: createBmwMap,
     navigationRenderTrace: process.env.JAVI_NAV_RENDER_TRACE === '1' ?
         frames => console.info('BMWLauncher mapa-render ' + JSON.stringify({ pid: process.pid, frames })) : undefined,
@@ -148,8 +152,14 @@ const session = createSession(gpu, {
     useOap: true,
     autoStartRadio: true,
     preconditioningCommand(command) { return launcherVisible && screenConfirmed && telemetry.send(JSON.stringify(command) + '\n'); },
-    radioCommand(command) { return radio.send(JSON.stringify(command) + '\n'); },
-    radioFile: path.join(dataDirectory, 'radio.json'),
+    radioFile: path.join(dataDirectory, 'radio-ip.json'),
+    radioGuide: downloadAsApp,
+    radioPlayback: {
+        ffmpeg: path.join(__dirname, 'bin/ffmpeg'),
+        caFile: path.join(__dirname, 'bin/ca-certificates.crt'),
+        proxy: startRadioProxy,
+        audio: mix && mix.outlet('radio', mediaOutput)
+    },
     screenFile: path.join(dataDirectory, 'screen-view'),
     navigationCommand(command) { return launcherVisible && screenConfirmed && navigation.send(JSON.stringify(command) + '\n'); },
     loadCockpit,
@@ -191,12 +201,14 @@ const session = createSession(gpu, {
     assistantNetwork: async () => ({ uid: await onlineApp(), uplink: true }),
     assistantAudio: {
         ffmpeg: path.join(__dirname, 'bin/ffmpeg'),
-        playback: tdtAudio !== 'off' && { command: path.join(__dirname, 'bin/tdt-pcm'), args: [tdtAudio], handshake: true, bmwFocus: true },
+        playback: mix && mix.outlet('assistant', mediaOutput),
         // Never select a telephone/emergency capture channel by guesswork. Set only after an ENET validation.
         capture: process.env.JAVI_ASSISTANT_CAPTURE_DEVICE && fs.existsSync('/usr/bin/arecord') ? {
             command: '/usr/bin/arecord', args: ['-q', '-D', process.env.JAVI_ASSISTANT_CAPTURE_DEVICE, '-t', 'raw', '-f', 'S16_LE', '-r', '24000', '-c', '1']
         } : null
     },
+    radarAudio: mix && { ffmpeg: path.join(__dirname, 'bin/ffmpeg'), playback: mix.outlet('radar', mediaOutput) },
+    radarAudioError: reason => console.warn('BMWLauncher: aviso de radar sin salida: ' + reason),
     tdtDirectory: dataDirectory,
     tdtMediaset: resolveTdtMediaset,
     tdtPlayback: {
@@ -208,7 +220,7 @@ const session = createSession(gpu, {
         caFile: path.join(__dirname, 'bin/ca-certificates.crt'),
         proxy: startTdtProxy,
         get: downloadAsApp,
-        audio: tdtAudio !== 'off' && { command: path.join(__dirname, 'bin/tdt-pcm'), args: [tdtAudio], handshake: true, bmwFocus: true }
+        audio: mix && mix.outlet('tv', mediaOutput)
     },
     get: downloadAsApp,
     area(screen, info) {
@@ -246,10 +258,15 @@ const navigation = listen('/run/javi-carlab/navigation.sock', session.navigation
     (err) => console.warn('BMWLauncher: navegación OAP: ' + err.code),
     consumeNavigation, () => session.navigation(null));
 
-const radio = listen('/run/javi-carlab/radio.sock', session.radio,
-    (err) => console.warn('BMWLauncher: radio OAP: ' + err.code), consumeRadio, () => session.radio(null));
-const audio = listen('/run/javi-carlab/audio.sock', bmwAudio.receive,
-    (err) => console.warn('BMWLauncher: audio BMW: ' + err.code), nativeAudio.consume, bmwAudio.disconnected);
+const audio = listen('/run/javi-carlab/audio.sock', message => {
+    if (message && message.state === 'interruptions') {
+        session.audioInterruptions(message);
+        bmwAudio.sampleRoute(message.sampleRoute, message.sampleRouteAt);
+    } else bmwAudio.receive(message);
+}, (err) => console.warn('BMWLauncher: audio BMW: ' + err.code), nativeAudio.consume, () => {
+    bmwAudio.disconnected();
+    session.audioInterruptions(null);
+});
 
 function networkError(code) {
     return Object.assign(new Error(code), { code });
@@ -288,16 +305,29 @@ async function downloadAsApp(url, limit, timeout = 36000, owner) {
     });
 }
 
-async function startTdtProxy() {
-    const uid = await onlineApp();
+function startRadioProxy(owner, streams) {
+    const ports = streams.map(value => new URL(value)).filter(url => url.port).map(url => url.origin);
+    return startTdtProxy(owner, ports);
+}
+
+async function startTdtProxy(owner, ports) {
+    const uid = await onlineApp(owner);
+    if (owner && owner.cancelled) throw networkError('CANCELLED');
     return new Promise((resolve, reject) => {
-        const worker = fork(path.join(__dirname, 'tdt-proxy.js'), [], { uid, gid: uid, silent: true });
+        const worker = fork(path.join(__dirname, 'tdt-proxy.js'), ports || [], { uid, gid: uid, silent: true });
         const close = () => { if (worker.connected) worker.disconnect(); worker.kill(); };
-        const timer = setTimeout(() => { close(); reject(networkError('UPLINK_WORKER')); }, 4000);
-        worker.on('error', reject);
-        worker.once('exit', () => { clearTimeout(timer); reject(networkError('UPLINK_WORKER')); });
-        worker.once('message', (network) => {
+        function cleanup() {
             clearTimeout(timer);
+            if (owner) owner.removeListener('cancel', cancel);
+        }
+        function fail(error) { cleanup(); close(); reject(error); }
+        function cancel() { fail(networkError('CANCELLED')); }
+        const timer = setTimeout(() => fail(networkError('UPLINK_WORKER')), 4000);
+        if (owner) owner.once('cancel', cancel);
+        worker.once('error', fail);
+        worker.once('exit', () => fail(networkError('UPLINK_WORKER')));
+        worker.once('message', (network) => {
+            cleanup();
             resolve({ uid, url: network.url, dashUrl: network.dashUrl, close });
         });
     });
@@ -434,7 +464,6 @@ async function poll() {
                 const uid = installed.uid;
                 if (uid) {
                     input.setOwner(uid);
-                    radio.setOwner(uid);
                     audio.setOwner(uid);
                 }
             }
@@ -507,7 +536,6 @@ function shutdown(code) {
     input.close();
     telemetry.close();
     navigation.close();
-    radio.close();
     bmwAudio.stop();
     audio.close();
     // Preserve the process long enough to observe format restoration and the
@@ -516,7 +544,7 @@ function shutdown(code) {
         console.warn('BMWLauncher: cierre de Android Auto sin confirmar');
         process.exit(1);
     }, 15000);
-    session.close().then(() => {
+    Promise.all([session.close(), mix && mix.close()]).then(() => {
         clearTimeout(deadline); process.exit(code);
     }, () => {
         clearTimeout(deadline);

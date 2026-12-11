@@ -77,14 +77,21 @@ function memberRequests(keys, index, useParentIndex) {
     return { files, associated };
 }
 
-function readTileReply(buffer, requested, landCover, viewRoads, member) {
+function readTileReply(buffer, requested, landCover, viewRoads, member, interrupted) {
     const results = new Map();
     let at = 0;
     while (at < buffer.length) {
-        if (buffer.length - at < 8) throw Error('NDS reply header');
+        if (buffer.length - at < 8) {
+            if (interrupted) break;
+            throw Error('NDS reply header');
+        }
         const key = buffer.readInt32LE(at), size = buffer.readUInt32LE(at + 4);
         at += 8;
-        if (!requested.has(key) || !size || at + size > buffer.length) throw Error('NDS reply size');
+        if (!requested.has(key) || !size) throw Error('NDS reply size');
+        if (at + size > buffer.length) {
+            if (interrupted) break;
+            throw Error('NDS reply size');
+        }
         const blob = buffer.subarray(at, at + size);
         const tile = { roads: [], terrain: [] };
         try {
@@ -96,7 +103,7 @@ function readTileReply(buffer, requested, landCover, viewRoads, member) {
                     if (road.numberId) road.numberKey = region + ':' + road.numberId;
                 }
             }
-        } catch (_) { /* Keep independent groups. */ }
+        } catch (_) { tile.linesIncomplete = viewRoads; }
         try { tile.terrain = decodeTerrain(blob, key, landCover, viewRoads, tile.roads); }
         catch (_) { tile.terrainIncomplete = viewRoads; }
 
@@ -118,10 +125,13 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
     const routingCache = new Map();
     let routingPoints = 0;
     function clearRouting() { routingCache.clear(); routingPoints = 0; }
-    function run(args, timeout = 1250) {
+    function run(args, timeout = 1250, keepPartial = false) {
         return new Promise((resolve, reject) => {
-            exec(binary, args, { encoding: 'buffer', maxBuffer: maxBytes, timeout, windowsHide: true },
-                (error, output) => error ? reject(Error('NDS auxiliary read')) : resolve(output));
+            exec(binary, args, { encoding: 'buffer', maxBuffer: maxBytes, timeout, windowsHide: true }, (error, output) => {
+                if (error && (!keepPartial || !Buffer.isBuffer(output) || !output.length))
+                    return reject(Error('NDS auxiliary read'));
+                resolve(keepPartial ? { buffer: output, interrupted: !!error } : output);
+            });
         });
     }
     const readModels = createModelSource(run);
@@ -224,15 +234,28 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             else missing.add(key);
         }
         const { files, associated } = memberRequests(missing, catalog.rows, windowedRoads);
-        const found = new Map(), incomplete = new Set();
+        const found = new Map(), incomplete = new Set(), incompleteLines = new Set();
+        function markUnfinished(batch, reply) {
+            for (const key of batch) {
+                if (reply && reply.has(key)) continue;
+                incomplete.add(key);
+                if (windowedRoads) incompleteLines.add(key);
+            }
+        }
         for (const [member, ids] of files) {
             const keys = Array.from(ids);
             for (let at = 0; at < keys.length; at += maxTilesPerRead) {
                 const batch = keys.slice(at, at + maxTilesPerRead);
                 try {
-                    const reply = readTileReply(await run(['tiles', member].concat(batch.map(String))), new Set(batch), landCover, windowedRoads, member);
+                    const response = await run(['tiles', member].concat(batch.map(String)), undefined, windowedRoads);
+                    const packet = windowedRoads ? response : { buffer: response, interrupted: false };
+                    const reply = readTileReply(packet.buffer, new Set(batch), landCover, windowedRoads, member, packet.interrupted);
+                    // The native reader writes a separately framed blob for each key.
+                    // An interrupted process cannot confirm keys it has not returned.
+                    if (packet.interrupted) markUnfinished(batch, reply);
                     for (const [id, tile] of reply) {
-                        if (tile.terrainIncomplete) incomplete.add(id);
+                        if (tile.terrainIncomplete || tile.linesIncomplete) incomplete.add(id);
+                        if (tile.linesIncomplete) incompleteLines.add(id);
                         const previous = found.get(id);
                         if (!previous) found.set(id, tile);
                         else {
@@ -240,9 +263,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                             previous.terrain = previous.terrain.concat(tile.terrain);
                         }
                     }
-                } catch (_) {
-                    for (const key of batch) incomplete.add(key);
-                }
+                } catch (_) { markUnfinished(batch); }
             }
         }
         for (const key of missing) {
@@ -263,7 +284,10 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             details.relief && readRelief(details.relief, catalog.dir, catalog.version)
         ]);
         const status = { version: catalog.version, tiles, incomplete: incomplete.size > 0 };
-        if (windowedRoads && incomplete.size) status.incompleteTiles = Array.from(incomplete);
+        if (windowedRoads && incomplete.size) {
+            status.incompleteTiles = Array.from(incomplete);
+            status.incompleteLineTiles = Array.from(incompleteLines);
+        }
         return Object.assign(status, modelSelection, relief);
     }
     read.models = async (keys, version, camera) => {
@@ -298,7 +322,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
     };
     let localPois;
     read.localPois = (keys, version) => {
-        if (!catalog || version !== catalog.version || !keys.length) return [];
+        if (!catalog || version !== catalog.version || !keys.length) return { points: [], incomplete: [] };
         if (!localPois) localPois = createLocalPoiSource(run);
         return localPois(memberRequests(keys, catalog.rows, true).files, version);
     };

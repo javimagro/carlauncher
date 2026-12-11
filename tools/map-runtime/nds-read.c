@@ -349,13 +349,20 @@ static int read_pois(sqlite3 *db, int count, char **args) {
     // The map checks membership in the matching BMD surface before labelling it.
     const char *leisure_sql = POI_BY_CELL
         "AND catId=20060 ORDER BY mortonCode,poiId LIMIT 8";
+    // Keep the cultural entries in dense city cells for distance ranking in the map worker.
+    const char *culture_sql = POI_BY_CELL
+        "AND catId IN (15060,21080) ORDER BY mortonCode,poiId LIMIT 48";
+    const char *exhibitions_sql = POI_BY_CELL
+        "AND catId=21010 ORDER BY mortonCode,poiId LIMIT 12";
     const char *exit_sql = POI_COLUMNS
         ", (SELECT CASE WHEN COUNT(*)=1 THEN MIN(tileId*65536+linkId) END FROM poiLinkAccessTable a "
         "WHERE a.poiId=p.poiId AND tileId BETWEEN 536870912 AND 1073741823 AND linkId BETWEEN 0 AND 32767) "
         POI_CELL POI_EXITS;
-    sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL, *exits = NULL;
+    sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL, *culture = NULL, *exhibitions = NULL, *exits = NULL;
     int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK &&
-        sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK;
+        sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK &&
+        sqlite3_prepare_v2(db, culture_sql, -1, &culture, NULL) == SQLITE_OK &&
+        sqlite3_prepare_v2(db, exhibitions_sql, -1, &exhibitions, NULL) == SQLITE_OK;
     if (ok && sqlite3_prepare_v2(db, exit_sql, -1, &exits, NULL) != SQLITE_OK) {
         sqlite3_finalize(exits);
         exits = NULL;
@@ -380,9 +387,13 @@ static int read_pois(sqlite3 *db, int count, char **args) {
         ok = write_poi_cell(rows, low, high, &written) &&
             (!commercial || write_poi_cell(commercial, low, high, &written)) &&
             write_poi_cell(leisure, low, high, &written) &&
-            write_poi_cell(exits, low, high, &written);
+            write_poi_cell(exits, low, high, &written) &&
+            write_poi_cell(culture, low, high, &written) &&
+            write_poi_cell(exhibitions, low, high, &written);
     }
     sqlite3_finalize(exits);
+    sqlite3_finalize(culture);
+    sqlite3_finalize(exhibitions);
     sqlite3_finalize(leisure);
     sqlite3_finalize(commercial);
     sqlite3_finalize(rows);

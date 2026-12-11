@@ -69,7 +69,7 @@ Consulta `ESTADO.md` en la raíz del repositorio cuando la tarea dependa de deci
 - Mantén estilo BMW, día/noche y referencia Carlinkit. Trayecto muestra sus seis indicadores; el diagnóstico no se vuelca entero a la tarjeta.
 - Usa datos reales solo para fuentes y conversiones validadas. Caducidad y «sin dato» son estados propios; no rellenarlos con demos o cero. Las previsiones de ruta siguen siendo demostración hasta validar su fuente.
 - En navegación activa, las previsiones de energía sin fuente validada son guiones. Distancia y duración BMW llevan estructuras/unidades. Conserva los bytes de NaviContainer en los destinos y favoritos. Buscar/calcular no autoriza iniciar guiado; ocultar no autoriza detenerlo ni borrar una sesión activa. No uses la ABI de otro firmware para crear un mapa original.
-- Para Radio, lee [RADIO-MGU21.md](RADIO-MGU21.md). Usa el sintonizador FM/DAB y los identificadores anunciados por BMW; no sustituyas radio por IP. No conviertas calidad RF ni el espectro decorativo en una medición de audio. Ocultar la tarjeta no detiene la fuente original.
+- Para Radio, lee [RADIO-MGU21.md](RADIO-MGU21.md). Usa las fuentes IP del catálogo DriveHub, el proxy con UID OAP y el destino multimedia existente. El espectro es decorativo. Separa la entrega PCM de la validación audible en el coche.
 - En cambios visuales, aplica `ui-ux-pro-max` e `impeccable` cuando correspondan y verifica capturas. Conserva los cambios locales del usuario, incluido el centrado del testigo HV.
 
 ## Verificación y medición

@@ -2,9 +2,9 @@
 
 const fs = require('fs');
 const { Recorder } = require('./vendor/kit_record.js');
-const { createDriveHub, width, height, viewport, cards, home, preconditioningButton, contains } = require('./drivehub-state.js');
+const { createDriveHub, width, height, viewport, cards, map, home, preconditioningButton, contains } = require('./drivehub-state.js');
 const { createData, loadArtwork } = require('./drivehub-data.js');
-const { drawHome } = require('./drivehub-view.js');
+const { drawHome, clampDiagnosticOffset, diagnosticFirstRow, diagnosticRow } = require('./drivehub-view.js');
 const { createTdt, waitingForVideo } = require('./tdtworld.js');
 const { createPlayer } = require('./tdt-player.js');
 const { createIsolatedPlayer } = require('./tdt-process.js');
@@ -15,7 +15,6 @@ const { createPhotoLoader } = require('./photo-loader.js');
 const { createRadioUI } = require('./radio-ui.js');
 const { createNavigation, commandReceipt } = require('./navigation-model.js');
 const { createNavigationRenderTrace } = require('./navigation-render-trace');
-const { actionAt } = require('./navigation-view.js');
 const { createNavigationUI } = require('./navigation-ui');
 const { vehicleReadings, comfortReadings, createVehicleDisplay } = require('./vehicle-readings');
 const { createTripHistory } = require('./trip-history');
@@ -43,17 +42,21 @@ module.exports = function createSession(gpu, options) {
     let waitingForNativeReturn = false;
     let touchAvailable = false;
     let confirmedOnScreen = false;
-    let mapGesture;
+    let mapGesture, pendingPanel, nextToast;
     let closing;
     let screenPending = !!options.screenFile;
     let screenChosen = false;
     let screenWrite = Promise.resolve();
     const navigation = createNavigation();
-    const navigationUi = createNavigationUI(options, () => { dirty = true; });
+    const navigationUi = createNavigationUI(Object.assign({}, options, {
+        deferPanelOpening,
+        renderNavigationChange() {
+            if (shown && onScreen && confirmedOnScreen && !waitingForNativeReturn) frame(Date.now());
+        }
+    }), () => { dirty = true; });
     const preconditioning = createPreconditioningUI(options.preconditioningCommand, () => { dirty = true; }, notify);
-    const aa = createAAUI(options.aa, () => { dirty = true; }, notify, mode => screenSelected(mode, true),
-        options.diagnostics ? 'diagnostics' : undefined, options.onAAList);
-    let lastMap = aa.state.source === 'diagnostics' ? 'bmw' : aa.state.source;
+    const aa = createAAUI(options.aa, () => { dirty = true; }, mode => screenSelected(mode, true),
+        options.diagnostics ? 'diagnostics' : undefined, options.onAAList, deferPanelOpening);
     let lastFrame = 0;
     let lastArticle;
     let cockpit;
@@ -65,8 +68,8 @@ module.exports = function createSession(gpu, options) {
     let cockpitFocusSent = false;
     let cockpitInCall = false;
     const player = options.tdtPlayback && (options.tdtPlayback.preview ? createPlayer : createIsolatedPlayer)(gpu, options.tdtPlayback);
-    const tdt = createTdt(Object.assign({}, options, { tdtPlayer: player }), () => { dirty = true; });
-    const radio = createRadioUI(options, () => { dirty = true; });
+    const tdt = createTdt(Object.assign({}, options, { tdtPlayer: player, deferPanelOpening: deferCardPanel }), () => { dirty = true; });
+    const radio = createRadioUI(Object.assign({}, options, { deferPanelOpening: deferCardPanel }), () => { dirty = true; });
     const panel = createDriveHub(() => { dirty = true; }, Date.now, tdt, radio);
     const provider = createData(options, (field) => {
         if (field === 'news') {
@@ -88,14 +91,39 @@ module.exports = function createSession(gpu, options) {
     data.aaUi = aa;
     data.menuMotion = reveal(280);
     data.radarMotion = createAlertMotion();
-    const roadAlerts = createRoadAlerts({ audio: options.assistantAudio }, () => { dirty = true; });
+    const roadAlerts = createRoadAlerts({ audio: options.audioPolicy ? options.radarAudio : options.assistantAudio,
+        soundError: options.radarAudioError }, () => { dirty = true; });
     let telemetryRecords;
     const currentVehicle = (now = Date.now()) => vehicleReadings(telemetryRecords, now);
     const vehicleDisplay = createVehicleDisplay();
     const assistant = createAssistant(options, createCommands({ panel, radio, tdt, navigation: navigationUi, data,
         vehicle: currentVehicle, weather: () => provider.weatherSnapshot(Date.now()),
-        comfort: () => comfortReadings(telemetryRecords, Date.now()), preconditioning }), () => { dirty = true; });
+        comfort: () => comfortReadings(telemetryRecords, Date.now()), preconditioning }), () => {
+        dirty = true;
+        if (options.audioPolicy) updateAudio(Date.now());
+    });
     navigationUi.assistant = assistant;
+    let nativeAudio = null, nativeAudioAt = 0;
+    const sampleAudio = options.tdtPlayback && options.tdtPlayback.nativeAudio;
+    function updateAudio(now) {
+        if (!options.audioPolicy) return null;
+        const observed = nativeAudio && now >= nativeAudioAt && now - nativeAudioAt <= 2500 ? nativeAudio : {};
+        const currentCall = cockpitInCall || observed.call === true;
+        const voicing = observed.navigation === true || observed.projectionSpeech === true;
+        assistant.setAudioBlocked(currentCall || voicing);
+        const assistantActive = !!assistant.state.indicator || assistant.state.busy;
+        if ((currentCall || voicing || assistantActive) && tdt.nativeSamplePlaying()) tdt.back();
+        return options.audioPolicy.update({
+            visible: shown && onScreen && confirmedOnScreen,
+            programme: cards[panel.state.selected].id === 'tdtworld' ? 'tv' : 'radio',
+            callOverlay: cockpitInCall, call: observed.call === undefined ? null : observed.call,
+            navigation: observed.navigation === undefined ? null : observed.navigation,
+            projectionSpeech: observed.projectionSpeech === undefined ? null : observed.projectionSpeech,
+            guiding: !!data.navigation && data.navigation.state === 'active',
+            projected: aa.state.source === 'aa', assistant: assistantActive,
+            nativeSample: tdt.nativeSamplePlaying() || !!(sampleAudio && sampleAudio.engaged())
+        });
+    }
     panel.setArticleCount((data.news || []).length);
     if (screenPending) fs.readFile(options.screenFile, 'utf8', (error, value) => {
         screenPending = false;
@@ -109,11 +137,19 @@ module.exports = function createSession(gpu, options) {
         if (aa.select(mode)) screenSelected(mode, save);
     }
 
+    function goHome(held) {
+        pendingPanel = nextToast = undefined;
+        if (screenPending || aa.state.source !== 'bmw' || aa.state.menu || navigationUi.state.panel !== 'none') {
+            navigationUi.activate('close');
+            setScreen('bmw', true);
+        } else if (held) options.onExit();
+    }
+
     function screenSelected(mode, save) {
         if (renderTrace && mode !== 'bmw') renderTrace.flush();
         data.diagnostics = mode === 'diagnostics';
         if (mode !== 'bmw') assistant.setVisible(false);
-        if (!data.diagnostics) lastMap = mode;
+        if (data.diagnostics) data.diagnosticOffset = 0;
         dirty = true;
         if (!save || !options.screenFile) return;
         screenChosen = true;
@@ -131,8 +167,26 @@ module.exports = function createSession(gpu, options) {
 
     function notify(message, severity = 'info', now = Date.now()) {
         if (!shown || !onScreen || !message) return;
+        if (pendingPanel) { nextToast = { message, severity }; return; }
         data.toast = { message, severity, until: now + 4000 };
         dirty = true;
+    }
+
+    function deferPanelOpening(open) {
+        const toast = data.toast, now = Date.now();
+        if (!toast || now >= toast.until && !pendingPanel) return false;
+        if (toast.fadeAt === undefined) {
+            toast.fadeAt = now;
+            toast.until = Math.min(toast.until, now + 160);
+        }
+        pendingPanel = open;
+        dirty = true;
+        return true;
+    }
+
+    function deferCardPanel(open) {
+        const selected = panel.state.selected;
+        return deferPanelOpening(() => { if (panel.state.selected === selected) open(); });
     }
 
     function reportScreen(reason) {
@@ -164,6 +218,12 @@ module.exports = function createSession(gpu, options) {
         cockpitFocusSent = false;
     }
 
+    function hideAudio() {
+        assistant.setVisible(false);
+        if (options.audioPolicy) options.audioPolicy.update({ visible: false });
+        if (tdt.nativeSamplePlaying()) tdt.back();
+    }
+
     function present() {
         if (!area) return;
         if (shown) frame(Date.now());
@@ -189,7 +249,7 @@ module.exports = function createSession(gpu, options) {
         data.vehicleDisplay = vehicleDisplay.readings(vehicle);
         if (shown && onScreen) provider.refresh(now, vehicle.location, newsVisible,
             weatherVisible || !!(cockpit && cockpit.visible()) || navigationUi.state.panel.indexOf('assistant') === 0);
-        assistant.setVisible(shown && onScreen && !data.diagnostics && aa.state.source === 'bmw');
+        assistant.setVisible(shown && onScreen && confirmedOnScreen && !data.diagnostics && aa.state.source === 'bmw');
         aa.update(shown && onScreen && confirmedOnScreen && touchAvailable && !!area,
             data.diagnostics || (screenPending && !screenChosen), !!(touchRecovery || nativeCoverTimeout));
         navigationUi.update(data.navigation, vehicle, shown && onScreen && !data.diagnostics && aa.state.source === 'bmw', now);
@@ -198,8 +258,9 @@ module.exports = function createSession(gpu, options) {
         const fix = telemetryRecords && telemetryRecords.get('rawPositionData');
         const speed = telemetryRecords && telemetryRecords.get('statusCarSpeed2');
         const alertMode = shown && onScreen && confirmedOnScreen && !data.diagnostics && aa.state.source;
+        const audioPolicy = updateAudio(now);
         data.roadAlert = roadAlerts.update(alertMode, vehicle, fix && fix.sampledAt, speed && speed.sampledAt,
-            data.navigation, !!assistant.state.indicator || tdt.state.mode === 'player', now);
+            data.navigation, audioPolicy ? !audioPolicy.radar : !!assistant.state.indicator || tdt.state.mode === 'player', now);
         const trace = renderTrace && shown && area && onScreen && !waitingForNativeReturn &&
             aa.state.source === 'bmw' && !data.diagnostics ? { started: renderTrace.now(), now: renderTrace.now } : undefined;
         drawHome(cv, panel.state, scroll, data, art, now, vehicle, telemetryRecords, trace);
@@ -220,6 +281,7 @@ module.exports = function createSession(gpu, options) {
         area = target;
         onScreen = true;
         confirmedOnScreen = false;
+        hideAudio();
         touchAvailable = !!info.touch;
         reportScreen();
         if (player) player.ready(info);
@@ -232,20 +294,31 @@ module.exports = function createSession(gpu, options) {
     });
     gpu.on('touch', (phase, x, y) => {
         if (!shown || !onScreen || waitingForNativeReturn) return;
-        if (aa.state.menu && aa.touch(phase, x, y)) return;
-        const bmwControls = aa.state.source !== 'aa';
-        const rawAction = bmwControls && actionAt(x, y, data.diagnostics, data.navigation);
-        const action = contains(preconditioningButton, x, y) ? 'precondition' :
-            options.onExit && contains(home, x, y) ? 'home' : rawAction === 'toggle' ? rawAction : null;
-        if (phase === 'down') mapGesture = action ? { action, valid: true } : null;
+        const homeTouch = options.onExit && contains(home, x, y);
+        if (aa.state.menu && !homeTouch && (!mapGesture || mapGesture.action !== 'home') && aa.touch(phase, x, y)) return;
+        const action = contains(preconditioningButton, x, y) ? 'precondition' : homeTouch ? 'home' : null;
+        if (phase === 'down') {
+            mapGesture = action ? { action, valid: true, at: Date.now() } : null;
+            if (!action && data.diagnostics && contains(map, x, y) && y >= map.y + diagnosticFirstRow)
+                mapGesture = { action: 'diagnostic-scroll', startY: y, offset: data.diagnosticOffset || 0 };
+        }
+        if (mapGesture && mapGesture.action === 'diagnostic-scroll') {
+            if (phase === 'move' || phase === 'up') {
+                const delta = Math.round((mapGesture.startY - y) / diagnosticRow);
+                data.diagnosticOffset = clampDiagnosticOffset(mapGesture.offset + delta);
+                dirty = true;
+            }
+            if (phase === 'up' || phase === 'cancel') mapGesture = null;
+            return;
+        }
         if (mapGesture) {
             if (action !== mapGesture.action) mapGesture.valid = false;
             if (phase === 'up' || phase === 'cancel') {
                 const chosen = phase === 'up' && mapGesture.valid && mapGesture.action;
+                const held = chosen === 'home' && Date.now() - mapGesture.at >= 650;
                 mapGesture = null;
-                if (chosen === 'toggle') setScreen(data.diagnostics ? lastMap : 'diagnostics', true);
-                else if (chosen === 'precondition') preconditioning.toggle(Date.now());
-                else if (chosen === 'home') options.onExit();
+                if (chosen === 'precondition') preconditioning.toggle(Date.now());
+                else if (chosen === 'home') goHome(held);
                 if (chosen) dirty = true;
             }
             return;
@@ -256,8 +329,13 @@ module.exports = function createSession(gpu, options) {
     });
     function controller(event) {
         if (event.back) {
+            const tdtSelected = cards[panel.state.selected].id === 'tdtworld';
+            if (pendingPanel) {
+                pendingPanel = nextToast = undefined;
+                if (!tdtSelected || tdt.state.mode !== 'player') return;
+            }
             if (aa.state.menu && aa.state.source !== 'aa') aa.dismiss();
-            else if (cards[panel.state.selected].id === 'tdtworld') tdt.back();
+            else if (tdtSelected) tdt.back();
             return;
         }
         if (aa.controller(event)) {
@@ -281,21 +359,21 @@ module.exports = function createSession(gpu, options) {
             cockpitFocusUntil = 0;
             if (!cockpitInCall) releaseCockpitFocus();
         }
-        data.toast = undefined;
+        data.toast = pendingPanel = nextToast = undefined;
         data.roadAlert = null;
         roadAlerts.suspend();
         data.radarMotion.reset(); data.menuMotion.reset();
-        assistant.setVisible(false);
-        provider.suspend(cockpit && cockpit.visible());
         confirmedOnScreen = false;
+        hideAudio();
+        provider.suspend(cockpit && cockpit.visible());
         mapGesture = null;
         aa.update(false, data.diagnostics, !!(touchRecovery || nativeCoverTimeout));
         navigationUi.reset(exiting);
         preconditioning.reset();
         reportScreen(reason);
         panel.resetInput();
-        tdt.update(Date.now(), false);
         radio.update(Date.now(), false);
+        tdt.update(Date.now(), false);
         photos.prune();
     }
     function hidden(reason) { onScreen = false; suspend(false, reason); }
@@ -336,6 +414,7 @@ module.exports = function createSession(gpu, options) {
             hidden(dismissedByTouch ? 'outside-touch-timeout' : 'renderer-hidden');
         }, 850);
         onScreen = confirmedOnScreen = false;
+        hideAudio();
         roadAlerts.suspend();
         data.radarMotion.reset(); data.menuMotion.reset();
         data.roadAlert = null;
@@ -392,12 +471,20 @@ module.exports = function createSession(gpu, options) {
     const timer = setInterval(() => {
         if (!shown || !area || !onScreen || waitingForNativeReturn) return;
         const now = Date.now();
-        if (data.toast && now >= data.toast.until) { data.toast = undefined; dirty = true; }
+        if (data.toast && now >= data.toast.until) {
+            const open = pendingPanel, following = nextToast;
+            data.toast = pendingPanel = nextToast = undefined;
+            if (open) open();
+            if (following && !data.toast) notify(following.message, following.severity, now);
+            dirty = true;
+        }
+        if (options.audioPolicy && nativeAudio && now - nativeAudioAt > 2500) { nativeAudio = null; updateAudio(now); }
         const radioCard = cards[1], radioX = viewport.x + radioCard.x - panel.position();
         const tdtSelected = cards[panel.state.selected].id === 'tdtworld';
-        tdt.update(now, onScreen && tdtSelected);
+        if (!tdtSelected) tdt.update(now, false);
         radio.update(now, onScreen && radioX < viewport.x + viewport.w && radioX + radioCard.w > viewport.x,
             onScreen && confirmedOnScreen && !tdtSelected);
+        if (tdtSelected) tdt.update(now, confirmedOnScreen);
         if (tdtSelected && waitingForVideo(tdt.state.playback) && now - lastFrame >= 66) dirty = true;
         const newsLoading = onScreen && cards[panel.state.selected].id === 'news' && data.photoStatus === 'loading';
         const voiceIndicator = onScreen && !data.diagnostics && navigationUi.state.panel === 'none' && assistant.state.indicator;
@@ -405,7 +492,9 @@ module.exports = function createSession(gpu, options) {
         const bmwLoading = confirmedOnScreen && !data.diagnostics && aa.state.source === 'bmw' &&
             navigationUi.mapWaitElapsed(now) !== undefined;
         const mapMoving = (navigationUi.animating(now) || data.menuMotion.moving() || data.radarMotion.moving()) && now - lastFrame >= 32;
-        if (dirty || panel.animating() || mapMoving || now - lastFrame >= (voiceIndicator ? 50 : aaLoading || bmwLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
+        const toastMoving = data.toast && data.toast.fadeAt !== undefined;
+        const frameInterval = voiceIndicator ? 50 : aaLoading || bmwLoading ? 66 : newsLoading ? 240 : 900;
+        if (dirty || panel.animating() || mapMoving || toastMoving || now - lastFrame >= frameInterval) frame(now);
         photos.prune();
     }, 33);
 
@@ -454,7 +543,17 @@ module.exports = function createSession(gpu, options) {
             }
             dirty = true;
         },
-        radio(frame) { radio.receive(frame, Date.now()); dirty = true; },
+        nativeSampleChanged() { dirty = true; },
+        audioInterruptions(value) {
+            nativeAudio = value && {
+                call: typeof value.call === 'boolean' ? value.call : null,
+                navigation: typeof value.navigation === 'boolean' ? value.navigation : null,
+                projectionSpeech: typeof value.projectionSpeech === 'boolean' ? value.projectionSpeech : null
+            };
+            nativeAudioAt = Date.now();
+            updateAudio(nativeAudioAt);
+            dirty = true;
+        },
         setController(status) {
             if (data.controllerStatus !== status) { data.controllerStatus = status; dirty = true; }
         },
@@ -491,6 +590,7 @@ module.exports = function createSession(gpu, options) {
             if (closing) return;
             const wasInCall = cockpitInCall;
             cockpitInCall = !on && callOverlay === true;
+            if (cockpitInCall && options.audioPolicy) options.audioPolicy.update({ callOverlay: true });
             if (shown === on) {
                 if (!on && !nativePage && nativeCoverTimeout) {
                     endNativeCover();
@@ -529,10 +629,8 @@ module.exports = function createSession(gpu, options) {
                 // The native telephone overlay can revoke the renderer lease.
                 // Allow one request as the call takes over, then let iDrive arbitrate.
                 if (restoreDuringCall) cockpitFocusUntil = Date.now() + 3000;
-                radio.receive(null, Date.now());
             } else {
                 if (enteringLauncher || wasInCall) cockpitFocusRetryAt = 0;
-                radio.beginVisibility();
             }
             panel.resetInput();
             reportScreen();

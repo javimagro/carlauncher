@@ -114,6 +114,59 @@ test('the bounded audio bridge rejects old clocks and cancels when the OAP peer 
     assert.equal(consume(() => {})(Buffer.from('not json\n')), false);
 });
 
+test('the native sample keeps exclusivity after stop until BMW confirms the route is gone', async t => {
+    const f = audioFixture(t, ({ cc }) => {
+        cc.disconnect = async () => ({ amError: 0 }); // Command acceptance precedes route removal.
+    });
+    let wakeups = 0;
+    const bridge = createBridge(line => f.audio.command(JSON.parse(line)));
+    bridge.receive({ state: 'ready', releaseAck: true });
+    bridge.start(id, samplePath(id), () => {});
+    await until(() => f.events.some(event => event.state === 'playing'));
+    bridge.stop(id);
+    bridge.whenReleased(() => { wakeups++; });
+    assert(bridge.engaged());
+    bridge.receive({ state: 'released', id: 'b123456789abcdef' });
+    await until(() => f.calls.some(call => call[0] === 'button'));
+    assert.equal(f.events.some(event => event.state === 'released'), false);
+    assert.equal(wakeups, 0);
+    f.connections.length = 0;
+    await until(() => f.events.some(event => event.state === 'released'));
+    bridge.receive(f.events.find(event => event.state === 'released'));
+    assert.equal(bridge.engaged(), false);
+    assert.equal(wakeups, 1);
+});
+
+test('a bridge reconnect waits for a new observation before lifting outstanding sample exclusivity', () => {
+    const bridge = createBridge(() => true);
+    bridge.receive({ state: 'ready', releaseAck: true });
+    bridge.start(id, samplePath(id), () => {});
+    bridge.disconnected();
+    bridge.receive({ state: 'ready', releaseAck: true });
+    bridge.sampleRoute(false, Date.now() - 10);
+    bridge.sampleRoute(true, Date.now() + 1);
+    assert(bridge.engaged());
+    bridge.sampleRoute(false, Date.now() + 1);
+    assert.equal(bridge.engaged(), false);
+});
+
+test('a rejected play can recover exclusivity from a fresh read without a matching native job', t => {
+    const f = audioFixture(t);
+    const bridge = createBridge(line => {
+        const message = JSON.parse(line);
+        if (message.op === 'stop') f.audio.command(message);
+        return true;
+    });
+    bridge.receive({ state: 'ready', releaseAck: true });
+    bridge.start(id, samplePath(id), () => {});
+    bridge.stop(id);
+    bridge.receive(f.events.at(-1));
+    assert.equal(f.events.at(-1).state, 'release-unconfirmed');
+    assert(bridge.engaged());
+    bridge.sampleRoute(false, Date.now() + 1);
+    assert(!bridge.engaged());
+});
+
 test('complete WAV and matching video are prepared before BMW opens them; its clock drives the image', async (t) => {
     const directory = temporary(t), states = [], commands = [];
     let ring, child;

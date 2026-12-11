@@ -61,12 +61,12 @@ SQLite archive SHA-256: 1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee
 https://github.com/facebook/zstd/releases/tag/v1.5.7
 Zstandard source archive SHA-256: eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
 Linux x86-64 ELF, /lib/ld-linux-x86-64.so.2, libc and libm, GLIBC through 2.14.
-Source SHA-256 (LF): 4aafc5f9f0f8ac36419365bd222800889d0dc18ba25f2c029a68f69b627576c8
-Binary SHA-256: 388cbc5bca95d53ee135ec05c97690c5033efdc73b4ee07b202a1f8619670207
+Source SHA-256 (LF): e95b47f8281063b3dad21561d1dab8d26a80c8985862c6af0aa40dfd27131eb6
+Binary SHA-256: 3aa22318cce30ebde1fc0c998f98a8b0ded114320367d804e726162874a9e8e9
 
 TDT live AVC/NV12 and audio diagnostics, 2026-12-05
-All executables below are Linux x86-64. The software/AA ffmpeg is the
-2026-11-15 build identified above. Both new FFmpeg programs use the same
+All executables below are Linux x86-64. TDT used the 2026-11-15 software/AA
+ffmpeg at the time of this build. Both new FFmpeg programs use the same
 unmodified n9.0.2 source archive and are licensed under LGPLv3.
 Recipes, binaries and HTTPS playback checks:
 https://github.com/javimagro/carlauncher/actions/runs/47574785957
@@ -89,3 +89,26 @@ MIT source tools/tdt-runtime/tdt-pcm.c. Built using the Zig 0.14.1 command
 above. Runtime interpreter /lib/ld-linux-x86-64.so.2, libpthread, libc and
 libdl, up to GLIBC_2.17. ALSA is loaded from the device.
 https://github.com/javimagro/carlauncher/actions/runs/47575606030
+
+Radio IP build, 2026-12-11
+FFmpeg n9.0.2 adds Ogg demuxing to the full binary. The upstream source
+archive is unchanged. The Alpine package versions for the current full
+binary are listed in alpine-versions.txt.
+Recipe/workflow revision: 0bbf5443b6477a386f0f2f246c805f8e6ba5571b
+https://github.com/javimagro/carlauncher/actions/runs/48777039449
+FFmpeg SHA-256: c48d89feaa6413323cac91ae263a9f44e35d1b71232e365e1f1dc826149a0c89
+Static Linux x86-64 ELF, GNU_STACK RW 8 MiB, no interpreter or DT_NEEDED.
+Linux CI decoded synthetic Ogg/Opus to 192000 bytes of stereo PCM at 48 kHz
+and ran the Android Auto crop verification with this binary.
+
+Raw PCM input for radar and assistant, 2026-12-11
+FFmpeg n9.0.2 adds the pcm_s16le demuxer to the full binary, retaining Ogg
+and the existing encoders and decoders. The upstream source archive and
+Alpine package versions above are unchanged.
+Recipe/workflow revision: 4c367a671155450bcb6770f5f861a37e32fbc0e4
+https://github.com/javimagro/carlauncher/actions/runs/48799829045
+Workflow artifact SHA-256: 4e4c19eea785e94ec1c92b28a011cc56ec4c3364c168cd51520140df7c1a650e
+FFmpeg SHA-256: fef0698535b1eca345e56582ceab16892c315edf05051b155db1bac4e231a82b
+Static Linux x86-64 ELF, GNU_STACK RW 8 MiB, no interpreter or DT_NEEDED.
+Linux CI checked HLS, DASH, HTTPS, Ogg radio, Android Auto crop and the real
+radar WAV through the mixer and native ALSA file output after a busy response.

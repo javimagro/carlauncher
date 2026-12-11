@@ -3,7 +3,8 @@
 ## Versión de prueba 0.2.86
 
 - La tarjeta ETA del mapa BMW muestra Llegada, Distancia y Batería en tres columnas. Conserva el tamaño y las zonas táctiles. La batería usa la previsión de BMW cuando está disponible.
-- Incluye la brújula facetada del mapa principal, los ajustes de destinos y puntos de interés y los cambios de Tiempo integrados desde 0.2.85. La presentación y el toque se han revisado en el simulador. Pendiente comprobarlos en el i4.
+- Incluye la brújula facetada, los nuevos rótulos del mapa BMW, el fundido de edificios y la reutilización de mallas. También incorpora los ajustes de destinos y puntos de interés, la barra inferior bajo el mapa y los cambios de Tiempo integrados desde 0.2.85.
+- Radio IP usa el catálogo de DriveHub. Radio, TDT, radar y asistente comparten el mezclador, con gestión de llamadas y locuciones. Pendiente comprobar la presentación, el toque, el micrófono y el sonido en el i4.
 
 ## Versión de prueba 0.2.85
 

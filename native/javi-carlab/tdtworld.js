@@ -53,7 +53,7 @@ function save(file, value) {
     }
 }
 
-function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMediaset, now = Date.now, photo = loadPhoto }, change) {
+function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMediaset, now = Date.now, photo = loadPhoto, deferPanelOpening = () => false }, change) {
     const file = (name) => tdtDirectory && path.join(tdtDirectory, 'tdt-' + name);
     const store = loadJson(file('settings.json'), {});
     const prefs = {
@@ -422,7 +422,11 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         change();
     }
 
-    function setMode(mode) {
+    function setMode(mode, afterToast) {
+        if (mode === 'settings' && !afterToast) {
+            const previous = state.mode;
+            if (deferPanelOpening(() => { if (!closed && state.mode === previous) setMode(mode, true); })) return;
+        }
         if (state.mode === 'player') stop();
         state.mode = mode;
         state.option = 0;
@@ -431,7 +435,10 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         change();
     }
 
-    function togglePlayerChannels() {
+    function togglePlayerChannels(afterToast) {
+        if (state.playerChoice === undefined && !afterToast && deferPanelOpening(() => {
+            if (!closed && state.mode === 'player' && state.playerChoice === undefined) togglePlayerChannels(true);
+        })) return;
         state.playerChoice = state.playerChoice === undefined ? state.channel : undefined;
         change();
     }
@@ -492,6 +499,8 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     if (fixture) { readCountry(); countryLoaded = true; }
     return {
         state, selected, program, playerStart, overlayVisible, back,
+        nativeSamplePlaying: () => state.mode === 'player' && prefs.audioMode === 'bmw-sample' &&
+            !['idle', 'unavailable', 'error', 'native-ended', 'no-source'].includes(state.playback),
         prepareChannels(alive) {
             if (closed || !alive()) return Promise.resolve('cancelled');
             if (!countryLoaded) { readCountry(); countryLoaded = true; }

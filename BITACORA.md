@@ -1,8 +1,193 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Cambio de fuente entre radio y TDT
+
+- Con paquetes pendientes de radio y la TDT todavía cargando, el mezclador elegía radio por la disponibilidad de sus muestras. Una regresión con PCM de ambas fuentes reprodujo el cruce al seleccionar la TDT.
+- La selección del carrusel determina la entrada de medios del mezclador. Descarta los paquetes de la fuente saliente aunque siga conectada y vacía el PCM ya enviado si solo contiene medios. Si ya hay un aviso en salida, deja acabar su búfer. La prueba cubre ambos sentidos y la cola IPC conserva el descarte cuando se cambia de tarjeta y se vuelve antes de transmitir la política.
+
+## 2026-12-11 · Verificación conjunta de audio
+
+- En la revisión `5a2e31e`, las 20 pruebas de Linux pasaron con el mezclador, FFmpeg y el auxiliar ALSA empaquetados. Incluyen llamadas, voz de navegación BMW y Android Auto, radar aplazado, recuperación del mezclador y control del micrófono. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48817668169)
+- En Windows, `node --test --test-timeout=30000 --test-concurrency=1 emulator/split/*.test.js` dio 881 aprobadas, tres omitidas y un fallo por el límite interno de cinco segundos del subproceso que carga el Motor antes de conectarse al renderer. La repetición de ese caso con un margen de 25 segundos pasó y midió 2,9 segundos de carga de módulos y 4,7 segundos para el subproceso en esa pasada.
+- Se cotejaron los paquetes OAP y Motor 0.2.85 con los ficheros de la revisión. Node 8.16.2 cargó los módulos de audio y comprobó el código enlazado con donante sintético. Las pruebas por altavoces y con el micrófono del i4 siguen pendientes. [Escenarios y criterios](AUDIO-MGU21.md#comprobar-y-revertir)
+
+## 2026-12-11 · Audio al perder la capa del renderer
+
+- El micrófono podía abrir la conexión durante el inicio de la capa, antes de confirmar que estaba visible. Al recibir `CLOSED`, el temporizador dejaba de dibujar mientras se consultaba el contexto y el audio podía seguir habilitado hasta 850 ms.
+- La pérdida de confirmación silencia el mezclador y cierra la captura en el propio evento. La voz solo se habilita con la capa confirmada y requiere otra pulsación cuando vuelve. La espera del contexto sigue disponible para recobrar la superficie.
+- Los ensayos recorren el botón real del micrófono, la confirmación del renderer, una llamada sin superposición, la atenuación por voz nativa, `CLOSED` y la vuelta a la capa. Queda verificar la transición con el renderer y el audio del i4.
+
+## 2026-12-11 · Aplazamiento del radar hasta la salida ALSA
+
+- La prueba integrada emite estados de voz BMW y Android Auto por el observador, usa un tramo y un radar sintéticos y comprueba la salida con el WAV incluido, FFmpeg y el auxiliar ALSA empaquetados.
+- Con la locución BMW activa, el detector entrega el estado del aviso visual sin abrir la salida. Al terminar la locución, el radar que sigue delante entrega PCM. Si se pasa el radar antes de que termine la voz de Android Auto, no se envía el aviso atrasado.
+- Pasaron las comprobaciones dirigidas de audio y radar en Windows y el [ensayo de Linux](https://github.com/javimagro/carlauncher/actions/runs/48814982488). Queda verificar la relación entre las señales de locución y el sonido por los altavoces del i4.
+
+## 2026-12-11 · Interrupciones breves con IPC ocupado
+
+- Una orden breve de llamada o navegación podía desaparecer si el IPC seguía enviando el estado anterior y se recuperaba la prioridad normal antes de terminar el envío. El mezclador tampoco cancelaba un aviso ya abierto hasta recibir más datos o una solicitud de vaciado.
+- Con un solo envío en curso, el servicio conserva las restricciones pendientes y el estado más reciente. El mezclador aplica primero las restricciones para cortar los búferes y cerrar los avisos o respuestas interrumpidos.
+- Los ensayos retienen la confirmación de IPC mientras el estado vuelve a la normalidad y comprueban que se conserva el corte. También se comprueba que la llamada cierra el socket de un radar activo aunque todavía no haya solicitado vaciado.
+
+## 2026-12-11 · Reemplazo del proceso mezclador
+
+- El servicio iniciaba el mezclador una sola vez. Si terminaba, Radio cerraba su salida y permanecería sin audio aunque reapareciera el socket. La regresión reproduce la desconexión terminal después de simular un nuevo servidor.
+- El servicio repone el proceso con reintentos acotados, retira primero el socket anterior y vuelve a aplicar la política actual. Las conexiones de Radio y TDT reintentan el transporte y descartan las muestras recibidas durante la espera. Los avisos y la voz del asistente interrumpidos no se reproducen de nuevo desde el punto de corte.
+- En Linux se termina el proceso del mezclador con una llamada ya activa. El sustituto mantiene el silencio hasta el fin de la llamada, recupera el directo con muestras nuevas y retira su socket al cerrar el servicio. Node 8.16.2 y Node moderno pueden emitir `exit` sin `close` tras desconectar IPC con las demás salidas ignoradas. El servicio espera `exit` para confirmar la retirada. [Ejecución en Linux](https://github.com/javimagro/carlauncher/actions/runs/48812800242).
+
+## 2026-12-11 · Recuperación de la salida PCM de Radio y TDT
+
+- Al atascarse el auxiliar PCM con código 8, el mezclador cerraba la conexión de Radio y TDT. Se reprodujo el cierre con un fallo simulado y muestras identificables enviadas durante la espera.
+- Los fallos recuperables de escritura o del proceso de salida conservan los productores y reutilizan los reintentos de foco. El mezclador descarta muestras antiguas y retira avisos y respuestas de voz interrumpidos. La nueva salida vuelve a pedir foco cuando la política lo permite.
+- Las pruebas comprueban que Radio conserva la conexión, que el audio enviado durante la espera se descarta y que TDT vuelve a escribir PCM tras terminar el auxiliar ALSA de prueba. Queda verificar la recuperación audible en SmartX.
+
+## 2026-12-11 · Retirada confirmada de la prueba de audio BMW
+
+- Al salir de «Prueba BMW · 30 s», la tarjeta dejaba de considerarla activa al cursar el cierre. La salida común podía reanudarse mientras BMW todavía tenía conectada la ruta de prueba.
+- El OAP confirma que ha desaparecido su conexión antes de liberar la exclusividad. Si el puente se pierde o la confirmación falla, solo una observación posterior permite liberar la ruta. El asistente espera antes de abrir el micrófono o enviar texto. Se cancela esa espera al ocultar, interrumpir o cambiar de sesión.
+- La regresión retrasa la retirada de la ruta después de aceptar la orden. Comprueba que se mantiene la exclusividad, que se descartan confirmaciones de otro trabajo y que el asistente no abre el micrófono durante la retirada. Queda validar la retirada real en iDrive.
+
+## 2026-12-11 · Vaciado de la salida al interrumpir voz y avisos
+
+- La cola del mezclador se vaciaba al cambiar la prioridad, pero quedaba PCM de la respuesta en el auxiliar ALSA. La regresión reproduce que el auxiliar sigue abierto cuando empieza una locución mientras suena el asistente.
+- El mezclador descarta esa salida al iniciar la locución y al cerrar el productor del aviso o de la respuesta interrumpida. Espera al cierre del dispositivo antes de seguir y mantiene el foco de medios para continuar con TV y Radio al nivel de la política vigente.
+- La prueba retarda el cierre del dispositivo simulado y mide las muestras. Comprueba que ninguna apertura se adelanta al cierre, que la TV continúa atenuada al 25 % durante la locución y que el foco se adquiere una sola vez. Pendiente comprobar la transición audible y la latencia en SmartX del i4.
+
+## 2026-12-11 · Conversación continua del asistente
+
+- El capturador cortaba a los 30 segundos y se cerraba durante cada respuesta. El WebSocket y el micrófono ahora permanecen abiertos al hablar o escuchar la respuesta. El detector de voz del proveedor separa los turnos. Diez segundos de silencio en escucha cierran la sesión hasta la próxima pulsación.
+- Si el usuario empieza a hablar durante una respuesta, el auxiliar vacía el PCM y conserva el micrófono. Se invalidan las acciones pendientes del turno interrumpido. Con OpenAI Realtime se trunca la parte pendiente en el historial usando el PCM entregado a la salida como estimación de reproducción.
+- Se comprobaron 36 segundos de voz simulada, el cierre a los diez segundos, la reactivación por pulsación y los mensajes WebSocket de ambos proveedores con servidores locales. Queda validar el micrófono, la cancelación de eco y la interrupción audible en el i4.
+
+## 2026-12-11 · Confirmación y recuperación del gong de radar
+
+- El detector daba por reproducido el aviso cuando pidió abrir el reproductor. Una pérdida de foco con el radar como única fuente también podía dejar posteriores avisos en silencio hasta otro cambio del sistema.
+- El gong confirma el vaciado del mezclador. Si la salida falla, el detector permite un reintento acotado mientras el radar sigue delante. El mezclador puede volver a solicitar el foco en el siguiente aviso. El registro acota los mensajes de fallo de foco y del dispositivo.
+
+- El FFmpeg distribuido habilitaba PCM como formato de salida, pero carecía del lector de PCM crudo de 16 bits que usan el radar y la voz del asistente. Se recompiló el binario completo con ese lector y se mantuvo el de Ogg de la radio IP. El mezclador confirma el último bloque solo tras vaciar los datos y mantener abierta la salida. Un cierre sin confirmación se trata como fallo.
+- La [compilación Linux](https://github.com/javimagro/carlauncher/actions/runs/48799829045) convirtió el WAV real del radar mediante FFmpeg y escribió PCM no nulo en un dispositivo ALSA de prueba tras recuperar el foco. También pasaron los escenarios de TDT, radio Ogg y composición de Android Auto. Node 8.16.2 reprodujo y confirmó el gong con un dispositivo simulado.
+- Queda pendiente comprobar el gong por los altavoces del i4 y su prioridad frente a llamada, navegación, radio, TDT y asistente.
+
+## 2026-12-11 · Volumen, casita y controles de navegación
+
+- Radio IP, TDT, radar y asistente ganan un 30 % de amplitud en el mezclador, con compresión de los picos. Las voces originales de navegación dependen de su volumen propio en iDrive.
+- La casita desde Android Auto, Herramientas o un subpanel de navegación vuelve al mapa con las tarjetas y guarda esa vista. En el mapa principal conserva la salida a iDrive al mantener pulsado 650 ms. El icono de voz cambia al tocarlo antes de cursar la orden. Recupera el estado confirmado si falla el envío o BMW la rechaza.
+- El radio de los accesos redondos baja 1,5 px y la escala de los glifos pasa de 0,84 a 0,79. Favoritos y Recientes usan pestañas y filas de destino. El editor de la clave conserva el enmascarado y reutiliza el teclado inferior de búsqueda. El proveedor activo se distingue en dos pestañas vinculadas a la configuración de OpenAI o Gemini.
+- La potencia de carga seleccionada lleva un contorno propio. Se retira el mensaje fijo del editor de clave y se conservan los errores de validación.
+- Gemini cambia a `gemini-4-live` siguiendo la migración oficial. Se mantiene la configuración guardada y el modo de conversación predeterminado, con pruebas simuladas de texto, voz y herramientas. [Modelo y migración](https://aistudio.google.com/docs/models/gemini-4-live#migrating)
+- Verificación final del commit `1817932`. Pasaron 868 pruebas con `node --test --test-timeout=30000 --test-concurrency=1 emulator/split/*.test.js`. La prueba reservada para Linux pasó con el auxiliar ALSA empaquetado. Se revisaron capturas diurnas y nocturnas a 1960 × 520 y 1960 × 572, la carga de los módulos en Node 8.16.2 y el paquete del Motor. Pendientes la prueba por altavoces del i4 y el acceso de la clave real de Gemini. [Prueba ALSA](https://github.com/javimagro/carlauncher/actions/runs/48796523518)
+
+## 2026-12-11 · Coordinación de audio de BMWLauncher
+
+- Radio IP, TDT, radar y asistente abrían salidas de medios independientes. El radar quedaba en silencio durante la TV para evitar la competencia por el foco. La política central distingue llamada, ruta de voz nativa, turno del asistente y radar vigente. Los cuatro productores usan un mezclador con una salida PCM y foco multimedia propios.
+- La llamada silencia y limpia el PCM. Navegación y radar reducen los medios al 25 %. El radar que espera a una locución caduca tras doce segundos o al pasar el punto. El asistente toma prioridad sobre los medios y cede el micrófono ante una llamada o locución. TDT conserva vídeo y usa informes reales del dispositivo cuando se pueden asociar a su PCM.
+- Se cotejaron los contratos de lectura de ConnectivityAggregator y CommandControl en el catálogo 036.010.004. En Node 8.16.2, FFmpeg mezcló una muestra MP3 y el WAV de radar en una única salida de prueba, comprobó silencio de llamada y reanudó el PCM. El receptor recibió 103.680 bytes. El OAP enlazó 22 módulos con un donante sintético y el paquete del Motor contiene los cinco módulos del mezclador.
+- Pasaron 861 pruebas con `node --test --test-concurrency=1 emulator/split/*.test.js`. Queda cotejar las transiciones con llamadas e instrucciones audibles y comprobar el retorno de volumen y la sincronía de TDT en el i4. [Política, fuentes y reversión](AUDIO-MGU21.md)
+- Una respuesta escrita con voz mantiene el silencio de los medios hasta el drenaje, también después del fin de turno del proveedor. Al entrar en el asistente se retira la salida anterior para descartar el PCM de medios pendiente. Pasaron 862 pruebas en Windows y se reservó la prueba ALSA para Linux. En Linux se capturaron muestras PCM escritas por el auxiliar empaquetado y se verificó que la escritura se detiene durante una llamada. [Ejecución en Linux](https://github.com/javimagro/carlauncher/actions/runs/48787032065)
+- Al retirar iDrive el foco de medios sin otro cambio de política, el mezclador se quedaba en silencio aunque el decodificador siguiera activo. La regresión reproduce la falta de una segunda adquisición. Las pérdidas recuperables permiten hasta tres reintentos, descartan el PCM recibido en la espera y conservan la conexión con el productor. El modo de llamada y la locución siguen impidiendo adquirir la salida.
+- Android Auto conservaba el cartel y silenciaba el radar durante toda la proyección. SmartX de 036.010.004 identifica `AndroidAutoGuidance` y `AndroidAutoVoice` como fuentes distintas de `AndroidAutoMedia`. El observador resuelve las fuentes anunciadas y publica su actividad. Los dos modos de navegación prueban el aviso diferido y su cancelación al pasar el radar. Queda comprobar en el i4 la relación entre el estado de esas conexiones y la voz audible.
+- El gong sale con foco temporal de medios al PCM `plug:smartx:MediaSink_AudioOut_Front_CF_48_COMBINED_STEREO_MULTICHANNEL`. En Windows la suite dio 862 pruebas correctas, tres fallos y una prueba reservada para Linux. El guardado de vista, el cierre del decodificador y el arranque desde el manifiesto pasaron al repetirlos por separado. También pasó el arranque hasta el renderer con el paquete final. [Prueba del mezclador en Linux](https://github.com/javimagro/carlauncher/actions/runs/48789394699)
+
+## Mapa principal · mallas compartidas tras un giro
+
+- Al llegar una selección nueva, el mapa redecodificaba todos sus paquetes de edificios. Los paquetes idénticos a los de la última selección válida conservan ahora su malla preparada. Los paquetes reutilizados cuentan para los mismos límites de vértices y caras.
+- Si dos respuestas traen la misma secuencia de mallas y la cámara sigue quieta, se conserva también la grabación. Una respuesta malformada mantiene la selección válida. La comparación con el lector BMW real en València reprodujo las mismas órdenes en los dos temas y modos. [Replays y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-mallas-al-renovar-la-vista).
+- Pasaron las 56 pruebas de `emulator/split/navigation-bmw-map.test.js` y `emulator/split/navigation-nds-mesh.test.js`. Los módulos de lectura y dibujo pasaron sintaxis y carga con Node 8.16.2.
+
+## Mapa principal · transición de edificios con altura BMW
+
+- En València, al pasar de zoom 16,2 a 16,25 aparecían de golpe 2.177 caras opacas en perspectiva y 382 en planta. Las plantas BMD del terreno ya tenían un fundido. Las mallas con altura usan ahora la misma franja de zoom y su primera carga entra en 240 ms.
+- Las mallas se mantienen disponibles al oscilar cerca del umbral. Con la cámara quieta solo cambia la palabra de opacidad de los modelos en el fotograma preparado. La carretera, el resto del mapa y sus controles recuperan el valor normal de opacidad. [Comparación con mallas BMW](MAP_RENDERING_QUALITY_TRACKER.md#transición-de-los-edificios-con-altura).
+- Sintaxis y carga comprobadas con Node 8.16.2. La suite del simulador dio 910/913. Agotaron su espera la prueba de sesión en el perfil alto y dos de logotipos de radio. Las tres reprodujeron el mismo fallo al repetirlas con los módulos de `9b0b9bd` cargados en su lugar. La regresión del fundido pasó en la suite y en la repetición aislada.
+
+## Mapa principal · nombres de polígonos y parques empresariales
+
+- Los nombres industriales del catálogo BMW entran a escala de barrio cuando su anclaje cae sobre una superficie industrial/comercial BMW. Se mantiene la posición original y se cede espacio a la ruta y los controles. Un parque empresarial sin la malla correspondiente no cuenta como jardín.
+- Cabezo Beaza, Son Oms y Marratxí se dibujaron en los 151 fotogramas de cada replay con cartografía real. Se mantuvo la búsqueda de posición fuera del dibujo por fotograma. [Resultados y coste del etiquetado](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-polígonos-y-parques-empresariales).
+- Pasaron 913 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Los módulos de estilos y superficies pasaron sintaxis y carga con Node 8.16.2. Queda medir el coste en el i4.
+
+## Mapa principal · recorte del terreno en perspectiva
+
+- Cuando un vértice cruzaba el plano cercano de la cámara, la malla se volvía a proyectar entera y todos sus triángulos pasaban por el recortador. El mapa reutiliza la proyección anterior al cruce y recorta los triángulos que atraviesan el plano. Los triángulos visibles conservan su orden.
+- En 3.100 comparaciones con cartografía BMW y Node 8.16.2, las órdenes de terreno coincidieron palabra a palabra. Una repetición de València 3D registró 2.855 → 901 llamadas al recortador. Los p95 completos variaron entre mediciones. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#el-recorte-del-terreno-en-perspectiva).
+- Pasaron 912 pruebas en el PC y la comprobación de sintaxis y carga con Node 8.16.2. Queda medir el coste y la presentación en la MGU.
+
+## Mapa principal · museos y salas de exposiciones de BMW
+
+- La categoría 21010 del miembro NDS incluye museos y salas de exposiciones que quedaban fuera de la lectura. Tiene un cupo propio de doce puntos por tesela y conserva los nombres y coordenadas BMW. Se presenta con el icono y el filtro de museos de «Cultura y turismo».
+- En cinco teselas de València, Alicante, Murcia y Palma aparecieron 25 registros de esta categoría, ocho con identificadores que la lectura anterior omitía. Los 595 registros anteriores conservaron sus bytes y orden. [Datos, comprobaciones y capturas](MAP_RENDERING_QUALITY_TRACKER.md#museos-y-salas-de-exposiciones).
+- Pasaron 912 pruebas en el PC con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Los módulos de puntos cargaron con Node 8.16.2. El binario x86-64 pasó la comprobación de las cinco teselas en Linux bajo QEMU. Queda la validación en el i4.
+
+## Mapa principal · nombres de embalses y sierras
+
+- Los rótulos locales «embassament», «pantà» y «s’Albufera» se asocian a una superficie de agua BMW si esta contiene el punto del nombre. «Sierra» y «Serra» se asocian a áreas protegidas cuando la malla lo confirma. Los nombres de poblaciones conservan su categoría.
+- Un embalse estrecho puede mostrar su nombre oficial sobre el punto BMW o en su entorno inmediato si el rectángulo no cabe dentro del agua. El color identifica el agua y el rótulo cede ante la ruta y los controles. Se agrupan las variantes de nombre que comparten título, coordenadas y malla.
+- El replay de día y noche muestra Sitjar, Guadalest, Maria Cristina y Sierra de Irta. Al acercarse a Maria Cristina queda un solo nombre. La cobertura de la albufera de Menorca solo se pudo cotejar directamente en el miembro BMD. [Evidencia y límites](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-embalses-y-sierras).
+- Pasaron 911 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Los módulos de rótulos cargaron con Node 8.16.2. Queda comprobar la presentación en la MGU.
+
+## Mapa principal · aviso de tráfico anclado al ETA
+
+- Con la barra bajo el mapa, la regla que esquivaba el radar podía llevar el aviso de tráfico junto al coche. La burbuja mide 158 × 81 px y se solapa con la esquina superior derecha del ETA. Su posición depende del panel de llegada. El mapa reserva también el espacio de la sombra al distribuir rótulos, iconos y toque.
+- En las capturas del simulador, el radar conserva su posición y quedan visibles la duración, la hora y la batería. La prueba registra la posición del aviso con y sin radar y comprueba su espacio en los dos perfiles y con retrasos de 7 min y 2 h y 15 min. Los tres módulos modificados cargan con Node 8.16.2. Queda la revisión en el i4.
+
+## Mapa principal · ancho de la ruta en el borde del panel
+
+- Al mover o girar el mapa, el trazo de la ruta se descartaba cuando su eje salía del panel. El descarte conserva el margen del contorno y el Renderer recorta los píxeles al panel. La espera de mapa sigue usando la presencia del eje dentro de la vista. [Regresión y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#el-trazo-de-la-ruta-en-el-borde-del-mapa).
+
+## Mapa principal · pasos elevados al cambiar la escala y el rumbo
+
+- Los pasos elevados confirmados por BMW conservan el orden cuando las vías aún tienen contornos visibles por debajo de zoom 15,5. El cruce usa el mismo recorte de perspectiva que las vías, por lo que su dibujo sigue siendo válido con un extremo fuera del plano visible.
+- En el replay con cartografía BMW el cambio quedó junto a los cruces en nueve ventanas a zoom 15,35. Las 30 comparaciones cercanas de día y noche conservaron las mismas órdenes. [Evidencia y capturas](MAP_RENDERING_QUALITY_TRACKER.md#el-orden-de-los-pasos-elevados-al-alejar-y-girar).
+
+## Mapa principal · transición de los puntos de interés con el zoom
+
+- Los iconos de fondo y sus rótulos aparecen progresivamente antes de alcanzar su escala habitual. Los puntos secundarios conservan la reducción de detalle en marcha. El mapa anticipa la lectura NDS y mantiene los resultados BMW ya recibidos durante la salida del intervalo.
+- Una ficha genérica de BMW conserva el icono y la escala de su punto equivalente en NDS. Los marcadores casi transparentes ceden el toque al mapa. [Reproducción y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#transición-de-los-iconos-al-cambiar-de-escala).
+
+## Mapa principal · espacio de los avisos y selección de puntos
+
+- Los rótulos tenían en cuenta el radar y la retención, pero se seguían colocando iconos con toque activo debajo de esos avisos. El mapa comparte ahora los límites de los avisos, sus sombras y los controles entre rótulos, iconos y toque.
+- Al integrar `main` se conservaron los filtros de puntos. Biblioteca y centro cultural tienen su propio interruptor. Una coincidencia inequívoca hereda el filtro de su categoría y una ficha distinta conserva su identidad aunque comparta coordenadas. [Regresión y capturas](MAP_RENDERING_QUALITY_TRACKER.md#espacio-de-los-avisos-sobre-el-mapa).
+
+## Mapa principal · ficha BMW y continuidad del icono
+
+- La respuesta de puntos próximos de BMW podía sustituir un punto NDS por un icono genérico, desplazarlo o suprimir un lugar distinto por cercanía. Solo se combinan coincidencias únicas de nombre, tipo y posición. El punto conserva su dibujo y abre la ficha BMW si dispone de ella.
+- La pulsación sigue siendo válida si la ficha se resuelve antes de levantar el dedo. [Capturas, medidas y límites](MAP_RENDERING_QUALITY_TRACKER.md#el-icono-local-cuando-llega-la-ficha-bmw).
+
+## Mapa principal · continuidad de puntos de interés
+
+- La caché actualiza la antigüedad de las teselas usadas para que la entrada de vecinas no expulse una tesela incluida en la petición.
+- El lector distingue una consulta fallida de una tesela vacía. La vista conserva los puntos de las teselas pendientes del mismo producto y los vuelve a pedir a los cinco segundos.
+- En la repetición con cartografía BMW de Ondara, el cargador y dos puntos culturales quedaron visibles durante un fallo inyectado. [Prueba y capturas](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-de-puntos-de-interés-con-una-lectura-incompleta).
+
+## Mapa principal · bibliotecas y centros culturales
+
+- Se incorporaron los puntos BMW 15060 y 21080 con iconos y fichas distintos. Una consulta separada mantiene la densidad anterior de los servicios y deja al trabajador ordenar por distancia incluso en las teselas más densas de València.
+- El icono de la biblioteca de El Verger busca un lugar junto a su punto cuando coincide con el de un cargador. Se validaron encuadres de Ondara, El Verger y Dénia, y la selección por toque.
+- Queda medir el dibujo y la estabilidad en la MGU. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#bibliotecas-y-centros-culturales).
+
+## Continuidad de la red vial al acercar el mapa principal · rama local
+
+- La AP-7 desaparecía al superar el umbral regional mientras el lector aún preparaba el detalle. El mapa principal conserva las vías regionales en caché hasta que la misma región puede seleccionar una red de detalle. El búfer de dibujo se actualiza al cambiar la cobertura aunque la cámara ya se haya detenido.
+- La repetición con cartografía BMW de Ondara mantiene 36 trazos de autovía durante la espera y ante un error temporal. Después, el dibujo detallado coincide con 0.2.85 de día y de noche. Las regresiones cubren la sustitución por región y la selección tardía desde caché. Pasaron 882 pruebas de `emulator/split`, la comprobación de carga con Node 8.16.2 y el cotejo de las diez interfaces MGU21. Queda la comprobación en el i4. [Método y medidas](MAP_RENDERING_QUALITY_TRACKER.md#red-vial-de-la-vista-regional).
+- La misma transición ocultaba ferris y cauces hasta que llegaba su propia geometría detallada. Cada clase conserva sus líneas BMW regionales por separado. La repetición usa teselas de Dénia y Ondara de día y de noche. Pasaron 77 pruebas de mapa, la carga con Node 8.16.2 y el cotejo de las diez interfaces. En la suite general pasaron 880 de 883. Dos casos de logotipos y uno de arranque del motor agotaron sus plazos en Windows y pasaron al repetir con márgenes locales ampliados, sin editar las pruebas del repositorio.
+- Si falta un miembro de líneas en una ventana parcial, el mapa principal conserva el trazado regional que lo atraviesa y mantiene el detalle de las capas independientes. Los bloques de líneas ilegibles quedan pendientes de reintento. En Dénia, al reponer la tesela que faltaba, ambos dibujos detallados coinciden píxel a píxel. Pendiente presentación en la MGU.
+- El ferri comparte el punteado entre piezas de la misma referencia BMW con un extremo exacto y no ambiguo. En cuatro travesías de Dénia se conservan todos los segmentos. El guion más largo pasa de 11,54 a 6 px lógicos. El ensayo local separa ese defecto de las lecturas agrupadas que agotaron su plazo.
+- El mapa principal conserva las teselas completas si una lectura nativa se interrumpe a mitad de un paquete. La repetición de Dénia reintenta ocho de doce claves y conserva cuatro registros verificados. El resultado completo coincide en los dos temas.
+
+## Barra inferior bajo el mapa · revisión local de 0.2.85
+
+- «Mueve la barra a la derecha y ajusta el mapa del cuadro» (659b9fa) seguía definiendo la posición publicada. El cambio posterior a la izquierda estaba en la copia de diseño. Se recupera en el panel central la barra con batería, autonomía, Inicio, precalentamiento y ajustes. Las tarjetas derechas vuelven a ocupar toda su altura.
+- Se recuperaron el selector con cierre circular, la espera animada al seleccionar AA sin adaptador, el fundido del aviso antes de abrir un panel y el desplazamiento de Datos del coche con letra mayor y acceso por Ajustes.
+- Con la barra en el panel izquierdo, la altura útil del mapa es 468 o 520 px. El tamaño de los botones de guiado se limita al espacio disponible sobre la llegada. En la variante baja, la burbuja de retención se aparta del radar y de la flecha del coche cuando coinciden los avisos. Los rótulos usan la misma posición.
+- Integración local sobre `36677e9` con los cambios recientes de Tiempo, Ajustes y brújula. Pasaron 890 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 emulator/split/*.test.js`. Los diez módulos modificados cargaron con Node 8.16.2. Se revisaron las capturas a 1960 × 520 y 1960 × 572, incluido guiado con radar y retención simultáneos. Queda comprobar en el i4 el tamaño de la proyección y la disposición que negocia Android Auto.
+- En la rama de mapa principal el aviso desplazado usa el mismo rectángulo para dibujo, rótulos y toque. La regresión comprueba la región oculta y su liberación al retirar el radar en ambos perfiles. Pasaron 908 de 909 pruebas en la suite integrada. El arranque del motor agotó cinco segundos en Windows y pasó en 2,98 s al repetirlo aislado.
+- El servidor de simulación envía el estado de visibilidad al mostrar u ocultar la capa de BMWLauncher. Antes dibujaba la pantalla sin confirmar la capa y Ajustes ignoraba el toque. En el navegador se abrió el selector desde la barra izquierda, se seleccionó AA sin teléfono y se volvió a Datos del coche.
+
 ## Tarjeta de llegada del mapa principal
 
 - Durante el guiado, la tarjeta ETA presenta el tiempo en verde a 31 px y las columnas Llegada, Distancia y Batería en peso normal. Conserva los 334 × 150 píxeles lógicos y las zonas táctiles de Finalizar, Añadir parada e Información. Los iconos de las tres acciones se centran entre el separador horizontal y el borde inferior. La batería usa la previsión BMW del destino y muestra un guion cuando falta ese dato.
+- En la integración local, el aviso sigue superpuesto a la esquina superior derecha del ETA. El tiempo disponible respeta el margen horizontal de la sombra. Se comprobó el radar junto con la retención de día y de noche a 1960 × 520 y 1960 × 572, con datos sintéticos. Pasaron 83 pruebas de mapa, paneles y radar, y las tres comprobaciones específicas de ETA y radar a la altura ampliada.
 - La regresión comprueba la hora al cruzar medianoche, el orden y la alineación de las columnas, la distancia máxima admitida (50000 km), la batería al 0 % y al 100 %, los datos ausentes y las tres acciones. El aviso de tráfico conserva su espacio.
 - `node --test --test-concurrency=1 emulator/split/*.test.js`: 885 pruebas correctas. Comprobadas la sintaxis y la carga del módulo en Node 8.16.2. El empaquetador de MGU Store generó el artefacto local del motor y se cotejó el módulo empaquetado con el fichero fuente.
 - `node tools/Previsualizar-Navegacion.js --eta` genera capturas en ambos temas con datos sintéticos. Se revisaron las salidas de 1960 × 520 y, con `JAVI_DRIVEHUB_TALL=1`, de 1960 × 572. Con el mismo guiado, la diferencia píxel a píxel queda dentro de la tarjeta y su sombra. Las capturas de entrega se escalaron al encuadre central de 2880 × 960. Pendiente comprobar la presentación y el toque en el i4.
@@ -16,7 +201,7 @@
 ## Ajustes, destinos, Tiempo y brújula
 
 - Ajustes, Asistente y Destinos guardados dibujan las opciones sobre la superficie de la tarjeta y señalan el foco con un punto. Las funciones de proveedor, clave y voz conservan sus propios controles.
-- Los 26 filtros individuales ocupan ocho filas por tema. El interruptor de cada grupo aplica la misma visibilidad a todos sus tipos BMW y conserva sus marcadores individuales. Los valores antiguos distintos dentro de un grupo se muestran como estado parcial.
+- Las categorías de puntos de interés se reúnen en ocho filas. El interruptor de cada grupo aplica la misma visibilidad a todos sus tipos BMW y conserva sus marcadores individuales. Los valores antiguos distintos dentro de un grupo se muestran como estado parcial. Bibliotecas y centros culturales quedan dentro de «Cultura y turismo».
 - La salida y la puesta del sol se alinean con el borde derecho de la previsión. Cada hora se centra bajo su título. Las temperaturas y la probabilidad de lluvia se sitúan siete píxeles lógicos más abajo en las previsiones de horas y días. Los avisos ajustan las líneas con un margen simétrico y centran cada una dentro del recuadro.
 - La brújula de la central toma la orientación de la cámara y usa una punta roja para el norte. Las regresiones cubren los cuatro rumbos cardinales, el foco y el gesto de los grupos de POI, y la alineación de las horas y los avisos. Pendiente comprobar la lectura y el mando en el i4.
 
@@ -33,6 +218,14 @@
 - La tarjeta presentaba las horas y los días a la vez. Ahora arranca con las horas y alterna al tocar la fila. Los días entran desde arriba y el segundo toque recupera las horas. El detalle de precipitación sigue accesible con el gesto vertical.
 - Las tres columnas se acercan entre sí y quedan alineadas al lado derecho de la tarjeta. Se retiran los separadores horizontales y se aumenta el espacio entre el título de la previsión y los datos. La salida y la puesta de sol se agrupan a la izquierda en la línea inferior. La prueba de captura comprueba que el deslizamiento solo altera la franja de previsión.
 - En la pasada general pasaron 877 de 882 pruebas. La de cierre de Android Auto pasó al repetirla. Las cuatro comprobaciones de pantalla, Radio y arranque pasaron con plazos ampliados solo para la repetición. La versión final superó las pruebas de toque y lluvia, las capturas a 1960 × 520 y 1960 × 572 y la carga con Node 8.16.2. Pendiente comprobar el toque y el dibujo en el i4.
+
+## 2026-12-11 · Radio IP de DriveHub
+
+- La tarjeta Radio pasa del sintonizador del coche al catálogo IP de DriveHub Android 39688a2. Incluye 486 emisoras tras deduplicar, 485 logos, filtros, favoritos, pausa, emisora anterior y siguiente y guía OndaChannels. La última emisora, los filtros y los favoritos se guardan en su propio archivo. [Uso, ciclo de vida y reversión](RADIO-MGU21.md).
+- Reproducción por FFmpeg y el destino multimedia de TDT, con alternativas y cierre al perder la capa central. En Windows, FFmpeg entregó PCM a un receptor de prueba con MP3, HLS/AAC y Onda Cero en directo. La prueba descubrió que el cierre por IPC podía omitir la notificación close. El controlador espera la salida del proceso y una regresión verifica dos reproducciones consecutivas.
+- Node 8.16.2 comprobó sintaxis y carga. El enlace OAP con un donante sintético resolvió 21 módulos. El simulador generó 24 capturas en ambos formatos y temas, con el mapa y la barra verificados píxel a píxel dentro de cada tema. El proveedor XMLTV devolvió 51 canales del catálogo con programación reciente o próxima.
+- Tras incorporar main, la suite en serie dio 847/851 por cuatro tiempos de espera en Android Auto y el formato alto. La repetición de los dos archivos en la rama dio 11/11. Uno de los tiempos de espera de Android Auto se reprodujo al ejecutar esos archivos en main.
+- FFmpeg n9.0.2 estático para Linux x86-64 incorpora Ogg. Se verificaron Ogg/Opus a PCM, decodificación con recorte de AA, ELF, pila de 8 MiB y ausencia de dependencias dinámicas. Queda la prueba de altavoces, avisos y foco multimedia en el i4. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48777039449).
 
 ## Tiempo · iconos del cuadro y continuidad del pronóstico
 

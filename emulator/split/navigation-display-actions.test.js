@@ -38,7 +38,7 @@ test('closing while a preference proxy connects cannot write a late setting', as
 });
 
 test('map speaker toggles only BMW voice, reflects confirmed state and keeps a route open on rejection', async (t) => {
-    const notices = [], writes = [];
+    const notices = [], writes = [], rendered = [];
     let voice = true, reject = false, operation;
     const builders = { async buildAndInitTypedProxy(name) {
         assert.equal(name, services.guidance.name);
@@ -49,7 +49,9 @@ test('map speaker toggles only BMW voice, reflects confirmed state and keeps a r
     } };
     const observer = createDisplays(builders);
     const engine = createActions(builders, { onGuidanceSetting: observer.confirmSetting });
-    const ui = createNavigationUI({ notify: (msg) => notices.push(msg), navigationCommand(command) {
+    const ui = createNavigationUI({ notify: (msg) => notices.push(msg), renderNavigationChange() {
+        rendered.push({ enabled: ui.state.voiceGuidance, writes: writes.length });
+    }, navigationCommand(command) {
         assert.equal(command.setting, 'voiceGuidanceEnabled'); operation = engine.command(command); return true;
     } }, () => {});
     t.after(async () => { ui.close(); await engine.stop(); await observer.stop(); });
@@ -67,11 +69,19 @@ test('map speaker toggles only BMW voice, reflects confirmed state and keeps a r
         const b = speaker();
         ui.touch('down', b.x + 20, b.y + 20); ui.touch('up', b.x + 20, b.y + 20);
         assert(speaker().disabled);
+        assert.deepEqual(rendered.at(-1), { enabled, writes: enabled ? 1 : 0 });
+        assert.equal(ui.state.voiceGuidance, enabled);
+        await new Promise(setImmediate);
         await operation; update();
         assert.equal(observer.snapshot().options.voiceGuidanceEnabled, enabled);
+        assert.equal(ui.state.voiceGuidance, undefined);
         assert.equal(ui.state.panel, 'route');
     }
-    reject = true; ui.activate('audio'); await operation; update();
+    reject = true; ui.activate('audio');
+    assert.equal(ui.state.voiceGuidance, false);
+    await new Promise(setImmediate);
+    await operation; update();
+    assert.equal(ui.state.voiceGuidance, undefined);
     assert.equal(observer.snapshot().options.voiceGuidanceEnabled, true);
     assert.equal(ui.state.panel, 'route');
     assert.deepEqual(writes, [false, true, false]);

@@ -6,7 +6,7 @@ const net = require('node:net');
 const { start, report, comfortSignals } = require('../../apps/javi_carlauncher/telemetria-mgu.js');
 const { createPowerProbe, service: tasu, instance: tasuInstance } = require('../../apps/javi_carlauncher/potencia-hv.js');
 const { consume } = require('../../native/javi-carlab/telemetry-input.js');
-const { drawHome } = require('../../native/javi-carlab/drivehub-view.js');
+const { clampDiagnosticOffset, drawHome } = require('../../native/javi-carlab/drivehub-view.js');
 const { vehicleReadings, comfortReadings, createVehicleDisplay } = require('../../native/javi-carlab/vehicle-readings.js');
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -142,7 +142,7 @@ test('the cockpit diagnostic reads selection changes and displays the raw BMW co
         const canvas = new Proxy({ text: text => labels.push(text), textWidth: () => 10 },
             { get: (target, key) => target[key] || (() => {}) });
         drawHome(canvas, { selected: 0, article: 0 }, 0, {
-            diagnostics: true, energy: [], telemetry: [record()], cockpitStatus: 'Widget visible'
+            diagnostics: true, diagnosticOffset: clampDiagnosticOffset(10), energy: [], telemetry: [record()], cockpitStatus: 'Widget visible'
         }, () => 1, now);
         assert(labels.includes('Widget visible'));
         return labels.find(text => text.startsWith('Cockpit · Cluster renderer'));
@@ -347,7 +347,7 @@ test('the dashboard shows diagnostics and thermal status without demo route pred
         get: (target, key) => target[key] || (() => {})
     });
     const state = { selected: 0, article: 0 };
-    drawHome(canvas, state, 0, {
+    const data = {
         city: 'Madrid', energy: [{ label: 'Ahora', soc: 64, range: 248 }], diagnostics: true,
         cockpitStatus: 'Cluster renderer no responde',
         telemetry: [
@@ -355,7 +355,9 @@ test('the dashboard shows diagnostics and thermal status without demo route pred
             { signal: 'isVideoStreaming', status: 'sample', fields: { value: false } },
             { signal: 'statusChargeOfBatteryHybrid', status: 'error', phase: 'getter' }
         ]
-    }, () => 1, 0);
+    };
+    for (const diagnosticOffset of [0, 7, clampDiagnosticOffset(10)])
+        drawHome(canvas, state, 0, { ...data, diagnosticOffset }, () => 1, 0);
     for (const label of ['Sí  ·  1', 'Android Auto · vídeo', 'No', 'Cluster renderer no responde',
         'Error de lectura', 'TRAYECTO']) assert(labels.includes(label), label);
     for (const label of ['25,3 kWh/100 km', '50,9 km', '917 m', 'Activo', 'Periodo', 'Ruta de ejemplo']) assert(!labels.includes(label), label);
@@ -405,7 +407,10 @@ test('the dashboard converts validated readings and never substitutes demo value
     samples.displayRangeElectricVehicle.displayRangeElectricVehicle = 4095;
     labels.length = 0;
     drawHome(canvas, state, 0, data, () => 1, 1000);
-    assert.equal(labels.filter((label) => label === 'Sin dato válido').length, 3);
+    assert.equal(labels.filter((label) => label === 'Sin dato válido').length, 2);
+    labels.length = 0;
+    drawHome(canvas, state, 0, { ...data, diagnosticOffset: 6 }, () => 1, 1000);
+    assert.equal(labels.filter((label) => label === 'Sin dato válido').length, 1);
     assert(!labels.includes('205 °C'));
 });
 
@@ -453,7 +458,7 @@ test('the dashboard distinguishes zero speed, missing speed and an expired readi
     for (const [raw, now, expected] of [[0, 2000, '0 km/h'], [1280, 2000, '20 km/h'],
         [65535, 2000, 'Sin dato válido'], [0, 7000, 'Sin actualizar']]) {
         labels.length = 0;
-        drawHome(canvas, state, 0, { energy: [], diagnostics: true, telemetry: [{ signal: 'statusCarSpeed2',
+        drawHome(canvas, state, 0, { energy: [], diagnostics: true, diagnosticOffset: clampDiagnosticOffset(10), telemetry: [{ signal: 'statusCarSpeed2',
             status: 'sample', fields: { speedVehicleCentreOfGravity: raw }, sampledAt: 1000, freshForMs: 6000 }] }, () => 1, now);
         assert(labels.includes(expected), expected);
     }
@@ -495,7 +500,7 @@ test('the trip probe maps periods by reset option and presents scaled distances 
     telemetry.push({ signal: 'batteryPowerHv', status: 'error', phase: 'getter',
         fields: { stage: 'voltage', failure: 'timeout' } });
     drawHome(canvas, { selected: 0, article: 0 }, 0,
-        { energy: [], diagnostics: true, telemetry }, () => 1, Date.now());
+        { energy: [], diagnostics: true, diagnosticOffset: 3, telemetry }, () => 1, Date.now());
     for (const label of ['34,5 km  ·  21,8 kWh/100 km', '52,3 km  ·  22,8 kWh/100 km',
         '45034 km  ·  18,3 kWh/100 km', '34,5 km', '21,8 kWh/100 km', '18,3 kWh/100 km',
         '43 km/h', '1 h 07 m', '7,5 kWh aprox.', '–  ·  –', 'Consumo instantáneo BMW', '-12,4 kWh/100 km',
@@ -532,7 +537,7 @@ test('the charging limit follows the fresh BMS status independently of battery t
     });
     const thermal = { signal: 'statusHighVoltageBattery', status: 'sample', sampledAt: 1000, freshForMs: 15000,
         fields: { thermalStatusHighVoltageBatteryForFastCharging: 2 } };
-    const data = { energy: [], diagnostics: true, telemetry: [thermal, {
+    const data = { energy: [], diagnostics: true, diagnosticOffset: 6, telemetry: [thermal, {
         signal: 'statusBatteryTemperature', status: 'sample', sampledAt: 1000, freshForMs: 30000,
         fields: { actualValueTemperatureHighVoltageStorage: 83 }
     }] };
@@ -594,7 +599,7 @@ test('the Carlinkit battery energy pair is read through the existing SME subscri
         get: (target, key) => target[key] || (() => {})
     });
     drawHome(canvas, { selected: 0, article: 0 }, 0,
-        { energy: [], diagnostics: true, telemetry: [row] }, () => 1, row.sampledAt);
+        { energy: [], diagnostics: true, diagnosticOffset: 6, telemetry: [row] }, () => 1, row.sampledAt);
     assert(labels.includes('60,5 kWh  ·  80,7 kWh'));
     probe.show(false);
     assert.equal(probe.energySnapshot().status, 'no-sample');
@@ -806,7 +811,7 @@ test('the battery power probe reads only the SME voltage and signed current and 
         get: (target, key) => target[key] || (() => {})
     });
     drawHome(canvas, { selected: 0, article: 0 }, 0,
-        { energy: [], diagnostics: true, telemetry: [record] }, () => 1, record.sampledAt);
+        { energy: [], diagnostics: true, diagnosticOffset: 6, telemetry: [record] }, () => 1, record.sampledAt);
     assert(labels.includes('-20 kW  ·  400 V  ·  -50 A'));
     probe.show(false);
     await turn();
@@ -878,6 +883,6 @@ test('a negative SME reply identifies the current request and shows the UDS code
         get: (target, key) => target[key] || (() => {})
     });
     drawHome(canvas, { selected: 0, article: 0 }, 0,
-        { energy: [], diagnostics: true, telemetry: [record] }, () => 1, Date.now());
+        { energy: [], diagnostics: true, diagnosticOffset: 6, telemetry: [record] }, () => 1, Date.now());
     assert(labels.includes('Corriente · UDS 0x31'));
 });

@@ -5,8 +5,8 @@ const schema = (name, description, fields) => ({ type: 'function', name, descrip
     parameters: { type: 'object', properties: fields || {}, required: Object.keys(fields || {}), additionalProperties: false } });
 const string = (description) => ({ type: 'string', description });
 const tools = [
-    schema('set_radio_station', 'Sintoniza una emisora FM/DAB anunciada por el coche. Mantiene la tarjeta que esté visible.', { station: string('Nombre de la emisora') }),
-    schema('list_radio_stations', 'Lista las emisoras disponibles del sintonizador BMW.'),
+    schema('set_radio_station', 'Reproduce una emisora del catálogo de Radio IP. Mantiene la tarjeta que esté visible.', { station: string('Nombre de la emisora') }),
+    schema('list_radio_stations', 'Lista las emisoras del catálogo de Radio IP.'),
     schema('set_radio_category', 'Abre una categoría de emisoras.', { category: { type: 'string', enum: ['all', 'favorites', 'popular', 'music', 'sports'] } }),
     schema('set_radio_favorite', 'Añade o quita una emisora de los favoritos locales de BMWLauncher.', { station: string('Nombre de emisora'), enabled: { type: 'boolean' } }),
     schema('show_drivehub_card', 'Muestra una tarjeta de DriveHub.', { card: { type: 'string', enum: ['trip', 'radio', 'weather', 'news', 'tdtworld'] } }),

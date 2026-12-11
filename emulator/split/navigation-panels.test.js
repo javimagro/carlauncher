@@ -169,7 +169,7 @@ test('ETA shows CarLauncher actions and reads arrival time and zero battery from
     assert.equal(r.sent[1].action, 'itinerary');
 });
 
-test('Traffic bubble preserves arrival time, fits long delays and leaves room around the battery', (t) => {
+test('Traffic bubble overlaps the top-right of ETA and leaves the arrival readings clear', (t) => {
     const r = rig(); t.after(() => r.ui.close());
     const eta = layout.eta(), badge = layout.etaTraffic(), cv = new Recorder(1960, 520), labels = new Map();
     const text = cv.text.bind(cv), triangle = cv.triangle.bind(cv), amber = [];
@@ -195,14 +195,18 @@ test('Traffic bubble preserves arrival time, fits long delays and leaves room ar
             const [labelX, labelY, , labelColor] = labels.get('Retención');
             const [secondX, secondY] = labels.get('en ruta');
             const [delayX, delayY, size, delayColor, font] = labels.get(delay);
-            assert.equal(labelX, secondX); assert.equal(labelX, delayX);
+            assert.equal(labelX, secondX);
+            if (seconds === 420) assert.equal(labelX, delayX);
             assert.equal(labelColor, '#F5F8FF'); assert.equal(delayColor, '#FFCF76'); assert.equal(font.font, 'bold');
-            assert(secondY - labelY >= 20 && delayY - secondY >= 35);
+            assert(secondY - labelY >= 15 && delayY - secondY >= 23);
+            assert(delayX >= badge.x + 17);
             assert(delayX + cv.textWidth(delay, size, font) <= badge.x + badge.w - 16);
-            assert(amber.length === 1 && amber[0].every(([x]) => x < labelX - 10));
-            assert(badge.x + badge.w > eta.x + eta.w + 100);
+            assert(amber.length === 1 && amber[0].every(([x]) => x <= labelX - 10));
+            assert(badge.x > eta.x + eta.w * .65 && badge.x < eta.x + eta.w);
+            assert(badge.x + badge.w > eta.x + eta.w + 45);
+            assert(badge.y < eta.y && badge.y + badge.h > eta.y + 24);
             assert(badge.x - 6 - (time[0] + cv.textWidth('1 h y 6 min', time[2])) >= 16);
-            assert(eta.y + 55 - (badge.y + badge.h + 12) >= 18);
+            assert(eta.y + 55 - (badge.y + badge.h + 12) >= 7);
         }
     }
 });
@@ -687,10 +691,14 @@ test('settings sections scroll together and switches accept a tap or a horizonta
     assert.ok(r.ui.state.settingsOffset > 0);
     const powers = r.ui.state.buttons.filter(b => b.id.startsWith('minimum-power:'));
     assert.deepEqual(powers.map(b => b.id), [0, 11, 22, 50, 100, 150, 200].map(kw => 'minimum-power:' + kw));
-    const cv = new Recorder(1960, 520), labels = [];
+    const cv = new Recorder(1960, 520), labels = [], outlines = [];
     const drawText = cv.text.bind(cv);
     cv.text = (label, ...args) => { labels.push(label); return drawText(label, ...args); };
+    const drawOutline = cv.strokeRoundRect.bind(cv);
+    cv.strokeRoundRect = (...args) => { if (args[3] === 36 && args[5] === 2) outlines.push(args); return drawOutline(...args); };
     controls(cv, r.ui, r.nav);
+    const selectedPower = powers.find(b => b.id === 'minimum-power:50');
+    assert.deepEqual(outlines.map(stroke => stroke.slice(0, 3)), [[selectedPower.x + 2, selectedPower.y + 2, selectedPower.w - 4]]);
     assert(!labels.includes('Potencia mínima'));
     for (const kw of [11, 22, 50, 100, 150, 200]) assert(labels.includes('> ' + kw + ' kW'), String(kw));
     assert(labels.includes('Todos'));

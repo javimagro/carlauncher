@@ -27,7 +27,7 @@ const files = new Map([
 ]);
 const renderer = {
     hello: 1, place: 2, show: 3, atlas: 4, ramp: 5, frame: 7, claim: 9, image: 10, dropImage: 11,
-    mode: 0x4d520001, grab: 0x4d520002, ready: 0x4d520101, wheel: 0x4d520103,
+    mode: 0x4d520001, grab: 0x4d520002, ready: 0x4d520101, state: 0x4d520102, wheel: 0x4d520103,
     legacyReady: 101, touch: 105
 };
 const names = new Map([['javi_carlauncher_preview', 'launcher'], ['javi_panel_radio_demo', 'panel']]);
@@ -93,7 +93,10 @@ const daemon = net.createServer((socket) => {
                 if (home && layer.grab && !wasGrabbing) sendController(layer, 0, false, 0);
                 continue;
             } else if (type === renderer.show) {
-                layer.visible = !!payload.readUInt32LE();
+                const visible = payload.readUInt32LE() !== 0;
+                if (home && layer.name === 'launcher' && visible !== layer.visible)
+                    socket.write(packet(renderer.state, words(1, Number(visible), Number(visible))));
+                layer.visible = visible;
             }
 
             const key = [renderer.atlas, renderer.ramp, renderer.image].includes(type) ? `${type}:${payload.readUInt32LE()}` : type;

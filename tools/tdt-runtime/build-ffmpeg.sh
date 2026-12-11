@@ -25,6 +25,7 @@ if [ "$binary" = tdt-demux ]; then
         --enable-encoder=pcm_s16le --enable-filter=aformat,aresample,anull
 else
     set -- --enable-decoder=h264,hevc,mpeg2video,aac,aac_latm,mp3,mp2,ac3,eac3,opus,vorbis,vp8,vp9,av1,rawvideo,pcm_s16le,webvtt \
+        --enable-demuxer=ogg,pcm_s16le \
         --enable-muxer=rawvideo,pcm_s16le --enable-encoder=rawvideo,pcm_s16le \
         --enable-filter=fps,scale,crop,pad,format,aformat,aresample,anull,null,trim,atrim,setpts,asetpts
 fi

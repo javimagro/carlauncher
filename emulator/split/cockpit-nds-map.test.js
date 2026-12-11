@@ -217,6 +217,50 @@ test('a partial map reply preserves visible streets until the map product change
     assert.equal(loader.roads([near]).length, 0);
 });
 
+test('the main map keeps POIs from an unread cell until its retry confirms the result', t => {
+    const worker = new EventEmitter(), requests = [];
+    worker.send = value => requests.push(value);
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const centre = [0, 2000], near = containing({ latitude: .0001, longitude: .0001 }, 13);
+    const west = tileId(13, -1, 0), east = tileId(13, 1, 0);
+    const library = { id: 'm:15:poi', category: 15060, latitude: .0001, longitude: .002, name: 'Biblioteca' };
+    const charger = { id: 'm:16:charger', category: 13000, latitude: .0001, longitude: .003, name: 'Cargador' };
+    const previous = { id: 'm:17:poi', category: 21080, latitude: .0001, longitude: -.003, name: 'Auditorio' };
+    const newPoint = { id: 'm:18:poi', category: 21080, latitude: .0001, longitude: .026, name: 'Centro cultural' };
+    const update = (ids, now) => loader.update(ids, now, { viewRoads: true, names: true, poiKeys: ids, roadNameCentre: centre });
+    const base = (version = 'v1') => {
+        const { seq, keys } = requests.at(-1);
+        worker.emit('message', { seq, version, tiles: keys.map(key => [key, [], []]) });
+        return seq;
+    };
+    const places = (seq, localPois, rest) =>
+        worker.emit('message', { seq, version: 'v1', mapNames: [], localPois, ...rest });
+    update([west, near], 1000);
+    const first = base();
+    places(first, [charger, library, previous]);
+    assert.deepEqual(loader.localPois(), [charger, library, previous]);
+
+    update([near, east], 2000);
+    const incomplete = base();
+    places(incomplete, [newPoint], { incompletePoiKeys: [near] });
+    assert.deepEqual(loader.localPois().map(point => point.id).sort(), [charger, library, newPoint].map(point => point.id).sort());
+    assert.equal(loader.localPois()[0], charger, 'a retained charger is still ranked ahead of the other points');
+    places(first, [previous], { incompletePoiKeys: [west] });
+    assert.equal(loader.localPois().length, 3, 'an obsolete window does not replace the current one');
+    update([near, east], 6999);
+    assert.equal(requests.length, 2);
+    update([near, east], 7000);
+    assert.equal(requests.length, 3, 'retry the unread cell without waiting a minute');
+    places(base(), [newPoint]);
+    assert.deepEqual(loader.localPois(), [newPoint], 'an empty confirmed cell removes the old points');
+
+    update([near], 9000);
+    base('v2');
+    assert.deepEqual(loader.localPois(), [], 'a different map product has its own points');
+});
+
 test('a budgeted main-map window cannot replace a full road tile already on screen', t => {
     const worker = new EventEmitter(), requests = [];
     worker.send = value => requests.push(value);
@@ -582,6 +626,83 @@ test('main terrain recovers classes omitted by the worker budget and keeps them 
     assert.equal(complete.find(mesh => mesh.kind === 'protected').points.length, protectedArea.points.length);
 });
 
+test('the main map keeps complete tiles from a stopped reader and retries only the unfinished one', async t => {
+    const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const root = await mkdtemp(join(tmpdir(), 'bmw-bmd-interrupted-'));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    const product = join(root, 'AMD_TEST'), dir = join(product, 'ME__');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(product, 'ROOT.NDS'), '');
+    await writeFile(join(dir, '0ME__TEST.NDS'), '');
+    const keys = [tileId(11, 0, 441), tileId(11, 1, 441)];
+    const index = Buffer.from(`11\t${keys[0]}\t2\t1\tE19/NHE19EI9.NDS\n`);
+    const mesh = Buffer.from([0x40, 0, 0, 0, 5, 0, 0]);
+    const requests = [];
+    function frame(id) {
+        const header = Buffer.alloc(8);
+        header.writeInt32LE(id);
+        header.writeUInt32LE(mesh.length, 4);
+        return Buffer.concat([header, mesh]);
+    }
+    const read = createSource({ root, exec: (_, args, options, done) => {
+        if (args[0] === 'index') return done(null, index);
+        assert.equal(args[0], 'tiles');
+        const tiles = args.slice(2).map(Number);
+        requests.push(tiles);
+        if (requests.length === 1) {
+            const error = Object.assign(Error('interrupted'), { killed: true });
+            return done(error, Buffer.concat([frame(tiles[0]), frame(tiles[1]).subarray(0, -2)]));
+        }
+        done(null, Buffer.concat(tiles.map(frame)));
+    } });
+    const details = { viewRoads: true };
+    const first = await read(keys, details);
+    assert.deepEqual(first.incompleteLineTiles, [keys[1]]);
+    const retained = first.tiles.find(([id]) => id === keys[0])[1];
+    assert.equal(first.tiles.some(([id]) => id === keys[1]), false);
+    const second = await read(keys, details);
+    assert.equal(second.incomplete, false);
+    assert.equal(second.tiles.find(([id]) => id === keys[0])[1], retained);
+    assert.deepEqual(requests, [keys, [keys[1]]]);
+});
+
+test('an unreadable BMD line group is retried instead of being cached as empty', async t => {
+    const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const root = await mkdtemp(join(tmpdir(), 'bmw-bmd-lines-'));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    const product = join(root, 'AMD_TEST'), dir = join(product, 'ME__');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(product, 'ROOT.NDS'), '');
+    await writeFile(join(dir, '0ME__TEST.NDS'), '');
+    const id = tileId(11, 0, 441);
+    const index = Buffer.from(`11\t${id}\t1\t1\tE19/NHE19EI9.NDS\n`);
+    const valid = Buffer.from([0x40, 0, 0, 0, 5, 0, 0]);
+    let calls = 0;
+    const read = createSource({ root, exec: (_, args, options, done) => {
+        if (args[0] === 'index') return done(null, index);
+        assert.equal(args[0], 'tiles');
+        calls++;
+        const body = calls === 1 ? valid.subarray(0, -1) : valid;
+        const header = Buffer.alloc(8);
+        header.writeInt32LE(id);
+        header.writeUInt32LE(body.length, 4);
+        done(null, Buffer.concat([header, body]));
+    } });
+    const layers = { viewRoads: true };
+    const first = await read([id], layers);
+    assert.equal(first.incomplete, true);
+    assert.deepEqual(first.incompleteLineTiles, [id]);
+    const second = await read([id], layers);
+    assert.equal(second.incomplete, false);
+    assert.deepEqual(second.tiles.find(([key]) => key === id)[1].roads, []);
+    await read([id], layers);
+    assert.equal(calls, 2, 'only a verified empty tile is cached');
+});
+
 test('a malformed BMD terrain member remains retryable alongside usable terrain in the other member', async t => {
     const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
     const { tmpdir } = require('node:os');
@@ -653,6 +774,119 @@ test('building footprints received later augment retained base terrain', t => {
     assert.equal(visible[1].points[0], visible[2].points[0], 'coincident vertices reuse one Mercator object');
     assert.notEqual(visible[1].points[0], visible[2].points[1]);
     assert.deepEqual(visible.map(mesh => mesh.kind), ['land', 'buildingFootprint', 'buildingFootprint', 'commercialFootprint']);
+});
+
+test('only the main map retains a missing region without doubling a region that already has detail', t => {
+    const coarse = [tileId(9, 41, 102), tileId(9, 42, 102)];
+    const detail = [tileId(11, 164, 408), tileId(11, 168, 408)];
+    const road = (longitude, number) => ['highway', 35900000, longitude, 35901000, longitude + 1000, ['', number]];
+    const values = ['coarse-west', 'coarse-east', 'detailed-east'];
+    function replay(viewRoads) {
+        const peer = new EventEmitter(), requests = [];
+        peer.send = request => requests.push(request);
+        peer.kill = () => {};
+        const loader = createMapLoader({ start: () => peer });
+        t.after(() => loader.close());
+        const preferences = { viewRoads };
+        loader.update(coarse, 1000, preferences);
+        peer.emit('message', { seq: requests.at(-1).seq, version: 'test',
+            tiles: [[coarse[0], [road(14500000, values[0])], []],
+                [coarse[1], [road(14800000, values[1])], []]] });
+        loader.update(detail, 1500, preferences);
+        peer.emit('message', { seq: requests.at(-1).seq, version: 'test', incomplete: true,
+            tiles: [[detail[1], [road(14800100, values[2])], []]] });
+        return loader.roads(detail).map(road => road.numberKey).sort();
+    }
+    assert.deepEqual(replay(true), [values[0], values[2]]);
+    assert.deepEqual(replay(false), [values[2]]);
+});
+
+test('an auxiliary line keeps its own regional fallback until the detailed line arrives', t => {
+    const peer = new EventEmitter(), requests = [];
+    peer.send = request => requests.push(request);
+    peer.kill = () => {};
+    const loader = createMapLoader({ start: () => peer });
+    t.after(() => loader.close());
+    const coarse = tileId(9, 41, 102), detail = tileId(11, 164, 408);
+    const preferences = { viewRoads: true };
+    const feature = (kind, suffix) => [kind, 35900000, 14500000, 35901000, 14501000, [kind + suffix]];
+    const send = (tile, lines, incomplete = false) => peer.emit('message', {
+        seq: requests.at(-1).seq, version: 'test', tiles: [[tile, lines, []]], incomplete
+    });
+
+    loader.update([coarse], 1000, preferences);
+    send(coarse, ['ferry', 'watercourse', 'rail'].map(kind => feature(kind, '-regional')));
+    assert.equal(loader.ferries([coarse])[0].nameKey, 'ferry-regional');
+    const window = [detail];
+    loader.update(window, 1300, preferences);
+    send(detail, [feature('highway', '-detail'), feature('rail', '-detail')], true);
+    assert.deepEqual(loader.ferries(window).map(line => line.nameKey), ['ferry-regional']);
+    assert.deepEqual(loader.watercourses(window).map(line => line.nameKey), ['watercourse-regional']);
+    assert.deepEqual(loader.railways(window).map(line => line.nameKey), ['rail-detail']);
+    assert.ok(loader.roads(window).some(line => line.nameKey === 'highway-detail'));
+
+    loader.update(window, 6600, preferences);
+    send(detail, ['highway', 'rail', 'ferry', 'watercourse'].map(kind => feature(kind, '-detail')));
+    assert.deepEqual(loader.ferries(window).map(line => line.nameKey), ['ferry-detail']);
+    assert.deepEqual(loader.watercourses(window).map(line => line.nameKey), ['watercourse-detail']);
+    assert.deepEqual(loader.railways(window).map(line => line.nameKey), ['rail-detail']);
+});
+
+test('an unfinished line read never creates a gap in the regional ferry', t => {
+    const peer = new EventEmitter(), requests = [];
+    peer.send = request => requests.push(request);
+    peer.kill = () => {};
+    const loader = createMapLoader({ start: () => peer });
+    t.after(() => loader.close());
+    const coarse = tileId(9, 0, 110), port = tileId(11, 0, 441), offshore = tileId(11, 1, 441);
+    const window = [offshore, port], layers = { viewRoads: true };
+    const completeFerry = ['ferry', 38800000, 30000, 38800000, 165000, ['regional']];
+    const offshoreFerry = ['ferry', 38800000, 87890, 38800000, 165000, ['offshore']];
+    const portFerry = ['ferry', 38800000, 30000, 38800000, 87890, ['port']];
+    const water = ['watercourse', 38835000, 100000, 38840000, 140000, ['east']];
+    const send = (tiles, incompleteLineTiles) => peer.emit('message', {
+        seq: requests.at(-1).seq, version: 'test', tiles,
+        incomplete: !!incompleteLineTiles, incompleteTiles: incompleteLineTiles, incompleteLineTiles
+    });
+    loader.update([coarse], 1000, layers);
+    send([[coarse, [completeFerry, water], []]]);
+    loader.update(window, 1300, layers);
+    send([[offshore, [offshoreFerry, water], []]], [port]);
+    assert.deepEqual(loader.ferries(window).map(line => line.nameKey), ['regional']);
+    assert.equal(loader.watercourses(window)[0].nameKey, 'east');
+    assert.equal(loader.watercourses(window)[0].points[0], loader.watercourses([offshore])[0].points[0],
+        'a line outside the incomplete cell can use the detailed geometry');
+
+    loader.update(window, 6600, layers);
+    send([[offshore, [offshoreFerry, water], []], [port, [portFerry], []]]);
+    const ferry = () => loader.ferries(window).map(line => line.nameKey);
+    assert.deepEqual(ferry(), ['offshore', 'port']);
+    loader.update(window, 67000, layers);
+    send([[offshore, [offshoreFerry, water], []]], [port]);
+    assert.deepEqual(ferry(), ['offshore', 'port'], 'an already complete cached port tile still closes the gap');
+});
+
+test('the ferry dash pattern can cross a verified seam without joining nearby routes', t => {
+    const peer = new EventEmitter(), requests = [];
+    peer.send = request => requests.push(request);
+    peer.kill = () => {};
+    const loader = createMapLoader({ start: () => peer });
+    t.after(() => loader.close());
+    const west = tileId(11, 0, 441), east = tileId(11, 1, 441), ids = [west, east];
+    const branch = (from, to, key) => ['ferry', 38800000, from, 38800000, to, [key]];
+    loader.update(ids, 1000, { viewRoads: true });
+    peer.emit('message', { seq: requests.at(-1).seq, version: 'test', tiles: [
+        [west, [branch(30000, 87890, 'through'), branch(60000, 87890, 'other')], []],
+        [east, [branch(87890, 110000, 'through'), branch(140000, 150000, 'through'),
+            branch(87890, 90000, '')], []]
+    ] });
+    const tracks = loader.ferries(ids), through = tracks.filter(road => road.nameKey === 'through');
+    assert.deepEqual(through.map(road => road.points.length).sort(), [2, 3]);
+    const path = through.find(road => road.points.length === 3);
+    const seam = world({ latitude: 38.8, longitude: .08789 }, 0);
+    assert.deepEqual(path.points[1].mercator, seam);
+    assert.equal(tracks.filter(road => road.nameKey !== 'through').length, 2);
+    assert.equal(loader.ferries(ids), tracks, 'coordinates are assembled once per cache revision');
 });
 
 test('detailed terrain can coexist with roads from a coarser tile', t => {

@@ -2,24 +2,34 @@
 const net = require('net');
 const { StringDecoder } = require('string_decoder');
 const { createAudio } = require('./audio-bmw.js');
+const { observeInterruptions } = require('./audio-interruptions.js');
 
 function report(builders) {
-    let visible = false, socket, timer, release, closing = Promise.resolve();
+    let visible = false, socket, timer, release, closing = Promise.resolve(), releasedId;
     function connect() {
         if (!visible || socket) return;
         const peer = net.connect('/run/javi-carlab/audio.sock');
         socket = peer;
-        let partial = '', audio;
-        const dispose = () => { if (audio) { closing = audio.close().catch(() => {}); audio = null; } return closing; };
+        let partial = '', audio, interruptions;
+        const dispose = () => {
+            if (audio) {
+                closing = Promise.all([audio.close(), interruptions && interruptions.close()]).catch(() => {});
+                audio = interruptions = null;
+            }
+            return closing;
+        };
         release = dispose;
         const decoder = new StringDecoder('utf8');
         peer.on('connect', () => {
             closing.then(() => {
                 if (!visible || peer !== socket || peer.destroyed) return;
-                audio = createAudio(builders, (value) => {
-                    if (!peer.destroyed && !peer.bufferSize) peer.write(JSON.stringify(value) + '\n');
-                });
-                peer.write('{"state":"ready"}\n');
+                const emit = (value) => {
+                    if (value.state === 'released') releasedId = value.id;
+                    if (!peer.destroyed && (value.state === 'released' || value.state === 'release-unconfirmed' || !peer.bufferSize)) peer.write(JSON.stringify(value) + '\n');
+                };
+                audio = createAudio(builders, emit);
+                interruptions = observeInterruptions(builders, emit);
+                peer.write(JSON.stringify({ state: 'ready', releaseAck: true, releasedId }) + '\n');
             });
         });
         peer.on('data', (chunk) => {

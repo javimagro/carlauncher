@@ -147,6 +147,13 @@ test('prepared BMW model packets reuse vertices and preserve the original face c
     invalid.writeUInt16LE(4401, 6);
     assert.equal(unpackModelMeshes([invalid.toString('base64')]), null, 'the face limit applies to the received data');
     assert.equal(unpackModelMeshes([packed[0].slice(0, -8)]), null);
+    const changed = packModelMeshes([{ points: points.map(([x, y, z]) => [x, y, z + 200]), indices }])[0];
+    const next = unpackModelMeshes([changed, packed[0]], packed, [unpacked]);
+    assert.strictEqual(next[1], unpacked, 'an unchanged packet reuses its prepared mesh after a reorder');
+    assert.deepEqual(next[0], unpackModelMeshes([changed])[0]);
+    assert.equal(unpackModelMeshes([packed[0], invalid.toString('base64')], packed, [unpacked]), null);
+    assert.equal(unpackModelMeshes(Array(1801).fill(packed[0]), packed, [unpacked]), null,
+        'retained packets still count toward the full selection budget');
 });
 
 test('BMW relief uses the two surface strips and shades the actual altitude change', () => {

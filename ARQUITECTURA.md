@@ -2,6 +2,12 @@
 
 ## POI del mapa principal
 
+El lector dedica doce registros por tesela a la categoría BMW 21010 de
+museos y salas de exposiciones. Presenta esa categoría en el filtro
+de museos. Antes de ordenar por distancia, el trabajador reúne las
+referencias de catálogo con el mismo título cuando hay un único
+recinto de exposición de ese nombre a 70 metros o menos.
+
 Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
 
 Para parques de ocio, la categoría de POI 20060 se lee con un cupo propio.
@@ -12,7 +18,12 @@ de parque y aparcamiento. [Cotejo local](MAP_RENDERING_QUALITY_TRACKER.md#nombre
 
 El motor solicita puntos de interés por el puente local solo cuando el mapa de calle está visible y preparado. El puente usa sesiones propias de búsqueda, reutiliza la lectura de categorías y cancela la consulta al cerrar el mapa o comenzar una orden explícita. Los marcadores y sus áreas táctiles comparten la misma proyección. Tocar un punto pide su ficha BMW y conserva sus datos de navegación.
 
-En Ajustes, la sección Puntos de interés reúne las categorías del mapa BMW en ocho grupos. Un cambio de grupo guarda todas sus categorías en una sola operación. Si los ajustes restaurados combinan categorías visibles y ocultas dentro de un grupo, su interruptor muestra un estado parcial hasta que se pulse o deslice. Cada categoría conserva su icono, etiqueta, área táctil y reglas de escala en el mapa principal. Las respuestas de la MGU sin categoría específica quedan bajo «Otros puntos de BMW». Si coinciden con un POI local desactivado, tampoco se dibuja el duplicado.
+En el mapa principal, una coincidencia única entre un punto NDS y un resultado
+de proximidad BMW conserva el identificador de dibujo y de toque del punto NDS.
+El identificador OAP se utiliza al abrir la ficha. La selección directa de
+un resultado de búsqueda mantiene su prioridad.
+
+En Ajustes, la sección Puntos de interés reúne las categorías del mapa BMW en ocho grupos. Un cambio de grupo guarda todas sus categorías en una sola operación. Si los ajustes restaurados combinan categorías visibles y ocultas dentro de un grupo, su interruptor muestra un estado parcial hasta que se pulse o deslice. Cada categoría conserva su icono, etiqueta, área táctil y reglas de escala en el mapa principal. Las respuestas de la MGU sin categoría específica quedan bajo «Otros puntos de BMW». Si se identifica una coincidencia única con un POI local desactivado, tampoco se dibuja el duplicado.
 
 ## Capa del cuadro y órdenes de navegación desde 0.2.77
 
@@ -32,7 +43,7 @@ La sesión visual invalida las imágenes obsoletas al perder su consumidor. El c
 
 ## Recursos, foco y datos de mapa desde 0.2.64
 
-La entrada OAP solo ejecuta acciones con permiso escrito, contexto reciente y toque confirmado. En espera, las muestras sincronizan los contadores de las vistas. El retorno mediante la casita retira la captura antes de solicitar el cambio al HMI. Se conserva el vencimiento nativo de 700 ms.
+La entrada OAP solo ejecuta acciones con permiso escrito, contexto reciente y toque confirmado. En espera, las muestras sincronizan los contadores de las vistas. Un toque en la casita lleva al mapa BMW con tarjetas. En esa pantalla, mantener la casita pulsada 650 ms solicita el retorno a iDrive y retira la captura antes del cambio al HMI. Se conserva el vencimiento nativo de 700 ms.
 
 La brújula de la central usa la orientación de la cámara del mapa, incluida la transición entre los modos. La central y el cockpit comparten el modelo de marcador y usan la flecha naranja como estilo predeterminado. Ambos respetan una selección guardada. Cada estilo tiene una capa reutilizable por iluminación en orientación frontal. El cargador NDS descarta ventanas obsoletas antes de proyectarlas y conserva padres que cubren la nueva vista. Las sesiones de detalle de POI tienen propietario y plazo propios. El guiado original tiene un ciclo de vida independiente.
 
@@ -44,7 +55,7 @@ Lee este documento antes de modificar BMWLauncher. Las decisiones vigentes se ma
 
 ## Producto y plataforma
 
-BMWLauncher es una sola app OAP de iDrive 8. La izquierda aloja el mapa o la proyección. La derecha sitúa las tarjetas de DriveHub sobre la franja de energía, previsión de ruta y controles. `drivehub-state.js` comparte las áreas de dibujo e interacción. Las vistas comparten foco y estado de navegación. Los proyectos Android de Carlinkit y DriveHub sirven como referencia de comportamiento, diseño y modelos de datos.
+BMWLauncher es una sola app OAP de iDrive 8. La izquierda aloja el mapa, la proyección o los datos del coche, con la franja de energía y controles debajo. Las tarjetas de DriveHub ocupan la altura disponible en la derecha. `drivehub-state.js` comparte las áreas de dibujo e interacción. Las vistas comparten foco y estado de navegación. Los proyectos Android de Carlinkit y DriveHub sirven como referencia de comportamiento, diseño y modelos de datos.
 
 La versión 0.2.0 usa Node.js 8 para el código que se ejecuta en la MGU, un acceso OAP con RHMI y un servicio de interfaz que manda órdenes de dibujo a `mgu-render`. El renderizador ejecuta esas órdenes con EGL y OpenGL ES y coloca la capa en Winston. El modo `layer` es el punto de partida de ID8. La documentación de `embed` describe el entorno de HmiMain3D y su disponibilidad no está establecida para nuestra ID8. La pantalla virtual de Android es una API de Android. [Empaquetado OAP](https://github.com/cauliflowermossgrape/idrive7-apps) · [Renderizador y compatibilidad ID8](https://github.com/robertnisipeanu/mgu-store/tree/main/native/mgu-render) · [VirtualDisplay de Android](https://developer.android.com/reference/android/hardware/display/VirtualDisplay)
 
@@ -161,7 +172,7 @@ PCM conserva como máximo 19.200 bytes (100 ms de estéreo S16LE a 48 kHz) mient
 
 La geometría de `navigation-model` se trata como inmutable: reemplaza el array cuando cambia la ruta. La UI compara esa identidad y una firma pequeña de coordenadas de resultados/paradas/posición, sin serializar la ruta completa por fotograma. El trazado y los rótulos del guiado comparten las coordenadas Mercator por identidad del array. Radio indexa la lista recibida y cachea filas por identidad de lista, filtros y revisión de favoritos locales; las publicaciones sustituyen arrays, no los mutan. Mantener las invalidaciones al cambiar filtros desde el asistente y al caducar la fuente.
 
-La sesión comprueba visibilidad tanto para CCU del renderer como para OAP. Suspender invalida fotos pendientes; una respuesta antigua no debe consumir CPU ni volver a publicarse. El asistente pide el catálogo mediante `prepareChannels`, con espera cancelable de hasta 12 segundos; una consulta no carga EPG ni declara inexistente un canal mientras espera red. El editor conserva borrador enmascarado hasta confirmación de guardado. El propietario impone un plazo de escucha de 35 segundos independiente del auxiliar; PCM16 viaja en bloques de hasta 48.000 bytes y un fallo de salida no cancela el texto ni provoca un nuevo auxiliar por cada fragmento; se reintenta tras una nueva petición explícita. [Evidencia, medidas y regresiones](AUDITORIA-INTEGRAL.md).
+La sesión comprueba visibilidad tanto para CCU del renderer como para OAP. Suspender invalida fotos pendientes; una respuesta antigua no debe consumir CPU ni volver a publicarse. El asistente pide el catálogo mediante `prepareChannels`, con espera cancelable de hasta 12 segundos; una consulta no carga EPG ni declara inexistente un canal mientras espera red. El editor conserva borrador enmascarado hasta confirmación de guardado. El propietario cierra la conversación del mapa tras diez segundos de escucha sin voz. PCM16 viaja en bloques de hasta 48.000 bytes y se sigue enviando durante la respuesta. Un fallo de salida en una petición escrita conserva el texto y no vuelve a crear un auxiliar con cada fragmento. [Evidencia, medidas y regresiones](AUDITORIA-INTEGRAL.md).
 
 ### Trayecto y cuadro de instrumentos
 
@@ -191,17 +202,21 @@ La sesión posee un único pronóstico para la tarjeta Tiempo y el cuadro. `weat
 
 La tarjeta muestra las tres próximas horas en una fila con margen lateral. Un toque en esa fila desliza la previsión de tres días desde arriba y otro toque recupera las horas. Ambos contenidos comparten el área de dibujo y de toque. La salida y la puesta de sol se agrupan a la izquierda en la última línea. El código diario procede de Open-Meteo y los iconos meteorológicos de ambas pantallas usan `cockpit-weather.rgba.gz`, que la tarjeta carga bajo demanda. El arte se genera con `python tools/Preparar-ArteCockpit.py <BMWLauncher-Android>` y Pillow. [API de previsión de Open-Meteo](https://open-meteo.com/en/docs)
 
+### Coordinación de audio
+
+La política de audio de la capa central está en `audio-policy.js`. Las conexiones nativas de voz y el estado agregado de llamada se observan por el OAP. El auxiliar `audio-mixer.js` recibe PCM de Radio, TDT, asistente y radar por un socket privado. La selección del carrusel determina qué decodificador de medios puede entregar PCM, también durante el arranque y el cierre. El mezclador posee el único foco de medios de la reproducción ordinaria y aplica las prioridades de voz y radar. La ruta de diagnóstico de TDT tiene exclusividad y se cede al primer evento de voz o llamada. [Prioridades, señales y pruebas](AUDIO-MGU21.md)
+
 ### DriveHub, Radio y TDTWorld
 
 Cada actualización de Tiempo posee sus descargas de pronóstico y localidad. Se cancelan juntas al perder el último consumidor o quedar obsoleta la posición. El relay DASH reutiliza la selección del MPD solo para la primera lectura de cada pista en el arranque. Las siguientes consultas de pista vuelven a la fuente en directo. [Mediciones y escenarios](AUDITORIA-CONCURRENCIA-MGU21-2026-12.md)
 
-Radio separa contratos/normalización (`radio-datos.js`), proxies y órdenes OAP (`radio-bmw.js`), transporte (`radio-model.js`), estado (`radio-ui.js`) y dibujo (`radio-view.js`). Al abrir la app, fuera de TDTWorld, MediaSource activa una fuente FM/DAB anunciada por BMW. TunerFmAmDab sintoniza mediante el identificador y la posición vigentes de la emisora. El sonido continúa al ocultar la tarjeta. Se leen favoritos y destacados de BMW. El filtro y los favoritos propios se guardan de forma privada en BMWLauncher. Música y deportes usan PTY europeo. Se priorizan logos del sintonizador y se usa el catálogo local de DriveHub cuando hay una coincidencia. El espectro es decorativo. [Contratos y prueba física pendiente](RADIO-MGU21.md).
+Radio usa el catálogo empaquetado de DriveHub y sus identificadores estables. El estado y el dibujo viven en radio-ui.js y radio-view.js. radio-guide.js aísla el análisis XMLTV. radio-player.js coordina un auxiliar de audio por selección, con FFmpeg bajo el UID OAP y el PCM multimedia de TDT. La capa central controla la disponibilidad de reproducción y TDTWorld tiene prioridad cuando se selecciona. Favoritos, filtros y última emisora se guardan en radio-ip.json. [Uso, fuentes y prueba física pendiente](RADIO-MGU21.md).
 
 TDTWorld ocupa una página de ancho completo como Noticias. `tdtworld.js` gestiona canales, programación, ajustes persistentes y el ciclo de reproducción. `tdt-catalog.js` lee TDTChannels para España, IPTV-org para los demás países y el formato EPG compacto de TDTWorld. Los datos de `tdtworld-data.js` se usan en el simulador sin `--live`. La guía y el índice de fanart se validan con sus SHA-256 antes de sustituir la caché de cada país. El auxiliar de la guía lee la caché acotada, descomprime y analiza los dos índices fuera del hilo de interfaz. Devuelve lotes pequeños, comparte la programación de los alias del mismo canal y se cancela al ocultar TDT o cambiar de país. El fanart se busca por canal y hora de inicio y se descarta si llega tras cambiar el foco. El giro mueve la selección, arriba y abajo recorren la programación y el deslizamiento horizontal vuelve a Noticias.
 
 El catálogo sigue la prioridad por país de TDTWorld para Carlinkit, incluida la caché local. Los canales sin rango mantienen el orden del proveedor. Las siete emisiones Mediaset verificadas usan la resolución anónima oficial cuando falta HLS/DASH directo. Cuatro canales locales disponen de una alternativa HLS pública de Carlinkit. El catálogo español mantiene por separado los nombres que comparten un ID de guía. La consulta se ejecuta en un auxiliar con el UID de la app y el DNS de uplink, se cancela al salir o retunar y el manifiesto se entrega de forma temporal al reproductor existente. Back y «Volver» cierran la emisión y devuelven a la lista con el canal enfocado.
 
-Tiempo y Noticias mantienen sus modelos, proveedores y estados propios dentro del mismo carrusel. Para nuevas tarjetas, reutiliza el foco, la entrada y el dibujo comunes. Trayecto usa la telemetría validada. Radio usa el sintonizador FM/DAB original mediante el adaptador descrito debajo.
+Tiempo y Noticias mantienen sus modelos, proveedores y estados propios dentro del mismo carrusel. Para nuevas tarjetas, reutiliza el foco, la entrada y el dibujo comunes. Trayecto usa la telemetría validada.
 
 `tdt-player.js` abre HLS y DASH con el UID de BMWLauncher a través del proxy de `mgu-uplink`. Con un renderer que anuncia `info.videoNv12`, el worker comprueba el nodo de render de la MGU21. `tdt-demux` recibe el canal una vez, entrega PCM estéreo de 48 kHz al reproductor y pasa solo el vídeo AVC con sus marcas de tiempo por una tubería MPEG-TS a `tdt-vaapi`. El auxiliar usa VA-API para decodificar y escalar, descarga los planos Y y UV y rellena las bandas cuando lo exige la proporción. El worker publica NV12 de 640 × 360 a 20 fps en tres ranuras MGVF. `mgu-render` compone la tarjeta con la operación 19. [Protocolo de vídeo](https://github.com/robertnisipeanu/mgu-store/blob/4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d/native/mgu-render/PROTOCOL.md#video)
 
@@ -430,7 +445,7 @@ La sesión posee `assistant.js` y el almacén asíncrono `assistant-config.js`. 
 
 WebSocket vive en `assistant-worker.js`, con UID OAP/uplink y `ws` compatible con Node 8. Otro auxiliar, `assistant-audio.js`, coordina conversión PCM por FFmpeg y destino multimedia de la app. El almacén cifrado reside fuera del componente publicable, en el directorio de datos de la MGU o, para el simulador, en el perfil de usuario del PC. Las acciones tienen ID, cancelación y plazo. Micrófono, sonido y conexión del asistente requieren validación en la MGU. [Contrato, capacidades y límites](ASISTENTE-MGU21.md).
 
-La conversación del mapa está disponible en la vista BMW. La sesión se cancela al abandonarla, al ocultar el launcher o al perder la capa. Las herramientas de guiado, ruta y HV reutilizan los controladores de toque. Las lecturas de confort usan un observador OAP independiente mientras la app tiene interacción. Se normalizan por zona y caducan antes de enviarse al LLM. El manifiesto de confort solo concede lectura y suscripción a sus campos. [Órdenes y evidencia de la MGU21](ASISTENTE-VEHICULO-MGU21.md).
+La conversación del mapa está disponible en la vista BMW. El proveedor detecta los turnos y admite interrupciones por voz. La interrupción limpia la salida y las acciones pendientes del turno. `assistant.js` mantiene la sesión y la captura hasta que pasan diez segundos de silencio en escucha. La sesión se cancela al abandonar la vista BMW, al ocultar el launcher o al perder la capa. Las herramientas de guiado, ruta y HV reutilizan los controladores de toque. Las lecturas de confort usan un observador OAP independiente mientras la app tiene interacción. Se normalizan por zona y caducan antes de enviarse al LLM. El manifiesto de confort solo concede lectura y suscripción a sus campos. [Órdenes y evidencia de la MGU21](ASISTENTE-VEHICULO-MGU21.md).
 
 ## Investigación comunitaria y validación
 
