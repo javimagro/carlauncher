@@ -77,7 +77,37 @@ BMWLauncher obtiene la categoría de recarga de `POICategoryTree` en la MGU y so
 
 Para la ficha abierta se usan `createPOIDetailSession`, `registerPoiDetail` y el evento `poiDetailUpdated`. Se filtra por sesión, identificador y origen del POI. Al cerrar o sustituir la ficha, desconectar la sesión o vencer el plazo de 60 s se desregistra el POI y se libera el identificador. La ruta y el guiado siguen a cargo de Routing, Routing2 y Guidance.
 
-Desde la 0.2.74, tocar una fila del itinerario centra y amplía el punto. Desde la 0.2.75, tocar el marcador sustituye el itinerario de la izquierda por la ficha y conserva el mapa visible a su lado. La flecha Atrás recupera el itinerario y el encuadre anterior. La ficha consulta POISearch si BMW proporcionó un identificador de POI. La consulta tiene un contador propio, conserva la previsualización y descarta las respuestas tras cerrar o cambiar de punto. Las fotos son las URLs HTTPS marcadas como visibles por BMW. Se recupera una imagen por vez con el cargador compartido y se cancela al ocultar la ficha. Cuando el punto es una dirección o el origen sin POI se muestran las coordenadas. Los datos efectivos de disponibilidad, precio y fotos dependen del servicio BMW y de la estación.
+Desde la 0.2.74, tocar una fila del itinerario centra y amplía el punto. Desde la 0.2.75, tocar el marcador sustituye el itinerario de la izquierda por la ficha y conserva el mapa visible a su lado. La flecha Atrás recupera el itinerario y el encuadre anterior. La ficha consulta POISearch si BMW proporcionó un identificador de POI. La consulta tiene un contador propio, conserva la previsualización y descarta las respuestas tras cerrar o cambiar de punto. Las fotos de BMW y las recuperadas para un POI verificado usan el mismo cargador HTTPS. Se recupera una imagen por vez y se cancela al ocultar la ficha. Cuando el punto es una dirección o el origen sin POI se muestran las coordenadas. Los datos efectivos de disponibilidad y precio dependen de la fuente y la estación.
+
+### Información externa en fichas y filtro de carga
+
+- La ficha BMW aparece primero. Al abrir un POI se comprueba su nombre y
+  posición frente a Google Maps. Una coincidencia única puede aportar fotos,
+  reseñas, horarios y los contactos ausentes en BMW. Las fotos y reseñas
+  muestran la fuente. El mapa, los resultados y el itinerario comparten la
+  ficha de Carlinkit, con la cabecera fija, la foto panorámica y las
+  secciones desplazables. La galería solicita miniaturas al verse. El acceso web anónimo es experimental y puede
+  cambiar. Su reutilización está sujeta a las condiciones del proveedor.
+  [Condiciones de Google Maps](https://www.google.com/help/terms_maps/)
+- Para cargadores se consultan los conectores, los horarios y las tarifas
+  cartografiadas en OpenStreetMap mediante Overpass. El máximo se toma de
+  `socket:*:output` con unidad explícita. `charging_station:output` mide
+  potencia agregada. Una etiqueta de pago indica si hay coste y la tarifa
+  solo aparece cuando está etiquetada. Las plazas libres en directo proceden
+  de BMW cuando están disponibles.
+  [Conectores en OSM](https://wiki.openstreetmap.org/wiki/Key:socket:*) ·
+  [Estaciones de carga en OSM](https://wiki.openstreetmap.org/wiki/Tag:amenity=charging_station)
+- Con un umbral activo, la búsqueda de cargadores consulta los candidatos
+  devueltos por BMW en hasta dos lotes. La lista y sus marcadores muestran los
+  confirmados con potencia estrictamente superior al umbral. El valor cero
+  conserva la lista BMW completa. Un fallo de Overpass se distingue de una
+  consulta completada sin coincidencias. Routing, Guidance y el planificador
+  energético siguen utilizando sus contratos existentes.
+- La ficha y la búsqueda cancelan su trabajo externo al salir. El resultado
+  Google se conserva cinco minutos en memoria y la coincidencia OSM quince
+  minutos. El motor descarta las respuestas de fichas o búsquedas que ya se
+  han cerrado. La consulta ambiental de marcadores y el encendido siguen
+  utilizando cartografía BMW local.
 
 Si la maniobra de llegada contiene `chargingInfo`, el panel muestra los tipos de conector y la disponibilidad indicados por BMW.
 

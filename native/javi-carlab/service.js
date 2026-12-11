@@ -223,6 +223,7 @@ const session = createSession(gpu, {
         audio: mix && mix.outlet('tv', mediaOutput)
     },
     get: downloadAsApp,
+    poiRequest: (url, limit, timeout, owner, form) => downloadAsApp(url, limit, timeout, owner, ['poi'].concat(form === undefined ? [] : [form])),
     area(screen, info) {
         const area = displayProfile.selectArea(screen, info, width, height);
         if (!area) console.warn('BMWLauncher requiere el área central ID8 de 2880 x 960 y modo layer');
@@ -288,11 +289,11 @@ async function onlineApp(owner) {
     return uid;
 }
 
-async function downloadAsApp(url, limit, timeout = 36000, owner) {
+async function downloadAsApp(url, limit, timeout = 36000, owner, args = []) {
     const uid = await onlineApp(owner);
     if (owner && owner.cancelled) throw networkError('CANCELLED');
     return new Promise((resolve, reject) => {
-        const child = execFile(process.execPath, [path.join(__dirname, 'drivehub-network.js'), url, String(limit)], {
+        const child = execFile(process.execPath, [path.join(__dirname, 'drivehub-network.js'), url, String(limit)].concat(args), {
             uid, gid: uid, encoding: 'buffer', maxBuffer: limit + 1024, timeout
         }, (err, bytes, stderr) => {
             if (owner) owner.removeListener('cancel', cancel);

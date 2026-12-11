@@ -1,7 +1,7 @@
 {
   "id": "javi-carlab",
   "kind": "tool",
-  "version": "0.2.86",
+  "version": "0.2.87",
   "title": "Motor gráfico de BMWLauncher",
   "description": "Dibuja BMWLauncher y gestiona sus tarjetas integradas.",
   "mguHmi": [
@@ -653,6 +653,26 @@
     {
       "path": "navigation-road-crossings.js",
       "from": "navigation-road-crossings.js",
+      "mode": "0644"
+    },
+    {
+      "path": "navigation-place-panel.js",
+      "from": "navigation-place-panel.js",
+      "mode": "0644"
+    },
+    {
+      "path": "navigation-poi.js",
+      "from": "navigation-poi.js",
+      "mode": "0644"
+    },
+    {
+      "path": "navigation-poi-google.js",
+      "from": "navigation-poi-google.js",
+      "mode": "0644"
+    },
+    {
+      "path": "navigation-poi-osm.js",
+      "from": "navigation-poi-osm.js",
       "mode": "0644"
     },
     {

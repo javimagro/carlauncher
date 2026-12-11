@@ -58,7 +58,8 @@ function panels(duration) {
             return { previous, t: ease(t) };
         },
         moving: () => !!previous,
-        holds: picture => !!(current && current.state.picture === picture || previous && previous.state.picture === picture),
+        holds: picture => [current, previous].some(frame => frame && (frame.state.picture === picture ||
+            Object.values(frame.state.placePictures || {}).includes(picture))),
         reset() { current = previous = at = undefined; }
     };
 }

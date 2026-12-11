@@ -149,6 +149,11 @@ function icon(cv, name, x, y, ink, surface, scale) {
     else if (name === 'circle-plus') { ring(11); path([[-6, 0], [6, 0]]); path([[0, -6], [0, 6]]); }
     else if (name === 'info') { ring(12); path([[0, -1], [0, 8]]); cv.circle(x, y - 6 * scale, 1.5 * scale, ink); }
     else if (name === 'check') path([[-7, 0], [-2, 5], [8, -6]]);
+    else if (name === 'route') {
+        cv.triangle([[x, y - 14 * scale], [x - 11 * scale, y + 12 * scale], [x, y + 6 * scale]], ink);
+        cv.triangle([[x, y - 14 * scale], [x, y + 6 * scale], [x + 11 * scale, y + 12 * scale]], ink);
+    }
+    else if (name === 'website') { ring(11); path([[-11, 0], [11, 0]]); path([[0, -11], [-4, -7], [-6, 0], [-4, 7], [0, 11], [4, 7], [6, 0], [4, -7], [0, -11]]); }
     else if (name === 'clock') { ring(10); path([[0, -6], [0, 0], [5, 3]]); }
     else if (name === 'destination') { path([[-8, 14], [-8, -13], [10, -13], [10, 1], [-8, 1]]); path([[-7, -6], [9, -6]]); path([[1, -12], [1, 0]]); }
     else if (name === 'route-panel') { path([[-10, 12], [-10, -4], [8, -4], [8, -12]]); cv.circle(x - 10 * scale, y + 12 * scale, 3 * scale, ink); path([[3, -8], [8, -13], [13, -8]]); }
