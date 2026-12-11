@@ -2300,7 +2300,7 @@ test('BMW orders crossings inside recorded intervals and rejects an unverified o
 });
 
 test('each mapped BMW POI group has its own switch and hidden POIs cannot return as duplicate generic pins', () => {
-    const { poiFilters, localPoiStyle, localPoiFilter } = require('../../native/javi-carlab/map-style');
+    const { poiCategories, localPoiStyle, localPoiFilter } = require('../../native/javi-carlab/map-style');
     const { markers } = require('../../native/javi-carlab/navigation-scene');
     const codes = [11020, 11030, 11040, 12000, 13000, 14010, 14030, 14050, 14060, 14080,
         15030, 15060, 16020, 17020, 20020, 20040, 20050, 20060, 20070, 21060, 21070, 21080, 21090,
@@ -2312,8 +2312,8 @@ test('each mapped BMW POI group has its own switch and hidden POIs cannot return
         ...(typeof code === 'number' ? { category: code } : code)
     }));
     const keys = candidates.map(point => localPoiFilter(localPoiStyle(point)));
-    assert.deepEqual([...new Set(keys)].sort(), Object.keys(poiFilters).filter(key => key !== 'poi').sort());
-    const defaults = Object.fromEntries(Object.keys(poiFilters).map(key => ['poi-' + key, true]));
+    assert.deepEqual([...new Set(keys)].sort(), poiCategories.filter(key => key !== 'poi').sort());
+    const defaults = Object.fromEntries(poiCategories.map(key => ['poi-' + key, true]));
     const state = { panel: 'none', camera: { zoom: 19 }, nav: { state: 'inactive' }, preferences: defaults };
     for (const key of new Set(keys)) {
         const filtered = markers({ ...state, preferences: { ...defaults, ['poi-' + key]: false } }, candidates);
