@@ -482,14 +482,15 @@ function controls(cv, ui, nav, now = Date.now(), part) {
             }
             text(value, xx + iconSpace, valueY, fontSize, p.text);
         });
-        cv.fillRect(left, top + 100, right - left, 1, divider);
+        const dividerY = top + 100, actionCenterY = (dividerY + 1 + top + height) / 2;
+        cv.fillRect(left, dividerY, right - left, 1, divider);
         const gap = 10, ww = (right - left - 2 * gap) / 3, yy = top + 96, hh = 46;
         [['stop', 'close'], ['add-stop-search', 'circle-plus'], ['route-panel', 'info']].forEach(([id, glyph], i) => {
             const xx = left + i * (ww + gap), disabled = id !== 'stop' && !!busy;
             s.buttons.push({ id, x: xx, y: yy, w: ww, h: hh, disabled });
-            if (i) cv.fillRect(xx - gap / 2, yy + 13, 1, 25, divider);
-            if (!disabled && s.focus === id) cv.roundRect(xx, yy + 7, ww, hh - 7, 9, p.selected);
-            icon(cv, glyph, xx + ww / 2, yy + hh / 2 + 2, disabled ? p.secondary : i ? p.text : p.danger, p.card, 38 / 36);
+            if (i) cv.fillRect(xx - gap / 2, actionCenterY - 12.5, 1, 25, divider);
+            if (!disabled && s.focus === id) cv.roundRect(xx, actionCenterY - 18, ww, 36, 9, p.selected);
+            icon(cv, glyph, xx + ww / 2, actionCenterY, disabled ? p.secondary : i ? p.text : p.danger, p.card, 38 / 36);
         });
     }
     // Separate circles, in reference order; unavailable BMW features stay disabled.
