@@ -41,6 +41,37 @@ function readReferences(blob, start, end, rank, references) {
     if (at !== end) throw Error('BMD name block size');
 }
 
+function readPopulation(blob, start, end, rank, populations) {
+    if (start + 2 > end || blob[start] >>> 6 !== 2) throw Error('BMD population encoding');
+    let count = (blob[start] << 2 | blob[start + 1] >>> 6) & 255;
+    let cursor = start * 8 + 10;
+    if (count & 128) {
+        if (start + 3 > end) throw Error('BMD population count');
+        count = (count & 127) * 256 + ((blob[start + 1] << 2 | blob[start + 2] >>> 6) & 255);
+        cursor += 8;
+    }
+    const limit = end * 8;
+    for (let id = 0; id < count; id++) {
+        if (cursor >= limit) throw Error('BMD population size');
+        const present = blob[cursor >>> 3] & (128 >>> (cursor & 7));
+        cursor++;
+        if (!present) continue;
+        // A present entry starts on the next byte boundary and uses its high nibble.
+        const at = (cursor + 7) >>> 3, ordinal = rank.get(id);
+        if (at >= end || ordinal === undefined) throw Error('BMD population point');
+        const alignment = (8 - (cursor & 7)) & 7;
+        if (alignment && (blob[at - 1] & ((1 << alignment) - 1))) throw Error('BMD population alignment');
+        const value = blob[at] >>> 4;
+        if (value <= 5) {
+            const previous = populations.get(ordinal);
+            populations.set(ordinal, previous === undefined || previous === value ? value : null);
+        }
+        cursor = at * 8 + 4;
+    }
+    const padding = limit - cursor;
+    if (padding >= 8 || padding && (blob[end - 1] & ((1 << padding) - 1))) throw Error('BMD population padding');
+}
+
 function bmdReferenceBlocks(attributes, targetType) {
     const count = attributes.var15();
     if (!count || count > 128) return [];
@@ -53,7 +84,8 @@ function bmdReferenceBlocks(attributes, targetType) {
         const target = attributes.read(4), offset = attributes.read(32) >>> 0;
         if (offset <= prior || offset >= attributes.limit) throw Error('BMD attribute offset');
         const field = types === 1 && target === targetType &&
-            (first === 0x96 ? 'names' : targetType === 8 && first === 0x90 ? 'numbers' : undefined);
+            (first === 0x96 ? 'names' : targetType === 8 && first === 0x90 ? 'numbers' :
+                targetType === 9 && first === 0xac ? 'populations' : undefined);
         blocks.push({ field, offset });
         prior = offset;
     }
@@ -63,6 +95,7 @@ function bmdReferenceBlocks(attributes, targetType) {
 
 function bmdReferences(blob, ranges, attributes, total, target) {
     const result = { names: new Map(), numbers: new Map() };
+    if (target === 9) result.populations = new Map();
     if (!ranges || !attributes) return result;
     const blocks = bmdReferenceBlocks(attributes, target);
     if (!blocks.some(block => block.field)) return result;
@@ -71,7 +104,9 @@ function bmdReferences(blob, ranges, attributes, total, target) {
     blocks.forEach(({ field, offset }, i) => {
         if (!field || malformed.has(field)) return;
         try {
-            readReferences(blob, offset, blocks[i + 1] ? blocks[i + 1].offset : attributes.limit, rank, result[field]);
+            const end = blocks[i + 1] ? blocks[i + 1].offset : attributes.limit;
+            if (field === 'populations') readPopulation(blob, offset, end, rank, result.populations);
+            else readReferences(blob, offset, end, rank, result[field]);
         } catch (_) {
             result[field].clear();
             malformed.add(field);
@@ -87,7 +122,15 @@ function roadReferences(blob, ranges, attributes, total) {
 
 function placeReferences(blob, ranges, attributes) {
     // Target 9 names use point IDs from group 0x02, independent of line IDs.
-    return bmdReferences(blob, ranges, attributes, undefined, 9).names.values();
+    const { names, populations } = bmdReferences(blob, ranges, attributes, undefined, 9);
+    const places = new Map();
+    for (const [ordinal, id] of names) {
+        if (!id) continue;
+        const value = populations.get(ordinal), previous = places.get(id);
+        if (previous === undefined) places.set(id, value);
+        else if (value !== undefined && value !== previous) places.set(id, null);
+    }
+    return places;
 }
 
 function routingAttributeBlocks(blob, bits) {

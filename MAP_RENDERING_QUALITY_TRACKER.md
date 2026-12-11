@@ -62,6 +62,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | LME / DTM | Triángulos XYZ y relieve validado, cobertura regional | Techo de planta real en 2D o malla completa en 3D, sombra de relieve |
 | namedObjectTable 0009, 000a y 000e | Municipio, núcleo y punto con nombre, respectivamente | Nombre regional, nombre local y punto de detalle, con jerarquía según zoom |
 | BMD grupos 0x02 y 0x01, atributo 0x96, destino 9 | Identificador de punto → objeto con nombre del mismo miembro | El primer nivel BMD con referencia al municipio determina su prioridad regional |
+| BMD grupos 0x02 y 0x01, atributo 0xac, destino 9 | Clase comprobada de población vinculada al mismo punto que su nombre BMW | Tamaño y prioridad entre municipios en el mapa principal |
 | BMD grupos 0x04 y 0x01, atributo 0x96, y objeto 000b | ID exacto de línea → ID de nombre → texto local | Calle alineada a la vía por clase, zoom y espacio disponible |
 | BMD atributo 0x90 y objeto 000b ROAD_NUMBER | Referencia directa al número de la vía, con prefijo y sufijo del registro | Escudo en el tramo visible, con escala por clase y sin duplicados |
 | currentRoad, ruta activa e indicación | Texto BMW y geometría real del guiado | Nombre alineado si la posición coincide con la ruta y existe un tramo legible antes de la maniobra |
@@ -3532,6 +3533,46 @@ identificador, un punto fuera de su rango, la reutilización de
 lecturas, el cambio de producto y el descarte al mover la cámara.
 Pasaron 832 pruebas, la carga con Node 8.16.2 y el contraste de
 las diez interfaces.
+
+#### Jerarquía por clases de población
+
+El lector de producción enlaza el atributo BMD 0xac, destino 9, con el
+mismo ID de punto que usa el atributo de nombres 0x96. El símbolo
+ndslib_CStandardAttributeValue_getPopulation de libnav_ndslib.so
+comprueba el selector en 0x23978f y lee un byte en 0x239804. La variante
+Premium comprueba el mismo selector en 0x22d859. El hash del binario es
+37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce.
+
+En Europe JOY 2026-4 E19 se inspeccionaron 2.337 bloques de los niveles
+3, 5, 7, 9, 11 y 13. El lector acepta 2.294 con el patrón verificado
+de presencia dispersa y clase de cuatro bits alineada. Los otros 43
+conservan el nombre y la prioridad por nivel. La muestra sitúa València
+en clase 5, Alicante y Palma en 4, Gandia en 3, Dénia en 2 y Ondara en 1.
+Son categorías cartográficas; no expresan cifras de habitantes.
+
+La pantalla principal distingue las clases 0 a 5 con tamaños de 17 a
+25 y las usa como criterio de prioridad al compartir espacio a igual
+escala. El nombre sigue entrando a la escala que acredita su nivel BMD.
+La comprobación de colisiones, la caché y el ciclo de lecturas se mantienen.
+Los datos ausentes, incompatibles o contradictorios conservan el criterio
+por nivel. La regresión reproduce la clase cero, un bloque ilegible y
+dos nombres para un único hueco.
+
+En la comparación diurna y nocturna con 5b25137, València conservó
+25 y Alicante 23. Dénia quedó en 19 y Ondara en 18, frente a 21 para
+ambos antes. El paquete de nombres del replay de Dénia pasó de 6.740 a
+7.520 bytes. Durante la misma pasada se alternaron 160 fotogramas
+medidos por versión y muestra. El p95 de generación de órdenes pasó
+de 51,31 a 45,52 ms en València, de 24,94 a 20,67 ms en Alicante y de
+21,49 a 18,84 ms en Dénia. Son valores de una sesión del simulador
+en PC. Queda medir el coste y confirmar la legibilidad en la MGU.
+
+El análisis independiente de NavigationBasic, SHA-256
+6c58158c13a7d6fe641319a46550b29553209c03572b7c45a52c1be12c8490f5,
+sitúa CFormOfWayReceiver en 0xb6dcf4. Su constructor en 0xb6ddec y su
+consumidor en 0xb3150d recorren los selectores 1, 0x4f, 6 y 0x3e. Es el
+contrato del receptor de navegación. Falta demostrar su vínculo con las
+líneas de dibujo BMD para usarlo en ramales o accesos del mapa.
 
 #### Alternativa al cubrir el anclaje de una población
 

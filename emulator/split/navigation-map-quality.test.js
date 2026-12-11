@@ -105,12 +105,24 @@ test('a BMW town uses the other anchor when its preferred label is covered and k
     engine.clear();
 });
 
-test('regional municipalities use the coarsest BMW name reference in their member', async () => {
-    function tile(key, name, target = 9, point = 0) {
-        const blob = Buffer.from('06000000090000000f0001000000000101009690000001800040000000000000', 'hex');
-        blob[19] = target << 4;
-        blob.writeUInt16BE(point, 26);
-        blob.writeUInt32BE(name, 28);
+test('regional municipalities use the coarsest BMW reference and its optional population class', async () => {
+    function tile(key, name, target = 9, point = 0, population) {
+        const prefix = Buffer.from('06000000090000000f000100000000', 'hex');
+        const nameBlock = Buffer.alloc(8);
+        nameBlock[1] = 0x40;
+        nameBlock.writeUInt16BE(point, 2);
+        nameBlock.writeUInt32BE(name, 4);
+        const blocks = [[0x96, target, nameBlock]];
+        if (population) blocks.push([0xac, 9, Buffer.from(population)]);
+        let offset = prefix.length + Math.ceil((8 + blocks.length * 60) / 8);
+        const bits = (value, width) => value.toString(2).padStart(width, '0');
+        const directory = bits(blocks.length, 8) + blocks.map(([type, entity, body]) => {
+            const entry = bits(1, 8) + bits(type, 16) + bits(entity, 4) + bits(offset, 32);
+            offset += body.length;
+            return entry;
+        }).join('');
+        const bytes = directory.padEnd(Math.ceil(directory.length / 8) * 8, '0').match(/.{8}/g);
+        const blob = Buffer.concat([prefix, Buffer.from(bytes.map(value => parseInt(value, 2))), ...blocks.map(block => block[2])]);
         const header = Buffer.alloc(8);
         header.writeInt32LE(key);
         header.writeUInt32LE(blob.length, 4);
@@ -119,7 +131,7 @@ test('regional municipalities use the coarsest BMW name reference in their membe
     const key = tileId(9, 0, 0), city = tileId(3, 0, 0), town = tileId(7, 0, 0);
     const names = (cityName, id) => namedPoint(.08, .08, cityName, { type: 9, id, parent: 10 });
     const calls = [];
-    let active = true, replace = false;
+    let active = true, replace = false, damaged = false;
     const source = createMapNameSource(async ([method, file, ...ids]) => {
         calls.push([method, file]);
         if (replace) active = false;
@@ -128,17 +140,21 @@ test('regional municipalities use the coarsest BMW name reference in their membe
         assert.ok(ids.includes(String(city)));
         assert.ok(ids.includes(String(town)));
         if (file === 'other.NDS') return tile(city, 64, 8);
-        return Buffer.concat([tile(city, 64), tile(town, 65), tile(key, 66, 9, 1)]);
+        return Buffer.concat([tile(city, 64, 9, 0, [0x80, 0x60, 0x40]), tile(town, 65, 9, 0, [0x80, 0x60, damaged ? 1 : 0]),
+            tile(key, 66, 9, 1)]);
     });
     const files = ['first.NDS', 'other.NDS'];
     const features = await source([key], files, 'one');
-    assert.deepEqual(features.map(p => [p.name, p.placeLevel]), [
-        ['Ciudad', 3], ['Villa', 7], ['Sin nivel', undefined], ['Otra ciudad', undefined]
+    assert.deepEqual(features.map(p => [p.name, p.placeLevel, p.populationClass]), [
+        ['Ciudad', 3, 4], ['Villa', 7, 0], ['Sin nivel', undefined, undefined], ['Otra ciudad', undefined, undefined]
     ]);
     assert.deepEqual(await source([key], files, 'one'), features);
     assert.deepEqual(await source([key], files, 'one', undefined, true), features.slice(0, 2));
     assert.equal(calls.length, 4, 'stationary selections reuse the regional references');
-    await source([key], files, 'two');
+    damaged = true;
+    const refreshed = await source([key], files, 'two');
+    assert.equal(refreshed[1].placeLevel, 7);
+    assert.equal(refreshed[1].populationClass, undefined);
     assert.equal(calls.length, 8, 'a different map product cannot reuse name ranks');
     replace = true;
     assert.deepEqual(await source([key], files, 'three', () => active), []);
@@ -150,10 +166,15 @@ test('regional municipalities use the coarsest BMW name reference in their membe
     const screen = { screen: f => [90 + features.indexOf(f) * 130, 110] };
     const box = { x: 0, y: 0, w: 600, h: 400 };
     engine.draw(cv, features, [], box, screen, 10.1, false, []);
-    assert.deepEqual(drawn, [['Ciudad', 25]]);
+    assert.deepEqual(drawn, [['Ciudad', 23]]);
     drawn.length = 0;
     engine.draw(cv, features, [], box, screen, 11.15, false, []);
-    assert.deepEqual(drawn, [['Ciudad', 25], ['Villa', 21]]);
+    assert.deepEqual(drawn, [['Ciudad', 23], ['Villa', 17]]);
+    drawn.length = 0;
+    const neighbours = [features[1], { ...features[0], placeLevel: 7 }];
+    const slot = { x: 255, y: 157, w: 90, h: 46 };
+    createMapLabels().draw(cv, neighbours, [], slot, { screen: () => [300, 180] }, 11.15, false, []);
+    assert.deepEqual(drawn, [['Ciudad', 23]], 'the larger municipality has priority when both share one label slot');
 });
 
 test('a water line resolves its BMW landmark by member and ID even outside the name viewport', async () => {

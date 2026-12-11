@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · jerarquía de localidades con datos BMW
+
+- Las localidades que comparten nivel regional tenían el mismo tamaño. El navegador usa la clase de población BMW para distinguirlas y decidir cuál tiene preferencia si compiten por espacio. Mantiene el criterio por nivel cuando la clase no está acreditada.
+- La muestra JOY 2026-4 E19 permite leer 2.294 bloques de 2.337. Se reprodujeron la prioridad entre localidades a igual escala, la clase cero y la recuperación del nombre con un bloque inválido. [Fuente y verificación](MAP_RENDERING_QUALITY_TRACKER.md#jerarquía-por-clases-de-población).
+
 ## Mapa principal · contraste de vías menores en seguimiento
 
 - A igual escala, el estado de conducción reducía rótulos y pines ambientales pero dejaba todas las calles con su contraste de exploración. El mapa aplica ahora el fundido progresivo a vías locales y de servicio y a los accesos menores. La grabación de terreno se reutiliza cuando solo cambia el contraste.

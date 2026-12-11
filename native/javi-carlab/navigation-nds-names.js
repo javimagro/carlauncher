@@ -77,7 +77,7 @@ function readPlaceRankTiles(buffer, requested) {
         if (!found.has(key) || !size || at + size > buffer.length) throw Error('NDS place rank tile');
         const blob = buffer.slice(at, at + size);
         at += size;
-        try { found.set(key, Array.from(placeReferences(blob, bmdGroup(blob, 2), bmdGroup(blob, 1))).filter(Boolean)); }
+        try { found.set(key, placeReferences(blob, bmdGroup(blob, 2), bmdGroup(blob, 1))); }
         catch (_) { /* A missing rank leaves the usual local name available. */ }
     }
     return found;
@@ -102,8 +102,14 @@ async function rankedPlaces(run, file, keys, cache, current) {
     }
     for (const key of keys) {
         const level = tileOrigin(key).level;
-        for (const id of cache.get(key) || []) {
-            if (!ranks.has(id) || level < ranks.get(id)) ranks.set(id, level);
+        for (const [id, population] of cache.get(key) || []) {
+            const previous = ranks.get(id);
+            if (!previous) ranks.set(id, { level, population });
+            else {
+                previous.level = Math.min(previous.level, level);
+                if (previous.population === undefined) previous.population = population;
+                else if (population !== undefined && population !== previous.population) previous.population = null;
+            }
         }
     }
     while (cache.size > maxRankTiles) cache.delete(cache.keys().next().value);
@@ -148,13 +154,16 @@ function createMapNameSource(run) {
                 for (const item of entry.sectors.get(sector) || []) {
                     if (!areas.some(({ unit, x, y }) => Math.floor(item.longitude / unit) === x &&
                         Math.floor(item.latitude / unit) === y)) continue;
-                    const placeLevel = item.kind === 'municipality' ? ranks.get(item.id) : undefined;
+                    const rank = item.kind === 'municipality' ? ranks.get(item.id) : undefined;
+                    const placeLevel = rank && rank.level;
+                    const populationClass = rank && Number.isInteger(rank.population) ? rank.population : undefined;
                     if (regionalPlaces && placeLevel === undefined) continue;
                     const key = (item.kind || '') + ':' + item.name + ':' +
                         Math.round(item.latitude * 10000) + ':' + Math.round(item.longitude * 10000);
                     const known = names.get(key);
-                    if (known && known.placeLevel !== undefined && (placeLevel === undefined || known.placeLevel <= placeLevel)) continue;
-                    names.set(key, item.kind ? Object.assign({ region, placeLevel }, item) :
+                    if (known && known.placeLevel !== undefined && (placeLevel === undefined || known.placeLevel < placeLevel ||
+                        known.placeLevel === placeLevel && (known.populationClass !== undefined || populationClass === undefined))) continue;
+                    names.set(key, item.kind ? Object.assign({ region, placeLevel, populationClass }, item) :
                         { name: item.name, latitude: item.latitude, longitude: item.longitude, nameKey: region + ':' + item.id });
                 }
             }

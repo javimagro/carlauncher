@@ -651,7 +651,8 @@ function createMapLabels() {
             return owner && owner.id;
         };
         for (const feature of features) {
-            const style = feature.surface ? surfaceLabels[feature.surface.kind] : placeLabelStyle(feature.kind, feature.placeLevel);
+            const style = feature.surface ? surfaceLabels[feature.surface.kind] :
+                placeLabelStyle(feature.kind, feature.placeLevel, feature.populationClass);
             const minimum = style.min + detailReduction * (style.drivingReduction || 0);
             if (zoom < minimum - labelZoomBand || zoom >= style.max + labelZoomBand) continue;
             const id = feature.kind ? feature.region + ':' + feature.id :

@@ -72,15 +72,24 @@ const placeLabels = {
     settlement: { min: 14.1, max: Infinity, priority: 83, size: 17 },
     landmark: { min: 14.5, max: Infinity, priority: 68, size: 15, drivingReduction: .55 }
 };
-function placeLabelStyle(kind, level) {
-    return (kind === 'municipality' && regionalPlaceLabels[level]) || placeLabels[kind || 'landmark'];
-}
 const regionalPlaceLabels = {
     3: { min: 9.8, max: 16.4, priority: 112, size: 25 },
     5: { min: 10.3, max: 16.4, priority: 105, size: 23 },
     7: { min: 10.9, max: 16.4, priority: 99, size: 21 },
     9: { min: 11.35, max: 16.4, priority: 96, size: 21 }
 };
+const populationSizes = [17, 18, 19, 21, 23, 25];
+const regionalPopulationLabels = {};
+for (const level of Object.keys(regionalPlaceLabels)) {
+    const base = regionalPlaceLabels[level];
+    regionalPopulationLabels[level] = populationSizes.map((size, population) =>
+        Object.assign({}, base, { size, priority: base.priority + (population - 2) * 2 }));
+}
+function placeLabelStyle(kind, level, populationClass) {
+    const ranked = kind === 'municipality' && regionalPlaceLabels[level];
+    if (ranked) return regionalPopulationLabels[level][populationClass] || ranked;
+    return placeLabels[kind || 'landmark'];
+}
 const surfaceLabels = {
     water: { min: 12.4, max: Infinity, priority: 68, size: 17 },
     protected: { min: 12.8, max: Infinity, priority: 66, size: 16 },
