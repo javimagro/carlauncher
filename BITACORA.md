@@ -4,6 +4,7 @@
 
 - Las localidades que comparten nivel regional tenían el mismo tamaño. El navegador usa la clase de población BMW para distinguirlas y decidir cuál tiene preferencia si compiten por espacio. Mantiene el criterio por nivel cuando la clase no está acreditada.
 - La muestra JOY 2026-4 E19 permite leer 2.294 bloques de 2.337. Se reprodujeron la prioridad entre localidades a igual escala, la clase cero y la recuperación del nombre con un bloque inválido. [Fuente y verificación](MAP_RENDERING_QUALITY_TRACKER.md#jerarquía-por-clases-de-población).
+- Pasaron 921 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Las 144 pruebas de mapa pasaron por separado y los módulos cargaron en Node 8.16.2. El ZIP de comprobación de `9b5194e` cotejó sus cuatro módulos con Git y conservó el permiso del lector NDS. Queda verificar la legibilidad y el coste en la MGU.
 
 ## Mapa principal · contraste de vías menores en seguimiento
 
