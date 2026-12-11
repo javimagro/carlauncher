@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Retirada confirmada de la prueba de audio BMW
+
+- Al salir de «Prueba BMW · 30 s», la tarjeta dejaba de considerarla activa al cursar el cierre. La salida común podía reanudarse mientras BMW todavía tenía conectada la ruta de prueba.
+- El OAP confirma que ha desaparecido su conexión antes de liberar la exclusividad. Si el puente se pierde o la confirmación falla, solo una observación posterior permite liberar la ruta. El asistente espera antes de abrir el micrófono o enviar texto. Se cancela esa espera al ocultar, interrumpir o cambiar de sesión.
+- La regresión retrasa la retirada de la ruta después de aceptar la orden. Comprueba que se mantiene la exclusividad, que se descartan confirmaciones de otro trabajo y que el asistente no abre el micrófono durante la retirada. Queda validar la retirada real en iDrive.
+
 ## 2026-12-11 · Vaciado de la salida al interrumpir voz y avisos
 
 - La cola del mezclador se vaciaba al cambiar la prioridad, pero quedaba PCM de la respuesta en el auxiliar ALSA. La regresión reproduce que el auxiliar sigue abierto cuando empieza una locución mientras suena el asistente.

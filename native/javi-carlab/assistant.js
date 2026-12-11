@@ -26,7 +26,7 @@ function createAssistant(options, execute, invalidate) {
     const config = options.config || createConfig(options.assistantDirectory);
     const state = { status: 'idle', message: '', input: '', answer: '', config: config.snapshot(), busy: false, loading: true,
         audio: 'Micrófono y salida de voz pendientes de validar en la MGU', saving: false };
-    let client, audio, audioToken, generation = 0, active = false, closed = false, pendingText, turnTimer, queue = Promise.resolve();
+    let client, audio, audioToken, generation = 0, active = false, closed = false, pendingText, turnTimer, cancelSampleWait, queue = Promise.resolve();
     let outputFailed = false, outputPending = false, voiceSession = false, speechAt = 0, silenceTimer;
     let outputItem, interruptionId = 0, outputId = 0, drainId, userSpeaking = false;
     const interruptedItems = new Map();
@@ -82,6 +82,7 @@ function createAssistant(options, execute, invalidate) {
     }
     function stop() {
         generation++; clearTimeout(turnTimer); clearTimeout(silenceTimer); if (client) client.close(); client = null; pendingText = null;
+        if (cancelSampleWait) { cancelSampleWait(); cancelSampleWait = undefined; }
         stopAudio();
         outputFailed = false; voiceSession = false; userSpeaking = false; speechAt = 0;
         state.indicator = '';
@@ -115,6 +116,22 @@ function createAssistant(options, execute, invalidate) {
         clearTimeout(turnTimer); turnTimer = setTimeout(() => fail('SETUP_TIMEOUT'), 90000);
         client.send({ op: 'text', text }); invalidate();
     }
+    function startReady(epoch) {
+        const sample = options.tdtPlayback && options.tdtPlayback.nativeAudio;
+        function begin() {
+            if (epoch !== generation || !active || closed) return;
+            if (voiceSession) beginListening();
+            else {
+                state.status = 'ready';
+                if (pendingText) { const text = pendingText; pendingText = null; sendText(text); }
+            }
+        }
+        if (!sample || !sample.engaged()) { begin(); return; }
+        state.busy = true;
+        turnTimer = setTimeout(() => fail('AUDIO_OUTPUT'), 6000);
+        cancelSampleWait = sample.whenReleased(() => { cancelSampleWait = undefined; begin(); });
+        invalidate();
+    }
     function receive(event, epoch) {
         if (closed || !active || epoch !== generation) return;
         if (event.type === 'error') { fail(event.code, event.retryAfter); return; }
@@ -123,7 +140,7 @@ function createAssistant(options, execute, invalidate) {
             userSpeaking = event.type === 'speech-start';
             interruptSpeech();
         } else if (voiceSession && event.type === 'speech-end') waitForResponse();
-        else if (event.type === 'ready') { state.status = 'ready'; if (voiceSession) beginListening(); else if (pendingText) { const text = pendingText; pendingText = null; sendText(text); } }
+        else if (event.type === 'ready') startReady(epoch);
         else if (event.type === 'text') state.answer = (state.answer + event.text).slice(-8000);
         else if (event.type === 'input') state.input = ((state.input === 'Petición por voz' ? '' : state.input) + event.text).slice(-1000);
         else if (event.type === 'turn') {
@@ -263,7 +280,7 @@ function createAssistant(options, execute, invalidate) {
             const credentials = config.credentials();
             if (!credentials.key) { fail('CONFIG'); return false; }
             if (!mayConnect(credentials.provider)) return false;
-            if (client && state.status === 'ready') { sendText(text); return true; }
+            if (client && state.status === 'ready') { pendingText = text; startReady(generation); return true; }
             stop(); const epoch = generation; state.status = 'connecting'; state.busy = true; state.message = ''; pendingText = text;
             open(credentials, epoch);
             invalidate(); return true;

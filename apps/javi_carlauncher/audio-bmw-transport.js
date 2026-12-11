@@ -5,7 +5,7 @@ const { createAudio } = require('./audio-bmw.js');
 const { observeInterruptions } = require('./audio-interruptions.js');
 
 function report(builders) {
-    let visible = false, socket, timer, release, closing = Promise.resolve();
+    let visible = false, socket, timer, release, closing = Promise.resolve(), releasedId;
     function connect() {
         if (!visible || socket) return;
         const peer = net.connect('/run/javi-carlab/audio.sock');
@@ -24,11 +24,12 @@ function report(builders) {
             closing.then(() => {
                 if (!visible || peer !== socket || peer.destroyed) return;
                 const emit = (value) => {
-                    if (!peer.destroyed && !peer.bufferSize) peer.write(JSON.stringify(value) + '\n');
+                    if (value.state === 'released') releasedId = value.id;
+                    if (!peer.destroyed && (value.state === 'released' || value.state === 'release-unconfirmed' || !peer.bufferSize)) peer.write(JSON.stringify(value) + '\n');
                 };
                 audio = createAudio(builders, emit);
                 interruptions = observeInterruptions(builders, emit);
-                peer.write('{"state":"ready"}\n');
+                peer.write(JSON.stringify({ state: 'ready', releaseAck: true, releasedId }) + '\n');
             });
         });
         peer.on('data', (chunk) => {

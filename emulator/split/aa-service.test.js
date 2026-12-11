@@ -38,7 +38,7 @@ async function exerciseService(homeResult) {
                 close() { closeMixer++; }
             };
         } },
-        './tdt-bmw-bridge': { createBridge: () => ({ stop: noop }) },
+        './tdt-bmw-bridge': { createBridge: () => ({ stop: noop, sampleRoute: noop }) },
         './controller-lease.js': Object.assign({}, controllerLease, {
             createLease(file) {
                 const key = path.posix.basename(file);

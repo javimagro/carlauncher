@@ -29,14 +29,23 @@ function createAudio(builders, emit, options) {
         if (j.cleaning) return j.cleaning;
         j.cleaning = (async () => {
             clearInterval(j.timer);
-            if (j.connection !== undefined) {
+            let released = j.connection === undefined;
+            if (!released) {
                 // Never sweep a shared source. STOP is allowed only for our exact file.
+                const owns = c => c.mainConnectionID === j.connection && c.sourceID === sourceID && c.sinkID === sinkID;
                 const list = await safe(() => connections(j));
-                if (list && list.some((c) => c.mainConnectionID === j.connection && c.sourceID === sourceID && c.sinkID === sinkID)) {
+                released = !!list && !list.some(owns);
+                if (list && !released) {
                     const currentPath = await safe(() => j.mp.currentItemPath.getValue());
                     const names = Array.isArray(currentPath) ? currentPath.map((f) => f && f.name || '').join('/').replace(/\/+/g, '/') : '';
                     if (names === j.file || names === j.file.slice(1)) await safe(() => j.mp.sendButtonEvent({ button: 2, action: 0 }));
                     await safe(() => j.cc.disconnect({ mainConnectionID: j.connection }));
+                    for (let attempt = 0; attempt < 4; attempt++) {
+                        const remaining = await safe(() => connections(j));
+                        if (remaining && !remaining.some(owns)) { released = true; break; }
+                        if (!remaining) break;
+                        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 150));
+                    }
                 }
             }
             for (const proxy of [j.mp, j.cc]) {
@@ -44,6 +53,7 @@ function createAudio(builders, emit, options) {
                 if (close) await safe(() => close.call(proxy));
             }
             if (job === j) job = null;
+            emit({ id: j.id, state: released ? 'released' : 'release-unconfirmed' });
         })();
         return j.cleaning;
     }
@@ -118,7 +128,11 @@ function createAudio(builders, emit, options) {
     return {
         command(c) {
             if (closed || !c || !validId(c.id)) return false;
-            if (c.op === 'stop') { stop(c.id); return true; }
+            if (c.op === 'stop') {
+                if (job && job.id === c.id) stop(c.id);
+                else emit({ id: c.id, state: 'release-unconfirmed' });
+                return true;
+            }
             if (c.op === 'keepalive') { if (job && job.id === c.id) job.heartbeat = now(); return true; }
             if (c.op !== 'play' || c.path !== samplePath(c.id)) return false;
             if (job) { emit({ id: c.id, state: 'error', code: 'busy' }); return false; }

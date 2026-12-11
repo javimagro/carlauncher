@@ -424,7 +424,8 @@ test('native read-only observer derives calls and selected navigation sources, a
         { sourceID: 993, name: 'SpeechNavigationTTSSource' },
         { sourceID: 271, name: 'AndroidAutoGuidance' },
         { sourceID: 273, name: 'AndroidAutoMedia' },
-        { sourceID: 274, name: 'AndroidAutoVoice' }
+        { sourceID: 274, name: 'AndroidAutoVoice' },
+        { sourceID: 1046, name: 'OAPGenericMedia' }
     ] };
     const ids = navigationSources(listed);
     assert.equal(callState('INCOMING'), true);
@@ -460,11 +461,19 @@ test('native read-only observer derives calls and selected navigation sources, a
         await delay(0);
         subscriptions.nav([{ sourceID: 993, connectionState: 2 }]);
         subscriptions.call('ACTIVE');
-        assert.deepEqual(messages.at(-1), { state: 'interruptions', call: true, navigation: true, projectionSpeech: false });
+        const { sampleRouteAt, ...first } = messages.at(-1);
+        assert(Number.isFinite(sampleRouteAt));
+        assert.deepEqual(first, { state: 'interruptions', call: true, navigation: true, projectionSpeech: false, sampleRoute: false });
         subscriptions.call('DISCONNECTED');
         const media = { sourceID: 273, connectionState: 2 };
         subscriptions.nav([media]);
-        assert.deepEqual(messages.at(-1), { state: 'interruptions', call: false, navigation: false, projectionSpeech: false });
+        const { sampleRouteAt: mediaAt, ...next } = messages.at(-1);
+        assert(mediaAt >= sampleRouteAt);
+        assert.deepEqual(next, { state: 'interruptions', call: false, navigation: false, projectionSpeech: false, sampleRoute: false });
+        subscriptions.nav([media, { sourceID: 1046, connectionState: 'CS_DISCONNECTING' }]);
+        assert.equal(messages.at(-1).sampleRoute, true);
+        subscriptions.nav([media]);
+        assert.equal(messages.at(-1).sampleRoute, false);
         subscriptions.nav([media, { sourceID: 271, connectionState: 1 }]);
         assert.equal(messages.at(-1).projectionSpeech, true);
         subscriptions.nav([media, { sourceID: 271, connectionState: 4 }]);

@@ -105,6 +105,7 @@ module.exports = function createSession(gpu, options) {
     });
     navigationUi.assistant = assistant;
     let nativeAudio = null, nativeAudioAt = 0;
+    const sampleAudio = options.tdtPlayback && options.tdtPlayback.nativeAudio;
     function updateAudio(now) {
         if (!options.audioPolicy) return null;
         const observed = nativeAudio && now >= nativeAudioAt && now - nativeAudioAt <= 2500 ? nativeAudio : {};
@@ -120,7 +121,7 @@ module.exports = function createSession(gpu, options) {
             projectionSpeech: observed.projectionSpeech === undefined ? null : observed.projectionSpeech,
             guiding: !!data.navigation && data.navigation.state === 'active',
             projected: aa.state.source === 'aa', assistant: assistantActive,
-            nativeSample: tdt.nativeSamplePlaying()
+            nativeSample: tdt.nativeSamplePlaying() || !!(sampleAudio && sampleAudio.engaged())
         });
     }
     panel.setArticleCount((data.news || []).length);
@@ -494,6 +495,7 @@ module.exports = function createSession(gpu, options) {
             }
             dirty = true;
         },
+        nativeSampleChanged() { dirty = true; },
         audioInterruptions(value) {
             nativeAudio = value && {
                 call: typeof value.call === 'boolean' ? value.call : null,

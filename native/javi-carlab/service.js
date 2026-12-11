@@ -28,7 +28,7 @@ const { createInput: createAAInput } = require('./aa-input-process');
 const { climateClient } = require('./renderer-climate');
 const { RenderClient } = require('/var/opt/mgu-render/current/mgu_render_client.js');
 const nativeAudio = require('./tdt-bmw-bridge');
-const bmwAudio = nativeAudio.createBridge((message) => audio.send(message));
+const bmwAudio = nativeAudio.createBridge((message) => audio.send(message), () => session.nativeSampleChanged());
 const recordTdt = require('./tdt-trace').createTrace('/run/javi-carlab/tdt-audio.jsonl', console);
 
 const launcherId = 'javi_carlauncher';
@@ -259,8 +259,10 @@ const navigation = listen('/run/javi-carlab/navigation.sock', session.navigation
     consumeNavigation, () => session.navigation(null));
 
 const audio = listen('/run/javi-carlab/audio.sock', message => {
-    if (message && message.state === 'interruptions') session.audioInterruptions(message);
-    else bmwAudio.receive(message);
+    if (message && message.state === 'interruptions') {
+        session.audioInterruptions(message);
+        bmwAudio.sampleRoute(message.sampleRoute, message.sampleRouteAt);
+    } else bmwAudio.receive(message);
 }, (err) => console.warn('BMWLauncher: audio BMW: ' + err.code), nativeAudio.consume, () => {
     bmwAudio.disconnected();
     session.audioInterruptions(null);

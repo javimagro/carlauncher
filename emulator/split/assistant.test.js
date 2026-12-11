@@ -101,6 +101,36 @@ test('missing wrapping key or corrupted ciphertext never silently overwrites exi
     } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('the assistant waits for the native sample to release before opening the microphone', async t => {
+    const config = createConfig();
+    await config.update({ key: fakeKey });
+    let receive, release, captures = 0;
+    const sample = {
+        engaged: () => true,
+        whenReleased(callback) { release = callback; return () => { release = undefined; }; }
+    };
+    const assistant = createAssistant({ config, tdtPlayback: { nativeAudio: sample }, assistantAudio: { capture: {}, playback: {} },
+        assistantConnect(credentials, emit) { receive = emit; return { send() {}, close() {} }; },
+        assistantAudioFactory() { return { listen() { captures++; }, close() {} }; }
+    }, () => {});
+    t.after(() => assistant.close());
+    await assistant.ready;
+    assistant.setVisible(true);
+    assert(assistant.toggleVoice());
+    receive({ type: 'ready' });
+    assert.equal(captures, 0);
+    assert(release);
+    release();
+    assert.equal(captures, 1);
+    assert.equal(assistant.state.indicator, 'listening');
+    assistant.toggleVoice();
+    assert(assistant.toggleVoice());
+    receive({ type: 'ready' });
+    assistant.setAudioBlocked(true);
+    assert.equal(release, undefined);
+    assert.equal(captures, 1);
+});
+
 test('a written turn keeps media muted until its voice drains or is interrupted', async t => {
     const config = createConfig();
     await config.update({ key: fakeKey });

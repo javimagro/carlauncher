@@ -8,6 +8,7 @@ const outputs = new Set(['SpeechNavigationTTSSource', 'Navigation', 'ITS_Navi_Ge
     'ITS_Navi_Prioritized', 'CarplayNavigation']);
 const projectionGuidance = new Set(['AndroidAutoGuidance']);
 const projectionVoice = new Set(['AndroidAutoVoice']);
+const sampleSources = new Set(['OAPGenericMedia']);
 const connecting = new Set([1, 2, 3, 'CS_CONNECTING', 'CS_CONNECTED', 'CS_DISCONNECTING']);
 const inactive = new Set([4, 5, 'CS_DISCONNECTED', 'CS_SUSPENDED']);
 const activeCalls = new Set([1, 2, 3, 4, 'INCOMING', 'ACTIVE', 'DIALING', 'HELD']);
@@ -40,7 +41,7 @@ function navigationState(list, ids) {
 
 function observeInterruptions(builders, emit) {
     const clock = Date.now, expiry = 3000;
-    let closed = false, navIds, projectedGuidanceIds, projectedVoiceIds;
+    let closed = false, navIds, projectedGuidanceIds, projectedVoiceIds, sampleIds;
     const states = { call: { at: 0, value: null }, navigation: { at: 0, value: null } };
     const cleanup = [];
     function record(key, value) { states[key] = { value, at: clock() }; }
@@ -52,9 +53,14 @@ function observeInterruptions(builders, emit) {
             return now - sample.at < expiry ? sample.value : null;
         }
         const speech = recent('navigation');
-        emit({ state: 'interruptions', call: recent('call'),
+        const report = { state: 'interruptions', call: recent('call'),
             navigation: speech ? speech.navigation : null,
-            projectionSpeech: speech ? speech.projectionSpeech : null });
+            projectionSpeech: speech ? speech.projectionSpeech : null };
+        if (speech && typeof speech.sampleRoute === 'boolean') {
+            report.sampleRoute = speech.sampleRoute;
+            report.sampleRouteAt = states.navigation.at;
+        }
+        emit(report);
     }
 
     async function watch(service, field, key, read, map) {
@@ -107,6 +113,7 @@ function observeInterruptions(builders, emit) {
                 navIds = navigationSources(result);
                 projectedGuidanceIds = navigationSources(result, projectionGuidance);
                 projectedVoiceIds = navigationSources(result, projectionVoice);
+                sampleIds = navigationSources(result, sampleSources);
             }) :
             Promise.resolve();
         return discover.then(() => proxy.getListMainConnections({})).then(result => ok(result) ? result.listConnections : null);
@@ -117,7 +124,9 @@ function observeInterruptions(builders, emit) {
             const voice = navigationState(list, projectedVoiceIds);
             if (voice === true || (voice === null && projectionSpeech === false)) projectionSpeech = voice;
         }
-        return { navigation: navigationState(list, navIds), projectionSpeech };
+        const sampleRoute = sampleIds && Array.isArray(list) && list.every(row => row && Number.isInteger(row.sourceID))
+            ? list.some(row => sampleIds.has(row.sourceID)) : null;
+        return { navigation: navigationState(list, navIds), projectionSpeech, sampleRoute };
     }
 
     function start(create) {

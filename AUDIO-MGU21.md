@@ -14,7 +14,7 @@ La salida mezclada gana por defecto un 30 % de amplitud, unos 2,3 dB en niveles 
 | Aviso de radar en su ventana | 25 % de amplitud durante el aviso | Tiene prioridad si empieza un turno | Se mezcla en la misma salida con margen para evitar saturación |
 | Fin de una interrupción | Recuperación progresiva del nivel con los datos actuales | Disponible para el siguiente turno | Un aviso diferido caduca tras 12 s o al perder relevancia |
 
-La TV conserva el vídeo mientras el mezclador descarta su PCM durante el silencio. Radio conserva el directo durante silencios con la capa visible. Si la llamada o iDrive retiran la capa central, el ciclo de visibilidad de cada tarjeta libera decodificadores y suscripciones. El diagnóstico TDT «Prueba BMW · 30 s» conserva su salida nativa exclusiva y se cierra ante una llamada, una locución observada o el asistente.
+La TV conserva el vídeo mientras el mezclador descarta su PCM durante el silencio. Radio conserva el directo durante silencios con la capa visible. Si la llamada o iDrive retiran la capa central, el ciclo de visibilidad de cada tarjeta libera decodificadores y suscripciones. El diagnóstico TDT «Prueba BMW · 30 s» conserva su salida nativa exclusiva y se cierra ante una llamada, una locución observada o el asistente. Al salir de la prueba, la exclusividad termina cuando el OAP acredita la retirada de su conexión. Si el enlace se pierde o no confirma la retirada, una lectura posterior que acredite que la ruta `OAPGenericMedia` está ausente permite reanudar la salida. El asistente espera esa confirmación antes de usar el micrófono o cursar una petición escrita.
 
 ## Señales y transporte
 
@@ -28,6 +28,8 @@ La TV conserva el vídeo mientras el mezclador descarta su PCM durante el silenc
 - El detector cuenta el gong cuando termina de vaciarse en el mezclador. Si la salida falla, puede intentarlo una vez más mientras el radar sigue delante. El registro del servicio distingue un aviso sin salida de un fallo de foco o ALSA y limita esos mensajes. El registro de entrega describe el recorrido PCM.
 
 ## Comprobar y revertir
+
+Instala la app BMWLauncher y su Motor de la misma revisión para disponer de la confirmación de retirada de la prueba nativa.
 
 ```powershell
 node --test --test-concurrency=1 emulator/split/audio-orchestration.test.js emulator/split/road-alerts.test.js emulator/split/assistant.test.js emulator/split/radio.test.js emulator/split/tdtworld.test.js emulator/split/aa-oap-visibility.test.js
