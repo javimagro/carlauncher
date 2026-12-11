@@ -12,7 +12,7 @@ function panel(state) {
     const y = map.y + 10;
     return { x: map.x + 78, y,
         w: wide ? 744 : assistant ? 558 : state.panel === 'route' ? 380 : state.panel === 'suggestions' ? 440 : 420,
-        h: state.panel === 'assistant-edit' ? keyboardBounds().y - y - 12 : map.h - 38 };
+        h: state.panel === 'assistant-edit' ? Math.min(190, keyboardBounds().y - y - 12) : map.h - 38 };
 }
 const settingRow = 50;
 const powerAction = 'minimum-power:';

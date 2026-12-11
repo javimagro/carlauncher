@@ -10,7 +10,7 @@ En la vista **BMW** de BMWLauncher, el micrófono inicia la voz junto al mapa in
 
 El micrófono del mapa inicia y cancela la sesión por voz. El indicador a la derecha muestra conexión y procesamiento en violeta, escucha en naranja y respuesta de voz en azul. La captura se envía por turnos con detección local de pausa. Tras entregar el audio, el asistente vuelve a escuchar. Ocultar la app o perder la superficie cancela la sesión y sus acciones pendientes.
 
-Se conservan los modelos de la referencia (`gpt-realtime-2.1`, `gemini-3.8-live`) y voces iniciales Marin/Kore. Cambiar configuración cierra la sesión anterior. No hay conexión de pago al arrancar: requiere una petición del usuario y una clave configurada.
+El asistente usa `gpt-realtime-2.1` y `gemini-4-live`, con voces iniciales Marin/Kore. Gemini conserva la clave y la voz de su proveedor. La migración usa el modo de conversación predeterminado para mantener el ciclo de turnos y herramientas. Cambiar la configuración cierra la sesión anterior. La conexión requiere una petición del usuario y una clave configurada. [Guía de migración de Gemini 4 Live](https://aistudio.google.com/docs/models/gemini-4-live#migrating)
 
 | Capacidad | Implementación |
 | --- | --- |

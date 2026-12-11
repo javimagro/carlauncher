@@ -691,7 +691,8 @@ test('iDrive parking a visible widget at call start allows one retry and one res
     assert.equal(requests, 3);
 });
 
-test('the whole content receives touch and the house exits only on a completed tap', (t) => {
+test('the whole content receives touch and the house exits only on a completed hold', (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1000 });
     const gpu = new EventEmitter();
     let exits = 0;
     let claimed;
@@ -706,14 +707,20 @@ test('the whole content receives touch and the house exits only on a completed t
     gpu.emit('touch', 'down', x - 80, y);
     gpu.emit('touch', 'up', x, y);
     gpu.emit('touch', 'down', x, y);
+    t.mock.timers.tick(700);
     gpu.emit('touch', 'move', x - 80, y);
     gpu.emit('touch', 'up', x, y);
     assert.equal(exits, 0);
     gpu.emit('touch', 'down', x, y);
     gpu.emit('touch', 'up', x, y);
+    assert.equal(exits, 0);
+    gpu.emit('touch', 'down', x, y);
+    t.mock.timers.tick(700);
+    gpu.emit('touch', 'up', x, y);
     assert.equal(exits, 1);
     gpu.emit('closed');
     gpu.emit('touch', 'down', x, y);
+    t.mock.timers.tick(700);
     gpu.emit('touch', 'up', x, y);
     assert.equal(exits, 1);
 });

@@ -389,6 +389,7 @@ test('settings key editor masks secrets and saving/back never restores its draft
         cv.circle = (x, y, radius, color) => { if (radius === 3.2) dots.push(x); return circle(x, y, radius, color); };
         controls(cv, ui, { theme: 'night', state: 'inactive' });
         assert(!labels.some((s) => s.includes(fakeKey))); assert.equal(dots.length, 8);
+        assert(!labels.some(label => label.includes('este dispositivo')));
         const layout = require('../../native/javi-carlab/navigation-layout');
         const panel = layout.panel(ui.state), keyboard = layout.keyboardBounds();
         const keys = ui.state.buttons.filter(b => b.id.startsWith('assistant:char:'));
@@ -416,7 +417,9 @@ test('Gemini WebSocket setup, transcription and tool responses use the expected 
     class LocalSocket extends WS { constructor() { super('ws://127.0.0.1:' + server.address().port); } }
     const session = start({ provider: 'gemini', voice: 'Kore', key: fakeKey, audio: true }, (e) => events.push(e), { WebSocket: LocalSocket });
     try {
-        await until(() => messages.length === 1); assert.equal(messages[0].setup.model, 'models/gemini-3.8-live');
+        await until(() => messages.length === 1); assert.equal(messages[0].setup.model, 'models/gemini-4-live');
+        assert.equal(messages[0].setup.generationConfig.thinkingConfig, undefined);
+        assert.equal(messages[0].setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Kore');
         peer.send(JSON.stringify({ setupComplete: {} })); await until(() => events.length === 1);
         session.text('Muéstrame el tiempo'); await until(() => messages.length === 2);
         peer.send(JSON.stringify({ toolCall: { functionCalls: [{ id: 'g1', name: 'show_drivehub_card', args: { card: 'weather' } }] } }));
@@ -427,11 +430,27 @@ test('Gemini WebSocket setup, transcription and tool responses use the expected 
         assert.equal(session.text('Otra petición'), false);
         session.result('g1', { status: 'shown' });
         await until(() => messages.length === 3); assert.equal(messages[2].toolResponse.functionResponses[0].response.status, 'shown');
-        peer.send(JSON.stringify({ serverContent: { turnComplete: true } }));
         await until(() => events.some((e) => e.type === 'turn'));
         assert.equal(events.filter(e => e.type === 'turn').length, 1);
         assert(session.text('Siguiente consulta'));
         await until(() => messages.length === 4);
+        peer.send(JSON.stringify({ serverContent: { turnComplete: true } }));
+        await until(() => events.filter(e => e.type === 'turn').length === 2);
+        assert(session.beginAudio());
+        const pcm = Buffer.from([1, 0, 2, 0]);
+        session.audio(pcm, false);
+        session.audio(null, true);
+        await until(() => messages.length === 7);
+        assert.deepEqual(messages.slice(4), [
+            { realtimeInput: { activityStart: {} } },
+            { realtimeInput: { audio: { data: pcm.toString('base64'), mimeType: 'audio/pcm;rate=24000' } } },
+            { realtimeInput: { activityEnd: {} } }
+        ]);
+        peer.send(JSON.stringify({ serverContent: { modelTurn: { parts: [
+            { inlineData: { mimeType: 'audio/pcm;rate=24000', data: pcm.toString('base64') } }
+        ] }, turnComplete: true } }));
+        await until(() => events.some(e => e.type === 'audio'));
+        assert.equal(events.find(e => e.type === 'audio').data, pcm.toString('base64'));
     } finally { session.close(); if (peer) peer.terminate(); await new Promise((r) => server.close(r)); }
 });
 

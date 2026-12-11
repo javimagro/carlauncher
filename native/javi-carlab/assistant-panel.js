@@ -83,7 +83,7 @@ function draw(surface) {
         } else text('Introduce la clave', x + 34, y + 128, 22, p.secondary, w - 220);
         button('assistant:save', edit.saving ? 'Guardando…' : 'Guardar', x + w - 168, y + 96, 148, 48,
             { primary: true, disabled: busy || edit.saving || !validKey(edit.draft, a.config.provider) });
-        text(edit.error || 'Se guarda en este dispositivo.', x + 20, y + 170, 17, edit.error ? p.danger : p.secondary, w - 40);
+        if (edit.error) text(edit.error, x + 20, y + 170, 17, p.danger, w - 40);
         const rows = edit.numbers ? ['1234567890-_', '@.:/+=!?(),', '[]{}#%&*;'] : ['qwertyuiop', 'asdfghjklñ', 'zxcvbnm'];
         const actions = [['assistant:caps', edit.caps ? 'abc' : 'ABC', 1], ['assistant:numbers', edit.numbers ? 'Letras' : '123', 1],
             ['assistant:clear', 'Vaciar', 1], ['assistant:erase', 'Borrar', 1]];

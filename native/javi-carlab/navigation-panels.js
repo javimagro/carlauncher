@@ -384,9 +384,11 @@ function controls(cv, ui, nav, now = Date.now(), part) {
     function powerOptions(ids, left, top, width, prefix = '') {
         const gap = 8, keyWidth = (width - 3 * gap) / 4;
         ids.forEach((id, i) => {
-            const kw = Number(id.slice(layout.powerAction.length));
-            button(id, kw ? prefix + kw + ' kW' : 'Todos', left + i * (keyWidth + gap), top, keyWidth, 40,
-                { primary: kw === s.preferences.minPower, size: prefix ? 15 : 17 });
+            const kw = Number(id.slice(layout.powerAction.length)), xx = left + i * (keyWidth + gap);
+            const selected = kw === s.preferences.minPower;
+            button(id, kw ? prefix + kw + ' kW' : 'Todos', xx, top, keyWidth, 40,
+                { primary: selected, size: prefix ? 15 : 17 });
+            if (selected) cv.strokeRoundRect(xx + 2, top + 2, keyWidth - 4, 36, 8, 2, p.primaryText);
         });
     }
     function settings() {
