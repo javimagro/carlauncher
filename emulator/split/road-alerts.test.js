@@ -6,6 +6,7 @@ const path = require('node:path');
 const { indexRegion, detect, routeSections } = require('../../native/javi-carlab/road-alert-detector');
 const { openCatalog } = require('../../native/javi-carlab/road-alert-catalog');
 const { createRoadAlerts } = require('../../native/javi-carlab/road-alerts');
+const { createAudioPolicy } = require('../../native/javi-carlab/audio-policy');
 
 const xy = (x, y = 0) => ({ longitude: x / 111195, latitude: y / 111195 });
 const seg = (id, way, n, m, a, b, one = 0) => [id, way, n, m, a.latitude, a.longitude, b.latitude, b.longitude, one];
@@ -207,8 +208,10 @@ test('radar scrolls down on entry and scrolls up when the live alert goes away',
     assert.equal(motion.moving(), false);
 });
 
-test('radar defers its gong through navigation and drops it when the camera is passed', t => {
+function verifyDeferredGong(mode, t) {
     let now, peer, played = 0;
+    const policy = createAudioPolicy(() => {});
+    policy.update({ visible: true, navigation: false, projected: mode === 'aa' });
     const manager = createRoadAlerts({ now: () => now, start() {
         peer = new EventEmitter();
         peer.send = message => { peer.seq = message.seq; };
@@ -217,9 +220,10 @@ test('radar defers its gong through navigation and drops it when the camera is p
     }, chime: { play() { played++; return true; }, stop() {} } }, () => {});
     t.after(() => manager.suspend());
     const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 240 };
-    const update = (at, x, quiet) => {
+    const update = (at, x, speaking) => {
         now = at;
-        return manager.update('bmw', { location: xy(x), speed: 40 }, at, at, null, quiet, at);
+        const audio = policy.update(mode === 'aa' ? { projectionSpeech: speaking } : { navigation: speaking });
+        return manager.update(mode, { location: xy(x), speed: 40 }, at, at, null, !audio.radar, at);
     };
     function observe(at, x, value, quiet) {
         update(at, x, quiet);
@@ -245,4 +249,9 @@ test('radar defers its gong through navigation and drops it when the camera is p
     assert.equal(observe(24000, 50, null, true), null);
     assert.equal(update(24500, 56, false), null);
     assert.equal(played, 1, 'a deferred alert is cancelled once the camera is no longer relevant');
-});
+}
+
+for (const mode of ['bmw', 'aa']) {
+    test(mode + ' radar defers its gong through navigation and drops it when the camera is passed',
+        t => verifyDeferredGong(mode, t));
+}

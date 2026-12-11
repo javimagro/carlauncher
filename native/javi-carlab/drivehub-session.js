@@ -104,7 +104,7 @@ module.exports = function createSession(gpu, options) {
         if (!options.audioPolicy) return null;
         const observed = nativeAudio && now >= nativeAudioAt && now - nativeAudioAt <= 2500 ? nativeAudio : {};
         const currentCall = cockpitInCall || observed.call === true;
-        const voicing = observed.navigation === true;
+        const voicing = observed.navigation === true || observed.projectionSpeech === true;
         assistant.setAudioBlocked(currentCall || voicing);
         const assistantActive = !!assistant.state.indicator || assistant.state.busy;
         if ((currentCall || voicing || assistantActive) && tdt.nativeSamplePlaying()) tdt.back();
@@ -112,6 +112,7 @@ module.exports = function createSession(gpu, options) {
             visible: shown && onScreen && confirmedOnScreen,
             callOverlay: cockpitInCall, call: observed.call === undefined ? null : observed.call,
             navigation: observed.navigation === undefined ? null : observed.navigation,
+            projectionSpeech: observed.projectionSpeech === undefined ? null : observed.projectionSpeech,
             guiding: !!data.navigation && data.navigation.state === 'active',
             projected: aa.state.source === 'aa', assistant: assistantActive,
             nativeSample: tdt.nativeSamplePlaying()
@@ -482,7 +483,8 @@ module.exports = function createSession(gpu, options) {
         audioInterruptions(value) {
             nativeAudio = value && {
                 call: typeof value.call === 'boolean' ? value.call : null,
-                navigation: typeof value.navigation === 'boolean' ? value.navigation : null
+                navigation: typeof value.navigation === 'boolean' ? value.navigation : null,
+                projectionSpeech: typeof value.projectionSpeech === 'boolean' ? value.projectionSpeech : null
             };
             nativeAudioAt = Date.now();
             updateAudio(nativeAudioAt);

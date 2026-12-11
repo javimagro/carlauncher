@@ -43,6 +43,18 @@ test('telephone wins over navigation and assistant, radar waits for a verified w
     assert.equal(updates.length, count);
 });
 
+test('projection keeps radar quiet only while its speech route is active or unknown', () => {
+    const policy = createAudioPolicy(() => {});
+    assert.equal(policy.update({ visible: true, navigation: false, projected: true }).radar, false);
+    assert.equal(policy.update({ projectionSpeech: false }).radar, true);
+    const guidance = policy.update({ projectionSpeech: true });
+    assert.equal(guidance.media, .25);
+    assert.equal(guidance.radar, false);
+    assert.equal(guidance.assistant, false);
+    assert.equal(policy.update({ projectionSpeech: false }).radar, true);
+    assert.equal(policy.update({ projectionSpeech: null }).radar, false);
+});
+
 test('one compositor attenuates and sums radar with live media, flushes media for voice and calls', () => {
     const mix = createMix(), policy = createAudioPolicy(value => mix.update(value));
     policy.update({ visible: true, navigation: false });
@@ -253,7 +265,12 @@ test('media resumes after native focus loss without replaying what arrived durin
 });
 
 test('native read-only observer derives calls and selected navigation sources, and ignores late reports', async () => {
-    const listed = { amError: 'E_OK', listMainSources: [{ sourceID: 993, name: 'SpeechNavigationTTSSource' }] };
+    const listed = { amError: 'E_OK', listMainSources: [
+        { sourceID: 993, name: 'SpeechNavigationTTSSource' },
+        { sourceID: 271, name: 'AndroidAutoGuidance' },
+        { sourceID: 273, name: 'AndroidAutoMedia' },
+        { sourceID: 274, name: 'AndroidAutoVoice' }
+    ] };
     const ids = navigationSources(listed);
     assert.equal(callState('INCOMING'), true);
     assert.equal(callState('DISCONNECTED'), false);
@@ -288,7 +305,19 @@ test('native read-only observer derives calls and selected navigation sources, a
         await delay(0);
         subscriptions.nav([{ sourceID: 993, connectionState: 2 }]);
         subscriptions.call('ACTIVE');
-        assert.deepEqual(messages.at(-1), { state: 'interruptions', call: true, navigation: true });
+        assert.deepEqual(messages.at(-1), { state: 'interruptions', call: true, navigation: true, projectionSpeech: false });
+        subscriptions.call('DISCONNECTED');
+        const media = { sourceID: 273, connectionState: 2 };
+        subscriptions.nav([media]);
+        assert.deepEqual(messages.at(-1), { state: 'interruptions', call: false, navigation: false, projectionSpeech: false });
+        subscriptions.nav([media, { sourceID: 271, connectionState: 1 }]);
+        assert.equal(messages.at(-1).projectionSpeech, true);
+        subscriptions.nav([media, { sourceID: 271, connectionState: 4 }]);
+        assert.equal(messages.at(-1).projectionSpeech, false);
+        subscriptions.nav([media, { sourceID: 274, connectionState: 2 }]);
+        assert.equal(messages.at(-1).projectionSpeech, true);
+        subscriptions.nav([media, { sourceID: 274, connectionState: 'CS_UNKNOWN' }]);
+        assert.equal(messages.at(-1).projectionSpeech, null);
     } finally { await monitor.close(); }
     assert.equal(cancelled, 2);
     assert.deepEqual(unsubscribed.sort(), ['call', 'nav']);

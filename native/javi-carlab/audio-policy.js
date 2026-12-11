@@ -4,12 +4,12 @@ const sources = ['radio', 'tv', 'assistant', 'radar'];
 
 function createAudioPolicy(publish) {
     const state = { visible: false, callOverlay: false, call: null, navigation: null,
-        assistant: false, projected: false, guiding: false, nativeSample: false };
+        assistant: false, projected: false, projectionSpeech: null, guiding: false, nativeSample: false };
     let last;
 
     function snapshot() {
         const call = state.callOverlay || state.call === true;
-        const voice = state.navigation === true;
+        const voice = state.navigation === true || state.projectionSpeech === true;
         const foreground = state.visible && !call && !state.nativeSample;
         return {
             output: foreground,
@@ -19,7 +19,7 @@ function createAudioPolicy(publish) {
             // A native speech channel that we cannot observe must not be
             // inferred from a route or a visible turn instruction.
             radar: foreground && !state.assistant && !voice &&
-                (state.navigation !== null || !state.guiding) && !state.projected
+                (state.navigation !== null || !state.guiding) && (!state.projected || state.projectionSpeech === false)
         };
     }
 

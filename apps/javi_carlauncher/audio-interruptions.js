@@ -6,6 +6,10 @@ const command = 'org.genivi.am.commandinterface.CommandControl';
 const telephony = 'de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator';
 const outputs = new Set(['SpeechNavigationTTSSource', 'Navigation', 'ITS_Navi_General',
     'ITS_Navi_Prioritized', 'CarplayNavigation']);
+const projectionGuidance = new Set(['AndroidAutoGuidance']);
+const projectionVoice = new Set(['AndroidAutoVoice']);
+const connecting = new Set([1, 2, 3, 'CS_CONNECTING', 'CS_CONNECTED', 'CS_DISCONNECTING']);
+const inactive = new Set([4, 5, 'CS_DISCONNECTED', 'CS_SUSPENDED']);
 const activeCalls = new Set([1, 2, 3, 4, 'INCOMING', 'ACTIVE', 'DIALING', 'HELD']);
 const ok = result => result && (result.amError === 'E_OK' || result.amError === 0);
 const safe = task => Promise.resolve().then(task).catch(() => undefined);
@@ -14,27 +18,29 @@ function callState(value) {
     return activeCalls.has(value) ? true : value === 0 || value === 'DISCONNECTED' ? false : null;
 }
 
-function navigationSources(result) {
+function navigationSources(result, names = outputs) {
     if (!ok(result) || !Array.isArray(result.listMainSources)) return null;
-    const ids = new Set(result.listMainSources.filter(row => row && typeof row.name === 'string' && outputs.has(row.name.trim()) &&
+    const ids = new Set(result.listMainSources.filter(row => row && typeof row.name === 'string' && names.has(row.name.trim()) &&
         Number.isInteger(row.sourceID)).map(row => row.sourceID));
     return ids.size ? ids : null;
 }
 
 function navigationState(list, ids) {
     if (!ids || !Array.isArray(list)) return null;
+    let unknown = false;
     for (const row of list) {
         if (!row || !Number.isInteger(row.sourceID) ||
             (!Number.isInteger(row.connectionState) && typeof row.connectionState !== 'string')) return null;
-        if (ids.has(row.sourceID) && [1, 2, 3, 'CS_CONNECTING', 'CS_CONNECTED', 'CS_DISCONNECTING'].includes(row.connectionState))
-            return true;
+        if (!ids.has(row.sourceID)) continue;
+        if (connecting.has(row.connectionState)) return true;
+        if (!inactive.has(row.connectionState)) unknown = true;
     }
-    return false;
+    return unknown ? null : false;
 }
 
 function observeInterruptions(builders, emit) {
     const clock = Date.now, expiry = 3000;
-    let closed = false, navIds;
+    let closed = false, navIds, projectedGuidanceIds, projectedVoiceIds;
     const states = { call: { at: 0, value: null }, navigation: { at: 0, value: null } };
     const cleanup = [];
     function record(key, value) { states[key] = { value, at: clock() }; }
@@ -45,7 +51,10 @@ function observeInterruptions(builders, emit) {
             const sample = states[key];
             return now - sample.at < expiry ? sample.value : null;
         }
-        emit({ state: 'interruptions', call: recent('call'), navigation: recent('navigation') });
+        const speech = recent('navigation');
+        emit({ state: 'interruptions', call: recent('call'),
+            navigation: speech ? speech.navigation : null,
+            projectionSpeech: speech ? speech.projectionSpeech : null });
     }
 
     async function watch(service, field, key, read, map) {
@@ -92,10 +101,23 @@ function observeInterruptions(builders, emit) {
     let namesAt = 0;
     function navigation(proxy) {
         const now = clock();
-        const discover = now - namesAt > (navIds ? 30000 : 4000) ?
-            proxy.getListMainSources({}).then(result => { navIds = navigationSources(result); namesAt = now; }) :
+        const discover = now - namesAt > (navIds && projectedGuidanceIds ? 30000 : 4000) ?
+            proxy.getListMainSources({}).then(result => {
+                namesAt = now;
+                navIds = navigationSources(result);
+                projectedGuidanceIds = navigationSources(result, projectionGuidance);
+                projectedVoiceIds = navigationSources(result, projectionVoice);
+            }) :
             Promise.resolve();
         return discover.then(() => proxy.getListMainConnections({})).then(result => ok(result) ? result.listConnections : null);
+    }
+    function speechState(list) {
+        let projectionSpeech = navigationState(list, projectedGuidanceIds);
+        if (projectedVoiceIds) {
+            const voice = navigationState(list, projectedVoiceIds);
+            if (voice === true || (voice === null && projectionSpeech === false)) projectionSpeech = voice;
+        }
+        return { navigation: navigationState(list, navIds), projectionSpeech };
     }
 
     function start(create) {
@@ -112,7 +134,7 @@ function observeInterruptions(builders, emit) {
 
     const heartbeat = setInterval(publish, 750);
     start(() => watch(telephony, 'aggregatedCallState', 'call', proxy => proxy.aggregatedCallState.getValue(), callState));
-    start(() => watch(command, 'listOfMainConnections', 'navigation', navigation, list => navigationState(list, navIds)));
+    start(() => watch(command, 'listOfMainConnections', 'navigation', navigation, speechState));
     return {
         close() {
             if (closed) return Promise.resolve();

@@ -134,7 +134,7 @@ async function exerciseService(homeResult) {
     }, { filename: file });
     await turn();
     assert.deepEqual(audioRoles, ['radio', 'assistant', 'radar', 'tv']);
-    const signal = { state: 'interruptions', call: true, navigation: false };
+    const signal = { state: 'interruptions', call: true, navigation: false, projectionSpeech: true };
     receiveAudio(signal);
     assert.deepEqual(audioObservations, [signal]);
     context = launcher;
