@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · pares de enlaces de la señalización BMW
+
+- La sonda `Inspect-NdsRouting.py --signposts` sigue el lector de BMW desde el hueco disperso hasta la referencia del segundo enlace. En 2.256 teselas E19 leyó 27.416 valores y cotejó 11.991 pares con extremos idénticos. En el control de 100 nudos hubo coincidencias en las calzadas de continuidad y ninguna en los enlaces candidatos a ramal. El resultado permite estudiar transiciones señalizadas con datos BMW. [Formato, resultados y límites](MAP_RENDERING_QUALITY_TRACKER.md#señalización-local-de-los-nudos-de-autopista).
+- La comparación de tres teselas conserva la geometría, los niveles y los campos anteriores de la sonda. Se rechazaron muestras truncadas y listas con longitud nula. Pasaron las 925 pruebas del simulador. La investigación es local y aún queda asociar la señalización con el guiado y las líneas BMD del mapa.
+
 ## Mapa principal · orientación de nombres en calles verticales
 
 - Los rótulos rotados conservan su orientación durante giros pequeños al cruzar la vertical. El margen de desviación respecto a la calle se mantiene. La prueba falla con el código anterior y pasa con el ajuste. Se reprodujo el giro de −1° a +1° en ambos temas con el dibujante del simulador. Pendiente la comprobación en la MGU. [Medición y alcance](MAP_RENDERING_QUALITY_TRACKER.md#orientación-de-los-nombres-al-cruzar-la-vertical).

@@ -16,6 +16,7 @@ PALETTE = 0x200
 INTERSECTIONS = 0x100
 BASE_LINKS = 0x080
 LINK_ID_RANGES = 0x008
+SIGNPOST_GROUPS = ((0x44, 0), (0x44, 0, 0x47), (0x44, 0, 0x48), (0x44, 0, 0x47, 0x48))
 
 
 class Reader:
@@ -34,6 +35,11 @@ class Reader:
     def signed(self, size):
         value = self.read(size)
         return value - (1 << size) if value >= 1 << (size - 1) else value
+
+    def skip(self, size):
+        if self.position + size > len(self.data) * 8:
+            raise ValueError("fin de grupo")
+        self.position += size
 
     def var15(self):
         value = self.read(8)
@@ -201,7 +207,63 @@ def guidance_blocks(blob):
         yield types, target, start, blob[start:end]
 
 
-def summarize_signpost_blocks(blob, link_ids):
+def skip_signpost_cell(reader):
+    kind = reader.read(8)
+    reader.skip(1)
+    if kind not in (2, 3):
+        return
+    inline = reader.read(1)
+    reference = reader.read(2)
+    reader.skip(8 * reader.var15() if inline else 32)
+    if reference:
+        reader.skip(16)
+    if reader.read(1):
+        reader.var29()
+        reader.var29()
+
+
+def read_signpost_link(reader):
+    # libnav_ndslib.so: eSIGNPOST dispatch at 0x25a683, value reader at 0x25808c.
+    tile_index = reader.var15() if reader.read(1) else None
+    link = reader.read(16)
+    if reader.read(1):
+        reader.skip(16)
+    reader.var29()
+    reader.var29()
+    rows = reader.read(8)
+    columns = reader.read(8)
+    extra_a = reader.read(1)
+    extra_b = reader.read(1)
+    reader.skip(2 + 32 * (extra_a + extra_b))
+    for _ in range(rows * columns):
+        skip_signpost_cell(reader)
+    return tile_index, link & 0x7fff, link >> 15
+
+
+def read_signpost_references(reader, slots, types):
+    # A nonzero slot starts with 10 for one value or 11 plus an 8-bit count.
+    for slot in range(slots):
+        if not reader.read(1):
+            continue
+        value_bit_offset = reader.position
+        count = reader.read(8) if reader.read(1) else 1
+        if count == 0:
+            raise ValueError("lista de señales vacía")
+        reader.skip(-reader.position % 8)
+        for _ in range(count):
+            source_end = 1 - reader.read(1)
+            tile_index, target_link, target_end = read_signpost_link(reader)
+            read_compact_position(reader)
+            read_compact_position(reader)
+            if 0x47 in types:
+                reader.skip(16)
+            if 0x48 in types:
+                reader.skip(14)
+            yield slot, value_bit_offset, source_end, tile_index, target_link, target_end
+    reader.finish()
+
+
+def summarize_signpost_blocks(blob, link_ids, endpoints):
     blocks = []
     if not blob:
         return blocks
@@ -216,18 +278,38 @@ def summarize_signpost_blocks(blob, link_ids):
         slots = reader.var15() if mode == 2 else None
         summary = {"types": [hex(value) for value in types], "target": target,
                    "offset": offset, "bytes": len(block), "mode": mode, "sparse_slots": slots}
-        if target == 1 and slots == local_span:
-            # Later slots cannot be located until we can consume a value.
-            for slot in range(slots):
-                if reader.read(1):
-                    summary["first_entry"] = {"slot": slot, "value_bit_offset": 8 * offset + reader.position,
+        local_source = target == 1 and slots == local_span
+        if slots is not None and types in SIGNPOST_GROUPS and (local_source or target == 3):
+            relationships = Counter()
+            references = read_signpost_references(reader, slots, types)
+            for slot, value_offset, source_end, tile_index, target_link, target_end in references:
+                if local_source and "first_entry" not in summary:
+                    summary["first_entry"] = {"slot": slot, "value_bit_offset": 8 * offset + value_offset,
                                               "matches_local_id": slot in local_ids}
-                    break
+                if target == 3:
+                    relationships["other_source_namespace"] += 1
+                elif tile_index is not None:
+                    relationships["other_target_tile"] += 1
+                else:
+                    a = endpoints.get(slot, {}).get(source_end)
+                    b = endpoints.get(target_link, {}).get(target_end)
+                    if a is None or b is None:
+                        relationships["missing_local_ends"] += 1
+                    elif a == b:
+                        relationships["shared_local_end"] += 1
+                        summary.setdefault("first_shared_local_end", {
+                            "source_link": slot, "source_end": source_end,
+                            "target_link": target_link, "target_end": target_end,
+                        })
+                    else:
+                        relationships["different_local_ends"] += 1
+            summary["decoded_values"] = sum(relationships.values())
+            summary["relationships"] = dict(relationships)
         blocks.append(summary)
     return blocks
 
 
-def read_level_position(reader):
+def read_compact_position(reader):
     position = reader.read(4)
     if position == 15:
         position = reader.read(8)
@@ -259,8 +341,8 @@ def road_level_records(blob, link_ids):
             reader.read(-reader.position % 8)
             for _ in range(count):
                 level = reader.signed(8)
-                start = read_level_position(reader)
-                end = read_level_position(reader)
+                start = read_compact_position(reader)
+                end = read_compact_position(reader)
                 records[link_id].append((level, start, end))
         reader.finish()
     return records
@@ -358,7 +440,7 @@ def inspect_tile(db, tile, geometry=False, road_levels=False, signposts=False):
     palette = read_attributes(sections.get(PALETTE, b"\x00"))
     links = read_links(sections.get(BASE_LINKS, empty_count), palette)
     coord_bits = 32 - TILE_LEVEL - COORD_SHIFT
-    endpoints = {} if geometry or road_levels else None
+    endpoints = {} if geometry or road_levels or signposts else None
     nodes = read_intersections(sections.get(INTERSECTIONS, empty_count), coord_bits, endpoints)
     counts = {
         "tile": tile,
@@ -382,7 +464,7 @@ def inspect_tile(db, tile, geometry=False, road_levels=False, signposts=False):
                 counts["road_levels"] = summarize_road_levels(row[2] if row else None, link_ids, shapes, endpoints)
         if signposts:
             counts["local_link_id_span"] = link_ids[-1] + 1 if link_ids else 0
-            counts["signpost_blocks"] = summarize_signpost_blocks(row[2] if row else None, link_ids)
+            counts["signpost_blocks"] = summarize_signpost_blocks(row[2] if row else None, link_ids, endpoints)
     return counts, tile_nodes(tile, nodes)
 
 

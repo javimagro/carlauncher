@@ -2641,8 +2641,7 @@ y anuncian 791 y 732 posiciones respectivamente en cada bloque. En
 `629101684` también aparece el destino de aplicación `3`. En 44 teselas,
 las 124 tablas de destino `1` coinciden con el máximo ID local de enlace
 más uno. Las 22 de destino `3` tienen otra extensión. Los valores del
-encabezado expresan capacidad de la tabla. Queda decodificar cómo se
-leen los huecos y, para cada señal, la transición entre dos enlaces.
+encabezado expresan capacidad de la tabla.
 
 La especificación de Routing documenta referencias entre los enlaces
 de ruta y las líneas de mapa. Queda localizar esa relación en los
@@ -2650,10 +2649,11 @@ miembros concretos de JOY y cotejarla con los dos enlaces asociados a
 cada señal. [Modelo NDS de enlaces y referencias cartográficas](https://cdck-file-uploads-us1.s3.dualstack.us-west-2.amazonaws.com/flex022/uploads/ros/original/2X/3/3644dd0e0d91d2d3c21ea38e8d7772e97ecfb9f8.pdf#page=3).
 
 La sonda local `Inspect-NdsRouting.py` acepta `--signposts`. Devuelve
-tipo, destino de aplicación, desplazamiento, tamaño y modo de los
-bloques de señalización cuando la revisión auxiliar coincide con la
+los bloques de señalización, el número de valores decodificados y
+el cotejo de extremos cuando la revisión auxiliar coincide con la
 topología. La verificación en tres teselas conservó el resultado de
-`--geometry --road-levels` y recuperó 3, 3 y 4 bloques de señalización.
+`--geometry --road-levels`. En 3, 3 y 4 bloques leyó respectivamente
+11, 39 y 126 valores.
 
 ```powershell
 python tools/map-runtime/Inspect-NdsRouting.py RUTA_NHE19_SQLITE 539535400 539535401 629101684 --signposts
@@ -2667,15 +2667,37 @@ local con dos extremos. En la primera tesela de Ondara aparecen los
 IDs `187`, `201` y `390`. Los bloques de destino `3` se conservan en
 el inventario con su propia extensión.
 
-El desensamblado y el pseudocódigo de Ghidra del mismo ELF muestran que
-los getters estándar y premium entregan un puntero a un objeto ya
-construido. Las direcciones `0x235dd4` y `0x229e9e` acreditan el tipo
-del objeto. El lector de la carga útil está en una fase anterior.
-Entre los primeros valores de los 124 bloques, una misma posición fija
-no identificó de forma consistente el enlace conectado al nudo.
-Esa prueba deja pendiente la lectura del contenido de cada valor y el
-paso a los huecos siguientes. El índice observado identifica el hueco
-de la señal. El sentido y el segundo enlace siguen por comprobar.
+El pseudocódigo de Ghidra de `0x25df8c` y `0x25db26` sigue la
+cabecera hasta el recorrido de huecos dispersos. El desensamblado de
+`0x25d9fa` y `0x25d94e` confirma la distinción entre un valor y una
+lista, la alineación y el bit previo al atributo en los destinos 1 y
+3. La rama `0x25a683` para el tipo `0x44` llega a `0x25808c` y
+lee la referencia al segundo enlace en `0x24008e`. La referencia
+incluye un índice de tesela opcional y una palabra de 16 bits. En los
+pares locales, los 15 bits bajos corresponden al ID de enlace y el
+bit alto selecciona el extremo de destino. El extremo de origen se
+obtiene invirtiendo el bit previo al atributo. La sonda recorre
+también el contenido variable de la señal y los atributos adjuntos
+para poder llegar a los huecos siguientes. No exporta textos ni
+coordenadas.
+
+En 2.256 teselas E19 se consumieron 4.412 bloques y 27.416 valores
+hasta el relleno final. En 11.991 pares, los extremos indicados
+coinciden exactamente. En 12.824 son distintos y en 29 falta al
+menos un extremo local. Otros 1.437 valores apuntan a otra tesela y
+1.135 usan el índice de origen del destino de aplicación 3. Por
+ejemplo, en la primera tesela de Ondara se confirma el par 187 →
+188. Una coincidencia de extremos acredita una transición
+señalizada. Su tipo vial requiere evidencia adicional.
+
+Al cruzar las 100 bifurcaciones e incorporaciones de la muestra de
+referencia, hubo 20 coincidencias de señalización entre los dos
+enlaces de continuidad de autopista y ninguna en el enlace candidato
+a ramal. Los dos ramales confirmados en el BTN quedaron fuera de
+esa coincidencia. El dato sirve para identificar las parejas
+señalizadas. Sigue pendiente resolver los enlaces entre teselas y
+cotejar las transiciones con el guiado y las líneas BMD antes de
+aplicarlas al dibujo.
 
 ### Conservación de calles al renovar la cobertura
 
