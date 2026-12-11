@@ -3,7 +3,7 @@
 const { map } = require('./drivehub-state');
 const { world, geo, cameraProjection, angleDelta, streetPitch } = require('./navigation-map');
 const { createMapLoader } = require('./cockpit-map-loader');
-const { mapDetailLevel, tileWindow, tileOrigin, tileId, tileCorners, buildingTerrainKinds } = require('./cockpit-nds-tiles');
+const { mapDetailLevel, tileWindow, tileOrigin, tileId, tileParents, tileCorners, buildingTerrainKinds } = require('./cockpit-nds-tiles');
 const { drawMapRoads, drawMapDashedLines, drawMapWatercourses } = require('./navigation-map-roads');
 const { terrainOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, placeLabels,
     surfaceLabels, streetLabels, labelZoomBand, poiMapZoom,
@@ -139,10 +139,19 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
         if (!footprint) visible = true;
     }
     const layers = tiles.map(tile => orderedTerrain(tile.terrain));
+    const coverage = tiles.some(tile => tile.coverFallback) && new Map(tiles.map(tile => [tile.id, tile]));
     for (let i = 0; i < tiles.length; i++) {
         const tile = tiles[i];
-        strip(tile.corners, colors.sea);
+        const fallback = tile.coverFallback;
+        const parent = fallback && tile.verifiedTerrainKinds.has('land') && tileParents(tile.id).slice(1).map(id => coverage.get(id))
+            .find(ancestor => ancestor && (ancestor.corners.length || ancestor.verifiedTerrainKinds && ancestor.verifiedTerrainKinds.has('sea')));
+        const preserveCover = parent && parent.id === fallback[0] && parent.verifiedTerrainKinds && parent.verifiedTerrainKinds.has('land') &&
+            fallback.slice(1).some(kind => parent.verifiedTerrainKinds.has(kind));
+        // The worker has verified two full inland masks. Keep the wider
+        // cover until the matching class from this tile is available.
+        if (!preserveCover) strip(tile.corners, colors.sea);
         for (const mesh of layers[i].ground) {
+            if (preserveCover && mesh.kind === 'land') continue;
             if (!projection.overlaps(mesh.bounds)) continue;
             let color = colors[mesh.kind];
             const fade = vegetationFade[mesh.kind];

@@ -3,7 +3,7 @@
 const { createHash } = require('crypto');
 
 const { createSource } = require('./cockpit-nds-source');
-const { tileOrigin, tileParents, buildingTerrainKinds, detailedTerrainKinds, terrainPacketBudget } = require('./cockpit-nds-tiles');
+const { tileOrigin, tileParents, tileCorners, buildingTerrainKinds, detailedTerrainKinds, terrainPacketBudget } = require('./cockpit-nds-tiles');
 const { amusementParkSurfaces, confirmAmusementParks, maxCells, nearestPois } = require('./navigation-nds-pois');
 const { visibleLineKinds } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
@@ -15,6 +15,7 @@ const roadBudget = 40000;
 const displayRoadOrder = ['highway', 'trunk', 'arterial', 'ferry', 'canalLine', 'watercourse', 'rail',
     'collector', 'linked', 'local', 'service', 'road', 'minorAccess'];
 const groundMask = new Set(['land', 'sea', 'water', 'coastalWater']);
+const naturalCover = new Set(['protected', 'woodland', 'park']);
 function viewBounds(keys) {
     const bounds = { west: 180, east: -180, south: 90, north: -90 };
     for (const id of keys) {
@@ -52,7 +53,42 @@ function terrainCoordinates(meshes, retained) {
     return (retained ? meshes.filter(mesh => !retained.has(mesh.kind)) : meshes).map(coordinates);
 }
 
-function writeTerrain(tiles, budget, windowed, priority, progress) {
+function includesTerrain(record, kind) {
+    return record[2].some(mesh => mesh[0] === kind) || record[5] && record[5].includes(kind);
+}
+
+function wholeLand(tile) {
+    if (!includesTerrain(tile.record, 'land')) return false;
+    const masks = (tile.sourceTerrain || tile.terrain).filter(mesh => mesh.kind === 'land' || mesh.kind === 'sea');
+    if (masks.length !== 1 || masks[0].kind !== 'land' || masks[0].points.length !== 4) return false;
+    const corners = tileCorners(tile.record[0]);
+    const square = masks[0].points.map(vertex => corners.findIndex(point =>
+        Math.round(point.latitude * 1e6) === Math.round(vertex.latitude * 1e6) &&
+        Math.round(point.longitude * 1e6) === Math.round(vertex.longitude * 1e6)));
+    return square.every(index => index >= 0) && new Set(square).size === 4 && (square[1] ^ square[2]) === 3;
+}
+
+function markCoverFallbacks(tiles, omitted) {
+    if (!omitted.size) return;
+    const byId = new Map(tiles.map(tile => [tile.record[0], tile]));
+    for (const [id, kinds] of omitted) {
+        const detail = byId.get(id);
+        if (!wholeLand(detail)) continue;
+        const bounds = viewBounds([id]);
+        for (const parent of tileParents(id).slice(1)) {
+            const tile = byId.get(parent);
+            if (!tile || !(includesTerrain(tile.record, 'land') || includesTerrain(tile.record, 'sea'))) continue;
+            if (wholeLand(tile)) {
+                const keep = kinds.filter(kind => includesTerrain(tile.record, kind) &&
+                    (tile.sourceTerrain || tile.terrain).some(mesh => mesh.kind === kind && touchesWindow(mesh, bounds)));
+                if (keep.length) detail.record[6] = [parent].concat(keep);
+            }
+            break;
+        }
+    }
+}
+
+function writeTerrain(tiles, budget, windowed, priority, progress, omitted) {
     const optional = [];
     function deferred(meshes, count, retained) {
         if (progress && count <= terrainPacketBudget && (!retained || meshes.some(mesh => !retained.has(mesh.kind))))
@@ -80,9 +116,16 @@ function writeTerrain(tiles, budget, windowed, priority, progress) {
             if (!groups.has(key)) groups.set(key, []);
             groups.get(key).push(mesh);
         }
-        for (const detail of groups.values()) {
+        for (const [kind, detail] of groups) {
             const count = detail.reduce((sum, strip) => sum + strip.points.length, 0);
-            if (count > budget) { deferred(detail, count, retained); continue; }
+            if (count > budget) {
+                if (omitted && count <= terrainPacketBudget && naturalCover.has(kind) && (!retained || !retained.has(kind))) {
+                    if (!omitted.has(record[0])) omitted.set(record[0], []);
+                    omitted.get(record[0]).push(kind);
+                }
+                deferred(detail, count, retained);
+                continue;
+            }
             budget -= count;
             record[2] = record[2].concat(terrainCoordinates(detail, retained));
         }
@@ -217,7 +260,7 @@ function pack(tiles, viewKeys, viewPriority, zoom, knownTerrain, progress) {
                 record[5] = [...retained];
                 // Keep the original bounds on selection when the client's
                 // decoded cache has no room for another terrain packet.
-                return fillMissing ? { record, terrain: terrain.filter(mesh => !retained.has(mesh.kind)) } :
+                return fillMissing ? { record, terrain: terrain.filter(mesh => !retained.has(mesh.kind)), sourceTerrain: terrain } :
                     { record, terrain, retained };
             }
         }
@@ -226,9 +269,11 @@ function pack(tiles, viewKeys, viewPriority, zoom, knownTerrain, progress) {
     if (priority) {
         const visible = records.filter(({ record }) => priority.has(record[0]));
         const border = records.filter(({ record }) => !priority.has(record[0]));
+        const omitted = new Map();
         // A second pass may still be unable to fit the entire panorama.
         // Leave the remaining classes to the normal renewal in that case.
-        writeTerrain(border, writeTerrain(visible, terrainPacketBudget, true, priority, fillMissing ? undefined : progress), true);
+        writeTerrain(border, writeTerrain(visible, terrainPacketBudget, true, priority, fillMissing ? undefined : progress, omitted), true);
+        markCoverFallbacks(visible, omitted);
     } else writeTerrain(records, terrainPacketBudget, !!window);
     return records.map(({ record }) => record);
 }

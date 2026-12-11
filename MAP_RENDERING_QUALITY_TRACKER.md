@@ -3729,6 +3729,43 @@ continuidad del zoom en la MGU.
 Queda contrastar en el i4 el tiempo hasta el primer rótulo y su
 estabilidad al cambiar de escala.
 
+#### Cubierta general mientras se recibe el detalle
+
+En la panorámica de Palma a zoom 12,35, el primer paquete BMW de 36.000
+vértices podía incluir la máscara de tierra de una tesela y posponer su
+bosque. Esa máscara tapaba el bosque disponible del nivel general en el
+interior de la tesela. Dar prioridad a todo el bosque recuperaba más
+vegetación a costa de dejar fuera pistas y superficies urbanas del primer
+cuadro. La selección de terreno y carreteras conserva ahora su orden original.
+
+El auxiliar indica si una cubierta de bosque, parque o espacio protegido
+quedó fuera por presupuesto. Solo propone como respaldo el padre que pinta
+el fondo inmediatamente inferior, con la misma clase en esa zona. Deben
+constar dos máscaras de tierra completas, comprobadas por sus cuatro
+esquinas y la diagonal del strip BMD. El cliente verifica que conserva el
+padre y sus clases en la selección vigente. En ese caso omite el repintado
+del rectángulo de tierra detallado mientras falta esa cubierta. Las capas
+detalladas que ya están disponibles se siguen dibujando y, cuando llega la
+clase pendiente, vuelve a utilizarse el fondo detallado. Las máscaras de
+costa conservan su pintado. También se reconoce un padre o una máscara ya
+confirmados en caché.
+
+En el replay de Palma el primer paquete señaló cuatro teselas del mismo
+padre. Las cuatro recibieron su bosque en el segundo paquete. En el primer
+cuadro difieren 1.134 píxeles y 1.060 coinciden exactamente con el cuadro
+que ya contiene el bosque de detalle, de día y de noche. Se inspeccionaron
+las capturas `cubierta-palma-*` del directorio privado de prueba
+`bmwlauncher-preview-navegacion`. Los paquetes de siete vistas de Palma,
+l’Albufera, Benimaclet, Lorca, la A-7, Dénia y Ondara coinciden antes y
+después en sus coordenadas, orden y contenido. Solo Palma añade los avisos
+de cubierta pendiente. El contorno de color observado en la A-7 queda
+fuera de esta causa reproducida.
+
+En 100 cuadros inclinados por variante, con Node 8.16.2, la media de
+palabras del Renderer pasó de 252.822 a 252.680. El p50/p95 de generación
+pasó de 37,12/53,59 ms a 37,65/53,96 ms en el PC durante esa repetición.
+Queda medir la presentación y la latencia efectiva en la unidad.
+
 #### Reutilización de clases de terreno completas
 
 La respuesta BMD de renovación aún serializaba todo el terreno de la ventana aunque

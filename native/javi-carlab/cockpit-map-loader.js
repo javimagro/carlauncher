@@ -145,15 +145,20 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     function storeTile(id, old, roads, terrain, verifiedTerrainKinds, flags) {
         const sameRoads = old && roads === old.roads;
         const { complete, completeRoads, roadSlice, viewRoads, roadSignature } = flags;
+        const cover = viewRoads && (flags.coverFallback || old && old.coverFallback);
+        const missingCover = cover && cover.slice(1).filter(kind => !verifiedTerrainKinds.has(kind));
+        const coverFallback = missingCover && missingCover.length ? [cover[0]].concat(missingCover) : undefined;
         const networkComplete = sameRoads ? old.completeRoads || !!(completeRoads && roadSignature && roadSignature === old.roadSignature) : completeRoads;
         if (flags.viewRoads && sameRoads && terrain === old.terrain) {
+            const coverChanged = String(old.coverFallback) !== String(coverFallback);
             old.complete = complete || old.complete;
             old.verifiedTerrainKinds = verifiedTerrainKinds;
             old.completeRoads = networkComplete;
+            old.coverFallback = coverFallback;
             if (networkComplete) old.roadSlice = false;
             tiles.delete(id);
             tiles.set(id, old);
-            return false;
+            return coverChanged;
         }
         let corners = old ? old.corners : [];
         if (!old || terrain !== old.terrain) {
@@ -164,7 +169,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         }
         const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
         if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
-        tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices, verifiedTerrainKinds,
+        tiles.set(id, { id, roads, terrain, level: tileOrigin(id).level, corners, vertices, verifiedTerrainKinds, coverFallback,
             railways: sameRoads ? old.railways : viewRoads && roads.filter(road => road.kind === 'rail'),
             watercourses: sameRoads ? old.watercourses : viewRoads && roads.filter(road => road.kind === 'watercourse'),
             canals: sameRoads ? old.canals : viewRoads && roads.filter(road => road.kind === 'canalLine'),
@@ -256,14 +261,16 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (message.terrainOnly !== true || message.version !== version || !Array.isArray(message.tiles)) return;
         let changed = false;
         const relevant = new Set(currentKeys);
-        for (const [id, , meshes, , , retained] of message.tiles) {
+        for (const [id, , meshes, , , retained, coverFallback] of message.tiles) {
             if (!relevant.has(id)) continue;
             const old = tiles.get(id);
             if (Array.isArray(retained) && retained.some(kind => !old || !old.verifiedTerrainKinds || !old.verifiedTerrainKinds.has(kind)))
                 loadedUntil = Math.min(loadedUntil, latestAt + 5000);
-            if (!meshes.length) continue;
+            const cover = Array.isArray(coverFallback) ? coverFallback : undefined;
+            if (!meshes.length && !(old && cover)) continue;
             const { terrain, verifiedTerrainKinds } = mergeMainTerrain(old, meshes, true);
-            if (storeTile(id, old, old ? old.roads : [], terrain, verifiedTerrainKinds, { complete: true, viewRoads: true })) changed = true;
+            if (storeTile(id, old, old ? old.roads : [], terrain, verifiedTerrainKinds,
+                { complete: true, viewRoads: true, coverFallback: cover })) changed = true;
         }
         if (changed) { trimTiles(); revision++; onChange(); }
     }
@@ -501,13 +508,14 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 }
                 const incompleteTerrain = completed.viewRoads && message.incomplete && Array.isArray(message.incompleteTiles) &&
                     new Set(message.incompleteTiles);
-                for (const [id, lines, meshes, roadSlice, roadSignature, retainedTerrain] of message.tiles) {
+                for (const [id, lines, meshes, roadSlice, roadSignature, retainedTerrain, coverFallback] of message.tiles) {
                     if (useful && !useful.has(id)) continue;
                     const old = tiles.get(id);
                     if (Array.isArray(retainedTerrain) && retainedTerrain.some(kind =>
                         !old || !old.verifiedTerrainKinds || !old.verifiedTerrainKinds.has(kind)))
                         loadedUntil = Math.min(loadedUntil, completed.now + 5000);
-                    if (!lines.length && !meshes.length && !roadSignature) continue;
+                    const cover = Array.isArray(coverFallback) ? coverFallback : undefined;
+                    if (!lines.length && !meshes.length && !roadSignature && !(old && cover)) continue;
                     // A partial reply can omit either group. Keep geometry
                     // already decoded for the same map product.
                     const complete = !message.incomplete && !stale;
@@ -531,7 +539,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         terrain: old && old.terrain.length && !(replace && meshes.length) ? old.terrain : unpackTerrain(meshes, false)
                     };
                     if (storeTile(id, old, roads, terrain, verifiedTerrainKinds,
-                        { complete, completeRoads, roadSlice, viewRoads: completed.viewRoads, roadSignature: signature })) geometryChanged = true;
+                        { complete, completeRoads, roadSlice, viewRoads: completed.viewRoads, roadSignature: signature,
+                            coverFallback: completeTerrain ? cover : undefined })) geometryChanged = true;
                 }
                 const trimmed = trimTiles();
                 state = tiles.size ? 'ready' : 'unavailable';

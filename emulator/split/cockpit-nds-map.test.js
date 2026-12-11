@@ -3,7 +3,7 @@
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { tileId, tileOrigin, tileParents, tileWindow, mapDetailLevel, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
+const { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { readIndex, memberRequests, createSource } = require('../../native/javi-carlab/cockpit-nds-source');
 const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
 const { createMapPreview } = require('../../native/javi-carlab/cockpit-map-preview');
@@ -483,6 +483,32 @@ test('visible main-map terrain and its ancestor take precedence over prefetched 
     assert.deepEqual(layers(pack(dense, [target], [target])), [
         [ancestor, ['land']], [target, ['land', 'water', 'protected']]
     ], 'a large woodland class cannot exclude the complete coastline or smaller visible classes');
+});
+
+test('a packet identifies deferred woodland over two full land masks without reallocating terrain', () => {
+    const target = containing(malta, 13), [ancestor] = tileParents(target).slice(1);
+    const parent = tileOrigin(ancestor), other = tileId(11, parent.x + 1, parent.y);
+    const lands = id => ({ kind: 'land', points: tileCorners(id) });
+    const mesh = (kind, count) => ({ kind, points: Array(count).fill(malta) });
+    const cell = (...terrain) => ({ roads: [], terrain });
+    const tiles = [[other, cell(lands(other), mesh('urban', 30000))],
+        [ancestor, cell(lands(ancestor), mesh('woodland', 2500))],
+        [target, cell(lands(target), mesh('woodland', 4000))]];
+    const keys = [other, target], output = (priority = keys, data = tiles) => pack(data, keys, priority, 14);
+    const row = packet => packet.find(item => item[0] === target);
+    const packet = output();
+    assert.deepEqual(row(packet)[2].map(shape => shape[0]), ['land']);
+    assert.deepEqual(row(packet)[6], [ancestor, 'woodland']);
+    assert.deepEqual(packet.find(item => item[0] === other)[2].map(shape => shape[0]), ['land', 'urban']);
+    assert.equal(row(output(undefined, [tiles[0], tiles[1], [target, cell(mesh('land', 3), mesh('woodland', 4000))]]))[6], undefined,
+        'partial land cannot carry a parent cover through a coastline');
+    assert.equal(row(output(undefined, [tiles[0], tiles[1], [target, cell(lands(target), mesh('woodland', 36001))]]))[6], undefined,
+        'a class that cannot fit a packet is not recoverable through the deferred read');
+    assert.equal(row(output([other]))[6], undefined, 'prefetched tiles do not carry a visible fallback');
+    const known = { entries: [[ancestor, ['land', 'woodland']], [target, ['land']]], spareVertices: 36000 };
+    const refresh = pack([[other, cell(lands(other), mesh('urban', 33000))], tiles[1], tiles[2]], keys, keys, 14, known);
+    assert.deepEqual(row(refresh)[2], []);
+    assert.deepEqual(row(refresh)[6], [ancestor, 'woodland'], 'a confirmed cached mask carries the same fallback');
 });
 
 test('verified ground frees transmission space for whole terrain classes when there is cache room', () => {

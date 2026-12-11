@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · continuidad de bosque mientras llega el detalle
+
+- Un fondo terrestre completo podía tapar el bosque del nivel general antes de que el presupuesto del auxiliar permitiera enviar el bosque de detalle. En el mapa principal se conserva el fondo general durante esa espera si ambas máscaras BMW son rectángulos terrestres completos y el auxiliar identifica la cubierta pendiente y el padre que la contiene. La llegada del detalle retira el respaldo.
+- En Palma el lector marcó cuatro teselas. De los 1.134 píxeles que cambiaron en el primer cuadro, 1.060 coinciden con el detalle, de día y noche. Se preservaron las carreteras, las pistas, el mar y los mismos datos de terreno del primer paquete. [Método, resultados y límites](MAP_RENDERING_QUALITY_TRACKER.md#cubierta-general-mientras-se-recibe-el-detalle).
+- Pasaron 920 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Tras acotar el respaldo a las clases que caben en un paquete, pasaron las 91 pruebas de los dos archivos de cartografía. Se verificaron sintaxis y carga en Node 8.16.2. Queda la comparación de presentación en la MGU.
+
 ## Mapa principal · nombres de guiado durante la pérdida de GPS
 
 - La cámara y el marcador seguían la estimación BMW, pero el cálculo de los rótulos pedía la posición GPS y devolvía una lista vacía. Los rótulos usan la posición disponible del mapa. El emparejamiento existente conserva su margen y descarta las pasadas ambiguas. Al recuperar el GPS, usa la posición confirmada desde el primer fotograma, aunque el marcador todavía complete su animación.

@@ -7,7 +7,7 @@ const { createBmwMap, streetZoom } = require('../../native/javi-carlab/navigatio
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
 const { cameraProjection, clipSegment, geo, world } = require('../../native/javi-carlab/navigation-map');
-const { tileId, tileOrigin, tileParents } = require('../../native/javi-carlab/cockpit-nds-tiles');
+const { tileId, tileOrigin, tileParents, tileCorners } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { degrees } = require('../../native/javi-carlab/navigation-nds-mesh');
 const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
@@ -584,6 +584,41 @@ test('an incomplete child terrain mask preserves the parent before the coastline
     child.emit('message', { seq: child.requests.at(-1).seq, version: 'test',
         tiles: [[key, [], [ground]]], incomplete: true, incompleteTiles: [tileId(level, x + 1, y)] });
     assert.equal(colorAt(), styles.day.terrain.sea.slice(1).toLowerCase());
+});
+
+test('the main map keeps deferred inland woodland visible until the fine terrain arrives', async t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const pose = { ...location, zoom: 17.4, bearing: 0, viewport: map, perspective: false };
+    const step = 180 / (2 ** 15), detail = tileId(15, Math.floor(location.longitude / step), Math.floor(location.latitude / step));
+    const [, parent] = tileParents(detail);
+    const terrain = (kind, corners) => [kind, ...corners.flatMap(point => [Math.round(point.latitude * 1e6), Math.round(point.longitude * 1e6)])];
+    const land = id => terrain('land', tileCorners(id));
+    const leaf = [detail, [], [land(detail)]];
+    leaf[6] = [parent, 'woodland'];
+    engine.update(pose, true, 1000);
+    const first = child.requests.at(-1);
+    assert(first.keys.includes(detail));
+    child.emit('message', { seq: first.seq, tiles: [[parent, [], [land(parent), terrain('woodland', tileCorners(parent))]], leaf],
+        version: 'v1', terrainPending: true });
+    const cv = new Recorder(1960, 520), { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const pixel = () => {
+        engine.draw(cv.reset(), false);
+        const canvas = new Canvas(cv.w, cv.h);
+        play(cv.words(), canvas);
+        const [x, y] = cameraProjection(pose).screen(location).map(Math.round);
+        const at = (y * cv.w + x) * 4;
+        return Array.from(canvas.d.subarray(at, at + 3));
+    };
+    const rgb = color => color.slice(1).match(/../g).map(value => parseInt(value, 16));
+    assert.deepEqual(pixel(), rgb(styles.day.terrain.woodland));
+    await new Promise(setImmediate);
+    const fill = child.requests.at(-1);
+    assert.equal(fill.terrainOnly, first.seq);
+    const [upperLeft, upperRight] = tileCorners(detail);
+    const fine = [upperLeft, upperRight, { ...upperLeft, latitude: upperLeft.latitude - step / 20 }];
+    child.emit('message', { seq: fill.seq, version: 'v1', terrainOnly: true, tiles: [[detail, [], [terrain('woodland', fine)]]] });
+    assert.deepEqual(pixel(), rgb(styles.day.terrain.land));
 });
 
 test('reused terrain buffers preserve short strips and triangles crossing the near plane', t => {
