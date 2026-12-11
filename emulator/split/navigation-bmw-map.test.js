@@ -961,6 +961,59 @@ test('street view plots only verified BMW charging and parking positions above t
     assert.ok(ui.state.roadAlertObstacles.some(box => box.x === parkingX - 20 && box.y === parkingY - 50 && box.h === 54));
 });
 
+test('following speed changes only secondary detail at a fixed scale and manual exploration restores it', t => {
+    const { markers, hits } = require('../../native/javi-carlab/navigation-scene');
+    const { viewport } = require('../../native/javi-carlab/navigation-layout');
+    const streets = [], places = [];
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        streetNames: () => streets, localPois: () => places, status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    ui.state.orientation = 'heading';
+    const vehicle = { location, speed: 0 };
+    ui.update(nav, vehicle, true, 1000);
+    ui.activate('zoom-in');
+    for (let now = 1100; now <= 3500; now += 100) ui.update(nav, vehicle, true, now);
+    ui.state.camera.zoom = 16.72;
+    const box = viewport(ui.state), projection = cameraProjection(ui.state.camera);
+    const point = (x, y) => geo(...projection.toWorld([box.x + x, box.y + y]), ui.state.camera.zoom);
+    for (const [id, kind, y, shield] of [['Calle cercana', 'local', 151, false], ['AP-7', 'highway', 375, true]])
+        streets.push({ id, text: id, kind, shield, points: [point(570, y), point(870, y)] });
+    places.push({ id: 'parking', name: 'Aparcamiento', category: 11040, ...point(595, 225) },
+        { id: 'charge', name: 'Cargador', category: 13000, ...point(760, 225) },
+        { id: 'exit', name: 'Salida 62 · AP-7', category: 219, exitNumber: '62', ...point(895, 265) });
+    const labels = [], cv = new Recorder(1960, 560);
+    const text = cv.text.bind(cv);
+    cv.text = (value, ...args) => { labels.push(value); return text(value, ...args); };
+    const draw = now => {
+        labels.length = 0;
+        drawNavigation(cv.reset(), nav, vehicle, 1, now, ui);
+        return new Set(labels);
+    };
+    assert.ok(draw(3500).has('Calle cercana'));
+    assert.ok(hits(ui.state, places).some(hit => hit.id === 'local-poi:parking'));
+    vehicle.speed = 115;
+    for (let now = 3600; now <= 3900; now += 100) ui.update(nav, vehicle, true, now);
+    const reduced = markers(ui.state, places).find(marker => marker.id === 'parking');
+    assert.ok(reduced && reduced.opacity < 1 && reduced.opacity > 0);
+    for (let now = 4000; now <= 5700; now += 100) ui.update(nav, vehicle, true, now);
+    const cruise = draw(5700);
+    assert.equal(ui.state.camera.zoom, 16.72);
+    assert.ok(cruise.has('AP-7') && !cruise.has('Calle cercana'));
+    assert.deepEqual(markers(ui.state, places).map(marker => marker.id), ['charge', 'exit']);
+    assert.ok(!hits(ui.state, places).some(hit => hit.id === 'local-poi:parking'));
+    for (let now = 5800; now <= 6300; now += 100) ui.update(nav, { location }, true, now);
+    assert.deepEqual(markers(ui.state, places).map(marker => marker.id), ['charge', 'exit']);
+    ui.touch('down', box.x + 820, box.y + 170);
+    ui.touch('move', box.x + 839, box.y + 171);
+    ui.touch('up', box.x + 839, box.y + 171);
+    assert.equal(ui.state.follow, false);
+    assert.deepEqual(markers(ui.state, places).map(marker => marker.id), ['parking', 'charge', 'exit']);
+    ui.activate('center');
+    ui.update(nav, { location, speed: 115 }, true, 6400);
+    for (let now = 6500; now <= 8300; now += 100) ui.update(nav, { location, speed: 8 }, true, now);
+    assert.deepEqual(markers(ui.state, places).map(marker => marker.id), ['parking', 'charge', 'exit']);
+});
+
 test('camera moves smoothly between orientations and keeps manual zoom until recentered', t => {
     const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
         status: () => ({ ready: true }) }) }, () => {});

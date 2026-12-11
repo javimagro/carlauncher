@@ -9,6 +9,7 @@ const { panels: panelMotion } = require('./panel-motion');
 const { dropImage } = require('./vendor/kit_record');
 const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
+const { mapPoiQueryZoom } = require('./map-style');
 const { loadHistory, remember, suggest } = require('./navigation-suggestions');
 const { distance } = require('./navigation-model');
 const assistantPanel = require('./assistant-panel');
@@ -16,6 +17,7 @@ const displayPanel = require('./navigation-displays');
 const { styles: cockpitMarkerStyles } = require('./map-vehicle-marker');
 const directions = { 1: 'up', 2: 'up', 4: 'right', 5: 'right', 7: 'down', 8: 'down', 10: 'left', 11: 'left' };
 const zoomDuration = 440, centerDuration = 650;
+const detailStartSpeed = 65, detailFullSpeed = 110, drivingDetailLimit = 1.15;
 const orientations = ['perspective', 'heading', 'north'];
 const panelActions = new Set(['settings', 'recent', 'search', 'add-stop-search', 'route-panel', 'chargers', 'parking',
     'query', 'route', 'add-stop', 'recalculate', 'stop', 'assistant:settings', 'assistant:key', 'assistant:voice']);
@@ -38,7 +40,7 @@ function createNavigationUI(options, invalidate) {
     const course = options.createNavigationMap && createCourse();
     const positionMotion = createPositionMotion();
     const state = { panel: 'none', query: '', cursor: 0, searchKind: 'text', keyboard: false, keyboardNumbers: false, focus: -1, offset: 0, buttons: [],
-        camera: null, follow: true, orientation: 'perspective', theme: 'auto', markerStyle: null, settingsOffset: 0, recent: [], favorites: [], suggestions: [],
+        camera: null, follow: true, drivingDetailReduction: 0, orientation: 'perspective', theme: 'auto', markerStyle: null, settingsOffset: 0, recent: [], favorites: [], suggestions: [],
         quickDestinations: [], savedTab: 'recent',
         preferences: { charging: true, arrival: 10, minPower: 50, tolls: true, motorways: true,
             'poi-charger': true, 'poi-parking': true, 'poi-fuel': true, 'poi-poi': true }, nav: null, controls: null,
@@ -59,7 +61,7 @@ function createNavigationUI(options, invalidate) {
     function refreshMapPois(nav, now) {
         const location = state.location, confirmed = nav.controls && nav.controls.mapPois;
         const types = Object.keys(scene.poiTypes).filter(type => state.preferences['poi-' + type]);
-        const visible = course && on && types.length && state.panel === 'none' && state.camera && state.camera.zoom >= 15.5 && tiles.status().ready;
+        const visible = course && on && types.length && state.panel === 'none' && state.camera && state.camera.zoom >= mapPoiQueryZoom && tiles.status().ready;
         if (!visible || !location || !options.navigationCommand) {
             state.mapPois = undefined;
             if (mapPoiAttempt !== undefined) options.navigationCommand({ action: 'stop-map-pois' });
@@ -197,8 +199,16 @@ function createNavigationUI(options, invalidate) {
         viewHeading = (approach(viewHeading, viewHeading + turn, elapsed, 130, 0.3) + 360) % 360;
         viewPitch = approach(viewPitch, pitch, elapsed, 120, 0.3);
         movingView = Math.abs(angleDelta(viewHeading, targetHeading)) > 0.001 || viewPitch !== pitch;
-        if (!autoScale || !state.follow || !state.location || !Number.isFinite(speed) || speed < 0 || speed > 350) return;
-        if (acceptedSpeed === undefined || Math.abs(speed - acceptedSpeed) >= 4 || (speed <= 1 && acceptedSpeed > 1)) acceptedSpeed = speed;
+        if (!state.follow || !state.location) return;
+        const speedKnown = Number.isFinite(speed) && speed >= 0 && speed <= 350;
+        if (speedKnown && (acceptedSpeed === undefined || Math.abs(speed - acceptedSpeed) >= 4 || (speed <= 1 && acceptedSpeed > 1)))
+            acceptedSpeed = speed;
+        if (acceptedSpeed === undefined) return;
+        const targetReduction = drivingDetailLimit * Math.max(0, Math.min(1,
+            (acceptedSpeed - detailStartSpeed) / (detailFullSpeed - detailStartSpeed)));
+        state.drivingDetailReduction = approach(state.drivingDetailReduction, targetReduction, elapsed, 450, .015);
+        movingView = movingView || state.drivingDetailReduction !== targetReduction;
+        if (!autoScale || !speedKnown) return;
         const targetZoom = followingZoom(acceptedSpeed);
         state.camera.zoom = approach(state.camera.zoom, targetZoom, elapsed, 380, 0.015);
         movingView = movingView || state.camera.zoom !== targetZoom;
@@ -696,7 +706,10 @@ function createNavigationUI(options, invalidate) {
                 clearPicture();
             }
             if (!visible || !nav.points.length && !nav.preview) routeLayer.clear();
-            if (!visible) { mapLabels.clear(); zoomMotion = centerMotion = mapWaitSince = undefined; drawerMotion.reset(); prunePictures(); positionMotion.reset(); }
+            if (!visible) {
+                mapLabels.clear(); zoomMotion = centerMotion = mapWaitSince = acceptedSpeed = undefined;
+                drawerMotion.reset(); prunePictures(); positionMotion.reset(); state.drivingDetailReduction = 0;
+            }
             const visualAt = options.navigationClock ? options.navigationClock() : now;
             state.nav = nav; on = visible;
             state.location = vehicle.location;
@@ -852,7 +865,8 @@ function createNavigationUI(options, invalidate) {
             releaseDetail(); releasePoint(); clearPicture();
             routeLayer.clear(); mapLabels.clear();
             zoomMotion = centerMotion = mapWaitSince = undefined;
-            movingView = false; viewAt = undefined; positionMotion.reset(); manualPanelCamera = false;
+            movingView = false; viewAt = acceptedSpeed = undefined; state.drivingDetailReduction = 0;
+            positionMotion.reset(); manualPanelCamera = false;
             gesture = null; knob = undefined; press = false; tilt = undefined; state.assistantEditor = null;
             state.preferenceDrag = undefined;
             if (suggestionRequest && suggestionRequest === presentRequest) presentRequest = 0;

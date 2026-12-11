@@ -371,6 +371,7 @@ comprobar.
 | Anchura de la ruta activa | Validado visualmente en PC | AP-7 en Ondara y V-30 en 3D. El borde y el relleno se estrechan con la distancia y la colocación de rótulos usa el grosor del tramo. Pendiente presentación en la MGU. |
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
+| Densidad en movimiento | Verificada con cartografía BMW y velocidad simulada | Tres comparaciones con escala fija. En parado coinciden píxel a píxel. En marcha se reduce el detalle secundario y se conserva la información prioritaria. Pendiente validación en el i4. |
 | Continuidad de nombres entre ventanas | Reproducida y corregida en PC | La consulta parcial del mismo producto conserva nombres y escudos de vías que siguen en pantalla. El límite de caché y el cambio de producto se comprobaron por separado. Pendiente presentación en la MGU. |
 | Continuidad de las calles de Routing | Verificada en PC con cartografía BMW y fallo inyectado | Se conservan los miembros válidos, se distingue la ausencia confirmada y se reintenta la lectura incompleta. Pendiente presentación en la MGU. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
@@ -1196,6 +1197,48 @@ algoritmo de colocación. La medición es del PC.
 En un fotograma libre de Lorca se dibujan 15 nombres repartidos frente a los 12 anteriores.
 El aumento describe ese encuadre. En el replay completo la densidad baja en varios escenarios.
 Queda comprobar la lectura y la cadencia en el i4.
+
+### Densidad según la velocidad de seguimiento
+
+El autozoom centra y escala el mapa principal en función de la velocidad.
+A igual encuadre, antes se elegían los mismos rótulos y pines parado que
+a velocidad de autovía. La vista usa el umbral de cambio de velocidad
+existente de 4 km/h. Entre 65 y 110 km/h sube gradualmente el zoom
+mínimo de ciertos nombres y POI de fondo hasta 1,15 niveles. Es un
+criterio de dibujo probado en el simulador, independiente del límite
+de acercamiento y de la selección de teselas. El filtro visual de
+450 ms avanza con el reloj de presentación. Una muestra ausente mantiene
+la última velocidad válida de la vista. Arrastrar la cámara o pasar a una
+previsualización devuelve el detalle de la escala en uso.
+
+La reducción se aplica entera a vías locales y de servicio, y
+parcialmente a colectoras y lugares secundarios. Se conserva el umbral
+previo de los nombres principales, los escudos y las calles de la próxima
+maniobra. Los pines secundarios usan el fundido junto con su texto.
+Aparcamientos y otros POI ambientales pueden perder visibilidad. Las
+salidas, cargadores y resultados de búsqueda conservan sus umbrales.
+Durante el fundido deja de haber una zona táctil cuando el pin baja del
+35 % de opacidad.
+
+Se usaron el lector BMW y la muestra E19 en PC con Node 24.12.0. El
+replay mantiene la cámara equivalente entre variantes y aísla así la
+velocidad simulada del autozoom. La versión `0f9f406` y la posterior
+coinciden píxel a píxel a 0 km/h en las tres escenas. En Quart quedan
+visibles el hospital, tres cargadores y la V-30. En Benimaclet se
+conservan tres cargadores, la estación y la gasolinera. La prueba
+automatizada cubre también un escudo y una salida de autovía.
+
+| Escena a 115 km/h simulados | Pines | Textos distintos registrados | p50 de cuadro en PC, ms | p95 de cuadro en PC, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Quart, V-30 | 6 → 4 | 9 → 7 | 3,63 → 2,91 | 6,35 → 4,85 |
+| Benimaclet | 7 → 5 | 7 → 5 | 3,45 → 3,07 | 5,98 → 4,40 |
+| Ondara, AP-7 | 0 → 0 | 4 → 3 | 2,41 → 2,01 | 3,33 → 2,65 |
+
+Se midieron 120 cuadros alternados por escena. El tiempo incluye la
+preparación de la vista y la generación de órdenes. Los textos
+registrados corresponden a órdenes tipográficas directas y excluyen
+rótulos girados que se pintan como imagen. Falta medir la presentación
+real, la legibilidad y el seguimiento en la MGU.
 
 ### Identidad del nombre y repetición de escudos
 

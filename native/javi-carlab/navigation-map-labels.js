@@ -455,7 +455,7 @@ function samePoi(a, b) {
     const p = a.marker, q = b.marker;
     return a.x === b.x && a.y === b.y && a.lifted === b.lifted && p.id === q.id && p.kind === q.kind &&
         p.name === q.name && p.priority === q.priority && p.glyph === q.glyph && !!p.category === !!q.category &&
-        p.latitude === q.latitude && p.longitude === q.longitude;
+        p.latitude === q.latitude && p.longitude === q.longitude && p.opacity === q.opacity;
 }
 
 function harborName(name) {
@@ -516,15 +516,15 @@ function createMapLabels() {
         return Math.min(1, (zoom - (min - labelZoomBand)) / fadeWidth,
             (max + labelZoomBand - zoom) / fadeWidth);
     }
-    function drawFrame(cv, { features, roads, box, projection, camera, dark, obstacles, markers, streets, routePixels }) {
+    function drawFrame(cv, { features, roads, box, projection, camera, dark, obstacles, markers, streets, routePixels, detailReduction = 0 }) {
         const key = cameraKey(camera, box) + ',' + cv.textScale;
         const pois = markers.filter(item => item.marker.ambient);
-        if (!cached || cached.key !== key || cached.routePixels !== routePixels ||
+        if (!cached || cached.key !== key || cached.routePixels !== routePixels || cached.detailReduction !== detailReduction ||
             !sameItems(features, cached.features) || !sameItems(roads, cached.roads) ||
             !sameItems(streets, cached.streets) || !sameItems(obstacles, cached.obstacles, sameObstacle) ||
             !sameItems(pois, cached.pois, samePoi)) {
-            const positions = place(cv, features, roads, box, projection, camera.zoom, obstacles, pois, streets, routePixels);
-            cached = { key, routePixels, features, roads, streets, obstacles, pois, positions };
+            const positions = place(cv, features, roads, box, projection, camera.zoom, obstacles, pois, streets, routePixels, detailReduction);
+            cached = { key, routePixels, features, roads, streets, obstacles, pois, positions, detailReduction };
         }
         paint(cv, cached.positions, dark);
     }
@@ -532,7 +532,7 @@ function createMapLabels() {
         cached = undefined;
         paint(cv, place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels), dark);
     }
-    function place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels) {
+    function place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels, detailReduction = 0) {
         const candidates = [], placements = [], landmarks = [];
         if (routePixels !== indexedRoute) {
             indexedRoute = routePixels;
@@ -560,10 +560,11 @@ function createMapLabels() {
         };
         for (const feature of features) {
             const style = feature.surface ? surfaceLabels[feature.surface.kind] : placeLabelStyle(feature.kind, feature.placeLevel);
-            if (zoom < style.min - labelZoomBand || zoom >= style.max + labelZoomBand) continue;
+            const minimum = style.min + detailReduction * (style.drivingReduction || 0);
+            if (zoom < minimum - labelZoomBand || zoom >= style.max + labelZoomBand) continue;
             const id = feature.kind ? feature.region + ':' + feature.id :
                 feature.name + ':' + Math.round(feature.latitude * 10000) + ':' + Math.round(feature.longitude * 10000);
-            const opacity = labelOpacity(id, zoom, style.min, style.max);
+            const opacity = labelOpacity(id, zoom, minimum, style.max);
             if (!opacity) continue;
             const p = projection.screen(feature);
             if (!p || !feature.surface && !inside(p[0], p[1], 0)) continue;
@@ -587,7 +588,8 @@ function createMapLabels() {
             if (!marker.ambient || marker.glyph === 'motorway-exit' || typeof marker.name !== 'string' || !marker.name.trim()) continue;
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
             const namedSite = marker.scenic || marker.maritime;
-            const id = 'poi:' + marker.id, opacity = labelOpacity(id, zoom, namedSite ? 15.65 : 16);
+            const id = 'poi:' + marker.id;
+            const opacity = labelOpacity(id, zoom, namedSite ? 15.65 : 16) * (marker.opacity === undefined ? 1 : marker.opacity);
             if (!priority || !opacity || !inside(x, y, 0)) continue;
             const site = marker.glyph === 'amusement-park' || marker.glyph === 'harbor';
             const namePriority = marker.priority ? marker.priority * .54 + 14 : priority;
@@ -619,7 +621,8 @@ function createMapLabels() {
         for (const street of streets) {
             const style = streetLabels[street.kind], shield = street.shield;
             if (!style) continue;
-            const opacity = labelOpacity(street.id, zoom, shield ? style.shieldMin : style.min);
+            const minimum = shield ? style.shieldMin : style.min + detailReduction * (style.drivingReduction || 0);
+            const opacity = labelOpacity(street.id, zoom, minimum);
             if (!opacity) continue;
             const size = shield ? 14 : style.size, width = streetWidth(cv, street, size);
             if (!width || width > 225) continue;

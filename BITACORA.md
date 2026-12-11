@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Densidad cartográfica durante el seguimiento · rama local
+
+- El autozoom reducía la escala al ganar velocidad. A escala equivalente, el mapa conservaba los mismos rótulos y POI secundarios. Se aplica una transición gradual a esos elementos con la velocidad validada. Las indicaciones de guiado, las salidas, los escudos y los servicios principales mantienen sus reglas. Explorar el mapa a mano recupera toda la información de la escala actual.
+- Con la cartografía BMW en el simulador, Quart, Benimaclet y Ondara coinciden píxel a píxel a velocidad cero. A 115 km/h simulados desaparecen dos aparcamientos en Quart y en Benimaclet, con sus rótulos secundarios. Pasaron 845 pruebas, la carga con Node 8.16.2 y el contraste de diez interfaces. [Comparación y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#densidad-según-la-velocidad-de-seguimiento).
+
 ## Continuidad de los rótulos de agua al mover el mapa · rama local
 
 - El auxiliar ocultaba el punto nombrado de BMW antes de comprobar si el texto cabía en la línea. Ahora el mapa ofrece primero los tramos y conserva el punto como respaldo. Cuando dos referencias nombran exactamente los mismos vértices, comparten el mismo espacio de etiqueta. La caché de cauces tiene su propio límite y conserva las referencias al llegar una ventana parcial y llena de nombres de calles.

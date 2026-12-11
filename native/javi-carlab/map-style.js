@@ -70,7 +70,7 @@ const labelZoomBand = .18;
 const placeLabels = {
     municipality: { min: 11.6, max: 16.4, priority: 94, size: 21 },
     settlement: { min: 14.1, max: Infinity, priority: 83, size: 17 },
-    landmark: { min: 14.5, max: Infinity, priority: 68, size: 15 }
+    landmark: { min: 14.5, max: Infinity, priority: 68, size: 15, drivingReduction: .55 }
 };
 function placeLabelStyle(kind, level) {
     return (kind === 'municipality' && regionalPlaceLabels[level]) || placeLabels[kind || 'landmark'];
@@ -93,11 +93,11 @@ const streetLabels = {
     trunk: { min: 14.6, shieldMin: 12.35, priority: 75, size: 15 },
     highway: { min: 14.6, shieldMin: 11.6, priority: 77, size: 15 },
     arterial: { min: 14.9, shieldMin: 13.2, priority: 73, size: 15 },
-    collector: { min: 15.4, shieldMin: 14.8, priority: 65, size: 14 },
-    linked: { min: 16.8, shieldMin: 17.4, priority: 55, size: 14 },
-    local: { min: 16.6, shieldMin: 17.4, priority: 52, size: 14 },
-    service: { min: 18.3, shieldMin: 18.8, priority: 38, size: 13 },
-    minorAccess: { min: 18.3, shieldMin: 18.8, priority: 35, size: 13 }
+    collector: { min: 15.4, shieldMin: 14.8, priority: 65, size: 14, drivingReduction: .55 },
+    linked: { min: 16.8, shieldMin: 17.4, priority: 55, size: 14, drivingReduction: 1 },
+    local: { min: 16.6, shieldMin: 17.4, priority: 52, size: 14, drivingReduction: 1 },
+    service: { min: 18.3, shieldMin: 18.8, priority: 38, size: 13, drivingReduction: 1 },
+    minorAccess: { min: 18.3, shieldMin: 18.8, priority: 35, size: 13, drivingReduction: 1 }
 };
 const localPoiStyles = {
     11020: { type: 'poi', glyph: 'rest-area', label: 'Área de descanso', min: 14.8, priority: 76 },
@@ -150,7 +150,7 @@ function localPoiColor(glyph, dark) {
     const group = /^(rail-station|bus-station|airport|ferry)$/.test(glyph) ? 'transport' : glyph;
     return (localPoiColors[group] || localPoiColors.common)[dark ? 1 : 0];
 }
-const poiMapZoom = localPoiStyles[14010].min;
+const poiMapZoom = localPoiStyles[14010].min, mapPoiQueryZoom = 15.5;
 const roadShieldColors = { european: '#287453', national: '#9D4246', motorway: '#2F5782', regional: '#445F64' };
 const route = { day: { ink: '#2375CD', edge: '#F5F8FC' }, night: { ink: '#74C0FF', edge: '#143A5C' } };
 const unit = value => Math.max(0, Math.min(1, value));
@@ -231,4 +231,4 @@ function routeStyle(zoom, dark) {
 
 module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, visibleLineKinds,
     withOpacity, day, night,
-    labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiColor, poiMapZoom };
+    labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiColor, poiMapZoom, mapPoiQueryZoom };

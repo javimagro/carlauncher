@@ -3,7 +3,7 @@
 const layout = require('./navigation-layout');
 const { navigationMarkerScale } = require('./navigation-vehicle-marker');
 const { fit, project } = require('./navigation-map');
-const { localPoiStyle } = require('./map-style');
+const { localPoiStyle, mapPoiQueryZoom } = require('./map-style');
 const { distance } = require('./navigation-model');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
 const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
@@ -81,6 +81,12 @@ function nextMotorwayExit(s, points) {
         if (matches.length === 1) return matches[0];
     }
 }
+function detailReduction(s) {
+    return s.panel === 'none' && s.follow ? s.drivingDetailReduction || 0 : 0;
+}
+function secondaryPoiOpacity(zoom, minimum, reduction) {
+    return zoom < minimum ? 0 : Math.max(0, Math.min(1, 1 + (zoom - minimum - reduction) / .35));
+}
 function markers(s, localPois = noPoints) {
     if (s.panel === 'map-place') return s.pointCard ? [s.pointCard.point] : [];
     if (s.panel === 'search' && !s.keyboard) return layout.visibleResults(s).filter(valid).map((r) =>
@@ -103,10 +109,12 @@ function markers(s, localPois = noPoints) {
             if (!list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
                 list.push(Object.assign({ kind, action: 'result:' + result.id }, result));
         }
+        const reduction = detailReduction(s), zoom = s.camera.zoom;
         for (const result of s.mapPois || []) {
             const kind = poiKinds[result.type];
-            if (kind && enabled(result.type) && !list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
-                list.push(Object.assign({ kind, ambient: true, action: 'map-poi:' + result.id }, result));
+            const opacity = reduction && (kind === 'parking' || kind === 'poi') ? secondaryPoiOpacity(zoom, mapPoiQueryZoom, reduction) : 1;
+            if (opacity && kind && enabled(result.type) && !list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
+                list.push(Object.assign({ kind, ambient: true, action: 'map-poi:' + result.id, opacity }, result));
         }
         const resolved = list.slice();
         const guided = enabled('poi') && nextMotorwayExit(s, localPois);
@@ -116,12 +124,15 @@ function markers(s, localPois = noPoints) {
         }
         for (const result of localPois) {
             const style = localPoiStyle(result);
-            if (result === guided || !style || !enabled(style.type) || s.camera.zoom < style.min || !valid(result)) continue;
+            if (result === guided || !style || !enabled(style.type) || zoom < style.min || !valid(result)) continue;
+            const opacity = reduction && style.priority < 75 && style.glyph !== 'motorway-exit' ?
+                secondaryPoiOpacity(zoom, style.min, reduction) : 1;
+            if (!opacity) continue;
             const kind = poiKinds[style.type];
             const duplicate = style.glyph !== 'motorway-exit' && resolved.some(p => p.kind === kind && (p.action || p.ambient) &&
                 Math.abs(p.latitude - result.latitude) < .00014 &&
                 Math.abs(p.longitude - result.longitude) < .00020);
-            if (!duplicate) list.push(localMarker(result, style));
+            if (!duplicate) list.push(Object.assign(localMarker(result, style), { opacity }));
         }
     }
     return list;
@@ -182,9 +193,11 @@ function placedMarkers(s, screen, localPois) {
 }
 function hits(s, localPois) {
     if (!s.camera) return [];
-    return placedMarkers(s, marker => project(marker, s.camera), localPois).filter(p => p.marker.action).map(({ marker, x, y, lifted }) => {
-        const top = lifted ? 52 : marker.glyph === 'motorway-exit' ? motorwayExitHeight : 22;
-        return { id: s.panel === 'route' ? 'marker:' + marker.action : marker.action, x: x - 22, y: y - top, w: 44, h: top + 22 };
-    });
+    return placedMarkers(s, marker => project(marker, s.camera), localPois)
+        .filter(p => p.marker.action && (p.marker.opacity === undefined || p.marker.opacity >= .35))
+        .map(({ marker, x, y, lifted }) => {
+            const top = lifted ? 52 : marker.glyph === 'motorway-exit' ? motorwayExitHeight : 22;
+            return { id: s.panel === 'route' ? 'marker:' + marker.action : marker.action, x: x - 22, y: y - top, w: 44, h: top + 22 };
+        });
 }
-module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, localMarker, markers, placedMarkers, hits, switching, poiTypes, motorwayExitHeight };
+module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, localMarker, markers, placedMarkers, hits, switching, poiTypes, motorwayExitHeight, detailReduction };
