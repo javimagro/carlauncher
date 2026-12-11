@@ -248,6 +248,13 @@ incompleta y permite reintentar sin perder lo que ya se puede dibujar.
 [Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-terreno-durante-el-zoom).
 [Prioridad en la primera lectura](MAP_RENDERING_QUALITY_TRACKER.md#terreno-visible-en-la-primera-lectura).
 
+Al renovar una ventana del mapa principal, el auxiliar omite las vías
+BMD que el cliente ya tiene con la misma firma y el mismo producto NDS.
+También puede confirmar la selección vigente del callejero Routing.
+Los nombres se actualizan por su propio camino. El grabador solo cambia
+la revisión de geometría cuando se modifica su contenido.
+[Evidencia](MAP_RENDERING_QUALITY_TRACKER.md#renovaciones-de-la-misma-geometría).
+
 La traza opcional del mapa central mide el dibujo del panel BMW, el
 cuadro completo y la llamada al cliente del Renderer. La recepción,
 el dibujo nativo, el commit y el callback se miden con la traza de

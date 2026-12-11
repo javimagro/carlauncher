@@ -128,17 +128,27 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let modelRevision = 0, nextModelAt = 0;
     const roadNames = new Map(), waterNames = new Map(), nameOwners = new Map();
     let localPois = [], namesOwner, nameRevision = 0, junctionPoints = new Map();
-    let routingOwner, routingNameOwner, routing = [], routingCrossings = [];
+    let routingOwner, routingNameOwner, routingRevision, routing = [], routingCrossings = [];
     let budgetedRoads = new Set(), roadCoverage = new Map(), nextRoadAt = 0;
     const views = new WeakMap();
 
     function storeTile(id, old, roads, terrain, verifiedTerrainKinds, flags) {
         const sameRoads = old && roads === old.roads;
+        const { complete, completeRoads, roadSlice, viewRoads, roadSignature } = flags;
+        const networkComplete = sameRoads ? old.completeRoads || !!(completeRoads && roadSignature && roadSignature === old.roadSignature) : completeRoads;
+        if (flags.viewRoads && sameRoads && terrain === old.terrain) {
+            old.complete = complete || old.complete;
+            old.verifiedTerrainKinds = verifiedTerrainKinds;
+            old.completeRoads = networkComplete;
+            if (networkComplete) old.roadSlice = false;
+            tiles.delete(id);
+            tiles.set(id, old);
+            return false;
+        }
         const corners = old && terrain === old.terrain ? old.corners : terrain.some(mesh => mesh.kind === 'land') ?
             (old && old.corners.length ? old.corners : tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) }))) : [];
         const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
         if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
-        const { complete, completeRoads, roadSlice, viewRoads } = flags;
         tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices, verifiedTerrainKinds,
             railways: sameRoads ? old.railways : viewRoads && roads.filter(road => road.kind === 'rail'),
             watercourses: sameRoads ? old.watercourses : viewRoads && roads.filter(road => road.kind === 'watercourse'),
@@ -147,10 +157,12 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             hasRoadNetwork: sameRoads ? old.hasRoadNetwork : roads.some(road => road.kind !== 'road' &&
                 road.kind !== 'rail' && road.kind !== 'watercourse' && road.kind !== 'canalLine' &&
                 road.kind !== 'minorAccess' && road.kind !== 'ferry'),
-            roadSlice: sameRoads ? old.roadSlice : !!roadSlice,
-            completeRoads: sameRoads ? old.completeRoads : completeRoads,
+            roadSlice: sameRoads ? old.roadSlice && !networkComplete : !!roadSlice,
+            completeRoads: networkComplete,
+            roadSignature: sameRoads ? old.roadSignature : roadSignature,
             complete: complete || old && old.complete });
         cachedVertices += vertices;
+        return true;
     }
 
     function trimTiles() {
@@ -159,11 +171,14 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             const tile = tiles.get(key);
             if (tile) { tiles.delete(key); tiles.set(key, tile); }
         }
+        let trimmed = false;
         while (tiles.size > 112 || cachedVertices > 114000) {
             const key = tiles.keys().next().value;
             cachedVertices -= tiles.get(key).vertices;
             tiles.delete(key);
+            trimmed = true;
         }
+        return trimmed;
     }
 
     function priorityRoadTiles(priorities) {
@@ -247,6 +262,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             localPois = [];
             routing = [];
             routingCrossings = [];
+            routingRevision = undefined;
             nameOwners.clear();
             namesSeq = 0;
             version = undefined;
@@ -278,16 +294,24 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         current.on('message', message => {
             if (current !== child || !message) return;
             const routingRoads = Array.isArray(message.routingRoads);
-            if (routingRoads || message.routingIncomplete) {
+            if (routingRoads || message.routingIncomplete || message.routingUnchanged === true) {
                 if (routingOwner && routingOwner.key === wanted && routingOwner.seq === message.seq &&
                     message.version === version) {
                     if (message.routingIncomplete) loadedUntil = Math.min(loadedUntil, routingOwner.now + 5000);
                     if (routingRoads) {
                         routingNameOwner = routingOwner;
+                        routingRevision = Number.isSafeInteger(message.routingRevision) ? message.routingRevision : undefined;
+                        const crossings = Array.isArray(message.crossings) ? message.crossings : [];
+                        const changed = routing.length || message.routingRoads.length || routingCrossings.length || crossings.length;
                         routing = message.routingRoads.map(line => unpack(line, true));
-                        routingCrossings = Array.isArray(message.crossings) ? message.crossings : [];
-                        revision++;
-                        onChange();
+                        routingCrossings = crossings;
+                        if (changed) { revision++; onChange(); }
+                    } else if (message.routingUnchanged === true) {
+                        if (routingRevision !== undefined && message.routingRevision === routingRevision) routingNameOwner = routingOwner;
+                        else {
+                            routingRevision = undefined;
+                            loadedUntil = Math.min(loadedUntil, routingOwner.now + 5000);
+                        }
                     }
                     routingOwner = undefined;
                 }
@@ -371,7 +395,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     roadCoverage = new Map(Array.from(priorityRoadTiles(completed.viewPriority), key => [key, completed.lineKinds]));
                 }
                 loadedUntil = completed.now + (message.incomplete || message.reliefIncomplete ? 5000 : 60000);
-                if (message.version !== version) {
+                let geometryChanged = message.version !== version;
+                if (geometryChanged) {
                     tiles.clear();
                     cachedVertices = 0;
                     models = [];
@@ -387,6 +412,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     localPois = [];
                     routing = [];
                     routingCrossings = [];
+                    routingRevision = undefined;
                     nameOwners.clear();
                     namesSeq = 0;
                     version = message.version;
@@ -399,10 +425,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     if (prepared) {
                         relief = prepared;
                         reliefSignature = message.reliefSignature;
+                        geometryChanged = true;
                     } else loadedUntil = completed.now + 5000;
                 }
-                for (const [id, lines, meshes, roadSlice] of message.tiles) {
-                    if ((useful && !useful.has(id)) || (!lines.length && !meshes.length)) continue;
+                for (const [id, lines, meshes, roadSlice, roadSignature] of message.tiles) {
+                    if ((useful && !useful.has(id)) || (!lines.length && !meshes.length && !roadSignature)) continue;
                     const old = tiles.get(id);
                     // A partial reply can omit either group. Keep geometry
                     // already decoded for the same map product.
@@ -411,19 +438,25 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const windowChanged = !stale && (roadSlice || old && old.roadSlice);
                     // A main-map packet may cut a tile to stay within its road budget.
                     // Keep the full network already available for this map product.
-                    const completeRoads = completed.viewRoads && complete && lines.length > 0 && !roadSlice;
-                    const keepRoads = old && old.roads.length &&
-                        (old.completeRoads || !lines.length || !(replace || windowChanged || completeRoads));
+                    const samePacket = old && roadSignature && roadSignature === old.roadSignature;
+                    if (roadSignature && !lines.length && !samePacket) {
+                        loadedUntil = Math.min(loadedUntil, completed.now + 5000);
+                        if (!meshes.length) continue;
+                    }
+                    const signature = lines.length || samePacket ? roadSignature : undefined;
+                    const completeRoads = completed.viewRoads && complete && (lines.length > 0 || samePacket) && !roadSlice;
+                    const keepRoads = old && (completed.viewRoads && (!lines.length || samePacket) || old.roads.length &&
+                        (old.completeRoads || !lines.length || !(replace || windowChanged || completeRoads)));
                     const roads = keepRoads ? old.roads : lines.map(line => unpack(line, true));
                     const { terrain, verifiedTerrainKinds } = completed.viewRoads ? mergeMainTerrain(old, meshes, complete) : {
                         terrain: old && old.terrain.length && !(replace && meshes.length) ? old.terrain : unpackTerrain(meshes, false)
                     };
-                    storeTile(id, old, roads, terrain, verifiedTerrainKinds,
-                        { complete, completeRoads, roadSlice, viewRoads: completed.viewRoads });
+                    if (storeTile(id, old, roads, terrain, verifiedTerrainKinds,
+                        { complete, completeRoads, roadSlice, viewRoads: completed.viewRoads, roadSignature: signature })) geometryChanged = true;
                 }
-                trimTiles();
+                const trimmed = trimTiles();
                 state = tiles.size ? 'ready' : 'unavailable';
-                revision++;
+                if (!completed.viewRoads || geometryChanged || trimmed) revision++;
             }
             if (stale) request(latestIds, latestAt);
             onChange();
@@ -453,7 +486,13 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             }
         }
         if (details.landCover) message.landCover = true;
-        if (details.viewRoads) message.viewRoads = true;
+        if (details.viewRoads) {
+            message.viewRoads = true;
+            if (routingRevision !== undefined) message.knownRouting = routingRevision;
+            const knownRoads = currentKeys.filter(key => tiles.get(key) && tiles.get(key).roadSignature)
+                .map(key => [key, tiles.get(key).roadSignature]);
+            if (knownRoads.length) message.knownRoads = { version, entries: knownRoads };
+        }
         if (details.viewPriority) {
             message.viewPriority = details.viewPriority;
             message.viewZoom = details.viewZoom;

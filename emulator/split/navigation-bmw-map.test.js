@@ -195,6 +195,77 @@ test('the same map window retries incomplete Routing and accepts confirmed empty
     assert.deepEqual(loader.roads(ids).map(road => road.kind), ['arterial']);
 });
 
+test('a same-product name refresh reuses the recorded ground and the confirmed Routing snapshot', t => {
+    const child = worker(), bmw = createBmwMap(() => {}, () => child);
+    t.after(() => bmw.close());
+    const camera = { ...location, zoom: 17.4, viewport: map }, cv = new Recorder(1100, 536);
+    const line = t.mock.method(Recorder.prototype, 'line');
+    const routing = [['local', 40410000, -3702000, 40410000, -3700800, ['member:135', '']]];
+    const send = (request, data, version = 'test') => child.emit('message', { seq: request.seq, version, ...data });
+    const baseRoads = [['linked', 40410000, -3703000, 40410000, -3697000]];
+    const land = [['urban', 40409000, -3702000, 40409000, -3698000, 40411000, -3702000]];
+    const sendTiles = (request, roads) => send(request, { tiles: [[request.keys[0], roads, land, true, 'road-content'],
+        [request.keys[1], [], land]] });
+    bmw.update(camera, true, 0);
+    const first = child.requests.at(-1);
+    sendTiles(first, baseRoads);
+    send(first, { routingRoads: routing, routingRevision: first.seq });
+    bmw.draw(cv.reset(), false);
+    const baseline = cv.words().slice(), drawn = line.mock.calls.length;
+    assert.ok(drawn > 0);
+
+    bmw.update(camera, true, 1000);
+    const update = child.requests.at(-1);
+    assert.notEqual(update.seq, first.seq);
+    assert.equal(update.knownRouting, first.seq);
+    assert.equal(update.knownRoads.version, 'test');
+    assert.ok(update.knownRoads.entries.some(([key, signature]) => key === first.keys[0] && signature === 'road-content'));
+    sendTiles(update, []);
+    send(update, { routingUnchanged: true, routingRevision: first.seq });
+    send(update, { routingNames: [['member:135', 'Calle del ensayo']] });
+    bmw.draw(cv.reset(), false);
+    assert.deepEqual(cv.words(), baseline);
+    assert.equal(line.mock.calls.length, drawn, 'a label refresh does not record the same roads again');
+    assert.ok(bmw.streetNames().some(street => street.text === 'Calle del ensayo'));
+
+    bmw.update(camera, true, 62000);
+    const renewal = child.requests.at(-1);
+    sendTiles(renewal, []);
+    send(renewal, { routingRoads: [], routingRevision: renewal.seq });
+    bmw.draw(cv.reset(), false);
+    assert.ok(line.mock.calls.length > drawn, 'removing previously confirmed geometry records a new map');
+    assert.notDeepEqual(cv.words(), baseline);
+});
+
+test('a map refresh with unknown road acknowledgements retries without changing the displayed coverage', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const key = 629101684, ids = [key];
+    const base = [['arterial', 39474000, -379600, 39475000, -379200]];
+    const routing = [['local', 39474300, -379400, 39474600, -379330]];
+    const update = (now, names) => loader.update(ids, now, { viewRoads: true, names });
+    const reply = data => child.emit('message', { seq: child.requests.at(-1).seq, version: 'v1', ...data });
+    update(0, false);
+    reply({ tiles: [[key, base, [], true, 'first']] });
+    reply({ routingRoads: routing, routingRevision: 1 });
+    const before = loader.roads(ids);
+
+    update(1000, true);
+    reply({ tiles: [[key, [], [], true, 'unknown']] });
+    reply({ routingUnchanged: true, routingRevision: 98 });
+    assert.equal(loader.roads(ids), before);
+    update(5999, true);
+    assert.equal(child.requests.length, 2);
+    update(6000, true);
+    assert.equal(child.requests.length, 3);
+    assert.deepEqual(child.requests[2].knownRoads.entries, [[key, 'first']]);
+    assert.equal(child.requests[2].knownRouting, undefined);
+    reply({ tiles: [[key, base.map(line => ['trunk', ...line.slice(1)]), [], true, 'second']] });
+    reply({ routingRoads: [], routingRevision: 3 });
+    assert.deepEqual(loader.roads(ids).map(road => road.kind), ['trunk']);
+});
+
 test('BMW relief survives a label refresh or an incomplete read and expires with the map product', t => {
     const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
     const child = worker(), loader = createMapLoader({ start: () => child });

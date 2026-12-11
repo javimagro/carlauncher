@@ -2974,6 +2974,39 @@ el p95 de generación de órdenes en la vista 2D de València fueron
 medición no incluye el tiempo de presentación en la MGU. Pasaron
 827 pruebas y se verificó el catálogo de navegación.
 
+#### Renovaciones de la misma geometría
+
+En `f6180c9` la revisión del mapa avanzaba en cada respuesta de teselas. Una renovación
+con los mismos datos podía decodificar de nuevo las vías de una tesela que había entrado
+recortada por presupuesto y rehacer el dibujo de terreno y carreteras. `Routing` volvía
+a enviar el callejero suplementario aunque el auxiliar conservase el mismo resultado.
+
+La respuesta BMD identifica el contenido de cada red de vías mediante SHA-256. El
+auxiliar puede omitir las coordenadas ya confirmadas para ese producto. Para Routing
+usa el número de la solicitud que creó la selección vigente del auxiliar. Se conservan
+los nombres, el relevo de etiquetas y su consulta por separado. Una confirmación que el
+cliente no reconoce conserva lo que ya está visible y acorta el plazo de reintento.
+Eliminar vías, cambiar de producto, cargar relieve distinto o incorporar una tesela
+siguen invalidando el dibujo que corresponda. El cuadro mantiene su revisión anterior.
+
+El auxiliar y el lector NDS de producción confirmaron las renovaciones en dos ventanas
+reales y enviaron el paquete completo cuando se comunicó otro producto cartográfico.
+Se reprodujeron después las mismas respuestas en el mapa principal, con 180 renovaciones
+medidas por escena y cámara y tema fijos. Todas las órdenes coincidieron palabra a
+palabra. El nuevo grabador reutilizó las vías ya dibujadas en las 360 renovaciones.
+
+| Escena | Respuesta BMD, bytes completa → reutilizada | Respuesta Routing, bytes completa → reutilizada | Recibir y grabar en PC, p50 antes → después | p95 antes → después |
+| --- | ---: | ---: | ---: | ---: |
+| València | 331.664 → 253.790 | 69.737 → 265 | 5,116 → 0,647 ms | 14,266 → 1,564 ms |
+| Lorca | 165.555 → 52.513 | 125.703 → 265 | 5,777 → 0,355 ms | 15,185 → 0,838 ms |
+
+Las cifras de PC usan Node 8.16.2 e incluyen procesar las respuestas y reutilizar el
+cuadro. Excluyen el lector NDS, el cálculo de las firmas, el transporte y la presentación.
+El coste aislado de calcular las firmas de una renovación en el auxiliar tiene un p95
+de 1,249 ms en València y 2,097 ms en Lorca, medido en el mismo PC.
+El cambio de cámara sigue generando un cuadro nuevo. La mejora de cadencia en conducción
+queda pendiente de medir en el i4.
+
 ### Continuidad de las calles de Routing
 
 La caché anterior caducaba los miembros válidos al cabo de 60 s,

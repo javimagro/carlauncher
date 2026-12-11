@@ -1,5 +1,7 @@
 'use strict';
 
+const { createHash } = require('crypto');
+
 const { createSource } = require('./cockpit-nds-source');
 const { tileOrigin, tileParents, buildingTerrainKinds, detailedTerrainKinds } = require('./cockpit-nds-tiles');
 const { amusementParkSurfaces, confirmAmusementParks, maxCells } = require('./navigation-nds-pois');
@@ -204,6 +206,17 @@ function pack(tiles, viewKeys, viewPriority, zoom) {
     return records.map(({ record }) => record);
 }
 
+function roadPayload(tiles, known) {
+    const signatures = new Map(Array.isArray(known) && known.length <= 112 ? known.filter(entry =>
+        Array.isArray(entry) && Number.isInteger(entry[0]) && typeof entry[1] === 'string') : []);
+    return tiles.map(record => {
+        const [id, lines, terrain, sliced] = record;
+        if (!lines.length) return record;
+        const signature = createHash('sha256').update(JSON.stringify(lines)).digest('hex');
+        return [id, signatures.get(id) === signature ? [] : lines, terrain, !!sliced, signature];
+    });
+}
+
 // Reuse the same source and packet budget for the few clipped tiles that
 // enter the current panel. Their terrain and optional data are already owned.
 async function refreshRoads(read, request) {
@@ -383,7 +396,7 @@ if (require.main === module && typeof process.send === 'function') {
         const request = nextRouting;
         nextRouting = undefined;
         try {
-            const { seq, keys, result, centre, numbersOnly } = request;
+            const { seq, keys, result, centre, numbersOnly, knownRouting } = request;
             const routeTiles = await read.routing(keys, result.version);
             if (!routeTiles || !process.connected || seq !== latest) return;
             const { geometry, incomplete } = routeTiles;
@@ -397,10 +410,12 @@ if (require.main === module && typeof process.send === 'function') {
                 Array.from(geometry).every(([id, roads]) => packedRouting.geometry.get(id) === roads);
             const signature = result.version + ':' + keys.join(',');
             if (!packedRouting || signature !== packedRouting.signature || !unchangedRoads || !unchangedGeometry)
-                packedRouting = { signature, tiles: result.tiles, geometry, roads: packRouting(result.tiles, geometry, keys),
+                packedRouting = { signature, revision: seq, tiles: result.tiles, geometry, roads: packRouting(result.tiles, geometry, keys),
                     crossings: levelCrossings(geometry, viewBounds(keys)) };
-            process.send({ seq, version: result.version, routingRoads: packedRouting.roads,
-                crossings: packedRouting.crossings, routingIncomplete: incomplete });
+            const response = { seq, version: result.version, routingRevision: packedRouting.revision, routingIncomplete: incomplete };
+            if (knownRouting === packedRouting.revision) response.routingUnchanged = true;
+            else Object.assign(response, { routingRoads: packedRouting.roads, crossings: packedRouting.crossings });
+            process.send(response);
             if (centre) {
                 const records = [[0, packedRouting.roads]];
                 const roadKeys = nearbyRoadNames(records, centre, numbersOnly).slice(0, 72);
@@ -494,10 +509,13 @@ if (require.main === module && typeof process.send === 'function') {
             } else result = await read(request.keys, layers);
             const tiles = pack(result.tiles, viewRoads ? request.keys : undefined, request.viewPriority, request.viewZoom);
             const centre = request.names === true && viewRoads ? nameCentre(request) : undefined;
-            if (process.connected) process.send(Object.assign({ seq: request.seq, tiles, version: result.version,
+            const knownRoads = request.knownRoads && request.knownRoads.version === result.version ? request.knownRoads.entries : undefined;
+            if (process.connected) process.send(Object.assign({ seq: request.seq,
+                tiles: viewRoads ? roadPayload(tiles, knownRoads) : tiles, version: result.version,
                 incomplete: result.incomplete }, modelPayload(result, request.modelPackets), reliefPayload(result, request.knownRelief)));
             nextRouting = viewRoads && request.keys.some(key => tileOrigin(key).level >= 13) ?
-                { seq: request.seq, keys: request.keys, result, centre, numbersOnly: request.roadNumbersOnly === true } : undefined;
+                { seq: request.seq, keys: request.keys, result, centre, numbersOnly: request.roadNumbersOnly === true,
+                    knownRouting: request.knownRouting } : undefined;
             sendRouting();
             if (request.names === true && process.connected) {
                 const poiKeys = centre && Array.isArray(request.poiKeys) && request.poiKeys.length <= maxCells ?

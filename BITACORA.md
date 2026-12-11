@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Renovación de teselas sin repetir el dibujo · rama local
+
+- El auxiliar confirma las vías BMD ya recibidas del mismo producto y la selección Routing que sigue en caché. Los nombres se actualizan por separado. El dibujo se reutiliza cuando no cambia la geometría. Una confirmación desconocida conserva las vías visibles y provoca un reintento.
+- En 360 renovaciones con cartografía BMW de València y Lorca coincidieron las órdenes de dibujo. En PC, el p95 de recibir y dibujar con cámara fija pasó de 14,266 a 1,564 ms y de 15,185 a 0,838 ms, respectivamente. Pasaron 860 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Falta medir durante la conducción en el i4. [Tráfico IPC y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#renovaciones-de-la-misma-geometría).
+
 ## Proyección de ferrocarriles y ferris · rama local
 
 - El mapa principal conserva el vértice compartido al pasar de un tramo al siguiente. Mantiene el recorte de perspectiva y la fase de las líneas discontinuas cuando salen del panel. En 2.960 poses de cuatro escenas BMW y en 780 cuadros del mapa completo coinciden todas las órdenes con la referencia.
