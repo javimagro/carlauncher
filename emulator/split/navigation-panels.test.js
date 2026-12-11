@@ -7,8 +7,9 @@ const fs = require('node:fs/promises'), os = require('node:os'), path = require(
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { controls, paintControls } = require('../../native/javi-carlab/navigation-panels');
 const layout = require('../../native/javi-carlab/navigation-layout');
-const { poiFilters } = require('../../native/javi-carlab/map-style');
+const { poiCategories, poiGroups, poiGroupState } = require('../../native/javi-carlab/map-style');
 const scene = require('../../native/javi-carlab/navigation-scene');
+const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
 const { project, fit } = require('../../native/javi-carlab/navigation-map');
 const { remember, suggest, loadHistory } = require('../../native/javi-carlab/navigation-suggestions');
 const { map, home, contains } = require('../../native/javi-carlab/drivehub-state');
@@ -41,6 +42,22 @@ function insideFrame(s, points) {
         assert(xy[1] >= b.y + 22 && xy[1] <= b.y + b.h - 22, 'vertical padding');
     }
 }
+
+test('the red compass tip points north when the map bearing changes', (t) => {
+    const r = rig(); t.after(() => r.ui.close()); r.ui.tiles.status = () => ({ ready: true });
+    const cv = new Recorder(1960, 520), tips = [];
+    const triangle = cv.triangle.bind(cv);
+    cv.triangle = (points, color, ...rest) => {
+        if (color === '#C52B42') tips.push(points[0]);
+        return triangle(points, color, ...rest);
+    };
+    const position = { location: origin }, x = map.x + map.w - 37, y = map.y + 35;
+    for (const bearing of [0, 90, 180, 270]) {
+        r.ui.state.camera.bearing = bearing;
+        drawNavigation(cv, r.nav, position, 1, 2000, r.ui);
+    }
+    assert.deepEqual(tips.map(point => point.map(Math.round)), [[x, y - 14], [x - 14, y], [x, y + 14], [x + 14, y]]);
+});
 
 test('ETA shows CarLauncher actions and reads arrival time and zero battery from the BMW route', (t) => {
     const r = rig(); t.after(() => r.ui.close());
@@ -162,7 +179,7 @@ test('route settings save during loading even if the first replacement is tempor
         if (saved.preferences.tolls === false) break;
         await new Promise((resolve) => setTimeout(resolve, 25));
     } while (Date.now() < saveDeadline);
-    const migratedFilters = Object.fromEntries(Object.keys(poiFilters).map(type =>
+    const migratedFilters = Object.fromEntries(poiCategories.map(type =>
         ['poi-' + type, ['charger', 'fuel', 'hospital'].includes(type)]));
     assert.deepEqual(saved.preferences, { tolls: false, arrival: 25, minPower: 0, motorways: false, ...migratedFilters });
     assert(replacements >= 2);
@@ -616,8 +633,16 @@ test('settings sections scroll together and switches accept a tap or a horizonta
     }
     assert.equal(r.ui.state.panel, 'settings');
     scrollTo('Puntos de interés');
-    r.tap('pref:poi-parking');
-    assert.equal(r.ui.state.preferences['poi-parking'], false);
+    const road = poiGroups[0], roadId = layout.poiGroupAction + road.id;
+    r.ui.state.preferences['poi-parking-covered'] = false;
+    assert.equal(poiGroupState(road, r.ui.state.preferences), 'mixed');
+    r.tap(roadId);
+    assert.equal(poiGroupState(road, r.ui.state.preferences), 'on');
+    const roadButton = get(roadId), trackY = roadButton.y + roadButton.h / 2;
+    r.ui.touch('down', roadButton.x + roadButton.w - 24, trackY);
+    r.ui.touch('move', roadButton.x + roadButton.w - 59, trackY);
+    r.ui.touch('up', roadButton.x + roadButton.w - 59, trackY);
+    assert.equal(poiGroupState(road, r.ui.state.preferences), 'off');
     r.ui.state.focus = 'arrival-up';
     r.ui.controller({ knob: 0, press: 0, tilt: 0 });
     for (let knob = 1; knob <= 7; knob++) r.ui.controller({ knob, press: 0, tilt: 0 });
@@ -627,8 +652,8 @@ test('settings sections scroll together and switches accept a tap or a horizonta
     r.ui.controller({ knob: 7, press: 1, tilt: 0 });
     r.ui.controller({ knob: 7, press: 0, tilt: 0 });
     assert.equal(r.ui.state.preferences.minPower, 200);
-    const filters = Object.keys(poiFilters).map(type => 'pref:poi-' + type);
-    assert.deepEqual(layout.settingsItems.filter(item => item.ids && item.ids[0].startsWith('pref:poi-')).map(item => item.ids[0]), filters);
+    const filters = poiGroups.map(group => layout.poiGroupAction + group.id);
+    assert.deepEqual(layout.settingsItems.filter(item => item.group).map(item => item.ids[0]), filters);
     for (let i = 0; i < filters.length; i++) {
         r.ui.controller({ knob: 8 + i, press: 0, tilt: 0 });
         assert.equal(r.ui.state.focus, filters[i]);
@@ -637,9 +662,12 @@ test('settings sections scroll together and switches accept a tap or a horizonta
     const lastFilter = get(filters.at(-1));
     assert(lastFilter && lastFilter.y + lastFilter.h <= body.y + body.h);
     Object.assign(r.ui.state, { panel: 'none', mapPois: [
-        { ...origin, id: 'one', type: 'parking' }, { ...origin, id: 'two', type: 'charger' }
+        { ...origin, id: 'one', type: 'parking' }, { ...origin, id: 'two', type: 'charger' },
+        { ...origin, id: 'three', type: 'poi' }
     ] });
-    assert.deepEqual(scene.markers(r.ui.state).map(m => m.id), ['two']);
+    assert.deepEqual(scene.markers(r.ui.state).map(m => m.id), ['three']);
+    r.ui.activate(roadId);
+    assert.deepEqual(scene.markers(r.ui.state).map(m => m.id), ['one', 'two', 'three']);
 });
 
 test('a sustained low estimate offers a replan and never starts guidance', t => {

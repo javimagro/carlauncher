@@ -10,8 +10,7 @@ const { panels: panelMotion } = require('./panel-motion');
 const { dropImage } = require('./vendor/kit_record');
 const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
-const { mapPoiQueryZoom, poiFilters, poiVisible } = require('./map-style');
-const poiCategories = Object.keys(poiFilters);
+const { mapPoiQueryZoom, poiGroups, poiCategories, poiGroupState, poiVisible } = require('./map-style');
 const { loadHistory, remember, suggest } = require('./navigation-suggestions');
 const { distance } = require('./navigation-model');
 const assistantPanel = require('./assistant-panel');
@@ -291,6 +290,22 @@ function createNavigationUI(options, invalidate) {
         state.preferences[key] = savedPreferences[key] = value;
         save();
         return true;
+    }
+    function setToggle(id, value) {
+        if (id.startsWith(layout.poiGroupAction)) {
+            const group = poiGroups.find(group => id === layout.poiGroupAction + group.id);
+            if (!group) return;
+            const enabled = value === undefined ? poiGroupState(group, state.preferences) !== 'on' : value;
+            for (const type of group.types) {
+                const key = 'poi-' + type;
+                state.preferences[key] = savedPreferences[key] = enabled;
+            }
+            save();
+        } else {
+            const key = id.slice(5);
+            if (typeof state.preferences[key] === 'boolean')
+                setPreference(key, value === undefined ? !state.preferences[key] : value);
+        }
     }
     function send(action, extra) {
         if (pending || state.controls && state.controls.busy) { notify('Espera a que termine BMW'); return; }
@@ -572,12 +587,9 @@ function createNavigationUI(options, invalidate) {
         } else if (id === 'theme') { changedTheme = true; state.theme = ['auto', 'day', 'night'][(['auto', 'day', 'night'].indexOf(state.theme) + 1) % 3]; save(); }
         else if (id === 'arrival-up') setPreference('arrival', Math.min(50, state.preferences.arrival + 5));
         else if (id === 'arrival-down') setPreference('arrival', Math.max(5, state.preferences.arrival - 5));
-        else if (id.indexOf('pref:') === 0) {
-            const key = id.slice(5);
-            if (typeof state.preferences[key] === 'boolean') setPreference(key, !state.preferences[key]);
-        }
+        else if (id.startsWith('pref:') || id.startsWith(layout.poiGroupAction)) setToggle(id);
         const keepFocus = id.indexOf('itinerary:') === 0 || id.indexOf('key:') === 0 || id.indexOf('pref:') === 0 || id.indexOf('result:') === 0 ||
-            id.startsWith(layout.powerAction) ||
+            id.startsWith(layout.powerAction) || id.startsWith(layout.poiGroupAction) ||
             ['erase', 'clear', 'cursor-left', 'cursor-right', 'numbers', 'arrival-up', 'arrival-down', 'zoom-in', 'zoom-out', 'orientation', 'theme', 'save-destination'].includes(id);
         state.focus = keepFocus ? id : id === 'back' ? state.focus :
             ['search', 'add-stop-search'].includes(id) && state.panel === 'suggestions' ? 'query' : -1;
@@ -898,7 +910,7 @@ function createNavigationUI(options, invalidate) {
                 state.preferenceDrag = undefined;
                 if (phase === 'up' && swiping) {
                     state.focus = gesture.action;
-                    setPreference(gesture.action.slice(5), x > gesture.x);
+                    setToggle(gesture.action, x > gesture.x);
                     invalidate();
                 } else if (phase === 'up' && gesture.valid && gesture.action === actionAt(x, y) && gesture.action) activate(gesture.action);
                 else if (phase === 'up' && gesture.list && Math.abs(y - gesture.y) > 40) activate(y < gesture.y ? 'page-down' : 'page-up');

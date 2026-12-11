@@ -19,6 +19,13 @@
 - Android Auto conservaba el cartel y silenciaba el radar durante toda la proyección. SmartX de 036.010.004 identifica `AndroidAutoGuidance` y `AndroidAutoVoice` como fuentes distintas de `AndroidAutoMedia`. El observador resuelve las fuentes anunciadas y publica su actividad. Los dos modos de navegación prueban el aviso diferido y su cancelación al pasar el radar. Queda comprobar en el i4 la relación entre el estado de esas conexiones y la voz audible.
 - El gong sale con foco temporal de medios al PCM `plug:smartx:MediaSink_AudioOut_Front_CF_48_COMBINED_STEREO_MULTICHANNEL`. En Windows la suite dio 862 pruebas correctas, tres fallos y una prueba reservada para Linux. El guardado de vista, el cierre del decodificador y el arranque desde el manifiesto pasaron al repetirlos por separado. También pasó el arranque hasta el renderer con el paquete final. [Prueba del mezclador en Linux](https://github.com/javimagro/carlauncher/actions/runs/48789394699)
 
+## Ajustes, destinos, Tiempo y brújula
+
+- Ajustes, Asistente y Destinos guardados dibujan las opciones sobre la superficie de la tarjeta y señalan el foco con un punto. Las funciones de proveedor, clave y voz conservan sus propios controles.
+- Los 26 filtros individuales ocupan ocho filas por tema. El interruptor de cada grupo aplica la misma visibilidad a todos sus tipos BMW y conserva sus marcadores individuales. Los valores antiguos distintos dentro de un grupo se muestran como estado parcial.
+- La salida y la puesta del sol se alinean con el borde derecho de la previsión. Cada hora se centra bajo su título. Los avisos ajustan las líneas con un margen simétrico y centran cada una dentro del recuadro.
+- La brújula de la central toma la orientación de la cámara y usa una punta roja para el norte. Las regresiones cubren los cuatro rumbos cardinales, el foco y el gesto de los grupos de POI, y la alineación de las horas y los avisos. Pendiente comprobar la lectura y el mando en el i4.
+
 ## Ajustes · espacio entre filas y filtros POI del mapa BMW
 
 - Las filas de Ajustes tienen altura, margen vertical y foco propios. Al desplazarse con el mando, el panel mantiene visible la fila enfocada. Los interruptores responden al toque en toda la fila. El acceso a Asistente queda antes de la lista de categorías POI.

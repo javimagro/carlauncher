@@ -1,7 +1,7 @@
 'use strict';
 
 const { map } = require('./drivehub-state');
-const { poiFilters } = require('./map-style');
+const { poiGroups } = require('./map-style');
 const searchWidth = 420;
 const searchHeight = 52, destinationsTop = 58, destinationRow = 57, destinationsPadding = 10, maneuverHeight = 88;
 const toolbarLeft = map.x + 12, toolbarTop = map.y + 8, toolbarInset = 5.1;
@@ -15,7 +15,7 @@ function panel(state) {
         h: state.panel === 'assistant-edit' ? Math.min(190, keyboardBounds().y - y - 12) : map.h - 38 };
 }
 const settingRow = 50;
-const powerAction = 'minimum-power:';
+const powerAction = 'minimum-power:', poiGroupAction = 'poi-group:';
 const minimumPowers = [0, 11, 22, 50, 100, 150, 200];
 const powerRows = [minimumPowers.slice(0, 4), minimumPowers.slice(4)].map(row => row.map(kw => powerAction + kw));
 let settingsHeight = 0;
@@ -30,7 +30,7 @@ const settingsItems = [
     ...powerRows.map(ids => ({ ids, power: true, height: 42 })),
     { title: 'Asistente', ids: ['assistant:settings'], gap: 24 },
     { title: 'Puntos de interés', gap: 24, height: 32 },
-    ...Object.keys(poiFilters).map(type => ({ title: poiFilters[type], ids: ['pref:poi-' + type] }))
+    ...poiGroups.map(group => ({ title: group.title, ids: [poiGroupAction + group.id], group }))
 ].map(item => {
     const gap = item.gap === undefined ? (item.ids ? 9 : 0) : item.gap;
     const top = settingsHeight + gap, height = item.height || settingRow;
@@ -84,4 +84,4 @@ function visibleResults(state) {
 }
 module.exports = { panel, viewport, keyboardBounds, eta, etaTraffic, toolbar, upperStack, pageSize, listBounds, visibleResults, searchWidth,
     searchHeight, destinationsTop, destinationRow, destinationsPadding, maneuverHeight,
-    settingsItems, settingsBounds, settingsScroll, settingsHeight, minimumPowers, powerAction, powerRows };
+    settingsItems, settingsBounds, settingsScroll, settingsHeight, minimumPowers, powerAction, powerRows, poiGroupAction };
