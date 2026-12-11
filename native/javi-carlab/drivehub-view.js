@@ -818,7 +818,7 @@ function drawToast(cv, { message, severity }) {
         size, textWidth, p.text, bold));
 }
 
-function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentRecords) {
+function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentRecords, trace) {
     cv.clear(background);
     cv.roundRect(map.x, map.y, map.w, map.h, 10, '#121c25');
     cv.strokeRoundRect(map.x + 1, map.y + 1, map.w - 2, map.h - 2, 10, 1, '#263641');
@@ -836,7 +836,9 @@ function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentReco
     if (data.diagnostics) { diagnostics(cv, records, vehicle, now, data); drawToggle(cv); }
     else if (aaVisible) drawAA(cv, data.aaUi, night, now, aaLayout.content, alert, radar ? radar.fraction : 0);
     else {
+        const start = trace && trace.now();
         drawNavigation(cv, data.navigation, vehicle, data.mapZoom, now, data.navigationUi, !!alert);
+        if (trace) trace.mapUs = trace.now() - start;
         if (alert) drawSlidingSign(cv, alert, bmwBox(data.navigationUi), night, radar.fraction);
     }
     cards.forEach((card, index) => drawCard(cv, card, viewport.x + card.x - scroll,

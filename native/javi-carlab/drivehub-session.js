@@ -14,6 +14,7 @@ const { createRoadAlerts } = require('./road-alerts');
 const { createPhotoLoader } = require('./photo-loader.js');
 const { createRadioUI } = require('./radio-ui.js');
 const { createNavigation, commandReceipt } = require('./navigation-model.js');
+const { createNavigationRenderTrace } = require('./navigation-render-trace');
 const { actionAt } = require('./navigation-view.js');
 const { createNavigationUI } = require('./navigation-ui');
 const { vehicleReadings, comfortReadings, createVehicleDisplay } = require('./vehicle-readings');
@@ -28,6 +29,7 @@ module.exports = function createSession(gpu, options) {
     const photos = createPhotoLoader();
     options = Object.assign({}, options, { photo: photos.load, notify });
     const cv = new Recorder(width, height);
+    const renderTrace = options.navigationRenderTrace && createNavigationRenderTrace(options.navigationRenderTrace);
     let dirty = true;
     const art = loadArtwork(undefined, () => { dirty = true; });
     let shown = false;
@@ -108,6 +110,7 @@ module.exports = function createSession(gpu, options) {
     }
 
     function screenSelected(mode, save) {
+        if (renderTrace && mode !== 'bmw') renderTrace.flush();
         data.diagnostics = mode === 'diagnostics';
         if (mode !== 'bmw') assistant.setVisible(false);
         if (!data.diagnostics) lastMap = mode;
@@ -197,13 +200,19 @@ module.exports = function createSession(gpu, options) {
         const alertMode = shown && onScreen && confirmedOnScreen && !data.diagnostics && aa.state.source;
         data.roadAlert = roadAlerts.update(alertMode, vehicle, fix && fix.sampledAt, speed && speed.sampledAt,
             data.navigation, !!assistant.state.indicator || tdt.state.mode === 'player', now);
-        drawHome(cv, panel.state, scroll, data, art, now, vehicle, telemetryRecords);
-        gpu.frame(cv);
+        const trace = renderTrace && shown && area && onScreen && !waitingForNativeReturn &&
+            aa.state.source === 'bmw' && !data.diagnostics ? { started: renderTrace.now(), now: renderTrace.now } : undefined;
+        drawHome(cv, panel.state, scroll, data, art, now, vehicle, telemetryRecords, trace);
+        if (trace) {
+            const built = renderTrace.now();
+            renderTrace.complete(trace, built, gpu.frame(cv), cv.n * 4);
+        } else gpu.frame(cv);
         lastFrame = now;
         dirty = false;
     }
 
     gpu.on('ready', (screen, info) => {
+        if (renderTrace) renderTrace.flush();
         dismissedByTouch = false;
         endTouchRecovery();
         const target = options.area(screen, info);
@@ -267,6 +276,7 @@ module.exports = function createSession(gpu, options) {
     }
     gpu.on('ccu', (event) => { if (shown && onScreen && canGrab && !waitingForNativeReturn) controller(event); });
     function suspend(exiting, reason) {
+        if (renderTrace) renderTrace.flush();
         if (exiting) {
             cockpitFocusUntil = 0;
             if (!cockpitInCall) releaseCockpitFocus();
@@ -318,6 +328,7 @@ module.exports = function createSession(gpu, options) {
     }
     function checkLayerContext(reason) {
         if (touchRecovery) return;
+        if (renderTrace) renderTrace.flush();
         // CLOSED and STATE can arrive in either order. Suspend input while
         // sampling Hmi8, keeping the capture until a real departure or timeout.
         touchRecovery = setTimeout(() => {

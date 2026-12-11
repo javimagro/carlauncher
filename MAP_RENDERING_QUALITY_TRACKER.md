@@ -382,6 +382,52 @@ comprobar.
 | Cockpit | Fuera de alcance | Hashes del renderer, geometría, fondo y marcador comparados con la referencia local. |
 | Comparación contra Google Maps y BMW a la misma escala | Pendiente físico | Requiere secuencia reproducible en la unidad. Las capturas del PC usan teselas BMW de la zona indicada y no acreditan el fotograma presentado en MGU. |
 
+### Medición del mapa central en la unidad
+
+Renderer 0.6.32 ya emite en `/run/mgu-render/trace.log` la recepción del `FRAME`, su
+dibujo, el `commit` y el callback del compositor. `frame-same` identifica una orden
+idéntica que el renderer no vuelve a dibujar. El contador nativo se reinicia al
+reconectar. El callback informa de la cadencia del compositor y requiere una captura
+en pantalla aparte para confirmar la presentación visible.
+[Fuente de Renderer 0.6.32](https://github.com/robertnisipeanu/mgu-store/blob/4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d/native/mgu-render/src/main.c#L652-L728).
+
+`JAVI_NAV_RENDER_TRACE=1` en el proceso `javi-carlab.service` registra solo los cuadros
+de la vista BMW. Los lotes incluyen el tiempo de dibujo del mapa, el cuadro completo de
+BMWLauncher, la llamada al cliente y los bytes de órdenes. Usan reloj monotónico y hasta
+64 muestras por lote. El resultado `false` del cliente puede ser una escritura en cola.
+El recuento de recepciones procede del renderer. El registro no incluye coordenadas,
+destinos, textos, nombres de red ni imágenes.
+
+Para un ensayo autorizado, activar la variable solo mientras dure la sesión de medida.
+Activar la traza nativa con `/run/mgu-render/stats-log` y retirar el marcador al acabar
+si se creó para este ensayo. Guardar una ventana corta con BMW visible. Separar las
+capturas de mapa quieto, arrastre y giro, cobertura y retorno, y recorrido con una
+grabación sin interacción del conductor. Extraer las líneas `BMWLauncher mapa-render`
+del journal de `javi-carlab.service` y la instantánea de `trace.log` del mismo intervalo.
+Desactivar la variable al terminar. No hace falta sustituir el binario del Renderer.
+
+```powershell
+node tools/Medir-FotogramasMapa.js .\bmwlauncher.log .\renderer.log
+```
+
+El informe separa ambos procesos y las conexiones nativas. Incluye media, p50, p95 y
+máximo por etapa, y cadencia a partir de los callbacks con un `FRAME` identificado.
+Un cuadro idéntico, otro que queda sin dibujar antes de un cuadro posterior y uno que
+queda abierto al cortar la captura tienen recuentos distintos. Los picos coincidentes
+se contrastan por sus ventanas de reloj. No se asigna un número de secuencia nativo
+a una llamada del cliente ni se interpreta un cuadro sin callback como pantallazo negro.
+La duración del dibujo del renderer combina trabajo del proceso y entrega al compositor.
+El uso de GPU y memoria, la comparación de versiones y la validación visual requieren
+una sesión real separada.
+
+En un replay de siete segundos en Windows con Node 8.16.2, la sesión central y el
+lector NDS local produjeron 108 cuadros en siete lotes y 5.495.848 bytes de órdenes.
+El mapa registró p50 de 7,215 ms, p95 de 47,980 ms y un máximo de 253,292 ms durante
+la ventana que incluye la carga. El cuadro completo registró p50 de 9,658 ms y p95
+de 52,482 ms. El receptor del ensayo era simulado y los eventos nativos del ejemplo
+son un fixture. Se verifican el camino de registro y la lectura del informe. Los
+valores de tiempo del PC no acreditan el rendimiento de la MGU.
+
 ## Evidencia local
 
 El auxiliar consulta hasta 12 celdas vecinas y 128 filas por celda. La consulta de rango Morton aprovecha

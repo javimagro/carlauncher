@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Medición de cuadros del mapa central · rama local
+
+- La traza opcional mide por separado el mapa, el cuadro completo de BMWLauncher y la llamada al cliente. El informe local también lee la traza nativa del Renderer 0.6.32 sin sustituir el binario. Distingue cuadros repetidos, recepciones sin dibujo y callbacks del compositor.
+- El replay con cartografía BMW produjo 108 cuadros en siete lotes. Se probaron reconexiones, escrituras que devuelven `false` y salida de la vista. Pasaron 857 pruebas, la validación del motor instalado y la carga con Node 8.16.2. Queda capturar el Renderer y comprobar la imagen visible en el i4. [Captura y análisis](MAP_RENDERING_QUALITY_TRACKER.md#medición-del-mapa-central-en-la-unidad).
+
 ## Nombres de poblaciones al abrir paneles · rama local
 
 - Si BMW enlaza un municipio y un núcleo del mismo nombre, el navegador principal prueba ambos anclajes cuando hay cobertura y dibuja uno solo. El zoom conserva la preferencia al cerrar el panel. Las tres reproducciones de Silla, San Javier y Alhama de Murcia conservan el nombre en los 120 cuadros cubiertos de cada secuencia. [Captura y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#alternativa-al-cubrir-el-anclaje-de-una-población).

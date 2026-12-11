@@ -248,6 +248,13 @@ incompleta y permite reintentar sin perder lo que ya se puede dibujar.
 [Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-terreno-durante-el-zoom).
 [Prioridad en la primera lectura](MAP_RENDERING_QUALITY_TRACKER.md#terreno-visible-en-la-primera-lectura).
 
+La traza opcional del mapa central mide el dibujo del panel BMW, el
+cuadro completo y la llamada al cliente del Renderer. La recepción,
+el dibujo nativo, el commit y el callback se miden con la traza de
+Renderer. Los dos registros usan reloj monotónico y se analizan
+por separado en el PC.
+[Captura y análisis](MAP_RENDERING_QUALITY_TRACKER.md#medición-del-mapa-central-en-la-unidad).
+
 Si una vista central supera los 40.000 vértices de líneas, el
 auxiliar reserva espacio para las vías principales de las teselas
 visibles y sus padres. Después incluye las líneas de ferri, hidrografía

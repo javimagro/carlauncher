@@ -140,6 +140,8 @@ const androidAuto = createAndroidAuto(gpu, {
 });
 const session = createSession(gpu, {
     createNavigationMap: createBmwMap,
+    navigationRenderTrace: process.env.JAVI_NAV_RENDER_TRACE === '1' ?
+        frames => console.info('BMWLauncher mapa-render ' + JSON.stringify({ pid: process.pid, frames })) : undefined,
     navigationClock() { const elapsed = process.hrtime(); return elapsed[0] * 1000 + elapsed[1] / 1e6; },
     aa: androidAuto,
     diagnostics: false,

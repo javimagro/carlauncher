@@ -36,6 +36,11 @@
       "mode": "0644"
     },
     {
+      "path": "navigation-render-trace.js",
+      "from": "navigation-render-trace.js",
+      "mode": "0644"
+    },
+    {
       "path": "navigation-surface-labels.js",
       "from": "navigation-surface-labels.js",
       "mode": "0644"
