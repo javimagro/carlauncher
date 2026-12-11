@@ -35,13 +35,16 @@ function instruction(dart) {
     const result = { kind, direction: names.includes(direction) ? direction : 'NONE',
         metres: Number.isFinite(distance) && distance >= 0 ? distance : null,
         road: description(item.description), exit: kind === 'roundabout' && Number.isInteger(item.exitNumber) ? item.exitNumber : null };
+    const roads = item.roadlinks && item.roadlinks.value;
     if (kind === 'branch' && [6, 7, 8, 'HIGHWAY_OUT_LEFT', 'HIGHWAY_OUT_RIGHT', 'HIGHWAY_OUT_STRAIGHT'].includes(item.branchType)) {
         result.highwayExit = true;
-        const roads = item.roadlinks && item.roadlinks.value;
         const links = roads && [exitLink(roads.exitLink), exitLink(roads.entryLink)].filter(Boolean);
         if (links && links.length) result.exitLinks = links;
         const junction = roads && roadPoint(roads.turningPoint);
         if (junction) result.exitPoint = junction;
+    } else if (roads && (kind === 'intersection' || kind === 'branch')) {
+        const junction = roadPoint(roads.turningPoint);
+        if (junction) result.turnPoint = junction;
     }
     const charging = kind === 'destinationManeuver' && item.chargingInfo && item.chargingInfo.value;
     if (charging) {

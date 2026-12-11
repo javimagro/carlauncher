@@ -103,6 +103,8 @@ const guidance = catalog.interfaces[services.guidance.name];
 assert.strictEqual(guidance.fields.conclusiveDart.dataRef, gt + 'ConclusiveDart');
 assert.strictEqual(member(gt + 'ConclusiveDart', 'maneuver'), gt + 'GuidanceEventUnion');
 assert.strictEqual(member(gt + 'GuidanceEventUnion', 'branch'), gt + 'Branch');
+assert.strictEqual(member(gt + 'GuidanceEventUnion', 'intersection'), gt + 'Intersection');
+assert.strictEqual(member(gt + 'Intersection', 'roadlinks'), gt + 'OptionalRoadLinks');
 assert.strictEqual(member(gt + 'Branch', 'roadlinks'), gt + 'OptionalRoadLinks');
 assert.strictEqual(member(gt + 'OptionalRoadLinks', 'value'), gt + 'RoadLinks');
 const branch = types[gt + 'BranchType'].items;

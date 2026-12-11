@@ -92,6 +92,26 @@ test('a replacement route never paints the old route shape or reuses its geometr
     assert.notStrictEqual(model.snapshot(4000).points, model.snapshot(3000).points);
 });
 
+test('a malformed optional junction point does not interrupt the BMW maneuver or route', () => {
+    const model = createNavigation();
+    const read = consume(f => model.receive(f, f.at));
+    const publish = packet => read(Buffer.from(JSON.stringify(packet) + '\n'));
+    const instruction = { kind: 'intersection', direction: 'RIGHT', metres: 80, road: 'Calle del ensayo', exit: null,
+        turnPoint: { latitude: 38.5, longitude: -120.2 } };
+    const active = { ...frame(), instruction };
+    assert.equal(validate(active), true);
+    assert.equal(publish(active), true);
+    const start = model.snapshot(1000);
+    assert.deepEqual(start.instruction.turnPoint, instruction.turnPoint);
+    const malformed = { ...active, at: 2000, instruction: { ...instruction, turnPoint: { latitude: 91, longitude: 0 } } };
+    assert.equal(validate(malformed), false);
+    assert.equal(publish(malformed), true);
+    const current = model.snapshot(2000);
+    assert.equal(current.instruction.turnPoint, undefined);
+    assert.equal(current.instruction.direction, 'RIGHT');
+    assert.strictEqual(current.points, start.points);
+});
+
 test('navigation removes stale data and never presents endpoint-mismatched or inactive geometry', () => {
     const model = createNavigation();
     model.receive(frame(), 1000);

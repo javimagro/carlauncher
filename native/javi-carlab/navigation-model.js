@@ -161,7 +161,11 @@ function validFrame(frame) {
         typeof frame.route.encoded === 'string' && frame.route.encoded.length <= 65536 && /^[?-~]+$/.test(frame.route.encoded) &&
         typeof frame.route.key === 'string' && /^\d+:\d+$/.test(frame.route.key) && Number.isFinite(frame.route.at));
 }
-function validate(frame) { return validFrame(frame) && validTraffic(frame); }
+function validTurnPoint(turn) {
+    return !turn || turn.turnPoint === undefined ||
+        (turn.kind === 'intersection' || turn.kind === 'branch') && validPoint(turn.turnPoint);
+}
+function validate(frame) { return validFrame(frame) && validTraffic(frame) && validTurnPoint(frame.instruction); }
 function commandReceipt(frame) {
     const r = frame && frame.receipt;
     return r && Number.isSafeInteger(r.request) && r.request > 0 &&
@@ -181,8 +185,9 @@ function consume(receive) {
             const receipt = commandReceipt(frame);
             if (!receipt) {
                 if (!validFrame(frame)) return false;
-                // Traffic is optional. Its rejection must not disconnect guidance.
+                // Optional map annotations must not disconnect guidance.
                 if (!validTraffic(frame)) delete frame.traffic;
+                if (!validTurnPoint(frame.instruction)) delete frame.instruction.turnPoint;
             }
             receive(frame);
         }

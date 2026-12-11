@@ -245,11 +245,11 @@ function separateRouteVisits(route, earlier, later) {
     return false;
 }
 
-function routeProgress(route, at) {
+function routeProgress(route, at, tolerance = 30) {
     if (!at || route.length < 2) return;
     const coordinates = routeCoordinates(route), [x, y] = world(at, 0);
     const metresPerPixel = worldCircumference * Math.cos(at.latitude * Math.PI / 180) / 256;
-    const radius = 30 / metresPerPixel, radiusSquared = radius * radius, nearby = [];
+    const radius = tolerance / metresPerPixel, radiusSquared = radius * radius, nearby = [];
     const localX = px => (px - x + 384) % 256 - 128;
     let best;
     let ax = localX(coordinates[0]), ay = coordinates[1] - y;
@@ -302,6 +302,20 @@ function routeSection(route, progress, begin, end) {
         start = 0;
     }
     return points;
+}
+
+function metresToJunction(route, progress, point, reported) {
+    const match = routeProgress(route, point, 8), tolerance = 45;
+    if (!match || match.index < progress.index ||
+        match.index === progress.index && match.fraction < progress.fraction) return;
+    let metres = 0;
+    for (let i = progress.index; i <= match.index; i++) {
+        const start = i === progress.index ? progress.fraction : 0;
+        const end = i === match.index ? match.fraction : 1;
+        metres += (end - start) * distance(route[i - 1], route[i]);
+        if (metres > reported + tolerance) return;
+    }
+    if (metres >= reported - tolerance) return metres;
 }
 
 function currentSection(route, progress, until, text) {
@@ -445,15 +459,21 @@ function createMapLabels() {
     }
     function guidance(route, at, nav, streets = []) {
         const turn = nav.instruction, metres = turn && turn.metres, text = nav.currentRoad || '';
-        const next = turn && Number.isFinite(metres) && metres >= 0 && metres <= 650 &&
-            turn.kind !== 'destinationManeuver' && turn.road && roadTextKey(turn.road) !== roadTextKey(text) ? turn.road : '';
-        const key = at ? JSON.stringify([at.latitude.toFixed(5), at.longitude.toFixed(5), metres, text, next]) : '';
+        const nearby = Number.isFinite(metres) && metres >= 0 && metres <= 650;
+        const next = nearby && turn.kind !== 'destinationManeuver' && turn.road &&
+            roadTextKey(turn.road) !== roadTextKey(text) ? turn.road : '';
+        const point = nearby && (turn.turnPoint || turn.exitPoint);
+        const key = at ? JSON.stringify([at.latitude.toFixed(5), at.longitude.toFixed(5), metres, text, next,
+            point && point.latitude, point && point.longitude]) : '';
         if (route !== previousRoute || key !== routeKey || next && !sameItems(streets, previousStreets)) {
             previousRoute = route; routeKey = key; previousStreets = streets;
-            const current = text && Number.isFinite(metres) && metres >= 20;
+            const current = text && Number.isFinite(metres) && (metres >= 20 || point);
             const progress = (current || next) && routeProgress(route, at);
-            parts = progress && current ? currentSection(route, progress, metres, text) : [];
-            if (progress && next) parts = parts.concat(nextRoadParts(route, progress, metres, next, streets));
+            const junction = progress && point ? metresToJunction(route, progress, point, metres) : undefined;
+            const until = junction === undefined ? metres : junction;
+            parts = progress && current && until >= 20 ? currentSection(route, progress, until, text) : [];
+            if (progress && next && (!point || junction !== undefined))
+                parts = parts.concat(nextRoadParts(route, progress, until, next, streets));
         }
         return parts;
     }

@@ -336,6 +336,7 @@ comprobar.
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
 | Plantas de edificios singulares | Validado visualmente en PC | Cuatro tipos BMD verificados con el Catastro y seis encuadres reproducidos con el lector de producción. Pendiente comprobar la cobertura de la cartografía activa en el i4. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
+| Nombre de la próxima calle | Reproducido en PC | La coordenada opcional de la maniobra permite destacar una calle corta tras el giro. Pendiente comprobar la entrega del punto en la MGU. |
 | Señales de salida | Validado visualmente en PC | Cuatro enlaces en la AP-7, V-30 y CV-10. La salida activa se priorizó en una reproducción con geometría BMW e instrucción de ensayo. Pendiente la entrega de enlaces del guiado real y la presentación en marcha. |
 | Anchura de la ruta activa | Validado visualmente en PC | AP-7 en Ondara y V-30 en 3D. El borde y el relleno se estrechan con la distancia y la colocación de rótulos usa el grosor del tramo. Pendiente presentación en la MGU. |
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
@@ -2171,6 +2172,43 @@ la ventana de Ondara, incluidos los dos registros de la salida 62.
 Pasaron 809 pruebas en grupos separados y la carga de los cinco módulos
 JavaScript modificados con Node 8.16.2. Queda verificar la cobertura y la
 presentación en el i4.
+
+### Anclaje al cruce BMW
+
+`Guidance.conclusiveDart` ofrece `roadlinks.value.turningPoint` en los
+tipos `Intersection` y `Branch`, según el catálogo MGU21 extraído
+(SHA-256 `a892d3143d75477fe573718beec33e837f7ac6a64a900dbb122ce20660ab2f61`).
+El puente ya conservaba ese dato para las salidas de autopista. Lo
+conserva también para los cruces y otras bifurcaciones si las coordenadas
+WGS84 están marcadas como válidas. Las rotondas mantienen la política de
+distancia, pendiente de distinguir con una muestra si su punto representa
+la entrada, la salida u otra referencia.
+
+El mapa verifica que el cruce queda delante del vehículo en el trazado
+activo, a no más de 8 m de una sola pasada de la ruta y a no más de 45 m
+de diferencia respecto a la distancia de la instrucción. Son umbrales de
+validación del mapa. El rótulo de la próxima calle sigue exigiendo que
+el callejero BMW confirme el mismo nombre sobre el tramo posterior. Una
+coordenada incompatible elimina esa prioridad y deja el guiado y los
+rótulos cartográficos disponibles. Si el puente omite el punto, se conserva
+la selección por distancia.
+
+La reproducción usa las polilíneas BMW de Calle Palau y Calle Avellanas,
+en València. El recorrido de ensayo usa los primeros 60 m de Avellanas
+y comunica 106,3 m hasta el giro, 39 m más que la geometría. El primer
+caso permite comprobar una ventana de búsqueda desplazada y se usa solo
+como ensayo. El nombre de Avellanas pasa de rótulo ordinario a rótulo
+de la próxima maniobra, en azul y separado del trazado, en ambas paletas.
+En 80 cuadros con giro de cámara y avance simulado, obtuvo prioridad en
+0 → 80 cuadros. La generación de órdenes en PC con Node 8.16.2
+registró mediana 1,78 → 1,83 ms y p95 6,86 → 6,16 ms. Los tiempos
+excluyen rasterizado, transporte y presentación. La captura local es
+`comparacion-cruce-bmw.png`.
+
+Pasaron 821 pruebas, la carga con Node 8.16.2 y el verificador de las diez
+interfaces declaradas. En el i4 queda comprobar si el campo opcional
+llega al aproximarse a un cruce y si se mantiene el nombre correcto al
+pasar al siguiente giro.
 
 ### Prioridad de la próxima salida
 

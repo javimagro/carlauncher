@@ -627,6 +627,40 @@ test('next-maneuver labels use the named BMW street that matches the route after
     engine.clear();
 });
 
+test('a BMW junction anchors the next street label when two turns are close together', () => {
+    const { instruction } = require('../../apps/javi_carlauncher/navegacion-indicaciones');
+    const { distance } = require('../../native/javi-carlab/navigation-model');
+    const { world } = require('../../native/javi-carlab/navigation-map');
+    const at = { latitude: 37, longitude: -1 }, turn = { ...at, latitude: 37.001 };
+    const after = { ...turn, longitude: -.99955 }, end = { ...after, latitude: 37.002 };
+    const route = [at, turn, after, end], streets = [{
+        text: 'Calle del ensayo', points: [turn, after].map(point => ({ mercator: world(point, 0) }))
+    }];
+    const engine = createMapLabels();
+    const steer = (point, reported = distance(at, turn) + 32) => ({
+        currentRoad: 'Avenida del cruce',
+        instruction: instruction({ maneuver: { intersection: {
+            direction: 'RIGHT', formattedDistance: { rawDistance: reported },
+            description: { elements: [{ text: streets[0].text }] },
+            roadlinks: point && { value: { turningPoint: { ...point, coordinatesValid: true } } }
+        } } })
+    });
+    const labels = nav => engine.guidance(route, at, nav, streets);
+    assert.ok(!labels(steer()).some(label => label.next), 'the distance window starts past the short street');
+    const valid = steer(turn), anchored = labels(valid);
+    const next = anchored.find(label => label.next);
+    assert.ok(next, 'the junction restores the name of the short street');
+    assert.ok(next.length >= 24 && next.from.latitude === turn.latitude && next.to.longitude <= after.longitude);
+    assert.ok(anchored[0].to.latitude < turn.latitude, 'the current name stops before the verified junction');
+    const compatible = distance(at, turn);
+    assert.ok(labels(steer(undefined, compatible)).some(label => label.next), 'legacy reports still place the name');
+    assert.ok(!labels(steer({ ...turn, longitude: -1.02 }, compatible)).some(label => label.next),
+        'a point off the route cannot authorize a highlighted name');
+    assert.ok(!labels(steer(end, compatible)).some(label => label.next), 'a later junction is rejected');
+    assert.ok(!labels(steer(at, compatible)).some(label => label.next), 'an earlier junction is rejected');
+    engine.clear();
+});
+
 test('central map probes only the indexed ancestor member for an unlisted detailed tile', () => {
     const city = tileId(11, 1, 441), neighbor = tileId(11, 2, 441);
     const fine = tileId(13, 4, 1767), outside = tileId(11, 4, 441);

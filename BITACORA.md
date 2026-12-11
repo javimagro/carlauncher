@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Nombre de la próxima calle anclado al cruce BMW · rama local
+
+- En calles cortas, la ventana basada en metros restantes podía pasar de largo y omitir la prioridad del nombre. El navegador principal utiliza el punto WGS84 opcional de la maniobra cuando coincide con la ruta activa y con la distancia comunicada. El nombre sigue sujeto a las comprobaciones de geometría, visibilidad y colisión.
+- Se reprodujo el giro de Calle Palau a Calle Avellanas en València con cartografía BMW y un mensaje de ensayo. Pasaron 821 pruebas, la carga con Node 8.16.2 y la verificación del catálogo. Queda comprobar la entrega del dato opcional durante el guiado del i4. [Capturas, contratos y medición](MAP_RENDERING_QUALITY_TRACKER.md#anclaje-al-cruce-bmw).
+
 ## Continuidad del guiado ante avisos de otra ruta · rama local
 
 - Un aviso de tráfico opcional incompatible hacía rechazar el mensaje entero. El socket cerraba la conexión de guiado aunque el trazado y la hora de llegada fueran válidos. El receptor descarta ahora el aviso y conserva esos datos.
