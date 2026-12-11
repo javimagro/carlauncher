@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · museos y salas de exposiciones de BMW
+
+- La categoría 21010 del miembro NDS incluye museos y salas de exposiciones que quedaban fuera de la lectura. Tiene un cupo propio de doce puntos por tesela y conserva los nombres y coordenadas BMW. Se presenta con el icono y el filtro de museos de «Cultura y turismo».
+- En cinco teselas de València, Alicante, Murcia y Palma aparecieron 25 registros de esta categoría, ocho con identificadores que la lectura anterior omitía. Los 595 registros anteriores conservaron sus bytes y orden. [Datos, comprobaciones y capturas](MAP_RENDERING_QUALITY_TRACKER.md#museos-y-salas-de-exposiciones).
+- Pasaron 912 pruebas en el PC con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Los módulos de puntos cargaron con Node 8.16.2. El binario x86-64 pasó la comprobación de las cinco teselas en Linux bajo QEMU. Queda la validación en el i4.
+
 ## Mapa principal · nombres de embalses y sierras
 
 - Los rótulos locales «embassament», «pantà» y «s’Albufera» se asocian a una superficie de agua BMW si esta contiene el punto del nombre. «Sierra» y «Serra» se asocian a áreas protegidas cuando la malla lo confirma. Los nombres de poblaciones conservan su categoría.

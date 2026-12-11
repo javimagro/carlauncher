@@ -2022,10 +2022,10 @@ test('BMW scenic POIs distinguish names of beaches, coves and viewpoints within 
         entries.slice(0, 3).map(([name]) => name));
     assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
 });
-test('BMW culture and library points use separate markers and the existing POI filter', () => {
+test('BMW culture, library and museum points use the existing categories and filters', () => {
     const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');
-    const entries = [['Biblioteca Municipal', 15060], ["Auditori d'Ondara", 21080], ['Juzgado', 15050]];
+    const entries = [['Biblioteca Municipal', 15060], ["Auditori d'Ondara", 21080], ['Centre del Carme', 21010], ['Juzgado', 15050]];
     const payload = Buffer.concat(entries.map(([name, category], index) => {
         const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
         record.writeUInt32LE(index + 1, 0);
@@ -2037,21 +2037,38 @@ test('BMW culture and library points use separate markers and the existing POI f
     const key = tileId(13, 0, 0), places = decodePois(payload, [key], 'civic.NDS').get(key);
     const scene = { panel: 'none', camera: { zoom: 17 } };
     assert.deepEqual(markers(scene, places).map(point => [point.glyph, point.categoryLabel]), [
-        ['library', 'Biblioteca'], ['culture', 'Centro cultural']
+        ['library', 'Biblioteca'], ['culture', 'Centro cultural'], ['landmark', 'Museo o sala de exposiciones']
     ]);
-    assert.deepEqual(markers({ ...scene, camera: { zoom: 16.14 } }, places).map(point => point.glyph), ['culture']);
+    assert.deepEqual(markers({ ...scene, camera: { zoom: 16.14 } }, places).map(point => point.glyph), ['culture', 'landmark']);
     const approaching = markers({ ...scene, camera: { zoom: 16.3 } }, places);
-    assert.equal(approaching.length, 2);
+    assert.equal(approaching.length, 3);
     assert.ok(approaching[0].opacity > 0 && approaching[0].opacity < approaching[1].opacity);
     assert.deepEqual(markers({ ...scene, camera: { zoom: 15.6 } }, places), []);
     assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
+    assert.deepEqual(markers({ ...scene, preferences: { 'poi-museum': false } }, places).map(point => point.glyph), ['library', 'culture']);
     const charger = { id: 'charge', name: 'Cargador', category: 13000, latitude: .0001, longitude: .0001 };
-    const screen = point => ({ 13000: [383, 312], 15060: [422, 268], 21080: [750, 240] })[point.category];
+    const screen = point => ({ 13000: [383, 312], 15060: [422, 268], 21080: [750, 240], 21010: [930, 285] })[point.category];
     const visible = placedMarkers(scene, screen, [charger].concat(places));
-    assert.deepEqual(visible.map(point => point.marker.glyph), ['chargers', 'library', 'culture']);
+    assert.deepEqual(visible.map(point => point.marker.glyph), ['chargers', 'library', 'culture', 'landmark']);
     assert.equal(visible[0].x, 383);
     assert.equal(visible[1].anchorX, 422);
     assert.ok(visible[1].x - visible[0].x >= 43);
+});
+
+test('BMW exhibition sites replace only unambiguous nearby catalogue records with the same title', () => {
+    const { nearestPois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const place = (id, name, category, longitude) => ({ id, name, category, latitude: 39, longitude });
+    const museum = place('museum', 'Palacio del Marqués de Dos Aguas', 21010, -.37);
+    const records = [
+        place('landmark', 'Palacio del Marqués de Dos Aguas', 21060, -.37025),
+        place('heritage', 'Palacio del Marques de Dos Aguas', 21090, -.37035),
+        place('distant', museum.name, 21070, -.371),
+        place('neighbor', 'Colección de cerámica', 21070, -.37007)
+    ];
+    const centre = [39000000, -370000];
+    assert.deepEqual(nearestPois(records.concat(museum), centre).map(point => point.id).sort(), ['distant', 'museum', 'neighbor']);
+    const second = place('second', museum.name, 21010, -.3706);
+    assert.ok(nearestPois(records.concat(museum, second), centre).some(point => point.id === 'landmark'));
 });
 
 test('nearby BMW places require a unique same-name match before sharing an icon and detail', () => {
@@ -2408,7 +2425,7 @@ test('each mapped BMW POI group has its own switch and hidden POIs cannot return
     const { poiCategories, localPoiStyle, localPoiFilter } = require('../../native/javi-carlab/map-style');
     const { markers } = require('../../native/javi-carlab/navigation-scene');
     const codes = [11020, 11030, 11040, 12000, 13000, 14010, 14030, 14050, 14060, 14080,
-        15030, 15060, 16020, 17020, 20020, 20040, 20050, 20060, 20070, 21060, 21070, 21080, 21090,
+        15030, 15060, 16020, 17020, 20020, 20040, 20050, 20060, 20070, 21010, 21060, 21070, 21080, 21090,
         { category: 219, exitNumber: '12' },
         ...['beach', 'cove', 'viewpoint'].map(scenic => ({ category: 21090, scenic })),
         ...['harbor', 'nautical-club'].map(maritime => ({ category: 20070, maritime }))];

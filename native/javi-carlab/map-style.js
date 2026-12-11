@@ -143,6 +143,7 @@ const localPoiStyles = {
     20050: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 16.5, priority: 55 },
     20060: { type: 'poi', glyph: 'amusement-park', label: 'Parque de atracciones', min: 15.8, priority: 63 },
     20070: { type: 'poi', glyph: 'water-sport', label: 'Instalación acuática', min: 17.1, priority: 48 },
+    21010: { type: 'poi', filter: 'museum', glyph: 'landmark', label: 'Museo o sala de exposiciones', min: 16.3, priority: 65 },
     21060: { type: 'poi', glyph: 'landmark', label: 'Lugar de interés', min: 16.7, priority: 58 },
     21070: { type: 'poi', filter: 'museum', glyph: 'landmark', label: 'Museo o colección', min: 16.3, priority: 62 },
     21080: { type: 'poi', glyph: 'culture', label: 'Centro cultural', min: 16.2, priority: 63 },

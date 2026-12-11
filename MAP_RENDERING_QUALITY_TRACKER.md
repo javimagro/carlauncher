@@ -4049,3 +4049,53 @@ comparaciones. En el encuadre detallado de Maria Cristina se pasan de
 37.296 a 36.236 palabras totales al suprimir el rótulo duplicado. Son
 medidas de las órdenes del simulador, con la presentación y la cadencia
 del renderer pendientes en el i4.
+
+### Museos y salas de exposiciones
+
+El miembro NHE19EI9 contiene 68 registros de categoría 21010 y
+los 68 comparten identificador con entradas 21070. La lectura
+general de 128 registros por tesela dejaba fuera parte de estos
+lugares. Entre los ejemplos confirmados están el IVAM, el Centre
+del Carme, el Museu de Belles Arts de València y el MACA.
+[IVAM](https://ivam.es/es/) · [Centre del Carme](https://www.consorcimuseus.gva.es/centro-del-carmen/) · [Plano de museos de València](https://cultura.gva.es/documents/161868724/164293680/Plano%2BMuseos%2BValencia.pdf/233b8351-4a8d-4740-bb57-c26b411575a3#page=1) · [MACA](https://maca-alicante.es/en/home).
+
+La consulta 21010 tiene un límite propio de doce y va después de
+las consultas anteriores. Conserva el nombre y la posición BMW.
+El mapa usa el icono existente, el filtro de museos y el umbral
+completo 16,3 con su transición de escala. En cinco teselas se
+compararon los resultados del miembro y de un recorte con las
+mismas filas. Coincidieron los 595 registros previos, en el mismo
+orden, y se obtuvieron 25 registros 21010 con ocho identificadores
+previamente ausentes.
+
+| Tesela | Registros previos | Registros 21010 | Identificadores nuevos | Bytes previos → actuales |
+|---|---:|---:|---:|---:|
+| València, `-18:1796` | 167 | 7 | 6 | 6.193 → 6.496 |
+| València, `-17:1796` | 143 | 1 | 1 | 5.571 → 5.624 |
+| Alicante, `-22:1745` | 73 | 5 | 0 | 3.083 → 3.293 |
+| Murcia, `-52:1728` | 137 | 6 | 1 | 5.455 → 5.688 |
+| Palma, `120:1800` | 75 | 6 | 0 | 2.725 → 2.967 |
+
+El identificador BMW conserva el punto preferido cuando coinciden
+21010 y 21070. Si otro registro cultural o monumental tiene el
+mismo título, se agrupa solo cuando coincide con un único recinto
+21010 a 70 m o menos. La Llotja y el Palacio Almudí pasan de tres
+referencias brutas a un punto. Los recintos cercanos con otro
+título y las coincidencias ambiguas conservan sus propios puntos.
+
+El binario x86-64 se compiló con el script del proyecto y
+`-Wall -Wextra -Werror`. Usa libc, libm y símbolos hasta GLIBC
+2.14. El ELF del paquete pasó la comprobación de las cinco teselas
+en Linux bajo QEMU, con hash de los registros anteriores idéntico
+y los veinticinco registros adicionales presentes. Los hashes
+quedan en `native/javi-carlab/bin/SOURCES.txt`.
+
+El simulador abrió las fichas del IVAM, Bellas Artes y MACA desde
+sus marcadores, volvió al mapa y comprobó el filtro. Se compararon
+130 fotogramas por variante con Node 8.16.2. El p95 de generación
+de órdenes en el PC fue 6,53 → 6,53 ms, 20,08 → 17,07 ms y
+21,72 → 24,83 ms respectivamente. La dispersión de la prueba
+impide atribuir una mejora global de rendimiento. Las capturas
+locales se llaman `exposiciones-*-antes.png`,
+`exposiciones-*-despues.png` y `exposiciones-*-ficha.png`.
+Queda comprobar la presentación y la cadencia en el i4.

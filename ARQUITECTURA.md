@@ -2,6 +2,12 @@
 
 ## POI del mapa principal
 
+El lector dedica doce registros por tesela a la categoría BMW 21010 de
+museos y salas de exposiciones. Presenta esa categoría en el filtro
+de museos. Antes de ordenar por distancia, el trabajador reúne las
+referencias de catálogo con el mismo título cuando hay un único
+recinto de exposición de ese nombre a 70 metros o menos.
+
 Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
 
 Para parques de ocio, la categoría de POI 20060 se lee con un cupo propio.

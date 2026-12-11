@@ -131,6 +131,23 @@ function poiCell(point) {
         Math.floor(point.latitude / (degrees * cellSize)));
 }
 
+function mergeExhibitionAliases(points) {
+    const titles = new Map();
+    const title = point => point.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
+    for (const point of points) {
+        if (point.category !== 21010) continue;
+        const key = title(point);
+        if (!titles.has(key)) titles.set(key, []);
+        titles.get(key).push(point);
+    }
+    if (!titles.size) return points;
+    return points.filter(point => {
+        if (point.category !== 21060 && point.category !== 21070 && point.category !== 21090) return true;
+        const nearby = titles.get(title(point));
+        return !nearby || nearby.filter(site => distance(site, point) <= 70).length !== 1;
+    });
+}
+
 function nearestPois(points, centre) {
     if (!centre) return [];
     const longitudeWeight = Math.cos(centre[0] / 1e6 * Math.PI / 180);
@@ -140,7 +157,7 @@ function nearestPois(points, centre) {
         return Math.hypot(point.latitude * 1e6 - centre[0], longitudeDelta * longitudeWeight) -
             localPoiStyle(point).priority * 180;
     };
-    const ranked = points.map(point => ({ point, score: score(point) }))
+    const ranked = mergeExhibitionAliases(points).map(point => ({ point, score: score(point) }))
         .sort((a, b) => a.score - b.score || (a.point.id < b.point.id ? -1 : 1));
     for (const { point } of ranked) {
         const category = point.scenic ? localPoiStyle(point).glyph : point.category;
