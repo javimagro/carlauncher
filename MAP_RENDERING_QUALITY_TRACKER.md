@@ -72,6 +72,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | POI 21090 con denominación explícita de playa, cala o mirador | Puntos costeros y panorámicos de la categoría de interés general | Sombrilla o prismáticos con rótulo y ficha propios |
 | POI 15060 y 21080 | Bibliotecas, auditorios y centros de actividad cultural, contrastados con guías municipales | Libro o escenario, nombre BMW, coordenadas y ficha local a escala urbana |
 | POI 20030 con denominación de parque, jardín o espacio protegido | Colección mixta BMW con jardines urbanos, parques naturales, playas y otros lugares de ocio | Árbol verde y ficha local para los parques identificables. Los espacios protegidos aparecen a escala de barrio y los urbanos a escala de calle |
+| POI 15100 | Sedes municipales del catálogo BMW, incluidos los ayuntamientos de Dénia, València y Pedreguer | Edificio con bandera a escala de barrio, nombre del catálogo y ficha local |
 
 ## Hallazgos de firmware y cobertura
 
@@ -4485,3 +4486,34 @@ en todos. En los 1.860 cuadros se comparó cada coordenada y color del
 flujo de triángulos en su orden original. La latencia en PC fue variable
 y no acredita una mejora de tiempo total. Falta medir el coste de envío
 y la presentación en la MGU.
+
+### Sedes municipales en el mapa principal
+
+El miembro regional `NHE19EI9` contiene 380 registros `15100` en 361 celdas
+de nivel 13. En la muestra hay hasta tres por celda. El lector anterior no
+seleccionaba esa categoría. Los nombres y las posiciones del Ajuntament de
+Dénia y del Ayuntamiento de València corresponden a sus sedes de la plaza
+de la Constitució y la plaça de l’Ajuntament, respectivamente.
+[Sede de Dénia](https://sede.denia.es/sta/CarpetaPublic/doEvent?APP_CODE=STA&PAGE_CODE=PTS2_TITULARSEDE&lang=ES).
+[Casa consistorial de València](https://www.valencia.es/es/-/infociudad-ayuntamiento-de-val%C3%88ncia-plaza-de-l-ajuntament-visitas).
+
+La consulta `map-pois` reserva hasta ocho registros por celda para esta categoría.
+Conserva el nombre principal original y no comparte el límite de lectura de los
+servicios y puntos existentes. El mapa aplica el fundido habitual de 0,35 niveles
+hasta 16,3 y usa el filtro de lugares de interés. El edificio con bandera tiene
+colores propios de día y noche. El rótulo puede desplazarse al lado libre del
+icono y cede espacio a las calles y a las indicaciones del guiado. La ficha local
+utiliza el nombre, la categoría y las coordenadas del registro.
+
+Comparación del lector de Windows con el miembro BMW y del ELF de producción en
+Linux x86-64 sobre cinco celdas. Se obtuvo un punto municipal adicional en
+cada una. Los 343 registros anteriores conservaron sus bytes y orden. El ELF
+usa el intérprete `/lib/ld-linux-x86-64.so.2` y referencias a glibc hasta 2.14.
+SHA-256 del binario `25dcd6b19fb363bff4788c8596861c08d2389d27d00784fccb2d2a65d456b287`.
+
+En PC con Node 8.16.2 se revisaron las capturas `ayuntamientos-*-antes.png`,
+`ayuntamientos-*-despues.png` y `ayuntamientos-*-ficha.png` de Dénia y
+Pedreguer en 2D diurno y de València en perspectiva nocturna. El nombre es
+visible en Dénia. En Pedreguer y València el icono permanece identificado y
+la ficha da el nombre completo al tocarlo. La prueba volvió al mapa y comprobó
+también el filtro de lugares de interés. Falta revisión física en la MGU.

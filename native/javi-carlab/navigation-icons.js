@@ -124,6 +124,10 @@ function icon(cv, name, x, y, ink, surface, scale) {
     } else if (name === 'rest-area') {
         path([[-14, 4], [14, 4]]); path([[-9, -5], [9, -5]]);
         path([[-4, -5], [-11, 12]]); path([[4, -5], [11, 12]]);
+    } else if (name === 'town-hall') {
+        path([[-13, 12], [-13, -2], [13, -2], [13, 12], [-13, 12]]);
+        path([[0, -2], [0, -14], [10, -14], [7, -10], [0, -10]]);
+        path([[-3, 12], [-3, 5], [3, 5], [3, 12]]);
     } else if (name === 'landmark') {
         path([[-14, -5], [0, -13], [14, -5], [-14, -5]]);
         for (const dx of [-8, 0, 8]) path([[dx, -4], [dx, 10]]);

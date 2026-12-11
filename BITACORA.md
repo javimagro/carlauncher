@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · sedes municipales de BMW
+
+- El catálogo BMW ya incluía la categoría `15100`. El lector `map-pois` recupera sus nombres y posiciones con un límite específico. El navegador la muestra con un edificio y bandera, a escala de barrio, con ficha local y dentro del filtro de lugares de interés.
+- En cinco celdas, el lector conservó los 343 registros anteriores y añadió cinco ayuntamientos. Se verificaron el ELF en Linux, la carga con Node 8.16.2, 920 pruebas generales y 143 pruebas de mapa tras el ajuste visual. Capturas comparadas de Dénia, València y Pedreguer. Queda probar la presentación en la MGU. [Datos, alcance y capturas](MAP_RENDERING_QUALITY_TRACKER.md#sedes-municipales-en-el-mapa-principal).
+
 ## Mapa principal · límite cartográfico en la A-7 y grupos de dibujo en perspectiva
 
 - El borde de color de la A-7 del replay coincide con la zona protegida que BMW entrega en niveles 11 y 13. Dos cortes medidos quedan a unos 53 y 68 m del borde de tesela más próximo. Se conserva esa geometría.

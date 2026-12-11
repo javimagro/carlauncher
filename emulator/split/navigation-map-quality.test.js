@@ -2081,10 +2081,11 @@ test('BMW scenic POIs distinguish names of beaches, coves and viewpoints within 
         entries.slice(0, 3).map(([name]) => name));
     assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
 });
-test('BMW culture, library and museum points use the existing categories and filters', () => {
+test('BMW culture, library, museum and town hall points use the existing categories and filters', () => {
     const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');
-    const entries = [['Biblioteca Municipal', 15060], ["Auditori d'Ondara", 21080], ['Centre del Carme', 21010], ['Juzgado', 15050]];
+    const entries = [['Biblioteca Municipal', 15060], ["Auditori d'Ondara", 21080], ['Centre del Carme', 21010],
+        ["Ajuntament d'Ondara", 15100], ['Juzgado', 15050]];
     const payload = Buffer.concat(entries.map(([name, category], index) => {
         const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
         record.writeUInt32LE(index + 1, 0);
@@ -2096,19 +2097,22 @@ test('BMW culture, library and museum points use the existing categories and fil
     const key = tileId(13, 0, 0), places = decodePois(payload, [key], 'civic.NDS').get(key);
     const scene = { panel: 'none', camera: { zoom: 17 } };
     assert.deepEqual(markers(scene, places).map(point => [point.glyph, point.categoryLabel]), [
-        ['library', 'Biblioteca'], ['culture', 'Centro cultural'], ['landmark', 'Museo o sala de exposiciones']
+        ['library', 'Biblioteca'], ['culture', 'Centro cultural'], ['landmark', 'Museo o sala de exposiciones'],
+        ['town-hall', 'Ayuntamiento']
     ]);
-    assert.deepEqual(markers({ ...scene, camera: { zoom: 16.14 } }, places).map(point => point.glyph), ['culture', 'landmark']);
+    assert.deepEqual(markers({ ...scene, camera: { zoom: 16.14 } }, places).map(point => point.category), [21080, 21010, 15100]);
     const approaching = markers({ ...scene, camera: { zoom: 16.3 } }, places);
-    assert.equal(approaching.length, 3);
+    assert.equal(approaching.length, 4);
     assert.ok(approaching[0].opacity > 0 && approaching[0].opacity < approaching[1].opacity);
+    assert.equal(approaching[3].opacity, 1);
     assert.deepEqual(markers({ ...scene, camera: { zoom: 15.6 } }, places), []);
     assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
-    assert.deepEqual(markers({ ...scene, preferences: { 'poi-museum': false } }, places).map(point => point.glyph), ['library', 'culture']);
+    assert.deepEqual(markers({ ...scene, preferences: { 'poi-museum': false } }, places).map(point => point.category), [15060, 21080, 15100]);
+    assert.deepEqual(markers({ ...scene, preferences: { 'poi-landmark': false } }, places).map(point => point.category), [15060, 21080, 21010]);
     const charger = { id: 'charge', name: 'Cargador', category: 13000, latitude: .0001, longitude: .0001 };
-    const screen = point => ({ 13000: [383, 312], 15060: [422, 268], 21080: [750, 240], 21010: [930, 285] })[point.category];
+    const screen = point => ({ 13000: [383, 312], 15060: [422, 268], 21080: [750, 240], 21010: [930, 285], 15100: [930, 350] })[point.category];
     const visible = placedMarkers(scene, screen, [charger].concat(places));
-    assert.deepEqual(visible.map(point => point.marker.glyph), ['chargers', 'library', 'culture', 'landmark']);
+    assert.deepEqual(visible.map(point => point.marker.category), [13000, 15060, 21080, 21010, 15100]);
     assert.equal(visible[0].x, 383);
     assert.equal(visible[1].anchorX, 422);
     assert.ok(visible[1].x - visible[0].x >= 43);

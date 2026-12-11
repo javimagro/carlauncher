@@ -709,7 +709,7 @@ function createMapLabels() {
             candidates.push({ id, text: marker.name, opacity, priority: site ? 74 : namePriority,
                 site: titleGroup, size: 14,
                 p: [x, y + (marker.category ? (lifted ? -64 : 34) : 39)], poi: true,
-                labelPin: marker.glyph === 'shopping' || site || namedSite ?
+                labelPin: marker.glyph === 'shopping' || marker.glyph === 'town-hall' || site || namedSite ?
                     [x, y - (lifted ? 30 : 0)] : undefined });
         }
         for (const road of roads) {

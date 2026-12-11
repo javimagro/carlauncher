@@ -359,6 +359,8 @@ static int read_pois(sqlite3 *db, int count, char **args) {
         "AND catId IN (15060,21080) ORDER BY mortonCode,poiId LIMIT 48";
     const char *exhibitions_sql = POI_BY_CELL
         "AND catId=21010 ORDER BY mortonCode,poiId LIMIT 12";
+    const char *town_halls_sql = POI_BY_CELL
+        "AND catId=15100 ORDER BY mortonCode,poiId LIMIT 8";
     // A type-0 relation links an access to the named station in the same category.
     const char *rail_sql = POI_BY_CELL POI_LOCAL_RAIL
         "AND NOT EXISTS(SELECT 1 FROM poiRelationTable r JOIN poiTable parent ON parent.poiId=r.parentPoiId "
@@ -371,12 +373,13 @@ static int read_pois(sqlite3 *db, int count, char **args) {
         "WHERE a.poiId=p.poiId AND tileId BETWEEN 536870912 AND 1073741823 AND linkId BETWEEN 0 AND 32767) "
         POI_CELL POI_EXITS;
     sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL, *outdoors = NULL;
-    sqlite3_stmt *culture = NULL, *exhibitions = NULL, *rail = NULL, *exits = NULL;
+    sqlite3_stmt *culture = NULL, *exhibitions = NULL, *town_halls = NULL, *rail = NULL, *exits = NULL;
     int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, outdoors_sql, -1, &outdoors, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, culture_sql, -1, &culture, NULL) == SQLITE_OK &&
-        sqlite3_prepare_v2(db, exhibitions_sql, -1, &exhibitions, NULL) == SQLITE_OK;
+        sqlite3_prepare_v2(db, exhibitions_sql, -1, &exhibitions, NULL) == SQLITE_OK &&
+        sqlite3_prepare_v2(db, town_halls_sql, -1, &town_halls, NULL) == SQLITE_OK;
     if (ok && sqlite3_prepare_v2(db, rail_sql, -1, &rail, NULL) != SQLITE_OK) {
         sqlite3_finalize(rail);
         rail = NULL;
@@ -410,11 +413,13 @@ static int read_pois(sqlite3 *db, int count, char **args) {
             write_poi_cell(culture, low, high, &written) &&
             write_poi_cell(exhibitions, low, high, &written) &&
             write_poi_cell(rail, low, high, &written) &&
-            write_poi_cell(outdoors, low, high, &written);
+            write_poi_cell(outdoors, low, high, &written) &&
+            write_poi_cell(town_halls, low, high, &written);
     }
     sqlite3_finalize(exits);
     sqlite3_finalize(culture);
     sqlite3_finalize(exhibitions);
+    sqlite3_finalize(town_halls);
     sqlite3_finalize(rail);
     sqlite3_finalize(outdoors);
     sqlite3_finalize(leisure);
