@@ -4,6 +4,7 @@
 
 - Si terminaba una locución con una posición nueva pendiente del detector, el gong podía salir en el mismo fotograma usando la detección anterior. El detector podía confirmar después que el radar ya quedaba atrás.
 - El sonido espera a que la detección corresponda a la última posición. La regresión reproduce la carrera con navegación BMW y Android Auto, comprueba el gong si el radar sigue delante y verifica su cancelación si ya se ha pasado.
+- En `4b35537` pasaron 162 pruebas dirigidas en Windows y 39 en Linux. El banco Linux usa el WAV empaquetado y retrasa la respuesta del detector de forma controlada. El módulo cargó con Node 8.16.2. Se verificaron los paquetes locales 0.2.86 y el enlace OAP con donante sintético. Sigue pendiente comprobar el resultado por los altavoces del i4. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48856993079)
 
 ## 2026-12-11 · Recuperación de la radio tras un fallo de la salida de voz
 
