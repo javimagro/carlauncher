@@ -401,9 +401,8 @@ function drawMapRoads(cv, area, projection, roads, styles, crossings, directionI
     return !!(tunnel || ground || bridge);
 }
 
-const watercourseOrder = ['watercourse'];
-function drawMapWatercourses(cv, area, projection, lines, style) {
-    return drawMapStrokes(cv, area, projection, { watercourse: lines }, { watercourse: style }, watercourseOrder);
+function drawMapWatercourses(cv, area, projection, lines, style, kind = 'watercourse') {
+    return drawMapStrokes(cv, area, projection, { [kind]: lines }, { [kind]: style }, [kind]);
 }
 
 function drawMapDashedLines(cv, area, projection, tracks, style) {

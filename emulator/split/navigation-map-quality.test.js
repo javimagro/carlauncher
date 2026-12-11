@@ -420,6 +420,46 @@ test('BMW watercourses inherit independently of the street network and draw only
     assert.equal(calls[0][5], night.terrain.water);
 });
 
+test('BMW regional canals keep their own geometry and never cover nearby roads', t => {
+    const { canalStyle } = require('../../native/javi-carlab/map-style');
+    const trace = [[0, 1], [2, 4], [0, 13], [0, 13], [4, 4], [11, 5], [0, 5]];
+    const fields = [[0, 8], [2, 8], [1, 8], [1, 16], [0, 1], [1, 1], [0xa180, 17], ...trace.slice(1),
+        [18, 8], [1, 16], ...trace];
+    const bits = fields.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    const raw = Buffer.concat([Buffer.from([0x40, 0, 0, 0, 5]),
+        Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)))]);
+    const regional = tileId(9, 0, 0), parent = tileId(11, 0, 0), fine = tileId(13, 0, 0);
+    const overview = decodeRoads(raw, regional, undefined, true);
+    assert.deepEqual(overview.map(road => road.kind), ['canalLine']);
+    const [street, canal] = decodeRoads(raw, parent, undefined, true);
+    assert.equal(street.kind, 'local');
+    assert.equal(canal.kind, 'canalLine');
+    assert.deepEqual(decodeRoads(raw, parent).map(road => road.kind), ['local', 'road']);
+    assert.deepEqual(packRouting([[parent, { roads: [canal] }]], new Map([[parent, [street]]]), [parent]).map(line => line[0]), ['local']);
+
+    const child = new EventEmitter(), requests = [], calls = [];
+    child.kill = () => {};
+    child.send = request => requests.push(request);
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    loader.update([fine], 0, { viewRoads: true });
+    const river = { ...canal, kind: 'watercourse' };
+    child.emit('message', { seq: requests[0].seq, tiles: pack([
+        [fine, { roads: [river], terrain: [] }], [parent, { roads: [street], terrain: [] }],
+        [regional, { roads: overview, terrain: [] }]
+    ], [fine]), version: 'v' });
+    assert.equal(loader.watercourses([fine]).length, 1);
+    const canals = loader.canals([fine]);
+    assert.equal(canals.length, 1);
+    assert.ok(loader.roads([fine]).some(road => road.kind === 'local'));
+    const area = { x: 0, y: 0, w: 1050, h: 500 }, zoom = 13;
+    const projection = Object.assign({ overlaps: () => true }, cameraProjection({ ...overview[0].points[0], zoom, viewport: area }));
+    const cv = { line: (...args) => calls.push(args) };
+    assert.equal(drawMapRoads(cv, area, projection, canals, roadStyles(zoom, day)), false);
+    assert.equal(drawMapWatercourses(cv, area, projection, canals, canalStyle(zoom, day), 'canalLine'), true);
+    assert.equal(calls[0][5], canalStyle(zoom, day).ink);
+});
+
 test('street labels fade through a small zoom retreat and require the entry scale again after hiding', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const projection = { ground: p => p, segment: (a, b) => [a, b] };

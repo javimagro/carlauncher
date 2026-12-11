@@ -292,7 +292,8 @@ function uncoveredRoads(bmd, routing, latitude) {
     };
     const cellKey = (x, y) => x + ':' + y;
     for (const road of bmd) {
-        if (road.kind === 'rail' || road.kind === 'watercourse' || road.kind === 'road' || road.kind === 'ferry') continue;
+        if (road.kind === 'rail' || road.kind === 'watercourse' || road.kind === 'canalLine' ||
+            road.kind === 'road' || road.kind === 'ferry') continue;
         segments(road, (x, y, dx, dy, length2) => {
             const segment = { x, y, dx, dy, length2, structure: road.structure };
             const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / cellSize);

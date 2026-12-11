@@ -8,7 +8,7 @@ const { uncoveredRoads } = require('./navigation-nds-routing');
 const { levelCrossings } = require('./navigation-road-crossings');
 const { maxReliefTiles } = require('./navigation-nds-relief');
 
-const networkOrder = ['highway', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse', 'ferry'];
+const networkOrder = ['highway', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse', 'ferry', 'canalLine'];
 function viewBounds(keys) {
     const bounds = { west: 180, east: -180, south: 90, north: -90 };
     for (const id of keys) {

@@ -18,7 +18,7 @@ function roadClass(attributes, mainMap) {
     const rank = attributes >>> 13;
     return mainMap && rank === 7 ? 'minorAccess' : roadClasses[rank] || 'linked';
 }
-const auxiliaryLines = { 5: 'rail', 16: 'watercourse' };
+const auxiliaryLines = { 5: 'rail', 16: 'watercourse', 18: 'canalLine' };
 
 function tileId(level, x, y) {
     let id = Math.pow(2, level + 16) | 0;
@@ -170,13 +170,14 @@ function bmdGroup(blob, flag) {
 
 function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
     const { level, x, y } = tileOrigin(id);
-    if (!(levels.includes(level) || mainMap && level === 9 && blob[0] === ferryOnlyLayout) || !blob.length) return [];
+    if (!(levels.includes(level) || mainMap && level === 9) || !blob.length) return [];
+    const canalOverview = level === 9 && blob[0] !== ferryOnlyLayout;
     const group = bmdGroup(blob, 0x20);
     if (!group) return [];
     const { read, signed, var15 } = group;
     const references = new Uint32Array(var15());
     for (let i = 0; i < references.length; i++) references[i] = read(17);
-    const paths = [], ordinals = mainMap ? [] : null, layers = read(8);
+    const paths = [], ordinals = mainMap && !canalOverview ? [] : null, layers = read(8);
     let vertices = 0, ordinal = 0;
     for (let layer = 0; layer < layers; layer++) {
         const type = read(8), lines = read(16);
@@ -200,6 +201,10 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
             if (!count || count > 2048 || vertices > maxVertices) throw Error('BMD vertices');
             let east = signed(13), north = signed(13);
             const bits = read(4) + 1, coordinates = [];
+            if (canalOverview && kind !== 'canalLine') {
+                group.skip((count - 1) * bits * 2);
+                continue;
+            }
             for (let i = 0; i < count; i++) {
                 if (i) { east += signed(bits); north += signed(bits); }
                 if (Math.abs(east) > 2048 || Math.abs(north) > 2048) throw Error('BMD coordinates');

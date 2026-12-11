@@ -261,10 +261,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                             new Set(buildingTerrainKinds.filter(kind => terrain.some(mesh => mesh.kind === kind)))),
                         railways: sameRoads ? old.railways : completed.viewRoads && roads.filter(road => road.kind === 'rail'),
                         watercourses: sameRoads ? old.watercourses : completed.viewRoads && roads.filter(road => road.kind === 'watercourse'),
+                        canals: sameRoads ? old.canals : completed.viewRoads && roads.filter(road => road.kind === 'canalLine'),
                         ferries: sameRoads ? old.ferries : completed.viewRoads && roads.filter(road => road.kind === 'ferry'),
                         hasRoadNetwork: sameRoads ? old.hasRoadNetwork :
                             roads.some(road => road.kind !== 'road' && road.kind !== 'rail' &&
-                                road.kind !== 'watercourse' && road.kind !== 'minorAccess' && road.kind !== 'ferry'),
+                                road.kind !== 'watercourse' && road.kind !== 'canalLine' && road.kind !== 'minorAccess' && road.kind !== 'ferry'),
                         roadSlice: roads === (old && old.roads) ? old.roadSlice : !!roadSlice,
                         completeRoads: keepRoads ? old.completeRoads : completeRoads,
                         complete: complete || old && old.complete });
@@ -412,6 +413,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             if (!cached.watercourses)
                 cached.watercourses = [].concat(...selectTiles(ids, 'watercourses', 11, false).map(tile => tile.watercourses));
             return cached.watercourses;
+        },
+        canals(ids) {
+            const cached = view(ids);
+            if (!cached.canals) cached.canals = [].concat(...selectTiles(ids, 'canals', 9, false).map(tile => tile.canals));
+            return cached.canals;
         },
         terrain(ids) {
             const cached = view(ids);

@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Canales y acequias en el mapa principal · rama local
+
+- El grupo lineal BMW incluye cauces artificiales que se omitían. Se distinguen del callejero y se recuperan a escala regional, bajo las vías y con una entrada gradual.
+- Reproducción con cartografía BMW del canal Xúquer–Túria, el del Campo de Cartagena y Eivissa. Pasaron 826 pruebas, la carga con Node 8.16.2 y la comprobación de las diez interfaces. Pendiente la presentación en la MGU. [Muestras y cobertura](MAP_RENDERING_QUALITY_TRACKER.md#canales-y-acequias-bmw).
+
 ## Nombre de la salida de una glorieta · rama local
 
 - En glorietas grandes, la ventana basada en la distancia a la maniobra podía terminar antes de la salida. El mapa principal ancla el nombre al primer extremo del enlace de salida BMW que visita el trazado. Comprueba los dos extremos y el nombre del callejero, y evita un rótulo duplicado de la misma referencia.

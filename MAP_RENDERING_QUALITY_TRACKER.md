@@ -52,7 +52,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD y Routing, bits `0x180` de la palabra de 17 bits | Sentidos permitidos respecto al orden de la geometría BMW | Flechas discretas junto a cruces y sobre calles próximas de sentido único |
 | BMD grupo 0x20, tipo 5 | Ferrocarril y tranvía. Trazado cotejado en Lorca, Cartagena, Dénia, València y Águilas | Capa ferroviaria fina y discontinua al acercar, por debajo de las carreteras |
 | BMD grupo 0x20, tipo 16 | Ejes hidrográficos cotejados con el IGN, incluidos cauces naturales y artificiales | Trazo continuo azul por debajo de las carreteras |
-| Otros tipos del grupo de líneas | Familias suplementarias sin identificación individual acreditada | Trazo auxiliar |
+| BMD grupo 0x20, tipo 18 | Canales y acequias de trazado regional | Azul propio, bajo las carreteras, con geometría independiente a partir del nivel 9 |
 | BMD superficie 0x01 en nivel 15 | Huellas de edificios cotejadas con fachadas de València | Silueta plana en acercamiento y por debajo de las calles |
 | BMD superficie 0x05 en nivel 15 | Huellas de edificaciones comerciales en el producto comprobado | Silueta de tono cálido en acercamiento y por debajo de las calles |
 | BMD 0xb2 en nivel 15 | Planta simplificada de instalaciones hospitalarias, contrastada con edificios de Catastro | Silueta gris rosada bajo las calles a escala urbana |
@@ -333,6 +333,7 @@ comprobar.
 | Jerarquía, anchos continuos, contornos y cruces al mismo nivel | Implementado | Pruebas sobre anchos y orden de comandos. Comparación de cruces reales en capturas. |
 | Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Las marcas 0x10/0x20 y el nivel de guiado ordenan los cruces. Las bocas con una transición BMW verificable tienen un borde plano. Quedan la presentación en la MGU y las bocas sin correspondencia geométrica confirmada. |
 | Sentidos de circulación | Verificado en PC con muestra regional y contraste municipal | Las flechas siguen la geometría BMW en vista plana e inclinada. Queda validar la representación en la MGU. |
+| Canales lineales | Validado visualmente en PC con muestra regional | Xúquer–Túria, Campo de Cartagena y Eivissa. El canal no sustituye calles de niveles superiores ni ocupa el lugar de los ríos. Pendiente presentación en la MGU. |
 | Capa ferroviaria | Validado visualmente en PC | La clase 5 se distingue de una calle en Dénia, Lorca y Cartagena. La ventana con ferrocarril conserva las carreteras de su padre. |
 | Ferris, mar abierto y puntos portuarios | Validado visualmente en PC con muestra regional | Travesías locales, terminales y anclas distintas para puertos y clubes náuticos. La muestra regional BMD carece de una clase de superficie portuaria verificada. Pendiente presentación en la MGU. |
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
@@ -802,6 +803,38 @@ conservan exactamente las órdenes. En el replay con Node 8.16.2, el p95 de prep
 Segura diurno pasó de 10,34 a 9,45 ms y en el nocturno, de 7,69 a 8,52 ms. Los tiempos se
 midieron en Windows sin IPC ni presentación. Pasaron 760 pruebas y los cinco paquetes Store
 con enlace OAP sintético. Se conserva por hash el marcador y los módulos propios del cuadro.
+
+### Canales y acequias BMW
+
+Se censaron 7.698 teselas del miembro E19 de Europe JOY 2026-4.
+En el grupo lineal 0x20 aparecen los tipos 1, 5, 16 y 18. El tipo 18
+contiene 12 líneas en nivel 9, 38 en nivel 11 y 100 en nivel 13. En
+`bmdLineFClassHierarchyTable` comparte el padre 13 con el tipo 16.
+De los 36 puntos de contraste, 28 quedan a 25 m o menos de un canal
+artificial y otros dos corresponden a la Sèquia Llavanera. Los seis
+restantes tienen un vial más cerca o carecen de coincidencia. El cotejo
+incluye el canal Xúquer–Túria, el del Campo de Cartagena y acequias de
+Eivissa y Alcúdia. La muestra regional examinada sigue sin aportar una
+clase acreditada de fronteras o límites administrativos.
+[Capas vectoriales del BTN del IGN](https://www.ign.es/web/ign/portal/estilos-de-los-servicios-de-teselas-vectoriales).
+
+El navegador lee el tipo 18 de la cartografía BMW y lo pinta debajo de la
+red vial. Su selección independiente recupera la geometría del nivel 9
+cuando falta en los niveles de detalle. La entrada es gradual entre
+zoom 10,8 y 11,8. El trazo usa `#73B2C9` de día y `#578EA8` de noche.
+Se comprobó que la cartografía de calles sigue visible y que un canal
+paralelo deja intactos los caminos y vías de servicio de Routing.
+
+Las capturas comparativas de Xúquer–Túria, Campo de Cartagena y Eivissa
+muestran el mismo encuadre antes y después, de día y de noche. Una cuarta
+captura a zoom 11,6 confirma 102 segmentos visibles por tema con el fundido
+activo. Se usó el auxiliar NDS de producción con un índice de ensayo y
+los blobs regionales BMW. En Windows con Node 8.16.2, 160 cuadros por
+variante registraron 2,01 → 2,10 ms de mediana y 3,39 → 3,42 ms de p95
+en Campo de Cartagena. En la vista regional, 6,75 → 6,82 ms y
+11,50 → 10,38 ms, respectivamente. Son tiempos de órdenes de dibujo con
+las teselas ya leídas. Quedan por medir GPU y presentación en la MGU.
+Pasaron 826 pruebas y la verificación de las diez interfaces.
 
 ### Pasos elevados, subterráneos y calzadas
 
