@@ -674,8 +674,24 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         return Array.from(selection.values());
     }
 
+    function cachedRegionalRoads(ids) {
+        const regions = new Map();
+        for (const id of ids) {
+            const ancestry = tileParents(id), parent = ancestry.pop(), tile = tiles.get(parent);
+            if (!tile || !tile.hasRoadNetwork || regions.get(parent) === false) continue;
+            // Hold the real regional network while none of this window's detailed
+            // cells in the region can replace it. A region uses one level at a time.
+            regions.set(parent, !ancestry.some(key => {
+                const detail = tiles.get(key);
+                return detail && detail.hasRoadNetwork;
+            }));
+        }
+        return Array.from(regions).filter(([, fallback]) => fallback).map(([id]) => id);
+    }
+
     function selectLines(ids, field, minimumLevel, includeAncestors = false) {
-        const regional = ids.filter(id => tileOrigin(id).level === 9);
+        let regional = ids.filter(id => tileOrigin(id).level === 9);
+        if (!regional.length && details.viewRoads && field === 'roads') regional = cachedRegionalRoads(ids);
         if (!regional.length) return selectTiles(ids, field, minimumLevel, includeAncestors);
         const covered = new Set(regional.filter(id => {
             const tile = tiles.get(id);

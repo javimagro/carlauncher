@@ -69,6 +69,61 @@ test('the main map requests the whole regional view before its detailed fallback
     assert.ok(child.requests.at(-1).keys.every(key => tileOrigin(key).level === 11));
 });
 
+test('zooming in retains the regional carriageway until BMW delivers the full-detail pair', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const pose = { ...location, zoom: 10.8, viewport: map }, close = { ...pose, zoom: 12.2 };
+    const cell = level => {
+        const scale = 180 / (2 ** level);
+        return tileId(level, Math.floor(location.longitude / scale), Math.floor(location.latitude / scale));
+    };
+    const highway = offset => ['highway', 40410000 + offset, -3728000, 40410000 + offset, -3672000];
+    const send = (tile, lines) => child.emit('message', { seq: child.requests.at(-1).seq,
+        version: 'test', tiles: [[tile, lines, []]] });
+    const fillCount = zoom => {
+        const cv = new Recorder(1960, 520), fill = pack(styles.roadStyles(zoom, styles.day).highway.ink);
+        engine.draw(cv, false);
+        return Array.from(cv.words()).filter(word => word === fill).length;
+    };
+
+    engine.update(pose, true, 1000);
+    assert.ok(child.requests.at(-1).keys.includes(cell(9)));
+    send(cell(9), [highway(0)]);
+    assert.equal(fillCount(pose.zoom), 1);
+    engine.update(close, true, 1300);
+    assert.ok(child.requests.at(-1).keys.includes(cell(11)));
+    assert.equal(fillCount(close.zoom), 1, 'show the cached regional line while the detailed reader is pending');
+    child.emit('message', { seq: child.requests.at(-1).seq, unavailable: true });
+    assert.equal(fillCount(close.zoom), 1, 'a temporary read failure keeps the same regional road');
+    engine.update(close, true, 6700);
+    send(cell(11), [highway(-135), highway(135)]);
+    assert.equal(fillCount(close.zoom), 2, 'switch to the real pair without also painting the regional line');
+});
+
+test('the main map redraws when a new set of tiles is selected after the camera stops moving', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const wide = { ...location, zoom: 10.8, viewport: map }, close = { ...wide, zoom: 12.2 };
+    engine.update(wide, true, 1000);
+    const first = child.requests.at(-1);
+    const spacing = 180 / (2 ** 11);
+    const detail = tileId(11, Math.floor(location.longitude / spacing), Math.floor(location.latitude / spacing));
+    const region = tileParents(detail).at(-1);
+    const line = offset => ['highway', 40410000 + offset, -3728000, 40410000 + offset, -3672000];
+    child.emit('message', { seq: first.seq, version: 'test',
+        tiles: [[region, [line(0)], []], [detail, [line(-135), line(135)], []]] });
+    const paint = () => {
+        const cv = new Recorder(1960, 520);
+        engine.draw(cv, false);
+        return cv.words().length;
+    };
+    paint();
+    engine.update(close, true, 1150);
+    const early = paint();
+    engine.update(close, true, 1300);
+    assert.notEqual(paint(), early, 'the cached detail can redraw without another reply or another change of camera');
+});
+
 test('the terrain request prioritises cells intersecting the tilted viewport across the date line', t => {
     const child = worker(), engine = createBmwMap(() => {}, () => child);
     t.after(() => engine.close());

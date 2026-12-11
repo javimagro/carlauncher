@@ -297,7 +297,7 @@ function createBmwMap(invalidate, start) {
         },
         draw(cv, night) {
             if (!active) return;
-            const key = windowKey + ':' + source.revision() + ':' + source.modelRevision() + ':' + night;
+            const key = windowKey + ':' + labelCoverage + ':' + source.revision() + ':' + source.modelRevision() + ':' + night;
             if (key !== renderKey) {
                 const colors = night ? dark : day, zoom = camera.zoom;
                 if (recording) recording.reset(); else recording = new Recorder(map.x + map.w, map.y + map.h);

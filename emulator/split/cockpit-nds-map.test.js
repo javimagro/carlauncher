@@ -655,6 +655,31 @@ test('building footprints received later augment retained base terrain', t => {
     assert.deepEqual(visible.map(mesh => mesh.kind), ['land', 'buildingFootprint', 'buildingFootprint', 'commercialFootprint']);
 });
 
+test('only the main map retains a missing region without doubling a region that already has detail', t => {
+    const coarse = [tileId(9, 41, 102), tileId(9, 42, 102)];
+    const detail = [tileId(11, 164, 408), tileId(11, 168, 408)];
+    const road = (longitude, number) => ['highway', 35900000, longitude, 35901000, longitude + 1000, ['', number]];
+    const values = ['coarse-west', 'coarse-east', 'detailed-east'];
+    function replay(viewRoads) {
+        const peer = new EventEmitter(), requests = [];
+        peer.send = request => requests.push(request);
+        peer.kill = () => {};
+        const loader = createMapLoader({ start: () => peer });
+        t.after(() => loader.close());
+        const preferences = { viewRoads };
+        loader.update(coarse, 1000, preferences);
+        peer.emit('message', { seq: requests.at(-1).seq, version: 'test',
+            tiles: [[coarse[0], [road(14500000, values[0])], []],
+                [coarse[1], [road(14800000, values[1])], []]] });
+        loader.update(detail, 1500, preferences);
+        peer.emit('message', { seq: requests.at(-1).seq, version: 'test', incomplete: true,
+            tiles: [[detail[1], [road(14800100, values[2])], []]] });
+        return loader.roads(detail).map(road => road.numberKey).sort();
+    }
+    assert.deepEqual(replay(true), [values[0], values[2]]);
+    assert.deepEqual(replay(false), [values[2]]);
+});
+
 test('detailed terrain can coexist with roads from a coarser tile', t => {
     const worker = new EventEmitter();
     let request;

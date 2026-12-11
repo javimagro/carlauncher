@@ -3183,6 +3183,26 @@ a zoom 14,95 coincide píxel a píxel en ambos temas. Pasaron 831
 pruebas y el contraste de las diez interfaces. Queda medir la
 presentación y el coste de lectura en la MGU.
 
+En una transición del mapa principal de 10,8 a 12,2, la selección
+excluía el nivel 9 antes de recibir la red de detalle. Ahora cada
+región conserva su red BMW en caché mientras ninguna tesela de
+detalle seleccionada tenga una red vial que la sustituya. En ambos
+casos se dibuja un único nivel por región. El búfer de dibujo también
+se invalida cuando cambia la selección geográfica durante la pausa
+de lectura, aunque la cámara se haya detenido y las teselas ya estén
+en caché.
+
+En una repetición con teselas BMW de Ondara, la 0.2.85 dibujó cero
+trazos de autovía durante la espera y después de un error temporal.
+El candidato dibujó 36 en ambos estados. Tras recibir el detalle,
+ambos dibujos coincidieron píxel a píxel de día y de noche. En un
+corte del mismo tramo de la AP-7, la distancia proyectada entre
+calzadas fue de 0,15 px a zoom 10,8, 0,51 px a 12,2, 7,05 px a 16
+y 64,76 px a 19,2. A 16 el relleno forma una banda continua de 17
+píxeles. A 19,2 se distinguen dos rellenos de 21 píxeles cada uno.
+Estas cifras corresponden al rasterizador del simulador y a ese
+tramo. Queda verificar la transición con el renderer de la MGU.
+
 ### Localidades en la vista regional
 
 En Europe JOY 2026-4 E19, los bloques BMD de atributo `0x96` con
