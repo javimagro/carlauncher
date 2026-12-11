@@ -46,7 +46,8 @@ function createAudioOrchestrator(base, config, log, launch = fork) {
         const peer = worker = { child, ready: false, sending: false };
         const deadline = setTimeout(() => child.kill('SIGKILL'), 4000);
         peer.ended = new Promise(resolve => {
-            child.once('close', () => {
+            function exited() {
+                if (worker !== peer) return;
                 clearTimeout(deadline);
                 worker = null;
                 // Node removes its socket on graceful close. A crashed worker
@@ -57,9 +58,12 @@ function createAudioOrchestrator(base, config, log, launch = fork) {
                     resolve();
                     retry();
                 });
-            });
+            }
+            // With IPC and ignored stdio, an explicit disconnect can
+            // produce exit without close on both Node 8 and later runtimes.
+            child.once('exit', exited);
+            child.on('error', () => { if (!child.pid) exited(); });
         });
-        child.on('error', () => {}); // Spawn failures are followed by close.
         child.on('message', value => {
             if (worker !== peer || closing || !value) return;
             if (value.path === address && !peer.ready) {
