@@ -638,6 +638,55 @@ for (const provider of ['openai', 'gemini']) {
     });
 }
 
+test('Gemini suppresses the interrupted turn until its final marker while input continues', async () => {
+    const server = new WS.Server({ port: 0, host: '127.0.0.1' });
+    await new Promise(resolve => server.on('listening', resolve));
+    const sent = [], received = [];
+    let peer;
+    server.on('connection', socket => {
+        peer = socket;
+        peer.on('message', data => sent.push(JSON.parse(String(data))));
+    });
+    class LocalSocket extends WS { constructor() { super('ws://127.0.0.1:' + server.address().port); } }
+    const session = start({ provider: 'gemini', voice: 'Kore', key: fakeKey, audio: true, live: true },
+        event => received.push(event), { WebSocket: LocalSocket });
+    const send = value => peer.send(JSON.stringify(value));
+    function audio(data) {
+        send({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data } }] } } });
+    }
+    const original = Buffer.alloc(480, 1).toString('base64');
+    const interrupted = Buffer.alloc(480, 2).toString('base64');
+    const fresh = Buffer.alloc(480, 3).toString('base64');
+    try {
+        await until(() => sent.length === 1);
+        send({ setupComplete: {} });
+        await until(() => received.length === 1);
+        assert(session.beginAudio());
+        audio(original);
+        await until(() => received.some(event => event.type === 'audio'));
+        send({ serverContent: { interrupted: true } });
+        await until(() => received.some(event => event.type === 'interrupt'));
+        session.audio(Buffer.alloc(480));
+        await until(() => sent.length === 2);
+        audio(interrupted);
+        send({ voiceActivity: { type: 'ACTIVITY_END' } });
+        send({ serverContent: { turnComplete: true } });
+        audio(fresh);
+        send({ serverContent: { turnComplete: true } });
+        await until(() => received.some(event => event.data === fresh) && received.at(-1).type === 'turn');
+        assert.deepEqual(received.map(event => event.type), ['ready', 'audio', 'interrupt', 'speech-end', 'audio', 'turn']);
+        assert.deepEqual(received.filter(event => event.type === 'audio').map(event => event.data), [original, fresh]);
+
+        audio(original);
+        await until(() => received.filter(event => event.data === original).length === 2);
+        send({ serverContent: { interrupted: true, turnComplete: true } });
+        audio(fresh);
+        send({ serverContent: { turnComplete: true } });
+        await until(() => received.filter(event => event.data === fresh).length === 2 && received.at(-1).type === 'turn');
+        assert.deepEqual(received.slice(-4).map(event => event.type), ['audio', 'interrupt', 'audio', 'turn']);
+    } finally { session.close(); if (peer) peer.terminate(); await new Promise(resolve => server.close(resolve)); }
+});
+
 test('live voice stops on hiding and an unavailable MGU microphone never opens a cloud session', async () => {
     const config = createConfig(); await config.ready; await config.update({ key: fakeKey });
     let receives, audioEvents, peers = 0, audioClosed = 0; const sent = [];

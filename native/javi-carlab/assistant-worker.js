@@ -12,7 +12,7 @@ function start(config, emit, dependencies) {
     const socket = new WS(connect.url, { headers: connect.headers, lookup: dependencies.lookup,
         handshakeTimeout: 12000, maxPayload: 256 * 1024, perMessageDeflate: false, followRedirects: false });
     let ended = false, ready = false, phase = 'idle', responseEnded = false, hadTools = false, count = 0, idle, timeout;
-    let lastResponseId;
+    let lastResponseId, discardingGeminiTurn = false;
     const pending = new Map(), seen = new Set();
     function close() {
         if (ended) return; ended = true; clearTimeout(idle); clearTimeout(timeout); pending.clear();
@@ -74,7 +74,15 @@ function start(config, emit, dependencies) {
                 }
                 if (event.type === 'speech-end') { phase = 'waiting'; emit(event); continue; }
                 if (event.type === 'interrupt') {
-                    if (config.provider === 'gemini' && phase !== 'recording') interrupt(event);
+                    if (config.provider === 'gemini') {
+                        if (!discardingGeminiTurn && phase !== 'recording') interrupt(event);
+                        discardingGeminiTurn = !event.turnComplete;
+                    }
+                    continue;
+                }
+                // The completion marker still belongs to the interrupted turn.
+                if (discardingGeminiTurn && event.type !== 'input') {
+                    if (event.type === 'turn') discardingGeminiTurn = false;
                     continue;
                 }
                 if (config.provider === 'gemini' && phase === 'listening' &&

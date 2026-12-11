@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Cierre tardío de una respuesta interrumpida en Gemini Live
+
+- La señal de interrupción podía devolver la sesión a escucha antes de llegar el cierre del turno cancelado. Su audio y su cierre podían entrar como parte de la nueva respuesta, incluso si ya había terminado la intervención siguiente.
+- La sesión conserva la captura y los eventos de actividad. Descarta los mensajes de la respuesta anterior hasta su marca de fin. La regresión usa un WebSocket local con señales separadas y combinadas. [Protocolo de Gemini Live](https://aistudio.google.com/api-reference/live#BidiGenerateContentServerContent)
+
 ## 2026-12-11 · Silencio con ruido de fondo durante la escucha
 
 - El nivel PCM podía reiniciar la espera de diez segundos aunque el proveedor no hubiera señalado voz. Se reproduce con ambos proveedores simulados mediante bloques que superaban el umbral anterior.

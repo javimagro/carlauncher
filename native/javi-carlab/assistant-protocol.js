@@ -68,7 +68,7 @@ function events(provider, message) {
         if (message.voiceActivity && message.voiceActivity.type === 'ACTIVITY_START') out.push({ type: 'speech-start' });
         if (message.voiceActivity && message.voiceActivity.type === 'ACTIVITY_END') out.push({ type: 'speech-end' });
         const content = message.serverContent || {};
-        if (content.interrupted) return out.concat({ type: 'interrupt' });
+        if (content.interrupted) return out.concat({ type: 'interrupt', turnComplete: content.turnComplete === true });
         if (content.outputTranscription && content.outputTranscription.text) out.push({ type: 'text', text: content.outputTranscription.text });
         if (content.inputTranscription && content.inputTranscription.text) out.push({ type: 'input', text: content.inputTranscription.text });
         const parts = content.modelTurn && content.modelTurn.parts || [];
