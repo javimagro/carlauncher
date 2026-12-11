@@ -52,6 +52,7 @@
 - Con la barra en el panel izquierdo, la altura útil del mapa es 468 o 520 px. El tamaño de los botones de guiado se limita al espacio disponible sobre la llegada. En la variante baja, la burbuja de retención se aparta del radar y de la flecha del coche cuando coinciden los avisos. Los rótulos usan la misma posición.
 - Integración local sobre `36677e9` con los cambios recientes de Tiempo, Ajustes y brújula. Pasaron 890 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 emulator/split/*.test.js`. Los diez módulos modificados cargaron con Node 8.16.2. Se revisaron las capturas a 1960 × 520 y 1960 × 572, incluido guiado con radar y retención simultáneos. Queda comprobar en el i4 el tamaño de la proyección y la disposición que negocia Android Auto.
 - En la rama de mapa principal el aviso desplazado usa el mismo rectángulo para dibujo, rótulos y toque. La regresión comprueba la región oculta y su liberación al retirar el radar en ambos perfiles. Pasaron 908 de 909 pruebas en la suite integrada. El arranque del motor agotó cinco segundos en Windows y pasó en 2,98 s al repetirlo aislado.
+- El servidor de simulación envía el estado de visibilidad al mostrar u ocultar la capa de BMWLauncher. Antes dibujaba la pantalla sin confirmar la capa y Ajustes ignoraba el toque. En el navegador se abrió el selector desde la barra izquierda, se seleccionó AA sin teléfono y se volvió a Datos del coche.
 
 ## Ajustes, destinos, Tiempo y brújula
 
