@@ -488,6 +488,7 @@ test('navigation cancels a pending media focus acquisition after a call', async 
 
     policy.update({ navigation: true });
     firstFocusReady();
+    radio.stdin.write(pcm(-14000));
     await delay(120);
     assert.equal(opened, 0, 'a late lease must not open PCM during the new locution');
     assert(releases >= 1);
@@ -495,6 +496,11 @@ test('navigation cancels a pending media focus acquisition after a call', async 
     assert.equal(policy.snapshot().radar, false);
 
     policy.update({ navigation: false });
+    await delay(120);
+    assert.equal(acquisitions, 1, 'samples from before and during the locution must not reopen ALSA');
+    assert.deepEqual(played, []);
+
+    radio.stdin.write(pcm(8000));
     for (let i = 0; i < 80 && !played.length; i++) await delay(15);
     assert.equal(acquisitions, 2);
     assert.equal(opened, 1);

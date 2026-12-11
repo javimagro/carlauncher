@@ -247,7 +247,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                     failed = false;
                 }
                 peer.frames += length / 4;
-                if (!failed && clock() >= retryAt &&
+                if ((!policy.navigation || sink) && !failed && clock() >= retryAt &&
                     !mix.push(role, frames.slice(at + 4, at + 4 + length))) { socket.destroy(); return; }
                 at += 4 + length;
             }
@@ -269,6 +269,8 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         const interruptedOpen = startsNavigation && sink && !sink.isReady();
         if (cutMedia || !policy.output || interruptedOpen) retire();
         else if (startsNavigation || (lastCue ? !policy[lastCue] : programmeChanged)) flushOutput();
+        // Wait for live PCM after the locution if there was no active output.
+        if (startsNavigation && !sink && policy.programme) mix.remove(policy.programme);
         for (const [name, peer] of peers) {
             const interrupted = isCue(name) ? !policy.output || !policy[name] : peer.drain && !policy.output;
             if (!peer.done && interrupted) {

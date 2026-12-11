@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Recuperación del directo después de una locución
+
+- Mientras esperaba el fin de una locución para abrir la salida, el mezclador seguía guardando PCM del programa. La regresión reproduce la apertura de ALSA con esas muestras después de la locución, aunque el decodificador todavía no haya entregado audio nuevo.
+- Si no hay salida activa, se descarta la cola anterior y el PCM que llega durante la espera. El reloj por fuente sigue contando las muestras recibidas. La reapertura requiere PCM nuevo, mientras una salida activa conserva la atenuación durante la locución.
+
 ## 2026-12-11 · Locución durante la recuperación de medios
 
 - Al colgar, la radio podía pedir foco. Si empezaba una locución antes de la respuesta de iDrive, la concesión tardía todavía abría PCM durante el guiado.
