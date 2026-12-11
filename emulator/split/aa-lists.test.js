@@ -41,7 +41,7 @@ test('recognizes the measured Maps list structure but rejects the keyboard, map 
 });
 
 test('samples the list and the keyboard at both panel sizes', () => {
-    for (const [width, height] of [[1038, 512], [1038, 564], [1152, 568], [1072, 528], [1026, 558], [1022, 504], [920, 500], [966, 476], [912, 496], [948, 468], [840, 456], [938, 462], [984, 534]]) {
+    for (const [width, height] of [[1038, 464], [1038, 516], [1038, 512], [1038, 564], [1152, 568], [1072, 528], [1026, 558], [1022, 504], [920, 500], [966, 476], [912, 496], [948, 468], [840, 456], [938, 462], [984, 534]]) {
         const picture = rows => {
             const image = Buffer.alloc(width * height, 235);
             const xAt = x => Math.floor((x + 0.5) * width / geometry.width);

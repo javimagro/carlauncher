@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Encuadre y toque de Android Auto con la barra inferior
+
+- Al quedar la barra debajo del mapa, el panel pasó de 1038 × 512 y 1038 × 564 a 1038 × 464 y 1038 × 516. El formato anterior dejaba unos 96 y 87 píxeles lógicos sin imagen, respectivamente. El mapeo táctil reutilizaba el origen vertical del fotograma codificado y podía desplazar o descartar toques cerca del borde superior.
+- El puente 1.0.9 negocia el tamaño del panel en ambos perfiles. El cliente conserva el recorte correspondiente si Store ha instalado el puente y sigue cargada una versión anterior. Los toques del contenido negociado se traducen desde la imagen visible al relay MAIN. Pendiente cotejar teclado, bordes y arrastres con el teléfono real. [Geometría de Android Auto](ANDROID-AUTO-MGU21.md#panel-izquierdo-con-barra-inferior).
+- Compilación con Zig 0.14.1 para Linux x86-64 y GLIBC 2.17, con avisos como errores. El modelo nativo pasó 421 comprobaciones. Se verificaron la carga en Node 8.16.2, las esquinas y el centro de ambos perfiles y el contrato de empaquetado Store.
+
 ## 2026-12-11 · Ficha de lugares con el diseño de Carlinkit
 
 - Se cotejó la ficha con el layout y las capturas de BMWLauncher para

@@ -2,13 +2,12 @@
 
 const { viewport, contains } = require('./drivehub-state');
 const { mapInputPoint } = require('./aa-frame');
+const { contentPoint } = require('./aa-input');
 const { layout, menuActions, showsConnectionWait, showsRecovery } = require('./aa-view');
 
 function touchPoint(frame, box, x, y, clamp) {
     const point = frame && frame.geometry && mapInputPoint(box, x, y, clamp, frame.geometry);
-    // The MAIN touch relay uses the content origin horizontally. The native
-    // vertical calibration still expects a position on the decoded frame.
-    return point && { x: point.contentX, y: point.y };
+    return point && contentPoint(point, frame.geometry);
 }
 
 // Only assigns UI regions. The adapter owns transport, capture and BMW focus.

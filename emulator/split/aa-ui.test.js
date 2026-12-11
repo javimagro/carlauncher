@@ -8,6 +8,7 @@ const { drawAA, drawSettings, drawMenu, layout, menuActions, connectionAnimation
 const { map, home, viewport, preconditioningButton, energyBar } = require('../../native/javi-carlab/drivehub-state');
 const formerDiagnosticsButton = { x: map.x + map.w - 186, y: map.y + 10 };
 const { geometry, resolveGeometry, fitGeometry } = require('../../native/javi-carlab/aa-frame');
+const { mapFramePoint } = require('../../native/javi-carlab/aa-input');
 const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
 function fixture() {
     const calls = [], state = { state: 'playing', inputReady: true }; let change;
@@ -178,7 +179,7 @@ test('a radar uses free AA margins and reserves space at full size with matching
         tap(f.ui, { x: bx, y: by, w: bw, h: bh });
         assert.equal(f.calls.filter(v => v[0] === 'touch').length, before);
         f.ui.touch('down', x + w / 2, y + h / 2);
-        assert.deepEqual(f.calls.at(-1), ['touch', 'down', { x: dimensions.w / 2, y: dimensions.y + dimensions.h / 2 }]);
+        assert.deepEqual(f.calls.at(-1), ['touch', 'down', { x: dimensions.w / 2, y: (dimensions.x ? 248 : dimensions.y) + dimensions.h / 2 }]);
         recordAA(f.ui, 1001, box, alert);
         assert.equal(f.calls.at(-1)[1], 'down');
         recordAA(f.ui, 1002, box);
@@ -349,19 +350,23 @@ test('AA sends bounded content coordinates, owns a gesture, and releases it befo
     assert.equal(f.ui.controller({ knob: 100 }), false); f.ui.close();
 });
 
-test('AA removes the left video margin from touch coordinates on both negotiated MAIN profiles', () => {
-    for (const [left, width] of [[376, 1168], [312, 1296]]) {
-        const f = fixture(), selected = resolveGeometry({ display: 'MAIN', confirmed: true, x: left, y: 250, w: width, h: 580 });
+test('AA maps negotiated video corners and centre into the relay from the box it draws', () => {
+    for (const [w, h, x, y] of [[1038, 464, 440, 308], [1038, 516, 440, 282], [1312, 712, 304, 184]]) {
+        const f = fixture(), selected = resolveGeometry({ display: 'MAIN', confirmed: true, x, y, w, h });
         f.frame({ id: 7, geometry: selected }); f.ui.update(true, false, true);
         const draws = [], cv = { roundRect() {}, text() {}, video(...args) { draws.push(args); } };
         drawAA(cv, f.ui, true);
-        const box = fitGeometry(layout.content, selected), y = box.y + box.scale / 4;
+        const box = fitGeometry(layout.content, selected);
         assert.deepEqual(draws, [[7, box.x, box.y, box.w, box.h]]);
-        f.ui.touch('down', box.x + box.scale / 4, y);
-        f.ui.touch('move', box.x + box.w + 20, y);
-        f.ui.touch('up', box.x + box.w - box.scale / 4, y);
-        assert.deepEqual(f.calls.filter(x => x[0] === 'touch').map(x => x.slice(1)), [
-            ['down', { x: 0, y: 250 }], ['move', { x: width - 1, y: 250 }], ['up', { x: width - 1, y: 250 }]
+        f.ui.touch('down', box.x + box.scale / 4, box.y + box.scale / 4);
+        f.ui.touch('move', box.x + box.w / 2 + box.scale / 4, box.y + box.h / 2 + box.scale / 4);
+        f.ui.touch('up', box.x + box.w + 20, box.y + box.h + 20);
+        const input = f.calls.filter(call => call[0] === 'touch');
+        assert.deepEqual(input.map(call => call[1]), ['down', 'move', 'up']);
+        assert.deepEqual(input.map(call => mapFramePoint(call[2])), [
+            { x: 120, y: 0 },
+            { x: Math.round(120 + w / 2 * 1.4375), y: Math.round(Math.min(h, 584) / 2 * 1.4375) },
+            { x: Math.round(120 + (w - 1) * 1.4375), y: Math.round((Math.min(h, 584) - 1) * 1.4375) }
         ]);
         f.ui.close();
     }

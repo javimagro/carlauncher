@@ -1,13 +1,20 @@
 'use strict';
 
-// Verified MGU21 MAIN profile. X is relative to projected content. Y uses
-// the 1080-line decoded frame, with the native protocol origin at y=248.
+const relayTop = 248;
+const relayHeight = 584;
+// MAIN uses the origin of the active content in X. Y is expressed in
+// the coordinates of the original relay, whose active rows start at 248.
+function contentPoint(point, geometry) {
+    const y = geometry.x === 0 ? point.y : relayTop +
+        Math.floor(point.contentY * Math.min(1, relayHeight / geometry.h));
+    return { x: point.contentX, y };
+}
 function mapFramePoint(point) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
-        point.x < 0 || point.x >= 1920 || point.y < 248 || point.y >= 832) return null;
+        point.x < 0 || point.x >= 1920 || point.y < relayTop || point.y >= relayTop + relayHeight) return null;
     return {
         x: Math.min(2879, Math.round(120 + point.x * 1.4375)),
-        y: Math.min(839, Math.round((point.y - 248) * 1.4375))
+        y: Math.min(839, Math.round((point.y - relayTop) * 1.4375))
     };
 }
 
@@ -148,4 +155,4 @@ function createInput(options) {
     };
 }
 
-module.exports = { createInput, mapFramePoint, touchPdu };
+module.exports = { createInput, contentPoint, mapFramePoint, touchPdu };
