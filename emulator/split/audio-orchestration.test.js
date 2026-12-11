@@ -180,19 +180,26 @@ test('the mixer sends PCM to the packaged Linux ALSA helper and releases it on a
         const policy = createAudioPolicy(value => mixer.update(value));
         policy.update({ visible: true, navigation: false });
         const until = Date.now() + 2300;
-        let reports = '';
+        let reports = '', capturedBytes = 0;
         tv.stdout.on('data', bytes => { reports += bytes; });
-        while (!reports.includes('pcm ') && Date.now() < until) {
+        while ((!reports.includes('pcm ') || capturedBytes < block) && Date.now() < until) {
             tv.stdin.write(pcm(12000));
             await delay(20);
+            const info = await fs.stat(capture).catch(error => {
+                if (error.code !== 'ENOENT') throw error;
+            });
+            capturedBytes = info ? info.size : 0;
         }
         assert.match(reports, /pcm \d+ 0/);
+        assert(capturedBytes >= block, 'ALSA file plugin did not write a complete PCM block');
         policy.update({ call: true });
         assert(nativeExit);
         await nativeExit;
         const captured = await fs.readFile(capture);
-        assert(captured.length >= block);
         assert(captured.readInt16LE(2) > 0);
+        tv.stdin.write(pcm(26000));
+        await delay(100);
+        assert.equal((await fs.stat(capture)).size, captured.length);
     });
 
 test('native read-only observer derives calls and selected navigation sources, and ignores late reports', async () => {
