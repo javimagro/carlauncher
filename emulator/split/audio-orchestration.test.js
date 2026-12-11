@@ -279,7 +279,7 @@ test('a closed mixer socket cannot confirm the delivery of a cue', async t => {
     assert.equal(result, 'unavailable');
 });
 
-test('the packaged Linux output handles a call and a real radar waveform can recover after busy focus',
+test('the packaged Linux output recovers a failed device, handles a call and delivers the real gong',
     { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
         const { spawn } = require('node:child_process');
         const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-alsa-'));
@@ -287,10 +287,12 @@ test('the packaged Linux output handles a call and a real radar waveform can rec
         const config = path.join(folder, 'asound.conf');
         const ducked = path.join(folder, 'ducked.raw'), duckedConfig = path.join(folder, 'ducked.conf');
         const fileDevice = output => 'pcm.verify { type file slave.pcm { type null } file "' + output + '" format raw }\n';
-        await Promise.all([fs.writeFile(config, fileDevice(capture)), fs.writeFile(duckedConfig, fileDevice(ducked))]);
+        const recovered = path.join(folder, 'recovered.raw'), recoveryConfig = path.join(folder, 'recovered.conf');
+        await Promise.all([fs.writeFile(config, fileDevice(capture)), fs.writeFile(duckedConfig, fileDevice(ducked)),
+            fs.writeFile(recoveryConfig, fileDevice(recovered))]);
         let alsaConfig = config, focusStarts = 0;
         const helper = path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm');
-        let nativeExit, busy = false;
+        let nativeDevice, nativeExit, busy = false;
         const failures = [];
         const mixer = serve(address, { command: '/lib64/ld-linux-x86-64.so.2', handshake: true, args: [helper, 'verify'],
             bmwFocus: true, createFocus: () => ({
@@ -299,6 +301,7 @@ test('the packaged Linux output handles a call and a real radar waveform can rec
             }) },
             (command, args, options) => {
                 const child = spawn(command, args, { ...options, env: { ...options.env, ALSA_CONFIG_PATH: alsaConfig } });
+                nativeDevice = child;
                 nativeExit = once(child, 'close');
                 return child;
             }, status => failures.push(status));
@@ -332,15 +335,28 @@ test('the packaged Linux output handles a call and a real radar waveform can rec
         await unduckedExit;
         await waitForPcm(ducked);
         assert.equal(focusStarts, 1, 'a locution reopens ALSA without a new focus request');
-        policy.update({ call: true, navigation: false });
+        const attenuated = await fs.readFile(ducked);
+        assert(attenuated.readInt16LE(block - 2) > 0);
+        for (let at = 0; at + 1 < attenuated.length; at += 2)
+            assert(Math.abs(attenuated.readInt16LE(at)) <= 3900, 'media samples stay at or below 25% of normal amplitude');
+
+        const interrupted = nativeExit;
+        alsaConfig = recoveryConfig; reports = '';
+        policy.update({ navigation: false });
+        assert(nativeDevice.kill('SIGKILL'));
+        await interrupted;
+        await waitForPcm(recovered);
+        assert.equal(focusStarts, 2);
+        assert.equal(tv.exitCode, null, 'TDT continues through replacement of the native helper');
+        assert.deepEqual(failures, ['audio-unavailable']);
+
+        policy.update({ call: true });
         await nativeExit;
-        const captured = await fs.readFile(ducked);
+        const captured = await fs.readFile(recovered);
         assert(captured.readInt16LE(block - 2) > 0);
-        for (let at = 0; at + 1 < captured.length; at += 2)
-            assert(Math.abs(captured.readInt16LE(at)) <= 3900, 'media samples stay at or below 25% of normal amplitude');
         tv.stdin.write(pcm(26000));
         await delay(100);
-        assert.equal((await fs.stat(ducked)).size, captured.length);
+        assert.equal((await fs.stat(recovered)).size, captured.length);
 
         tv.kill();
         await fs.unlink(capture);
@@ -355,8 +371,9 @@ test('the packaged Linux output handles a call and a real radar waveform can rec
             return new Promise(resolve => assert(chime.play(false, resolve)));
         }
         busy = true;
+        const attempts = focusStarts;
         assert.equal(await gong(), 'output');
-        assert.deepEqual(failures, ['audio-focus-error']);
+        assert.equal(focusStarts, attempts + 1);
         await assert.rejects(fs.stat(capture), { code: 'ENOENT' });
         busy = false;
         await delay(1050);
@@ -369,11 +386,11 @@ test('the packaged Linux output handles a call and a real radar waveform can rec
         assert(maximum > 100, 'actual radar PCM reached ALSA');
     });
 
-test('media resumes after native focus loss without replaying what arrived during backoff', async t => {
+async function checkMediaRecovery(t, failDevice) {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-focus-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-focus-' + randomUUID() : path.join(folder, 'a.sock');
-    let attempts = 0, lost, launches = 0;
-    const written = [];
+    let attempts = 0, lost, stall, launches = 0;
+    const written = [], reports = [];
     const mixer = serve(address, { bmwFocus: true, handshake: true, createFocus(notify) {
         return {
             start() { attempts++; lost = notify; return Promise.resolve(); },
@@ -384,10 +401,11 @@ test('media resumes after native focus loss without replaying what arrived durin
         const peer = Object.assign(new EventEmitter(), { exitCode: null,
             stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
         peer.kill = () => { peer.exitCode = 0; };
+        stall = () => { peer.exitCode = 8; peer.emit('close', 8); };
         peer.stdin.on('data', frame => written.push(frame.readInt16LE(block - 2)));
         setImmediate(() => peer.stdout.write('ready\n'));
         return peer;
-    });
+    }, status => reports.push(status));
     await new Promise((resolve, reject) => {
         mixer.onError(reject);
         mixer.start(resolve);
@@ -402,12 +420,15 @@ test('media resumes after native focus loss without replaying what arrived durin
     while (!written.length && Date.now() < initialDeadline) await delay(20);
     assert(written[0] > 0);
 
-    lost('lost');
+    if (failDevice) stall();
+    else lost('lost');
     radio.stdin.write(pcm(-32000));
     await delay(200);
     assert.equal(launches, 1);
     assert.equal(attempts, 1);
     assert.equal(written.length, 1);
+    assert.deepEqual(reports, [failDevice ? 'audio-stall' : 'audio-focus-lost']);
+    assert.equal(radio.exitCode, null, 'the outage must not close the live producer');
     const recoveryDeadline = Date.now() + 2500;
     while (written.length === 1 && Date.now() < recoveryDeadline) {
         radio.stdin.write(pcm(8000));
@@ -417,7 +438,10 @@ test('media resumes after native focus loss without replaying what arrived durin
     assert.equal(launches, 2);
     assert(written[1] > 0);
     assert.equal(radio.exitCode, null, 'radio producer kept its socket and decoder');
-});
+}
+
+test('media resumes after native focus loss without replaying what arrived during backoff', t => checkMediaRecovery(t, false));
+test('media resumes after a stalled PCM helper without closing the producer or replaying old audio', t => checkMediaRecovery(t, true));
 
 test('native read-only observer derives calls and selected navigation sources, and ignores late reports', async () => {
     const listed = { amError: 'E_OK', listMainSources: [

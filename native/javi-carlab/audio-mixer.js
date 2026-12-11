@@ -8,7 +8,8 @@ const { spawn } = require('child_process');
 const playAudio = require('./tdt-audio');
 const { sources } = require('./audio-policy');
 const { createMix, block } = require('./audio-mix');
-const focusBackoff = [1000, 2500, 5000];
+const recoveryBackoff = [1000, 2500, 5000];
+const temporaryOutputErrors = new Set(['audio-unavailable', 'audio-pipe', 'audio-stall', 'audio-write', 'audio-timeout']);
 const isCue = name => name === 'assistant' || name === 'radar';
 
 function serve(socketPath, config, launch = spawn, report = () => {}) {
@@ -16,7 +17,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
     let clockInput;
     let policy = { output: false, media: 0, assistant: false, radar: false };
     let sink, previous, idle = 0, failed = false, closed = false, timer;
-    let focusAttempts = 0, retryAt = 0, readyAt, failedAt = 0, lastReportAt = -Infinity;
+    let recoveryAttempts = 0, retryAt = 0, readyAt, failedAt = 0, lastReportAt = -Infinity;
     let frames = 0, tvRanges = [], lastCue;
     function resetClock() {
         tvRanges = [];
@@ -65,11 +66,12 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
     function outputError(status, reason) {
         if (!/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(status)) return;
         const focusError = status.indexOf('audio-focus-') === 0;
-        const canRetry = focusError && ['lost', 'busy', 'read'].includes(reason) &&
-            policy.media > 0 && (peers.has('radio') || peers.has('tv')) && focusAttempts < focusBackoff.length;
+        const recoverable = focusError ? ['lost', 'busy', 'read'].includes(reason) : temporaryOutputErrors.has(status);
+        const canRetry = recoverable && policy.media > 0 && (peers.has('radio') || peers.has('tv')) &&
+            recoveryAttempts < recoveryBackoff.length;
         failed = !canRetry;
         failedAt = clock();
-        if (canRetry) retryAt = failedAt + focusBackoff[focusAttempts++];
+        if (canRetry) retryAt = failedAt + recoveryBackoff[recoveryAttempts++];
         if (failedAt - lastReportAt >= 15000) {
             lastReportAt = failedAt;
             report(status);
@@ -78,9 +80,8 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         retire();
         for (const [name, peer] of peers) {
             if (peer.socket.destroyed || peer.done) continue;
-            if (focusError && (name === 'radio' || name === 'tv')) {
-                if (!canRetry) peer.socket.end('focus-lost\n');
-            } else peer.socket.end('failed\n');
+            if (canRetry && !isCue(name)) continue;
+            peer.socket.end(focusError && !isCue(name) ? 'focus-lost\n' : 'failed\n');
         }
     }
     function pump() {
@@ -99,7 +100,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
             if (sink && !sink.isReady()) clockInput.emit('data', Buffer.alloc(0));
             if (sink && sink.isReady()) {
                 if (readyAt === undefined) readyAt = clock();
-                if (focusAttempts && clock() - readyAt >= 5000) focusAttempts = 0;
+                if (recoveryAttempts && clock() - readyAt >= 5000) recoveryAttempts = 0;
                 const frame = mix.render();
                 if (frame) {
                     const { media, mediaFrames, foreground } = mix.snapshot();
@@ -163,7 +164,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                 peers.set(role, peer);
                 if ((role === 'tv' || role === 'radio') && failed) {
                     failed = false;
-                    focusAttempts = retryAt = 0;
+                    recoveryAttempts = retryAt = 0;
                 }
                 socket.write('ready\n');
                 bytes = bytes.slice(1);
@@ -205,7 +206,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         mix.update(value);
         if (wake) {
             failed = false;
-            focusAttempts = retryAt = 0;
+            recoveryAttempts = retryAt = 0;
         }
         if (cutMedia || !policy.output) retire();
         else if (startsNavigation || lastCue && !policy[lastCue]) flushOutput();

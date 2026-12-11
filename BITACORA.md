@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Recuperación de la salida PCM de Radio y TDT
+
+- Al atascarse el auxiliar PCM con código 8, el mezclador cerraba la conexión de Radio y TDT. Se reprodujo el cierre con un fallo simulado y muestras identificables enviadas durante la espera.
+- Los fallos recuperables de escritura o del proceso de salida conservan los productores y reutilizan los reintentos de foco. El mezclador descarta muestras antiguas y retira avisos y respuestas de voz interrumpidos. La nueva salida vuelve a pedir foco cuando la política lo permite.
+- Las pruebas comprueban que Radio conserva la conexión, que el audio enviado durante la espera se descarta y que TDT vuelve a escribir PCM tras terminar el auxiliar ALSA de prueba. Queda verificar la recuperación audible en SmartX.
+
 ## 2026-12-11 · Retirada confirmada de la prueba de audio BMW
 
 - Al salir de «Prueba BMW · 30 s», la tarjeta dejaba de considerarla activa al cursar el cierre. La salida común podía reanudarse mientras BMW todavía tenía conectada la ruta de prueba.
