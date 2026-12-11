@@ -45,11 +45,19 @@
 - El ferri comparte el punteado entre piezas de la misma referencia BMW con un extremo exacto y no ambiguo. En cuatro travesías de Dénia se conservan todos los segmentos. El guion más largo pasa de 11,54 a 6 px lógicos. El ensayo local separa ese defecto de las lecturas agrupadas que agotaron su plazo.
 - El mapa principal conserva las teselas completas si una lectura nativa se interrumpe a mitad de un paquete. La repetición de Dénia reintenta ocho de doce claves y conserva cuatro registros verificados. El resultado completo coincide en los dos temas.
 
+## Barra inferior bajo el mapa · revisión local de 0.2.85
+
+- «Mueve la barra a la derecha y ajusta el mapa del cuadro» (659b9fa) seguía definiendo la posición publicada. El cambio posterior a la izquierda estaba en la copia de diseño. Se recupera en el panel central la barra con batería, autonomía, Inicio, precalentamiento y ajustes. Las tarjetas derechas vuelven a ocupar toda su altura.
+- Se recuperaron el selector con cierre circular, la espera animada al seleccionar AA sin adaptador, el fundido del aviso antes de abrir un panel y el desplazamiento de Datos del coche con letra mayor y acceso por Ajustes.
+- Con la barra en el panel izquierdo, la altura útil del mapa es 468 o 520 px. El tamaño de los botones de guiado se limita al espacio disponible sobre la llegada. En la variante baja, la burbuja de retención se aparta del radar y de la flecha del coche cuando coinciden los avisos. Los rótulos usan la misma posición.
+- Integración local sobre `36677e9` con los cambios recientes de Tiempo, Ajustes y brújula. Pasaron 890 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 emulator/split/*.test.js`. Los diez módulos modificados cargaron con Node 8.16.2. Se revisaron las capturas a 1960 × 520 y 1960 × 572, incluido guiado con radar y retención simultáneos. Queda comprobar en el i4 el tamaño de la proyección y la disposición que negocia Android Auto.
+- En la rama de mapa principal el aviso desplazado usa el mismo rectángulo para dibujo, rótulos y toque. La regresión comprueba la región oculta y su liberación al retirar el radar en ambos perfiles. Pasaron 908 de 909 pruebas en la suite integrada. El arranque del motor agotó cinco segundos en Windows y pasó en 2,98 s al repetirlo aislado.
+
 ## Ajustes, destinos, Tiempo y brújula
 
 - Ajustes, Asistente y Destinos guardados dibujan las opciones sobre la superficie de la tarjeta y señalan el foco con un punto. Las funciones de proveedor, clave y voz conservan sus propios controles.
 - Las categorías de puntos de interés se reúnen en ocho filas. El interruptor de cada grupo aplica la misma visibilidad a todos sus tipos BMW y conserva sus marcadores individuales. Los valores antiguos distintos dentro de un grupo se muestran como estado parcial. Bibliotecas y centros culturales quedan dentro de «Cultura y turismo».
-- La salida y la puesta del sol se alinean con el borde derecho de la previsión. Cada hora se centra bajo su título. Los avisos ajustan las líneas con un margen simétrico y centran cada una dentro del recuadro.
+- La salida y la puesta del sol se alinean con el borde derecho de la previsión. Cada hora se centra bajo su título. Las temperaturas y la probabilidad de lluvia se sitúan siete píxeles lógicos más abajo en las previsiones de horas y días. Los avisos ajustan las líneas con un margen simétrico y centran cada una dentro del recuadro.
 - La brújula de la central toma la orientación de la cámara y usa una punta roja para el norte. Las regresiones cubren los cuatro rumbos cardinales, el foco y el gesto de los grupos de POI, y la alineación de las horas y los avisos. Pendiente comprobar la lectura y el mando en el i4.
 
 ## Ajustes · espacio entre filas y filtros POI del mapa BMW

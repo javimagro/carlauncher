@@ -30,11 +30,11 @@ function duration(seconds) {
     const n = Math.ceil(seconds / 60);
     return n >= 60 ? Math.floor(n / 60) + ' h y ' + n % 60 + ' min' : n + ' min';
 }
-function trafficBadge(cv, traffic) {
+function trafficBadge(cv, traffic, box = layout.etaTraffic()) {
     const label = traffic && trafficLabels[traffic.detail || traffic.status];
     if (!label) return;
     const delay = traffic.delaySeconds ? '+' + duration(traffic.delaySeconds) : '';
-    const { x, y, w, h } = layout.etaTraffic(), amber = '#FFCF76';
+    const { x, y, w, h } = box, amber = '#FFCF76';
     function shape(spread, offset, colorAt) {
         const centre = [x + w / 2, y + h / 2 + offset], mid = colorAt(.5);
         const pts = trafficContour.map(([u, v]) => [x - spread + (w + 2 * spread) * u,
@@ -85,7 +85,7 @@ function searchMessage(data, busy, chargers, parking) {
 function searchVisible(state, nav) {
     return state.panel === 'none' && (nav.state !== 'active' || !nav.instruction);
 }
-function controls(cv, ui, nav, now = Date.now(), part) {
+function controls(cv, ui, nav, now = Date.now(), part, trafficBox) {
     const s = ui.state, data = s.controls || {}, p = palettes[s.theme === 'auto' ? nav.theme === 'day' ? 'day' : 'night' : s.theme];
     const busy = s.pending || data.busy, b = layout.panel(s), x = b.x, y = b.y, w = b.w, h = b.h;
     const day = p === palettes.day;
@@ -449,7 +449,7 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         const soc = nav.energy && nav.energy.source === 'bmw' ? nav.energy.destinationSoc : null;
         const size = 24;
         text(duration(seconds), left, top + 38, 31, p.eta, right - left);
-        trafficBadge(cv, nav.traffic);
+        trafficBadge(cv, nav.traffic, trafficBox);
         const arrival = Number.isFinite(seconds) ? new Date((nav.at || now) + seconds * 1000) : null;
         const clock = arrival ? ('0' + arrival.getHours()).slice(-2) + ':' + ('0' + arrival.getMinutes()).slice(-2) : '—:—';
         const fields = [[(Number.isFinite(metres) ? Math.round(metres / 1000) : '—') + ' km - ', p.secondary], [clock, p.eta]];
@@ -487,7 +487,7 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         const { x: toolbarX, y: toolbarY, size: buttonSize, step, inset } = layout.toolbar(nav.state === 'active');
         toolbar.forEach((a, i) =>
             button(a[0], '', toolbarX, toolbarY + i * step, buttonSize, buttonSize,
-                { circle: true, circleInset: inset, icon: a[1], scale: .84,
+                { circle: true, circleInset: inset, icon: a[1], scale: .84 * Math.min(1, buttonSize / 54),
                 disabled: a[0] === 'audio' && (typeof voice !== 'boolean' || busy) || a[0] === 'assistant' && !ui.assistant }));
     }
     if (part === 'toolbar') return p;
@@ -571,7 +571,7 @@ function controls(cv, ui, nav, now = Date.now(), part) {
     }
     return p;
 }
-function paintControls(cv, ui, nav, now) {
+function paintControls(cv, ui, nav, now, trafficBox) {
     const s = ui.state;
     const detail = s.panel === 'detail' || s.panel === 'route' && !!s.pointCard;
     const slide = s.panel === 'settings' || s.panel === 'search' && ['chargers', 'parking'].includes(s.searchKind);
@@ -582,7 +582,7 @@ function paintControls(cv, ui, nav, now) {
         key, detail, slide, state: Object.assign({}, s, { pointCard: s.pointCard && Object.assign({}, s.pointCard) }), nav
     }, now);
     if (ui.prunePictures) ui.prunePictures();
-    if (!transition) return controls(cv, ui, nav, now);
+    if (!transition) return controls(cv, ui, nav, now, undefined, trafficBox);
     const { previous, t } = transition;
     controls(cv, ui, nav, now, 'toolbar');
     const toolbar = s.buttons;
@@ -593,7 +593,7 @@ function paintControls(cv, ui, nav, now) {
         const clip = surface(owner.state);
         cv.clip(clip.x, clip.y, clip.w, clip.h);
         cv.alpha(alpha);
-        controls(offset(cv, dx, 0), owner, source, now, 'panel');
+        controls(offset(cv, dx, 0), owner, source, now, 'panel', trafficBox);
         cv.alpha(1);
         cv.noclip();
     }

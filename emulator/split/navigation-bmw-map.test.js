@@ -1340,6 +1340,7 @@ test('a long street name stays visible under the car beside the floating traffic
 test('BMW alerts reserve their visible space for marker drawing and touch until the radar is gone', t => {
     const navLayout = require('../../native/javi-carlab/navigation-layout');
     const { bmwBox, bmwRadarBounds } = require('../../native/javi-carlab/road-alert-view');
+    const { navigationMarkerScale } = require('../../native/javi-carlab/navigation-vehicle-marker');
     const places = [];
     const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
         status: () => ({ ready: true }), localPois: () => places }) }, () => {});
@@ -1349,11 +1350,16 @@ test('BMW alerts reserve their visible space for marker drawing and touch until 
     const active = { ...nav, state: 'active', instruction: { kind: 'turn', metres: 250 },
         traffic: { status: 'heavy', detail: 'queue', delaySeconds: 420 } };
     ui.update(active, vehicle, true, 1000);
-    const alertBox = bmwBox(ui, active), badge = navLayout.etaTraffic();
+    const alertBox = bmwBox(ui, active), radarBounds = bmwRadarBounds(alertBox);
+    const projection = cameraProjection(ui.state.camera);
+    const [carX, carY] = projection.screen(ui.state.visualLocation);
+    const radius = 32 * navigationMarkerScale(ui.state.orientation);
+    const car = { x: carX - radius, y: carY - radius, w: radius * 2, h: radius * 2 };
+    const badge = navLayout.etaTraffic(radarBounds, car);
+    const moves = badge.x !== navLayout.etaTraffic().x;
     const radar = [alertBox.x + 169, alertBox.y + 64];
     const traffic = [badge.x + 135, badge.y + 49];
-    const free = [map.x + 816, map.y + 226];
-    const projection = cameraProjection(ui.state.camera);
+    const free = [map.x + 908, map.y + 200];
     for (const [id, point] of [['radar', radar], ['traffic', traffic], ['free', free]]) {
         places.push({ ...geo(...projection.toWorld(point), ui.state.camera.zoom),
             name: 'Cargador ' + id, category: 13000, id });
@@ -1362,7 +1368,7 @@ test('BMW alerts reserve their visible space for marker drawing and touch until 
     ui.mapLabels.drawFrame = (_, args) => { drawn = args.markers.map(point => point.marker.id); };
     const frame = bounds => drawNavigation(new Recorder(1960, 572), active, vehicle, 1, 1000, ui, bounds);
     const click = ([x, y]) => { ui.touch('down', x, y); ui.touch('up', x, y); };
-    frame(bmwRadarBounds(alertBox));
+    frame(radarBounds);
     assert.deepEqual(drawn, ['free']);
     click(radar);
     click(traffic);
@@ -1371,7 +1377,7 @@ test('BMW alerts reserve their visible space for marker drawing and touch until 
     assert.equal(ui.state.pointCard.point.id, 'free');
     ui.activate('point-back');
     frame();
-    assert.deepEqual(drawn, ['radar', 'free']);
+    assert.deepEqual(drawn, moves ? ['radar', 'traffic', 'free'] : ['radar', 'free']);
     click(radar);
     assert.equal(ui.state.pointCard.point.id, 'radar');
 });
@@ -1425,7 +1431,7 @@ test('following speed changes only secondary detail at a fixed scale and manual 
     ui.state.camera.zoom = 16.72;
     const box = viewport(ui.state), projection = cameraProjection(ui.state.camera);
     const point = (x, y) => geo(...projection.toWorld([box.x + x, box.y + y]), ui.state.camera.zoom);
-    for (const [id, kind, y, shield] of [['Calle cercana', 'local', 151, false], ['AP-7', 'highway', 375, true]])
+    for (const [id, kind, y, shield] of [['Calle cercana', 'local', 151, false], ['AP-7', 'highway', Math.round(box.h * .91), true]])
         streets.push({ id, text: id, kind, shield, points: [point(570, y), point(870, y)] });
     places.push({ id: 'parking', name: 'Aparcamiento', category: 11040, ...point(595, 225) },
         { id: 'charge', name: 'Cargador', category: 13000, ...point(760, 225) },
