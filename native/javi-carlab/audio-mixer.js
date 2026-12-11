@@ -11,6 +11,7 @@ const { createMix, block } = require('./audio-mix');
 const recoveryBackoff = [1000, 2500, 5000];
 const temporaryOutputErrors = new Set(['audio-unavailable', 'audio-pipe', 'audio-stall', 'audio-write', 'audio-timeout']);
 const isCue = name => name === 'assistant' || name === 'radar';
+const clockSources = ['tv', 'assistant'];
 
 function serve(socketPath, config, launch = spawn, report = () => {}) {
     const peers = new Map(), sockets = new Set(), mix = createMix();
@@ -18,12 +19,12 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
     let policy = { output: false, media: 0, assistant: false, radar: false };
     let sink, previous, idle = 0, failed = false, closed = false, timer;
     let recoveryAttempts = 0, retryAt = 0, readyAt, failedAt = 0, lastReportAt = -Infinity;
-    let frames = 0, tvRanges = [], lastCue;
+    let frames = 0, playbackRanges = [], lastCue;
     function resetClock() {
-        tvRanges = [];
+        playbackRanges = [];
         const tv = peers.get('tv');
         if (tv) {
-            tv.reported = 0;
+            tv.played = tv.reported = 0;
             if (!tv.socket.bufferSize) tv.socket.write('reset\n');
         }
     }
@@ -31,18 +32,23 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         const value = process.hrtime();
         return value[0] * 1000 + value[1] / 1e6;
     }
-    function tvClock() {
+    function updateProgress(range, played) {
+        const peer = range.peer;
+        peer.played = Math.max(peer.played, range.origin + Math.min(range.end, played) - range.start);
+    }
+    function playbackClock() {
         const device = sink && sink.stats();
-        if (!device || device.lastDeviceFrames === null || !policy.media) return;
+        if (!device || device.lastDeviceFrames === null) return;
         const played = device.lastDeviceFrames - device.lastDeviceDelayFrames;
-        while (tvRanges.length && tvRanges[0].end < played) tvRanges.shift();
-        const range = tvRanges[0];
-        const tv = peers.get('tv');
-        if (!range || !tv || range.tv !== tv || played < range.start) return;
-        const submitted = range.origin + played - range.start;
-        if (submitted <= tv.reported || tv.socket.bufferSize) return;
-        tv.reported = submitted;
-        tv.socket.write('pcm ' + submitted + ' 0\n');
+        while (playbackRanges.length && playbackRanges[0].end <= played) updateProgress(playbackRanges.shift(), played);
+        const range = playbackRanges[0];
+        if (range && played > range.start) updateProgress(range, played);
+        for (const name of clockSources) {
+            const peer = peers.get(name);
+            if (!peer || peer.done || peer.played <= peer.reported || peer.socket.bufferSize) continue;
+            peer.reported = peer.played;
+            peer.socket.write('pcm ' + peer.played + ' 0\n');
+        }
     }
     function retire() {
         const old = sink;
@@ -104,12 +110,14 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                 if (recoveryAttempts && clock() - readyAt >= 5000) recoveryAttempts = 0;
                 const frame = mix.render();
                 if (frame) {
-                    const { media, mediaFrames, foreground } = mix.snapshot();
-                    const tv = peers.get('tv');
-                    if (media === 'tv' && tv && mediaFrames) {
-                        const origin = tv.frames - mix.size('tv') / 4 - mediaFrames;
-                        tvRanges.push({ tv, start: frames, end: frames + mediaFrames, origin });
-                        if (tvRanges.length > 50) tvRanges.shift();
+                    const { media, mediaFrames, foreground, voiceFrames } = mix.snapshot();
+                    const clockSource = foreground === 'assistant' ? foreground : media === 'tv' ? media : null;
+                    const clockFrames = clockSource === 'assistant' ? voiceFrames : mediaFrames;
+                    const peer = peers.get(clockSource);
+                    if (peer && clockFrames) {
+                        const origin = peer.frames - mix.size(clockSource) / 4 - clockFrames;
+                        playbackRanges.push({ peer, start: frames, end: frames + clockFrames, origin });
+                        if (playbackRanges.length > 50) playbackRanges.shift();
                     }
                     frames += block / 4;
                     sink.write(frame, frames / 48);
@@ -118,7 +126,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                 }
             }
         }
-        tvClock();
+        playbackClock();
         // Drain acknowledgements are delayed briefly past the last mix block.
         for (const [name, peer] of peers) {
             if (peer.drain && !peer.done && mix.size(name) < 4) {
@@ -137,7 +145,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         if (sockets.size >= sources.length + 2) { socket.destroy(); return; }
         sockets.add(socket);
         let role, pending = Buffer.alloc(0), retiring = false;
-        const peer = { socket, drain: false, due: 0, frames: 0, reported: 0 };
+        const peer = { socket, drain: false, due: 0, frames: 0, played: 0, reported: 0 };
         const timeout = setTimeout(() => { if (!role) socket.destroy(); }, 1200);
         socket.on('error', () => {});
         socket.once('close', () => {

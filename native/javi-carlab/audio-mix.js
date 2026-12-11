@@ -84,7 +84,7 @@ function createMix() {
                 Math.sign(boosted) * Math.min(peak, knee + (magnitude - knee) * peakSlope) : boosted;
             out.writeInt16LE(Math.round(limited), i);
         }
-        snapshot = { media, mediaFrames: mediaBytes / frameBytes, foreground, target };
+        snapshot = { media, mediaFrames: mediaBytes / frameBytes, foreground, voiceFrames: voiceBytes / frameBytes, target };
         return out;
     }
     return {

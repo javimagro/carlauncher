@@ -226,6 +226,49 @@ test('two IPC PCM producers share one device and a call retires it', async (t) =
     assert.equal(written.at(-1).readInt16LE(0), 9100);
 });
 
+test('interrupting the assistant reports only speech played by the shared output', async t => {
+    const { createAudio } = require('../../native/javi-carlab/assistant-audio');
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-voice-clock-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-voice-' + randomUUID() : path.join(folder, 'a.sock');
+    function processPeer() {
+        const peer = Object.assign(new EventEmitter(), { exitCode: null,
+            stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+        peer.kill = () => { if (peer.exitCode === null) { peer.exitCode = 0; setImmediate(() => peer.emit('close', 0)); } };
+        return peer;
+    }
+    const converter = processPeer();
+    converter.stdin.resume();
+    let frames = 0, device;
+    const mixer = serve(address, { handshake: true }, () => {
+        device = processPeer();
+        device.stdin.on('data', frame => {
+            frames += frame.length / 4;
+            if (frames === 2880) setImmediate(() => device.stdout.write('pcm 2880 1440\n'));
+        });
+        setImmediate(() => device.stdout.write('ready\n'));
+        return device;
+    });
+    const events = [];
+    const assistant = createAudio({ ffmpeg: 'fixture', playback: { handshake: true, mix: { path: address, source: 'assistant' } } },
+        event => events.push(event), { spawn: () => converter });
+    t.after(async () => { assistant.close(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    await new Promise((resolve, reject) => {
+        mixer.onError(reject);
+        mixer.start(resolve);
+    });
+    createAudioPolicy(value => mixer.update(value)).update({ visible: true, navigation: false, assistant: true });
+    assistant.pcm(Buffer.alloc(5760).toString('base64'));
+    converter.stdout.write(Buffer.alloc(6 * block));
+    for (let i = 0; i < 80 && frames < 5760; i++) await delay(25);
+    assert.equal(frames, 5760, 'six complete audio blocks reached the device');
+    await delay(50); // Let the device report traverse the mixer and the outlet.
+    const discarded = once(device, 'close');
+    assistant.interrupt(7);
+    assert.deepEqual(events.find(event => event.type === 'audio-interrupted'),
+        { type: 'audio-interrupted', id: 7, playedMs: 30 });
+    await discarded;
+});
+
 test('navigation and cue cancellation discard queued device audio without releasing focus', async t => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-duck-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-duck-' + randomUUID() : path.join(folder, 'a.sock');

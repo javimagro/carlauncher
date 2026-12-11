@@ -3,6 +3,10 @@
 // Runs outside the drawing thread. Native FFmpeg converts PCM; a bounded queue paces ALSA.
 const { spawn, fork } = require('child_process');
 const playAudio = require('./tdt-audio');
+function clock() {
+    const value = process.hrtime();
+    return value[0] * 1000 + value[1] / 1e6;
+}
 function createAudio(options, emit, dependencies) {
     const launch = dependencies && dependencies.spawn || spawn;
     let converter, sink, capture, timer, stopped = false, failed = false, finishing = false, finished = false, bytes = 0, inputQueued = 0, chunks = [], captureBytes = 0, sent = 0, drainId;
@@ -42,7 +46,7 @@ function createAudio(options, emit, dependencies) {
             if (status === 'audio-focus-wait') emit({ type: 'audio-status', message: 'Esperando la salida multimedia de BMW' });
             else if (status !== 'audio-ready' && status !== 'audio-connecting') outputError();
             else if (status === 'audio-ready') emit({ type: 'audio-status', ready: true, message: 'Voz enviada a la salida multimedia; sonido pendiente de confirmar' });
-        }, queue, Object.assign({}, options.playback, { maxRetries: 0 }), launch, { warn() {} });
+        }, queue, Object.assign({}, options.playback, { maxRetries: 0 }), launch, { warn() {} }, clock);
         if (failed || stopped) { sink.close(); sink = null; return; }
         timer = setInterval(() => {
             if (finished && !bytes) {
@@ -64,7 +68,7 @@ function createAudio(options, emit, dependencies) {
                 head.copy(buffer, offset, 0, length); offset += length; remaining -= length; bytes -= length;
                 if (length === head.length) chunks.shift(); else chunks[0] = head.slice(length);
             }
-            if (buffer.length) { sink.write(buffer); sent += buffer.length; }
+            if (buffer.length) { sent += buffer.length; sink.write(buffer, sent / 192); }
         }, 20);
     }
     function finishCapture() {
@@ -74,8 +78,8 @@ function createAudio(options, emit, dependencies) {
     return {
         finish(id) { if (converter && !finishing) { drainId = id; finishing = true; converter.stdin.end(); } },
         interrupt(id) {
-            // Pacing at 48 kHz stereo PCM16 gives 192 bytes per millisecond.
-            const playedMs = sink ? Math.floor(sent / 192) : 0;
+            const report = sink && sink.deviceClock();
+            const playedMs = report ? Math.max(0, Math.floor(report.time)) : 0;
             stopOutput();
             emit({ type: 'audio-interrupted', id, playedMs });
         },

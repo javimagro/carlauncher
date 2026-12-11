@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Progreso de voz al interrumpir al asistente
+
+- El asistente calculaba el tramo reproducido a partir del PCM enviado al mezclador. En la regresión llegaban 120 ms de PCM al dispositivo de prueba, que solo confirmaba 30 ms de avance. El resto podía quedar indebidamente en el historial de OpenAI.
+- El mezclador asocia las muestras de voz a la posición del dispositivo y descuenta el retardo ALSA. Al interrumpir, el asistente comunica 30 ms y cierra su salida para descartar el búfer. La prueba recorre el asistente, el socket y el mezclador con un dispositivo ALSA simulado. Falta cotejar la latencia perceptible y el eco en el i4.
+
 ## 2026-12-11 · Cambio de fuente entre radio y TDT
 
 - Con paquetes pendientes de radio y la TDT todavía cargando, el mezclador elegía radio por la disponibilidad de sus muestras. Una regresión con PCM de ambas fuentes reprodujo el cruce al seleccionar la TDT.
