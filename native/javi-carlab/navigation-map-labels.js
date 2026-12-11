@@ -737,8 +737,8 @@ function createMapLabels() {
             const retained = item.surface && old && old.label && projection.screen({ mercator: old.label });
             let clearance = item.line && routeStroke ?
                 Math.max(streetLabelOffset + 6, routePixels.padding + (size + 7) / 2 + 3) : 0;
-            const positions = item.surface ? surfacePositions(item.surface, item.p, projection, box, width + 14, size + 8, retained) :
-                item.street && shield ? shieldCandidates(item.line, width, item.retained) :
+            const surface = item.surface && surfacePositions(item.surface, item.p, projection, box, width + 14, size + 8, retained);
+            const positions = surface ? [] : item.street && shield ? shieldCandidates(item.line, width, item.retained) :
                 item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side,
                     item.street ? streetLabelOffsets : undefined) :
                     pointOffsets.map(([dx, dy]) => [item.p[0] + dx, item.p[1] + dy, 0]);
@@ -759,8 +759,8 @@ function createMapLabels() {
             const twoSides = item.street && !shield && !item.water;
             const middle = positions.length / 2, initialCount = positions.length;
             let preferredSideHasSpace = false;
-            for (let cursor = 0; cursor < order.length || clearance; cursor++) {
-                if (cursor === order.length) {
+            for (let cursor = 0; surface || cursor < order.length || clearance; cursor++) {
+                if (!surface && cursor === order.length) {
                     const alternatives = lineAlternatives(item, width, clearance);
                     if (!alternatives.length) break;
                     for (const point of alternatives) {
@@ -769,10 +769,12 @@ function createMapLabels() {
                     }
                     clearance = 0;
                 }
-                const i = order[cursor];
+                const next = surface && surface.next();
+                if (next && next.done) break;
+                const i = surface ? cursor : order[cursor];
                 if (twoSides && preferredSideHasSpace && i >= middle && i < initialCount) continue;
                 const preferred = twoSides && i < middle;
-                const [x, y, angle, lateral = 0] = positions[i], rotation = shield ? 0 : angle;
+                const [x, y, angle, lateral = 0] = next ? next.value : positions[i], rotation = shield ? 0 : angle;
                 if (guidedStreet && closerThan(x, y, guidedStreet, 280 * 280)) continue;
                 if (repeats && repeats.some(p => closerThan(x, y, p, distanceSquare) &&
                     (!road || !p.road || sameNamedRoad(road, p.road)))) continue;

@@ -763,7 +763,7 @@ test('named surfaces use their BMW mesh and place the full label inside availabl
     assert.ok(prepared[0].surface);
     assert.equal(prepared[1], features[1], 'a name outside the green area remains a point label');
     assert.equal(prepared[2], features[2], 'an industrial name cannot be inferred to name a garden');
-    const positions = surfacePositions(prepared[0].surface, projection.screen(features[0]), projection, box, 104, 22);
+    const positions = [...surfacePositions(prepared[0].surface, projection.screen(features[0]), projection, box, 104, 22)];
     assert.ok(positions.length > 1);
     assert.ok(positions.every(([x,y]) => x >= 92 && x <= 218 && y >= 46 && y <= 92));
     const engine = createMapLabels(), cv = new Recorder(360, 250), drawn = [];
@@ -781,7 +781,7 @@ test('named surfaces use their BMW mesh and place the full label inside availabl
     const water = { kind: 'coastalWater', points: [[40, 35], [270, 35], [40, 610], [270, 610]].map(vertex) };
     const [lagoon] = matchSurfaceNames([named('Mar del ensayo', [120, 500])], [{ level: 13, terrain: [water] }]);
     assert.ok(projection.screen(lagoon)[1] > box.h);
-    assert.ok(surfacePositions(lagoon.surface, projection.screen(lagoon), projection, box, 104, 22)
+    assert.ok([...surfacePositions(lagoon.surface, projection.screen(lagoon), projection, box, 104, 22)]
         .some(([x, y]) => x >= 92 && x <= 218 && y >= 46 && y < box.h));
     engine.clear();
 });
@@ -800,7 +800,7 @@ test('a surface name uses the BMW ground that remains visible when its anchor an
     assert.ok(estuary.surface);
     assert.equal(projection.screen(estuary), null);
     assert.ok(tile.terrain[0].points.some(point => projection.screen(point) === null));
-    assert.ok(surfacePositions(estuary.surface, null, projection, box, 104, 22).length > 0);
+    assert.ok([...surfacePositions(estuary.surface, null, projection, box, 104, 22)].length > 0);
     const engine = createMapLabels(), cv = new Recorder(360, 250), drawn = [];
     cv.text = (text,x,y,size,color) => { if (text === feature.name && color !== day.label.halo) drawn.push([x, y]); };
     cv.textWidth = () => 90;
@@ -818,7 +818,7 @@ test('a partly visible park uses a verified interior instead of losing its label
     const [feature] = matchSurfaceNames([{ name: 'Parc de prova', ...geo(...ground([330, 490]), 0) }],
         [{ level: 13, terrain: [park] }]);
     assert.ok(feature.surface && projection.screen(feature)[1] > 400);
-    const positions = surfacePositions(feature.surface, projection.screen(feature), projection, box, 120, 26);
+    const positions = [...surfacePositions(feature.surface, projection.screen(feature), projection, box, 120, 26)];
     assert.ok(positions.length > 0);
     assert.ok(positions.every(([x, y]) => x >= 230 && x < 340 && y >= 58 && y < 267));
 });
@@ -830,11 +830,33 @@ test('surface rows preserve flat boundaries and leave a gap between disconnected
         [20, 100], [240, 100], [420, 100]].map(p => p && { mercator: p });
     const projection = { screen: point => point.mercator };
     const box = { x: 0, y: 0, w: 440, h: 220 };
-    const positions = surfacePositions({ kind: 'water', points }, [220, 100], projection, box, 100, 40);
+    const positions = [...surfacePositions({ kind: 'water', points }, [220, 100], projection, box, 100, 40)];
     const left = ([x]) => x >= 70 && x <= 130, right = ([x]) => x >= 310 && x <= 370;
     assert.ok(positions.some(left));
     assert.ok(positions.some(right));
     assert.ok(positions.every(position => position[1] === 100 && (left(position) || right(position))));
+});
+
+test('a surface label clears a hole entirely between its candidate scan lines', () => {
+    const { surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
+    const strip = (left, top, right, bottom) => [[left, top], [right, top], [left, bottom], [right, bottom]];
+    const points = [strip(30, 60, 130, 160), strip(320, 60, 420, 160), strip(130, 60, 320, 83),
+        strip(130, 93, 320, 160), strip(130, 93, 320, 160)]
+        .reduce((all, strip) => all.concat([null], strip), []).map(p => p && { mercator: p });
+    const projection = { screen: point => point.mercator };
+    const box = { x: 0, y: 0, w: 440, h: 220 };
+    const surface = { kind: 'water', points };
+    const positions = [...surfacePositions(surface, [220, 100], projection, box, 150, 40)];
+    assert.ok(positions.some(([, y]) => y >= 113));
+    assert.ok(positions.every(([x, y]) => x + 75 <= 130 || x - 75 >= 320 || y + 20 <= 83 || y - 20 >= 93));
+
+    const engine = createMapLabels(), cv = new Recorder(440, 220), drawn = [];
+    const feature = { name: 'Lago de ensayo', latitude: 38, longitude: 0, mercator: [220, 100], surface };
+    cv.textWidth = () => 136;
+    cv.text = (text, x, y, size, color) => { if (text === feature.name && color !== day.label.halo) drawn.push(y); };
+    engine.draw(cv, [feature], [], box, projection, 17, false, []);
+    assert.ok(drawn.length === 1 && drawn[0] > 113);
+    engine.clear();
 });
 
 test('labels avoid protected UI, keep alternate placements and use the short upright angle', () => {

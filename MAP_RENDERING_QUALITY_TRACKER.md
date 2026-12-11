@@ -1442,6 +1442,37 @@ La malla pequeña de Orriols añade 0,012 ms en el p95 de esta etapa. La prueba 
 mide cálculo y emisión de rótulos. El transporte y la presentación en la MGU requieren
 medición propia.
 
+#### Comprobación del rectángulo de un rótulo
+
+En `ee89513`, un hueco con bordes entre dos filas podía quedar dentro del rectángulo
+del rótulo. El caso se reproduce con dos bandas unidas por los extremos y un hueco de
+10 px. La prueba falla con las tres filas incluso cuando hay una posición válida más
+abajo. También añade una tira duplicada para comprobar que la superposición no aporte
+dos veces la misma cobertura.
+
+Las tres filas siguen buscando candidatos. Al probar cada candidato se resta del
+rectángulo la unión de los triángulos BMW ya proyectados y recortados. La iteración se
+detiene al encontrar un hueco libre también de otros rótulos y de la ruta. Se ignoran
+residuos numéricos de hasta 0,000001 px² y se limita a 1.024 operaciones de recorte por
+candidato. Si se alcanza el límite, se prueba otra posición.
+
+Con las mismas cuatro ventanas NDS y las mismas 460 poses por escena, se conservan las
+1.840 apariciones. l’Albufera, Orriols y Sierra Espuña mantienen la posición. En Mar
+Menor, el rectángulo de la referencia rozaba un entrante de la costa y el nombre baja
+66 px en la comparativa `superficies-contorno-mar-menor.png`. Se verificó el cambio por
+el punto de entrada de dibujo, con los mismos nombres y el mismo encuadre.
+
+| Escena | Primera posición de la superficie, p50 / p95 antes → después | Cálculo de todos los rótulos, p50 / p95 antes → después |
+| --- | ---: | ---: |
+| l’Albufera | 0,698 / 3,460 → 0,695 / 3,790 ms | 1,450 / 6,546 → 1,377 / 11,172 ms |
+| Mar Menor | 0,561 / 2,513 → 0,641 / 2,818 ms | 1,882 / 13,546 → 1,820 / 10,391 ms |
+| Parque de Orriols | 0,138 / 0,229 → 0,179 / 0,347 ms | 1,977 / 9,011 → 2,041 / 9,003 ms |
+| Sierra Espuña | 0,495 / 0,850 → 0,537 / 1,110 ms | 1,869 / 3,735 → 1,887 / 3,543 ms |
+
+Medición alternada en Windows con Node 8.16.2. La referencia solo prueba las tres filas,
+mientras que la versión actual comprueba el rectángulo. Sigue pendiente medir los
+tiempos de presentación de la MGU y comprobar cómo se recoloca en movimiento.
+
 ### Recorte del terreno antes de enviarlo al Renderer
 
 El recorte anterior filtraba cada tira por sus límites completos. Una malla grande podía asomar en

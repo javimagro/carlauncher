@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Rótulos ante entrantes en la costa y en parques · rama local
+
+- Tres filas podían dar por válido un texto que cruzaba un hueco estrecho entre ellas. El mapa principal comprueba la cobertura de todo el rectángulo antes de pintar el rótulo. El Mar Menor queda rotulado dentro del agua, también con su margen. Las cuatro escenas locales mantienen los nombres en los 1.840 cuadros.
+- Pasaron 853 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Queda medir el coste y la estabilidad en la unidad. [Comparativa y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#comprobación-del-rectángulo-de-un-rótulo).
+
 ## Coste de los rótulos de parques y agua · rama local
 
 - El navegador principal agrupa las filas que comprueba al buscar espacio para el texto. En 1.840 poses de cuatro escenas BMW, los nombres conservan su posición. En Sierra Espuña, el p95 local de la colocación de la superficie pasa de 1,710 a 0,814 ms. Pasaron 852 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Falta medir la presentación en la unidad. [Comparación en Node 8.16.2](MAP_RENDERING_QUALITY_TRACKER.md#coste-de-comprobar-el-espacio-de-los-rótulos).
