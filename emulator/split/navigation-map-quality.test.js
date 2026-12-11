@@ -1245,6 +1245,37 @@ test('next-maneuver labels use the named BMW street that matches the route after
     engine.clear();
 });
 
+test('a sparse route still names the next BMW street across confirmed classification changes', () => {
+    const { distance } = require('../../native/javi-carlab/navigation-model');
+    const { world } = require('../../native/javi-carlab/navigation-map');
+    const at = { latitude: 39.47, longitude: -.374 }, turn = { ...at, latitude: 39.471 };
+    const after = { ...turn, longitude: -.372 }, seam = { ...turn, longitude: -.37325 };
+    const road = (from, to, kind, id = 'member:123') => {
+        const [a, b] = [from, to].map(p => world(p, 0));
+        return { id, kind, points: [a, b].map(mercator => ({ mercator })), text: 'Calle del ensayo',
+            bounds: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])] };
+    };
+    const first = road(turn, seam, 'service'), second = road(after, seam, 'local');
+    const nav = { instruction: { road: first.text, metres: distance(at, turn), turnPoint: turn } };
+    const engine = createMapLabels();
+    const labels = (streets, points = [at, turn, after]) => engine.guidance(points, at, nav, streets);
+    const [dense] = labels([first, second], [at, turn, seam, after]);
+    const [sparse] = labels([first, second]);
+    assert.ok(sparse && sparse.next && sparse.length >= 120);
+    assert.deepEqual([sparse.from, sparse.to], [dense.from, dense.to]);
+    assert.deepEqual([...sparse.nameIds], [first.id]);
+    const spur = road(seam, { ...seam, latitude: 39.472 }, 'local');
+    assert.deepEqual(labels([first, spur, second]), [sparse], 'a fork keeps the continuity on the route');
+    assert.deepEqual(labels([first, { ...second, id: 'member:321' }]), [], 'same text alone does not join roads');
+    assert.deepEqual(labels([first, { ...second, structure: 'bridge' }]), [], 'a bridge fragment does not join a surface fragment');
+    assert.deepEqual(labels([first, road({ ...seam, longitude: -.37302 }, after, 'local')]), [],
+        'the match does not span a gap between disconnected fragments');
+    const distant = { ...seam, longitude: -.37302 }, loop = road(seam, distant, 'local');
+    loop.points.splice(1, 0, ...[seam, distant].map(p => ({ mercator: world({ ...p, latitude: 39.472 }, 0) })));
+    assert.deepEqual(labels([first, loop, road(distant, after, 'local')]), [], 'a detour is not a connection along the route');
+    engine.clear();
+});
+
 test('a BMW junction anchors the next street label when two turns are close together', () => {
     const { instruction } = require('../../apps/javi_carlauncher/navegacion-indicaciones');
     const { distance } = require('../../native/javi-carlab/navigation-model');

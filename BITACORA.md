@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · nombre de la próxima calle entre fragmentos BMW
+
+- Un segmento de ruta con pocos vértices podía abarcar varios fragmentos de la próxima calle. El realce exigía que las tres muestras coincidieran con un único fragmento y dejaba el nombre como rótulo ambiental. El mapa comprueba ahora también la continuidad de los fragmentos con el mismo identificador BMW y clase de estructura, unidos por extremos registrados a un máximo de 8 m del segmento.
+- En cuatro repeticiones de València, destacó la próxima calle en tres casos frente a ninguno antes. El cuarto mantiene su rótulo ambiental porque el extremo BMW queda a 8,19 m del tramo de ensayo. Las regresiones cubren bifurcación, fragmentos desconectados, homónimos, un puente junto a una calle de superficie y un desvío fuera del tramo. [Capturas, límites y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#nombres-entre-fragmentos-de-la-próxima-calle).
+- Pasaron 915 de 917 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. El guardado de ajustes pasó al repetirlo aislado. La prueba de arranque del motor agotó su plazo también con el módulo anterior y pasó con un plazo local ampliado, sin cambiar las pruebas del repositorio. Se comprobó la carga con Node 8.16.2. Queda la validación en la MGU.
+
 ## Mapa principal · puntos de parques, jardines y espacios protegidos
 
 - El catálogo BMW aporta referencias a estos lugares en la categoría 20030. El lector conserva un cupo propio para esta categoría y el mapa presenta los nombres con una denominación comprobable. Las playas, viveros, recintos temáticos y entradas ambiguas de esa misma categoría quedan fuera del icono de parque.

@@ -644,6 +644,40 @@ El ensayo utiliza un giro reconstruido a partir de cartografía real.
 Queda comprobar el texto y la distancia emitidos durante un guiado activo
 en el i4, incluidas incorporaciones y rotondas.
 
+### Nombres entre fragmentos de la próxima calle
+
+La primera comprobación sigue buscando las tres muestras del segmento en
+un solo tramo nombrado por BMW. Si falla, la vista principal admite una
+cadena con el mismo identificador de nombre, clase de estructura y tipo de rótulo.
+Cada unión requiere un extremo BMW compartido dentro del margen existente
+de 8 m. Un fragmento que conecta dos puntos del margen solo sirve de enlace
+si sus vértices también están dentro. Así se conservan las bifurcaciones
+sin enlazar dos calles por proximidad ni cubrir huecos del trazado. El
+guiado y la geometría de ruta no cambian.
+
+En València se probaron cuatro maniobras de ensayo. El callejero y los puntos
+de unión son BMW. Se redujeron vértices de las calles hasta representar
+el tramo siguiente con una sola línea, usando una instrucción inyectada.
+
+| Caso | Longitud con nombre destacado antes → después |
+| --- | ---: |
+| Conde de Montornés, dos fragmentos | 0 → 125 m |
+| Conde de Montornés, sentido inverso | 0 → 132 m |
+| Plaza Tetuán, bifurcación | 0 → 126 m |
+| Plaza Tetuán, unión a 8,19 m del tramo rectificado | 0 → 0 m |
+
+Se inspeccionaron las capturas de Conde de Montornés de día y noche, en el
+mismo encuadre. El texto pasa de ambiental a destacado y el trazo de la ruta
+conserva su geometría. Las imágenes privadas se guardaron con el prefijo
+`maniobra-fragmentada-` en `bmwlauncher-preview-navegacion`. El ensayo no
+representa un itinerario calculado o seguido en el coche.
+
+En Node 8.16.2, 1.800 muestras por variante del caso de Conde de Montornés
+con 66 tramos nombrados dieron p50/p95 de 0,276/0,912 ms antes y
+0,350/0,949 ms después. Los máximos fueron 32,81 y 29,60 ms, respectivamente.
+La medición corresponde al emparejamiento local en PC. La entrega de la
+instrucción y la cadencia en la MGU quedan pendientes.
+
 ### Avance del guiado sobre rutas de alta densidad
 
 El mapa principal consideraba ambiguo un punto cercano al GPS cuando

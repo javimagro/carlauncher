@@ -410,6 +410,44 @@ function touchesStreet([x, y], street, tolerance) {
     return false;
 }
 
+function connectedManeuverStreet(named, from, to, samples, tolerance) {
+    const axis = { points: [from, to].map(p => ({ mercator: world(p, 0) })) };
+    const alongRoute = point => touchesStreet(point.mercator, axis, tolerance);
+    const joins = new Map(), pieces = [];
+    // At a fork, only connect fragments with the same BMW identity and
+    // structure at recorded endpoints near the exported route.
+    for (const street of named) {
+        if (!street.id) continue;
+        const ends = [street.points[0], street.points[street.points.length - 1]].filter(alongRoute);
+        if (!ends.length || ends.length === 2 && !street.points.every(alongRoute)) continue;
+        const keys = ends.map(point => [street.id, street.structure, street.shield, endpointKey(point)].join('|'));
+        const coverage = samples.reduce((mask, point, index) =>
+            touchesStreet(point, street, tolerance) ? mask | (1 << index) : mask, 0);
+        const piece = { street, keys, coverage };
+        pieces.push(piece);
+        for (const key of keys) {
+            if (!joins.has(key)) joins.set(key, []);
+            joins.get(key).push(piece);
+        }
+    }
+    const examined = new Set(), full = (1 << samples.length) - 1;
+    for (const first of pieces) {
+        if (!first.coverage || examined.has(first)) continue;
+        let coverage = 0;
+        const pending = [first];
+        examined.add(first);
+        for (const piece of pending) {
+            coverage |= piece.coverage;
+            if (coverage === full) return first.street;
+            for (const key of piece.keys) for (const next of joins.get(key)) {
+                if (examined.has(next)) continue;
+                examined.add(next);
+                pending.push(next);
+            }
+        }
+    }
+}
+
 function nextRoadParts(route, progress, metres, text, streets) {
     const key = roadTextKey(text);
     const named = streets.filter(street => street.points.length > 1 && roadTextKey(street.text) === key);
@@ -422,7 +460,8 @@ function nextRoadParts(route, progress, metres, text, streets) {
         const from = points[i - 1], to = points[i], length = distance(from, to);
         const tolerance = 8 * 256 / (worldCircumference * Math.cos(from.latitude * Math.PI / 180));
         const samples = [.1, .5, .9].map(fraction => world(between(from, to, fraction), 0));
-        const street = named.find(candidate => samples.every(point => touchesStreet(point, candidate, tolerance)));
+        const street = named.find(candidate => samples.every(point => touchesStreet(point, candidate, tolerance))) ||
+            (named.length > 1 && connectedManeuverStreet(named, from, to, samples, tolerance));
         if (!street) {
             section = undefined;
             continue;
