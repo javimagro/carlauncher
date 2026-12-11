@@ -61,8 +61,8 @@ SQLite archive SHA-256: 1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee
 https://github.com/facebook/zstd/releases/tag/v1.5.7
 Zstandard source archive SHA-256: eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
 Linux x86-64 ELF, /lib/ld-linux-x86-64.so.2, libc and libm, GLIBC through 2.14.
-Source SHA-256 (LF): 6b5ef968906c0611223c9272dcdafeb71a56f38381987fa9c761390b63f270e6
-Binary SHA-256: db421a2d36a76ffd509b4acc59243f9d73caddff61afd2654b819c9771736d2e
+Source SHA-256 (LF): 4aafc5f9f0f8ac36419365bd222800889d0dc18ba25f2c029a68f69b627576c8
+Binary SHA-256: 388cbc5bca95d53ee135ec05c97690c5033efdc73b4ee07b202a1f8619670207
 
 TDT live AVC/NV12 and audio diagnostics, 2026-12-05
 All executables below are Linux x86-64. The software/AA ffmpeg is the
