@@ -594,6 +594,110 @@ test('the packaged Linux output recovers a failed device, handles a call and del
         assert(maximum > 100, 'actual radar PCM reached ALSA');
     });
 
+async function verifyAssistantHandoff(t, programme) {
+    const { spawn } = require('node:child_process');
+    const { writeFileSync } = require('node:fs');
+    const { createAssistant } = require('../../native/javi-carlab/assistant');
+    const { createConfig } = require('../../native/javi-carlab/assistant-config');
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-assistant-alsa-'));
+    const address = path.join(folder, 'a.sock'), captures = [];
+    const helper = path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm');
+    const mixer = serve(address, { command: '/lib64/ld-linux-x86-64.so.2', handshake: true, args: [helper, 'verify'] },
+        (command, args, options) => {
+            const index = captures.length;
+            const file = path.join(folder, 'samples-' + index + '.raw');
+            const config = path.join(folder, 'alsa-' + index + '.conf');
+            writeFileSync(config, 'pcm.verify { type file slave.pcm { type null } file "' + file + '" format raw }\n');
+            captures.push(file);
+            return spawn(command, args, { ...options, env: { ...options.env, ALSA_CONFIG_PATH: config } });
+        });
+    let media, assistant, liveMedia;
+    t.after(async () => {
+        clearInterval(liveMedia);
+        if (assistant) assistant.close();
+        if (media) media.kill();
+        await mixer.close();
+        await fs.rm(folder, { recursive: true, force: true });
+    });
+    async function waitFor(check, description) {
+        const until = Date.now() + 5500;
+        while (Date.now() < until) {
+            if (await check()) return;
+            await delay(20);
+        }
+        assert.fail(description);
+    }
+    async function recorded(index) {
+        if (!captures[index]) return Buffer.alloc(0);
+        try { return await fs.readFile(captures[index]); }
+        catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+            return Buffer.alloc(0);
+        }
+    }
+    function hasSamples(bytes, check) {
+        for (let at = 0; at + 1 < bytes.length; at += 2) {
+            if (check(bytes.readInt16LE(at))) return true;
+        }
+        return false;
+    }
+    await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+    const policy = createAudioPolicy(value => mixer.update(value));
+    policy.update({ visible: true, navigation: false, programme });
+    media = createOutlet({ path: address, source: programme });
+    await once(media.stdout, 'data');
+    await waitFor(async () => {
+        media.stdin.write(pcm(-8000));
+        return hasSamples(await recorded(0), value => value < -9000);
+    }, 'the live programme reaches the first ALSA device');
+
+    const config = createConfig();
+    await config.update({ key: 'synthetic_key_never_sent' });
+    let receive;
+    assistant = createAssistant({ config, assistantAudio: {
+        ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
+        playback: { handshake: true, mix: { path: address, source: 'assistant' } }
+    }, assistantConnect(credentials, emit) {
+        receive = emit;
+        return { send() {}, close() {} };
+    } }, () => {}, () => policy.update({ assistant: assistant.state.busy }));
+    await assistant.ready;
+    assistant.setVisible(true);
+    assert(assistant.submit('Prueba local de voz'));
+    receive({ type: 'ready' });
+    const voice = Buffer.alloc(24000);
+    for (let at = 0; at < voice.length; at += 2) voice.writeInt16LE(7000, at);
+    liveMedia = setInterval(() => {
+        if (assistant.state.busy) media.stdin.write(pcm(-14000));
+    }, 12);
+    receive({ type: 'audio', data: voice.toString('base64') });
+    receive({ type: 'turn' });
+    assert(assistant.state.busy);
+    await waitFor(() => !assistant.state.busy, 'the assistant receives its playback confirmation');
+    clearInterval(liveMedia);
+    assert.match(assistant.state.audio, /entregada a la salida multimedia/);
+    const speech = await recorded(1);
+    assert(hasSamples(speech, value => value > 8000), 'FFmpeg voice reaches ALSA');
+    assert(!hasSamples(speech, value => value < -12000), 'the live programme is quiet throughout the response');
+
+    await waitFor(async () => {
+        media.stdin.write(pcm(-5000));
+        for (let index = 1; index < captures.length; index++) {
+            if (hasSamples(await recorded(index), value => value < -5000 && value > -8000)) return true;
+        }
+        return false;
+    }, 'fresh media samples return after the response');
+    for (let index = 1; index < captures.length; index++) {
+        assert(!hasSamples(await recorded(index), value => value < -12000), 'muted media samples never replay');
+    }
+}
+
+for (const programme of ['radio', 'tv']) {
+    test('packaged audio mutes ' + programme + ' during assistant speech and resumes with fresh samples',
+        { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM },
+        t => verifyAssistantHandoff(t, programme));
+}
+
 test('native navigation defers the packaged radar cue and a passed camera stays quiet',
     { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
         const { spawn } = require('node:child_process');

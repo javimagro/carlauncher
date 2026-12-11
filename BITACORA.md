@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Transición entre medios y voz en el banco ALSA
+
+- La prueba integrada usa el asistente con proveedor simulado, el FFmpeg empaquetado, el socket y el mezclador, y el auxiliar ALSA con salida a un archivo PCM. Comprueba radio y TDT por separado con muestras identificables.
+- Durante la respuesta se sigue enviando PCM de medios y se comprueba que la salida contiene la voz y carece de esas muestras. Tras la confirmación del final se envían muestras nuevas y se verifica su reproducción sin recuperar las que caducaron durante el silencio.
+
 ## 2026-12-11 · Final de la respuesta hablada del asistente
 
 - La espera fija del mezclador podía dar por terminada una respuesta mientras ALSA todavía tenía voz en cola. El volumen de los medios podía recuperarse durante el final de una respuesta escrita con voz.
