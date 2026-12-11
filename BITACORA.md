@@ -4,7 +4,7 @@
 
 - Ajustes, Asistente y Destinos guardados dibujan las opciones sobre la superficie de la tarjeta y señalan el foco con un punto. Las funciones de proveedor, clave y voz conservan sus propios controles.
 - Los 26 filtros individuales ocupan ocho filas por tema. El interruptor de cada grupo aplica la misma visibilidad a todos sus tipos BMW y conserva sus marcadores individuales. Los valores antiguos distintos dentro de un grupo se muestran como estado parcial.
-- La salida y la puesta del sol se alinean con el borde derecho de la previsión. Cada hora se centra bajo su título. Los avisos ajustan las líneas con un margen simétrico y centran cada una dentro del recuadro.
+- La salida y la puesta del sol se alinean con el borde derecho de la previsión. Cada hora se centra bajo su título. Las temperaturas y la probabilidad de lluvia se sitúan siete píxeles lógicos más abajo en las previsiones de horas y días. Los avisos ajustan las líneas con un margen simétrico y centran cada una dentro del recuadro.
 - La brújula de la central toma la orientación de la cámara y usa una punta roja para el norte. Las regresiones cubren los cuatro rumbos cardinales, el foco y el gesto de los grupos de POI, y la alineación de las horas y los avisos. Pendiente comprobar la lectura y el mando en el i4.
 
 ## Ajustes · espacio entre filas y filtros POI del mapa BMW
