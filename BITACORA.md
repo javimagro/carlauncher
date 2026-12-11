@@ -7,6 +7,7 @@
 - La misma transición ocultaba ferris y cauces hasta que llegaba su propia geometría detallada. Cada clase conserva sus líneas BMW regionales por separado. La repetición usa teselas de Dénia y Ondara de día y de noche. Pasaron 77 pruebas de mapa, la carga con Node 8.16.2 y el cotejo de las diez interfaces. En la suite general pasaron 880 de 883. Dos casos de logotipos y uno de arranque del motor agotaron sus plazos en Windows y pasaron al repetir con márgenes locales ampliados, sin editar las pruebas del repositorio.
 - Si falta un miembro de líneas en una ventana parcial, el mapa principal conserva el trazado regional que lo atraviesa y mantiene el detalle de las capas independientes. Los bloques de líneas ilegibles quedan pendientes de reintento. En Dénia, al reponer la tesela que faltaba, ambos dibujos detallados coinciden píxel a píxel. Pendiente presentación en la MGU.
 - El ferri comparte el punteado entre piezas de la misma referencia BMW con un extremo exacto y no ambiguo. En cuatro travesías de Dénia se conservan todos los segmentos. El guion más largo pasa de 11,54 a 6 px lógicos. El ensayo local separa ese defecto de las lecturas agrupadas que agotaron su plazo.
+- El mapa principal conserva las teselas completas si una lectura nativa se interrumpe a mitad de un paquete. La repetición de Dénia reintenta ocho de doce claves y conserva cuatro registros verificados. El resultado completo coincide en los dos temas.
 
 ## 0.2.85 · avisos de retención y radar en el mapa principal
 

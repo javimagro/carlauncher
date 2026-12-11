@@ -582,6 +582,48 @@ test('main terrain recovers classes omitted by the worker budget and keeps them 
     assert.equal(complete.find(mesh => mesh.kind === 'protected').points.length, protectedArea.points.length);
 });
 
+test('the main map keeps complete tiles from a stopped reader and retries only the unfinished one', async t => {
+    const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const root = await mkdtemp(join(tmpdir(), 'bmw-bmd-interrupted-'));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    const product = join(root, 'AMD_TEST'), dir = join(product, 'ME__');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(product, 'ROOT.NDS'), '');
+    await writeFile(join(dir, '0ME__TEST.NDS'), '');
+    const keys = [tileId(11, 0, 441), tileId(11, 1, 441)];
+    const index = Buffer.from(`11\t${keys[0]}\t2\t1\tE19/NHE19EI9.NDS\n`);
+    const mesh = Buffer.from([0x40, 0, 0, 0, 5, 0, 0]);
+    const requests = [];
+    function frame(id) {
+        const header = Buffer.alloc(8);
+        header.writeInt32LE(id);
+        header.writeUInt32LE(mesh.length, 4);
+        return Buffer.concat([header, mesh]);
+    }
+    const read = createSource({ root, exec: (_, args, options, done) => {
+        if (args[0] === 'index') return done(null, index);
+        assert.equal(args[0], 'tiles');
+        const tiles = args.slice(2).map(Number);
+        requests.push(tiles);
+        if (requests.length === 1) {
+            const error = Object.assign(Error('interrupted'), { killed: true });
+            return done(error, Buffer.concat([frame(tiles[0]), frame(tiles[1]).subarray(0, -2)]));
+        }
+        done(null, Buffer.concat(tiles.map(frame)));
+    } });
+    const details = { viewRoads: true };
+    const first = await read(keys, details);
+    assert.deepEqual(first.incompleteLineTiles, [keys[1]]);
+    const retained = first.tiles.find(([id]) => id === keys[0])[1];
+    assert.equal(first.tiles.some(([id]) => id === keys[1]), false);
+    const second = await read(keys, details);
+    assert.equal(second.incomplete, false);
+    assert.equal(second.tiles.find(([id]) => id === keys[0])[1], retained);
+    assert.deepEqual(requests, [keys, [keys[1]]]);
+});
+
 test('an unreadable BMD line group is retried instead of being cached as empty', async t => {
     const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
     const { tmpdir } = require('node:os');

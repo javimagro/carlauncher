@@ -3293,6 +3293,27 @@ a 6 px y sus huecos máximos a 8 px, según el estilo existente. Se
 inspeccionaron las capturas de día y de noche. Queda comprobar la
 composición en el i4.
 
+#### Lectura nativa interrumpida después de entregar teselas
+
+El lector de BMD emite cada tesela con una cabecera independiente.
+Cuando el proceso terminaba con error, el lanzador descartaba toda
+la salida, incluidas las teselas completas. Ahora el mapa principal
+valida y conserva los registros completos recibidos. Una cabecera
+parcial o una carga que termina antes de su longitud declarada deja
+la clave pendiente. Si la tesela depende de varios miembros, todos
+deben completar su parte antes de guardarla en caché como verificada.
+
+La repetición de Dénia usa la salida del lector de producción y
+simula una interrupción tras cuatro registros completos y uno
+truncado. La referencia conserva cero teselas y pide de nuevo las
+doce claves. El candidato conserva cuatro y solo pide las ocho
+pendientes. La imagen tras el reintento coincide píxel a píxel en
+los dos temas. La copia de PC se obtuvo con margen extra para
+arrancar el lector local. El código instalado conserva los plazos,
+el tamaño máximo de salida y la política de reintento. Falta medir
+en la MGU la frecuencia de este fallo y su impacto en la primera
+imagen.
+
 ### Localidades en la vista regional
 
 En Europe JOY 2026-4 E19, los bloques BMD de atributo `0x96` con
