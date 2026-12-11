@@ -8,6 +8,7 @@ const { createLocalPoiSource } = require('./navigation-nds-pois');
 const { createModelSource } = require('./navigation-nds-model-source');
 const { createReliefSource } = require('./navigation-nds-relief');
 const { createMapNameSource, createRoadNameSource } = require('./navigation-nds-names');
+const { readRoutingReply, createRoutingNameSource } = require('./navigation-nds-routing');
 
 const carMaps = '/mnt/dataro/hddata/nav/database/active';
 const maxBytes = 8 * 1024 * 1024;
@@ -96,7 +97,9 @@ function readTileReply(buffer, requested, landCover, viewRoads, member) {
                 }
             }
         } catch (_) { /* Keep independent groups. */ }
-        try { tile.terrain = decodeTerrain(blob, key, landCover); } catch (_) { /* Keep independent groups. */ }
+        try { tile.terrain = decodeTerrain(blob, key, landCover, viewRoads, tile.roads); }
+        catch (_) { tile.terrainIncomplete = viewRoads; }
+
         results.set(key, tile);
         at += size;
     }
@@ -109,17 +112,80 @@ function ancestors(keys) {
     return all;
 }
 
-function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-read'), now = Date.now } = {}) {
+function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-read'), now = Date.now, exec = execFile } = {}) {
     let catalog, nextCheck = 0, cachedPoints = 0, landCover = false, windowedRoads = false;
     const cache = new Map();
+    const routingCache = new Map();
+    let routingPoints = 0;
+    function clearRouting() { routingCache.clear(); routingPoints = 0; }
     function run(args, timeout = 1250) {
         return new Promise((resolve, reject) => {
-            execFile(binary, args, { encoding: 'buffer', maxBuffer: maxBytes, timeout, windowsHide: true },
+            exec(binary, args, { encoding: 'buffer', maxBuffer: maxBytes, timeout, windowsHide: true },
                 (error, output) => error ? reject(Error('NDS auxiliary read')) : resolve(output));
         });
     }
     const readModels = createModelSource(run);
     const readRelief = createReliefSource(run);
+    async function readRouting(keys, at) {
+        const wanted = new Set();
+        for (const key of keys) {
+            const parent = tileParents(key, 13).find(id => tileOrigin(id).level === 13);
+            if (parent !== undefined) wanted.add(parent);
+            if (wanted.size === 4) break;
+        }
+        const missing = new Map(), geometry = new Map();
+        let incomplete = false;
+        for (const key of wanted) {
+            const entry = routingCache.get(key);
+            if (entry && entry.until > at) {
+                routingCache.delete(key);
+                routingCache.set(key, entry);
+                if (entry.roads.length) geometry.set(key, entry.roads);
+                incomplete = incomplete || entry.incomplete;
+            } else missing.set(key, { previous: entry, members: new Map(entry && entry.members) });
+        }
+        const { files } = memberRequests(missing.keys(), catalog.rows, true);
+        const failed = new Set(), owner = catalog;
+        for (const [member, ids] of files) {
+            const pending = new Set(Array.from(ids).filter(key => !missing.get(key).members.has(member)));
+            if (!pending.size) continue;
+            try {
+                const damaged = new Set();
+                const reply = readRoutingReply(await run(['routing-with-levels', member].concat(Array.from(pending, String)), 1100),
+                    pending, true, damaged);
+                const region = path.basename(member);
+                for (const key of pending) {
+                    if (damaged.has(key)) { failed.add(key); continue; }
+                    const roads = reply.get(key) || [];
+                    for (const road of roads) {
+                        if (road.nameId) road.nameKey = region + ':' + road.nameId;
+                        if (road.numberId) road.numberKey = region + ':' + road.numberId;
+                        if (road.nameOwner) road.nameOwnerKey = region + ':' + road.nameOwner.join(':');
+                    }
+                    missing.get(key).members.set(member, roads);
+                }
+            } catch (_) { for (const key of pending) failed.add(key); }
+            if (catalog !== owner) return;
+        }
+        for (const [key, { previous, members }] of missing) {
+            if (previous) { routingPoints -= previous.points; routingCache.delete(key); }
+            const roads = previous && previous.members.size === members.size ?
+                previous.roads : [].concat(...members.values());
+            const points = roads.reduce((sum, road) => sum + road.points.length, 0), retry = failed.has(key);
+            // Complete members belong to this immutable product. Retry the
+            // unread members without dropping streets already verified.
+            routingCache.set(key, { members, roads, points, incomplete: retry, until: retry ? at + 5000 : Infinity });
+            routingPoints += points;
+            if (roads.length) geometry.set(key, roads);
+            incomplete = incomplete || retry;
+        }
+        while (routingCache.size > 12 || routingPoints > 46000) {
+            const key = routingCache.keys().next().value;
+            routingPoints -= routingCache.get(key).points;
+            routingCache.delete(key);
+        }
+        return { geometry, incomplete };
+    }
     function remember(key, tile) {
         const vertices = tile.roads.concat(tile.terrain).reduce((sum, feature) => sum + feature.points.length, 0);
         cache.set(key, { tile, vertices });
@@ -135,11 +201,13 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         if (landCover !== !!details.landCover || windowedRoads !== !!details.viewRoads) {
             landCover = !!details.landCover;
             windowedRoads = !!details.viewRoads;
-            cache.clear(); cachedPoints = 0;
+                cache.clear(); cachedPoints = 0;
+            clearRouting();
         }
         if (!catalog || at >= nextCheck) {
             const info = product(root);
             if (!catalog || catalog.version !== info.version) {
+                clearRouting();
                 const rows = readIndex(await run(['index', info.file]), info.dir);
                 catalog = { version: info.version, dir: info.dir, rows, members: new Map(rows.map(row => [path.basename(row.file), row.file])) };
                 cache.clear();
@@ -164,6 +232,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                 try {
                     const reply = readTileReply(await run(['tiles', member].concat(batch.map(String))), new Set(batch), landCover, windowedRoads, member);
                     for (const [id, tile] of reply) {
+                        if (tile.terrainIncomplete) incomplete.add(id);
                         const previous = found.get(id);
                         if (!previous) found.set(id, tile);
                         else {
@@ -189,18 +258,38 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         }
         // A cache hit must not move a prefetched tile ahead of the visible ones.
         const tiles = Array.from(wanted).filter(key => available.has(key)).map(key => [key, available.get(key)]);
-        const [models, relief] = await Promise.all([
-            details.models && readModels(keys, memberRequests(wanted, catalog.rows).files.keys(), catalog.version),
+        const [modelSelection, relief] = await Promise.all([
+            details.models && read.models(keys, catalog.version, details.modelCamera),
             details.relief && readRelief(details.relief, catalog.dir, catalog.version)
         ]);
-        return { version: catalog.version, tiles, models, relief, incomplete: incomplete.size > 0 };
+        const status = { version: catalog.version, tiles, incomplete: incomplete.size > 0 };
+        if (windowedRoads && incomplete.size) status.incompleteTiles = Array.from(incomplete);
+        return Object.assign(status, modelSelection, relief);
     }
-    let readNames;
-    read.mapNames = (keys, version) => {
-        if (!catalog || version !== catalog.version) return [];
-        if (!readNames) readNames = createMapNameSource(run);
-        return readNames(keys, memberRequests(ancestors(keys), catalog.rows).files.keys(), version);
+    read.models = async (keys, version, camera) => {
+        const owner = catalog;
+        if (!owner || owner.version !== version) return;
+        const selection = await readModels(keys, memberRequests(ancestors(keys), owner.rows).files.keys(), version, camera);
+        if (owner === catalog) return selection;
     };
+    read.routing = (keys, version) =>
+        catalog && catalog.version === version ? readRouting(keys, now()) : Promise.resolve();
+    const routingNameRefs = createRoutingNameSource(run);
+    read.routingNameRefs = (aliases, version, current) => {
+        const owner = catalog;
+        if (!owner || owner.version !== version) return [];
+        return routingNameRefs(aliases, owner.members, version, () => owner === catalog && current());
+    };
+    let readNames;
+    read.mapNames = (keys, version, current, regionalPlaces) => {
+        const owner = catalog;
+        if (!owner || version !== owner.version) return [];
+        if (!readNames) readNames = createMapNameSource(run);
+        return readNames(keys, memberRequests(ancestors(keys), owner.rows).files.keys(), version,
+            () => owner === catalog && current(), regionalPlaces);
+    };
+    read.landmarkNames = (keys, version) => readNames && catalog && version === catalog.version ?
+        readNames.landmarks(keys, version) : [];
     let roadNames;
     read.roadNames = (keys, version) => {
         if (!catalog || version !== catalog.version) return [];

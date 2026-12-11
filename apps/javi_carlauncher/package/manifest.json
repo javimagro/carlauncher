@@ -126,7 +126,16 @@
         "Main_Instance"
       ],
       "attributes": {
-        "rawPositionData": "rs"
+        "rawPositionData": "rs",
+        "currentLocation": "rs"
+      }
+    },
+    "de.bmw.chassis.SpeedAcceleration": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "drivingDirection": "rs"
       }
     },
     "de.bmw.infotainment.telematic.journeyhistory.BcPersonal": {
@@ -240,6 +249,9 @@
         "startGuidance",
         "startGuidance2",
         "stopGuidance"
+      ],
+      "broadcasts": [
+        "activeRouteChanged"
       ]
     },
     "de.bmw.infotainment.navigation.routing.Routing": {

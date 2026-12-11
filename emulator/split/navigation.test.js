@@ -38,6 +38,93 @@ test('navigation transport preserves split UTF-8 and rejects invalid or oversize
         const f = frame(); mutate(f); assert.equal(validate(f), false);
     }
 });
+test('a stale traffic report leaves the navigator connected and keeps the current route', () => {
+    const model = createNavigation();
+    const read = consume(f => model.receive(f, f.at));
+    const active = { ...frame(), routeKey: '1:2', traffic: { key: '1:2', status: 'heavy', delaySeconds: 240 } };
+    const publish = packet => read(Buffer.from(JSON.stringify(packet) + '\n'));
+    assert.equal(publish(active), true);
+    assert.equal(model.snapshot(1000).traffic.status, 'heavy');
+    const currentPoints = model.snapshot(1000).points;
+
+    const badTraffic = [
+        { ...active.traffic, key: '1:1' },
+        { ...active.traffic, delaySeconds: -1 },
+        { ...active.traffic, detail: 'unrecognised' }
+    ];
+    badTraffic.forEach((traffic, index) => {
+        const at = 2000 + index * 1000;
+        const packet = { ...active, at, traffic, destinations: [{ ...active.destinations[0], seconds: at }] };
+        assert.equal(validate(packet), false);
+        assert.equal(publish(packet), true);
+        const current = model.snapshot(at);
+        assert.equal(current.traffic, undefined);
+        assert.equal(current.destinations[0].seconds, at);
+        assert.strictEqual(current.points, currentPoints);
+    });
+    assert.equal(publish({ ...active, at: 4500 }), true);
+    assert.equal(model.snapshot(4500).traffic.status, 'heavy');
+    assert.equal(publish({ ...active, at: 4900, state: 'unknown' }), false);
+});
+
+test('a replacement route never paints the old route shape or reuses its geometry identity', () => {
+    const model = createNavigation();
+    const read = consume(f => model.receive(f, f.at));
+    const publish = packet => read(Buffer.from(JSON.stringify(packet) + '\n'));
+    const original = { ...frame(), routeKey: '1:2' };
+    assert.equal(publish(original), true);
+    const oldPoints = model.snapshot(1000).points;
+    assert.equal(oldPoints.length, 3);
+
+    const updated = { ...original, at: 2000, routeKey: '1:3' };
+    assert.equal(publish(updated), true);
+    const waiting = model.snapshot(2000);
+    assert.equal(waiting.routeKey, '1:3');
+    assert.equal(waiting.traffic, undefined);
+    assert.equal(waiting.routeStatus === 'ready', false);
+    assert.equal(waiting.points.length, 0);
+
+    const current = { ...updated, at: 3000, route: { ...original.route, at: 3000, key: '1:3' } };
+    assert.equal(publish(current), true);
+    assert.deepEqual(model.snapshot(3000).points, oldPoints);
+    assert.notStrictEqual(model.snapshot(3000).points, oldPoints);
+    assert.equal(publish({ ...current, at: 4000, routeKey: '1:4', route: { ...current.route, at: 4000, key: '1:4' } }), true);
+    assert.notStrictEqual(model.snapshot(4000).points, model.snapshot(3000).points);
+});
+
+test('malformed optional maneuver map hints do not interrupt a BMW maneuver or route', () => {
+    const model = createNavigation();
+    const read = consume(f => model.receive(f, f.at));
+    const publish = packet => read(Buffer.from(JSON.stringify(packet) + '\n'));
+    const instruction = { kind: 'intersection', direction: 'RIGHT', metres: 80, road: 'Calle del ensayo', exit: null,
+        turnPoint: { latitude: 38.5, longitude: -120.2 } };
+    const active = { ...frame(), instruction };
+    assert.equal(validate(active), true);
+    assert.equal(publish(active), true);
+    const start = model.snapshot(1000);
+    assert.deepEqual(start.instruction.turnPoint, instruction.turnPoint);
+    const malformed = { ...active, at: 2000, instruction: { ...instruction, turnPoint: { latitude: 91, longitude: 0 } } };
+    assert.equal(validate(malformed), false);
+    assert.equal(publish(malformed), true);
+    const current = model.snapshot(2000);
+    assert.equal(current.instruction.turnPoint, undefined);
+    assert.equal(current.instruction.direction, 'RIGHT');
+    assert.strictEqual(current.points, start.points);
+
+    const roundabout = { kind: 'roundabout', direction: 'NONE', metres: 80, road: 'Calle del ensayo', exit: 2,
+        roundaboutExit: { from: start.instruction.turnPoint, to: end } };
+    const next = { ...active, at: 3000, instruction: roundabout };
+    assert.equal(validate(next), true);
+    assert.equal(publish(next), true);
+    assert.deepEqual(model.snapshot(3000).instruction.roundaboutExit, roundabout.roundaboutExit);
+    const badExit = { ...next, at: 4000, instruction: { ...roundabout, roundaboutExit: { from: end } } };
+    assert.equal(validate(badExit), false);
+    assert.equal(publish(badExit), true);
+    assert.equal(model.snapshot(4000).instruction.exit, 2);
+    assert.equal(model.snapshot(4000).instruction.roundaboutExit, undefined);
+    assert.strictEqual(model.snapshot(4000).points, start.points);
+});
+
 test('navigation removes stale data and never presents endpoint-mismatched or inactive geometry', () => {
     const model = createNavigation();
     model.receive(frame(), 1000);
@@ -65,7 +152,7 @@ test('the active itinerary retains completed stops while BMW updates the remaini
     model.receive({ ...a, at: 4000, routeKey: '1:3', segments: [pending] }, 4000);
     assert.deepEqual(model.snapshot(4000).segments, [pending]);
 });
-function rig(state, create = true) {
+function rig(state, create = true, withTraffic = false) {
     const callbacks = {}, timers = [], calls = [], disposed = [], removed = [];
     const values = { guidanceState: state, currentRoute: { sessionID: 1, routeHandle: 2 },
         allDestinationsInfo: [{ position: Object.assign({ coordinatesValid: true }, end), isCheckeredFlag: true,
@@ -79,9 +166,18 @@ function rig(state, create = true) {
             async subscribe(fn) { callbacks[name] = fn; return name; },
             async unsubscribe(id) { removed.push(id); }
         }; });
+        if (key === 'guidance') {
+            p.activeRouteChanged = { async subscribe(fn) { callbacks.activeRouteChanged = fn; return 'activeRouteChanged'; },
+                async unsubscribe(id) { removed.push(id); } };
+        }
         if (key === 'routing') {
             p.routeExported = { async subscribe(fn) { callbacks.exported = fn; return 42; }, async unsubscribe(id) { removed.push(id); } };
             p.exportActiveRoute = async (args) => { calls.push(args); return { ExportRouteError: 'NO_ERROR' }; };
+        }
+        if (key === 'trips' && withTraffic) {
+            p.routeInfoUpdate = { async subscribe(fn) { callbacks.traffic = fn; return 'traffic'; }, async unsubscribe() {} };
+            p.requestRouteInfoUpdate = async () => ({ RequestRouteInfoError: 'NO_ERROR' });
+            p.stopRouteInfoUpdate = async () => {};
         }
         proxies[spec.name] = p;
     });
@@ -95,6 +191,68 @@ function rig(state, create = true) {
     return { probe, builders, callbacks, timers, calls, disposed, removed, values, proxies,
         advance(n) { time += n; }, async tick(ms) { timers.filter((t) => !t.cancelled && t.ms === ms).forEach((t) => t.fn()); await flush(); } };
 }
+
+test('BMW recalculation with the same route handle drains the previous export and its traffic before using the replacement', async t => {
+    const r = rig('ACTIVE', true, true);
+    t.after(() => r.probe.stop());
+    await flush();
+    r.callbacks.allDestinationsInfo(r.values.allDestinationsInfo);
+    await r.tick(1000);
+    const event = { exportSuccess: true, referencingMethod: 'POLYLINE', encodedRoute: encoded,
+        routeIdentifier: r.values.currentRoute };
+    r.callbacks.exported(event);
+    r.values.currentTrips = [{ active: true, routeIdentifer: r.values.currentRoute, tripDefinition: {
+        tripSegment: [{ tripSegmentID: 8, destinationStatus: 'ACTIVATED' }]
+    } }];
+    r.callbacks.currentTrips(r.values.currentTrips);
+    assert.equal(r.probe.snapshot().route.encoded, encoded);
+    await flush();
+    const traffic = trafficStatus => r.callbacks.traffic({ routeIdentifier: r.values.currentRoute,
+        routeInfoList: [{ tripSegmentID: 8, routeInfos: [{ key: 'TRAFFIC_STATUS', value: { trafficStatus } }] }] });
+    traffic({ roadBlocked: true });
+    assert.equal(r.probe.snapshot().traffic.status, 'blocked');
+
+    // BMW may signal a change between the method's acceptance and its export event.
+    r.advance(1000);
+    r.callbacks.activeRouteChanged({ routeChangeCause: 'DETOUR' });
+    traffic({ roadBlocked: true });
+    assert.equal(r.probe.snapshot().traffic, undefined);
+    assert.equal(r.probe.snapshot().route, null);
+    assert.equal(r.probe.snapshot().destinations[0].metres, 12345);
+    await r.tick(1000);
+    assert.equal(r.calls.length, 2);
+
+    r.callbacks.activeRouteChanged({ routeChangeCause: 2 });
+    await r.tick(1000);
+    assert.equal(r.calls.length, 2);
+    r.callbacks.exported(event);
+    assert.equal(r.probe.snapshot().route, null);
+    await r.tick(1000);
+    assert.equal(r.calls.length, 3);
+
+    const refreshed = encoded.slice(0, 10) + '??' + encoded.slice(10);
+    traffic({ roadBlocked: true });
+    r.callbacks.exported({ ...event, encodedRoute: refreshed });
+    assert.equal(r.probe.snapshot().route.encoded, refreshed);
+    assert.equal(r.probe.snapshot().traffic, undefined);
+    traffic({ trafficSituationValidation: { trafficSituation: 'FREE_FLOW_TRAFFIC' } });
+    assert.equal(r.probe.snapshot().traffic.status, 'free');
+    r.callbacks.activeRouteChanged({ routeChangeCause: 'UNKNOWN' });
+    assert.equal(r.probe.snapshot().route.encoded, refreshed);
+
+    r.callbacks.activeRouteChanged({ routeChangeCause: 1 });
+    await r.tick(1000);
+    assert.equal(r.calls.length, 4);
+    r.callbacks.activeRouteChanged({ routeChangeCause: 'DEVIATION' });
+    r.advance(15001);
+    await r.tick(5000);
+    await r.tick(1000);
+    assert.equal(r.calls.length, 5, 'a lost old export cannot block the next read indefinitely');
+    r.probe.stop();
+    await flush();
+    assert.ok(r.removed.includes('activeRouteChanged'));
+});
+
 test('active BMW guidance keeps publishing while hidden and drops commands from closed controls', { timeout: 5000 }, async t => {
     const r = rig('ACTIVE', false);
     const server = net.createServer();
@@ -141,9 +299,35 @@ test('BMW adapter exports only the active route, filters other sessions and rele
     assert.deepEqual(r.probe.snapshot().destinations, []);
     r.callbacks.exported(event); assert.equal(r.probe.snapshot().route, null);
     r.probe.stop(); await flush();
-    assert.equal(r.disposed.length, 5); assert.equal(r.removed.length, 10);
+    assert.equal(r.disposed.length, 5); assert.equal(r.removed.length, 11);
     assert.equal(r.timers.every((t) => t.cancelled), true);
     await r.tick(1000); assert.equal(r.calls.length, 1);
+});
+test('active route survives failed re-exports and a temporary gap in BMW arrival data', async t => {
+    const r = rig('ACTIVE');
+    t.after(() => r.probe.stop());
+    await flush();
+    r.callbacks.allDestinationsInfo(r.values.allDestinationsInfo);
+    await r.tick(1000);
+    r.callbacks.exported({ exportSuccess: true, referencingMethod: 'POLYLINE', encodedRoute: encoded,
+        routeIdentifier: r.values.currentRoute });
+    const model = createNavigation();
+    const receive = () => {
+        const frame = r.probe.snapshot();
+        model.receive(frame, frame.at);
+        return model.snapshot(frame.at).points;
+    };
+    const points = receive();
+    assert(points.length > 1);
+    r.proxies[services.routing.name].exportActiveRoute = async () => { throw new Error('not available'); };
+    r.values.allDestinationsInfo = [];
+    for (let i = 0; i < 13; i++) {
+        r.advance(5000); await r.tick(5000); await r.tick(1000);
+    }
+    assert.equal(r.probe.snapshot().routeStatus, 'ready');
+    assert.strictEqual(receive(), points);
+    r.callbacks.currentRoute({ sessionID: 1, routeHandle: 3 });
+    assert.deepEqual(receive(), []);
 });
 test('a late proxy is disposed and unresponsive fields expire without invented route data', async () => {
     let release; const pending = new Promise((resolve) => { release = resolve; }); let disposed = 0;

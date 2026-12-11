@@ -2,34 +2,314 @@
 
 const path = require('path');
 const { fork } = require('child_process');
-const { tileOrigin, tileParents, tileCorners } = require('./cockpit-nds-tiles');
+const { tileOrigin, tileParents, tileCorners, buildingTerrainKinds, terrainPacketBudget } = require('./cockpit-nds-tiles');
 const { world } = require('./navigation-map');
+const { joinNamedRoads, endpointKey } = require('./navigation-map-roads');
+const { placeStreetJunctions, maxLabelJunctions } = require('./navigation-road-crossings');
+const { visibleLineKinds } = require('./map-style');
+
+const maxRoadNames = 768;
+const maxWaterNames = 96;
+const maxNameOwners = 144;
+const maxCachedVertices = 114000;
+
+function retainNames(cache, entries, capacity) {
+    if (!Array.isArray(entries)) return false;
+    let changed = false;
+    for (const [key, value] of entries) {
+        const previous = cache.get(key);
+        if (previous !== value && (!Array.isArray(value) || !previous ||
+            previous[0] !== value[0] || previous[1] !== value[1])) changed = true;
+        cache.delete(key);
+        cache.set(key, value);
+    }
+    while (cache.size > capacity) {
+        cache.delete(cache.keys().next().value);
+        changed = true;
+    }
+    return changed;
+}
+
+function unpack(line, includeBounds, shared) {
+    const points = [];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 1; i + 1 < line.length; i += 2) {
+        const key = shared && (line[i] + ':' + line[i + 1]);
+        let vertex = shared && shared.get(key);
+        if (!vertex) {
+            vertex = { mercator: world({ latitude: line[i] / 1e6, longitude: line[i + 1] / 1e6 }, 0) };
+            if (shared) {
+                // The main map owns this projection buffer for the lifetime of the tile.
+                vertex.projected = [0, 0];
+                vertex.frame = null;
+                vertex.outside = 0;
+                shared.set(key, vertex);
+            }
+        }
+        points.push(vertex);
+        if (includeBounds) {
+            const mercator = vertex.mercator;
+            minX = Math.min(minX, mercator[0]); maxX = Math.max(maxX, mercator[0]);
+            minY = Math.min(minY, mercator[1]); maxY = Math.max(maxY, mercator[1]);
+        }
+    }
+    const last = line[line.length - 1];
+    const feature = { kind: line[0], points, bounds: includeBounds ? [minX, minY, maxX, maxY] : undefined };
+    if (Array.isArray(last)) {
+        if (last[0]) feature.nameKey = last[0];
+        if (last[1]) feature.numberKey = last[1];
+        if (last[2] === 'bridge' || last[2] === 'tunnel') feature.structure = last[2];
+        if (last[3]) feature.nameOwnerKey = last[3];
+        if (last[4] === -1 || last[4] === 1) feature.oneWay = last[4];
+    }
+    return feature;
+}
+
+function unpackTerrain(meshes, includeBounds) {
+    let shared;
+    return meshes.map(mesh => {
+        if (includeBounds && buildingTerrainKinds.includes(mesh[0])) {
+            if (!shared) shared = new Map();
+            return unpack(mesh, true, shared);
+        }
+        return unpack(mesh, includeBounds);
+    });
+}
+
+function namedWater(lines, names) {
+    const distinct = new Map(), aliases = new Map();
+    for (const { kind, nameKey, points, bounds } of lines) {
+        const text = names.get(nameKey);
+        if (!text) continue;
+        // The member can carry identical coordinates for two official names.
+        // Reserve a single label even if one of the strings runs in reverse.
+        const vertices = points.map(endpointKey), forward = vertices.join('|'), backward = vertices.reverse().join('|');
+        const key = forward < backward ? forward : backward, prior = distinct.get(key);
+        if (!prior) distinct.set(key, { id: nameKey, text, kind, points, bounds });
+        else if (nameKey !== prior.id) {
+            if (!prior.aliases) prior.aliases = new Set([prior.id]);
+            prior.aliases.add(nameKey);
+            if (nameKey < prior.id) Object.assign(prior, { id: nameKey, text, kind, points, bounds });
+        }
+    }
+    // Joining adjacent pieces preserves the data of the first one. Give every
+    // piece with the same owner the verified aliases of the whole visible line.
+    for (const line of distinct.values()) {
+        if (!line.aliases) continue;
+        let ids = aliases.get(line.id);
+        if (!ids) aliases.set(line.id, ids = new Set());
+        for (const id of line.aliases) ids.add(id);
+    }
+    for (const line of distinct.values()) line.aliases = aliases.get(line.id);
+    return Array.from(distinct.values());
+}
+
+function mergeMainTerrain(old, meshes, complete) {
+    const terrain = old ? old.terrain : [];
+    const verified = old && old.verifiedTerrainKinds || new Set();
+    const existing = complete ? verified : new Set(terrain.map(mesh => mesh.kind));
+    // A ferry-only BMD member supplies a water tile, not a local polygon.
+    // Other members can still place land in the same tile.
+    const incoming = meshes.filter(([kind]) => (complete || kind !== 'sea') && !existing.has(kind));
+    if (!incoming.length) return { terrain, verifiedTerrainKinds: verified };
+    // The worker sends each included terrain class whole. Keep decoded
+    // coverage for this product when a later budget leaves a class out.
+    const changed = new Set(incoming.map(([kind]) => kind));
+    return {
+        terrain: terrain.filter(mesh => !changed.has(mesh.kind)).concat(unpackTerrain(incoming, true)),
+        verifiedTerrainKinds: complete ? new Set([...verified, ...changed]) : verified
+    };
+}
 
 function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-worker.js'), [],
     { execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }), onChange = () => {} } = {}) {
     let child, pending, sequence = 0, retryAt = 0, loadedUntil = 0;
     let wanted = '', loaded = '', state = 'waiting', tiles = new Map(), revision = 0;
     let version, cachedVertices = 0, currentKeys = [], latestIds, latestAt;
-    let models = [], relief = [], details = {}, mapNames = [], namesSeq = 0;
-    let roadNames = new Map(), localPois = [], namesOwner;
+    let models = [], relief = [], reliefSignature, unpackReliefMeshes, details = {}, mapNames = [], namesSeq = 0;
+    let modelPending, modelView, attemptedModelView, modelSignature, modelsLimited = false;
+    let modelRevision = 0, nextModelAt = 0;
+    const roadNames = new Map(), waterNames = new Map(), nameOwners = new Map();
+    let localPois = [], namesOwner, nameRevision = 0, junctionPoints = new Map();
+    let routingOwner, routingNameOwner, routingRevision, routing = [], routingCrossings = [];
+    let budgetedRoads = new Set(), roadCoverage = new Map(), nextRoadAt = 0;
+    let terrainFill, terrainFilledKey;
     const views = new WeakMap();
+
+    function storeTile(id, old, roads, terrain, verifiedTerrainKinds, flags) {
+        const sameRoads = old && roads === old.roads;
+        const { complete, completeRoads, roadSlice, viewRoads, roadSignature } = flags;
+        const networkComplete = sameRoads ? old.completeRoads || !!(completeRoads && roadSignature && roadSignature === old.roadSignature) : completeRoads;
+        if (flags.viewRoads && sameRoads && terrain === old.terrain) {
+            old.complete = complete || old.complete;
+            old.verifiedTerrainKinds = verifiedTerrainKinds;
+            old.completeRoads = networkComplete;
+            if (networkComplete) old.roadSlice = false;
+            tiles.delete(id);
+            tiles.set(id, old);
+            return false;
+        }
+        let corners = old ? old.corners : [];
+        if (!old || terrain !== old.terrain) {
+            const landMask = viewRoads ? verifiedTerrainKinds && verifiedTerrainKinds.has('land') :
+                terrain.some(mesh => mesh.kind === 'land');
+            if (!landMask) corners = [];
+            else if (!corners.length) corners = tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) }));
+        }
+        const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
+        if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
+        tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices, verifiedTerrainKinds,
+            railways: sameRoads ? old.railways : viewRoads && roads.filter(road => road.kind === 'rail'),
+            watercourses: sameRoads ? old.watercourses : viewRoads && roads.filter(road => road.kind === 'watercourse'),
+            canals: sameRoads ? old.canals : viewRoads && roads.filter(road => road.kind === 'canalLine'),
+            ferries: sameRoads ? old.ferries : viewRoads && roads.filter(road => road.kind === 'ferry'),
+            hasRoadNetwork: sameRoads ? old.hasRoadNetwork : roads.some(road => road.kind !== 'road' &&
+                road.kind !== 'rail' && road.kind !== 'watercourse' && road.kind !== 'canalLine' &&
+                road.kind !== 'minorAccess' && road.kind !== 'ferry'),
+            roadSlice: sameRoads ? old.roadSlice && !networkComplete : !!roadSlice,
+            completeRoads: networkComplete,
+            roadSignature: sameRoads ? old.roadSignature : roadSignature,
+            complete: complete || old && old.complete });
+        cachedVertices += vertices;
+        return true;
+    }
+
+    function trimTiles() {
+        // Discard distant and prefetched tiles before those in use.
+        for (const key of currentKeys) {
+            const tile = tiles.get(key);
+            if (tile) { tiles.delete(key); tiles.set(key, tile); }
+        }
+        let trimmed = false;
+        while (tiles.size > 112 || cachedVertices > maxCachedVertices) {
+            const key = tiles.keys().next().value;
+            cachedVertices -= tiles.get(key).vertices;
+            tiles.delete(key);
+            trimmed = true;
+        }
+        return trimmed;
+    }
+
+    function priorityRoadTiles(priorities) {
+        const selected = new Set();
+        for (const key of priorities || []) for (const id of tileParents(key))
+            if (budgetedRoads.has(id)) selected.add(id);
+        return selected;
+    }
+
+    function acceptRoadRefresh(message, completed) {
+        if (completed.key !== wanted) return;
+        if (message.version && message.version !== version) loadedUntil = 0;
+        const relevant = priorityRoadTiles(details.viewPriority);
+        for (const id of completed.targets) {
+            if (!relevant.has(id)) continue;
+            const covered = roadCoverage.get(id);
+            const kinds = completed.kinds;
+            roadCoverage.set(id, covered ? Array.from(new Set(covered.concat(kinds))) : kinds);
+        }
+        if (message.version !== version || !Array.isArray(message.roadTiles)) return;
+        let changed = false;
+        for (const [id, lines, , slice] of message.roadTiles) {
+            if (!relevant.has(id) || !completed.targets.includes(id) || !lines.length) continue;
+            const old = tiles.get(id);
+            if (old && old.roads.length && (old.completeRoads || slice || message.incomplete)) continue;
+            const kinds = new Set(lines.map(line => line[0]));
+            const retained = old ? old.roads.filter(road => !kinds.has(road.kind)) : [];
+            const roads = retained.concat(lines.map(line => unpack(line, true)));
+            const options = { viewRoads: true, roadSlice: true, completeRoads: false, complete: false };
+            storeTile(id, old, roads, old ? old.terrain : [], old && old.verifiedTerrainKinds, options);
+            changed = true;
+        }
+        if (!changed) return;
+        if (retainNames(waterNames, message.waterNames, maxWaterNames)) nameRevision++;
+        trimTiles();
+        revision++;
+        onChange();
+    }
+    function finishModelRequest() {
+        if (modelPending) clearTimeout(modelPending.timeout);
+        modelPending = undefined;
+    }
+
+    function acceptModels(message, view) {
+        if (message.modelsUnchanged === true && modelSignature !== undefined && message.modelSignature === modelSignature) {
+            modelView = view;
+            modelsLimited = message.modelsLimited === true;
+            return false;
+        }
+        if (!Array.isArray(message.models)) return false;
+        modelView = view;
+        if (message.modelsIncomplete && models.length) return false;
+        modelsLimited = message.modelsLimited === true;
+        if (message.modelSignature !== undefined && message.modelSignature === modelSignature) return false;
+        modelSignature = message.modelSignature;
+        models = message.models;
+        modelRevision++;
+        return true;
+    }
+
+    function acceptTerrain(message) {
+        if (message.terrainOnly !== true || message.version !== version || !Array.isArray(message.tiles)) return;
+        let changed = false;
+        const relevant = new Set(currentKeys);
+        for (const [id, , meshes, , , retained] of message.tiles) {
+            if (!relevant.has(id)) continue;
+            const old = tiles.get(id);
+            if (Array.isArray(retained) && retained.some(kind => !old || !old.verifiedTerrainKinds || !old.verifiedTerrainKinds.has(kind)))
+                loadedUntil = Math.min(loadedUntil, latestAt + 5000);
+            if (!meshes.length) continue;
+            const { terrain, verifiedTerrainKinds } = mergeMainTerrain(old, meshes, true);
+            if (storeTile(id, old, old ? old.roads : [], terrain, verifiedTerrainKinds, { complete: true, viewRoads: true })) changed = true;
+        }
+        if (changed) { trimTiles(); revision++; onChange(); }
+    }
+
+    function releaseTerrain(seq) {
+        if (child && child.connected !== false) child.send({ releaseTerrain: seq }, () => {});
+    }
+
+    function cancelTerrainFill() {
+        if (terrainFill) releaseTerrain(terrainFill.seq);
+        terrainFill = undefined;
+        if (pending && pending.terrainOnly) {
+            clearTimeout(pending.timeout);
+            pending = undefined;
+        }
+    }
+
     function stop(keepTiles) {
+        terrainFill = undefined;
         const previous = child;
-        child = namesOwner = undefined;
+        child = namesOwner = routingOwner = routingNameOwner = undefined;
         if (pending) clearTimeout(pending.timeout);
         pending = undefined;
+        finishModelRequest();
         if (previous) previous.kill();
         if (!keepTiles) {
             tiles = new Map();
             cachedVertices = 0;
             models = [];
+            modelView = attemptedModelView = modelSignature = undefined;
+            modelsLimited = false;
+            nextModelAt = 0;
             relief = [];
+            reliefSignature = undefined;
             mapNames = [];
             roadNames.clear();
+            waterNames.clear();
+            junctionPoints.clear();
             localPois = [];
+            routing = [];
+            routingCrossings = [];
+            routingRevision = undefined;
+            nameOwners.clear();
             namesSeq = 0;
             version = undefined;
             loaded = '';
+            terrainFilledKey = undefined;
+            budgetedRoads.clear();
+            roadCoverage.clear();
+            nextRoadAt = 0;
             state = 'waiting';
             retryAt = 0;
             revision++;
@@ -53,27 +333,97 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         current.on('disconnect', failure);
         current.on('message', message => {
             if (current !== child || !message) return;
+            const routingRoads = Array.isArray(message.routingRoads);
+            if (routingRoads || message.routingIncomplete || message.routingUnchanged === true) {
+                if (routingOwner && routingOwner.key === wanted && routingOwner.seq === message.seq &&
+                    message.version === version) {
+                    if (message.routingIncomplete) loadedUntil = Math.min(loadedUntil, routingOwner.now + 5000);
+                    if (routingRoads) {
+                        routingNameOwner = routingOwner;
+                        routingRevision = Number.isSafeInteger(message.routingRevision) ? message.routingRevision : undefined;
+                        const crossings = Array.isArray(message.crossings) ? message.crossings : [];
+                        const changed = routing.length || message.routingRoads.length || routingCrossings.length || crossings.length;
+                        routing = message.routingRoads.map(line => unpack(line, true));
+                        routingCrossings = crossings;
+                        if (changed) { revision++; onChange(); }
+                    } else if (message.routingUnchanged === true) {
+                        if (routingRevision !== undefined && message.routingRevision === routingRevision) routingNameOwner = routingOwner;
+                        else {
+                            routingRevision = undefined;
+                            loadedUntil = Math.min(loadedUntil, routingOwner.now + 5000);
+                        }
+                    }
+                    routingOwner = undefined;
+                }
+                return;
+            }
+            if (Array.isArray(message.routingNames)) {
+                if (routingNameOwner && routingNameOwner.key === wanted && routingNameOwner.seq === message.seq &&
+                    message.version === version) {
+                    routingNameOwner = undefined;
+                    const textsChanged = retainNames(roadNames, message.routingNames, maxRoadNames);
+                    const ownersChanged = retainNames(nameOwners, message.nameOwners, maxNameOwners);
+                    if (textsChanged || ownersChanged) {
+                        nameRevision++;
+                        onChange();
+                    }
+                }
+                return;
+            }
             if (Array.isArray(message.mapNames)) {
                 if (namesOwner && namesOwner.key === wanted && namesOwner.seq === message.seq &&
                     message.version === version && message.seq > namesSeq) {
                     mapNames = message.mapNames;
-                    roadNames = new Map(Array.isArray(message.roadNames) ? message.roadNames : []);
+                    const streetsChanged = retainNames(roadNames, message.roadNames, maxRoadNames);
+                    const waterChanged = retainNames(waterNames, message.waterNames, maxWaterNames);
+                    let junctionsChanged = false;
+                    if (Array.isArray(message.labelJunctions) && message.labelJunctions.length <= maxLabelJunctions) {
+                        const next = new Map();
+                        for (const pair of message.labelJunctions) {
+                            if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isInteger) ||
+                                Math.abs(pair[0]) > 90e6 || Math.abs(pair[1]) > 180e6) continue;
+                            const point = { mercator: world({ latitude: pair[0] / 1e6, longitude: pair[1] / 1e6 }, 0) };
+                            next.set(endpointKey(point), point);
+                        }
+                        junctionsChanged = next.size !== junctionPoints.size || Array.from(next.keys()).some(key => !junctionPoints.has(key));
+                        if (junctionsChanged) junctionPoints = next;
+                    }
+                    if (streetsChanged || waterChanged || junctionsChanged) nameRevision++;
                     localPois = Array.isArray(message.localPois) ? message.localPois : [];
                     namesSeq = message.seq;
                     onChange();
                 }
                 return;
             }
+            if (message.modelRefresh === true) {
+                if (!modelPending || message.seq !== modelPending.seq) return;
+                const completed = modelPending;
+                finishModelRequest();
+                if (completed.key === wanted && loaded === wanted && message.version === version &&
+                    completed.modelView === details.modelView && acceptModels(message, completed.modelView)) onChange();
+                return;
+            }
             if (!pending || message.seq !== pending.seq) return;
             const completed = pending;
             clearTimeout(completed.timeout);
             pending = undefined;
+            if (completed.terrainOnly) {
+                if (completed.key === wanted) acceptTerrain(message);
+                return;
+            }
+            if (completed.targets) {
+                if (completed.key === undefined) return;
+                if (message.roadRefresh) acceptRoadRefresh(message, completed);
+                if (completed.key !== wanted) request(latestIds, latestAt);
+                return;
+            }
             const stale = completed.key !== wanted;
             // The worker can also return coarser tiles shared by the two windows.
             // Decide what is useful before converting a single coordinate.
             const useful = stale ? new Set(currentKeys) : null;
             if (stale && (!Array.isArray(message.tiles) ||
                 !message.tiles.some(tile => useful.has(tile[0]) && (tile[1].length || tile[2].length)))) {
+                if (message.terrainPending === true) releaseTerrain(completed.seq);
                 request(latestIds, latestAt);
                 return;
             }
@@ -82,78 +432,90 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 retryAt = completed.now + 5000;
             } else {
                 loaded = completed.key;
-                if (!stale) namesOwner = completed.names ? completed : undefined;
-                loadedUntil = completed.now + (message.incomplete ? 5000 : 60000);
-                if (message.version !== version) {
+                if (!stale) {
+                    namesOwner = completed.names ? completed : undefined;
+                    routingOwner = completed.viewRoads ? completed : undefined;
+                    routingNameOwner = undefined;
+                    budgetedRoads = new Set(completed.viewPriority ? message.tiles.filter(tile => tile[3]).map(tile => tile[0]) : []);
+                    roadCoverage = new Map(Array.from(priorityRoadTiles(completed.viewPriority), key => [key, completed.lineKinds]));
+                }
+                loadedUntil = completed.now + (message.incomplete || message.reliefIncomplete ? 5000 : 60000);
+                let geometryChanged = message.version !== version;
+                if (geometryChanged) {
+                    terrainFilledKey = undefined;
                     tiles.clear();
                     cachedVertices = 0;
                     models = [];
+                    modelView = attemptedModelView = modelSignature = undefined;
+                    modelsLimited = false;
+                    finishModelRequest();
                     relief = [];
+                    reliefSignature = undefined;
                     mapNames = [];
                     roadNames.clear();
+                    waterNames.clear();
+                    junctionPoints.clear();
                     localPois = [];
+                    routing = [];
+                    routingCrossings = [];
+                    routingRevision = undefined;
+                    nameOwners.clear();
                     namesSeq = 0;
                     version = message.version;
                 }
-                if (!stale && completed.models) models = Array.isArray(message.models) ? message.models : [];
-                if (!stale && completed.relief) relief = Array.isArray(message.relief) ? message.relief : [];
-                for (const [id, lines, meshes, roadSlice] of message.tiles) {
-                    if ((useful && !useful.has(id)) || (!lines.length && !meshes.length)) continue;
-                    const unpack = (line, includeBounds) => {
-                        const points = [];
-                        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-                        for (let i = 1; i + 1 < line.length; i += 2) {
-                            const point = { latitude: line[i] / 1e6, longitude: line[i + 1] / 1e6 };
-                            const mercator = world(point, 0);
-                            points.push({ mercator });
-                            if (includeBounds) {
-                                minX = Math.min(minX, mercator[0]); maxX = Math.max(maxX, mercator[0]);
-                                minY = Math.min(minY, mercator[1]); maxY = Math.max(maxY, mercator[1]);
-                            }
-                        }
-                        const last = line[line.length - 1];
-                        const feature = { kind: line[0], points, bounds: includeBounds ? [minX, minY, maxX, maxY] : undefined };
-                        if (Array.isArray(last)) {
-                            if (last[0]) feature.nameKey = last[0];
-                            if (last[1]) feature.numberKey = last[1];
-                            if (last[2] === 'bridge' || last[2] === 'tunnel') feature.structure = last[2];
-                        }
-                        return feature;
-                    };
+                if (!stale && completed.models) acceptModels(message, completed.modelView);
+                if (!stale && completed.relief && !message.reliefIncomplete && Array.isArray(message.relief) &&
+                    (reliefSignature === undefined || message.reliefSignature !== reliefSignature)) {
+                    if (!unpackReliefMeshes) unpackReliefMeshes = require('./navigation-relief-packet').unpackReliefMeshes;
+                    const prepared = unpackReliefMeshes(message.relief);
+                    if (prepared) {
+                        relief = prepared;
+                        reliefSignature = message.reliefSignature;
+                        geometryChanged = true;
+                    } else loadedUntil = completed.now + 5000;
+                }
+                const incompleteTerrain = completed.viewRoads && message.incomplete && Array.isArray(message.incompleteTiles) &&
+                    new Set(message.incompleteTiles);
+                for (const [id, lines, meshes, roadSlice, roadSignature, retainedTerrain] of message.tiles) {
+                    if (useful && !useful.has(id)) continue;
                     const old = tiles.get(id);
+                    if (Array.isArray(retainedTerrain) && retainedTerrain.some(kind =>
+                        !old || !old.verifiedTerrainKinds || !old.verifiedTerrainKinds.has(kind)))
+                        loadedUntil = Math.min(loadedUntil, completed.now + 5000);
+                    if (!lines.length && !meshes.length && !roadSignature) continue;
                     // A partial reply can omit either group. Keep geometry
                     // already decoded for the same map product.
                     const complete = !message.incomplete && !stale;
                     const replace = complete && old && !old.complete;
                     const windowChanged = !stale && (roadSlice || old && old.roadSlice);
-                    const roads = old && old.roads.length && !(lines.length && (replace || windowChanged)) ? old.roads : lines.map(line => unpack(line, true));
-                    const terrain = old && old.terrain.length && !(replace && meshes.length) ? old.terrain : meshes.map(mesh => unpack(mesh, completed.viewRoads));
-                    const corners = old && terrain === old.terrain ? old.corners : terrain.some(mesh => mesh.kind === 'land') ?
-                        tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) })) : [];
-                    const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
-                    if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
-                    const sameRoads = old && roads === old.roads;
-                    tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices,
-                        railways: sameRoads ? old.railways : completed.viewRoads && roads.filter(road => road.kind === 'rail'),
-                        watercourses: sameRoads ? old.watercourses : completed.viewRoads && roads.filter(road => road.kind === 'watercourse'),
-                        hasRoadNetwork: sameRoads ? old.hasRoadNetwork :
-                            roads.some(road => road.kind !== 'road' && road.kind !== 'rail' && road.kind !== 'watercourse'),
-                        roadSlice: roads === (old && old.roads) ? old.roadSlice : !!roadSlice,
-                        complete: complete || old && old.complete });
-                    cachedVertices += vertices;
+                    // A main-map packet may cut a tile to stay within its road budget.
+                    // Keep the full network already available for this map product.
+                    const samePacket = old && roadSignature && roadSignature === old.roadSignature;
+                    if (roadSignature && !lines.length && !samePacket) {
+                        loadedUntil = Math.min(loadedUntil, completed.now + 5000);
+                        if (!meshes.length) continue;
+                    }
+                    const signature = lines.length || samePacket ? roadSignature : undefined;
+                    const completeRoads = completed.viewRoads && complete && (lines.length > 0 || samePacket) && !roadSlice;
+                    const keepRoads = old && (completed.viewRoads && (!lines.length || samePacket) || old.roads.length &&
+                        (old.completeRoads || !lines.length || !(replace || windowChanged || completeRoads)));
+                    const roads = keepRoads ? old.roads : lines.map(line => unpack(line, true));
+                    const completeTerrain = complete || !stale && incompleteTerrain && !incompleteTerrain.has(id);
+                    const { terrain, verifiedTerrainKinds } = completed.viewRoads ? mergeMainTerrain(old, meshes, completeTerrain) : {
+                        terrain: old && old.terrain.length && !(replace && meshes.length) ? old.terrain : unpackTerrain(meshes, false)
+                    };
+                    if (storeTile(id, old, roads, terrain, verifiedTerrainKinds,
+                        { complete, completeRoads, roadSlice, viewRoads: completed.viewRoads, roadSignature: signature })) geometryChanged = true;
                 }
-                // Discard distant and prefetched tiles before those in use.
-                for (const key of currentKeys) {
-                    const tile = tiles.get(key);
-                    if (tile) { tiles.delete(key); tiles.set(key, tile); }
-                }
-                while (tiles.size > 112 || cachedVertices > 114000) {
-                    const key = tiles.keys().next().value;
-                    cachedVertices -= tiles.get(key).vertices;
-                    tiles.delete(key);
-                }
+                const trimmed = trimTiles();
                 state = tiles.size ? 'ready' : 'unavailable';
-                revision++;
+                if (!completed.viewRoads || geometryChanged || trimmed) revision++;
+                if (message.terrainPending === true) {
+                    if (!stale && completed.progressiveTerrain && !message.incomplete && cachedVertices &&
+                        cachedVertices + terrainPacketBudget <= maxCachedVertices && terrainFilledKey !== completed.key)
+                        terrainFill = { key: completed.key, seq: completed.seq, drawn: false };
+                    else releaseTerrain(completed.seq);
+                }
             }
             if (stale) request(latestIds, latestAt);
             onChange();
@@ -162,27 +524,66 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     }
 
     function request(ids, now) {
-        if (pending || now < retryAt || (wanted === loaded && now < loadedUntil)) return;
+        const fill = details.progressiveTerrain && terrainFill && terrainFill.drawn && terrainFill.key === wanted &&
+            cachedVertices + terrainPacketBudget <= maxCachedVertices ? terrainFill : undefined;
+        if (pending || now < retryAt || (wanted === loaded && now < loadedUntil && !fill)) return;
         const worker = child || open(now);
         if (!worker) return;
+        if (fill) terrainFilledKey = wanted;
+        terrainFill = undefined;
         const seq = ++sequence;
-        pending = { seq, key: wanted, now, models: details.models, relief: details.relief, viewRoads: details.viewRoads, names: details.names, timeout: setTimeout(() => {
+        pending = { seq, key: wanted, now, terrainOnly: !!fill, models: details.models, modelView: details.modelView, relief: details.relief,
+            viewRoads: details.viewRoads, names: details.names, viewPriority: details.viewPriority,
+            progressiveTerrain: details.progressiveTerrain,
+            lineKinds: details.viewPriority && visibleLineKinds(details.viewZoom), timeout: setTimeout(() => {
+            if (fill) { pending = undefined; return; }
             retryAt = now + 12000;
             state = 'unavailable';
             stop(true);
             onChange();
-        }, 6500) };
+        }, fill ? 2200 : 6500) };
         const message = { seq, keys: ids };
-        if (details.models) message.models = true;
+        if (fill) message.terrainOnly = fill.seq;
+        if (details.models) {
+            message.models = true;
+            if (details.modelCamera) {
+                message.modelCamera = details.modelCamera;
+                message.modelPackets = true;
+            }
+        }
         if (details.landCover) message.landCover = true;
-        if (details.viewRoads) message.viewRoads = true;
+        if (details.viewRoads) {
+            message.viewRoads = true;
+            if (details.progressiveTerrain) message.progressiveTerrain = true;
+            if (routingRevision !== undefined) message.knownRouting = routingRevision;
+            const knownRoads = [], knownTerrain = [];
+            for (const key of currentKeys) {
+                const tile = tiles.get(key);
+                if (!tile) continue;
+                if (tile.roadSignature) knownRoads.push([key, tile.roadSignature]);
+                if (tile.verifiedTerrainKinds && tile.verifiedTerrainKinds.size)
+                    knownTerrain.push([key, [...tile.verifiedTerrainKinds]]);
+            }
+            if (knownRoads.length) message.knownRoads = { version, entries: knownRoads };
+            if (knownTerrain.length) message.knownTerrain = { version, entries: knownTerrain,
+                spareVertices: Math.max(0, maxCachedVertices - cachedVertices) };
+        }
+        if (details.viewPriority) {
+            message.viewPriority = details.viewPriority;
+            message.viewZoom = details.viewZoom;
+        }
         if (details.names) message.names = true;
+        if (details.regionalPlaces) message.regionalPlaces = true;
         if (details.roadNameCentre) message.roadNameCentre = details.roadNameCentre;
         if (details.roadNumbersOnly) message.roadNumbersOnly = true;
         if (details.poiKeys) message.poiKeys = details.poiKeys;
-        if (details.relief) message.relief = details.relief;
+        if (details.relief) {
+            message.relief = details.relief;
+            if (reliefSignature !== undefined) message.knownRelief = { version, signature: reliefSignature };
+        }
         worker.send(message, error => {
             if (error && child === worker && pending && pending.seq === seq) {
+                if (fill) { clearTimeout(pending.timeout); pending = undefined; return; }
                 retryAt = now + 5000;
                 state = 'unavailable';
                 stop(true);
@@ -191,20 +592,71 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         });
     }
 
+    function requestRoads(ids, now) {
+        if (!child || pending || modelPending || wanted !== loaded || now < nextRoadAt ||
+            !budgetedRoads.size || !details.viewPriority || !Number.isFinite(details.viewZoom)) return;
+        const kinds = visibleLineKinds(details.viewZoom), targets = [];
+        for (const key of priorityRoadTiles(details.viewPriority)) {
+            const tile = tiles.get(key), covered = roadCoverage.get(key);
+            if (tile && tile.completeRoads || covered && kinds.every(kind => covered.includes(kind))) continue;
+            targets.push(key);
+            if (targets.length >= 4) break;
+        }
+        if (!targets.length) return;
+        const seq = ++sequence, owner = child;
+        nextRoadAt = now + 800;
+        function finish() {
+            if (child !== owner || !pending || pending.seq !== seq) return;
+            clearTimeout(pending.timeout);
+            pending = undefined;
+            if (wanted !== loaded) request(latestIds, latestAt);
+        }
+        pending = { seq, key: wanted, targets, kinds, timeout: setTimeout(() => {
+            // A timed-out read can still own the auxiliary. Terminate it before
+            // sending the next window, leaving its decoded tiles on screen.
+            stop(true);
+            loadedUntil = 0;
+            retryAt = latestAt + 5000;
+            onChange();
+        }, 4000) };
+        owner.send({ seq, version, keys: ids, roadTargets: targets, viewZoom: details.viewZoom,
+            roadNameCentre: details.roadNameCentre }, error => { if (error) finish(); });
+    }
+
+    function requestModels(ids, now) {
+        const { modelCamera, modelView: view } = details;
+        if (!child || pending || modelPending || wanted !== loaded || !modelsLimited ||
+            !modelCamera || view === undefined || view === modelView || view === attemptedModelView ||
+            now < nextModelAt) return;
+        const seq = ++sequence;
+        attemptedModelView = view;
+        nextModelAt = now + 800;
+        modelPending = { seq, key: wanted, modelView: view, timeout: setTimeout(finishModelRequest, 2200) };
+        child.send({ seq, keys: ids, version, modelsOnly: true, modelPackets: true, modelCamera, modelSignature }, error => {
+            if (error && modelPending && modelPending.seq === seq) finishModelRequest();
+        });
+    }
+
     function update(ids, now, layers = {}) {
         const key = ids.slice().sort((a, b) => a - b).join(',') + (layers.models ? ':models' : '') + (layers.landCover ? ':cover' : '') +
-            (layers.names ? ':names' : '') + (layers.roadNameCentre ? ':roads:' + layers.roadNameCentre.join(',') : '') +
+            (layers.regionalPlaces ? ':regional-places' : layers.names ? ':names' : '') +
+            (layers.roadNameCentre ? ':roads:' + layers.roadNameCentre.join(',') : '') +
             (layers.roadNumbersOnly ? ':numbers-only' : '') +
             (layers.poiKeys ? ':poi:' + layers.poiKeys.slice().sort((a, b) => a - b).join(',') : '') +
             (layers.viewRoads ? ':view-roads' : '') + (layers.relief ? ':relief:' + layers.relief.slice().sort((a, b) => a - b).join(',') : '');
         if (key !== wanted) {
             wanted = key;
+            cancelTerrainFill();
+            terrainFilledKey = undefined;
+            attemptedModelView = undefined;
             currentKeys = Array.from(new Set([].concat(...ids.map(id => tileParents(id))))).reverse();
         }
         details = layers;
         latestIds = ids;
         latestAt = now;
         request(ids, now);
+        requestModels(ids, now);
+        requestRoads(ids, now);
     }
 
     function selectTiles(ids, field, minimumLevel, includeAncestors) {
@@ -222,6 +674,20 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         return Array.from(selection.values());
     }
 
+    function selectLines(ids, field, minimumLevel, includeAncestors = false) {
+        const regional = ids.filter(id => tileOrigin(id).level === 9);
+        if (!regional.length) return selectTiles(ids, field, minimumLevel, includeAncestors);
+        const covered = new Set(regional.filter(id => {
+            const tile = tiles.get(id);
+            return tile && tile[field] && tile[field].length && (field !== 'roads' || tile.hasRoadNetwork);
+        }));
+        const detail = ids.filter(id => {
+            const parents = tileParents(id, 9);
+            return parents.length > 1 && !covered.has(parents[parents.length - 1]);
+        });
+        return Array.from(covered, id => tiles.get(id)).concat(selectTiles(detail, field, minimumLevel, includeAncestors));
+    }
+
     function view(ids) {
         let cached = views.get(ids);
         if (!cached || cached.revision !== revision) {
@@ -235,42 +701,91 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         update,
         roads(ids, includeAncestors = false) {
             const cached = view(ids), key = includeAncestors ? 'ancestors' : 'roads';
-            if (!cached[key]) cached[key] = [].concat(...selectTiles(ids, 'roads', 11, includeAncestors).map(tile => tile.roads));
+            if (!cached[key]) {
+                cached[key] = [].concat(...selectLines(ids, 'roads', 11, includeAncestors).map(tile => tile.roads));
+                if (routing.length && details.viewRoads && ids.some(id => tileOrigin(id).level >= 13))
+                    cached[key] = cached[key].concat(routing);
+            }
             return cached[key];
         },
+        crossings: () => routingCrossings,
         railways(ids) {
             const cached = view(ids);
-            if (!cached.railways) cached.railways = [].concat(...selectTiles(ids, 'railways', 11, false).map(tile => tile.railways));
+            if (!cached.railways) cached.railways = [].concat(...selectLines(ids, 'railways', 11, false).map(tile => tile.railways));
             return cached.railways;
+        },
+        ferries(ids) {
+            const cached = view(ids);
+            if (!cached.ferries) cached.ferries = [].concat(...selectLines(ids, 'ferries', 11, false).map(tile => tile.ferries));
+            return cached.ferries;
         },
         watercourses(ids) {
             const cached = view(ids);
             if (!cached.watercourses)
-                cached.watercourses = [].concat(...selectTiles(ids, 'watercourses', 11, false).map(tile => tile.watercourses));
+                cached.watercourses = [].concat(...selectLines(ids, 'watercourses', 11, false).map(tile => tile.watercourses));
             return cached.watercourses;
+        },
+        canals(ids) {
+            const cached = view(ids);
+            if (!cached.canals) cached.canals = [].concat(...selectLines(ids, 'canals', 9, false).map(tile => tile.canals));
+            return cached.canals;
         },
         terrain(ids) {
             const cached = view(ids);
             if (!cached.terrain) cached.terrain = selectTiles(ids, 'terrain', 9, true).sort((a, b) => a.level - b.level);
             return cached.terrain;
         },
-        namedRoads(ids) {
-            if (!roadNames.size) return [];
+        namedRoads(ids, clearJunctions) {
+            if (!roadNames.size && !waterNames.size) return [];
             const cached = view(ids);
-            if (cached.namesSeq !== namesSeq) {
-                cached.namesSeq = namesSeq;
-                cached.namedRoads = [];
-                for (const { nameKey, numberKey, kind, points, bounds } of this.roads(ids)) {
-                    const name = roadNames.get(nameKey), number = roadNames.get(numberKey);
-                    if (name) cached.namedRoads.push({ id: nameKey, text: name, kind, points, bounds, numberKey });
-                    if (number) cached.namedRoads.push({ id: numberKey, text: number, kind, points, bounds, shield: true });
+            if (cached.nameRevision !== nameRevision) {
+                cached.nameRevision = nameRevision;
+                const named = [];
+                for (const road of this.roads(ids)) {
+                    const { kind, points, bounds, structure } = road;
+                    if (kind === 'ferry' || kind === 'watercourse' || kind === 'canalLine') continue;
+                    const owner = nameOwners.get(road.nameOwnerKey);
+                    const nameKey = road.nameKey || owner && owner[0], numberKey = road.numberKey || owner && owner[1];
+                    const name = roadNames.get(nameKey);
+                    const number = roadNames.get(numberKey);
+                    if (name) named.push({ id: nameKey, text: name, kind, points, bounds, structure, numberKey });
+                    if (number) named.push({ id: numberKey, text: number, kind, points, bounds, structure, shield: true });
                 }
+                for (const { kind, nameKey, points, bounds } of this.ferries(ids)) {
+                    const name = roadNames.get(nameKey);
+                    if (name) named.push({ id: nameKey, text: name, kind, points, bounds });
+                }
+                if (waterNames.size) named.push(...namedWater(this.watercourses(ids).concat(this.canals(ids)), waterNames));
+                cached.namedRoads = joinNamedRoads(named);
+                cached.namedRoadsWithJunctions = undefined;
             }
-            return cached.namedRoads;
+            if (!clearJunctions || !junctionPoints.size) return cached.namedRoads;
+            if (!cached.namedRoadsWithJunctions)
+                cached.namedRoadsWithJunctions = placeStreetJunctions(cached.namedRoads, junctionPoints, routingCrossings, endpointKey);
+            return cached.namedRoadsWithJunctions;
         },
         mapNames: () => mapNames,
         localPois: () => localPois,
         models: () => models,
+        modelRevision: () => modelRevision,
+        terrainDrawn() {
+            const fill = terrainFill;
+            if (!fill || fill.drawn || fill.key !== wanted || loaded !== wanted) return;
+            fill.drawn = true;
+            // Return the base frame to the renderer before sending more data.
+            setImmediate(() => {
+                if (terrainFill === fill) request(latestIds, latestAt);
+            });
+        },
+        hideView() {
+            cancelTerrainFill();
+            if (pending) pending.progressiveTerrain = false;
+            if (modelPending) {
+                modelPending.key = undefined;
+                attemptedModelView = undefined;
+            }
+            if (pending && pending.targets) pending.key = undefined;
+        },
         relief: () => relief,
         status: () => state, loading: () => !!pending, revision: () => revision,
         suspend: () => stop(true), close: () => stop(false)

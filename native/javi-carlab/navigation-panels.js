@@ -9,7 +9,15 @@ const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
 const { icon } = require('./navigation-icons');
 const assistantPanel = require('./assistant-panel');
-const trafficLabels = { blocked: 'Corte en ruta', heavy: 'Tráfico intenso', slow: 'Tráfico lento', delay: 'Demora en ruta' };
+const trafficLabels = { blocked: ['Corte', 'en ruta'], heavy: ['Tráfico', 'intenso'], slow: ['Tráfico', 'lento'],
+    delay: ['Demora', 'en ruta'], queue: ['Retención', 'en ruta'], jam: ['Atasco', 'en ruta'], free: ['Tráfico', 'fluido'] };
+const trafficContour = [
+    [0, .51], [.015, .35], [.061, .22], [.129, .125], [.226, .068], [.337, .041],
+    [.472, .022], [.612, .021], [.733, .041], [.84, .09], [.917, .168], [.969, .275],
+    [.994, .41], [1, .541], [.977, .684], [.924, .811], [.843, .91], [.735, .969],
+    [.613, .989], [.481, .979], [.353, .963], [.234, .939], [.133, .892], [.061, .798],
+    [.016, .666]
+];
 const palettes = {
     day: { ground: '#E8EEF5', surface: '#F5F7FA', control: '#E6EDF5', card: '#F1F4F8', text: '#182A3E', secondary: '#506278', line: '#BDCBDC', accent: '#7F9FC6', selected: '#B9CEE8', primaryText: '#183D68', eta: '#426E1E', good: '#27623D', warn: '#885800', danger: '#A82E37' },
     night: { ground: '#101B2B', surface: '#1B2A3D', control: '#23354A', card: '#162437', text: '#F4F7FB', secondary: '#C7D4E1', line: '#3D5067', accent: '#8DC8FF', selected: '#245B86', primaryText: '#F4F7FB', eta: '#C9E59B', good: '#9ED4AE', warn: '#F6C57A', danger: '#FFADB6' }
@@ -20,6 +28,43 @@ function duration(seconds) {
     if (!Number.isFinite(seconds)) return '— min';
     const n = Math.ceil(seconds / 60);
     return n >= 60 ? Math.floor(n / 60) + ' h y ' + n % 60 + ' min' : n + ' min';
+}
+function trafficBadge(cv, traffic) {
+    const label = traffic && trafficLabels[traffic.detail || traffic.status];
+    if (!label) return;
+    const delay = traffic.delaySeconds ? '+' + duration(traffic.delaySeconds) : '';
+    const { x, y, w, h } = layout.etaTraffic(), amber = '#FFCF76';
+    function shape(spread, offset, colorAt) {
+        const centre = [x + w / 2, y + h / 2 + offset], mid = colorAt(.5);
+        const pts = trafficContour.map(([u, v]) => [x - spread + (w + 2 * spread) * u,
+            y + offset - spread + (h + 2 * spread) * v]);
+        const inks = trafficContour.map(p => colorAt(p[1]));
+        for (let i = 0; i < pts.length; i++) {
+            const j = (i + 1) % pts.length;
+            cv.triangle([centre, pts[i], pts[j]], mid, inks[i], inks[j]);
+        }
+    }
+    for (const [spread, offset, alpha] of [[6, 6, 10], [5, 5, 12], [4, 4, 14], [3, 4, 17], [2, 3, 21], [0, 2, 24]]) {
+        const shadow = [11, 24, 43, alpha];
+        shape(spread, offset, () => shadow);
+    }
+    shape(0, 0, t => mix('#223C58', '#101E34', t));
+    const cx = x + 43, cy = y + (delay ? 49 : 61);
+    if (traffic.status === 'free') {
+        cv.polyline([[cx - 13, cy], [cx - 4, cy + 9], [cx + 16, cy - 12]], 4, '#A6DFC0');
+    } else {
+        cv.triangle([[cx, cy - 19], [cx - 21, cy + 17], [cx + 21, cy + 17]], amber);
+        cv.line(cx, cy - 6, cx, cy + 3, 3.2, '#1A2C44');
+        cv.circle(cx, cy + 9, 2, '#1A2C44');
+    }
+    const left = x + 82, title = y + (delay ? 34 : 51), bold = { font: 'bold' };
+    cv.text(label[0], left, title, 22, '#F5F8FF', bold);
+    cv.text(label[1], left, title + 22, 21, '#F5F8FF');
+    if (delay) {
+        const width = w - 99;
+        const size = Math.min(33, 33 * width / cv.textWidth(delay, 33, bold));
+        cv.text(delay, left, y + 97, size, amber, bold);
+    }
 }
 function searchMessage(data, busy, chargers, parking) {
     if (data.status === 'error') {
@@ -110,9 +155,9 @@ function controls(cv, ui, nav, now = Date.now(), part) {
     }
     function destinationRows(suggestions, width) {
         if (!suggestions.length) return;
-        raised(x, y + 58, width, suggestions.length * 57 + 10, 12, p.surface);
+        raised(x, y + layout.destinationsTop, width, suggestions.length * layout.destinationRow + layout.destinationsPadding, 12, p.surface);
         suggestions.forEach((suggestion, i) => {
-            const yy = y + 63 + i * 57, hasDistance = Number.isFinite(suggestion.metres);
+            const yy = y + layout.destinationsTop + 5 + i * layout.destinationRow, hasDistance = Number.isFinite(suggestion.metres);
             button('suggestion:' + i, '', x + 5, yy, width - 10, 53, { card: true, disabled: busy });
             icon(cv, 'destination', x + 30, yy + 26, p.secondary, p.card, .8);
             text(suggestion.name, x + 54, yy + 33, 20, p.text, width - (hasDistance ? 163 : 71), true);
@@ -375,24 +420,15 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         }
     }
     function etaPanel() {
-        // CarLauncher guidance card, inset to leave the MGU map toolbar accessible.
         const { x: start, y: top, w: width, h: height } = layout.eta();
-        if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x: start, y: top, w: width + 5, h: height + 4 });
         const radius = 15, left = start + 19, right = start + width - 12;
         raised(start, top, width, height, radius, p.ground);
         const final = (nav.destinations || []).find((d) => d.final);
         const seconds = final && final.seconds, metres = final && final.metres;
         const soc = nav.energy && nav.energy.source === 'bmw' ? nav.energy.destinationSoc : null;
         const size = 24;
-        const traffic = nav.traffic, label = traffic && trafficLabels[traffic.status];
-        const delay = label && traffic.delaySeconds ? '+' + duration(traffic.delaySeconds) : '';
-        const reserve = label ? Math.max(cv.textWidth(label, 17), cv.textWidth(delay, 17)) + 16 : 0;
-        text(duration(seconds), left, top + 38, 31, p.eta, right - left - reserve);
-        if (label) {
-            const color = traffic.status === 'heavy' || traffic.status === 'blocked' ? p.danger : p.warn;
-            cv.text(label, right, top + (delay ? 25 : 36), 17, color, { align: 'right' });
-            if (delay) cv.text(delay, right, top + 45, 17, color, { align: 'right' });
-        }
+        text(duration(seconds), left, top + 38, 31, p.eta, right - left);
+        trafficBadge(cv, nav.traffic);
         const arrival = Number.isFinite(seconds) ? new Date((nav.at || now) + seconds * 1000) : null;
         const clock = arrival ? ('0' + arrival.getHours()).slice(-2) + ':' + ('0' + arrival.getMinutes()).slice(-2) : '—:—';
         const fields = [[(Number.isFinite(metres) ? Math.round(metres / 1000) : '—') + ' km - ', p.secondary], [clock, p.eta]];
@@ -427,33 +463,32 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         const orientationIcon = { perspective: 'camera-triangle', heading: 'center', north: 'camera-north' }[s.orientation];
         const toolbar = [['settings', 'settings'], ['audio', voice === false ? 'audio-muted' : 'audio'],
             ['chargers', 'chargers'], ['recent', 'recent'], ['orientation', orientationIcon], ['assistant', 'assistant']];
-        const toolbarX = map.x + 12, toolbarY = map.y + 8, buttonSize = 60, step = 62;
+        const { x: toolbarX, y: toolbarY, size: buttonSize, step, inset } = layout.toolbar(nav.state === 'active');
         toolbar.forEach((a, i) =>
             button(a[0], '', toolbarX, toolbarY + i * step, buttonSize, buttonSize,
-                { circle: true, circleInset: 3.6, icon: a[1], scale: .84,
+                { circle: true, circleInset: inset, icon: a[1], scale: .84,
                 disabled: a[0] === 'audio' && (typeof voice !== 'boolean' || busy) || a[0] === 'assistant' && !ui.assistant }));
     }
     if (part === 'toolbar') return p;
     if (s.panel === 'none') {
-        if (s.roadAlertObstacles && ui.assistant && ui.assistant.state.indicator)
-            s.roadAlertObstacles.push({ x: map.x + map.w - 210, y: map.y + map.h / 2 - 60, w: 188, h: 114 });
         if (ui.assistant) assistantPanel.drawIndicator(cv, ui.assistant.state, map.x + map.w - 116, map.y + map.h / 2 - 22, now, p);
         if (showSearch) {
             const { searchWidth } = layout;
             const voiceWidth = 54, micX = x + searchWidth - voiceWidth;
-            button('search', '', x, y, searchWidth, 52, { field: true });
+            button('search', '', x, y, searchWidth, layout.searchHeight, { field: true });
             s.buttons[s.buttons.length - 1].w -= voiceWidth;
             icon(cv, 'search', x + 27, y + 26, p.secondary, p.surface, .86);
             text('Buscar destino o lugar', x + 53, y + 33, 23, p.text);
-            s.buttons.push({ id: 'search-voice', x: micX, y, w: voiceWidth, h: 52, disabled: !ui.assistant });
+            s.buttons.push({ id: 'search-voice', x: micX, y, w: voiceWidth, h: layout.searchHeight, disabled: !ui.assistant });
             icon(cv, 'assistant', micX + voiceWidth / 2, y + 26, ui.assistant ? p.text : p.secondary, p.surface, .9);
             if (nav.state !== 'active') destinationRows(s.quickDestinations, searchWidth);
         }
         if (ready && ui.canRecenter()) {
             const view = layout.viewport(s);
             const left = nav.state === 'active' ? layout.eta().x + layout.eta().w : view.x;
-            const cx = (left + view.x + view.w) / 2;
-            const bottom = map.y + map.h - (nav.state === 'active' && s.follow && nav.currentRoad ? 66 : 18);
+            const followingRoad = nav.state === 'active' && s.follow && nav.currentRoad;
+            const cx = followingRoad ? view.x + view.w - 70 : (left + view.x + view.w) / 2;
+            const bottom = map.y + map.h - 18;
             button('center', 'Centrar', cx - 70, bottom - 44, 140, 44, { size: 19 });
         }
         if (nav.state === 'active') {
@@ -462,10 +497,11 @@ function controls(cv, ui, nav, now = Date.now(), part) {
                 const labels = { LEFT: 'Gira a la izquierda', RIGHT: 'Gira a la derecha', STRAIGHT_ON: 'Continúa recto', SLIGHT_LEFT: 'Mantente a la izquierda', SLIGHT_RIGHT: 'Mantente a la derecha', HARD_LEFT: 'Giro cerrado a la izquierda', HARD_RIGHT: 'Giro cerrado a la derecha',
                     UTURN_LEFT: 'Cambio de sentido a la izquierda', UTURN_RIGHT: 'Cambio de sentido a la derecha' };
                 const width = layout.searchWidth;
-                if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x, y, w: width, h: 88 });
-                cv.roundRect(x, y, width, 88, 12, '#008A92');
+                cv.roundRect(x, y, width, layout.maneuverHeight, 12, '#008A92');
+                const exitHint = { SLIGHT_LEFT: 'Toma la salida a la izquierda', SLIGHT_RIGHT: 'Toma la salida a la derecha' };
                 const heading = turn.kind === 'destinationManeuver' ? (turn.charging ? 'Llegada al cargador' : 'Llegada al destino') :
-                    turn.kind === 'roundabout' ? 'Rotonda · salida ' + (turn.exit || '—') : labels[turn.direction] || 'Continúa por la ruta';
+                    turn.kind === 'roundabout' ? 'Rotonda · salida ' + (turn.exit || '—') :
+                    turn.highwayExit ? exitHint[turn.direction] || 'Toma la salida' : labels[turn.direction] || 'Continúa por la ruta';
                 text(heading, x + 18, y + 34, 23, '#FFFFFF', width - 36, true);
                 const status = { AVAILABLE: 'Disponible', SCARCE: 'Disponibilidad limitada', UNAVAILABLE: 'Sin disponibilidad' };
                 const plugs = { TYPE1: 'Tipo 1', TYPE2: 'Tipo 2', COMBO1: 'CCS1', COMBO2: 'CCS2', GBT_AC: 'GB/T AC', GBT_DC: 'GB/T DC', CHADEMO: 'CHAdeMO' };
@@ -477,13 +513,6 @@ function controls(cv, ui, nav, now = Date.now(), part) {
                 if (remaining) cv.text(remaining, right, y + 65, 20, '#FFFFFF', { align: 'right' });
             }
             etaPanel();
-            if (ready && s.follow && s.location && nav.currentRoad) {
-                const left = layout.eta().x + layout.eta().w + 18, width = map.x + map.w - left - 20;
-                const bottom = map.y + map.h - 20;
-                raised(left, bottom - 36, width, 36, 8, p.surface);
-                text(nav.currentRoad, left + 14, bottom - 12, 19, p.text, width - 28, true);
-                if (s.roadAlertObstacles) s.roadAlertObstacles.push({ x: left, y: bottom - 36, w: width, h: 36 });
-            }
         }
     } else if (s.panel === 'suggestions') {
         button('query', 'Buscar destino o lugar', x, y, w - 54, 52, { field: true });
@@ -531,7 +560,7 @@ function paintControls(cv, ui, nav, now) {
         s.panel === 'route' ? detail ? 'point' : s.routePage : s.panel === 'none' ? nav.state === 'active' : '';
     const key = s.panel + ':' + variant;
     const transition = ui.drawerMotion && ui.drawerMotion.update({
-        key, detail, slide, state: Object.assign({}, s, { roadAlertObstacles: null, pointCard: s.pointCard && Object.assign({}, s.pointCard) }), nav
+        key, detail, slide, state: Object.assign({}, s, { pointCard: s.pointCard && Object.assign({}, s.pointCard) }), nav
     }, now);
     if (ui.prunePictures) ui.prunePictures();
     if (!transition) return controls(cv, ui, nav, now);
@@ -539,9 +568,10 @@ function paintControls(cv, ui, nav, now) {
     controls(cv, ui, nav, now, 'toolbar');
     const toolbar = s.buttons;
     const left = layout.panel(s).x - 3;
-    const clip = { x: left, y: map.y, w: map.x + map.w - left, h: map.h };
+    const surface = (state) => state.panel === 'none' ? map : { x: left, y: map.y, w: map.x + map.w - left, h: map.h };
     function layer(owner, source, alpha, dx) {
         if (alpha <= 0) return;
+        const clip = surface(owner.state);
         cv.clip(clip.x, clip.y, clip.w, clip.h);
         cv.alpha(alpha);
         controls(offset(cv, dx, 0), owner, source, now, 'panel');
@@ -562,6 +592,7 @@ function paintControls(cv, ui, nav, now) {
     const dx = incomingSlides ? -118 * (1 - incoming) : 0;
     s.buttons = [];
     layer(ui, nav, incoming, dx);
+    const clip = surface(s);
     s.buttons = toolbar.concat(s.buttons.map(b => Object.assign({}, b, { x: b.x + dx }))
         .filter(b => b.x >= clip.x && b.x + b.w <= clip.x + clip.w));
 }

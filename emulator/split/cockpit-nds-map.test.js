@@ -4,7 +4,7 @@ const { EventEmitter } = require('node:events');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { tileId, tileOrigin, tileParents, tileWindow, mapDetailLevel, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
-const { readIndex, memberRequests } = require('../../native/javi-carlab/cockpit-nds-source');
+const { readIndex, memberRequests, createSource } = require('../../native/javi-carlab/cockpit-nds-source');
 const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
 const { createMapPreview } = require('../../native/javi-carlab/cockpit-map-preview');
 const { geo, world } = require('../../native/javi-carlab/navigation-map');
@@ -217,6 +217,37 @@ test('a partial map reply preserves visible streets until the map product change
     assert.equal(loader.roads([near]).length, 0);
 });
 
+test('a budgeted main-map window cannot replace a full road tile already on screen', t => {
+    const worker = new EventEmitter(), requests = [];
+    worker.send = value => requests.push(value);
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const west = tileId(15, 2638, 6541), east = tileId(15, 2639, 6541);
+    const [, parent] = tileParents(west);
+    const layers = { viewRoads: true };
+    const local = ['local', 35890000, 14461000, 35892000, 14464000];
+    const service = ['service', 35890000, 14462000, 35892000, 14465000];
+    const update = (keys, now) => loader.update(keys, now, layers);
+    const reply = (roads, sliced, version = 'a') => worker.emit('message', {
+        seq: requests[requests.length - 1].seq, version, tiles: [[parent, roads, [], sliced]]
+    });
+
+    update([west], 1000);
+    reply([local, service], false);
+    const full = loader.roads([west]);
+    update([west, east], 1250);
+    reply([local], true);
+    assert.deepEqual(loader.roads([west, east]), full);
+
+    update([east], 1500);
+    reply([local], true, 'b');
+    assert.deepEqual(loader.roads([east]).map(road => road.kind), ['local']);
+    update([west, east], 1750);
+    reply([local, service], false, 'b');
+    assert.deepEqual(loader.roads([east]).map(road => road.kind), ['local', 'service']);
+});
+
 test('a later complete tile adds roads to a previously partial read across regions', t => {
     let request;
     const worker = new EventEmitter();
@@ -233,6 +264,57 @@ test('a later complete tile adds roads to a previously partial read across regio
     loader.update([id], 6000);
     worker.emit('message', { seq: request.seq, version: 'test', tiles: [[id, roads, []]] });
     assert.deepEqual(loader.roads([id]).map(road => road.kind), ['linked', 'road']);
+});
+
+test('turning within the same window fills newly visible clipped tiles without renewing terrain or names', t => {
+    const worker = new EventEmitter(), requests = [];
+    worker.send = value => requests.push(value);
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const west = tileId(11, 1040, 770), east = tileId(11, 1041, 770);
+    const keys = [west, east];
+    const road = ['arterial', 39000000, 2800000, 39100000, 2800000];
+    const land = ['land', 39000000, 2800000, 39100000, 2800000, 39100000, 2810000];
+    const update = (now, viewPriority, viewZoom = 12.35) => loader.update(keys, now,
+        { viewRoads: true, landCover: true, names: true, viewPriority, viewZoom });
+
+    update(1000, [west]);
+    const base = requests[0];
+    worker.emit('message', { seq: base.seq, version: 'a', tiles: [[west, [road], [land], true], [east, [], [land], true]] });
+    const terrain = loader.terrain(keys).map(tile => tile.terrain);
+    const before = loader.roads(keys);
+    update(1250, [west, east]);
+    const turn = requests[1];
+    assert.deepEqual(turn.roadTargets, [east]);
+    assert.equal(turn.landCover, undefined);
+    assert.equal(turn.names, undefined);
+    assert.equal(loader.roads(keys), before);
+
+    // The full-window label response still belongs to the original request.
+    const names = [{ name: 'Locality' }];
+    worker.emit('message', { seq: base.seq, version: 'a', mapNames: names });
+    assert.equal(loader.mapNames(), names);
+    worker.emit('message', { seq: turn.seq, version: 'a', roadRefresh: true, roadTiles: [[east, [road], [], false]] });
+    assert.equal(loader.roads(keys).length, 2);
+    loader.terrain(keys).forEach((tile, i) => assert.equal(tile.terrain, terrain[i]));
+
+    update(2100, [east, west]);
+    assert.equal(requests.length, 2);
+    update(2350, [west, east], 14.5);
+    assert.deepEqual(requests[2].roadTargets, [west, east]);
+    update(2600, [east], 14.5);
+    // The old reply is ignored when the clipped tile leaves the panel.
+    worker.emit('message', { seq: requests[2].seq, version: 'a', roadRefresh: true,
+        roadTiles: [[west, [['local', 39000000, 2800000, 39100000, 2800000]], [], false],
+            [east, [['local', 39000000, 2900000, 39100000, 2900000]], [], false]] });
+    assert.deepEqual(loader.roads(keys).map(value => value.kind), ['arterial', 'arterial', 'local']);
+    update(3400, [west, east], 14.5);
+    assert.deepEqual(requests[3].roadTargets, [west]);
+    loader.hideView();
+    worker.emit('message', { seq: requests[3].seq, version: 'a', roadRefresh: true,
+        roadTiles: [[west, [['service', 39000000, 2800000, 39100000, 2800000]], [], false]] });
+    assert.deepEqual(loader.roads(keys).map(value => value.kind), ['arterial', 'arterial', 'local']);
 });
 
 test('an obsolete tile is rejected before its coordinates are accessed; its shared parent stays available', t => {
@@ -257,7 +339,9 @@ test('an obsolete tile is rejected before its coordinates are accessed; its shar
 });
 
 test('BMD terrain distinguishes urban parks, woodland and water and preserves strip breaks', () => {
-    const types = [0x9f, 0x34, 0x97, 0x84, 0x51, 0x82, 0x4a, 0x4b, 0x52, 0x59, 0x95, 0x99, 0x38];
+    const types = [0x9f, 0x34, 0x97, 0x84, 0x51, 0x82, 0x4a, 0x4b, 0x52, 0x59, 0x95, 0x99,
+        0x06, 0x38, 0x3a, 0x3b, 0x40, 0x53, 0x54, 0x56, 0x61, 0x88, 0x96, 0xb1, 0xb3,
+        0x01, 0x03, 0x04, 0x05, 0x11, 0x1a, 0xb2, 0xb5, 0xb6, 0xc0];
     const fields = [[types.length, 8]];
     for (const type of types) {
         fields.push([type, 8], [1, 16], [0, 1], [6, 4], [100, 13], [50, 13], [3, 4], [0, 2]);
@@ -274,21 +358,301 @@ test('BMD terrain distinguishes urban parks, woodland and water and preserves st
     const mainLayers = ['park', 'woodland', 'airfield', 'runway', 'protected', 'recreation', 'canal', 'coastalWater'];
     assert.deepEqual(decodeTerrain(blob, id, true).slice(decoded.length).map(mesh => [mesh.kind, mesh.points.length]),
         mainLayers.flatMap(kind => [[kind, 3], [kind, 3]]));
+    assert.deepEqual(decodeTerrain(blob, id, true, true).slice(decoded.length).map(mesh => [mesh.kind, mesh.points.length]),
+        mainLayers.concat('commercialArea', 'industrialCommercial', 'square', 'gardenSquare', 'parkingArea', 'cemetery',
+            'recreation', 'amusementPark', 'animalPark', 'beach', 'riverSurface', 'education', 'healthcare')
+            .flatMap(kind => [[kind, 3], [kind, 3]]));
     assert(decoded[1].points[0].longitude > decoded[0].points[2].longitude);
     assert(decoded[1].points[0].latitude > decoded[0].points[2].latitude);
+    const downtown = tileId(15, 2632, 6532);
+    const footprintKinds = ['buildingFootprint', 'commercialFootprint', 'commercialFootprint', 'terminalFootprint',
+        'landmarkFootprint', 'healthcareFootprint', 'landmarkFootprint'];
+    const footprints = meshes => meshes.filter(mesh => mesh.kind.endsWith('Footprint')).map(mesh => [mesh.kind, mesh.points.length]);
+    assert.deepEqual(footprints(decodeTerrain(blob, downtown, true, true)), footprintKinds.flatMap(kind => [[kind, 3], [kind, 3]]));
+    assert.deepEqual(footprints(decodeTerrain(blob, downtown, true)), []);
+    assert.deepEqual(footprints(decodeTerrain(blob, id, true, true)), []);
     assert.throws(() => decodeTerrain(blob.subarray(0, -1), id), /BMD size/);
 });
 
 test('optional central terrain leaves room for complete baseline tiles', () => {
     const first = tileId(11, 40, 350), second = tileId(13, 160, 1400);
     const land = count => ({ kind: 'land', points: Array(count).fill(malta) });
-    const canal = count => ({ kind: 'canal', points: Array(count).fill(malta) });
-    const records = points => pack([
-        [first, { roads: [], terrain: [land(20000), canal(points)] }],
-        [second, { roads: [], terrain: [land(15000)] }]
+    const footprints = { kind: 'buildingFootprint', points: Array(50).fill(malta) };
+    const commercial = { kind: 'commercialFootprint', points: Array(50).fill(malta) };
+    const records = (kind, count) => pack([
+        [first, { roads: [], terrain: [land(20000), { kind, points: Array(count).fill(malta) }] }],
+        [second, { roads: [], terrain: [land(15000), commercial, footprints] }]
     ], [second]).map(record => record[2].map(mesh => mesh[0]));
-    assert.deepEqual(records(1001), [['land'], ['land']]);
-    assert.deepEqual(records(1000), [['land', 'canal'], ['land']]);
+    for (const kind of ['canal', 'industrialCommercial', 'commercialArea', 'cemetery', 'animalPark', 'beach', 'education', 'healthcare']) {
+        assert.deepEqual(records(kind, 1001), [['land'], ['land', 'buildingFootprint', 'commercialFootprint']]);
+        assert.deepEqual(records(kind, 1000), [['land', kind], ['land']]);
+        assert.deepEqual(records(kind, 950), [['land', kind], ['land', 'buildingFootprint']]);
+    }
+});
+
+test('a dense main-map packet reserves complete routes at the current scale across the visible tiles', () => {
+    const near = containing(malta, 11), { x, y } = tileOrigin(near);
+    const next = tileId(11, x, y + 1), border = tileId(11, x, y - 1);
+    const line = (kind, count) => ({ kind, points: Array(count).fill(malta) });
+    const filler = Array.from({ length: 205 }, () => line('local', 200));
+    const tiles = [[near, { roads: filler, terrain: [] }],
+        [next, { roads: [line('trunk', 19), line('highway', 32), line('ferry', 9)], terrain: [] }],
+        [border, { roads: [line('arterial', 21)], terrain: [] }]];
+    const keys = [near, next, border];
+    assert.equal(pack(tiles, keys).find(row => row[0] === next)[1].length, 0);
+    const packet = pack(tiles, keys, [near, next], 12.35);
+    const sent = packet.find(row => row[0] === next)[1];
+    assert.deepEqual(sent.map(row => [row[0], (row.length - 1) / 2]), [['trunk', 19], ['highway', 32], ['ferry', 9]]);
+    assert.equal(packet.find(row => row[0] === border)[1][0][0], 'arterial');
+    assert.equal(packet.find(row => row[0] === near)[3], true, 'the remaining streets are a partial tile');
+    const points = packet.reduce((n, [, roads]) => n + roads.reduce((sum, road) => sum + (road.length - 1) / 2, 0), 0);
+    assert.ok(points <= 40000);
+    const collectorRoads = filler.map(road => ({ ...road, kind: 'collector' })).concat(line('collector', 149));
+    const collectors = [[near, { roads: collectorRoads, terrain: [] }], ...tiles.slice(1)];
+    const coast = pack(collectors, keys, [near, next], 12.35);
+    assert.ok(coast.find(row => row[0] === next)[1].some(road => road[0] === 'ferry'),
+        'visible ferry links fit before dense secondary roads');
+    const small = tiles.slice(1);
+    assert.deepEqual(pack(small, keys, [near, next], 12.35), pack(small, keys));
+});
+
+test('visible main-map terrain and its ancestor take precedence over prefetched tiles', () => {
+    const target = tileId(13, 160, 1400), ancestor = tileId(11, 40, 350);
+    const far = tileId(11, 40, 351), border = tileId(11, 41, 350);
+    const mesh = (kind, count) => ({ kind, points: Array(count).fill(malta) });
+    const tiles = [[far, { roads: [], terrain: [mesh('land', 8000)] }],
+        [ancestor, { roads: [], terrain: [mesh('land', 15000)] }],
+        [target, { roads: [], terrain: [mesh('land', 15000), mesh('protected', 3000)] }],
+        [border, { roads: [], terrain: [mesh('land', 2000)] }]];
+    const requested = [target, far, border];
+    const layers = records => records.map(([id, , terrain]) => [id, terrain.map(p => p[0])]);
+    const before = layers(pack(tiles, requested));
+    assert.deepEqual(before.find(([id]) => id === target)[1], []);
+    assert.deepEqual(layers(pack(tiles, requested, [target])), [
+        [far, []], [ancestor, ['land']], [border, ['land']], [target, ['land', 'protected']]
+    ]);
+    assert.deepEqual(layers(pack(tiles, requested, [ancestor])), before, 'a key outside the request cannot change priority');
+    const dense = [
+        [ancestor, { roads: [], terrain: [mesh('land', 9000), mesh('woodland', 18000)] }],
+        [target, { roads: [], terrain: [mesh('land', 12000), mesh('water', 1000), mesh('protected', 1000)] }]
+    ];
+    assert.deepEqual(layers(pack(dense, [target], [target])), [
+        [ancestor, ['land']], [target, ['land', 'water', 'protected']]
+    ], 'a large woodland class cannot exclude the complete coastline or smaller visible classes');
+});
+
+test('verified ground frees transmission space for whole terrain classes when there is cache room', () => {
+    const ancestor = tileId(11, 40, 350), target = tileId(13, 160, 1400);
+    const mesh = (kind, count) => ({ kind, points: Array(count).fill(malta) });
+    const tiles = [[ancestor, { roads: [], terrain: [mesh('land', 9000), mesh('woodland', 18000)] }],
+        [target, { roads: [], terrain: [mesh('land', 12000), mesh('water', 1000), mesh('protected', 1000)] }]];
+    const known = { entries: [[ancestor, ['land']], [target, ['land', 'water', 'protected']]] };
+    const names = records => records.map(([, , terrain]) => terrain.map(p => p[0]));
+    assert.deepEqual(names(pack(tiles, [target], [target], 14, known)), [[], []], 'a full cache uses the original selection budget');
+    const fresh = pack(tiles, [target], [target], 14, { ...known, spareVertices: 36000 });
+    assert.deepEqual(names(fresh), [['woodland'], []]);
+    assert.deepEqual(fresh.map(row => row[5]), [['land'], ['land', 'water', 'protected']]);
+    assert.equal((fresh[0][2][0].length - 1) / 2, 18000);
+});
+
+test('only an omitted visible terrain class that can fit another packet asks for a follow-up', () => {
+    const visible = tileId(11, 40, 350), border = tileId(11, 41, 351);
+    const mesh = (kind, count) => ({ kind, points: Array(count).fill(malta) });
+    function progress(woodland, priority = [visible]) {
+        const result = {}, tiles = [[visible, { roads: [], terrain: [mesh('land', 28000), mesh('woodland', woodland)] }],
+            [border, { roads: [], terrain: [mesh('land', 12000)] }]];
+        pack(tiles, [visible, border], priority, 14, undefined, result);
+        return result.terrainPending;
+    }
+    assert.equal(progress(12000), true);
+    assert.equal(progress(37000), undefined, 'an indivisible class larger than the packet cannot be recovered this way');
+    assert.equal(progress(7000), undefined, 'a distant tile alone should not trigger another read');
+});
+
+test('a visible map completes its terrain after drawing without repeating or filling a hidden map', async t => {
+    const child = new EventEmitter(), requests = [], releases = [];
+    child.send = request => request.releaseTerrain ? releases.push(request.releaseTerrain) : requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const key = tileId(11, 40, 350), ids = [key];
+    const mesh = kind => [kind, 35900000, 14460000, 35901000, 14461000, 35902000, 14462000];
+    const update = (now, zoom, progressiveTerrain = true) => loader.update(ids, now,
+        { viewRoads: true, names: true, progressiveTerrain, roadNameCentre: [35000000, zoom] });
+    const reply = (kind, extra) => child.emit('message', { tiles: [[key, [], [mesh(kind)]]],
+        seq: requests.at(-1).seq, version: 'v1', terrainPending: true, ...extra });
+
+    update(0, 1000);
+    reply('land');
+    update(600, 1000);
+    assert.equal(requests.length, 1, 'the first packet is drawn before the follow-up');
+    loader.terrainDrawn();
+    await new Promise(setImmediate);
+    assert.equal(requests.length, 2);
+    assert.deepEqual(releases, [], 'the follow-up takes ownership of the cached meshes');
+    assert.equal(requests[1].terrainOnly, requests[0].seq);
+    assert.deepEqual(requests[1].knownTerrain.entries, [[key, ['land']]]);
+    child.emit('message', { seq: requests[0].seq, version: 'v1', mapNames: [{ name: 'Lugar de ensayo' }] });
+    assert.equal(loader.mapNames()[0].name, 'Lugar de ensayo', 'the original names request keeps its owner');
+    reply('woodland', { terrainOnly: true });
+    loader.terrainDrawn();
+    update(1800, 1000);
+    assert.equal(requests.length, 2, 'the same request cannot keep asking for extra terrain');
+    assert.deepEqual(loader.terrain(ids)[0].terrain.map(p => p.kind), ['land', 'woodland']);
+
+    update(2700, 2000);
+    loader.hideView();
+    reply('water');
+    update(3600, 2000, false);
+    update(4500, 2000);
+    assert.equal(requests.length, 3, 'a reply arriving after hiding cannot arm a follow-up');
+    assert.deepEqual(releases, [requests[2].seq], 'an in-flight reply releases its meshes when hidden');
+
+    update(5400, 3000);
+    reply('woodland');
+    loader.terrainDrawn();
+    loader.hideView();
+    await new Promise(setImmediate);
+    assert.equal(requests.length, 4, 'hiding before the next turn cancels the follow-up');
+    assert.deepEqual(releases, [requests[2].seq, requests[3].seq]);
+});
+
+test('the main map advertises only verified terrain and retries an omission it cannot satisfy', t => {
+    const child = new EventEmitter(), requests = [];
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const key = tileId(13, 160, 1400), ids = [key];
+    const land = ['land', 35900000, 14460000, 35901000, 14461000, 35902000, 14462000];
+    const update = (now, names) => loader.update(ids, now, { viewRoads: true, names });
+    const reply = (tile, incomplete) => child.emit('message', { tiles: [tile], seq: requests.at(-1).seq, version: 'v1', incomplete });
+    update(0, false);
+    reply([key, [], [land]], true);
+    update(5000, true);
+    assert.equal(requests[1].knownTerrain, undefined, 'an incomplete read must not suppress a complete class');
+    reply([key, [], [land]]);
+    const previous = loader.terrain(ids)[0].terrain;
+    update(66000, true);
+    assert.deepEqual(requests[2].knownTerrain.entries, [[key, ['land']]]);
+    reply([key, [], [], false, null, ['land', 'water']]);
+    assert.equal(loader.terrain(ids)[0].terrain, previous);
+    update(70999, true);
+    assert.equal(requests.length, 3);
+    update(71000, true);
+    assert.equal(requests.length, 4);
+    assert.deepEqual(requests[3].knownTerrain.entries, [[key, ['land']]]);
+});
+
+test('main terrain recovers classes omitted by the worker budget and keeps them through later wide views', t => {
+    const child = new EventEmitter(), requests = [];
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const nearby = tileId(11, 164, 408), target = tileId(11, 165, 408);
+    const point = [malta, { latitude: 35.892, longitude: 14.464 }, { latitude: 35.9, longitude: 14.46 }];
+    const land = count => ({ kind: 'land', points: Array.from({ length: count }, (_, i) => point[i % 3]) });
+    const protectedArea = { kind: 'protected', points: land(1200).points };
+    const wide = [
+        [nearby, { roads: [], terrain: [land(20000)] }],
+        [target, { roads: [], terrain: [land(15500), protectedArea] }]
+    ];
+    function receive(keys, data, now, version = 'one', incomplete = false) {
+        loader.update(keys, now, { viewRoads: true });
+        const tiles = pack(data, keys);
+        child.emit('message', { tiles, seq: requests.at(-1).seq, version, incomplete });
+        return tiles;
+    }
+    const first = receive([nearby, target], wide, 1000);
+    assert.deepEqual(first[1][2].map(mesh => mesh[0]), ['land']);
+    const initial = loader.terrain([target])[0].terrain;
+    receive([target], wide.slice(1), 2000);
+    const recovered = loader.terrain([target])[0].terrain;
+    assert.deepEqual(recovered.map(mesh => mesh.kind), ['land', 'protected']);
+    assert.equal(recovered[0], initial[0], 'the verified land keeps its identity');
+    receive([nearby, target], wide, 3000);
+    assert.equal(loader.terrain([target])[0].terrain, recovered);
+    receive([target], [[target, { roads: [], terrain: [{ kind: 'protected', points: point.slice() }] }]], 4000, 'two', true);
+    const partial = loader.terrain([target])[0].terrain;
+    assert.deepEqual(partial.map(mesh => mesh.kind), ['protected'], 'the new map product has its own coverage');
+    receive([target], wide.slice(1), 9010, 'two');
+    const complete = loader.terrain([target])[0].terrain;
+    assert.equal(complete.filter(mesh => mesh.kind === 'protected').length, 1);
+    assert.equal(complete.find(mesh => mesh.kind === 'protected').points.length, protectedArea.points.length);
+});
+
+test('a malformed BMD terrain member remains retryable alongside usable terrain in the other member', async t => {
+    const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
+    const { tmpdir } = require('node:os');
+    const { join, basename } = require('node:path');
+    const root = await mkdtemp(join(tmpdir(), 'bmw-bmd-terrain-'));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    const product = join(root, 'AMD_TEST'), dir = join(product, 'ME__');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(product, 'ROOT.NDS'), '');
+    await writeFile(join(dir, '0ME__TEST.NDS'), '');
+    const id = tileId(13, 658, 1633);
+    const index = Buffer.from([19, 20].map(n => `13\t${id}\t1\t1\tE${n}/NHE${n}EI9.NDS\n`).join(''));
+    const bits = [[1, 8], [0x9f, 8], [1, 16], [0, 1], [3, 4], [100, 13], [50, 13], [3, 4], [0, 2],
+        [5, 4], [0, 4], [0, 2], [0, 4], [5, 4], [1, 2]]
+        .map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    const body = Buffer.concat([Buffer.from([0x80, 0, 0, 0, 5]),
+        Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(value => parseInt(value, 2)))]);
+    function frame(mesh) {
+        const header = Buffer.alloc(8);
+        header.writeInt32LE(id);
+        header.writeUInt32LE(mesh.length, 4);
+        return Buffer.concat([header, mesh]);
+    }
+    let recover = false, calls = 0;
+    const read = createSource({ root, exec: (_, args, options, done) => {
+        if (args[0] === 'index') return done(null, index);
+        assert.equal(args[0], 'tiles');
+        calls++;
+        const second = basename(args[1]) === 'NHE20EI9.NDS';
+        done(null, frame(second && !recover ? body.subarray(0, -1) : body));
+    } });
+    const layers = { viewRoads: true, landCover: true };
+    const partial = await read([id], layers);
+    assert.equal(partial.incomplete, true);
+    assert.deepEqual(partial.incompleteTiles, [id]);
+    assert.equal(partial.tiles.find(([key]) => key === id)[1].terrain.length, 1);
+    recover = true;
+    const complete = await read([id], layers);
+    assert.equal(complete.incomplete, false);
+    assert.equal(complete.incompleteTiles, undefined);
+    assert.equal(complete.tiles.find(([key]) => key === id)[1].terrain.length, 2);
+    await read([id], layers);
+    assert.equal(calls, 4, 'successful combined terrain is cached');
+});
+
+test('building footprints received later augment retained base terrain', t => {
+    const child = new EventEmitter();
+    let request;
+    child.send = value => { request = value; };
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const detail = tileId(15, 2632, 6532);
+    const points = [malta, { latitude: 35.892, longitude: 14.464 }, { latitude: 35.9, longitude: 14.46 }];
+    const response = terrain => child.emit('message', { seq: request.seq, version: 'v', tiles: pack([
+        [detail, { roads: [], terrain: terrain.map(kind => ({ kind, points })) }]
+    ], [detail]) });
+    loader.update([detail], 1000, { viewRoads: true });
+    response(['land']);
+    const retained = loader.terrain([detail])[0].terrain[0];
+    loader.update([detail], 62000, { viewRoads: true });
+    response(['buildingFootprint', 'buildingFootprint']);
+    const ordinary = loader.terrain([detail])[0].terrain[1];
+    loader.update([detail], 128000, { viewRoads: true });
+    response(['commercialFootprint', 'buildingFootprint']);
+    const visible = loader.terrain([detail])[0].terrain;
+    assert.equal(visible[0], retained);
+    assert.equal(visible[1], ordinary);
+    assert.equal(visible[1].points[0], visible[2].points[0], 'coincident vertices reuse one Mercator object');
+    assert.notEqual(visible[1].points[0], visible[2].points[1]);
+    assert.deepEqual(visible.map(mesh => mesh.kind), ['land', 'buildingFootprint', 'buildingFootprint', 'commercialFootprint']);
 });
 
 test('detailed terrain can coexist with roads from a coarser tile', t => {

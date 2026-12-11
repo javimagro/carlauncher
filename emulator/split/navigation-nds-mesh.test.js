@@ -8,6 +8,7 @@ const { decodeRelief, reliefKeys } = require('../../native/javi-carlab/navigatio
 const { tileId } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { cameraProjection } = require('../../native/javi-carlab/navigation-map');
 const { map } = require('../../native/javi-carlab/drivehub-state');
+const { Recorder, OP } = require('../../native/javi-carlab/vendor/kit_record');
 
 const origin = [-46000000, 481000000, 0];
 
@@ -21,10 +22,10 @@ function packed(build) {
     return Buffer.from(bits.match(/.{8}/g).map(byte => parseInt(byte, 2)));
 }
 
-function object() {
+function object(at = origin) {
     return packed(write => {
         write(15, 5); write(15, 5); write(0, 16);
-        for (const coordinate of origin) write(coordinate, 32);
+        for (const coordinate of at) write(coordinate, 32);
         write(1, 32); // group count
         write(0, 15); write(1, 8); // indexed triangles
         write(0, 5); write(4, 16); // no vertex attributes
@@ -62,6 +63,47 @@ test('NDS leaf links the oriented bounds to the exact body and group', () => {
     assert.deepEqual(leaf.references, [{ body: 7, first: 2, count: 1 }]);
 });
 
+test('visible BMW model bodies take priority over prefetched models when the query reaches its limit', async t => {
+    const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
+    const { createModelSource } = require('../../native/javi-carlab/navigation-nds-model-source');
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-models-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    await fs.writeFile(path.join(dir, 'LME19EI9.NDS'), '');
+    const records = pairs => Buffer.concat(pairs.flatMap(([id, blob]) => {
+        const header = Buffer.alloc(8);
+        header.writeUInt32LE(id);
+        header.writeUInt32LE(blob.length, 4);
+        return [header, blob];
+    }));
+    const locations = Array.from({ length: 9 }, (_, i) =>
+        [origin[0] + (i === 8 ? 0 : 48000 + i * 3000), origin[1], 0]);
+    const tree = packed(write => {
+        write(locations.length, 16);
+        locations.forEach(([x, y], i) => {
+            for (const axis of [x + 1000, y + 1200, -1]) write(axis, 32);
+            write(12, 5);
+            for (const value of [1001, 0, 0, 1201, 1201, 0]) write(value, 13);
+            write(-1, 4); write(0, 2); write(0, 1);
+            write(8, 4); write(i + 1, 32); write(0, 32); write(1, 16); write(195, 8);
+        });
+    });
+    let requested;
+    const run = ([mode, , ...ids]) => {
+        if (mode === 'trees') return records([[1, tree]]);
+        requested = ids.map(Number);
+        return records(requested.map(id => [id, object(locations[id - 1])]));
+    };
+    const x = Math.floor(origin[0] / (2 ** 18)), y = Math.floor(origin[1] / (2 ** 18));
+    const camera = { longitude: origin[0] * degrees, latitude: origin[1] * degrees, zoom: 19, pitch: 65,
+        perspective: true, streetView: true, viewport: map, bearing: 0 };
+    const read = createModelSource(run);
+    const { models, modelsLimited } = await read([tileId(13, x, y)], [path.join(dir, 'NHE19EI9.NDS')], 'test', camera);
+    assert.equal(requested.length, 8);
+    assert.equal(modelsLimited, true);
+    assert.equal(requested[0], 9);
+    assert.ok(models.some(model => model.points[0][0] === origin[0]), 'the visible model is included without enlarging the budget');
+});
+
 test('map draws shaded elevated faces at their geographic position', () => {
     const [geometry] = decodeBody(object());
     const prepared = prepareMesh(geometry.points, geometry.indices);
@@ -71,13 +113,40 @@ test('map draws shaded elevated faces at their geographic position', () => {
     const [roofX, roofY] = view.elevated(camera, 12);
     assert.equal(roofX, groundX);
     assert.ok(roofY < groundY);
-    const painted = [];
-    const cv = { triangleStrip: (points, color) => painted.push({ points, color }) };
+    const cv = new Recorder(1960, 520);
     const palette = { roof: [220, 223, 228], wall: [160, 174, 186], contrast: 24 };
     assert.equal(drawMapMeshes(cv, map, view, [prepared], 0, palette), 2);
-    assert.notDeepEqual(painted[0].color, painted[1].color);
+    const words = cv.words();
+    assert.deepEqual(Array.from(words.slice(0, 2)), [OP.TRIS, 2]);
+    assert.equal(words.length, 20, 'the two ordered faces share one command');
+    assert.notEqual(words[4], words[13], 'the two surfaces keep their individual shade');
     const distant = cameraProjection({ ...camera, longitude: camera.longitude + 1 });
     assert.equal(drawMapMeshes(cv, map, distant, [prepared], 0, palette), 0);
+});
+
+test('prepared BMW model packets reuse vertices and preserve the original face coordinates and colours', () => {
+    const { packModelMeshes, unpackModelMeshes } = require('../../native/javi-carlab/navigation-model-packet');
+    const { day, night } = require('../../native/javi-carlab/map-style');
+    const [geometry] = decodeBody(object());
+    const points = geometry.points.concat([geometry.points[0].slice()]);
+    const indices = [4, 1, 2, 1, 2, 3];
+    const packed = packModelMeshes([{ points, indices }]);
+    const [unpacked] = unpackModelMeshes(packed);
+    assert.equal(unpacked.points.length, 4, 'coincident vertices use the same projected position');
+    assert.equal(unpacked.faces[0].a, 0, 'remapping keeps the face order');
+    const [reference] = unpackModelMeshes([{ points, indices }]);
+    const camera = { longitude: origin[0] * degrees, latitude: origin[1] * degrees, zoom: 16.4, perspective: true };
+    const view = cameraProjection(camera);
+    for (const style of [day, night]) for (const roofOnly of [false, true]) {
+        const a = new Recorder(1960, 520), b = new Recorder(1960, 520);
+        drawMapMeshes(a, map, view, [reference], 0, style.buildings, roofOnly);
+        drawMapMeshes(b, map, view, [unpacked], 0, style.buildings, roofOnly);
+        assert.deepEqual(b.words(), a.words());
+    }
+    const invalid = Buffer.from(packed[0], 'base64');
+    invalid.writeUInt16LE(4401, 6);
+    assert.equal(unpackModelMeshes([invalid.toString('base64')]), null, 'the face limit applies to the received data');
+    assert.equal(unpackModelMeshes([packed[0].slice(0, -8)]), null);
 });
 
 test('BMW relief uses the two surface strips and shades the actual altitude change', () => {
@@ -114,4 +183,28 @@ test('BMW relief uses the two surface strips and shades the actual altitude chan
     drawMapRelief(cv, map, terrainView, prepareRelief([{ points: steeper, indices: terrain.indices }]), palette);
     assert.equal(drawn.length, 2);
     assert.ok(new Set(drawn.flat().map(color => color.join(','))).size > 1);
+});
+
+test('packed BMW relief keeps vertex shading identical across a seam and a tilted horizon', () => {
+    const { packReliefMeshes, unpackReliefMeshes } = require('../../native/javi-carlab/navigation-relief-packet');
+    const [x, y] = origin, a = [x, y, 30000], b = [x, y + 30000, 38000];
+    const records = [
+        { points: [[x - 19000, y, 26000], a, b], indices: [0, 1, 2] },
+        { points: [a, [x + 37000, y, 22000], b], indices: [0, 1, 2] }
+    ];
+    const direct = prepareRelief(records), packets = packReliefMeshes(records);
+    const recovered = unpackReliefMeshes(JSON.parse(JSON.stringify(packets)));
+    assert.equal(recovered[0].points[1].contrast, recovered[1].points[0].contrast);
+    assert.equal(recovered[0].points[2].contrast, recovered[1].points[2].contrast);
+    const palette = { light: [255, 254, 240], shade: [50, 64, 77] };
+    const camera = { longitude: x * degrees, latitude: y * degrees, zoom: 16, perspective: true, pitch: 62 };
+    const draw = meshes => {
+        const cv = new Recorder(1960, 520);
+        drawMapRelief(cv, map, cameraProjection(camera), meshes, palette);
+        return cv.words();
+    };
+    const original = draw(direct);
+    assert.ok(original.length > 0);
+    assert.deepEqual(draw(recovered), original);
+    assert.equal(unpackReliefMeshes([packets[0].slice(0, -8)]), null);
 });

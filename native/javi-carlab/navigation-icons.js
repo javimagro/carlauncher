@@ -66,6 +66,15 @@ function icon(cv, name, x, y, ink, surface, scale) {
         path([[-4, 8], [-4, -8], [3, -8], [6, -6], [6, -2], [3, 0], [-4, 0]]);
     } else if (name === 'hospital') {
         path([[-11, 0], [11, 0]], 5); path([[0, -11], [0, 11]], 5);
+    } else if (name === 'shopping') {
+        cv.strokeRoundRect(x - 11 * scale, y - 5 * scale, 22 * scale, 17 * scale, 3 * scale, 2.5 * scale, ink);
+        path([[-5, -5], [-5, -10], [-3, -13], [3, -13], [5, -10], [5, -5]]);
+    } else if (name === 'beach') {
+        path([[-14, 0], [-11, -6], [-5, -10], [2, -11], [9, -8], [13, -3], [14, 1], [-14, 0]]);
+        path([[1, 1], [-2, 12], [2, 13]]);
+    } else if (name === 'viewpoint') {
+        path([[-11, -2], [-9, -10], [-4, -10], [-2, -2], [2, -2], [4, -10], [9, -10], [11, -2]]);
+        for (const sign of [-1, 1]) cv.arc(x + 7 * sign * scale, y + 4 * scale, 4.5 * scale, 7 * scale, 0, 360, ink);
     } else if (name === 'rail-station' || name === 'bus-station') {
         cv.strokeRoundRect(x - 10 * scale, y - 13 * scale, 20 * scale, 23 * scale, 4 * scale, 2 * scale, ink);
         path([[-7, -3], [7, -3]]);
@@ -81,11 +90,24 @@ function icon(cv, name, x, y, ink, surface, scale) {
         path([[-13, 2], [0, -3], [13, 2], [9, 9], [-9, 9], [-13, 2]]);
         path([[-7, -1], [-7, -8], [7, -8], [7, -1]]); path([[0, -8], [0, -13]]);
         path([[-13, 13], [-8, 15], [0, 13], [8, 15], [13, 13]]);
+    } else if (name === 'harbor') {
+        cv.arc(x, y - 10 * scale, 2.4 * scale, 5 * scale, 0, 360, ink);
+        path([[0, -5], [0, 13]]); path([[-7, -1], [7, -1]]);
+        path([[-13, 3], [-11, 9], [-6, 12], [0, 13], [6, 12], [11, 9], [13, 3]]);
+    } else if (name === 'water-sport') {
+        for (const dy of [-5, 5]) {
+            path([[-13, dy], [-9, dy + 3], [-5, dy + 3], [0, dy - 2],
+                [5, dy + 3], [9, dy + 3], [13, dy]]);
+        }
     } else if (name === 'education') {
         path([[-14, -4], [0, -10], [14, -4], [0, 2], [-14, -4]]);
         path([[-8, -1], [-8, 7], [0, 11], [8, 7], [8, -1]]); path([[13, -3], [13, 7]]);
     } else if (name === 'sport') {
         ring(12); path([[-10, -5], [0, -2], [10, -5]]); path([[0, -2], [0, 10]]);
+    } else if (name === 'amusement-park') {
+        cv.arc(x, y - 3 * scale, 9.5 * scale, 11.5 * scale, 0, 360, ink);
+        path([[-8, -3], [8, -3]]); path([[0, -12], [0, 6]]);
+        path([[-7, 13], [0, -3], [7, 13]]); path([[-10, 13], [10, 13]]);
     } else if (name === 'rest-area') {
         path([[-14, 4], [14, 4]]); path([[-9, -5], [9, -5]]);
         path([[-4, -5], [-11, 12]]); path([[4, -5], [11, 12]]);

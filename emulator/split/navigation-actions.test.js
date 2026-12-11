@@ -676,6 +676,18 @@ test('guidance uses BMW maneuver and distance, never infers a turn from a polyli
     assert.deepEqual(instruction({ maneuver: { roundabout: { exitNumber: 3, formattedDistance: { rawDistance: 180 }, description: { elements: [{ text: 'A-3' }] } } } }),
         { kind: 'roundabout', direction: 'NONE', metres: 180, road: 'A-3', exit: 3 });
     assert.equal(instruction({ maneuver: { intersection: { unreliable: true } } }), null);
+    const from = { latitude: 38.81146, longitude: 0.02370 }, to = { latitude: 38.8114, longitude: 0.02424 };
+    const endpoint = point => ({ ...point, coordinatesValid: true });
+    const road = { startPointCoordinate: endpoint(from), endPointCoordinate: endpoint(to),
+        linkDescriptor: { tileDescriptor: { tileId: 539535401 }, linkId: 188 } };
+    const branch = { branchType: 'HIGHWAY_OUT_RIGHT', formattedDistance: { rawDistance: 280 },
+        description: { elements: [{ text: 'N-332' }] }, roadlinks: { value: { exitLink: road } } };
+    const turn = instruction({ maneuver: { branch } });
+    assert.equal(turn.highwayExit, true);
+    assert.deepEqual(turn.exitLinks, [{ tile: 539535401, id: 188, from, to }]);
+    assert.equal(instruction({ maneuver: { branch: { ...branch, branchType: 'HIGHWAY_IN_RIGHT' } } }).highwayExit, undefined);
+    road.startPointCoordinate.coordinatesValid = false;
+    assert.equal(instruction({ maneuver: { branch } }).exitLinks, undefined);
 });
 
 test('Mercator viewport, dateline fitting and segment clipping stay bounded at street zoom', () => {

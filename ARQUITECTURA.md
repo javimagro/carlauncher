@@ -2,6 +2,14 @@
 
 ## POI del mapa principal
 
+Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
+
+Para parques de ocio, la categoría de POI 20060 se lee con un cupo propio.
+El trabajador solo envía al mapa los puntos que caen dentro de una malla
+BMW 0x56 de la misma tesela de nivel 13. El mapa comparte el nombre con
+las referencias cercanas al mismo lugar y conserva la selección individual
+de parque y aparcamiento. [Cotejo local](MAP_RENDERING_QUALITY_TRACKER.md#nombres-y-fichas-de-parques-de-ocio).
+
 El motor solicita puntos de interés por el puente local solo cuando el mapa de calle está visible y preparado. El puente usa sesiones propias de búsqueda, reutiliza la lectura de categorías y cancela la consulta al cerrar el mapa o comenzar una orden explícita. Los marcadores y sus áreas táctiles comparten la misma proyección. Tocar un punto pide su ficha BMW y conserva sus datos de navegación.
 
 ## Capa del cuadro y órdenes de navegación desde 0.2.77
@@ -149,7 +157,7 @@ PCM conserva como máximo 19.200 bytes (100 ms de estéreo S16LE a 48 kHz) mient
 
 ### Invalidación y recuperación de la revisión 0.2.11
 
-La geometría de `navigation-model` se trata como inmutable: reemplaza el array cuando cambia la ruta. La UI compara esa identidad y una firma pequeña de coordenadas de resultados/paradas/posición, sin serializar la ruta completa por fotograma. Radio indexa la lista recibida y cachea filas por identidad de lista, filtros y revisión de favoritos locales; las publicaciones sustituyen arrays, no los mutan. Mantener las invalidaciones al cambiar filtros desde el asistente y al caducar la fuente.
+La geometría de `navigation-model` se trata como inmutable: reemplaza el array cuando cambia la ruta. La UI compara esa identidad y una firma pequeña de coordenadas de resultados/paradas/posición, sin serializar la ruta completa por fotograma. El trazado y los rótulos del guiado comparten las coordenadas Mercator por identidad del array. Radio indexa la lista recibida y cachea filas por identidad de lista, filtros y revisión de favoritos locales; las publicaciones sustituyen arrays, no los mutan. Mantener las invalidaciones al cambiar filtros desde el asistente y al caducar la fuente.
 
 La sesión comprueba visibilidad tanto para CCU del renderer como para OAP. Suspender invalida fotos pendientes; una respuesta antigua no debe consumir CPU ni volver a publicarse. El asistente pide el catálogo mediante `prepareChannels`, con espera cancelable de hasta 12 segundos; una consulta no carga EPG ni declara inexistente un canal mientras espera red. El editor conserva borrador enmascarado hasta confirmación de guardado. El propietario impone un plazo de escucha de 35 segundos independiente del auxiliar; PCM16 viaja en bloques de hasta 48.000 bytes y un fallo de salida no cancela el texto ni provoca un nuevo auxiliar por cada fragmento; se reintenta tras una nueva petición explícita. [Evidencia, medidas y regresiones](AUDITORIA-INTEGRAL.md).
 
@@ -217,11 +225,184 @@ La implementación local 0.2.11 separa el observador OAP (`navegacion-bmw.js`), 
 
 Los paneles Carlinkit comparten geometría con la cámara y los hitboxes en `navigation-layout.js`; `navigation-scene.js` elige marcadores y trazado por identidad de ruta. No ajustar el mapa al área tapada por la lista. Las coordenadas de resultados se completan con una consulta de fondo cada vez, caché limitada a la sesión y descarte tras cierre/reemplazo; no bloquean la presentación de la lista ni autorizan guiado. Los iconos vectoriales de la referencia se rasterizan en PC y se cargan asíncronamente en un atlas propio del proceso, sin parsear SVG/XML en la MGU. Detalle, discrepancias y pruebas en [NAVEGACION-INTERFAZ.md](NAVEGACION-INTERFAZ.md).
 
-El modo Navegación BMW solo admite cartografía local instalada en la MGU. `navigation-bmw-map.js` usa el lector regional NDS del cuadro en un proceso propio que se suspende al dejar de verse el mapa central. La perspectiva define la ventana de lectura, el recorte de superficies y la conversión inversa para arrastrar. La caché cartográfica es volátil y el grabador reutiliza los comandos de geometría mientras la vista permanece estable. El cálculo y el guiado siguen en BMW. La geometría activa se valida contra el destino y las previsiones ausentes se indican con guiones. [Diseño y verificación](NAVEGACION-MGU21.md).
+El modo Navegación BMW solo admite cartografía local instalada en la MGU. Para los modelos con altura, el auxiliar prioriza las hojas visibles con la cámara del mapa principal y el dibujante agrupa sus caras por fotograma sin alterar el orden de profundidad. Un giro puede renovar solo la selección 3D que alcanzó su presupuesto. El cliente conserva las mallas hasta recibir la selección de la vista vigente y usa una revisión separada de la geometría geográfica. El auxiliar prepara sus coordenadas e iluminación y el mapa principal recibe las mallas con vértices compartidos. `navigation-bmw-map.js` usa el lector regional NDS del cuadro en un proceso propio que se suspende al dejar de verse el mapa central. La perspectiva define la ventana de lectura, el recorte de superficies y la conversión inversa para arrastrar. La caché cartográfica es volátil y el grabador reutiliza los comandos de geometría mientras la vista permanece estable. El mapa principal conserva la última colocación de rótulos cuando coinciden la cámara, las fuentes y los obstáculos. La medida del texto se asocia a la vida de cada tramo BMW para reutilizarla al mover el mapa. El cálculo y el guiado siguen en BMW. La geometría activa se valida contra el destino y las previsiones ausentes se indican con guiones. [Diseño y verificación](NAVEGACION-MGU21.md).
+
+Al alejar el mapa principal se reserva primero la ventana completa de
+nivel 9. El trabajador consulta teselas de nivel 11 como respaldo en
+regiones donde falta terreno o una red principal válida. También
+conserva el respaldo si la lectura regional resulta incompleta. La
+selección de cada capa evita dibujar la misma región a dos escalas.
+La red regional se excluye del descarte de duplicados de Routing en
+las vistas cercanas.
+
+El mapa principal conserva el terreno por producto, tesela y clase.
+La proyección identifica las teselas del panel y el auxiliar reserva
+espacio para su tierra, mar y agua interior o litoral. Después añade
+clases completas por proximidad visual y usa el sobrante para la
+precarga. La prioridad acompaña las peticiones existentes. Al
+estrechar la ventana, las clases nuevas se incorporan a la tesela
+ya visible. Una lectura
+completa puede actualizar la parte de una clase que llegó de un solo
+miembro. Un fallo de decodificación del terreno marca la lectura como
+incompleta y permite reintentar sin perder lo que ya se puede dibujar.
+[Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-terreno-durante-el-zoom).
+[Prioridad en la primera lectura](MAP_RENDERING_QUALITY_TRACKER.md#terreno-visible-en-la-primera-lectura).
+
+El auxiliar confirma las clases de terreno que el mapa principal
+ya recibió completas para el mismo producto NDS. Si cabe otro paquete
+de terreno en la caché, el presupuesto se dedica a clases nuevas,
+con prioridad para las teselas del panel. Si aún queda terreno visible
+que cabe en ese presupuesto, el navegador puede pedirlo una vez después
+de grabar el primer cuadro. El auxiliar reutiliza la malla ya leída y
+mantiene la petición de nombres y el callejero en curso. Cambiar de
+ventana u ocultar el mapa invalida la ampliación anterior. El auxiliar
+suelta por secuencia su referencia a las mallas si la ampliación se
+descarta antes de utilizarla.
+[Renovación y pruebas](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-clases-de-terreno-completas).
+
+La respuesta de terreno indica qué teselas tienen algún miembro pendiente.
+El navegador principal usa las máscaras terrestres y las teselas de mar
+abierto para deducir el fondo únicamente cuando su tesela está completa.
+Mientras tanto conserva el fondo de la escala anterior y dibuja las
+superficies explícitas que ya han llegado.
+
+Al renovar una ventana del mapa principal, el auxiliar omite las vías
+BMD que el cliente ya tiene con la misma firma y el mismo producto NDS.
+También puede confirmar la selección vigente del callejero Routing.
+Los nombres se actualizan por su propio camino. El grabador solo cambia
+la revisión de geometría cuando se modifica su contenido.
+[Evidencia](MAP_RENDERING_QUALITY_TRACKER.md#renovaciones-de-la-misma-geometría).
+
+La traza opcional del mapa central mide el dibujo del panel BMW, el
+cuadro completo y la llamada al cliente del Renderer. La recepción,
+el dibujo nativo, el commit y el callback se miden con la traza de
+Renderer. Los dos registros usan reloj monotónico y se analizan
+por separado en el PC.
+[Captura y análisis](MAP_RENDERING_QUALITY_TRACKER.md#medición-del-mapa-central-en-la-unidad).
+
+Si una vista central supera los 40.000 vértices de líneas, el
+auxiliar reserva espacio para las vías principales de las teselas
+visibles y sus padres. Después incluye las líneas de ferri, hidrografía
+y ferrocarril que se dibujan a esa escala, y continúa con el callejero
+visible y la precarga. Usa los estilos vigentes para determinar las
+clases visibles. Cada tramo se envía entero y la respuesta marca las
+teselas recortadas por presupuesto.
+[Comparativa](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-las-vías-visibles-en-panorámica).
+
+Aunque se mantengan las mismas teselas en la ventana solicitada,
+el giro puede hacer visible una de las que se habían recortado.
+El mapa central comprueba las teselas de la proyección y las clases
+de líneas del zoom actual. El auxiliar devuelve solo las líneas de
+hasta cuatro teselas por lectura complementaria. El cliente conserva
+el terreno y el titular de la lectura de nombres. Un resultado
+antiguo o con una red ya verificada queda fuera de esta actualización.
+[Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#red-vial-al-girar-dentro-de-la-misma-ventana).
+
+La proyección del terreno del navegador principal reutiliza un
+par de coordenadas intermedias y un búfer de pantalla por instancia.
+La propia tira permite descartar el conjunto al caer completamente
+fuera por un mismo lado. Si cruza el plano cercano, se proyectan
+los triángulos recortados con el cálculo habitual. Los búferes se
+liberan al cerrar el mapa.
+[Medición](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-coordenadas-del-terreno).
+
+Los rótulos del mapa principal asociados a una superficie BMW usan el
+mismo recorte de perspectiva que el terreno. Conservan la ubicación
+anterior si sigue siendo válida y pueden buscar otro espacio en la
+parte visible aunque el anclaje geográfico salga del panel. Recorren
+los candidatos por proximidad y comprueban su rectángulo contra la
+unión de los triángulos antes de colocar el texto.
+[Evidencia](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-de-superficies-al-salir-el-anclaje-del-panel).
+
+El mapa principal encadena el cálculo de las coordenadas del suelo y
+de la pantalla en la misma operación para sus vértices. La proyección
+conserva el recorte cercano y el ajuste al cruzar el antimeridiano.
+Los ferrocarriles y ferris reutilizan las dos posiciones del vértice
+compartido por cada par de tramos y conservan la fase de su trazo al
+recortar contra el panel.
+Los rellenos de las vías con contorno usan un búfer numérico del
+grabador del mapa, reutilizado entre capas y cuadros. Su longitud
+activa controla qué segmentos se escriben en el cuadro vigente.
+[Perfil y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#coste-del-dibujo-en-panorámicas-densas).
+
+En perspectiva, el mapa principal aplica a calles y vías secundarias
+un mínimo de grosor proyectado menor que a las carreteras principales.
+Los contornos estrechos reducen grosor y opacidad de forma continua.
+Los cruces a distinto nivel, los remates de puentes y las bocas de
+túnel usan la misma medida proyectada que el tramo de su carretera.
+[Comparativa](MAP_RENDERING_QUALITY_TRACKER.md#grosor-y-contornos-en-el-horizonte).
+
+Los túneles usan tonos atenuados de la paleta principal. El tono se
+calcula una vez por tema con el fondo base, de modo que solapar los
+remates de trazos a plena visibilidad no cambie su interior. Las
+calzadas de superficie y elevadas siguen dibujándose por encima.
+[Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#uniformidad-del-trazo-subterráneo).
+
+El trabajador del mapa principal resuelve los nombres de población por
+miembro NDS. Combina los municipios con las referencias exactas de
+puntos BMD de niveles 3, 5, 7 y 9. El nivel más general disponible
+determina cuándo se ofrece el rótulo y su prioridad. Al alejar la cámara,
+la respuesta incluye únicamente los municipios con referencia regional.
+La geometría llega antes de esta lectura opcional. Los cambios de
+producto y de ventana invalidan las respuestas antiguas.
+
+El atributo BMD de nombre también enlaza líneas de agua y canales
+con los objetos nombrados del mismo miembro. El auxiliar reutiliza
+el índice de nombres puntuales, con un presupuesto independiente.
+El mapa centra esos textos en los tramos visibles y elige una sola
+referencia cuando dos variantes comparten todos sus vértices. La caché
+retiene hasta 96 nombres de cauces separados de las calles. Si ningún
+tramo se puede rotular en el cuadro actual, el motor de etiquetas puede
+usar el punto original de BMW. La elección se hace al comprobar las
+colisiones y ambas formas comparten una sola etiqueta.
+[Datos y capturas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-ríos-y-canales-bmw).
+[Datos y verificación](MAP_RENDERING_QUALITY_TRACKER.md#localidades-en-la-vista-regional).
+
+El navegador principal trata los anclajes del municipio y su núcleo
+homónimo como un solo rótulo cuando BMW enlaza sus identificadores en
+el mismo miembro NDS. La preferencia según el zoom se conserva al abrir
+un panel. Si el primer anclaje queda cubierto, se puede usar el otro.
+
+En las vistas de detalle, el trabajador del mapa principal publica las
+teselas BMD antes de leer la geometría complementaria. El lector NDS
+entrega `routingTileTable` y `routingAuxTileTable` de la misma revisión para
+hasta cuatro teselas de nivel 13. Se conservan las vías BMD y se comprueba
+la proximidad, la orientación y la altura de los tramos adicionales
+antes de enviarlos con un presupuesto independiente. La respuesta se
+aplica únicamente a la ventana y el producto cartográfico vigentes.
+La caché de Routing conserva las teselas válidas por miembro del producto.
+Un miembro que falla o devuelve una tesela dañada se reintenta a los cinco
+segundos. Los miembros válidos se reutilizan hasta que cambie el producto
+o se expulsen de la caché. El cliente distingue una lectura incompleta de
+una ventana que confirma la ausencia de geometría complementaria.
+Una respuesta posterior resuelve los identificadores BMW de nombre y escudo
+del callejero adicional a través de la caché regional de textos. Cuando el
+enlace pertenece a otra tesela del mismo miembro, se consulta su bloque de
+referencias y se utiliza el identificador del enlace propietario. El mapa
+principal agrupa tramos de igual nombre, clase y altura con extremos
+comunes para la colocación. La capa de líneas conserva sus tramos originales.
+Los textos de BMD y Routing comparten la clave del miembro regional y el
+objeto BMW. El cliente conserva hasta 768 textos y 144 asociaciones de
+enlaces propietarios para teselas contiguas del mismo producto. Solo
+consulta los textos ligados a la geometría elegida, descarta respuestas
+de ventanas anteriores y vacía ambas cachés si cambia el producto NDS.
+[Geometría de guiado y validación visual](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
+
+El auxiliar del mapa principal transmite los cruces con niveles BMW
+distintos junto con el callejero adicional de la ventana. El mapa
+coteja las marcas con sus líneas visibles una vez por selección y
+repinta el tramo superior con el ancho y la perspectiva del fotograma.
+[Contrato y verificación](MAP_RENDERING_QUALITY_TRACKER.md#orden-entre-vías-según-el-nivel-bmw).
+
+`navigation-map-vegetation.js` agrupa mallas contiguas de parque y bosque al mismo nivel y conserva área y centro mientras sigue vigente el conjunto de teselas. El dibujo del mapa principal usa la proyección de esa área para calcular el fundido. La caché pertenece a la instancia del mapa y se libera al cerrarla. [Mediciones y prueba de borde de tesela](MAP_RENDERING_QUALITY_TRACKER.md#aparición-progresiva-de-parques-y-bosques).
+
+El trabajador prepara el sombreado de relieve DTM para todas las teselas de la selección de perspectiva. Los vértices XYZ que coinciden en los bordes comparten la normal antes de codificar el paquete. El cliente valida sus límites al recibirlo y lo conserva por producto y selección, incluso si se renuevan los nombres. [Protocolo y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#carga-y-continuidad-del-relieve).
 
 Las sesiones OAP de búsqueda, cálculo y detalle tienen propietarios independientes. La ficha de cargador seleccionada abre una sola suscripción privada a POISearch. Cada evento debe corresponder a su sesión y al identificador completo del POI. El dibujo guarda los comandos de la ruta por geometría y cámara. El atlas y los registros de imagen se liberan al cerrar la sesión que los creó.
 
-La cámara central guarda su orientación en las preferencias de BMWLauncher y aplica zoom por velocidad durante el seguimiento. El cuadro mantiene una interpolación independiente. Una lectura regional incompleta publica la geometría válida sin dar la tesela por completa. Una lectura posterior puede completar sus calles y terreno dentro del mismo producto NDS.
+La colocación de rótulos del mapa principal conserva el anclaje en Mercator y reserva el espacio real de lectura. El auxiliar NDS incluye un conjunto acotado de vértices compartidos con los nombres de la ventana. La interfaz prefiere las colocaciones que despejan esas intersecciones y conserva la colocación legible cuando no hay alternativa. Solo se usa en el mapa principal. Una obstrucción puede habilitar otro lado de la vía o un tramo suavemente curvo. Cuando la alternativa válida queda lejos de la posición anterior, el rótulo recupera opacidad con el reloj de presentación y reutiliza su colocación si la cámara permanece quieta. [Contraste en PC](MAP_RENDERING_QUALITY_TRACKER.md#alternativas-en-curvas-y-reubicación-de-nombres).
+
+La cámara central guarda su orientación en las preferencias de BMWLauncher y aplica zoom por velocidad durante el seguimiento. La vista reutiliza la velocidad validada del seguimiento para elevar gradualmente el umbral de visibilidad de nombres secundarios y POI de fondo entre 65 y 110 km/h. El umbral usa el zoom como unidad de visibilidad y conserva el encuadre, la selección de teselas y los marcadores de navegación. La transparencia de los POI se comparte con su rótulo y con las áreas táctiles. La exploración manual utiliza el detalle habitual de su escala. [Mediciones](MAP_RENDERING_QUALITY_TRACKER.md#densidad-según-la-velocidad-de-seguimiento). El cuadro mantiene una interpolación independiente. Una lectura regional incompleta publica la geometría válida sin dar la tesela por completa. Una lectura posterior puede completar sus calles y terreno dentro del mismo producto NDS.
 
 Los dos modos comparten el detector de radares. Lee un catálogo regional en un auxiliar Node 8 separado, con una sola búsqueda pendiente. La sesión visible recibe el aviso y gestiona el reproductor multimedia. En BMW, el cartel se coloca con los límites dibujados de los controles, las tarjetas y los marcadores. En Android Auto, el rectángulo reservado para la proyección se utiliza tanto en el compositor como en la transformación táctil. [Datos, límites y pruebas](RADARES-SERVICIOS-BMW.md)
 

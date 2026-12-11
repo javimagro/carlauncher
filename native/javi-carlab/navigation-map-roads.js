@@ -2,8 +2,15 @@
 
 const { clipSegment } = require('./navigation-map');
 const { roadOrder, withOpacity } = require('./map-style');
+const { registeredCrossings } = require('./navigation-road-crossings');
+const { Recorder, pack } = require('./vendor/kit_record');
 
 const roadsByKind = new WeakMap();
+const arrowAnchors = new WeakMap();
+// Reuse fills during camera motion, for the lifetime of the map recorder.
+// Flat tunnel caps still need double precision before recording.
+const pendingFills = new WeakMap();
+const directionOrder = ['trunk', 'arterial', 'collector', 'linked', 'local', 'service'];
 const continuationCosine = -.93;
 const bridgeCasingScale = 1.18;
 
@@ -11,6 +18,46 @@ function endpointKey(point) {
     const position = point && point.mercator;
     return position && (position[0] % 256) + ',' + position[1];
 }
+
+// Name placement needs a continuous stretch. Keep each junction, fork and
+// height change in the geometry used to draw the road itself.
+function joinNamedRoads(roads) {
+    const nodes = new Map(), pieces = [], joined = [];
+    for (const road of roads) {
+        const group = [road.id, road.kind, road.structure, road.shield, road.numberKey].join(':') + '|';
+        const { points } = road;
+        const piece = { road, ends: [group + endpointKey(points[0]), group + endpointKey(points[points.length - 1])], used: false };
+        pieces.push(piece);
+        for (const key of piece.ends) {
+            if (!nodes.has(key)) nodes.set(key, []);
+            nodes.get(key).push(piece);
+        }
+    }
+    function follow(part, enter) {
+        const first = part.road, bounds = first.bounds.slice(), points = [];
+        while (part && !part.used) {
+            part.used = true;
+            const reverse = enter === part.ends[1] && enter !== part.ends[0];
+            const section = part.road.points;
+            for (let i = points.length ? 1 : 0; i < section.length; i++)
+                points.push(section[reverse ? section.length - 1 - i : i]);
+            const other = part.road.bounds;
+            bounds[0] = Math.min(bounds[0], other[0]); bounds[1] = Math.min(bounds[1], other[1]);
+            bounds[2] = Math.max(bounds[2], other[2]); bounds[3] = Math.max(bounds[3], other[3]);
+            enter = part.ends[reverse ? 0 : 1];
+            const next = nodes.get(enter);
+            part = next.length === 2 ? next.find(item => !item.used) : undefined;
+        }
+        joined.push(points.length === first.points.length ? first : Object.assign({}, first, { points, bounds }));
+    }
+    for (const part of pieces) {
+        const terminal = part.ends.find(key => nodes.get(key).length !== 2);
+        if (terminal && !part.used) follow(part, terminal);
+    }
+    for (const part of pieces) if (!part.used) follow(part, part.ends[0]);
+    return joined;
+}
+
 function outward(point, next) {
     if (!next || !next.mercator) return null;
     const dx = (next.mercator[0] - point.mercator[0] + 384) % 256 - 128;
@@ -18,27 +65,37 @@ function outward(point, next) {
     return length ? [dx / length, dy / length] : null;
 }
 
-function bridgeJoins(bridges, surface) {
+function structureJoins(structures, surface, tunnel = false) {
     const joins = [];
-    if (!bridges || !surface) return joins;
-    for (const kind of Object.keys(bridges)) {
-        const roads = surface[kind];
-        if (!roads) continue;
+    if (!structures || !surface) return joins;
+    const tunnelEnds = tunnel && new Map();
+    // A trunk road can change functional class at the end of a bridge or tunnel.
+    const majorRoads = surface.trunk && surface.arterial ?
+        surface.trunk.concat(surface.arterial) : surface.trunk || surface.arterial;
+    for (const kind of Object.keys(structures)) {
+        const roads = kind === 'trunk' || kind === 'arterial' ? majorRoads : surface[kind];
+        if (!roads && !tunnel) continue;
         const endpoints = new Map();
-        for (const road of bridges[kind]) {
+        for (const road of structures[kind]) {
             const last = road.points.length - 1;
             if (last < 1) continue;
             for (const i of [0, last]) {
-                const point = road.points[i], key = endpointKey(point);
-                const direction = key && outward(point, road.points[i === 0 ? 1 : last - 1]);
+                const point = road.points[i], inside = road.points[i === 0 ? 1 : last - 1], key = endpointKey(point);
+                const direction = key && outward(point, inside);
                 if (!direction) continue;
-                const join = { point, direction, kind, number: road.numberKey, name: road.nameKey };
+                const join = { point, inside, direction, kind, number: road.numberKey, name: road.nameKey };
+                if (tunnel) join.approaches = [];
                 const list = endpoints.get(key);
                 if (list) list.push(join);
                 else endpoints.set(key, [join]);
                 joins.push(join);
+                if (tunnelEnds) {
+                    if (!tunnelEnds.has(key)) tunnelEnds.set(key, new Set());
+                    tunnelEnds.get(key).add(endpointKey(inside));
+                }
             }
         }
+        if (!roads) continue;
         for (const road of roads) {
             const last = road.points.length - 1;
             if (last < 1) continue;
@@ -52,68 +109,164 @@ function bridgeJoins(bridges, surface) {
                         join.name && road.nameKey && join.name !== road.nameKey ||
                         join.direction[0] * direction[0] + join.direction[1] * direction[1] > continuationCosine) continue;
                     if (join.next && endpointKey(join.next) !== endpointKey(next)) join.ambiguous = true;
-                    else join.next = next;
+                    else {
+                        join.next = next;
+                        if (tunnel) join.approaches.push([road, i === 0 ? 1 : 2]);
+                    }
                 }
             }
         }
     }
-    return joins.filter(join => join.next && !join.ambiguous);
+    const used = tunnel && new Set();
+    return joins.filter(join => {
+        if (!join.next || join.ambiguous) return false;
+        if (!tunnel) return true;
+        const key = endpointKey(join.point);
+        // A second underground arm makes this an internal junction or seam.
+        // Identical fragments share one mouth.
+        if (tunnelEnds.get(key).size !== 1 || used.has(key)) return false;
+        used.add(key);
+        return true;
+    });
 }
 
 function groupedRoads(roads) {
     let cached = roadsByKind.get(roads);
     if (!cached) {
-        const groups = [];
+        const groups = [], directed = Object.create(null);
         for (const road of roads) {
             const level = road.structure === 'tunnel' ? 0 : road.structure === 'bridge' ? 2 : 1;
             const kinds = groups[level] || (groups[level] = Object.create(null));
             if (!kinds[road.kind]) kinds[road.kind] = [];
             kinds[road.kind].push(road);
+            if (level === 1 && road.oneWay && directionOrder.includes(road.kind)) {
+                if (!directed[road.kind]) directed[road.kind] = [];
+                directed[road.kind].push(road);
+            }
         }
-        cached = { groups, joins: bridgeJoins(groups[2], groups[1]) };
+        const mouths = structureJoins(groups[0], groups[1], true);
+        const caps = mouths.length ? new Map() : undefined;
+        for (const mouth of mouths) for (const [road, end] of mouth.approaches)
+            caps.set(road, (caps.get(road) || 0) | end);
+        cached = { groups, directed, bridges: structureJoins(groups[2], groups[1]), mouths, caps };
         roadsByKind.set(roads, cached);
     }
     return cached;
 }
 
-function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1, casingScale = 1) {
-    const { overlaps, groundInto, displayInto, near, segment, strokeScale } = projection;
-    const right = area.x + area.w, bottom = area.y + area.h, behind = 16;
-    const outcode = ([x, y]) => (x < area.x ? 1 : x > right ? 2 : 0) | (y < area.y ? 4 : y > bottom ? 8 : 0);
-    function vertex(point, ground, screen) {
+function drawFlatCapStroke(cv, a, b, width, color, caps) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy), radius = width / 2;
+    if (!length) return;
+    const x = dx / length, y = dy / length, nx = -y * radius, ny = x * radius;
+    const start = caps & 1 ? radius : 0, end = caps & 2 ? length - radius : length;
+    function rectangle(from, to) {
+        const ax = a[0] + x * from, ay = a[1] + y * from, bx = a[0] + x * to, by = a[1] + y * to;
+        cv.quad([[ax + nx, ay + ny], [ax - nx, ay - ny], [bx - nx, by - ny], [bx + nx, by + ny]], color);
+    }
+    // Keep the ordinary round join at the other end without extending
+    // over the tunnel mouth. Add the flat band only at a changed end.
+    if (end <= start) rectangle(0, length);
+    else {
+        cv.line(a[0] + x * start, a[1] + y * start, a[0] + x * end, a[1] + y * end, width, color);
+        if (caps & 1) rectangle(0, Math.min(length, start + 1));
+        if (caps & 2) rectangle(Math.max(0, end - 1), length);
+    }
+}
+
+function viewportOutcode(area) {
+    const right = area.x + area.w, bottom = area.y + area.h;
+    return point => {
+        const x = point[0], y = point[1];
+        return (x < area.x ? 1 : x > right ? 2 : 0) | (y < area.y ? 4 : y > bottom ? 8 : 0);
+    };
+}
+
+function casingFade(edge) {
+    if (edge <= .35) return 0;
+    if (edge >= .65) return 1;
+    const t = (edge - .35) / .30;
+    return t * t * (3 - 2 * t);
+}
+
+function casingInk(ink, fade) {
+    if (fade === 1) return ink;
+    if (typeof ink === 'number') return ((ink & ~255) | Math.round((ink & 255) * fade)) >>> 0;
+    return withOpacity(ink, fade);
+}
+
+function drawMapStrokes(cv, area, projection, groups, styles, order, underground = false, casingScale = 1, caps) {
+    const { overlaps, groundWorld, groundInto, displayInto, near, segment, strokeScale } = projection;
+    const outcode = viewportOutcode(area), behind = 16;
+    const vertex = groundWorld ? (point, ground, screen) => {
+        const world = point.mercator;
+        groundWorld(world[0], world[1], ground, screen);
+        return ground[1] > near ? behind : outcode(screen);
+    } : (point, ground, screen) => {
         groundInto(point, ground);
         return ground[1] > near ? behind : outcode(displayInto(ground, screen));
-    }
+    };
     // Both endpoints are carried into the next segment without allocating new
     // arrays or repeating the perspective divide for their shared vertex.
     let previousGround = [0, 0], nextGround = [0, 0], previousScreen = [0, 0], nextScreen = [0, 0];
-    const deferred = order.some(kind => styles[kind] && styles[kind].casing) ? [] : null;
+    const recording = cv instanceof Recorder;
+    let deferred, used = 0;
+    if (order.some(kind => styles[kind] && styles[kind].casing)) {
+        deferred = recording ? pendingFills.get(cv) : [];
+        if (!deferred) {
+            deferred = new Float64Array(6 * 256);
+            pendingFills.set(cv, deferred);
+        }
+    }
+    const deferredCaps = caps && deferred && [];
     let visibleRoads = false;
     for (const kind of order) {
         const style = styles[kind], lines = groups[kind];
         if (!style || !lines) continue;
-        const ink = withOpacity(style.ink, opacity);
-        const casing = style.casing && withOpacity(style.casing, opacity);
-        const casingWidth = Math.min(2, style.edge * casingScale);
+        const { ink: fill, casing: outline } = underground && style.tunnel || style;
+        // A whole class shares the same colours. Keep the command buffer's
+        // packed format so individual segments never parse or round them again.
+        const ink = recording ? pack(fill) : fill;
+        const casing = recording && outline ? pack(outline) : outline;
+        const casingWidth = casing ? Math.min(2, style.edge * casingScale) : 0;
+        const minScale = style.minScale;
         for (const road of lines) {
             if (road.points.length < 2 || !overlaps(road.bounds)) continue;
+            const flat = caps && !Array.isArray(fill) && caps.get(road);
             let previousCode = vertex(road.points[0], previousGround, previousScreen);
             for (let i = 1; i < road.points.length; i++) {
                 const nextCode = vertex(road.points[i], nextGround, nextScreen);
                 if (!(previousCode & nextCode)) {
                     let a = previousScreen, b = nextScreen, needsClip = previousCode | nextCode;
                     if (needsClip & behind) {
-                        [a, b] = segment(previousGround, nextGround);
+                        const nearClip = segment(previousGround, nextGround);
+                        a = nearClip[0]; b = nearClip[1];
                         needsClip = outcode(a) | outcode(b);
                     }
                     const clipped = needsClip && clipSegment(a, b, area);
                     if (!needsClip || clipped) {
-                        if (clipped) [a, b] = clipped;
-                        const scale = strokeScale((a[1] + b[1]) / 2);
+                        if (clipped) { a = clipped[0]; b = clipped[1]; }
+                        const scale = strokeScale((a[1] + b[1]) / 2, minScale);
                         const width = style.width * scale;
-                        const edge = casingWidth * scale;
-                        if (casing && edge >= .35) cv.line(a[0], a[1], b[0], b[1], width + 2 * edge, casing);
-                        if (deferred) deferred.push(a[0], a[1], b[0], b[1], width, ink);
+                        const rawEdge = casingWidth * scale, fade = casingFade(rawEdge);
+                        const cut = flat && width >= 3.5 && ((i === 1 && !previousCode ? flat & 1 : 0) |
+                            (i + 1 === road.points.length && !nextCode ? flat & 2 : 0));
+                        if (fade) {
+                            const outer = width + 2 * rawEdge * fade, color = casingInk(casing, fade);
+                            if (cut) drawFlatCapStroke(cv, a, b, outer, color, cut);
+                            else cv.line(a[0], a[1], b[0], b[1], outer, color);
+                        }
+                        if (deferred) {
+                            if (recording && used === deferred.length) {
+                                const next = new Float64Array(used * 2);
+                                next.set(deferred);
+                                deferred = next;
+                                pendingFills.set(cv, deferred);
+                            }
+                            if (cut) deferredCaps.push(used, cut);
+                            deferred[used++] = a[0]; deferred[used++] = a[1];
+                            deferred[used++] = b[0]; deferred[used++] = b[1];
+                            deferred[used++] = width; deferred[used++] = ink;
+                        } else if (cut) drawFlatCapStroke(cv, a, b, width, ink, cut);
                         else cv.line(a[0], a[1], b[0], b[1], width, ink);
                         visibleRoads = true;
                     }
@@ -126,25 +279,181 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1
         }
     }
     // At the same level, draw the whole outline before any fills.
-    if (deferred) for (let i = 0; i < deferred.length; i += 6)
-        cv.line(deferred[i], deferred[i + 1], deferred[i + 2], deferred[i + 3], deferred[i + 4], deferred[i + 5]);
+    let capIndex = 0;
+    for (let i = 0; i < used; i += 6) {
+        const cut = deferredCaps && deferredCaps[capIndex] === i && deferredCaps[capIndex + 1];
+        if (cut) {
+            drawFlatCapStroke(cv, [deferred[i], deferred[i + 1]], [deferred[i + 2], deferred[i + 3]],
+                deferred[i + 4], deferred[i + 5], cut);
+            capIndex += 2;
+        }
+        else cv.line(deferred[i], deferred[i + 1], deferred[i + 2], deferred[i + 3], deferred[i + 4], deferred[i + 5]);
+    }
     return visibleRoads;
 }
 
-function drawMapRoads(cv, area, projection, roads, styles) {
-    const { groups: [below, surface, above], joins } = groupedRoads(roads);
-    const tunnel = below && drawMapStrokes(cv, area, projection, below, styles, roadOrder, .57);
-    const ground = surface && drawMapStrokes(cv, area, projection, surface, styles, roadOrder);
-    const bridge = above && drawMapStrokes(cv, area, projection, above, styles, roadOrder, 1, bridgeCasingScale);
+function crossingSide(points, index, step, centre, length, projection, area, segments) {
+    let start = centre;
+    for (let i = index; i >= 0 && i < points.length && length > .01; i += step) {
+        const end = projection.screen(points[i]);
+        if (!end) break;
+        const dx = end[0] - start[0], dy = end[1] - start[1], extent = Math.hypot(dx, dy);
+        if (extent < .01) continue;
+        const part = Math.min(1, length / extent);
+        const clipped = clipSegment(start, [start[0] + dx * part, start[1] + dy * part], area);
+        if (clipped) segments.push(clipped);
+        length -= extent;
+        start = end;
+    }
+}
+
+function crossingStroke(points, index, centre, length, projection, area) {
+    const segments = [];
+    crossingSide(points, index - 1, -1, centre, length, projection, area, segments);
+    if (!segments.length) return;
+    const left = segments.length;
+    crossingSide(points, index, 1, centre, length, projection, area, segments);
+    if (left !== segments.length) return segments;
+}
+
+function drawLevelCrossings(cv, area, projection, roads, styles, hints, surface) {
+    for (const crossing of registeredCrossings(roads, hints, surface)) {
+        const { upperKind, lowerKind, centre, points, index, lowerSegment, overlapping } = crossing;
+        const top = styles[upperKind], bottom = styles[lowerKind];
+        if (!top || !bottom || Array.isArray(top.ink) || Array.isArray(bottom.ink)) continue;
+        const casing = top.casing || bottom.casing || top.width >= 1.25 && styles.service && styles.service.casing;
+        if (!casing) continue;
+        const screen = projection.screen({ mercator: centre });
+        const a = projection.screen(points[index - 1]), b = projection.screen(points[index]);
+        const c = projection.screen(lowerSegment[0]), d = projection.screen(lowerSegment[1]);
+        if (!screen || !a || !b || !c || !d) continue;
+        const ux = b[0] - a[0], uy = b[1] - a[1], vx = d[0] - c[0], vy = d[1] - c[1];
+        const sine = Math.abs(ux * vy - uy * vx) / (Math.hypot(ux, uy) * Math.hypot(vx, vy));
+        if (!(sine >= .26)) continue;
+        const scale = projection.strokeScale(screen[1], top.minScale);
+        const rawEdge = Math.min(2, Math.max(.55, top.edge) * bridgeCasingScale) * scale;
+        const fade = casingFade(rawEdge);
+        if (!fade) continue;
+        const edge = rawEdge * fade;
+        const lowerScale = projection.strokeScale(screen[1], bottom.minScale);
+        const lowerEdge = bottom.edge * lowerScale;
+        const lowerWidth = bottom.width * lowerScale / 2 + lowerEdge * casingFade(lowerEdge);
+        const length = Math.min(26, (lowerWidth + edge + 1) / sine);
+        const segments = crossingStroke(points, index, screen, length, projection, area);
+        if (!segments) continue;
+        const width = top.width * scale;
+        // The round cap must stay outside the interior of the upper road.
+        // At the fill edge the cap extends by sqrt((r + edge)^2 - r^2).
+        const cap = Math.sqrt(edge * (width + edge)) + .55;
+        const fill = crossingStroke(points, index, screen, length + cap, projection, area);
+        if (!fill) continue;
+        const color = casingInk(casing, fade);
+        for (const [from, to] of segments) cv.line(from[0], from[1], to[0], to[1], width + 2 * edge, color);
+        for (const [from, to] of fill) cv.line(from[0], from[1], to[0], to[1], width, top.ink);
+        for (const path of overlapping) {
+            const start = projection.screen({ mercator: path.at });
+            if (!start) continue;
+            const visible = crossingStroke(path.points, path.index, start, length + cap, projection, area);
+            if (!visible) continue;
+            // These parallel fragments already share this stroke in the base
+            // frame. Restore their fill where the local casing covered it.
+            for (const [from, to] of visible) cv.line(from[0], from[1], to[0], to[1], width, top.ink);
+        }
+    }
+}
+
+function drawTunnelMouths(cv, area, projection, mouths, styles) {
+    for (const { point, inside, kind } of mouths) {
+        const style = styles[kind];
+        if (!style || !style.casing) continue;
+        const start = projection.screen(point), finish = projection.screen(inside);
+        if (!start || !finish) continue;
+        const scale = projection.strokeScale(start[1], style.minScale), width = style.width * scale;
+        const rawEdge = Math.min(style.edge * scale, 1.8), outline = casingFade(rawEdge);
+        const fade = outline * Math.max(0, Math.min(1, (width - 3.5) / 2.5));
+        if (!fade) continue;
+        const edge = rawEdge * outline;
+        const dx = finish[0] - start[0], dy = finish[1] - start[1], span = Math.hypot(dx, dy);
+        const length = Math.min(span, 7.5, width * .65);
+        if (length < 1.5) continue;
+        const x = dx / span, y = dy / span, radius = width / 2;
+        const near = radius + edge + .55, far = radius + edge * .45;
+        const color = withOpacity(style.casing, .9 * fade);
+        const thickness = Math.min(1.7, Math.max(.85, edge));
+        for (const side of [-1, 1]) {
+            const wall = clipSegment([start[0] - side * y * near, start[1] + side * x * near],
+                [start[0] + x * length - side * y * far, start[1] + y * length + side * x * far], area);
+            if (wall) cv.line(wall[0][0], wall[0][1], wall[1][0], wall[1][1], thickness, color);
+        }
+    }
+}
+
+function directionAnchor(road) {
+    if (arrowAnchors.has(road)) return arrowAnchors.get(road);
+    let longest = 0, from, east, north;
+    for (let i = 1; i < road.points.length; i++) {
+        const a = road.points[i - 1].mercator, b = road.points[i].mercator;
+        const dx = (b[0] - a[0] + 384) % 256 - 128, dy = b[1] - a[1];
+        const length = dx * dx + dy * dy;
+        if (length <= longest) continue;
+        longest = length;
+        from = a;
+        east = dx;
+        north = dy;
+    }
+    const anchor = from && [.5, .25, .75].map(t => ({ mercator: [from[0] + east * t, from[1] + north * t] }));
+    arrowAnchors.set(road, anchor);
+    return anchor;
+}
+
+function drawRoadDirections(cv, area, projection, roads, styles, ink) {
+    const placed = [];
+    for (const kind of directionOrder) {
+        const style = styles[kind];
+        if (!style || style.width < 4.7 || !roads[kind]) continue;
+        for (const road of roads[kind]) {
+            if (!projection.overlaps(road.bounds)) continue;
+            const anchor = directionAnchor(road);
+            const centre = anchor && projection.screen(anchor[0]);
+            if (!centre) continue;
+            const [x, y] = centre, width = style.width * Math.min(1, projection.strokeScale(y, style.minScale));
+            if (width < 4.7 || x < area.x + 8 || x > area.x + area.w - 8 ||
+                y < area.y + 8 || y > area.y + area.h - 8) continue;
+            if (placed.some(p => (p[0] - x) ** 2 + (p[1] - y) ** 2 < 30 ** 2)) continue;
+            const a = projection.screen(anchor[1]), b = projection.screen(anchor[2]);
+            if (!a || !b) continue;
+            const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+            if (length < 8) continue;
+            const tx = road.oneWay * dx / length, ty = road.oneWay * dy / length;
+            const span = Math.min(4, width * .54), wing = Math.min(3, width * .28);
+            const rearX = x - tx * span, rearY = y - ty * span;
+            cv.polyline([[rearX - ty * wing, rearY + tx * wing], [x + tx * span, y + ty * span],
+                [rearX + ty * wing, rearY - tx * wing]], 1.5, ink);
+            placed.push(centre);
+            if (placed.length === 48) return;
+        }
+    }
+}
+
+function drawMapRoads(cv, area, projection, roads, styles, crossings, directionInk) {
+    const { groups: [below, surface, above], directed, bridges, mouths, caps } = groupedRoads(roads);
+    const tunnel = below && drawMapStrokes(cv, area, projection, below, styles, roadOrder, true);
+    if (tunnel) drawTunnelMouths(cv, area, projection, mouths, styles);
+    const ground = surface && drawMapStrokes(cv, area, projection, surface, styles, roadOrder, false, 1, caps);
+    if (ground && directionInk) drawRoadDirections(cv, area, projection, directed, styles, directionInk);
+    if (ground && crossings && crossings.length) drawLevelCrossings(cv, area, projection, roads, styles, crossings, surface);
+    const bridge = above && drawMapStrokes(cv, area, projection, above, styles, roadOrder, false, bridgeCasingScale);
     if (bridge) {
-        for (const { point, next, kind } of joins) {
+        for (const { point, next, kind } of bridges) {
             const style = styles[kind];
             if (!style || !style.casing || Array.isArray(style.ink) && style.ink.length > 3 && style.ink[3] < 255) continue;
             const start = projection.screen(point), finish = projection.screen(next);
             if (!start || !finish) continue;
-            const scale = projection.strokeScale(start[1]), edge = Math.min(2, style.edge * bridgeCasingScale) * scale;
+            const scale = projection.strokeScale(start[1], style.minScale);
+            const rawEdge = Math.min(2, style.edge * bridgeCasingScale) * scale;
+            const edge = rawEdge * casingFade(rawEdge);
             const dx = finish[0] - start[0], dy = finish[1] - start[1], length = Math.hypot(dx, dy);
-            if (edge < .35 || length < .01) continue;
+            if (!edge || length < .01) continue;
             // Fill the cap only along the verified continuation on the road.
             const amount = Math.min(1, (edge + .55) / length);
             const visible = clipSegment(start, [start[0] + dx * amount, start[1] + dy * amount], area);
@@ -154,44 +463,63 @@ function drawMapRoads(cv, area, projection, roads, styles) {
     return !!(tunnel || ground || bridge);
 }
 
-const watercourseOrder = ['watercourse'];
-function drawMapWatercourses(cv, area, projection, lines, style) {
-    return drawMapStrokes(cv, area, projection, { watercourse: lines }, { watercourse: style }, watercourseOrder);
+function drawMapWatercourses(cv, area, projection, lines, style, kind = 'watercourse') {
+    return drawMapStrokes(cv, area, projection, { [kind]: lines }, { [kind]: style }, [kind]);
 }
 
-function drawMapRailways(cv, area, projection, tracks, style) {
-    const { screen, overlaps, ground, segment, strokeScale } = projection, project = ground || screen;
+function drawMapDashedLines(cv, area, projection, tracks, style) {
+    const { screen, overlaps, ground, groundInto, groundWorld, near, segment, strokeScale } = projection;
+    const shared = groundWorld && groundInto;
+    const project = shared ? (point, ground, screen) => {
+        groundInto(point, ground, screen);
+        return ground[1] > near ? null : screen;
+    } : ground || screen;
+    const outcode = viewportOutcode(area);
+    const { dash = 8, gap = 4, solidBelow = 1 } = style;
+    const period = dash + gap;
+    let previousGround = [0, 0], nextGround = [0, 0], previousScreen = [0, 0], nextScreen = [0, 0];
     let visibleTracks = false;
     for (const track of tracks) {
         if (track.points.length < 2 || !overlaps(track.bounds)) continue;
-        let previous = project(track.points[0]), phase = 0;
+        let previous = project(track.points[0], previousGround, previousScreen), phase = 0;
         for (let i = 1; i < track.points.length; i++) {
-            const next = project(track.points[i]);
-            const line = segment ? segment(previous, next) : [previous, next];
-            previous = next;
-            if (!line) continue;
-            const [a, b] = line, length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-            if (length < .01) continue;
-            const clipped = clipSegment(a, b, area);
-            if (clipped) {
-                const [start, end] = clipped, dx = (b[0] - a[0]) / length, dy = (b[1] - a[1]) / length;
-                const width = style.width * (strokeScale ? strokeScale((start[1] + end[1]) / 2) : 1);
-                if (width < 1) cv.line(start[0], start[1], end[0], end[1], width, style.ink);
-                else {
-                    const span = Math.hypot(end[0] - start[0], end[1] - start[1]);
-                    const offset = (phase + Math.hypot(start[0] - a[0], start[1] - a[1])) % 12;
-                    for (let i = -offset; i < span; i += 12) {
-                        const from = Math.max(i, 0), to = Math.min(i + 8, span);
-                        if (to > from) cv.line(start[0] + dx * from, start[1] + dy * from,
-                            start[0] + dx * to, start[1] + dy * to, width, style.ink);
-                    }
-                }
-                visibleTracks = true;
+            const next = project(track.points[i], nextGround, nextScreen);
+            let a = previous, b = next;
+            if (shared ? !a || !b : !!segment) {
+                const line = segment(shared ? previousGround : a, shared ? nextGround : b);
+                a = line && line[0]; b = line && line[1];
             }
-            phase = (phase + length) % 12;
+            const oldGround = previousGround, oldScreen = previousScreen;
+            previousGround = nextGround; previousScreen = nextScreen;
+            nextGround = oldGround; nextScreen = oldScreen;
+            previous = next;
+            if (!a || !b) continue;
+            const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+            if (length < .01) continue;
+            const priorPhase = phase;
+            phase = (phase + length) % period;
+            const first = outcode(a), last = outcode(b);
+            if (first & last) continue;
+            let sx = a[0], sy = a[1], ex = sx + dx, ey = sy + dy, offset = priorPhase;
+            if (first | last) {
+                const clipped = clipSegment(a, b, area);
+                if (!clipped) continue;
+                [[sx, sy], [ex, ey]] = clipped;
+                offset = (priorPhase + Math.hypot(sx - a[0], sy - a[1])) % period;
+            }
+            const width = style.width * (strokeScale ? strokeScale((sy + ey) / 2) : 1);
+            if (width < solidBelow) cv.line(sx, sy, ex, ey, width, style.ink);
+            else {
+                const span = Math.hypot(ex - sx, ey - sy), nx = dx / length, ny = dy / length;
+                for (let i = -offset; i < span; i += period) {
+                    const from = Math.max(i, 0), to = Math.min(i + dash, span);
+                    if (to > from) cv.line(sx + nx * from, sy + ny * from, sx + nx * to, sy + ny * to, width, style.ink);
+                }
+            }
+            visibleTracks = true;
         }
     }
     return visibleTracks;
 }
 
-module.exports = { endpointKey, drawMapRoads, drawMapRailways, drawMapWatercourses };
+module.exports = { endpointKey, joinNamedRoads, drawMapRoads, drawMapDashedLines, drawMapWatercourses };

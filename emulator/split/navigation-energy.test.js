@@ -69,6 +69,10 @@ test('BMW traffic follows the next active segment and separate deliveries preser
     });
     assert.equal(trafficValue(trafficRow({ onrouteStatus: 'GREEN', delay: { timebase: 'SECONDS', duration: 0 } })), null);
     assert.equal(trafficValue(trafficRow({ roadBlocked: 'true', delay: { timebase: 'INVALID', duration: 8 } })), null);
+    assert.equal(trafficValue(trafficRow({ onrouteStatus: 'RED',
+        trafficSituationValidation: { trafficSituation: 'FREE_FLOW_TRAFFIC' } })).status, 'heavy');
+    assert.equal(trafficValue(trafficRow({
+        trafficSituationValidation: { trafficSituation: 'INVALID', trafficSituationComparison: 5 } })), null);
     probe.snapshot(route, trip([6, 8]), true); await flush();
     assert.deepEqual(calls[0].routeInfoKeyList, ['CHARGING_INFO', 'TRAFFIC_STATUS']);
     const emit = (tripSegmentID, routeInfos, routeIdentifier = route, interpolationPointID = 0) =>
@@ -81,11 +85,48 @@ test('BMW traffic follows the next active segment and separate deliveries preser
     emit(6, trafficRow({ onrouteStatus: 'YELLOW', delay: { timebase: 'MINUTES', duration: 7 } }));
     assert.deepEqual(probe.traffic(), { key: '3:2', status: 'slow', delaySeconds: 420 });
     assert.equal(probe.snapshot(route, trip([6, 8]), true).destinationSoc, 26);
+    probe.invalidateTraffic();
+    assert.equal(probe.traffic(), undefined);
+    assert.equal(probe.snapshot(route, trip([6, 8]), true).destinationSoc, 26);
+    emit(6, trafficRow({ onrouteStatus: 'RED', trafficSituationValidation: { trafficSituation: 'QUEUING_TRAFFIC' } }));
+    assert.deepEqual(probe.traffic(), { key: '3:2', status: 'heavy', delaySeconds: undefined, detail: 'queue' });
+    emit(6, trafficRow({ trafficSituationValidation: { trafficSituation: 5 } }));
+    assert.deepEqual(probe.traffic(), { key: '3:2', status: 'heavy', delaySeconds: undefined, detail: 'jam' });
     time += 30001;
     assert.equal(probe.traffic(), undefined);
-    emit(6, trafficRow({ roadBlocked: true }));
-    assert.equal(probe.traffic().status, 'blocked');
+    emit(6, trafficRow({ roadBlocked: true, trafficSituationValidation: { trafficSituation: 5 } }));
+    assert.deepEqual(probe.traffic(), { key: '3:2', status: 'blocked', delaySeconds: undefined });
     probe.snapshot(route, trip([8]), true);
+    assert.equal(probe.traffic(), undefined);
+});
+
+test('BMW detailed traffic fills missing severity and only reports an activated trip segment', async t => {
+    const detail = trafficSituation => ({ trafficSituationValidation: { trafficSituation } });
+    const classify = info => trafficValue(trafficRow(info));
+    assert.equal(classify(detail('HEAVY_TRAFFIC')).status, 'heavy');
+    assert.equal(classify(detail(3)).status, 'slow');
+    assert.equal(classify({ onrouteStatus: 'RED', ...detail(3) }).status, 'heavy');
+    assert.deepEqual(classify({ onrouteStatus: 'GREEN', ...detail('FREE_FLOW_TRAFFIC') }), { status: 'free' });
+    assert.equal(classify({ ...detail(1), delay: { timebase: 'SECONDS', duration: 40 } }).status, 'delay');
+    assert.equal(classify({ ...detail(1), roadBlocked: true }).status, 'blocked');
+    assert.equal(classify(detail(0)), null);
+
+    let emit;
+    const probe = createEnergy();
+    t.after(() => probe.close());
+    await probe.attach({ routeInfoUpdate: { async subscribe(fn) { emit = fn; return 1; }, async unsubscribe() {} },
+        async requestRouteInfoUpdate() { return { RequestRouteInfoError: 'NO_ERROR' }; }, async stopRouteInfoUpdate() {} });
+    const current = trip([6, 8]), [later, active] = current[0].tripDefinition.tripSegment;
+    later.destinationStatus = 'UPCOMING';
+    active.destinationStatus = 2;
+    probe.snapshot(route, current, true); await flush();
+    emit({ routeIdentifier: route, routeInfoList: [
+        { tripSegmentID: 6, routeInfos: trafficRow({ roadBlocked: true }) },
+        { tripSegmentID: 8, routeInfos: trafficRow({ onrouteStatus: 'GREEN', ...detail('FREE_FLOW_TRAFFIC') }) }
+    ] });
+    assert.deepEqual(probe.traffic(), { key: '3:2', status: 'free' });
+    active.destinationStatus = 'UPCOMING';
+    probe.snapshot(route, current, true);
     assert.equal(probe.traffic(), undefined);
 });
 

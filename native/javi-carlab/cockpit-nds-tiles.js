@@ -4,8 +4,22 @@ const { geo, world } = require('./navigation-map');
 const { mapOrientation } = require('./cockpit-free-map');
 const { roadReferences } = require('./navigation-nds-road-references');
 const levels = [11, 13, 15];
+const ferryOnlyLayout = 0x4a;
 const roadClasses = ['highway', 'highway', 'arterial', 'arterial', 'collector', 'local', 'service', 'service'];
-const auxiliaryLines = { 5: 'rail', 16: 'watercourse' };
+// Values 1 and 2 allow travel opposite to and along the stored geometry.
+const roadDirections = [0, -1, 1, 0];
+
+function oneWayDirection(attributes) { return roadDirections[attributes >>> 7 & 3]; }
+
+function roadClass(attributes, mainMap) {
+    if (attributes === undefined) return 'linked';
+    // Both BMD and routing use this ferry attribute independently of rank.
+    if (mainMap && (attributes & 0x1fff) === 0x01c0) return 'ferry';
+    const rank = attributes >>> 13;
+    if (mainMap && rank === 2) return 'trunk';
+    return mainMap && rank === 7 ? 'minorAccess' : roadClasses[rank] || 'linked';
+}
+const auxiliaryLines = { 5: 'rail', 16: 'watercourse', 18: 'canalLine' };
 
 function tileId(level, x, y) {
     let id = Math.pow(2, level + 16) | 0;
@@ -84,7 +98,7 @@ function tileWindow(position, previous, w, h, zoom, orientation = mapOrientation
         const lastX = Math.floor(((cx + offsetX + halfX) / period * 360 - 180) * range / 180);
         const firstY = Math.floor(visibleSouth * range / 180), lastY = Math.floor(visibleNorth * range / 180);
         // The prefetch border can be trimmed independently of the visible map.
-        if ((lastX - firstX + 1) * (lastY - firstY + 1) <= 64 || desired === 11) {
+        if ((lastX - firstX + 1) * (lastY - firstY + 1) <= 64 || desired <= 11) {
             keys = [];
             for (let y = tileSouth; y <= tileNorth; y++) {
                 for (let x = tileWest; x <= tileEast; x++) {
@@ -157,7 +171,8 @@ function bmdGroup(blob, flag) {
 
 function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
     const { level, x, y } = tileOrigin(id);
-    if (!levels.includes(level) || !blob.length) return [];
+    if (!(levels.includes(level) || mainMap && level === 9) || !blob.length) return [];
+
     const group = bmdGroup(blob, 0x20);
     if (!group) return [];
     const { read, signed, var15 } = group;
@@ -169,16 +184,17 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
         const type = read(8), lines = read(16);
         for (let line = 0; line < lines; line++) {
             if (read(1)) read(8);
-            let kind = mainMap && auxiliaryLines[type] || 'road', structure;
+            let kind = mainMap && auxiliaryLines[type] || 'road', structure, oneWay;
             if (type === 1) {
                 const attributes = read(1) ? read(17) : references[var15()];
                 // The BMD road hierarchy occupies the high bits of the same
                 // attribute word in both the palette and the inline form.
-                kind = attributes === undefined ? 'linked' : roadClasses[attributes >>> 13] || 'linked';
-                if (mainMap && attributes !== undefined) {
+                kind = roadClass(attributes, mainMap);
+                if (mainMap && attributes !== undefined && kind !== 'ferry') {
                     const flags = attributes & 0x30;
                     if (flags === 0x10) structure = 'bridge';
                     else if (flags === 0x20) structure = 'tunnel';
+                    oneWay = oneWayDirection(attributes);
                 }
             }
             const count = group.count();
@@ -186,6 +202,7 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
             if (!count || count > 2048 || vertices > maxVertices) throw Error('BMD vertices');
             let east = signed(13), north = signed(13);
             const bits = read(4) + 1, coordinates = [];
+
             for (let i = 0; i < count; i++) {
                 if (i) { east += signed(bits); north += signed(bits); }
                 if (Math.abs(east) > 2048 || Math.abs(north) > 2048) throw Error('BMD coordinates');
@@ -194,8 +211,9 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
             if (coordinates.length > 1) {
                 const path = { kind, points: coordinates };
                 if (structure) path.structure = structure;
+                if (oneWay) path.oneWay = oneWay;
                 paths.push(path);
-                if (ordinals) ordinals.push(type === 1 ? ordinal : -1);
+                if (ordinals) ordinals.push(type === 1 || type === 16 || type === 18 ? ordinal : -1);
             }
             ordinal++;
         }
@@ -208,7 +226,7 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
                 const nameId = names.get(ordinal);
                 if (nameId) paths[i].nameId = nameId;
                 const numberId = numbers.get(ordinal);
-                if (numberId) paths[i].numberId = numberId;
+                if (numberId && !['ferry', 'watercourse', 'canalLine'].includes(paths[i].kind)) paths[i].numberId = numberId;
             });
         } catch (_) { /* Optional labels must not invalidate street geometry. */ }
     }
@@ -221,19 +239,39 @@ const detailedTerrainTypes = {
     0x4a: 'airfield', 0x4b: 'runway', 0x52: 'protected',
     0x59: 'recreation', 0x95: 'canal', 0x99: 'coastalWater'
 };
-const detailedTerrainKinds = new Set(Object.values(detailedTerrainTypes));
+const mainTerrainTypes = {
+    0x06: 'commercialArea', 0x38: 'industrialCommercial', 0x3a: 'square', 0x3b: 'gardenSquare',
+    0x40: 'parkingArea', 0x53: 'cemetery', 0x54: 'recreation', 0x56: 'amusementPark', 0x61: 'animalPark',
+    0x88: 'beach', 0x96: 'riverSurface', 0xb1: 'education', 0xb3: 'healthcare'
+};
+const buildingTerrainTypes = new Map([
+    [0x01, 'buildingFootprint'], [0x03, 'commercialFootprint'], [0x05, 'commercialFootprint'],
+    [0xb2, 'healthcareFootprint'], [0x11, 'terminalFootprint'],
+    [0x1a, 'landmarkFootprint'], [0xb6, 'landmarkFootprint']
+]);
+const buildingTerrainKinds = Array.from(new Set(buildingTerrainTypes.values()));
+const detailedTerrainKinds = new Set(Object.values(detailedTerrainTypes).concat(Object.values(mainTerrainTypes)));
 
-function decodeTerrain(blob, id, landCover) {
+function decodeTerrain(blob, id, landCover, mainMap = false, roads = []) {
     const { level, x, y } = tileOrigin(id);
     if (!(level === 9 || levels.includes(level)) || !blob.length) return [];
     const group = bmdGroup(blob, 0x40);
-    if (!group) return [];
+    if (!group) {
+        // BMW stores open-water tiles as a line group with ferry legs and no land strips.
+        if (mainMap && (level === 9 || level === 11) && blob[0] === ferryOnlyLayout &&
+            roads.length && roads.every(line => line.kind === 'ferry'))
+            return [{ kind: 'sea', points: tileCorners(id) }];
+        return [];
+    }
     const { read, signed } = group;
     const meshes = [], layers = read(8);
     let vertices = 0;
     for (let layer = 0; layer < layers; layer++) {
         const type = read(8), length = read(16);
-        const kind = terrainTypes[type] || (landCover ? landCoverTypes[type] || detailedTerrainTypes[type] : undefined);
+        const cover = landCover ? landCoverTypes[type] || detailedTerrainTypes[type] ||
+            (mainMap ? mainTerrainTypes[type] : undefined) : undefined;
+        const building = mainMap && level === 15 && buildingTerrainTypes.get(type);
+        const kind = building || terrainTypes[type] || cover;
         for (let mesh = 0; mesh < length; mesh++) {
             if (read(1)) read(8);
             const count = group.count();
@@ -263,4 +301,5 @@ function decodeTerrain(blob, id, landCover) {
     return meshes;
 }
 
-module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, detailedTerrainKinds };
+module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, bmdGroup, roadClass, oneWayDirection,
+    buildingTerrainKinds, detailedTerrainKinds, terrainPacketBudget: 36000 };

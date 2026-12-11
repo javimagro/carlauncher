@@ -1,16 +1,17 @@
 'use strict';
 
-function lineRanks(ranges, total) {
+function featureRanks(ranges, total) {
     const rank = new Map(), count = ranges.read(16);
     let next = 0, prior = -1;
     for (let i = 0; i < count; i++) {
         const first = ranges.read(16), last = ranges.read(16);
-        if (first <= prior || first > last || next + last - first >= total) throw Error('BMD line range');
+        if (first <= prior || first > last || next + last - first >= (total === undefined ? 32768 : total))
+            throw Error('BMD feature range');
         for (let key = first; key <= last; key++) rank.set(key, next++);
         prior = last;
     }
     ranges.end();
-    if (next !== total) throw Error('BMD line rank count');
+    if (total !== undefined && next !== total) throw Error('BMD feature rank count');
     return rank;
 }
 
@@ -40,11 +41,9 @@ function readReferences(blob, start, end, rank, references) {
     if (at !== end) throw Error('BMD name block size');
 }
 
-function roadReferences(blob, ranges, attributes, total) {
-    const result = { names: new Map(), numbers: new Map() };
-    if (!ranges || !attributes || !total || total > 32768) return result;
+function bmdReferenceBlocks(attributes, targetType) {
     const count = attributes.var15();
-    if (!count || count > 128) return result;
+    if (!count || count > 128) return [];
     const blocks = [];
     let prior = 0;
     for (let i = 0; i < count; i++) {
@@ -53,13 +52,21 @@ function roadReferences(blob, ranges, attributes, total) {
         if (types > 1) attributes.skip((types - 1) * 16);
         const target = attributes.read(4), offset = attributes.read(32) >>> 0;
         if (offset <= prior || offset >= attributes.limit) throw Error('BMD attribute offset');
-        const field = types === 1 && target === 8 && (first === 0x96 ? 'names' : first === 0x90 ? 'numbers' : undefined);
+        const field = types === 1 && target === targetType &&
+            (first === 0x96 ? 'names' : targetType === 8 && first === 0x90 ? 'numbers' : undefined);
         blocks.push({ field, offset });
         prior = offset;
     }
     if (blocks[0].offset !== attributes.bytePosition()) throw Error('BMD attribute directory');
+    return blocks;
+}
+
+function bmdReferences(blob, ranges, attributes, total, target) {
+    const result = { names: new Map(), numbers: new Map() };
+    if (!ranges || !attributes) return result;
+    const blocks = bmdReferenceBlocks(attributes, target);
     if (!blocks.some(block => block.field)) return result;
-    const rank = lineRanks(ranges, total);
+    const rank = featureRanks(ranges, total);
     const malformed = new Set();
     blocks.forEach(({ field, offset }, i) => {
         if (!field || malformed.has(field)) return;
@@ -73,4 +80,107 @@ function roadReferences(blob, ranges, attributes, total) {
     return result;
 }
 
-module.exports = { roadReferences };
+function roadReferences(blob, ranges, attributes, total) {
+    if (!total || total > 32768) return { names: new Map(), numbers: new Map() };
+    return bmdReferences(blob, ranges, attributes, total, 8);
+}
+
+function placeReferences(blob, ranges, attributes) {
+    // Target 9 names use point IDs from group 0x02, independent of line IDs.
+    return bmdReferences(blob, ranges, attributes, undefined, 9).names.values();
+}
+
+function routingAttributeBlocks(blob, bits) {
+    const directory = bits(blob);
+    if (directory.read(1)) {
+        const neighbours = directory.var15();
+        for (let i = 0; i < neighbours; i++) directory.read(32);
+    }
+    const count = directory.var15(), blocks = [];
+    if (count > 128) throw Error('NDS routing attribute count');
+    let prior = 0;
+    for (let i = 0; i < count; i++) {
+        const types = directory.read(8);
+        const first = types ? directory.read(16) : 0;
+        const second = types > 1 ? directory.read(16) : 0;
+        for (let j = 2; j < types; j++) directory.read(16);
+        const target = directory.read(4), offset = directory.read(32) >>> 0;
+        if (offset <= prior || offset >= blob.length) throw Error('NDS routing attribute offset');
+        blocks.push({ types, first, second, target, offset });
+        prior = offset;
+    }
+    if (blocks.length && blocks[0].offset !== directory.bytePosition())
+        throw Error('NDS routing attribute directory');
+    return blocks.map((block, i) => Object.assign(block, { end: blocks[i + 1] ? blocks[i + 1].offset : blob.length }));
+}
+
+function routingReferences(blob, bits) {
+    const names = new Map(), numbers = new Map();
+    for (const { types, first, second, target, offset, end } of routingAttributeBlocks(blob, bits)) {
+        const field = target === 2 && (types === 1 || types === 2 && second === 0x99) &&
+            (first === 0x96 ? names : first === 0x90 ? numbers : undefined);
+        if (!field) continue;
+        const body = bits(blob.slice(offset, end));
+        const mode = body.read(2);
+        if (mode > 1) continue;
+        const size = body.var15(), references = [];
+        for (let j = 0; j < size; j++) {
+            body.align();
+            const links = mode ? body.var15() : 1;
+            if (!links || links > 32768 - references.length) throw Error('NDS routing name links');
+            body.align();
+            const ids = [];
+            for (let k = 0; k < links; k++) ids.push(body.read(15));
+            body.align();
+            const name = body.read(32) >>> 0;
+            for (const id of ids) references.push([id, name]);
+        }
+        body.end();
+        for (const [id, name] of references) {
+            if (!name) continue;
+            const old = field.get(id);
+            field.set(id, old === undefined || old === name ? name : 0);
+        }
+    }
+    return { names, numbers };
+}
+
+function levelPosition(body) {
+    let index = body.read(4);
+    if (index === 15) {
+        index = body.read(8);
+        if (index === 255) index = body.read(16);
+    }
+    return index;
+}
+
+function routingLevels(blob, bits, ids) {
+    const levels = new Map(), known = new Set(ids);
+    const size = ids.length ? ids[ids.length - 1] + 1 : 0;
+    for (const { types, first, second, target, offset, end } of routingAttributeBlocks(blob, bits)) {
+        if (types !== 2 || first !== 0x85 || second !== 0 || target !== 2) continue;
+        const body = bits(blob.slice(offset, end));
+        if (body.read(2) !== 2 || body.var15() !== size) throw Error('NDS road level group');
+        for (let id = 0; id < size; id++) {
+            if (!body.read(1)) continue;
+            if (!known.has(id)) throw Error('NDS road level link');
+            const count = body.read(1) ? body.read(8) : 1;
+            body.align();
+            let marks = levels.get(id);
+            for (let i = 0; i < count; i++) {
+                const level = body.signed(8), start = levelPosition(body), end = levelPosition(body);
+                if (start > end || level !== -8 && level !== 0 && level !== 8) continue;
+                if (!marks) levels.set(id, marks = { points: new Map(), ranges: [] });
+                if (start < end) marks.ranges.push([start, end, level]);
+                else {
+                    const previous = marks.points.get(start);
+                    marks.points.set(start, previous === undefined || previous === level ? level : null);
+                }
+            }
+        }
+        body.end();
+    }
+    return levels;
+}
+
+module.exports = { roadReferences, placeReferences, routingReferences, routingLevels };

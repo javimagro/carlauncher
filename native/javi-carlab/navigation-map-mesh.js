@@ -2,7 +2,9 @@
 
 const { world } = require('./navigation-map');
 const { degrees } = require('./navigation-nds-mesh');
+const { pack } = require('./vendor/kit_record');
 const earthCircumference = 40075017;
+const meshColors = new WeakMap();
 
 function prepareMesh(points, indices, neighbours) {
     const origin = points[0];
@@ -22,7 +24,7 @@ function prepareMesh(points, indices, neighbours) {
         if (!length) continue;
         const upward = Math.abs(nz) / length;
         const light = upward * 0.76 + (-nx * 0.46 + ny * 0.42) / length;
-        faces.push({ a: indices[i], b: indices[i + 1], c: indices[i + 2], light, upward });
+        faces.push({ a: indices[i], b: indices[i + 1], c: indices[i + 2], light, roof: upward > .72 });
         if (neighbours) {
             for (const point of [a, b, c]) {
                 const key = point.join(',');
@@ -50,27 +52,41 @@ function prepareRelief(records) {
     return meshes;
 }
 
+function faceColor(face, palette, colors) {
+    const roof = face.roof;
+    const cache = roof ? colors.roof : colors.wall;
+    const shade = Math.round(face.light * palette.contrast);
+    let color = cache.get(shade);
+    if (color === undefined) {
+        const surface = roof ? palette.roof : palette.wall;
+        color = pack(surface.map(channel => Math.max(0, Math.min(255, channel + shade))).concat(255));
+        cache.set(shade, color);
+    }
+    return color;
+}
+
 function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette, roofOnly = false) {
     const visible = [];
+    let colors = meshColors.get(palette);
+    if (!colors) {
+        colors = { roof: new Map(), wall: new Map() };
+        meshColors.set(palette, colors);
+    }
     const left = area.x, right = left + area.w, top = area.y, bottom = top + area.h;
     for (const mesh of meshes) {
         const screenPoints = mesh.points.map(point => projection.elevated(point, roofOnly ? 0 : point.elevation - baseHeight));
         for (const face of mesh.faces) {
-            if (roofOnly && face.upward <= .72) continue;
+            if (roofOnly && !face.roof) continue;
             const a = screenPoints[face.a], b = screenPoints[face.b], c = screenPoints[face.c];
             if (!a || !b || !c || Math.max(a[0], b[0], c[0]) < left || Math.min(a[0], b[0], c[0]) > right ||
                 Math.max(a[1], b[1], c[1]) < top || Math.min(a[1], b[1], c[1]) > bottom) continue;
             // Degenerate projected faces and subpixel triangles add no detail.
             if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) < 0.5) continue;
-            visible.push({ a, b, c, face, distance: a[2] + b[2] + c[2] });
+            visible.push({ a, b, c, color: faceColor(face, palette, colors), distance: a[2] + b[2] + c[2] });
         }
     }
     visible.sort((a, b) => a.distance - b.distance);
-    for (const { a, b, c, face } of visible) {
-        const surface = face.upward > 0.72 ? palette.roof : palette.wall;
-        const shade = Math.round(face.light * palette.contrast);
-        cv.triangleStrip([a, b, c], surface.map(channel => Math.max(0, Math.min(255, channel + shade))).concat(255));
-    }
+    cv.solidTriangles(visible);
     return visible.length;
 }
 

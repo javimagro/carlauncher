@@ -70,6 +70,15 @@ function vehicleReadings(records, now) {
     const outside = field('ExteriorTemperature').temperatureExterior;
     const batteryTemperature = field('statusBatteryTemperature').actualValueTemperatureHighVoltageStorage;
     const speed = field('statusCarSpeed2').speedVehicleCentreOfGravity;
+    const speedRecord = records && records.get('statusCarSpeed2');
+    const navigationLocation = field('currentLocation');
+    const headingRecord = records && records.get('currentLocation');
+    const angle = navigationLocation.heading;
+    const heading = navigationLocation.coordinatesValid === true && Number.isFinite(angle) && angle >= -180 && angle <= 360 ?
+        (angle + 360) % 360 : undefined;
+    const motion = field('drivingDirection').drivingDirectionConfirmed;
+    const direction = [0, 'FAHRZEUG_STEHT'].includes(motion) ? 0 : [2, 'FAHRZEUG_FAEHRT_RUECKWAERTS'].includes(motion) ? -1 :
+        [1, 'FAHRZEUG_FAEHRT_VORWAERTS'].includes(motion) ? 1 : undefined;
     const position = field('rawPositionData');
     const positionRecord = records && records.get('rawPositionData');
     const positionSampledAt = positionTime(position, positionRecord && positionRecord.sampledAt);
@@ -88,6 +97,8 @@ function vehicleReadings(records, now) {
         batteryTemperature: valid(batteryTemperature, 254) ? batteryTemperature - 50 : undefined,
         preconditioning: typeof preconditioning === 'boolean' ? preconditioning : undefined,
         speed: valid(speed, 0xfffe) ? speed / 64 : undefined,
+        speedSampledAt: speedRecord && speedRecord.sampledAt,
+        heading, headingSampledAt: headingRecord && headingRecord.sampledAt, direction,
         altitude: position['position.heightValid'] === true ? position['position.height.rawLengthMeter'] : undefined,
         location: hasRecentPosition && position.fixType !== 0 && position.fixType !== 'NO_FIX' &&
             position['position.coordinatesValid'] === true && Number.isFinite(lat) && Math.abs(lat) <= 90 &&

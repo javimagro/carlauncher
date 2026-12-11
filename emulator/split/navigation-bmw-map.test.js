@@ -7,6 +7,7 @@ const { createBmwMap, streetZoom } = require('../../native/javi-carlab/navigatio
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
 const { cameraProjection, clipSegment, geo, world } = require('../../native/javi-carlab/navigation-map');
+const { tileId, tileOrigin, tileParents } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { degrees } = require('../../native/javi-carlab/navigation-nds-mesh');
 const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
@@ -32,12 +33,372 @@ function deliver(child) {
     child.emit('message', { seq: request.seq, version: 'test',
         tiles: [[key, [['linked', 40410000, -3703000, 40410000, -3697000]],
             [['urban', 40409000, -3702000, 40409000, -3698000, 40411000, -3702000],
+                ['industrialCommercial', 40409900, -3700780, 40409900, -3700580, 40410100, -3700780],
+                ['commercialArea', 40409900, -3700760, 40409900, -3700560, 40410100, -3700760],
+                ['education', 40409900, -3700755, 40409900, -3700540, 40410100, -3700755],
+                ['healthcare', 40409900, -3700750, 40409900, -3700520, 40410100, -3700750],
+                ['square', 40409900, -3700748, 40409900, -3700518, 40410100, -3700748],
+                ['gardenSquare', 40409900, -3700746, 40409900, -3700516, 40410100, -3700746],
+                ['cemetery', 40409900, -3700740, 40409900, -3700510, 40410100, -3700740],
+                ['animalPark', 40409900, -3700730, 40409900, -3700500, 40410100, -3700730],
+                ['amusementPark', 40409900, -3700725, 40409900, -3700495, 40410100, -3700725],
+                ['airfield', 40409900, -3700724, 40409900, -3700494, 40410100, -3700724],
+                ['parkingArea', 40409900, -3700723, 40409900, -3700493, 40410100, -3700723],
+                ['runway', 40409900, -3700722, 40409900, -3700492, 40410100, -3700722],
+                ['beach', 40409900, -3700720, 40409900, -3700490, 40410100, -3700720],
                 ['woodland', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800],
                 ['park', 40410050, -3700400, 40410050, -3700200, 40410200, -3700400],
                 ['water', 40410000, -3700000, 40410000, -3699000, 40410500, -3700000],
+                ['riverSurface', 40410005, -3700000, 40410005, -3699000, 40410070, -3700000],
                 ['canal', 40410010, -3700000, 40410010, -3699000, 40410050, -3700000],
                 ['protected', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800]]]] });
 }
+
+test('the main map requests the whole regional view before its detailed fallback', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const pose = { latitude: 39.327, longitude: -.48, zoom: 10.1, viewport: map };
+    engine.update(pose, true, 1000);
+    const wide = child.requests.at(-1), levels = wide.keys.map(key => tileOrigin(key).level);
+    const count = levels.filter(level => level === 9).length;
+    assert.ok(count > 1 && count < levels.length);
+    assert.ok(wide.keys.length <= 64);
+    assert.deepEqual(levels.slice(0, count), Array(count).fill(9));
+    deliver(child);
+    engine.update({ ...pose, zoom: 12.2 }, true, 1400);
+    assert.ok(child.requests.at(-1).keys.every(key => tileOrigin(key).level === 11));
+});
+
+test('the terrain request prioritises cells intersecting the tilted viewport across the date line', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const pose = { latitude: 38, longitude: 179.99, zoom: 12.35, viewport: map, bearing: 25, pitch: 58, perspective: true };
+    engine.update(pose, true, 1000);
+    const request = child.requests[0], priority = request.viewPriority;
+    assert.equal(request.viewZoom, pose.zoom);
+    assert.ok(priority.length > 0 && priority.length < request.keys.length);
+    assert.ok(priority.every(key => request.keys.includes(key)));
+    const nearDateLine = priority.map(tileOrigin).map(tile => tile.x);
+    assert.ok(nearDateLine.some(x => x > 0) && nearDateLine.some(x => x < 0));
+    deliver(child);
+    engine.update(pose, true, 1400);
+    deliver(child);
+    const count = child.requests.length;
+    engine.update({ ...pose, longitude: pose.longitude + .000001 }, true, 1700);
+    assert.equal(child.requests.length, count, 'a movement within the same tile window does not reload the terrain');
+});
+
+test('small gardens fade with projected area and adjacent tiles use the same opacity', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const level = 13, spacing = 180 / (2 ** level);
+    const x = Math.floor(location.longitude / spacing), y = Math.floor(location.latitude / spacing);
+    const border = Math.round(x * spacing * 1e6), longitude = border / 1e6;
+    const cv = new Recorder(1960, 520), pose = { ...location, longitude, viewport: map, zoom: 13.95 };
+    const parkColor = pack(styles.day.terrain.park), forestColor = pack(styles.day.terrain.woodland);
+    const alpha = (frame, color) => [...new Set(frame.filter(word => word >>> 8 === color >>> 8)
+        .map(word => word & 255))];
+    engine.update(pose, true, 1000);
+    const request = child.requests.at(-1), west = tileId(level, x - 1, y), east = tileId(level, x, y);
+    assert.ok(request.keys.includes(west) && request.keys.includes(east));
+    const garden = [
+        ['park', 40409930, border - 70, 40410070, border - 70, 40409930, border, 40410070, border],
+        ['park', 40409930, border, 40410070, border, 40409930, border + 70, 40410070, border + 70]
+    ];
+    const forest = ['woodland', 40409000, border - 4000, 40413000, border - 4000, 40409000, border - 1000];
+    child.emit('message', { seq: request.seq, version: 'test',
+        tiles: [[west, [], [garden[0], forest]], [east, [], [garden[1]]]] });
+    const frame = (zoom, perspective = false, latitude = location.latitude) => {
+        engine.update({ ...pose, zoom, perspective, pitch: 60, latitude }, true, 1001);
+        engine.draw(cv.reset(), false);
+        return cv.words().slice();
+    };
+    const overview = frame(13.95);
+    assert.deepEqual(alpha(overview, parkColor), []);
+    assert.deepEqual(alpha(overview, forestColor), [255]);
+    const middle = frame(15.85), intermediate = alpha(middle, parkColor);
+    assert.equal(intermediate.length, 1);
+    assert.ok(intermediate[0] > 0 && intermediate[0] < 255, 'the garden uses a single intermediate fill');
+    assert.equal(middle.filter(word => word === ((parkColor & ~255) | intermediate[0]) >>> 0).length, 12,
+        'both halves of the garden receive the same fill');
+    const near = alpha(frame(16.2), parkColor);
+    assert.equal(near.length, 1);
+    assert.ok(near[0] > intermediate[0] && near[0] < 255);
+    assert.deepEqual(alpha(frame(17), parkColor), [255]);
+    const distant = alpha(frame(16.2, true, location.latitude - .004), parkColor);
+    assert.ok(distant.length === 0 || distant[0] < near[0], 'perspective reduces the projected area');
+});
+
+test('supplemental BMW geometry is optional and a delayed reply cannot replace the next window', () => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const first = 629101684, next = 629101685;
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    const baseline = [['arterial', 39474000, -379600, 39475000, -379200]];
+    const extra = [
+        ['local', 39474300, -379400, 39474600, -379330, ['region:135', '']],
+        ['local', 39474900, -379260, 39474600, -379330, ['', '', '', 'region:629101684:2']]
+    ];
+    try {
+        loader.update([first], 1000, { viewRoads: true });
+        const request = child.requests.at(-1);
+        child.emit('message', { seq: request.seq, version: 'v1', tiles: [[first, baseline, []]] });
+        assert.deepEqual(loader.roads([first]).map(r => r.kind), ['arterial']);
+        child.emit('message', { seq: request.seq, version: 'v1', routingRoads: extra });
+        assert.deepEqual(loader.roads([first]).map(r => r.kind), ['arterial', 'local', 'local']);
+        child.emit('message', { seq: request.seq, version: 'v1', routingNames: [['region:135', 'Calle del ensayo']],
+            nameOwners: [['region:629101684:2', ['region:135', '']]] });
+        const named = loader.namedRoads([first]);
+        assert.deepEqual(named.map(r => [r.text, r.points.length]), [['Calle del ensayo', 3]]);
+        assert.deepEqual(named[0].points.map(point => point.mercator),
+            [39474300, 39474600, 39474900].map((latitude, index) => world({ latitude: latitude / 1e6,
+                longitude: (-379400 + 70 * index) / 1e6 }, 0)));
+        loader.update([next], 2000, { viewRoads: true });
+        const adjacent = child.requests.at(-1);
+        child.emit('message', { seq: adjacent.seq, version: 'v1', tiles: [[next, baseline, []]] });
+        child.emit('message', { seq: adjacent.seq, version: 'v1', routingRoads: extra });
+        child.emit('message', { seq: adjacent.seq, version: 'v1', routingNames: [], nameOwners: [] });
+        assert.deepEqual(loader.namedRoads([next]).map(r => [r.text, r.points.length]), [['Calle del ensayo', 3]]);
+        loader.update([first, next], 3000, { viewRoads: true });
+        const future = child.requests.at(-1);
+        child.emit('message', { seq: future.seq, version: 'v2', tiles: [[next, baseline, []]] });
+        child.emit('message', { seq: request.seq, version: 'v1', routingRoads: extra });
+        child.emit('message', { seq: request.seq, version: 'v1', routingNames: [['region:135', 'Calle antigua']] });
+        assert.deepEqual(loader.roads([next]).map(r => r.kind), ['arterial']);
+        assert.deepEqual(loader.namedRoads([next]), []);
+    } finally { loader.close(); }
+});
+
+test('the same map window retries incomplete Routing and accepts confirmed empty coverage', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const key = 629101684, ids = [key];
+    const tiles = [[key, [['arterial', 39474000, -379600, 39475000, -379200]], []]];
+    const roads = [['local', 39474300, -379400, 39474600, -379330]];
+    const update = (now, names) => loader.update(ids, now, { viewRoads: true, names });
+    const reply = (data) => child.emit('message', { seq: child.requests.at(-1).seq, version: 'v1', ...data });
+
+    update(0, false);
+    reply({ tiles });
+    reply({ routingRoads: roads });
+    update(1000, true);
+    reply({ tiles });
+    reply({ routingIncomplete: true });
+    assert.deepEqual(loader.roads(ids).map(road => road.kind), ['arterial', 'local']);
+
+    update(5999, true);
+    assert.equal(child.requests.length, 2);
+    update(6000, true);
+    assert.equal(child.requests.length, 3);
+    reply({ tiles });
+    reply({ routingRoads: [] });
+    assert.deepEqual(loader.roads(ids).map(road => road.kind), ['arterial']);
+});
+
+test('a same-product name refresh reuses the recorded ground and the confirmed Routing snapshot', t => {
+    const child = worker(), bmw = createBmwMap(() => {}, () => child);
+    t.after(() => bmw.close());
+    const camera = { ...location, zoom: 17.4, viewport: map }, cv = new Recorder(1100, 536);
+    const line = t.mock.method(Recorder.prototype, 'line');
+    const routing = [['local', 40410000, -3702000, 40410000, -3700800, ['member:135', '']]];
+    const send = (request, data, version = 'test') => child.emit('message', { seq: request.seq, version, ...data });
+    const baseRoads = [['linked', 40410000, -3703000, 40410000, -3697000]];
+    const land = [['urban', 40409000, -3702000, 40409000, -3698000, 40411000, -3702000]];
+    const sendTiles = (request, roads) => send(request, { tiles: [[request.keys[0], roads, land, true, 'road-content'],
+        [request.keys[1], [], land]] });
+    bmw.update(camera, true, 0);
+    const first = child.requests.at(-1);
+    sendTiles(first, baseRoads);
+    send(first, { routingRoads: routing, routingRevision: first.seq });
+    bmw.draw(cv.reset(), false);
+    const baseline = cv.words().slice(), drawn = line.mock.calls.length;
+    assert.ok(drawn > 0);
+
+    bmw.update(camera, true, 1000);
+    const update = child.requests.at(-1);
+    assert.notEqual(update.seq, first.seq);
+    assert.equal(update.knownRouting, first.seq);
+    assert.equal(update.knownRoads.version, 'test');
+    assert.ok(update.knownRoads.entries.some(([key, signature]) => key === first.keys[0] && signature === 'road-content'));
+    sendTiles(update, []);
+    send(update, { routingUnchanged: true, routingRevision: first.seq });
+    send(update, { routingNames: [['member:135', 'Calle del ensayo']] });
+    bmw.draw(cv.reset(), false);
+    assert.deepEqual(cv.words(), baseline);
+    assert.equal(line.mock.calls.length, drawn, 'a label refresh does not record the same roads again');
+    assert.ok(bmw.streetNames().some(street => street.text === 'Calle del ensayo'));
+
+    bmw.update(camera, true, 62000);
+    const renewal = child.requests.at(-1);
+    sendTiles(renewal, []);
+    send(renewal, { routingRoads: [], routingRevision: renewal.seq });
+    bmw.draw(cv.reset(), false);
+    assert.ok(line.mock.calls.length > drawn, 'removing previously confirmed geometry records a new map');
+    assert.notDeepEqual(cv.words(), baseline);
+});
+
+test('panning to an uncached map keeps the same request while its initial terrain is still loading', t => {
+    const child = worker(), bmw = createBmwMap(() => {}, () => child), cv = new Recorder(1100, 536);
+    t.after(() => bmw.close());
+    const start = { ...location, zoom: 14.5, viewport: map }, next = { ...start, longitude: 2.73, latitude: 39.538 };
+    bmw.update(start, true, 0);
+    deliver(child);
+    bmw.draw(cv.reset(), false);
+    assert.ok(bmw.status().ready);
+    bmw.update(next, true, 1000);
+    const opening = child.requests.at(-1);
+    assert.equal(opening.names, true);
+    bmw.draw(cv.reset(), false);
+    assert.equal(bmw.status().ready, false);
+    bmw.update(next, true, 1300);
+    const land = [['land', 39537800, 2729800, 39538200, 2729800, 39537800, 2730200]];
+    child.emit('message', { seq: opening.seq, version: 'test', tiles: [[opening.keys[0], [], land]] });
+    assert.equal(child.requests.length, 2);
+    bmw.draw(cv.reset(), false);
+    assert.ok(bmw.status().ready);
+});
+
+test('a map refresh with unknown road acknowledgements retries without changing the displayed coverage', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const key = 629101684, ids = [key];
+    const base = [['arterial', 39474000, -379600, 39475000, -379200]];
+    const routing = [['local', 39474300, -379400, 39474600, -379330]];
+    const update = (now, names) => loader.update(ids, now, { viewRoads: true, names });
+    const reply = data => child.emit('message', { seq: child.requests.at(-1).seq, version: 'v1', ...data });
+    update(0, false);
+    reply({ tiles: [[key, base, [], true, 'first']] });
+    reply({ routingRoads: routing, routingRevision: 1 });
+    const before = loader.roads(ids);
+
+    update(1000, true);
+    reply({ tiles: [[key, [], [], true, 'unknown']] });
+    reply({ routingUnchanged: true, routingRevision: 98 });
+    assert.equal(loader.roads(ids), before);
+    update(5999, true);
+    assert.equal(child.requests.length, 2);
+    update(6000, true);
+    assert.equal(child.requests.length, 3);
+    assert.deepEqual(child.requests[2].knownRoads.entries, [[key, 'first']]);
+    assert.equal(child.requests[2].knownRouting, undefined);
+    reply({ tiles: [[key, base.map(line => ['trunk', ...line.slice(1)]), [], true, 'second']] });
+    reply({ routingRoads: [], routingRevision: 3 });
+    assert.deepEqual(loader.roads(ids).map(road => road.kind), ['trunk']);
+});
+
+test('BMW relief survives a label refresh or an incomplete read and expires with the map product', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const { packReliefMeshes } = require('../../native/javi-carlab/navigation-relief-packet');
+    const ids = [tileId(15, -674, 7356)], cell = tileId(11, -43, 459);
+    const relief = packReliefMeshes([{ points: [[-44000000, 480000000, 10000],
+        [-43980000, 480000000, 18000], [-44000000, 480020000, 15000]], indices: [0, 1, 2] }]);
+    const layers = { viewRoads: true, relief: [cell] };
+    const update = (now, extra) => {
+        loader.update(ids, now, { ...layers, ...extra });
+        return child.requests.at(-1);
+    };
+    const reply = (request, data, version = 'v1') => child.emit('message', {
+        seq: request.seq, tiles: [[ids[0], [['arterial', 40410000, -3703000, 40410000, -3697000]], []]],
+        version, ...data
+    });
+
+    const initial = update(0);
+    reply(initial, { relief, reliefSignature: String(cell) });
+    const retained = loader.relief();
+    assert.equal(retained[0].faces.length, 1);
+    const labels = update(1000, { names: true });
+    assert.deepEqual(labels.knownRelief, { version: 'v1', signature: String(cell) });
+    reply(labels, { reliefSignature: String(cell) });
+    assert.equal(loader.relief(), retained);
+    const partial = update(2000, { names: true, roadNameCentre: [40410000, -3700000] });
+    reply(partial, { relief: [], reliefIncomplete: true });
+    assert.equal(loader.relief(), retained);
+    assert.equal(update(6900, { names: true, roadNameCentre: [40410000, -3700000] }), partial);
+    const retry = update(7000, { names: true, roadNameCentre: [40410000, -3700000] });
+    assert.notEqual(retry, partial);
+    reply(retry, { relief: ['truncated'], reliefSignature: 'changed' });
+    assert.equal(loader.relief(), retained);
+    const replacement = update(8000);
+    assert.deepEqual(replacement.knownRelief, { version: 'v1', signature: String(cell) });
+    reply(replacement, { relief: [], reliefSignature: '' }, 'v2');
+    assert.deepEqual(loader.relief(), []);
+    assert.deepEqual(update(9000, { names: true }).knownRelief, { version: 'v2', signature: '' });
+});
+
+test('a change of model view refreshes only the limited 3D selection and rejects an obsolete reply', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const keys = [629101684], elsewhere = [629101700];
+    const camera = bearing => ({ ...location, bearing, pitch: 65, perspective: true, zoom: 17 });
+    const terrain = [['arterial', 40410000, -3703000, 40410000, -3697000]];
+    const update = (modelView, now, ids = keys) =>
+        loader.update(ids, now, { viewRoads: true, models: true, modelCamera: camera(modelView * 25), modelView });
+
+    update(1, 1000);
+    const original = child.requests.at(-1), models = [{ id: 'initial' }];
+    child.emit('message', { seq: original.seq, version: 'v1', tiles: [[keys[0], terrain, []]],
+        models, modelsLimited: true, modelSignature: 'initial' });
+    const revision = loader.revision(), roads = loader.roads(keys);
+    update(1, 1300);
+    assert.equal(child.requests.length, 1);
+
+    update(2, 1900);
+    const refresh = child.requests.at(-1);
+    assert.equal(refresh.modelsOnly, true);
+    assert.equal(refresh.modelCamera.bearing, 50);
+    assert.equal(loader.models(), models, 'the previous selection remains visible during the read');
+    update(3, 2200);
+    child.emit('message', { seq: refresh.seq, version: 'v1', modelRefresh: true, models: [{ id: 'obsolete' }],
+        modelsLimited: true, modelSignature: 'obsolete' });
+    assert.equal(loader.models(), models);
+    update(3, 3000);
+    const next = child.requests.at(-1), replacement = [{ id: 'new' }];
+    assert.notEqual(next, refresh);
+    child.emit('message', { seq: next.seq, version: 'v1', modelRefresh: true, models: replacement,
+        modelsLimited: true, modelSignature: 'new' });
+    assert.equal(loader.models(), replacement);
+    assert.equal(loader.revision(), revision, 'model refresh does not invalidate geographic data');
+    assert.equal(loader.roads(keys), roads);
+
+    const modelRevision = loader.modelRevision();
+    update(4, 4000);
+    const repeated = child.requests.at(-1);
+    assert.equal(repeated.modelSignature, 'new');
+    child.emit('message', { seq: repeated.seq, version: 'v1', modelRefresh: true, modelsUnchanged: true,
+        modelsLimited: true, modelSignature: 'new' });
+    assert.equal(loader.modelRevision(), modelRevision);
+    assert.equal(loader.models(), replacement, 'the same selection reuses the already prepared meshes');
+    update(5, 5000);
+    const incomplete = child.requests.at(-1);
+    child.emit('message', { seq: incomplete.seq, version: 'v1', modelRefresh: true, models: [],
+        modelsLimited: true, modelsIncomplete: true, modelSignature: '' });
+    assert.equal(loader.models(), replacement, 'a partial model read keeps the last valid selection');
+
+    update(6, 6000);
+    const failed = child.requests.at(-1);
+    child.emit('message', { seq: failed.seq, version: 'v1', modelRefresh: true });
+    update(6, 7000);
+    assert.equal(child.requests.at(-1), failed, 'a failed model read does not loop for a stationary view');
+
+    update(7, 8000);
+    const onTurn = child.requests.at(-1);
+    update(8, 8300, elsewhere);
+    const onMove = child.requests.at(-1);
+    assert.notEqual(onTurn, onMove, 'a pending model read does not block the base map');
+    assert.deepEqual(onMove.keys, elsewhere);
+    assert.equal(onMove.modelsOnly, undefined);
+    child.emit('message', { seq: onMove.seq, version: 'v1', tiles: [[elsewhere[0], terrain, []]],
+        models: [{ id: 'elsewhere' }], modelsLimited: false, modelSignature: 'elsewhere' });
+    child.emit('message', { seq: onTurn.seq, version: 'v1', modelRefresh: true, models,
+        modelsLimited: true, modelSignature: 'initial' });
+    assert.equal(loader.models()[0].id, 'elsewhere');
+    update(9, 9200, elsewhere);
+    assert.equal(child.requests.at(-1), onMove, 'a complete selection needs no read on a camera change');
+});
 
 test('BMW panel loads local roads by GPS, keeps day/night geometry and returns to the car after a pan', (t) => {
     const child = worker();
@@ -81,7 +442,9 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     const night = frame('night');
     assert.ok(night.includes(pack('#536A80')));
     for (const [words, { terrain }] of [[day, styles.day], [night, styles.night]]) {
-        const layers = ['land', 'protected', 'urban', 'woodland', 'park', 'water', 'canal'];
+        const layers = ['land', 'protected', 'urban', 'industrialCommercial', 'commercialArea',
+            'education', 'healthcare', 'square', 'woodland', 'park', 'gardenSquare', 'cemetery', 'animalPark', 'amusementPark',
+            'airfield', 'parkingArea', 'runway', 'beach', 'water', 'riverSurface', 'canal'];
         const order = layers.map(kind => words.indexOf(pack(terrain[kind])));
         assert.ok(order.every((index, i) => index >= 0 && (!i || index > order[i - 1])));
     }
@@ -132,6 +495,135 @@ test('terrain culling keeps strips crossing the rotated viewport and omits dista
     assert.ok(!cv.words().includes(pack(styles.day.terrain.park)));
 });
 
+test('an incomplete child terrain mask preserves the parent before the coastline is known', t => {
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const level = 15, step = 180 / (2 ** level);
+    const x = Math.floor(location.longitude / step), y = Math.floor(location.latitude / step);
+    const east = (x + .5) * step, north = (y + .5) * step;
+    const camera = { longitude: east, latitude: north, zoom: 17.8, viewport: map };
+    const key = tileId(level, x, y), parent = tileParents(key)[1], projection = cameraProjection(camera);
+    const rectangle = (kind, left, right) => [kind].concat(...[
+        [left, (y + 1) * step], [right, (y + 1) * step], [left, y * step], [right, y * step]
+    ].map(([lon, lat]) => [Math.round(lat * 1e6), Math.round(lon * 1e6)]));
+    const ground = rectangle('land', x * step, east);
+    const openWater = rectangle('sea', x * step, (x + 1) * step);
+    const urban = rectangle('urban', x * step, (x + 1) * step);
+    const cv = new Recorder(1960, 520), pixels = new Canvas(cv.w, cv.h);
+    const [px, py] = projection.screen({ latitude: north, longitude: east + step / 7 }).map(Math.round);
+    assert.ok(px > map.x && px < map.x + map.w && py > map.y && py < map.y + map.h);
+    const colorAt = () => {
+        engine.draw(cv.reset(), false);
+        play(cv.words(), pixels);
+        const start = (py * cv.w + px) * 4;
+        return Buffer.from(pixels.d.slice(start, start + 3)).toString('hex');
+    };
+
+    engine.update(camera, true, 1000);
+    assert.ok(child.requests[0].keys.includes(key));
+    child.emit('message', { seq: child.requests[0].seq, version: 'test',
+        tiles: [[parent, [], [urban]], [key, [], [ground, openWater]]], incomplete: true, incompleteTiles: [key] });
+    assert.equal(colorAt(), styles.day.terrain.urban.slice(1).toLowerCase());
+    engine.update(camera, true, 6200);
+    child.emit('message', { seq: child.requests.at(-1).seq, version: 'test',
+        tiles: [[key, [], [ground]]], incomplete: true, incompleteTiles: [tileId(level, x + 1, y)] });
+    assert.equal(colorAt(), styles.day.terrain.sea.slice(1).toLowerCase());
+});
+
+test('reused terrain buffers preserve short strips and triangles crossing the near plane', t => {
+    const child = worker(), tiles = createBmwMap(() => {}, () => child);
+    t.after(() => tiles.close());
+    const camera = { ...location, zoom: 16.4, bearing: 49, perspective: true, pitch: 60, viewport: map };
+    tiles.update(camera, true, 1000);
+    const { seq, keys } = child.requests[0], projection = cameraProjection(camera);
+    const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
+    const [cx, cy] = world(camera, camera.zoom), radians = camera.bearing * Math.PI / 180;
+    const behind = (x, y) => [cx + x * Math.cos(radians) - y * Math.sin(radians),
+        cy + x * Math.sin(radians) + y * Math.cos(radians)];
+    const x = map.x + 240, y = map.y + 145;
+    const longer = [[x, y], [x, y + 100], [x + 60, y], [x + 60, y + 100], [x + 110, y]]
+        .map(projection.toWorld);
+    const shorter = [[x + 120, y], [x + 120, y + 100], [x + 150, y]].map(projection.toWorld);
+    const crossing = [[x + 210, y], [x + 270, y + 30]].map(projection.toWorld)
+        .concat([behind(100, projection.near * 1.2)]);
+    const hidden = [[20, 1.2], [40, 1.4], [100, 1.3]].map(([x, depth]) => behind(x, projection.near * depth));
+    const meshes = [['urban', longer], ['water', shorter], ['riverSurface', hidden], ['coastalWater', crossing]]
+        .map(([kind, vertices]) => {
+            const coordinates = vertices.map(point => {
+                const { latitude, longitude } = geo(...point, camera.zoom);
+                return [Math.round(latitude * 1e6), Math.round(longitude * 1e6)];
+            });
+            return { kind, coordinates, record: [kind].concat(...coordinates) };
+        });
+    child.emit('message', { seq, version: 'test', tiles: [[keys[0], [], meshes.map(mesh => mesh.record)]] });
+    const actual = new Recorder(1960, 520), expected = new Recorder(1960, 520);
+    tiles.draw(actual, false);
+    for (const mesh of meshes.slice(1)) {
+        const color = styles.day.terrain[mesh.kind];
+        const ground = mesh.coordinates.map(([lat, lon]) => projection.ground({ latitude: lat / 1e6, longitude: lon / 1e6 }));
+        const screen = ground.every(p => p[1] <= projection.near) ? ground.map(projection.display) : projection.clipTriangle(ground);
+        expected.reset().triangleStrip(screen, color, area);
+        const vertices = cv => Array.from(cv.words()).flatMap((word, i) =>
+            word === pack(color) ? [[cv.f[i - 2], cv.f[i - 1]]] : []);
+        assert.deepEqual(vertices(actual), vertices(expected), mesh.kind);
+        assert.equal(vertices(expected).length > 0, mesh.kind !== 'riverSurface');
+    }
+});
+
+test('close BMW views draw native building footprints under the roads in both themes', t => {
+    const child = worker(), tiles = createBmwMap(() => {}, () => child);
+    t.after(() => tiles.close());
+    const camera = { ...location, zoom: 17.4, bearing: 18, perspective: true, pitch: 60, viewport: map };
+    tiles.update(camera, true, 1000);
+    const { seq, keys } = child.requests[0];
+    const project = cameraProjection(camera);
+    const points = [[map.x + 390, map.y + 300], [map.x + 435, map.y + 310], [map.x + 388, map.y + 346]];
+    const footprint = ['buildingFootprint'];
+    for (const point of points) {
+        const { longitude, latitude } = geo(...project.toWorld(point), camera.zoom);
+        footprint.push(Math.round(latitude * 1e6), Math.round(longitude * 1e6));
+    }
+    const road = ['local', 40410000, -3703000, 40410000, -3697000];
+    const coverage = ['urban', 40408000, -3702500, 40408000, -3697500, 40412000, -3702500];
+    const commercial = ['commercialFootprint', ...footprint.slice(1)];
+    const healthcare = ['healthcareFootprint', ...footprint.slice(1)];
+    const terminal = ['terminalFootprint', ...footprint.slice(1)];
+    const landmark = ['landmarkFootprint', ...footprint.slice(1)];
+    child.emit('message', { seq, version: 'test', tiles: [[keys[0], [road], [coverage, footprint, terminal, landmark, commercial, healthcare]]] });
+    const cv = new Recorder(1960, 520);
+    for (const [dark, theme] of [[false, styles.day], [true, styles.night]]) {
+        tiles.draw(cv.reset(), dark);
+        const words = cv.words();
+        const building = words.indexOf(pack(theme.terrain.buildingFootprint));
+        assert.ok(theme.terrain.commercialFootprint);
+        const shop = words.indexOf(pack(theme.terrain.commercialFootprint));
+        const clinic = words.indexOf(pack(theme.terrain.healthcareFootprint));
+        const street = words.indexOf(pack(theme.road.local[0]));
+        assert.ok(building >= 0);
+        const station = words.indexOf(pack(theme.terrain.terminalFootprint));
+        const monument = words.indexOf(pack(theme.terrain.landmarkFootprint));
+        assert.ok(shop > building && clinic > shop && station > clinic && monument > station && street > monument,
+            'detailed footprints remain under the roads');
+        const footprintInk = kind => words.filter(word => word === pack(theme.terrain[kind])).length;
+        assert.equal(footprintInk('commercialFootprint'), footprintInk('buildingFootprint'));
+        assert.equal(footprintInk('landmarkFootprint'), footprintInk('buildingFootprint'));
+    }
+    const turned = { ...camera, bearing: 31 };
+    tiles.update(turned, true, 1050);
+    tiles.draw(cv.reset(), false);
+    const colorIndex = cv.words().indexOf(pack(styles.day.terrain.buildingFootprint));
+    const corner = cameraProjection(turned).screen({ latitude: footprint[1] / 1e6, longitude: footprint[2] / 1e6 });
+    assert.deepEqual(Array.from(cv.f.slice(colorIndex - 2, colorIndex)), corner.map(Math.fround));
+    tiles.update({ ...camera, zoom: 15.9 }, true, 1100);
+    tiles.draw(cv.reset(), false);
+    assert.ok(!cv.words().includes(pack(styles.day.terrain.buildingFootprint)), 'building detail is hidden at distant scales');
+    assert.ok(!cv.words().includes(pack(styles.day.terrain.commercialFootprint)));
+    assert.ok(!cv.words().includes(pack(styles.day.terrain.healthcareFootprint)));
+    assert.ok(!cv.words().includes(pack(styles.day.terrain.terminalFootprint)));
+    assert.ok(!cv.words().includes(pack(styles.day.terrain.landmarkFootprint)));
+});
+
 test('active route traffic reaches the ETA card only for the matching route and a valid delay', t => {
     const ui = createNavigationUI({}, () => {}), model = createNavigation(), cv = new Recorder(1960, 520), labels = [];
     t.after(() => ui.close());
@@ -143,21 +635,38 @@ test('active route traffic reaches the ETA card only for the matching route and 
     assert.equal(validate({ ...report, traffic: { ...traffic, key: '2:3' } }), false);
     assert.equal(validate({ ...report, traffic: { status: 'delay', key: '2:4' } }), false);
     assert.equal(validate({ ...report, traffic: { ...traffic, delaySeconds: -1 } }), false);
+    assert.equal(validate({ ...report, traffic: { ...traffic, detail: 'jam' } }), false);
+    assert.equal(validate({ ...report, traffic: { ...traffic, status: 'heavy', detail: 'unknown' } }), false);
     assert.equal(validate({ ...report, traffic }), true);
+    assert.equal(validate({ ...report, traffic: { ...traffic, status: 'free' } }), false);
+    let freeMark;
+    const polyline = cv.polyline.bind(cv);
     cv.text = value => labels.push(value);
+    cv.polyline = (points, width, color) => {
+        if (color === '#A6DFC0') freeMark = true;
+        return polyline(points, width, color);
+    };
+    const includes = (...values) => values.every(value => labels.includes(value));
     const show = data => {
         model.receive(data, data.at);
         const current = model.snapshot(data.at);
         labels.length = 0;
+        freeMark = false;
         ui.update(current, vehicle, true, data.at);
         drawNavigation(cv, current, vehicle, 1, data.at, ui);
     };
     show({ ...report, traffic });
-    assert.ok(labels.includes('Tráfico lento'));
-    assert.ok(labels.includes('+7 min'));
-    assert.ok(labels.includes('20 min'));
+    assert.ok(includes('Tráfico', 'lento', '+7 min', '20 min'));
+    show({ ...report, at: 1500, traffic: { ...traffic, status: 'heavy', detail: 'jam' } });
+    assert.ok(includes('Atasco', 'en ruta', '+7 min', '20 min'));
+    show({ ...report, at: 1600, destinations: [{ ...report.destinations[0], seconds: 3960 }],
+        traffic: { ...traffic, status: 'heavy', detail: 'queue' } });
+    assert.ok(includes('Retención', 'en ruta', '1 h y 6 min'));
+    show({ ...report, at: 1700, traffic: { key: '2:4', status: 'free' } });
+    assert.ok(includes('Tráfico', 'fluido', '20 min') && !labels.includes('+7 min'));
+    assert.equal(freeMark, true);
     show({ ...report, at: 2000, routeKey: '2:5' });
-    assert.ok(!labels.includes('Tráfico lento') && !labels.includes('+7 min'));
+    assert.ok(['Tráfico', 'lento', 'Atasco', 'en ruta', '+7 min'].every(value => !labels.includes(value)));
     assert.ok(labels.includes('20 min'));
 });
 
@@ -179,6 +688,130 @@ test('BMW navigation prepares the local map before opening and reuses it across 
     drawNavigation(new Recorder(1960, 520), nav, vehicle, 1, 1220, ui);
     assert.equal(ui.tiles.status().ready, true);
     assert.equal(child.requests.length, 1, 'reopening uses the existing tile window');
+});
+
+test('a zoom retreat within the label band keeps the full BMW name request', t => {
+    const child = worker(), bmw = createBmwMap(() => {}, () => child), cv = new Recorder(1960, 520);
+    t.after(() => bmw.close());
+    const draw = (zoom, now) => {
+        bmw.update({ ...location, zoom }, true, now);
+        bmw.draw(cv.reset(), false);
+    };
+    const deliverCover = () => {
+        const { seq, keys } = child.requests.at(-1);
+        const line = ['highway', 40410000, -3703000, 40410000, -3697000];
+        child.emit('message', { seq, version: 'test', tiles: keys.map(key => [key, [line], []]) });
+    };
+    draw(14.7, 1000);
+    deliverCover();
+    bmw.draw(cv.reset(), false);
+    assert.equal(bmw.status().ready, true, 'the detailed lookup starts after the first usable map frame');
+    draw(14.7, 1300);
+    const full = child.requests.at(-1);
+    assert.equal(full.names, true);
+    assert.equal(full.roadNumbersOnly, undefined);
+    deliverCover();
+    draw(14.55, 1600);
+    const retained = child.requests.at(-1);
+    assert.equal(retained.names, true);
+    assert.equal(retained.roadNumbersOnly, undefined);
+    if (retained !== full) deliverCover();
+    draw(14.25, 1900);
+    assert.equal(child.requests.at(-1).roadNumbersOnly, true);
+});
+
+test('the BMW map keeps geographic names while moving within the same tile selection', t => {
+    const child = worker(), bmw = createBmwMap(() => {}, () => child), cv = new Recorder(1960, 520);
+    t.after(() => bmw.close());
+    const boundary = Math.floor(location.longitude / (180 / 2 ** 15)) * (180 / 2 ** 15);
+    const pose = { ...location, longitude: boundary - .00002, zoom: 15.9 };
+    const road = ['local', 40410000, -3703000, 40410000, -3697000, ['street', '']];
+    const draw = (camera, now) => {
+        bmw.update(camera, true, now);
+        bmw.draw(cv.reset(), false);
+    };
+    const deliverCover = request => child.emit('message', { seq: request.seq, version: 'test',
+        tiles: [[request.keys[0], [road], []]] });
+    draw(pose, 1000);
+    deliverCover(child.requests.at(-1));
+    bmw.draw(cv.reset(), false);
+    draw(pose, 1300);
+    const request = child.requests.at(-1);
+    assert.equal(request.names, true);
+    deliverCover(request);
+    const place = { ...location, name: 'Parque del ensayo' };
+    child.emit('message', { seq: request.seq, version: 'test', mapNames: [place], roadNames: [['street', 'Calle del ensayo']] });
+    const firstNames = bmw.names(), [firstStreet] = bmw.streetNames();
+    assert.deepEqual(firstNames, [place]);
+    assert.equal(firstStreet.text, 'Calle del ensayo');
+    draw({ ...pose, longitude: pose.longitude + .000005 }, 1600);
+    assert.equal(child.requests.at(-1), request, 'the same coverage needs no new read');
+    assert.equal(bmw.names(), firstNames, 'surface matching reuses the same geographic inputs');
+    assert.equal(bmw.streetNames()[0], firstStreet, 'connected street geometry is reused across camera frames');
+
+    draw({ ...pose, longitude: boundary + .00002 }, 62000);
+    const reordered = child.requests.at(-1);
+    assert.notDeepEqual(reordered.keys, request.keys, 'the read keeps the new tile priorities');
+    assert.deepEqual(reordered.keys.slice().sort(), request.keys.slice().sort(), 'the same tiles are available for labels');
+    assert.equal(bmw.names(), firstNames, 'changing priorities does not match the same surfaces again');
+    assert.equal(bmw.streetNames()[0], firstStreet, 'changing priorities keeps the connected street');
+    deliverCover(reordered);
+
+    draw({ ...pose, longitude: location.longitude + .1 }, 62300);
+    const next = child.requests.at(-1);
+    assert.notEqual(next, reordered, 'a movement into different tiles requests the new coverage');
+    assert.equal(bmw.streetNames().length, 0, 'old street geometry is outside the new view');
+    child.emit('message', { seq: next.seq, version: 'test', tiles: [[next.keys[0],
+        [['local', 40410000, -3603000, 40410000, -3597000, ['new', '']]], []]] });
+    child.emit('message', { seq: next.seq, version: 'test', mapNames: [{ ...place, name: 'Nuevo parque' }],
+        roadNames: [['new', 'Nueva calle']] });
+    bmw.draw(cv.reset(), false);
+    assert.equal(bmw.names()[0].name, 'Nuevo parque');
+    assert.equal(bmw.streetNames()[0].text, 'Nueva calle');
+});
+
+test('the BMW view reuses label positions until the pose, obstacles or name data change', t => {
+    const child = worker(), options = { createNavigationMap: invalidate => createBmwMap(invalidate, () => child) };
+    const ui = createNavigationUI(options, () => {});
+    t.after(() => ui.close());
+    const vehicle = { location };
+    const cv = new Recorder(1960, 520);
+    ui.update(nav, vehicle, true, 1000);
+    deliver(child);
+    const { camera } = ui.state;
+    const point = geo(...cameraProjection(camera).toWorld([map.x + 820, map.y + 266]), camera.zoom);
+    let projections = 0;
+    const feature = name => ({ name, id: name, kind: 'settlement', region: 'fixture', longitude: point.longitude,
+        get latitude() { projections++; return point.latitude; } });
+    let names = [feature('Primera localidad')];
+    ui.tiles.names = () => names;
+    const frame = data => {
+        drawNavigation(cv.reset(), data, vehicle, 1, 2000, ui);
+        return cv.words().slice();
+    };
+    const initial = frame(nav);
+    assert.ok(projections > 0);
+    const afterFirst = projections;
+    assert.deepEqual(frame(nav), initial, 'the same view preserves all Renderer commands');
+    assert.equal(projections, afterFirst, 'redrawing identical input does not run label projection again');
+    assert.notDeepEqual(frame({ ...nav, theme: 'night' }), initial);
+    assert.equal(projections, afterFirst, 'theme changes ink without placing the labels again');
+    let projected = projections;
+    ui.state.camera = { ...camera, longitude: camera.longitude + .00008 };
+    frame(nav);
+    assert.ok(projections > projected, 'new camera position projects the label again');
+    projected = projections;
+    ui.state.keyboard = true;
+    frame(nav);
+    assert.ok(projections > projected, 'keyboard becomes a label obstacle');
+    projected = projections;
+    names = [feature('Segunda localidad')];
+    frame(nav);
+    assert.ok(projections > projected, 'replacement BMW names invalidate the recording');
+    projected = projections;
+    ui.mapLabels.clear();
+    frame(nav);
+    assert.ok(projections > projected, 'clearing artwork also clears the recording');
 });
 
 test('BMW map requests nearby points once, draws a selectable POI and cancels when hidden', t => {
@@ -337,7 +970,7 @@ test('route recorder reuses the projection and invalidates on camera, route, vie
     layer.clear(); frame(points, false); assert.equal(calls, 14);
 });
 
-test('moving route emits the same clipped lines as geographic projection in both themes', () => {
+test('moving route keeps its constant-width strokes in 2D in both themes', () => {
     const { createRouteLayer } = require('../../native/javi-carlab/navigation-route-layer');
     const layer = createRouteLayer();
     const route = [
@@ -345,7 +978,7 @@ test('moving route emits the same clipped lines as geographic projection in both
         { latitude: 40.415, longitude: -3.695 }, { latitude: 40.4, longitude: -3.66 }
     ];
     for (const night of [false, true]) {
-        const camera = { ...location, bearing: night ? 110 : 20, zoom: 15, perspective: true, viewport: map };
+        const camera = { ...location, bearing: night ? 110 : 20, zoom: 15, perspective: false, viewport: map };
         const projection = cameraProjection(camera);
         const expected = new Recorder(1960, 520), actual = new Recorder(1960, 520);
         const segments = route.slice(1).map((point, i) => {
@@ -360,6 +993,32 @@ test('moving route emits the same clipped lines as geographic projection in both
         layer.draw(actual, route, camera, projection, map, night);
         assert.deepEqual(actual.words(), expected.words());
     }
+});
+
+test('a long 3D route segment tapers continuously without widening near the vehicle', () => {
+    const { createRouteLayer } = require('../../native/javi-carlab/navigation-route-layer');
+    const camera = { ...location, zoom: 17, perspective: true, pitch: 65, streetView: true, viewport: map };
+    const projection = cameraProjection(camera);
+    const x = map.x + map.w / 2, far = map.y + 20, near = map.y + map.h - 20;
+    const route = [far, near].map(y => ({ mercator: projection.toWorld([x, y]).map(point => point / projection.scale) }));
+    const actual = new Recorder(1960, 520), expected = new Recorder(1960, 520);
+    const stroke = styles.routeStyle(camera.zoom, false);
+    const taper = projection.strokeScale(far);
+    assert.ok(taper < .8);
+    assert.ok(projection.strokeScale(near) > 1);
+    function paint(width, color) {
+        const a = width * taper / 2, b = width / 2;
+        expected.quad([[x - a, far], [x + a, far], [x + b, near], [x - b, near]], color);
+        expected.circle(x, far, a, color);
+        expected.circle(x, near, b, color);
+    }
+    paint(stroke.outer, stroke.edge);
+    paint(stroke.width, stroke.ink);
+    const pixels = createRouteLayer().draw(actual, route, camera, projection, map, false);
+    assert.deepEqual(actual.words(), expected.words());
+    assert.equal(pixels.padding, stroke.outer / 2);
+    assert.equal(pixels.segmentPadding.length, 1);
+    assert.ok(pixels.segmentPadding[0] >= pixels.padding);
 });
 
 test('long route draws only visible ranges and preserves crossing segments at the horizon and dateline', () => {
@@ -387,14 +1046,14 @@ test('long route draws only visible ranges and preserves crossing segments at th
             if (clipped) segments.push(clipped);
         }
         assert.ok(segments.length);
-        const actual = new Recorder(1960, 520), expected = new Recorder(1960, 520);
+        const actual = new Recorder(1960, 520);
         const stroke = styles.routeStyle(camera.zoom, false);
-        for (const [a, b] of segments) expected.line(...a, ...b, stroke.outer, stroke.edge);
-        for (const [a, b] of segments) expected.line(...a, ...b, stroke.width, stroke.ink);
         let projected = 0;
         const projection = Object.assign({}, raw, { groundWorld(...points) { projected++; return raw.groundWorld(...points); } });
-        createRouteLayer().draw(actual, route, camera, projection, box, false);
-        assert.deepEqual(actual.words(), expected.words());
+        const pixels = createRouteLayer().draw(actual, route, camera, projection, box, false);
+        assert.deepEqual(pixels.segments, segments);
+        assert.ok(actual.words().includes(pack(stroke.ink)));
+        assert.ok(actual.words().includes(pack(stroke.edge)));
         if (cull) assert.ok(projected < route.length / 2);
         else { assert.equal(raw.groundBounds(box), null); assert.ok(projected >= route.length); }
     }
@@ -430,13 +1089,158 @@ test('street view plots only verified BMW charging and parking positions above t
     const vehicle = { location };
     ui.update(snapshot, vehicle, true, 1000);
     const cv = new Recorder(1960, 520);
-    drawNavigation(cv, snapshot, vehicle, 1, 1000, ui, true);
+    const glyphs = [], draw = cv.circle.bind(cv);
+    cv.circle = (x, y, r, color) => { if (r === 18) glyphs.push([x, y]); return draw(x, y, r, color); };
+    drawNavigation(cv, snapshot, vehicle, 1, 1000, ui);
     const [x, y] = cameraProjection(ui.state.camera).screen(charger);
-    assert.ok(ui.state.roadAlertObstacles.some(box => box.x === x - 20 && box.y === y - 50 && box.h === 54));
+    assert.ok(glyphs.some(([px, py]) => px === x && py === y - 30));
     const [unresolvedX] = cameraProjection(ui.state.camera).screen(unresolved);
-    assert.ok(!ui.state.roadAlertObstacles.some(box => box.x === unresolvedX - 20 && box.h === 54));
+    assert.ok(!glyphs.some(([px]) => px === unresolvedX));
     const [parkingX, parkingY] = cameraProjection(ui.state.camera).screen(parking);
-    assert.ok(ui.state.roadAlertObstacles.some(box => box.x === parkingX - 20 && box.y === parkingY - 50 && box.h === 54));
+    assert.ok(glyphs.some(([px, py]) => px === parkingX && py === parkingY - 30));
+});
+
+test('an active BMW line is drawn during map loading and extends beyond the camera framing inset', t => {
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: false, loading: true, issue: 'Cargando mapa BMW…' }) }) }, () => {});
+    t.after(() => ui.close());
+    const active = { ...nav, state: 'active', theme: 'day', points: [
+        { latitude: location.latitude - .004, longitude: location.longitude },
+        { latitude: location.latitude + .004, longitude: location.longitude }
+    ] };
+    ui.update(active, { location }, true, 1000);
+    ui.state.camera = { latitude: location.latitude, longitude: location.longitude, zoom: 17,
+        x: 620, y: 240, bearing: 0, perspective: false };
+    ui.mapWaitElapsed = () => 800;
+    const cv = new Recorder(1960, 520), clip = cv.clip.bind(cv), clips = [];
+    cv.clip = (...args) => { clips.push(args); return clip(...args); };
+    drawNavigation(cv, active, { location }, 1, 1800, ui);
+    assert(clips.some(([x, y, w, h]) => x === map.x && y === map.y && w === map.w && h === map.h));
+    assert(cv.words().includes(pack('#2375CD')));
+});
+
+test('the current street pill sits below the vehicle and fits the street name', t => {
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    const active = { ...nav, state: 'active', currentRoad: 'Calle del Prado' };
+    ui.update(active, { location }, true, 1000);
+    const [carX, carY] = cameraProjection(ui.state.camera).screen(ui.state.visualLocation);
+    const cv = new Recorder(1960, 520), text = cv.text.bind(cv), rr = cv.roundRect.bind(cv), cards = [];
+    let street;
+    cv.text = (label, ...args) => { if (label === active.currentRoad) street = args; return text(label, ...args); };
+    cv.roundRect = (...args) => { cards.push(args); return rr(...args); };
+    drawNavigation(cv, active, { location }, 1, 1000, ui);
+    assert.equal(street[0], carX);
+    assert(street[1] > carY);
+    const expectedWidth = Math.ceil(cv.textWidth(active.currentRoad, street[2], street[4])) + 26;
+    assert(cards.some(([x, y, w, h]) => x + w / 2 === carX && y > carY && w === expectedWidth && h === 33));
+});
+
+test('a long street name stays visible under the car beside the floating traffic bubble in 2D', t => {
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    ui.state.orientation = 'heading';
+    const active = { ...nav, state: 'active', currentRoad: 'Avenida de la Constitución de Andalucía',
+        traffic: { status: 'heavy', detail: 'queue', delaySeconds: 420 } };
+    ui.update(active, { location }, true, 1000);
+    Object.assign(ui.state.camera, { perspective: false, streetView: false, pitch: 0 });
+    const [carX] = cameraProjection(ui.state.camera).screen(ui.state.visualLocation);
+    const cv = new Recorder(1960, 520), text = cv.text.bind(cv);
+    let street;
+    cv.text = (label, ...args) => { if (label.startsWith('Avenida de la Constitución')) street = args; return text(label, ...args); };
+    drawNavigation(cv, active, { location }, 1, 1000, ui);
+    const badge = require('../../native/javi-carlab/navigation-layout').etaTraffic();
+    assert.equal(street[0], carX);
+    assert(street[1] - 23 > badge.y + badge.h + 12);
+});
+
+test('the main map uses BMW heading at rest, tracks without GNSS in gray and blends into the returning fix', t => {
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    ui.state.orientation = 'north';
+    const moving = at => ({ speed: 72, heading: 90, headingSampledAt: at, speedSampledAt: at });
+    const gps = { ...moving(1000), speed: 0, location, positionSampledAt: 1000 };
+    ui.update(nav, gps, true, 1000);
+    assert.equal(ui.state.bearing, 90);
+    ui.update(nav, moving(2000), true, 2000);
+    assert(ui.state.positionEstimated && ui.state.visualLocation.longitude > location.longitude);
+    assert.equal(ui.state.location, undefined);
+    assert(ui.animating(2000));
+    const cv = new Recorder(1960, 520), triangle = cv.triangle.bind(cv), text = cv.text.bind(cv);
+    const colors = [], labels = [];
+    cv.triangle = (points, ...inks) => { colors.push(...inks.filter(Boolean)); return triangle(points, ...inks); };
+    cv.text = (label, ...args) => { labels.push(label); return text(label, ...args); };
+    drawNavigation(cv, nav, moving(2000), 1, 2000, ui);
+    assert(colors.some(c => Array.isArray(c) && c.slice(0, 3).every(v => v === c[0]) && c[0] > 80));
+    assert(!colors.includes('#FFC069'));
+    assert(!labels.some(label => String(label).includes('GPS')));
+    const estimate = ui.state.visualLocation;
+    const recovered = { latitude: estimate.latitude, longitude: estimate.longitude + .0002 };
+    const real = { ...moving(3000), location: recovered, positionSampledAt: 3000 };
+    ui.update(nav, real, true, 3000);
+    assert.equal(ui.state.positionEstimated, false);
+    assert(Math.abs(ui.state.visualLocation.longitude - estimate.longitude) < 1e-9);
+    colors.length = 0;
+    drawNavigation(cv.reset(), nav, real, 1, 3000, ui);
+    assert(colors.includes('#FFC069'));
+    ui.update(nav, real, true, 3650);
+    assert.equal(ui.state.visualLocation.longitude, recovered.longitude);
+});
+
+test('following speed changes only secondary detail at a fixed scale and manual exploration restores it', t => {
+    const { markers, hits } = require('../../native/javi-carlab/navigation-scene');
+    const { viewport } = require('../../native/javi-carlab/navigation-layout');
+    const streets = [], places = [];
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        streetNames: () => streets, localPois: () => places, status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    ui.state.orientation = 'heading';
+    const vehicle = { location, speed: 0 };
+    ui.update(nav, vehicle, true, 1000);
+    ui.activate('zoom-in');
+    for (let now = 1100; now <= 3500; now += 100) ui.update(nav, vehicle, true, now);
+    ui.state.camera.zoom = 16.72;
+    const box = viewport(ui.state), projection = cameraProjection(ui.state.camera);
+    const point = (x, y) => geo(...projection.toWorld([box.x + x, box.y + y]), ui.state.camera.zoom);
+    for (const [id, kind, y, shield] of [['Calle cercana', 'local', 151, false], ['AP-7', 'highway', 375, true]])
+        streets.push({ id, text: id, kind, shield, points: [point(570, y), point(870, y)] });
+    places.push({ id: 'parking', name: 'Aparcamiento', category: 11040, ...point(595, 225) },
+        { id: 'charge', name: 'Cargador', category: 13000, ...point(760, 225) },
+        { id: 'exit', name: 'Salida 62 · AP-7', category: 219, exitNumber: '62', ...point(895, 265) });
+    const labels = [], cv = new Recorder(1960, 560);
+    const text = cv.text.bind(cv);
+    cv.text = (value, ...args) => { labels.push(value); return text(value, ...args); };
+    const draw = now => {
+        labels.length = 0;
+        drawNavigation(cv.reset(), nav, vehicle, 1, now, ui);
+        return new Set(labels);
+    };
+    assert.ok(draw(3500).has('Calle cercana'));
+    assert.ok(hits(ui.state, places).some(hit => hit.id === 'local-poi:parking'));
+    vehicle.speed = 115;
+    for (let now = 3600; now <= 3900; now += 100) ui.update(nav, vehicle, true, now);
+    const reduced = markers(ui.state, places).find(marker => marker.id === 'parking');
+    assert.ok(reduced && reduced.opacity < 1 && reduced.opacity > 0);
+    for (let now = 4000; now <= 5700; now += 100) ui.update(nav, vehicle, true, now);
+    const cruise = draw(5700);
+    assert.equal(ui.state.camera.zoom, 16.72);
+    assert.ok(cruise.has('AP-7') && !cruise.has('Calle cercana'));
+    assert.deepEqual(markers(ui.state, places).map(marker => marker.id), ['charge', 'exit']);
+    assert.ok(!hits(ui.state, places).some(hit => hit.id === 'local-poi:parking'));
+    for (let now = 5800; now <= 6300; now += 100) ui.update(nav, { location }, true, now);
+    assert.deepEqual(markers(ui.state, places).map(marker => marker.id), ['charge', 'exit']);
+    ui.touch('down', box.x + 820, box.y + 170);
+    ui.touch('move', box.x + 839, box.y + 171);
+    ui.touch('up', box.x + 839, box.y + 171);
+    assert.equal(ui.state.follow, false);
+    assert.deepEqual(markers(ui.state, places).map(marker => marker.id), ['parking', 'charge', 'exit']);
+    ui.activate('center');
+    ui.update(nav, { location, speed: 115 }, true, 6400);
+    for (let now = 6500; now <= 8300; now += 100) ui.update(nav, { location, speed: 8 }, true, now);
+    assert.deepEqual(markers(ui.state, places).map(marker => marker.id), ['parking', 'charge', 'exit']);
 });
 
 test('camera moves smoothly between orientations and keeps manual zoom until recentered', t => {
@@ -556,10 +1360,13 @@ test('BMW map draws first and adds the verified roofs to both camera modes', (t)
     bmw.update(camera, true, 300);
     const detail = child.requests[1];
     assert.equal(detail.models, true);
+    assert.deepEqual(detail.modelCamera, camera, 'the model query uses the camera that draws the map');
+    assert.equal(detail.modelPackets, true);
+    const { packModelMeshes } = require('../../native/javi-carlab/navigation-model-packet');
     const east = Math.round(location.longitude / degrees), north = Math.round(location.latitude / degrees);
     const models = [{ points: [[east, north, 1700], [east + 3000, north, 1700], [east, north + 3000, 1700]],
         indices: [0, 1, 2] }];
-    child.emit('message', { seq: detail.seq, version: 'test', tiles: [], models });
+    child.emit('message', { seq: detail.seq, version: 'test', tiles: [], models: packModelMeshes(models) });
     bmw.draw(cv.reset(), false);
     const roof = pack([232, 237, 239, 255]);
     assert.ok(cv.words().length > ground, 'adds the elevated roof to the frame');
@@ -572,6 +1379,13 @@ test('BMW map draws first and adds the verified roofs to both camera modes', (t)
     bmw.draw(cv.reset(), false);
     assert.ok(cv.words().includes(roof), 'the overhead view uses the real roof outline at ground level');
     assert.equal(child.requests.at(-1).models, true);
+
+    bmw.update({ ...camera, perspective: false }, true, 62000);
+    const renewal = child.requests.at(-1);
+    assert.notEqual(renewal, planar);
+    child.emit('message', { seq: renewal.seq, version: 'test', tiles: [], models: ['bad packet'] });
+    bmw.draw(cv.reset(), false);
+    assert.ok(cv.words().includes(roof), 'a malformed packet leaves the last valid roof in the frame');
 });
 
 test('BMW map prepares while AA is visible and draws on the first frame after switching', async (t) => {

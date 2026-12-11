@@ -226,6 +226,21 @@ class Recorder {
         }
         return this;
     }
+    /** Fill depth-ordered triangles, each with a packed solid colour. */
+    solidTriangles(faces) {
+        if (!faces.length) return this;
+        this._grow(2 + faces.length * 9);
+        const f = this.f, u = this.u;
+        let i = this.n;
+        u[i++] = OP.TRIS; u[i++] = faces.length;
+        for (const { a, b, c, color } of faces) {
+            f[i++] = a[0]; f[i++] = a[1]; u[i++] = color;
+            f[i++] = b[0]; f[i++] = b[1]; u[i++] = color;
+            f[i++] = c[0]; f[i++] = c[1]; u[i++] = color;
+        }
+        this.n = i;
+        return this;
+    }
     /** Fill a triangle with interpolated colours at its vertices. */
     triangle(points, first, second = first, third = first) {
         this._grow(11);

@@ -1,5 +1,11 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.85
+
+- Nuevos avisos de retención y radar en el mapa BMW principal, con las previsiones de llegada separadas. La velocidad actual y el límite tienen el mismo diámetro.
+- El guiado conserva el último trazado confirmado de la ruta activa. El mapa emplea el rumbo BMW y admite una estimación acotada con flecha gris si se pierde el GPS.
+- La cartografía amplía coberturas y rótulos locales. Las pruebas visuales y de funcionamiento son locales. Quedan la presentación y las señales durante un guiado en el i4. [Seguimiento cartográfico](MAP_RENDERING_QUALITY_TRACKER.md).
+
 ## Versión de prueba 0.2.84
 
 - El mapa principal conserva mejor los nombres al girar y muestra nombres de calles en curvas, escudos repetidos a lo largo de vías extensas y rótulos dentro de parques y masas de agua de BMW.

@@ -55,7 +55,10 @@ test('ETA shows CarLauncher actions and reads arrival time and zero battery from
         b.y >= eta.y && b.y < eta.y + eta.h);
     assert.deepEqual(actions.map((b) => [b.id, b.h]), [['stop', 46], ['add-stop-search', 46], ['route-panel', 46]]);
     assert(actions.every((b) => b.x + b.w <= eta.x + eta.w && b.y + b.h <= eta.y + eta.h));
-    assert.deepEqual(r.ui.state.buttons.filter((b) => b.id === 'settings').map((b) => [b.w, b.h]), [[60, 60]]);
+    const toolbar = layout.toolbar(true);
+    assert.equal(eta.x, toolbar.x + toolbar.inset);
+    const assistant = r.ui.state.buttons.find(b => b.id === 'assistant');
+    assert(assistant.y + assistant.h < eta.y);
     for (const label of ['1 h y 6 min', '92 km - ', '00:42', '0 %']) assert(labels.includes(label), label);
     delete r.nav.energy;
     labels.length = 0;
@@ -74,6 +77,44 @@ test('ETA shows CarLauncher actions and reads arrival time and zero battery from
     r.tap('route-panel');
     assert.equal(r.ui.state.panel, 'route');
     assert.equal(r.sent[1].action, 'itinerary');
+});
+
+test('Traffic bubble preserves arrival time, fits long delays and leaves room around the battery', (t) => {
+    const r = rig(); t.after(() => r.ui.close());
+    const eta = layout.eta(), badge = layout.etaTraffic(), cv = new Recorder(1960, 520), labels = new Map();
+    const text = cv.text.bind(cv), triangle = cv.triangle.bind(cv), amber = [];
+    cv.text = (label, ...args) => { labels.set(label, args); return text(label, ...args); };
+    cv.triangle = (points, color, ...args) => {
+        if (color === '#FFCF76') amber.push(points);
+        return triangle(points, color, ...args);
+    };
+    Object.assign(r.nav, { state: 'active', destinations: [{ final: true, metres: 92000, seconds: 3960 }],
+        energy: { source: 'bmw', destinationSoc: 17 } });
+    r.receive({});
+    for (const theme of ['day', 'night']) {
+        r.nav.theme = theme;
+        delete r.nav.traffic;
+        controls(cv.reset(), r.ui, r.nav);
+        const time = labels.get('1 h y 6 min'), battery = labels.get('17 %');
+        for (const [seconds, delay] of [[420, '+7 min'], [8100, '+2 h y 15 min']]) {
+            labels.clear(); amber.length = 0;
+            r.nav.traffic = { status: 'heavy', detail: 'queue', delaySeconds: seconds };
+            controls(cv.reset(), r.ui, r.nav);
+            assert.deepEqual(labels.get('1 h y 6 min'), time);
+            assert.deepEqual(labels.get('17 %'), battery);
+            const [labelX, labelY, , labelColor] = labels.get('Retención');
+            const [secondX, secondY] = labels.get('en ruta');
+            const [delayX, delayY, size, delayColor, font] = labels.get(delay);
+            assert.equal(labelX, secondX); assert.equal(labelX, delayX);
+            assert.equal(labelColor, '#F5F8FF'); assert.equal(delayColor, '#FFCF76'); assert.equal(font.font, 'bold');
+            assert(secondY - labelY >= 20 && delayY - secondY >= 35);
+            assert(delayX + cv.textWidth(delay, size, font) <= badge.x + badge.w - 16);
+            assert(amber.length === 1 && amber[0].every(([x]) => x < labelX - 10));
+            assert(badge.x + badge.w > eta.x + eta.w + 100);
+            assert(badge.x - 6 - (time[0] + cv.textWidth('1 h y 6 min', time[2])) >= 16);
+            assert(eta.y + 55 - (badge.y + badge.h + 12) >= 18);
+        }
+    }
 });
 
 test('reopening the active route shows remaining distance, arrival battery and completed stops', t => {

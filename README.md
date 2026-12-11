@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.85 · Retenciones, radares y continuidad del mapa BMW
+
+En la fuente `javimagro/carlauncher` de **MGU Store**, abre **Tags → Comprobar ahora** y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.85**. El mapa principal muestra los avisos rediseñados, conserva el trazado confirmado durante el guiado y usa el rumbo BMW. Para volver atrás, instala la app y el motor 0.2.84. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.85).
+
 ## 0.2.64 · Navegación, radares y recuperación de foco
 
 Elige la flecha 3D, el i4 en perspectiva o el coche cenital en **Ajustes → Navegación → Vehículo en el mapa**. La selección se aplica al mapa BMW y al cuadro. El cartel de radar se recoloca cuando se abre una maniobra o una lista. En Android Auto se aprovecha el margen libre de la proyección. El arranque carga los recursos gráficos al necesitarlos y las tarjetas cancelan el trabajo al perder el foco. [Auditoría y comparativas](AUDITORIA-INTEGRAL-MGU21-2026-12.md) · [Descargas](https://github.com/javimagro/carlauncher/releases/tag/v0.2.64)

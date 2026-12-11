@@ -68,14 +68,15 @@ async function main() {
         const energyReferences = new Map();
         const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
             'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'voz-activa', 'voz-silenciada', 'guiado-noche',
-            'guiado-sin-bateria', 'guiado-trafico-prueba', 'guiado-corte-prueba-noche',
-            'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-cargadores', 'radar-bmw-teclado', 'radar-aa-noche', 'radar-aa-completo', 'radar-aa-controles'];
+            'guiado-sin-bateria', 'guiado-fluido-prueba', 'guiado-fluido-prueba-noche', 'guiado-trafico-prueba', 'guiado-retencion-prueba', 'guiado-atasco-prueba-noche', 'guiado-corte-prueba-noche',
+            'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-retencion', 'radar-bmw-retencion-noche',
+            'radar-bmw-cargadores', 'radar-bmw-teclado', 'radar-aa-noche', 'radar-aa-completo', 'radar-aa-controles'];
         const realStatus = ui.tiles.status, realDraw = ui.tiles.draw;
         const fixture = await previewFixture();
         for (const scenario of scenarios) {
             ui.drawerMotion.reset();
             Object.assign(nav, { state: 'inactive', points: [], route: null, preview: undefined, instruction: null,
-                destinations: [], segments: [], presentation: undefined, energy: undefined, traffic: undefined });
+                destinations: [], segments: [], presentation: undefined, energy: undefined, traffic: undefined, currentRoad: '' });
             ui.tiles.status = realStatus; ui.tiles.draw = realDraw;
             data.roadAlert = data.aaUi = undefined;
             ui.state.offset = 0; ui.state.routeFocus = null; ui.state.pointCard = undefined; ui.state.routePage = 'summary'; ui.state.camera = Object.assign({ zoom: 16 }, point); ui.state.follow = true; data.toast = undefined;
@@ -101,10 +102,14 @@ async function main() {
             if (scenario.startsWith('guiado')) {
                 nav.state = 'active'; nav.points = [point, { latitude: point.latitude + .001, longitude: point.longitude + .001 }];
                 nav.instruction = { kind: 'intersection', direction: 'RIGHT', road: 'Vía de prueba', metres: 200, exit: null };
+                nav.currentRoad = 'Calle del Prado';
                 nav.destinations = [{ final: true, metres: 92000, seconds: 3960 }]; nav.segments = [{ name: 'Destino de prueba' }];
                 nav.at = new Date(2026, 0, 1, 21, 36).getTime();
                 if (scenario !== 'guiado-sin-bateria') nav.energy = { source: 'bmw', destinationSoc: 17 };
+                if (scenario.startsWith('guiado-fluido-prueba')) nav.traffic = { key: '80:3', status: 'free' };
                 if (scenario === 'guiado-trafico-prueba') nav.traffic = { key: '80:3', status: 'slow', delaySeconds: 420 };
+                if (scenario === 'guiado-retencion-prueba') nav.traffic = { key: '80:3', status: 'heavy', delaySeconds: 420, detail: 'queue' };
+                if (scenario === 'guiado-atasco-prueba-noche') nav.traffic = { key: '80:3', status: 'heavy', delaySeconds: 900, detail: 'jam' };
                 if (scenario === 'guiado-corte-prueba-noche') nav.traffic = { key: '80:3', status: 'blocked' };
             }
             const routeExample = ['ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante'].includes(scenario);
@@ -141,9 +146,19 @@ async function main() {
                     }
                 };
                 if (scenario.indexOf('radar-') === 0) data.roadAlert = { kind: 'fixed_speed_camera', limit: 90, speed: night ? 94 : 82, metres: 320, speeding: night };
-                if (scenario === 'radar-bmw-giro') {
+                if (scenario === 'radar-bmw-giro' || scenario.startsWith('radar-bmw-retencion')) {
                     nav.state = 'active';
                     nav.instruction = { kind: 'intersection', direction: 'RIGHT', road: 'Vía de prueba', metres: 200 };
+                }
+                if (scenario.startsWith('radar-bmw-retencion')) {
+                    nav.points = [point, { latitude: point.latitude + .001, longitude: point.longitude + .001 }];
+                    nav.currentRoad = 'Calle del Prado';
+                    nav.destinations = [{ final: true, metres: 92000, seconds: 3960 }];
+                    nav.at = new Date(2026, 0, 1, 21, 36).getTime();
+                    nav.energy = { source: 'bmw', destinationSoc: 17 };
+                    nav.traffic = { key: '80:3', status: 'heavy', delaySeconds: night ? 8100 : 420, detail: 'queue' };
+                    data.roadAlert = { kind: night ? 'average_speed_camera' : 'fixed_speed_camera',
+                        limit: night ? 120 : 80, speed: night ? 108 : 72, metres: 280, speeding: false };
                 }
                 if (scenario === 'radar-bmw-cargadores' || scenario === 'radar-bmw-teclado') {
                     ui.state.panel = 'search'; ui.state.searchKind = 'chargers'; ui.state.keyboard = scenario === 'radar-bmw-teclado';

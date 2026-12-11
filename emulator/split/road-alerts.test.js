@@ -32,30 +32,72 @@ test('road and direction proof excludes opposite flow, passed cameras, parallels
     assert.equal(detect(indexRegion([base], [camera(120, 10, null)]), xy(30), 90), null);
 });
 
-test('BMW radar follows occupied map panels and moves into the narrow free area beside the keyboard', () => {
+test('BMW radar shares the width and position of the top stack throughout map movement', () => {
     const { map, viewport } = require('../../native/javi-carlab/drivehub-state');
     const layout = require('../../native/javi-carlab/navigation-layout');
-    const { bmwBox } = require('../../native/javi-carlab/road-alert-view');
-    const state = { panel: 'none', keyboard: false, buttons: [] }, ui = { state };
+    const { bmwBox, bmwRadarBounds } = require('../../native/javi-carlab/road-alert-view');
+    const state = { panel: 'none', keyboard: false, quickDestinations: [{}, {}, {}] }, ui = { state };
     const panel = layout.panel(state);
     const overlaps = (a,b) => a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
-    state.buttons = [{ x: panel.x, y: panel.y, w: 440, h: 52 }];
-    const free = bmwBox(ui);
-    assert.ok(free.y >= panel.y + 52 && free.x === panel.x);
-    const turn = { x: panel.x, y: panel.y, w: 560, h: 88 };
-    state.roadAlertObstacles = [turn,layout.eta()];
-    const active = bmwBox(ui);
-    assert.ok(active.y > free.y);
-    assert.ok(!overlaps(active, turn) && !overlaps(active, layout.eta()));
+    const free = bmwBox(ui, { state: 'inactive' });
+    assert.deepEqual(free, { x: panel.x, y: panel.y + 58 + 3 * 57 + 10 + 8, w: 420, h: 106 });
+    const nav = { state: 'active', instruction: {} };
+    const active = bmwBox(ui, nav);
+    assert.deepEqual(active, { x: panel.x, y: panel.y + 88 + 8, w: 420, h: 106 });
+    assert.ok(!overlaps(bmwRadarBounds(active), layout.eta()));
+    assert.ok(!overlaps(bmwRadarBounds(active), layout.etaTraffic()));
+    assert.equal(bmwBox(ui, { state: 'active' }).y, panel.y + 52 + 8);
+    state.buttons = [{ x: active.x, y: active.y + 4, w: active.w, h: 40 }];
+    state.camera = { zoom: 16, bearing: 128 };
+    assert.deepEqual(bmwBox(ui, nav), active);
     for (const keyboard of [false, true]) {
         state.panel = 'search'; state.keyboard = keyboard;
         const box = bmwBox(ui);
-        assert.ok(box && !overlaps(box, layout.panel(state)));
-        assert.ok(box.x >= map.x && box.y >= map.y && box.x + box.w <= map.x + map.w && box.y + box.h <= map.y + map.h);
-        assert.ok(!overlaps(box, viewport));
+        assert.ok(box);
+        const bounds = bmwRadarBounds(box);
+        assert.ok(!overlaps(bounds, layout.panel(state)));
+        assert.ok(bounds.x >= map.x && bounds.y >= map.y &&
+            bounds.x + bounds.w <= map.x + map.w && bounds.y + bounds.h <= map.y + map.h);
+        assert.ok(!overlaps(bounds, viewport));
     }
-    state.roadAlertObstacles = [map];
-    assert.equal(bmwBox(ui), null);
+});
+
+test('BMW radar fits both numbers inside equal circles and reserves the floating speed and shadow', () => {
+    const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
+    const { bmwBox, bmwRadarBounds, drawBmwRadar } = require('../../native/javi-carlab/road-alert-view');
+    const state = { panel: 'none', keyboard: false, quickDestinations: [] };
+    const profiles = [
+        ['none', false, 68, 80, 72, 'fixed_speed_camera', 'Radar fijo'],
+        ['none', false, 68, 120, 108, 'average_speed_camera', 'Radar de tramo'],
+        ['search', true, 48, 120, 108, 'red_light_camera', 'Radar de semáforo']
+    ];
+    for (const [panel, keyboard, diameter, limit, speed, kind, title] of profiles) {
+        Object.assign(state, { panel, keyboard });
+        const box = bmwBox({ state }), bounds = bmwRadarBounds(box);
+        const cv = new Recorder(1960, 572), circles = [], labels = new Map(), clips = [];
+        cv.circle = (...args) => circles.push(args);
+        cv.text = (content, ...args) => labels.set(content, args);
+        cv.clip = (...args) => clips.push(args);
+        drawBmwRadar(cv, { limit, speed, kind, metres: 280 }, box, false);
+        const [limitX, limitY, limitR] = circles.find(circle => circle[3] === '#FFFFFF');
+        const [speedX, speedY, speedR] = circles.find(circle => circle[3] === '#14243A');
+        assert.equal(limitR * 2, diameter); assert.equal(speedR * 2, diameter);
+        assert(limitX + limitR < box.x + box.w && limitY + limitR < box.y + box.h && limitY - limitR > box.y);
+        assert(speedY > limitY && speedX + speedR > box.x + box.w && speedY + speedR > box.y + box.h);
+        assert(Math.hypot(speedX - limitX, speedY - limitY) - speedR - limitR >= 12);
+        assert.equal(labels.get(title)[0], labels.get('a 280 m')[0]);
+        assert(labels.get(title)[0] - box.x >= (keyboard ? 52 : 75));
+        for (const digits of [String(limit), String(speed)]) {
+            const [, , size, , font] = labels.get(digits);
+            assert(cv.textWidth(digits, size, font) < diameter - 10);
+        }
+        assert(labels.get('km/h')[1] > labels.get(String(speed))[1]);
+        for (const [x, y, r] of circles.filter(c => c[2] >= speedR)) {
+            assert(x + r <= bounds.x + bounds.w && y + r <= bounds.y + bounds.h);
+        }
+        drawBmwRadar(cv, { limit, speed, kind, metres: 280 }, box, false, .6);
+        assert.deepEqual(clips, [[bounds.x, bounds.y, bounds.w, bounds.h]]);
+    }
 });
 
 test('packaged ODbL catalog reads Madrid roads and reports no coverage outside catalog', t => {

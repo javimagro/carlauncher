@@ -2,11 +2,91 @@
 
 const path = require('path');
 const { tileId, tileOrigin } = require('./cockpit-nds-tiles');
-const { localPoiStyles } = require('./map-style');
+const { localPoiStyle } = require('./map-style');
+const { distance } = require('./navigation-model');
+const { world } = require('./navigation-map');
+const { containsSurface } = require('./navigation-surface-labels');
 
 const degrees = 360 / 0x100000000;
 const cellSize = 1 << 18;
 const maxCells = 12;
+
+function scenicKind(name) {
+    const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+        .replace(/^(?:(?:el|la|los|las|les|es|sa|ses)\s+|[ls]['’])/, '');
+    if (/^mirad(?:or|ouro)(?:\s|$)/.test(place)) return 'viewpoint';
+    if (/^(?:playas?|platges|platja|platgetes|playeta)(?:\s|$)/.test(place)) return 'beach';
+    if (/^(?:cala|cales|calo|caleta)(?:\s|$)/.test(place)) return 'cove';
+}
+
+function maritimeKind(name) {
+    const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (/^(?:puerto|port|marina|darsena|embarcadero)(?:\s|$)/.test(place)) return 'harbor';
+    if (/^(?:real |reial )?club (?:nautic[oa]?|maritim[oa]?|de mar|de regatas)\b/.test(place)) return 'nautical-club';
+}
+
+function motorwayExit(name) {
+    const numbered = /^(.*\S),\s*(\d{1,4}(?:-?[A-Z]{1,3}| (?:NORTE|SUR|ESTE|OESTE))?|(?:NORTE|SUR|ESTE|OESTE)\s*\d{1,4})$/i.exec(name);
+    if (numbered) return { name: 'Salida ' + numbered[2] + ' · ' + numbered[1], exitNumber: numbered[2] };
+    const unnamed = /^HIGHWAY EXIT\s+(.+)$/i.exec(name);
+    if (unnamed) return { name: /^\d+$/.test(unnamed[1]) ? 'Salida de autovía' : 'Salida · ' + unnamed[1], exitNumber: '' };
+}
+
+function mergeCommercialAliases(points) {
+    const commerce = new Map(), result = [];
+    for (const point of points) {
+        if (localPoiStyle(point).glyph !== 'shopping') {
+            result.push(point);
+            continue;
+        }
+        const name = point.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+            .replace(/\./g, ' ').replace(/\s+/g, ' ').trim()
+            .replace(/^(?:(?:centro|centre|parque|parc) comercial|c c) /, '');
+        if (!commerce.has(name)) commerce.set(name, []);
+        const grouped = commerce.get(name), same = grouped.findIndex(other => distance(other, point) <= 100);
+        if (same < 0) grouped.push(point);
+        else if (point.id < grouped[same].id) grouped[same] = point;
+    }
+    for (const sites of commerce.values()) result.push(...sites);
+    return result;
+}
+
+function amusementParkSurfaces(tiles, keys) {
+    const surfaces = new Map();
+    for (const [key, { terrain }] of tiles) {
+        if (!keys.includes(key)) continue;
+        const parks = terrain.filter(mesh => mesh.kind === 'amusementPark');
+        if (parks.length) surfaces.set(key, parks);
+    }
+    return surfaces;
+}
+
+function amusementParkName(name) {
+    return name.normalize('NFD').toLowerCase().replace(/[\u0300-\u036f\s.'’()-]/g, '');
+}
+
+function confirmAmusementParks(points, surfaces) {
+    if (!points.some(point => point.category === 20060)) return points;
+    const aliases = new Map(), projected = new Map(), step = cellSize * degrees;
+    return points.filter(point => {
+        if (point.category !== 20060) return true;
+        const key = tileId(13, Math.floor(point.longitude / step), Math.floor(point.latitude / step));
+        const parks = surfaces.get(key);
+        if (!parks) return false;
+        if (!projected.has(key)) projected.set(key, parks.map(park => ({
+            points: park.points.map(vertex => ({ mercator: world(vertex, 0) }))
+        })));
+        const position = world(point, 0);
+        if (!projected.get(key).some(park => containsSurface(park, position))) return false;
+
+        const name = amusementParkName(point.name);
+        if (!aliases.has(name)) aliases.set(name, []);
+        const nearby = aliases.get(name);
+        if (nearby.some(other => distance(other, point) <= 75)) return false;
+        nearby.push(point);
+        return true;
+    });
+}
 
 function decodePois(buffer, keys, member) {
     const cells = new Map(keys.map(key => [key, []]));
@@ -15,15 +95,31 @@ function decodePois(buffer, keys, member) {
         if (at + 8 > buffer.length) throw Error('NDS POI header');
         const id = buffer.readUInt32LE(at), size = buffer.readUInt32LE(at + 4);
         at += 8;
-        if (!id || size < 13 || size > 212 || at + size > buffer.length) throw Error('NDS POI record');
-        const category = buffer.readUInt32LE(at), east = buffer.readInt32LE(at + 4), north = buffer.readInt32LE(at + 8);
-        const style = localPoiStyles[category];
+        if (!id || size < 13 || size > 220 || at + size > buffer.length) throw Error('NDS POI record');
+        const code = buffer.readUInt32LE(at), category = code & 0x7fffffff;
+        const east = buffer.readInt32LE(at + 4), north = buffer.readInt32LE(at + 8);
+        const hasAccess = code >= 0x80000000;
+        if (hasAccess && (category !== 219 || size < 21) || !hasAccess && size > 212) throw Error('NDS POI record');
         const key = tileId(13, Math.floor(east / cellSize), Math.floor(north / cellSize));
         const cell = cells.get(key);
         if (!cell || Math.abs(north) >= 0x40000000) throw Error('NDS POI coordinates');
-        const name = buffer.toString('utf8', at + 12, at + size).trim();
-        if (style && name && name.length <= 120 && !/[\x00-\x1f\x7f\ufffd]/.test(name)) {
-            cell.push({ id: member + ':' + id + ':' + style.type, category, name, latitude: north * degrees, longitude: east * degrees });
+        const name = buffer.toString('utf8', at + (hasAccess ? 20 : 12), at + size).trim();
+        if (name && name.length <= 120 && !/[\x00-\x1f\x7f\ufffd]/.test(name)) {
+            const point = { category, name, latitude: north * degrees, longitude: east * degrees };
+            if (category === 219) Object.assign(point, motorwayExit(name));
+            if (hasAccess) {
+                const tile = buffer.readUInt32LE(at + 12), link = buffer.readUInt32LE(at + 16);
+                if (tile >= 0x20000000 && tile < 0x40000000 && link < 32768) point.exitAccess = { tile, id: link };
+            }
+            const scenic = category === 21090 && scenicKind(name);
+            if (scenic) point.scenic = scenic;
+            const maritime = category === 20070 && maritimeKind(name);
+            if (maritime) point.maritime = maritime;
+            const style = localPoiStyle(point);
+            if (style) {
+                point.id = member + ':' + id + ':' + style.type;
+                cell.push(point);
+            }
         }
         at += size;
     }
@@ -61,13 +157,13 @@ function createLocalPoiSource(run) {
             for (const key of keys) {
                 for (const item of cache.get(member + ':' + key) || []) {
                     const old = selected.get(item.id);
-                    if (!old || localPoiStyles[item.category].priority > localPoiStyles[old.category].priority)
+                    if (!old || localPoiStyle(item).priority > localPoiStyle(old).priority)
                         selected.set(item.id, item);
                 }
             }
         }
-        return Array.from(selected.values());
+        return mergeCommercialAliases(selected.values());
     };
 }
 
-module.exports = { createLocalPoiSource, decodePois, maxCells };
+module.exports = { createLocalPoiSource, decodePois, amusementParkSurfaces, amusementParkName, confirmAmusementParks, maxCells };

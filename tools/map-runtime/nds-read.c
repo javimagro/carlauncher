@@ -190,6 +190,47 @@ static int read_blobs(sqlite3 *db, int count, char **args, const char *sql, int 
     return ok;
 }
 
+static int read_routing(sqlite3 *db, int count, char **args, int with_levels) {
+    const char *base_sql = "SELECT m.ndsData,a.ndsData,a.nameAttributeLayer FROM routingTileTable m "
+        "JOIN routingAuxTileTable a USING(id) "
+        "WHERE m.id=?1 AND m.versionId=a.versionId AND length(m.ndsData)>2 AND length(a.ndsData)>2";
+    const char *levels_sql = "SELECT m.ndsData,a.ndsData,a.nameAttributeLayer,a.guidanceAttributeLayer FROM routingTileTable m "
+        "JOIN routingAuxTileTable a USING(id) "
+        "WHERE m.id=?1 AND m.versionId=a.versionId AND length(m.ndsData)>2 AND length(a.ndsData)>2";
+    sqlite3_stmt *tile = NULL;
+    if (count < 1 || count > 4) return 0;
+    const int has_levels = with_levels && sqlite3_prepare_v2(db, levels_sql, -1, &tile, NULL) == SQLITE_OK;
+    int ok = has_levels || sqlite3_prepare_v2(db, base_sql, -1, &tile, NULL) == SQLITE_OK;
+    size_t written = 0;
+    for (int i = 0; ok && i < count; ++i) {
+        char *end;
+        const long long id = strtoll(args[i], &end, 10);
+        if (end == args[i] || *end || id < (1LL << 29) || id >= (1LL << 30)) { ok = 0; break; }
+        sqlite3_bind_int64(tile, 1, id);
+        const int step = sqlite3_step(tile);
+        if (step == SQLITE_ROW) {
+            const size_t topology = (size_t)sqlite3_column_bytes(tile, 0);
+            const size_t geometry = (size_t)sqlite3_column_bytes(tile, 1);
+            const size_t names = (size_t)sqlite3_column_bytes(tile, 2);
+            const size_t levels = has_levels ? (size_t)sqlite3_column_bytes(tile, 3) : 0;
+            unsigned char length[12];
+            const size_t fields = with_levels ? 12 : 8;
+            put32(length, (uint32_t)topology);
+            put32(length + 4, (uint32_t)geometry);
+            put32(length + 8, (uint32_t)names);
+            ok = write_header((uint32_t)id, fields + topology + geometry + names + levels, &written) &&
+                fwrite(length, 1, fields, stdout) == fields &&
+                fwrite(sqlite3_column_blob(tile, 0), 1, topology, stdout) == topology &&
+                fwrite(sqlite3_column_blob(tile, 1), 1, geometry, stdout) == geometry &&
+                (!names || fwrite(sqlite3_column_blob(tile, 2), 1, names, stdout) == names) &&
+                (!levels || fwrite(sqlite3_column_blob(tile, 3), 1, levels, stdout) == levels);
+        } else if (step != SQLITE_DONE) ok = 0;
+        if (sqlite3_reset(tile) != SQLITE_OK) ok = 0;
+    }
+    sqlite3_finalize(tile);
+    return ok;
+}
+
 static int read_trees(sqlite3 *db) {
     const char *sql = "SELECT spatialSubTreeId,spatialTreeBlob FROM spatialSubTreeTable ORDER BY spatialSubTreeId LIMIT 256";
     sqlite3_stmt *rows = NULL;
@@ -255,16 +296,76 @@ static sqlite3_int64 poi_morton(int32_t east, int32_t north) {
     return code > INT64_MAX ? INT64_MIN + (sqlite3_int64)(code & INT64_MAX) : (sqlite3_int64)code;
 }
 
+static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 high, size_t *written) {
+    if (sqlite3_bind_int64(rows, 1, low) != SQLITE_OK || sqlite3_bind_int64(rows, 2, high) != SQLITE_OK) return 0;
+    const int has_link_column = sqlite3_column_count(rows) == 5;
+    int rc;
+    while ((rc = sqlite3_step(rows)) == SQLITE_ROW) {
+        sqlite3_int64 id = sqlite3_column_int64(rows, 0);
+        uint64_t coordinate = (uint64_t)sqlite3_column_int64(rows, 2);
+        const unsigned char *name = sqlite3_column_text(rows, 3);
+        int size = sqlite3_column_bytes(rows, 3);
+        if (id <= 0 || id > UINT32_MAX || !name || size < 1 || size > 200) continue;
+        uint32_t category = (uint32_t)sqlite3_column_int(rows, 1);
+        uint64_t access = has_link_column ? (uint64_t)sqlite3_column_int64(rows, 4) : 0;
+        unsigned char payload[20];
+        size_t bytes = 12;
+        if (access) {
+            // The high bit marks the two routing IDs that precede the exit name.
+            category |= UINT32_C(0x80000000);
+            put32(payload + 12, (uint32_t)(access >> 16));
+            put32(payload + 16, (uint32_t)(access & UINT32_C(0xffff)));
+            bytes = sizeof(payload);
+        }
+        put32(payload, category);
+        put32(payload + 4, morton_axis(coordinate));
+        put32(payload + 8, morton_axis(coordinate >> 1));
+        if (!write_header((uint32_t)id, bytes + (size_t)size, written) ||
+            fwrite(payload, 1, bytes, stdout) != bytes ||
+            fwrite(name, 1, (size_t)size, stdout) != (size_t)size) return 0;
+    }
+    return rc == SQLITE_DONE && sqlite3_reset(rows) == SQLITE_OK;
+}
+
+#define POI_COLUMNS \
+    "SELECT poiId,catId,mortonCode," \
+    "(SELECT nameString FROM poiNameStringCollTable n WHERE n.poiId=p.poiId " \
+    "AND n.nameStringRelationType=6 AND n.nameStringUsageType=2 ORDER BY n.seqNr LIMIT 1) "
+#define POI_CELL "FROM poiTable p WHERE mortonCode BETWEEN ?1 AND ?2 "
+#define POI_BY_CELL POI_COLUMNS POI_CELL
+#define POI_EXITS "AND catId=219 ORDER BY mortonCode,poiId LIMIT 12"
+
 static int read_pois(sqlite3 *db, int count, char **args) {
-    const char *sql =
-        "SELECT poiId,catId,mortonCode,"
-        "(SELECT nameString FROM poiNameStringCollTable n WHERE n.poiId=p.poiId "
-        "AND n.nameStringRelationType=6 AND n.nameStringUsageType=2 ORDER BY n.seqNr LIMIT 1) "
-        "FROM poiTable p WHERE mortonCode BETWEEN ?1 AND ?2 "
+    const char *sql = POI_BY_CELL
         "AND catId IN (11020,11030,11040,12000,13000,14010,14030,14050,14060,14080,15030,16020,"
         "20020,20040,20050,20070,21060,21070,21090) ORDER BY mortonCode LIMIT 128";
-    sqlite3_stmt *rows = NULL;
-    int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK;
+    // In this product 17020 includes individual shops and entrances. Only a
+    // parent record represents the commercial site for the overview.
+    const char *commercial_sql = POI_BY_CELL
+        "AND catId=17020 AND EXISTS(SELECT 1 FROM poiRelationTable r WHERE r.parentPoiId=p.poiId AND r.relationType=0) "
+        "AND NOT EXISTS(SELECT 1 FROM poiRelationTable r WHERE r.childPoiId=p.poiId AND r.relationType=0) "
+        "ORDER BY mortonCode LIMIT 8";
+    // Keep this mixed leisure category separate from the primary POI budget.
+    // The map checks membership in the matching BMD surface before labelling it.
+    const char *leisure_sql = POI_BY_CELL
+        "AND catId=20060 ORDER BY mortonCode,poiId LIMIT 8";
+    const char *exit_sql = POI_COLUMNS
+        ", (SELECT CASE WHEN COUNT(*)=1 THEN MIN(tileId*65536+linkId) END FROM poiLinkAccessTable a "
+        "WHERE a.poiId=p.poiId AND tileId BETWEEN 536870912 AND 1073741823 AND linkId BETWEEN 0 AND 32767) "
+        POI_CELL POI_EXITS;
+    sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL, *exits = NULL;
+    int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK &&
+        sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK;
+    if (ok && sqlite3_prepare_v2(db, exit_sql, -1, &exits, NULL) != SQLITE_OK) {
+        sqlite3_finalize(exits);
+        exits = NULL;
+        ok = sqlite3_prepare_v2(db, POI_BY_CELL POI_EXITS, -1, &exits, NULL) == SQLITE_OK;
+    }
+    // Members without POI relationships retain the established POI list.
+    if (ok && sqlite3_prepare_v2(db, commercial_sql, -1, &commercial, NULL) != SQLITE_OK) {
+        sqlite3_finalize(commercial);
+        commercial = NULL;
+    }
     size_t written = 0;
     for (int i = 0; ok && i < count; ++i) {
         char *end, *next;
@@ -274,29 +375,23 @@ static int read_pois(sqlite3 *db, int count, char **args) {
         if (next == end + 1 || *next || y < -4096 || y >= 4096) { ok = 0; break; }
         const int32_t step = 1 << 18;
         int32_t east = (int32_t)(x * step), north = (int32_t)(y * step);
-        sqlite3_bind_int64(rows, 1, poi_morton(east, north));
-        sqlite3_bind_int64(rows, 2, poi_morton(east + (step - 1), north + (step - 1)));
-        int rc;
-        while ((rc = sqlite3_step(rows)) == SQLITE_ROW) {
-            sqlite3_int64 id = sqlite3_column_int64(rows, 0);
-            uint64_t coordinate = (uint64_t)sqlite3_column_int64(rows, 2);
-            const unsigned char *name = sqlite3_column_text(rows, 3);
-            int size = sqlite3_column_bytes(rows, 3);
-            if (id <= 0 || id > UINT32_MAX || !name || size < 1 || size > 200) continue;
-            unsigned char payload[12];
-            put32(payload, (uint32_t)sqlite3_column_int(rows, 1));
-            put32(payload + 4, morton_axis(coordinate));
-            put32(payload + 8, morton_axis(coordinate >> 1));
-            ok = write_header((uint32_t)id, sizeof(payload) + (size_t)size, &written) &&
-                fwrite(payload, 1, sizeof(payload), stdout) == sizeof(payload) &&
-                fwrite(name, 1, (size_t)size, stdout) == (size_t)size;
-            if (!ok) break;
-        }
-        if (rc != SQLITE_DONE || sqlite3_reset(rows) != SQLITE_OK) ok = 0;
+        sqlite3_int64 low = poi_morton(east, north);
+        sqlite3_int64 high = poi_morton(east + (step - 1), north + (step - 1));
+        ok = write_poi_cell(rows, low, high, &written) &&
+            (!commercial || write_poi_cell(commercial, low, high, &written)) &&
+            write_poi_cell(leisure, low, high, &written) &&
+            write_poi_cell(exits, low, high, &written);
     }
+    sqlite3_finalize(exits);
+    sqlite3_finalize(leisure);
+    sqlite3_finalize(commercial);
     sqlite3_finalize(rows);
     return ok;
 }
+#undef POI_BY_CELL
+#undef POI_EXITS
+#undef POI_CELL
+#undef POI_COLUMNS
 
 static int read_relief(sqlite3 *db, int count, char **args) {
     const char *sql =
@@ -350,6 +445,11 @@ int main(int argc, char **argv) {
         if (argc == 3 && !strcmp(argv[1], "index")) ok = read_index(db);
         else if (!strcmp(argv[1], "tiles")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT ndsData FROM bmdTileTable WHERE id=?1", 1);
+        else if (!strcmp(argv[1], "routing")) ok = read_routing(db, argc - 3, argv + 3, 0);
+        else if (!strcmp(argv[1], "routing-with-levels")) ok = read_routing(db, argc - 3, argv + 3, 1);
+        else if (argc <= 7 && !strcmp(argv[1], "routing-name-refs")) ok = read_blobs(db, argc - 3, argv + 3,
+            "SELECT a.nameAttributeLayer FROM routingAuxTileTable a JOIN routingTileTable m USING(id,versionId) "
+            "WHERE a.id=?1 AND length(a.nameAttributeLayer) BETWEEN 2 AND 524288", 0);
         else if (argc == 3 && !strcmp(argv[1], "trees")) ok = read_trees(db);
         else if (argc == 3 && !strcmp(argv[1], "map-names")) ok = read_map_names(db);
         else if (!strcmp(argv[1], "road-names")) ok = read_blobs(db, argc - 3, argv + 3,

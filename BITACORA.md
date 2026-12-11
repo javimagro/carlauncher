@@ -1,5 +1,424 @@
 # Bitácora técnica de BMWLauncher
 
+## 0.2.85 · avisos de retención y radar en el mapa principal
+
+- La retención usa una burbuja azul noche con contorno curvo, triángulo ámbar y retraso separado. Si se cruza con un nombre de calle largo en 2D, la etiqueta conserva su eje debajo del coche y baja lo necesario para poder leerse.
+- El aviso de radar conserva su posición bajo destinos o maniobra. La tarjeta principal mide 106 px de alto. El límite y la velocidad actual comparten un diámetro exterior de 68 px en el panel principal y 48 px en la variante estrecha. La posición de la velocidad y la sombra quedan reservadas en la animación y en la colocación de rótulos.
+- El simulador cubre los perfiles 1960 × 520 y 1960 × 572 con guiado, retención y radar simultáneos, velocidades de dos y tres cifras y retrasos breves y largos. Queda la observación en la MGU del i4.
+
+## Rumbo BMW y continuidad visual sin GPS
+
+- El mapa principal deducía el rumbo de desplazamientos GPS, insuficientes para orientar una flecha con el coche parado. El consumidor usa el rumbo absoluto de `Positioning.currentLocation` y conserva el cálculo entre posiciones como respaldo para el GPS. Se cotejaron los campos, instancias, acceso y permisos con el catálogo MGU21. El nuevo seguimiento usa el rumbo, la velocidad y el sentido confirmado durante una pérdida de GPS. Pinta la flecha existente en gris, indica pérdida de GPS al agotar la estimación y suaviza la recuperación próxima. Cockpit, radar y búsquedas siguen con sus fuentes anteriores.
+- La repetición local cubre rumbo en parado, paso 359° a 1°, avance medido, marcha atrás, parada, caducidad de señales y vuelta a GPS. Falta comprobar la señal de rumbo en parado y su continuidad en un túnel real.
+- La revisión visual separa el aviso de tráfico en dos líneas cortas, por encima de la tarjeta y 24 px más allá de su borde derecho. El tiempo de llegada conserva su línea y tamaño.
+
+## Ruta activa, radar y llegada en el mapa principal · rama local
+
+- La polilínea activa caducaba tras 60 s aunque el observador siguiera confirmando el mismo guiado. El mapa también la ocultaba al cargar teselas y la recortaba al área de encuadre. Se conserva la exportación validada mientras se confirma la misma ruta y se retira al cambiar de ruta, recalcular o perder el estado. El trazado se dibuja sobre la superficie de navegación durante la carga de cartografía. La última parada de un trayecto BMW identificado por su ruta puede validar el extremo cuando falta temporalmente la ficha de llegada.
+- El aviso de radar queda anclado bajo la columna de destinos o maniobra, con sus 420 px de ancho. Las fichas abiertas conservan una posición fija en el área restante. La llegada se alinea al borde visual de la barra vertical y el tráfico va en una pastilla superior. El nombre de la calle usa una pastilla centrada bajo la flecha.
+- Las regresiones automatizadas comprobaron la continuidad de la ruta, su descarte al cambiar de handle, las posiciones y la anchura del aviso, la hora y tipografía de llegada y el centrado del nombre de la calle. Las capturas son del simulador. Pendiente comprobar la exportación en el i4 cuando el mapa original sí muestra una ruta.
+
+## Uniones de los túneles en el mapa principal · rama local
+
+- Los remates translúcidos se acumulaban y marcaban los vértices del túnel. A plena visibilidad, el relleno subterráneo usa un tono atenuado uniforme. Las bocas y los cruces a distinto nivel conservan su orden.
+- En dos uniones de la A-7 en Lorca, los píxeles del centro igualaron el tono del tramo en los dos temas. Orriols coincide píxel a píxel y los cinco encuadres conservan el número de órdenes. Pasaron 869 pruebas, Node 8.16.2 y el cotejo de diez interfaces. Queda la presentación en la unidad. [Comparativas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#uniformidad-del-trazo-subterráneo).
+
+## Grosor de las vías y contornos en el horizonte · rama local
+
+- En el mapa principal, calles, enlaces y colectoras se estrechan más al alejarse dentro de la perspectiva. Las carreteras principales mantienen su grosor. Los contornos ganan ancho y opacidad de forma gradual cuando la proyección permite distinguirlos.
+- En Ondara, el trazo local en la fila 10 pasó de 2,01 a 1,55 px lógicos. Se cotejaron cinco encuadres con cartografía BMW en ambos temas. Pasaron 868 pruebas, Node 8.16.2 y el cotejo de diez interfaces. Queda validar la lectura en marcha y el coste en la unidad. [Comparativa y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#grosor-y-contornos-en-el-horizonte).
+
+## Máscara de costa con lecturas parciales · rama local
+
+- El lector identifica las teselas con miembros pendientes. El mapa principal conserva el fondo de la escala anterior y aplica el relleno marino cuando se completa la máscara de su tesela. Los polígonos BMW disponibles siguen dibujándose.
+- En Ondara, los 15 puntos comprobados de la franja del horizonte están en el mar. Una entrega parcial simulada con mallas BMW sí pintaba mar sobre calles. La corrección recuperó el color de la lectura completa en 25.654 de los 25.655 píxeles que cambiaron. Los diez controles con datos completos coinciden, y pasaron 866 pruebas, Node 8.16.2 y el cotejo de diez interfaces. [Reproducción y límites](MAP_RENDERING_QUALITY_TRACKER.md#costa-y-teselas-con-un-miembro-pendiente).
+
+## Cancelación de terreno y retorno al navegador principal · rama local
+
+- Al ocultar el mapa o invalidar una ampliación antes de usarla, el cargador avisa por secuencia y el auxiliar suelta la referencia correspondiente. La reproducción con el lector BMW de Palma devolvió una confirmación vacía al pedir el terreno después de liberarlo y conservó las órdenes del primer cuadro.
+- En 843 cuadros locales de València, Ondara y Palma no se volvió al estado de carga tras el primer mapa de cada escena. Se comprobó el callejero en capturas separadas y que el único auxiliar terminase al cerrar. Pasaron 865 pruebas, Node 8.16.2 y el cotejo de diez interfaces. Queda la medición de pantalla y memoria en el i4. [Ensayo y límites](MAP_RENDERING_QUALITY_TRACKER.md#retorno-al-mapa-y-memoria-en-una-reproducción-repetida).
+
+## Terreno pendiente al mover el navegador principal · rama local
+
+- Al mover la cámara a una zona sin teselas, un cuadro sin cobertura podía cambiar las opciones de la petición e invalidar la lectura que ya estaba en marcha. El mapa mantiene el detalle solicitado y, tras grabar el primer cuadro, puede completar una sola vez las superficies visibles pendientes con mallas que el auxiliar ya leyó.
+- En el replay BMW de Palma se incorporaron 35.820 vértices. El auxiliar devolvió la ampliación de solo terreno 34 ms después de pedirla en el PC. Pasaron 865 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Queda medir la presentación y la ocupación de caché en la unidad. [Reproducción y medidas](MAP_RENDERING_QUALITY_TRACKER.md#terreno-pendiente-tras-dibujar-una-zona-nueva).
+
+## Reutilización del terreno al renovar el mapa · rama local
+
+- El auxiliar confirma las clases completas del mismo producto NDS que ya están en caché. Si hay margen para otro paquete, puede recuperar clases que el presupuesto inicial dejó pendientes. En Palma se recuperaron 35.820 vértices y se ve más bosque con el mismo encuadre.
+- En 450 renovaciones sin cobertura nueva, las órdenes coincidieron palabra a palabra. La respuesta BMD pasó de 663.716 a 6.631 bytes en Palma. Pasaron 862 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Queda medir el uso de caché y la presentación en la unidad. [Comparativa y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-clases-de-terreno-completas).
+
+## Renovación de teselas sin repetir el dibujo · rama local
+
+- El auxiliar confirma las vías BMD ya recibidas del mismo producto y la selección Routing que sigue en caché. Los nombres se actualizan por separado. El dibujo se reutiliza cuando no cambia la geometría. Una confirmación desconocida conserva las vías visibles y provoca un reintento.
+- En 360 renovaciones con cartografía BMW de València y Lorca coincidieron las órdenes de dibujo. En PC, el p95 de recibir y dibujar con cámara fija pasó de 14,266 a 1,564 ms y de 15,185 a 0,838 ms, respectivamente. Pasaron 860 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Falta medir durante la conducción en el i4. [Tráfico IPC y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#renovaciones-de-la-misma-geometría).
+
+## Proyección de ferrocarriles y ferris · rama local
+
+- El mapa principal conserva el vértice compartido al pasar de un tramo al siguiente. Mantiene el recorte de perspectiva y la fase de las líneas discontinuas cuando salen del panel. En 2.960 poses de cuatro escenas BMW y en 780 cuadros del mapa completo coinciden todas las órdenes con la referencia.
+- El p95 de esta capa en PC baja entre el 16 % y el 23 %. El resultado del mapa completo varía según la escena. Pasaron 858 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Quedan por medir el arranque y la presentación en la unidad. [Perfil y comparación](MAP_RENDERING_QUALITY_TRACKER.md#proyección-de-ferrocarriles-y-ferris).
+
+## Medición de cuadros del mapa central · rama local
+
+- La traza opcional mide por separado el mapa, el cuadro completo de BMWLauncher y la llamada al cliente. El informe local también lee la traza nativa del Renderer 0.6.32 sin sustituir el binario. Distingue cuadros repetidos, recepciones sin dibujo y callbacks del compositor.
+- El replay con cartografía BMW produjo 108 cuadros en siete lotes. Se probaron reconexiones, escrituras que devuelven `false` y salida de la vista. Pasaron 857 pruebas, la validación del motor instalado y la carga con Node 8.16.2. Queda capturar el Renderer y comprobar la imagen visible en el i4. [Captura y análisis](MAP_RENDERING_QUALITY_TRACKER.md#medición-del-mapa-central-en-la-unidad).
+
+## Nombres de poblaciones al abrir paneles · rama local
+
+- Si BMW enlaza un municipio y un núcleo del mismo nombre, el navegador principal prueba ambos anclajes cuando hay cobertura y dibuja uno solo. El zoom conserva la preferencia al cerrar el panel. Las tres reproducciones de Silla, San Javier y Alhama de Murcia conservan el nombre en los 120 cuadros cubiertos de cada secuencia. [Captura y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#alternativa-al-cubrir-el-anclaje-de-una-población).
+- Pasaron 854 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Queda repetir la apertura y el cierre de paneles con el Renderer de la unidad.
+
+## Rótulos ante entrantes en la costa y en parques · rama local
+
+- Tres filas podían dar por válido un texto que cruzaba un hueco estrecho entre ellas. El mapa principal comprueba la cobertura de todo el rectángulo antes de pintar el rótulo. El Mar Menor queda rotulado dentro del agua, también con su margen. Las cuatro escenas locales mantienen los nombres en los 1.840 cuadros.
+- Pasaron 853 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Queda medir el coste y la estabilidad en la unidad. [Comparativa y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#comprobación-del-rectángulo-de-un-rótulo).
+
+## Coste de los rótulos de parques y agua · rama local
+
+- El navegador principal agrupa las filas que comprueba al buscar espacio para el texto. En 1.840 poses de cuatro escenas BMW, los nombres conservan su posición. En Sierra Espuña, el p95 local de la colocación de la superficie pasa de 1,710 a 0,814 ms. Pasaron 852 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Falta medir la presentación en la unidad. [Comparación en Node 8.16.2](MAP_RENDERING_QUALITY_TRACKER.md#coste-de-comprobar-el-espacio-de-los-rótulos).
+
+## Nombres de parques y agua parcialmente visibles · rama local
+
+- El mapa principal conserva el rótulo asociado a una superficie BMW cuando queda espacio para el texto aunque su anclaje esté fuera del panel. Usa el mismo recorte de perspectiva que el terreno y mantiene el rótulo en su sitio mientras siga cabiendo.
+- En cuatro reproducciones con cartografía real de BMW, el nombre se recuperó en los 100 cuadros de cada secuencia. Pasaron 851 pruebas, la carga de los módulos con Node 8.16.2 y el cotejo de diez interfaces. El coste en la MGU y las transiciones con movimiento real quedan pendientes. [Reproducciones, capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-de-superficies-al-salir-el-anclaje-del-panel).
+
+## Espacio para los cruces en los nombres de calles · rama local
+
+- El lector de cartografía BMW detecta las uniones de tres o más brazos que comparten un vértice exacto. Los rótulos del mapa principal prefieren dejar espacio en esas uniones y conservan la alternativa anterior cuando el encuadre es estrecho. Se excluyen puentes, túneles, pasos a distinto nivel confirmados y continuaciones casi alineadas.
+- En las tres secuencias de ensayo bajan de 2.377 a 1.490 las apariciones de rótulos dentro del margen de una unión detectada. El cálculo de la red se hace en el auxiliar NDS y la interfaz recibe un máximo de 384 puntos. Pasaron 849 pruebas, la carga con Node 8.16.2 y el contraste de diez interfaces. [Capturas, coste y alcance](MAP_RENDERING_QUALITY_TRACKER.md#espacio-de-lectura-en-cruces-a-nivel).
+
+## Estado del tráfico del tramo activo · rama local
+
+- El resumen de BMW ahora usa los cinco estados detallados del catálogo. «Tráfico fluido» requiere confirmación explícita y cede ante demoras, cortes o un estado general más severo. Solo se muestra el aviso del tramo activado. Durante un recálculo con el mismo identificador se descartan los avisos hasta que llega el nuevo trazado.
+- Se comprobó el transporte, la tarjeta en dos alturas y los avisos recibidos durante un recálculo. Pasaron 848 pruebas, la carga con Node 8.16.2 y el cotejo del catálogo. Queda validar los extremos reales de los intervalos antes de colorear el trazado. [Evidencia y secuencia pendiente](MAP_RENDERING_QUALITY_TRACKER.md#estado-del-tramo-activo-y-candidatos-para-anclar-el-tráfico).
+
+## Rótulos de calles con alternativas y cambio gradual de posición · rama local
+
+- Un tramo recto cubierto por un panel o por el coche podía impedir que se probara el lado opuesto o un tramo curvo legible. Se añaden esas alternativas con el espacio habitual en calles densas. La desviación máxima respecto al eje impide que una sucesión de aristas cortas justifique un rótulo por el interior de un giro cerrado.
+- Con el lector BMW y Node 8.16.2 el mapa recupera rótulos en Lorca, Dénia y València. Los cambios de posición de más de 25 px aplican un fundido de 160 ms y dejan de verse como saltos entre dos cuadros con el texto claramente visible en esas secuencias. Pasaron 847 pruebas y el contraste de diez interfaces. [Capturas, tiempos y alcance](MAP_RENDERING_QUALITY_TRACKER.md#alternativas-en-curvas-y-reubicación-de-nombres).
+
+## Densidad cartográfica durante el seguimiento · rama local
+
+- El autozoom reducía la escala al ganar velocidad. A escala equivalente, el mapa conservaba los mismos rótulos y POI secundarios. Se aplica una transición gradual a esos elementos con la velocidad validada. Las indicaciones de guiado, las salidas, los escudos y los servicios principales mantienen sus reglas. Explorar el mapa a mano recupera toda la información de la escala actual.
+- Con la cartografía BMW en el simulador, Quart, Benimaclet y Ondara coinciden píxel a píxel a velocidad cero. A 115 km/h simulados desaparecen dos aparcamientos en Quart y en Benimaclet, con sus rótulos secundarios. Pasaron 845 pruebas, la carga con Node 8.16.2 y el contraste de diez interfaces. [Comparación y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#densidad-según-la-velocidad-de-seguimiento).
+
+## Continuidad de los rótulos de agua al mover el mapa · rama local
+
+- El auxiliar ocultaba el punto nombrado de BMW antes de comprobar si el texto cabía en la línea. Ahora el mapa ofrece primero los tramos y conserva el punto como respaldo. Cuando dos referencias nombran exactamente los mismos vértices, comparten el mismo espacio de etiqueta. La caché de cauces tiene su propio límite y conserva las referencias al llegar una ventana parcial y llena de nombres de calles.
+- Con la cartografía BMW en el simulador, el nombre de la acequia del Vedat aparece en 120 de 120 cuadros, frente a 0 de 120 en la referencia. La Séquia de Quart sigue rotulada sobre el cauce y coincide píxel a píxel, como Orriols. Pasaron 844 pruebas, la carga con Node 8.16.2 y el contraste de diez interfaces. [Reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#respaldo-del-rótulo-de-agua-al-mover-la-cámara).
+
+## Nombres de ríos y canales en el mapa principal · rama local
+
+- El lector descartaba la referencia que enlaza los trazados de ríos y canales con los nombres del propio catálogo BMW. Se recupera ese enlace por miembro e identificador y se coloca un rótulo sobre el cauce. Ante una colisión, puede pasar al otro lado. Las variantes con los mismos vértices se reducen a un único rótulo estable.
+- El lector BMW y el simulador muestran el Segura, el Túria y el canal Júcar–Turia en ambos temas. Orriols coincide píxel a píxel como control. Pasaron 844 pruebas, la carga con Node 8.16.2 y el contraste de diez interfaces. Queda medir la presentación y la estabilidad de los nombres en el i4. [Datos, contraste y tiempos](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-ríos-y-canales-bmw).
+
+## Recálculo con el mismo identificador de ruta · rama local
+
+- El mapa podía mantener el itinerario anterior hasta la siguiente exportación cuando BMW recalculaba con el mismo handle. El puente escucha `Guidance.activeRouteChanged`, retira el trazado y el aviso de tráfico previos y solicita el nuevo. La exportación que ya estaba en curso se descarta o vence antes de volver a pedir la geometría de ese handle.
+- En la V-30, un replay con geometría BMW y notificaciones de ensayo mantuvo el mapa base y la llegada durante la renovación. Pasaron 842 pruebas, la carga con Node 8.16.2 y el contraste del catálogo. Quedan la secuencia del i4 y la ubicación del tráfico sobre la ruta. [Contrato y comparación](MAP_RENDERING_QUALITY_TRACKER.md#recálculo-con-el-mismo-identificador-de-ruta).
+
+## Coste del dibujo en panorámicas densas · rama local
+
+- El perfil de V8 identifica la proyección de terreno y vías entre las fases de mayor coste. El navegador usa una operación para las coordenadas de suelo y pantalla y reutiliza el búfer que conserva los rellenos hasta que termina de grabar los bordes.
+- En PC con Node 8.16.2, la mediana de València pasa de 16,58 a 14,30 ms y la de l’Albufera de 13,03 a 10,06 ms. Las órdenes coinciden palabra a palabra en los 2.340 cuadros comparados. Pasaron 841 pruebas y el contraste de las diez interfaces. Queda medir el rendimiento en la MGU. [Perfil y comparación](MAP_RENDERING_QUALITY_TRACKER.md#coste-del-dibujo-en-panorámicas-densas).
+
+## Red vial al girar el mapa dentro de la misma ventana · rama local
+
+- Un giro podía mantener la lista de teselas solicitadas y mostrar una zona que había quedado fuera del presupuesto de líneas. El mapa principal completa las teselas recortadas que entran en la proyección o ganan detalle, con una lectura limitada a cuatro teselas. El terreno y los nombres siguen sirviendo la vista actual.
+- En el replay de l’Albufera, el lector BMW recuperó 36 tramos principales con una respuesta de 31,6 kB. En Benimaclet se ven las vías recuperadas en ambos temas. Las pruebas cubren cambios de escala y respuestas tardías al girar u ocultar el panel. Pasaron 839 pruebas, la carga con Node 8.16.2 y la comprobación de diez interfaces. [Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#red-vial-al-girar-dentro-de-la-misma-ventana).
+
+## Continuidad de la red vial en panorámica · rama local
+
+- El límite de 40.000 vértices se agotaba en las primeras teselas, en parte con calles locales que quedaban ocultas a esa escala. El lector central reserva espacio para las vías visibles y conserva los tramos completos y sus clases.
+- Palma recupera 1.040 tramos principales de la ventana prioritaria frente a 316. l’Albufera recupera la red principal y conserva las travesías. Con la misma red dibujada, reutilizar los colores preparados y simplificar la proyección reduce el coste en PC. Pasaron 838 pruebas y la verificación con Node 8.16.2. Queda medir la presentación en la MGU. [Capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-las-vías-visibles-en-panorámica).
+
+## Costa y terreno visible en la primera lectura · rama local
+
+- En panorámicas densas, la precarga y las clases de fondo podían ocupar el espacio de la costa y el aeropuerto. El lector central prioriza la máscara de tierra y agua en la proyección visible y asigna el resto por clase y proximidad.
+- Palma recupera la bahía y Son Sant Joan en la primera panorámica con el mismo límite de 36.000 vértices. Ondara coincide píxel a píxel. Pasaron 837 pruebas, la carga con Node 8.16.2 y la comprobación de diez interfaces. [Capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#terreno-visible-en-la-primera-lectura).
+
+## Proyección del terreno del navegador principal · rama local
+
+- Cada tira generaba listas temporales para las coordenadas de cámara y pantalla. El navegador reutiliza esas coordenadas y comprueba el descarte por lados en la misma pasada. La prueba cubre el recorte al cruzar el plano cercano y el uso de tiras de distinto tamaño.
+- Con Node 8.16.2 se compararon 1.600 fotogramas de Palma, Sierra Espuña, Mar Menor y Benimaclet. Las órdenes coinciden palabra a palabra. En la serie final, el p95 de Palma pasó de 18,19 a 15,44 ms. Pasaron 835 pruebas. Queda medir la presentación en la MGU. [Mediciones](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-coordenadas-del-terreno).
+
+## Continuidad del terreno al acercar el mapa · rama local
+
+- Al acercarse, el auxiliar entregaba superficies que se habían quedado fuera del presupuesto de la panorámica. La caché del mapa principal conservaba la primera versión de la tesela. Ahora incorpora las clases completas que llegan después y mantiene la cobertura al volver a alejar el mapa.
+- La comparación de Son Sant Joan recupera el recinto, las pistas y la franja litoral con cartografía BMW. Se comprobó también el reintento de un miembro con terreno dañado. Pasaron 834 pruebas, la carga con Node 8.16.2 y la comprobación de diez interfaces. [Reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-terreno-durante-el-zoom).
+
+## Plazas y lámina fluvial en el mapa principal · rama local
+
+- Los recintos pavimentados, la plaza ajardinada del Río Duero y el agua de la desembocadura del Segura se confundían con el terreno de fondo. El mapa principal dibuja las tres superficies a partir de sus mallas BMD.
+- Se cotejaron los contornos con la ortofoto y se reprodujeron tres vistas de día y noche con el lector BMW. Orriols coincide píxel a píxel. Queda la presentación en la MGU. [Datos y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#plazas-y-superficie-del-río-segura).
+
+## Localidades por escala en el mapa principal · rama local
+
+- La vista regional quedaba sin poblaciones antes de cargar los nombres urbanos. El auxiliar cruza los municipios con las referencias BMD de niveles 3, 5, 7 y 9. El mapa aplica esa prioridad y conserva el tratamiento local de los núcleos.
+- València, Palma, Alicante y Dénia se verificaron de día y de noche con el lector de cartografía BMW. En València, el filtro redujo la lista regional de 267.352 a 24.902 bytes respecto al envío de todos los nombres de la ventana. Pasaron 832 pruebas, la carga con Node 8.16.2 y la comprobación de las diez interfaces. Queda la comprobación en el i4. [Datos y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#localidades-en-la-vista-regional).
+
+## Red BMW en la vista regional · rama local
+
+- El límite de 64 teselas de detalle podía dejar sin carreteras parte del encuadre. El mapa principal reserva la ventana de nivel 9 y usa su red de 12.889 tramos terrestres. El nivel 11 aporta respaldo en las zonas sin cobertura regional confirmada.
+- Comparativas de día y noche en València, Murcia y Baleares. En València aumentó la cobertura de 4 a 17 sectores de 32 y se redujeron los datos de las teselas de 1,65 MB a 0,60 MB. Ondara cercana coincide píxel a píxel. Pasaron 831 pruebas. [Fuente de datos y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#red-vial-de-la-vista-regional).
+
+## Continuidad del callejero de Routing · rama local
+
+- El mapa podía perder calles al releer una tesela con un miembro defectuoso. El auxiliar reutiliza los miembros comprobados y reintenta los pendientes. El cliente conserva el último dibujo ante un fallo completo y aplica una respuesta vacía confirmada.
+- Replay de Ciutat Vella con una lectura dañada de forma controlada. Se mantuvieron las 1.783 polilíneas complementarias enviadas. Pasaron 829 pruebas y la comprobación con Node 8.16.2. [Reproducción y datos](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-de-las-calles-de-routing).
+
+## Continuidad de rótulos durante la carga del mapa · rama local
+
+- Una respuesta de nombres del mismo producto podía borrar las vías que omitía aunque siguieran visibles. El navegador principal comparte los textos de BMD y Routing en una caché acotada y conserva las asociaciones de tramos propietarios mientras cambia la ventana.
+- En Ciutat Vella, cinco rótulos se mantienen al reproducir una lectura parcial con la cartografía BMW. Se comprobaron también la expulsión de nombres antiguos y el cambio de producto. Pasaron 827 pruebas y la carga con Node 8.16.2. [Ensayo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-durante-una-lectura-parcial).
+
+## Jerarquía troncal BMW en el navegador principal · rama local
+
+- El navegador agrupaba los tramos BMD de clase 2 y 3 en el mismo estilo arterial. La clase 2 tiene ahora grosor, contraste y visibilidad de escudo propios entre la autovía y la arterial, respetando la clase que indica BMW en cada tramo.
+- Comparativas de día y noche en Gandía, Ondara, Benissa y Castellón. Se verificaron el orden del borde, el relleno y los empalmes entre clases en un paso elevado. Pasaron 827 pruebas en cuatro grupos, la carga con Node 8.16.2 y la comprobación de las diez interfaces. [Fuente de datos y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#jerarquía-troncal-bmw).
+
+## Nombres de las travesías de ferri · rama local
+
+- El grupo BMD aporta ocho nombres para los 233 segmentos de ferri analizados. El mapa principal los coloca sobre su itinerario a escala regional y conserva su selección cuando aumenta el detalle costero.
+- Capturas de día y noche en Dénia y el paso a Baleares. El control de Orriols coincide píxel a píxel. Pasaron 826 pruebas. [Fuente de datos y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-las-travesías).
+
+## Escudos con numeración regional en el mapa principal · rama local
+
+- El lector descartaba referencias BMW con un prefijo compuesto o con el texto detrás de cabeceras largas. El mapa recupera 60 referencias distintas en E19, incluidas RM-D19, CS-V-6021 y EL-20. Conserva los 1.251 escudos ya leídos en la muestra.
+- Comparativas de día y noche en Elche, Murcia y Castellón. Pasaron 826 pruebas, la carga con Node 8.16.2 y la comprobación de las diez interfaces. [Formatos de registro y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#referencias-regionales).
+
+## Canales y acequias en el mapa principal · rama local
+
+- El grupo lineal BMW incluye cauces artificiales que se omitían. Se distinguen del callejero y se recuperan a escala regional, bajo las vías y con una entrada gradual.
+- Reproducción con cartografía BMW del canal Xúquer–Túria, el del Campo de Cartagena y Eivissa. Pasaron 826 pruebas, la carga con Node 8.16.2 y la comprobación de las diez interfaces. Pendiente la presentación en la MGU. [Muestras y cobertura](MAP_RENDERING_QUALITY_TRACKER.md#canales-y-acequias-bmw).
+
+## Nombre de la salida de una glorieta · rama local
+
+- En glorietas grandes, la ventana basada en la distancia a la maniobra podía terminar antes de la salida. El mapa principal ancla el nombre al primer extremo del enlace de salida BMW que visita el trazado. Comprueba los dos extremos y el nombre del callejero, y evita un rótulo duplicado de la misma referencia.
+- Reproducción en València con un arco BMW de 166 m y un mensaje de ensayo de la salida hacia El Camp de Túria. [Datos, capturas y límites](MAP_RENDERING_QUALITY_TRACKER.md#salida-de-glorieta).
+
+## Sentidos únicos en el mapa principal · rama local
+
+- Los sentidos de circulación pasan del atributo fijo de las vías BMW al mapa central. Las flechas se pintan al acercarse, respetan el sentido del tramo y giran con la cámara. La escala y la densidad visual evitan llenar de marcas los cruces.
+- Se cotejó el lector con el firmware original y con una muestra municipal usada como control independiente. Las comprobaciones visuales de l’Eixample y Ciutat Vella incluyen día, noche y una escala general con el mismo dibujo. [Datos, capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#sentidos-únicos).
+
+## Nombre de la próxima calle anclado al cruce BMW · rama local
+
+- En calles cortas, la ventana basada en metros restantes podía pasar de largo y omitir la prioridad del nombre. El navegador principal utiliza el punto WGS84 opcional de la maniobra cuando coincide con la ruta activa y con la distancia comunicada. El nombre sigue sujeto a las comprobaciones de geometría, visibilidad y colisión.
+- Se reprodujo el giro de Calle Palau a Calle Avellanas en València con cartografía BMW y un mensaje de ensayo. Pasaron 821 pruebas, la carga con Node 8.16.2 y la verificación del catálogo. Queda comprobar la entrega del dato opcional durante el guiado del i4. [Capturas, contratos y medición](MAP_RENDERING_QUALITY_TRACKER.md#anclaje-al-cruce-bmw).
+
+## Continuidad del guiado ante avisos de otra ruta · rama local
+
+- Un aviso de tráfico opcional incompatible hacía rechazar el mensaje entero. El socket cerraba la conexión de guiado aunque el trazado y la hora de llegada fueran válidos. El receptor descarta ahora el aviso y conserva esos datos.
+- El navegador principal comprueba también que la geometría pertenece a la ruta activa. Tras un recálculo espera el trazado nuevo y reconstruye su identidad aunque las coordenadas coincidan.
+- El catálogo de la MGU distingue los avisos textuales de los intervalos de flujo. Para validar el anclaje de los intervalos al mapa queda pendiente una captura de guiado que incluya las referencias geográficas de la ruta activa. [Evidencia y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-guiado-ante-avisos-de-otra-ruta).
+
+## Grosor de la ruta en el navegador principal 3D · rama local
+
+- En perspectiva, el callejero BMW estrechaba las calzadas con la distancia y la ruta conservaba una anchura fija. El itinerario sigue ahora la profundidad de la cámara, con un contorno continuo. La anchura cerca del vehículo conserva su valor de referencia.
+- Los rótulos comprueban la anchura del tramo visible antes de separarse de la ruta. Se compararon Ondara y la V-30 en ambos temas con la geometría NDS y mensajes de guiado de ensayo. [Comparativa y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#anchura-de-la-ruta-en-perspectiva).
+
+## Puertos, clubes náuticos y terminales en el navegador principal · rama local
+
+- Los puntos BMW de la categoría `20070` mezclan puertos, clubes, piscinas y otras instalaciones acuáticas. Usaban el icono de ferri. Ahora un ancla distingue los puertos y clubes con nombre explícito. El resto usa un símbolo de agua y las terminales `14060` mantienen el barco.
+- En el club náutico de Dénia, el aparcamiento podía tapar el pin del club. La vista desplaza el símbolo y dibuja su unión a la coordenada original. Ambos pines comparten un título. En Eivissa se verificó la apertura de la ficha desde el pin. [Clasificación y contraste de superficies](MAP_RENDERING_QUALITY_TRACKER.md#puertos-marinas-y-clubes-náuticos).
+
+## Travesías de ferri y mar abierto en el navegador principal · rama local
+
+- En las comparativas del puerto de Dénia se veían carreteras sobre el agua. BMW codifica los ferris como líneas de la red BMD y también como enlaces de Routing. Ambos lectores reconocen ahora su atributo y el mapa pinta una sola capa marítima discontinua.
+- Corregido el fondo terrestre de las teselas BMW reconocidas como mar abierto. Se compararon Dénia, València, Formentera, el paso hacia las Baleares y un control en Orriols con Node 8.16.2. Queda validar la presentación en la unidad. [Geometría, capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#travesías-de-ferri-y-mar-abierto).
+
+## Prioridad de la salida durante el guiado · rama local
+
+- Confirmada la asociación entre los POI de salida y los enlaces NDS. La tarjeta conserva el carácter de salida comunicado por BMW y el mapa principal destaca la placa cuando puede identificar el acceso por enlace o por el nudo de la maniobra.
+- Reproducción de Ondara con el trazado BMW y mensaje de guiado de ensayo, más comprobación del lector en Linux. Queda verificar la entrega de `roadlinks` durante el guiado real del i4. [Capturas, contratos y medición](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-la-próxima-salida).
+
+## Salidas numeradas en el navegador principal · rama local
+
+- Incorporada la categoría local BMW `219`. Las placas distinguen el número del escudo de la vía, conservan el anclaje BMW y abren la ficha de la salida. Los puntos en ambos sentidos comparten una placa por referencia visible.
+- Comparadas las salidas 62 y 63 de la AP-7 y los enlaces de la V-30 y CV-10. El lector Linux recuperó en QEMU los dos puntos de Ondara. [Mediciones, clasificación y límites](MAP_RENDERING_QUALITY_TRACKER.md#salidas-de-autovía-y-autopista).
+
+## Retenciones y atascos en la tarjeta de navegación · rama local
+
+- Confirmados los valores de severidad de `Routing2` en el catálogo MGU21. El navegador principal distingue retención, atasco y corte. La tarjeta ajusta la tipografía para que la duración se pueda leer entera junto al aviso.
+- Las pruebas y capturas usan mensajes reproducidos. La consulta de intervalos queda pendiente de una muestra de guiado con geometría e incidencia coincidentes. [Contratos y evidencia](MAP_RENDERING_QUALITY_TRACKER.md#severidad-del-tráfico-e-intervalos-sobre-la-ruta).
+
+## Plantas de edificios singulares en el navegador principal · rama local
+
+- El lector recupera cuatro tipos BMD comprobados con plantas del Catastro. El mapa pinta la Plaza de Toros de València, Sant Agustí, las Torres de Quart, hoteles de Bonaire y la terminal de Castellón con geometría BMW.
+- Las plantas se ordenan una sola vez por tesela y se dibujan antes de las vías. Comparadas seis vistas sobre cartografía BMW en Node 8.16.2. Queda validar la presentación en la unidad. [Clasificación y medidas](MAP_RENDERING_QUALITY_TRACKER.md#plantas-de-edificios-singulares).
+
+## Superficies de aparcamiento en el navegador principal · rama local
+
+- El lector BMD incorpora el tipo de superficie `0x40`. Los accesos y el icono de aparcamiento conservan su propio dibujo.
+- Comparados larga estancia y Park&Fly con los contornos BMW de dos niveles y con la ortofoto balear. El índice de ensayo permitió cargar ambas zonas con el lector habitual y abrir sus fichas. Falta comprobar el índice activo en el i4. [Capturas, cobertura y límites](MAP_RENDERING_QUALITY_TRACKER.md#superficies-de-aparcamiento).
+
+## Nombres de parques de ocio en el navegador principal · rama local
+
+- Los puntos de la categoría BMW 20060 se comprueban contra el recinto BMD 0x56 antes de usar el icono de parque. Aqualandia puede mantener su propio icono junto al aparcamiento con un solo nombre y el anclaje original.
+- Comprobadas capturas de tres parques, la ficha de Terra Mítica y el control del quiosco de Cullera. El auxiliar Linux recuperó los tres nombres y mantuvo la estación de referencia en QEMU. Queda validar la presentación en la unidad. [Evidencia y medidas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-y-fichas-de-parques-de-ocio).
+
+## Parques de ocio y plantas de hospitales en el navegador principal · rama local
+
+- El lector BMD incorpora los recintos de parques de ocio de clase `0x56` y las huellas hospitalarias de detalle de clase `0xb2`. Se dibujan debajo de las calles y tienen color propio en ambos temas.
+- El cotejo cubre ocho recintos con POI del catálogo BMW y cuatro plantas hospitalarias con edificios del Catastro. La cartografía instalada aporta todos los vértices del dibujo. [Clasificación y verificación](MAP_RENDERING_QUALITY_TRACKER.md#parques-de-ocio-y-huellas-hospitalarias).
+
+## Conservación de calles entre ventanas del navegador principal · rama local
+
+- Una tesela ya completa se sustituía al recibir otra lectura que recortaba sus vías para cumplir el presupuesto del mensaje. Ahora se conserva la red completa del mismo producto y se sigue aceptando una lectura íntegra cuando solo está disponible una parcial.
+- Reproducción con cinco pares de respuestas del lector de producción sobre València. La regresión automatizada comprueba el recorte, la llegada posterior de una tesela completa y el cambio de producto. Queda medir la continuidad durante una transición real en el i4. [Cotejo local](MAP_RENDERING_QUALITY_TRACKER.md#conservación-de-calles-al-renovar-la-cobertura).
+
+## Entradas y salidas de túneles en el mapa principal · rama local
+
+- La unión entre el tramo atenuado y la vía de superficie se marca solo si ambas líneas BMW tienen una continuación identificable. Se elimina el extremo redondeado en ese lado. Una unión entre dos tramos subterráneos conserva el dibujo anterior.
+- Se revisaron seis encuadres con el lector de producción en la A-7, la CV-35 y València. Se comprobó el control de Orriols y la continuidad del eje en el rasterizador. Queda validar la presentación en la unidad. [Geometría, capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#entradas-y-salidas-de-túneles).
+
+## Cruces con nivel BMW por intervalo · rama local
+
+- Los intervalos del guiado permiten separar cruces entre los vértices de las vías. En diez cruces de València y la Región de Murcia se verificaron los niveles y las líneas visibles con el lector de producción.
+- El relleno conserva el interior de la vía superior en la unión con el trazo normal. El caso de Lorca también conserva el relleno de los dos fragmentos que se solapan. Quedan los accesos a túneles que requieren otros datos y la observación en la MGU. [Capturas, ámbito y medidas](MAP_RENDERING_QUALITY_TRACKER.md#niveles-bmw-por-intervalo).
+
+## Cruces a distinta altura en el mapa principal · rama local
+
+- El lector nativo incorpora el nivel de guiado de BMW. Cuando dos vías de superficie coinciden con los enlaces BMW en un cruce y se confirma qué nivel está arriba, el mapa repinta solo ese tramo. La unión de dos fragmentos exige un extremo común y una correspondencia de ambos brazos.
+- Comprobados cuatro cruces con cartografía real de València y la A-7. El ELF entregó tres teselas de guiado en Linux bajo QEMU. Quedan el cotejo en la MGU y las formas de rango fuera del contrato verificado. [Resultados y límites](MAP_RENDERING_QUALITY_TRACKER.md#orden-entre-vías-según-el-nivel-bmw).
+
+## Niveles BMW en cruces de carreteras · investigación local
+
+- El mapa principal ordena superficie, puente y túnel mediante las marcas de BMD. Eso deja cruces sin separar aunque BMW disponga de niveles por enlace en la capa de guiado.
+- La sonda `Inspect-NdsRouting.py --road-levels` recupera los niveles originales y verifica sus IDs y posiciones. Se confirmaron 224 cruces puntuales con niveles distintos en el miembro E19, incluidos 192 sin marcas de puente ni túnel. El cotejo inicial encontró ambas líneas BMD en tres de ocho cruces. Queda resolver las líneas partidas y el callejero adicional antes de aplicar esta información al dibujo. [Evidencia y reproducción](NAVEGACION-MGU21.md#nivel-de-un-enlace-en-los-cruces).
+
+## Relieve BMW preparado en el auxiliar · rama local
+
+- Al renovar los nombres o los puntos de interés, el mapa principal recibía de nuevo el relieve y recalculaba sus pendientes en el primer dibujo. El auxiliar calcula la iluminación conjunta de las teselas, conserva la continuidad de sus bordes y omite el paquete si la selección ya está cargada.
+- El mapa conserva el último relieve válido del mismo producto durante una lectura incompleta y vuelve a comprobarla transcurridos cinco segundos. Una selección vacía confirmada reemplaza el relieve anterior.
+- Con el lector de producción y Node 8.16.2 coincidieron los comandos de relieve en 725 fotogramas. En Guadarrama el p95 local de recepción y preparación pasó de 15,48 a 2,19 ms. Pasaron las 801 pruebas del emulador. Queda medir el cambio de zona en el i4. [Método y resultados](MAP_RENDERING_QUALITY_TRACKER.md#carga-y-continuidad-del-relieve).
+
+## Mallas BMW preparadas en el auxiliar · rama local
+
+- La interfaz del mapa principal recibe la proyección inicial y la iluminación ya calculadas. Los modelos comparten vértices XYZ repetidos y se conservan cuando vuelve la misma selección o llega un paquete inválido.
+- En la avenida del Puerto el mensaje de modelos pasó de 226.324 a 143.595 bytes. Coincidieron los comandos de los edificios en 650 poses comparadas. Quedan la presentación y la cadencia de la MGU. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#preparación-de-las-mallas-en-el-auxiliar).
+
+## Renovación de modelos al girar el mapa principal · rama local
+
+- El giro dentro de las mismas teselas podía conservar una selección 3D que dejaba edificios fuera del presupuesto. La cámara puede ahora renovar esa selección por separado, con un mínimo de 800 ms entre lecturas y prioridad para la base.
+- El lector de producción recuperó modelos visibles en dos giros de València sin volver a cargar calles ni terreno. Las regresiones cubren la respuesta de otra vista, una lectura incompleta y una selección ya dibujada. [Comparación y medidas](MAP_RENDERING_QUALITY_TRACKER.md#renovación-de-modelos-al-girar-dentro-de-las-mismas-teselas).
+
+## Modelos BMW visibles al frente del presupuesto · rama local
+
+- El orden de las hojas LME podía gastar el cupo en mallas fuera de pantalla. El navegador principal usa su cámara para priorizar los modelos que intersectan el mapa. En la avenida del Puerto se recuperaron seis mallas con altura real y el callejero fue idéntico.
+- Sus caras salen en un único lote por cuadro. En 650 poses se verificaron las mismas coordenadas, colores y orden que al emitirlas de una en una. Quedan la presentación y la cobertura en el i4. [Capturas y medidas](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-modelos-con-altura-real).
+
+## Separación de los nombres respecto al trazado · rama local
+
+- El mapa principal usa el grosor y la orientación del trazo visible para evitar solapes. Cuando hace falta, los nombres prueban el lado opuesto, reservan espacio para paneles y conservan la última alternativa si sigue siendo válida.
+- En 150 poses del cruce Palau–Avellanas se conservaron los nombres sin contactos con la ruta. La comparación de día y de noche mantiene intactos todos los píxeles del trazo. [Comprobaciones y coste](MAP_RENDERING_QUALITY_TRACKER.md#separación-entre-rótulos-y-trazado-activo).
+
+## Rótulos del guiado con geometría densa · rama local
+
+- El mapa principal distingue las visitas cercanas de una ruta por la distancia recorrida. Con geometría densa conserva los rótulos en tramos legibles y descarta las líneas de texto que cortarían una curva cerrada. La prueba reproduce una calle detallada y dos pasadas paralelas.
+- En el giro Palau–Avellanas, densificado a 211 vértices, reaparecen los dos nombres de guiado de día y de noche. Se comparó también la preparación con 12.000 vértices de ensayo. [Comparación y medidas](MAP_RENDERING_QUALITY_TRACKER.md#avance-del-guiado-sobre-rutas-de-alta-densidad).
+
+## Calle de la próxima maniobra en el mapa principal · rama local
+
+- El nombre anunciado por BMW obtiene prioridad y tinta de ruta si la vía local con ese nombre coincide con la geometría activa después de la maniobra. Se excluyen coincidencias de texto en una calle paralela, en un cruce y en otra zona. La prueba incluye un tramo formado por piezas cortas consecutivas.
+- Se cotejó el giro Palau–Avellanas con cartografía real de València e indicación de ensayo en ambos temas. La tarjeta conserva la instrucción de BMW. Queda validar la coincidencia durante guiado en la unidad. [Método y límites](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-la-próxima-maniobra).
+
+## Rótulos independientes de la prioridad de las teselas · rama local
+
+- El orden de las teselas cambiaba al variar el encuadre aunque la cobertura fuese la misma. Los rótulos mantienen su selección durante esos cambios, con la cartografía y las consultas de dibujo en el orden anterior. La regresión reproduce un cambio de prioridad y el paso posterior a otra zona.
+- En Benimaclet el p95 de preparación geográfica bajó de 6,92 a 0,20 ms en el PC. Coincidieron textos, posiciones y giro en 966 poses de seis escenas. El cotejo rasterizado y la segunda medición de València 3D quedan registrados con sus límites. [Resultados](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-lectura-y-estabilidad-de-los-rótulos).
+
+## Reutilización de calles y nombres al mover el mapa principal · rama local
+
+- El navegador principal conserva la selección de teselas cuando los identificadores y su orden coinciden. Así evita volver a agrupar geometría y resolver nombres en los movimientos de cámara que conservan la cobertura. La regresión incluye el cambio de zona y la llegada de nuevos nombres.
+- En seis escenas BMW, los 966 fotogramas de geometría y las consultas al lector coincidieron. En València 2D, el p95 de generación del mapa y preparación geográfica de rótulos bajó de 11,12 a 6,32 ms en el PC. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-la-selección-de-teselas).
+
+## Menos coste de dibujo en huellas de edificios · rama local
+
+- El navegador principal comparte los vértices BMW de las huellas por tesela y calcula una vez su posición en cada fotograma. En Alicante 3D, el p95 de generación de órdenes del mapa bajó de 22,04 a 15,98 ms en PC. Las 945 secuencias de órdenes coincidieron con las de la referencia.
+- Pasaron las 791 pruebas, la comprobación de carga con Node 8.16.2 y el cotejo del paquete local. Queda medir la presentación en la unidad. [Método y resultados](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-la-proyección-de-huellas).
+
+## Playas, calas y miradores en el mapa principal · rama local
+
+- Los nombres explícitos en los registros de interés general de BMW permiten mostrar una sombrilla junto a la costa y unos prismáticos en los miradores. Se conservaron los anclajes BMW y se comprobaron el filtro, la ficha de Punta del Raset y las vistas de Santa Cruz y Baladrar. [Cotejo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-costeros-y-panorámicos).
+
+## Puntos de interés de recintos comerciales · rama local
+
+- La categoría 17020 del NDS incluye tiendas y entradas. El lector selecciona los padres de la relación 0 y reserva un cupo propio. Los alias cercanos se consolidan y el marcador conserva su anclaje al esquivar otros iconos. En el replay de Bonaire se abre la ficha local del centro con cargadores y aparcamientos visibles.
+- El ELF final pasó las lecturas con cartografía real y dos variantes de esquema bajo QEMU Linux. Queda comprobar la cadencia y cobertura en la MGU. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
+
+## Huellas de edificios comerciales en el mapa principal · rama local
+
+- Se verificó la clase BMD `0x05` en 29 superficies de nivel 15. El mapa dibuja sus huellas al acercar y mantiene la prioridad de las huellas ordinarias y el terreno. Se comprobó la incorporación de una clase recibida tras otra y el resultado en Bonaire, Nuevo Centro, Thader y Nueva Condomina. [Evidencia y medidas](MAP_RENDERING_QUALITY_TRACKER.md#huellas-de-edificios-comerciales).
+
+## Aparición gradual de la vegetación del navegador principal · rama local
+
+- Los parques y bosques usaban opacidad completa desde el primer dibujo de la tesela. El mapa principal regula la opacidad según el área y la perspectiva, y agrupa las tiras contiguas del mismo tipo y nivel. Se añadió una regresión con un jardín dividido entre teselas. [Método y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#aparición-progresiva-de-parques-y-bosques).
+
+## Arenales costeros en el mapa principal · rama local
+
+- La clase BMW `0x88` coincide con playas como la Malvarrosa, el Postiguet y Les Bovetes. La arena se distingue del suelo general y del azul del agua en los dos temas. Se compararon las tres localizaciones en el PC. [Evidencia y medidas](MAP_RENDERING_QUALITY_TRACKER.md#playas-y-dunas).
+
+## Equipamientos urbanos en el mapa principal · rama local
+
+- Se asignaron colores de día y noche a los contornos BMW de hospitales, campus universitarios, cementerios, recintos deportivos y parques de fauna. Los puntos NDS y las referencias oficiales se cotejaron por recinto. Las capas aparecen debajo de vías y símbolos en el navegador principal. [Cotejo](MAP_RENDERING_QUALITY_TRACKER.md#equipamientos-urbanos).
+
+## Zonas de actividad y recintos comerciales en el mapa principal · rama local
+
+- Se contrastaron superficies BMW de nivel 13 con CORINE 2018 en seis zonas. La clase `0x38` coincide entre un 59,6 % y un 87,0 % con polígonos industriales o comerciales. La clase `0x06` identifica recintos comerciales como Bonaire y Nueva Condomina. En Vara de Quart se cotejaron los usos con SIOSE de alta resolución.
+- Las dos clases tienen su propio color de día y de noche en el mapa principal. Se compararon las capturas en ocho escenas y se midió el coste de preparación de dibujo. El auxiliar mantiene el límite de vértices y el cuadro conserva las capas anteriores. Queda medir en la MGU. [Resultados y fuentes](MAP_RENDERING_QUALITY_TRACKER.md#zonas-de-actividad-y-recintos-comerciales).
+
+## Accesos de menor jerarquía en el mapa principal · rama local
+
+- Se distinguió la clase 7 de BMW de las vías de servicio de clase 6. El cotejo en seis ventanas del BTN encontró la clase 7 en 1.141 de 1.495 caminos, 457 de 776 tramos peatonales y 380 de 14.349 tramos aptos para vehículos. Se utiliza como jerarquía de dibujo de accesos menores.
+- En el mapa principal, el trazo fino aparece progresivamente a partir de zoom 17. El jardín del Turia conserva el detalle al acercar y los caminos dejan de competir con los puentes y las vías principales. Pasaron 786 pruebas y la comprobación de carga con Node 8.16.2. Queda validar la lectura en la MGU. [Capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#accesos-de-menor-jerarquía).
+
+## Nombres de vías que pertenecen a la tesela vecina · rama local
+
+- El índice de vecinas del bloque topológico `0x001` identifica, desde cero, la tesela propietaria de cada fragmento. Se contrastaron los atributos de los 219 enlaces referidos en tres teselas reales. El lector resuelve los nombres y los escudos después de enviar la geometría y agrupa los tramos bajo el identificador de nombre de BMW.
+- En cinco capturas con la misma cartografía y el mismo encuadre se comprobó la colocación. En la perspectiva cercana a la frontera reaparece el rótulo de la calle Vergara. El ELF final leyó las dos capas de nombres esperadas bajo QEMU Linux. Pasaron 785 pruebas y la comprobación de carga con Node 8.16.2. Quedan la lectura entre miembros cartográficos distintos y la estabilidad al mover el mapa del i4. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-la-tesela-propietaria).
+
+## Calles en el borde de las teselas del navegador principal · rama local
+
+- La geometría ordinaria deja vacío un grupo de enlaces que BMW divide entre teselas. El lector ya dibuja cada fragmento de la geometría extendida en su propia tesela, con sus curvas, clase y estructura. En el límite de las dos teselas de València, los 49 extremos coinciden exactamente a ambos lados.
+- En PC se compararon planta y perspectiva de día y de noche. Se conserva el callejero ordinario si falla el bloque extendido. Pasaron 784 pruebas y se comprobó el decodificador con Node 8.16.2. Queda probar el paso de una ventana a otra en la MGU. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-en-el-borde-de-las-teselas).
+
+## Nombres del callejero complementario del navegador principal · rama local
+
+- El lector une las referencias de nombre y escudo de `nameAttributeLayer` al identificador estable de cada enlace BMW. Coinciden 6.959 de 6.965 comprobaciones nominales del índice de cruces. La geometría se publica primero y permanece visible si faltan referencias legibles o se descarta una respuesta antigua.
+- El dibujo aprovecha tramos contiguos del mismo nombre, clase y altura para la colocación de rótulos. Las capturas equivalentes en Ciutat Vella muestran diez rótulos nuevos en 2D cercano y catorce en 3D cercano, en ambos temas. La perspectiva abierta conserva los nueve de la referencia. Se verificaron Node 8.16.2, 783 pruebas del emulador y dos lecturas del ELF final bajo QEMU Linux. Queda la validación en la MGU. [Cotejo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-bmw-del-callejero-complementario).
+
+## Callejero complementario del navegador principal · rama local
+
+- El mapa principal ya usa los puntos de forma y las clases de las teselas de guiado BMW para completar huecos de BMD. El trabajador envía la geometría adicional tras el primer dibujo y verifica coincidencia de traza y altura para conservar las calzadas paralelas y los cruces a distinto nivel.
+- Inspeccionadas capturas del renderizador local en València en planta y perspectiva, de día y de noche. Las dos teselas reales se leyeron con el ELF x86-64 bajo QEMU. El replay en el PC registró más comandos y mayor tiempo de dibujo en la escena 3D densa. Queda medir ese coste en el i4 y resolver los bordes entre teselas y los nombres del callejero adicional. [Capturas, comparación y medidas](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
+
+## Geometría auxiliar de guiado BMW · rama local
+
+- La consulta 25 del motor lee la geometría de `routingAuxTileTable`. La tabla de rangos de la tesela principal asocia los identificadores de los cruces con los registros de forma. La sonda recompone 8.214 tramos con extremos locales y recupera 5.512 puntos de forma de las dos teselas de València.
+- La comparación gráfica de Ciutat Vella muestra calles ausentes en BMD. La cobertura de ejes municipales a 6 m pasa del 10,9 % al 94,0 % en esa ventana de diagnóstico. Sigue pendiente integrar el dibujo con las clases y las uniones entre teselas. [Medición y alcance](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
+
+## Topología de guiado BMW para el navegador principal · rama local
+
+- El centro de València carece de ejes viales en parte de las teselas de dibujo disponibles. La sonda local recupera 8.368 enlaces base de las dos teselas de guiado de la escena. Los 108 cruces del índice BMW de la ventana coinciden exactamente con las coordenadas decodificadas.
+- Se revisaron las 9.861 teselas de nivel 13 del miembro E19 y se comprobó el rechazo de cabeceras truncadas. La geometría intermedia de curvas y rotondas sigue pendiente de validar antes de conectar esta fuente al dibujo. [Cotejo y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
+
+## Huellas de edificios BMW en el navegador principal · rama local
+
+- El vacío del centro de València ya existía en el grupo de líneas leído. Las teselas BMW de nivel 15 sí contienen huellas 0x01. En la muestra, el 94 % del trazado municipal de fachadas está a menos de 3 m de su borde.
+- Se muestran las huellas al acercar el mapa principal, bajo las vías y con prioridad de envío inferior al terreno. La vista recupera las manzanas. Pasaron 778 pruebas del emulador y la comprobación de carga con Node 8.16.2. Siguen pendientes los ejes viales que faltan y el coste en el i4. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#huellas-de-edificios-bmd-en-el-centro-de-valència).
+
+## Reutilización de rótulos del mapa principal · rama local
+
+- El panel recalculaba las posiciones de los rótulos al repintar la misma cámara. Se reutilizan las posiciones mientras coinciden encuadre, datos BMW, guiado y obstáculos. Los cambios de tema repintan el texto con su nueva paleta.
+- Al mover la cámara se reaprovechan las medidas de texto por objeto BMW. En el replay con Node 8.16.2 bajaron de 74.053 a 1.341 en movimiento, y se obtuvieron 24 comparaciones de píxeles idénticas. Pasaron 776 pruebas del emulador y la comprobación de carga con Node 8.16.2. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-la-colocación-y-las-medidas-de-los-rótulos).
+
+## Fundido de rótulos al cambiar de escala · rama local
+
+- El zoom cerca de un umbral hacía desaparecer de golpe el texto y podía cambiar la consulta de nombres a solo escudos. La retención del rótulo y la lectura BMW comparten una banda de 0,18 niveles. El dibujo atenúa el texto progresivamente en esa banda.
+- Se reprodujeron ambos fallos y se compararon 540 poses con datos BMW de Lorca, Dénia y València. Hubo 337 entradas y salidas de rótulos locales antes y 205 después. Pasaron 773 pruebas del emulador y la carga con Node 8.16.2. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#estabilidad-de-rótulos-al-cruzar-el-umbral-de-zoom).
+
 ## Nombres dentro de superficies del mapa principal · 0.2.84
 
 - Vincula el anclaje del nombre con una superficie de la cartografía BMW. Une las tiras de

@@ -25,20 +25,20 @@ function createPositionMotion() {
     function reset() { target = from = lastSample = undefined; }
     return {
         advance, reset, moving: () => !!from,
-        accept(point, sampledAt, now, speed, animate, visualAt = now) {
+        accept(point, sampledAt, now, speed, animate, visualAt = now, estimated) {
             if (!point || !Number.isFinite(sampledAt) || sampledAt > now || sampledAt <= lastSample) return;
             const gap = sampledAt - lastSample;
             lastSample = sampledAt;
-            const old = advance(visualAt);
-            if (target && point.latitude === target.latitude && point.longitude === target.longitude) return;
-            if (animate && old && gap > 0 && gap <= 2500) {
+            const old = estimated || advance(visualAt);
+            if (!estimated && target && point.latitude === target.latitude && point.longitude === target.longitude) return;
+            if (animate && old && (estimated || gap > 0 && gap <= 2500)) {
                 from = world(old, 0);
                 to = world(point, 0);
                 const dx = (to[0] - from[0] + 384) % 256 - 128;
                 const metres = Math.hypot(dx, to[1] - from[1]) * (40075017 / 256) * Math.cos(point.latitude * Math.PI / 180);
-                if (speed >= 0 && speed <= 0.5 && metres <= 5) { from = undefined; return; }
+                if (!estimated && speed >= 0 && speed <= 0.5 && metres <= 5) { from = undefined; return; }
                 to[0] = from[0] + dx;
-                duration = Math.max(160, Math.min(1000, gap));
+                duration = estimated ? 650 : Math.max(160, Math.min(1000, gap));
                 start = visualAt;
             } else from = undefined;
             target = point;
@@ -47,10 +47,16 @@ function createPositionMotion() {
 }
 // Calibrated against the scale and framing of the native map at rest.
 const streetPitch = 71;
+function cameraKey(camera, box) {
+    const vp = camera.viewport || map;
+    return [camera.latitude, camera.longitude, camera.zoom, camera.bearing, camera.perspective, camera.pitch, camera.streetView,
+        vp.x, vp.y, vp.w, vp.h, box.x, box.y, box.w, box.h].join(',');
+}
+
 function cameraProjection(camera) {
     const box = camera.viewport || map;
     const zoom = camera.zoom, scale = Math.pow(2, zoom), size = 256 * scale;
-    const [cx, cy] = world(camera, zoom);
+    const [cx, cy] = world(camera, zoom), wrap = size * 1.5, halfSize = size / 2, twoWorlds = size * 2;
     const pitch = camera.perspective ? (camera.pitch === undefined ? 66 : camera.pitch) : 0;
     const boxX = box.x + box.w / 2, boxY = box.y + box.h / 2;
     const blend = camera.streetView ? pitch / streetPitch : 0;
@@ -66,20 +72,26 @@ function cameraProjection(camera) {
     const near = depth ? 0.9 / depth : Infinity;
     const heading = (camera.bearing || 0) * Math.PI / 180;
     const cos = Math.cos(heading), sin = Math.sin(heading);
-    function groundWorld(px, py, result = [0, 0]) {
-        const dx = (px * scale - cx + size * 1.5) % size - size / 2, dy = py * scale - cy;
+    function groundWorld(px, py, result = [0, 0], screen) {
+        const wrapped = px * scale - cx + wrap;
+        // Nearby geometry needs one exact subtraction. Keep the general
+        // remainder for positions that cross an edge of the wrapped world.
+        const dx = (wrapped >= size && wrapped < twoWorlds ? wrapped - size : wrapped % size) - halfSize;
+        const dy = py * scale - cy;
         result[0] = dx * cos + dy * sin;
         result[1] = dy * cos - dx * sin;
+        if (screen && !(result[1] > near)) displayInto(result, screen);
         return result;
     }
-    function groundInto(point, result) {
-        const [px, py] = point.mercator || world(point, 0);
-        return groundWorld(px, py, result);
+    function groundInto(point, result, screen) {
+        const position = point.mercator || world(point, 0);
+        return groundWorld(position[0], position[1], result, screen);
     }
     function ground(point) {
         return groundInto(point);
     }
-    function displayInto([across, down], result) {
+    function displayInto(point, result) {
+        const across = point[0], down = point[1];
         const weight = 1 - down * depth;
         result[0] = x + across / weight;
         result[1] = y + down * vertical / weight;
@@ -103,8 +115,14 @@ function cameraProjection(camera) {
     }
     // On the ground plane, inverse depth varies linearly with screen height.
     // Keep distant streets readable and bound the stroke near the camera.
-    function strokeScale(screenY) {
-        return clamp(1 + (screenY - y) * depth / vertical, 0.55, 1.35);
+    function strokeScale(screenY, minimum = 0.55) {
+        return clamp(1 + (screenY - y) * depth / vertical, minimum, 1.35);
+    }
+    function areaScale([px, py]) {
+        if (!depth) return scale * scale;
+        const down = groundWorld(px, py)[1], weight = Math.max(0.1, 1 - down * depth);
+        // The determinant of the screen projection on the ground plane.
+        return scale * scale * vertical / (weight * weight * weight);
     }
     function elevated(point, metres) {
         const [across, down] = ground(point);
@@ -138,7 +156,7 @@ function cameraProjection(camera) {
         return (polygon.length === 4 ? [polygon[0], polygon[1], polygon[3], polygon[2]] : polygon).map(projectVertex);
     }
     return { ground, groundInto, groundWorld, groundBounds, near, display, displayInto, toWorld,
-        screen, segment, clipTriangle, scale, strokeScale, elevated };
+        screen, segment, clipTriangle, scale, strokeScale, areaScale, elevated };
 }
 function project(point, camera) {
     return cameraProjection(camera).screen(point);
@@ -184,4 +202,4 @@ function createMap() {
         close() {}
     };
 }
-module.exports = { world, geo, project, fit, createMap, clipSegment, cameraProjection, angleDelta, createPositionMotion, streetPitch };
+module.exports = { world, geo, project, fit, createMap, clipSegment, cameraKey, cameraProjection, angleDelta, createPositionMotion, streetPitch };

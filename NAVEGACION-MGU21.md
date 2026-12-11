@@ -4,6 +4,23 @@
 
 El lector de teselas mantiene separadas la geometría, los nombres y los puntos de interés. La lectura de nombres y fichas usa la misma revisión de cartografía que el dibujo y se descarta al cambiar de ventana. Cuando Routing2 entrega tráfico para el tramo activo, se muestra en la tarjeta de llegada. Las pruebas, el formato y los límites están en el [seguimiento del mapa](MAP_RENDERING_QUALITY_TRACKER.md).
 
+El observador del mapa central escucha `Guidance.activeRouteChanged`
+para renovar el trazado aunque siga vigente el mismo identificador
+de ruta. El observador retira el trazado y la incidencia anterior,
+conserva los datos de llegada y usa `exportActiveRoute` para obtener
+la geometría nueva. Si una exportación anterior sigue en curso,
+espera su resultado o su vencimiento antes de pedir otra para esa
+misma ruta. [Contrato y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#recálculo-con-el-mismo-identificador-de-ruta).
+
+El resumen `TRAFFIC_STATUS` admite los cinco grados detallados del tramo
+activado, y la tarjeta muestra «Tráfico fluido» si BMW lo comunica de
+forma explícita. Al recalcular con el mismo identificador se espera un
+aviso posterior a la nueva exportación. Para dibujar los extremos de una
+incidencia queda por cotejar el trazado con un intervalo real de BMW.
+[Contratos y comprobaciones pendientes](MAP_RENDERING_QUALITY_TRACKER.md#estado-del-tramo-activo-y-candidatos-para-anclar-el-tráfico).
+
+La geometría próxima del navegador principal incluye huellas de edificios de la clase 0x01 de BMD nivel 15. Se conservan las mallas con altura cuando las entrega BMW. El lector reserva primero el espacio de transferencia para el resto del terreno. [Cotejo en València](MAP_RENDERING_QUALITY_TRACKER.md#huellas-de-edificios-bmd-en-el-centro-de-valència).
+
 ## 0.2.77 · Contratos y cámara
 
 La revisión contrasta directamente el consumidor de `map-speed-autozoom-mode` en el ELF de NavigationBasic y la firma de `getWgsPositionsOnRoute` en GeniviAdapter. El catálogo del SDK no expone RoutingExt y la correspondencia OAP/handle interno sigue sin acreditar. La app muestra cuándo BMW no ha proporcionado el trazado; los marcadores se mantienen con sus datos auténticos. Los ajustes del mapa central conservan la paleta. En el cuadro los objetivos de velocidad son los de Carlinkit, documentados [junto a la evidencia de firmware y medición local](ESTABILIDAD-MGU21.md).
@@ -19,6 +36,18 @@ La revisión contrasta directamente el consumidor de `map-speed-autozoom-mode` e
 El lector de `libnav_ndslib.so` en `0x24ff70` carga una tabla de palabras de 17 bits. Para las líneas de tipo 1, la rama de `0x24fd1c` y `0x241360` lee un índice de esa tabla o la palabra de 17 bits directamente. En la muestra completa `NHE19EI9` de Europe JOY 2026-4, el valor desplazado 13 bits distingue la red principal de las vías de detalle. En ventanas de Lorca y Cartagena, el valor 0 recorre los ejes de autopista, los valores 2 y 3 aparecen en la red principal, el 4 en colectoras y el 5 domina en el callejero de nivel 11. El 6 aparece en vías menores. El nivel 5 de la misma región conserva los valores 0, 2 y 3.
 
 Ambas vistas usan esta jerarquía para elegir el grosor de trazo. La pantalla central modula cada ancho por la perspectiva; el cuadro mantiene una proyección plana. Los grosores son de estilo y no representan metros de calzada ni número de carriles. El auxiliar mantiene el mismo formato de mensajes y carga las mismas teselas. No se incluyen los datos originales de BMW en el paquete.
+
+En el mapa principal la clase 7 se dibuja aparte, con menor grosor y
+una aparición progresiva al acercar. El cotejo con las capas de caminos y
+vías urbanas del BTN encontró caminos, tramos peatonales y accesos para
+vehículos en esa clase. Es una distinción de jerarquía. El pavimento y
+los carriles bici requieren atributos propios.
+[Muestra y comparación](MAP_RENDERING_QUALITY_TRACKER.md#accesos-de-menor-jerarquía).
+
+Los bits 7 y 8 del atributo de vía de BMD y Routing permiten identificar
+el sentido único respecto al orden de sus vértices. El navegador principal
+dibuja el sentido sobre la calle a escala próxima. El atributo del enlace
+describe el producto cartográfico almacenado. [Cotejo y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#sentidos-únicos).
 
 ## Ensayo local de mallas 3D
 
@@ -85,6 +114,8 @@ La **0.2.58** añade cartografía BMW en el panel izquierdo a la navegación y p
 
 La cámara sigue la posición GPS y permite rumbo 3D, rumbo 2D y norte arriba. Se interpolan el rumbo por el arco más corto, la inclinación y el zoom por velocidad. Rumbo 3D usa hasta 66° y parte de zoom 16,4. Los cambios manuales de zoom duran 440 ms y mantienen la cobertura del encuadre más amplio. Pulsar Centrar recupera el zoom automático. Las listas, fichas y la vista general de ruta se encuadran en planta.
 
+El mapa principal prioriza el rumbo de `Positioning.currentLocation` incluso en parado. El catálogo MGU21 distingue este `DirectionAbsolute` de la posición GNSS bruta. Se lee en `Main_Instance` (0x80) por getter 0x0001 y notificación 0x8001. Se usa `Vehicle2.statusCarSpeed2` para avanzar y `SpeedAcceleration.drivingDirection` para respetar marcha atrás y parada cuando el sentido está confirmado. Cuando falta GNSS, la flecha gris y la cámara siguen una estimación desde la última posición confirmada. La posición estimada queda circunscrita al dibujo del mapa. La proyección termina con señal de movimiento caducada (6 s), un hueco de actualización superior a 3 s, 90 s sin posición confirmada o 2,5 km recorridos. Al volver el GPS se suavizan las correcciones de hasta 200 m. Pendiente cotejar el rumbo leído con el original en el i4 y comprobar la disponibilidad de los campos a lo largo de un túnel.
+
 La base dibuja vías, agua y suelo urbano o natural según la información decodificada. La búsqueda de aparcamientos lee `PARKING_ASSISTANT` (1) de `specialCategoryList` y solicita resultados a `POISearch` en la sesión propia, en un radio de 6 km. El mapa dibuja marcadores elevados para aparcamientos y cargadores con coordenadas resueltas. Con guiado activo, la etiqueta de calle usa `Guidance.currentRoad`. Las maniobras conservan la calle del giro que BMW comunica en su instrucción.
 
 ### Parques y jardines desde 0.2.81
@@ -97,7 +128,37 @@ También se cotejó la capa municipal de zonas ajardinadas de Cartagena. En la v
 
 Las superficies BMD leídas por el mapa principal incluyen `0x82` además de tierra, urbanización y agua. En el oeste de Lorca sus mallas coinciden con la mayor parte del área clasificada como bosque por [OpenStreetMap](https://www.openstreetmap.org/copyright) y quedan fuera de las parcelas industriales cotejadas. Es una identificación visual de cobertura arbolada. Los parques o jardines urbanos sin superficie identificada conservan su categoría base. La cartografía en ejecución sigue siendo local BMW.
 
+En el navegador principal, las superficies `0x38` y `0x06` identifican zonas de actividad y recintos comerciales a partir de sus propias mallas BMW. El cotejo con CORINE y SIOSE apoya esta clasificación a escala de recinto. Los viales y parcelas de otros usos que caen dentro de esas mallas conservan el fondo del recinto. El resto del tejido urbano conserva su color general. [Cotejo por zona](MAP_RENDERING_QUALITY_TRACKER.md#zonas-de-actividad-y-recintos-comerciales).
+
+Los hospitales, campus universitarios, cementerios, recintos deportivos y parques de fauna tienen rellenos de día y noche en la misma vista. Se dibujan las mallas del grupo BMD `0x40` bajo la red viaria. Los POI conservan su propio proceso de lectura y zoom. [Asociaciones contrastadas](MAP_RENDERING_QUALITY_TRACKER.md#equipamientos-urbanos).
+
+El mapa principal recupera también los recintos de atracciones y parques
+acuáticos `0x56` y las plantas hospitalarias `0xb2` en teselas de nivel 15.
+Las plantas hospitalarias se distinguen del suelo sanitario `0xb3` y no
+reciben altura. La selección usa el presupuesto existente de superficies
+opcionales y huellas. [Cotejo regional y capturas](MAP_RENDERING_QUALITY_TRACKER.md#parques-de-ocio-y-huellas-hospitalarias).
+
+El tipo BMD `0x40` del grupo de superficies aporta recintos de
+aparcamiento en los niveles 11 y 13 de la muestra de Palma.
+El navegador principal usa esas mallas bajo las vías. Los iconos
+de aparcamiento siguen siendo puntos del catálogo BMW, incluidos los
+lugares sin superficie conocida. [Cotejo](MAP_RENDERING_QUALITY_TRACKER.md#superficies-de-aparcamiento).
+
+Las teselas de nivel 15 aportan también plantas `0x03`, `0x11`, `0x1a` y
+`0xb6`, cotejadas con hoteles, la terminal de Castellón y edificios singulares.
+El navegador principal las agrupa por aspecto y las dibuja bajo las vías
+sin asignar alturas a las plantas. [Cotejo y medición](MAP_RENDERING_QUALITY_TRACKER.md#plantas-de-edificios-singulares).
+
 El mapa inicia una consulta de POI tras dibujar la cartografía a partir de zoom 15,5. Usa `POISearch.setCCPLocation` y las categorías de recarga, aparcamiento y combustible de `POICategoryTree.specialCategoryList`, más otras que devuelva su atributo de solo lectura `visibleCategories`. Resuelve la posición con `getPOIDetail`, limpia listas y sesiones y cancela la publicación cuando se oculta el mapa o una orden explícita adquiere prioridad. Descarta los resultados de más de cuatro minutos y limita la densidad a doce marcadores visibles. No cambia la configuración de categorías de BMW ni inicia guiado. La prueba local usó catálogos y eventos simulados. Falta comprobar qué categorías devuelve el i4 con sus preferencias actuales.
+
+Las salidas de autovía del mapa principal proceden de `poiTable.catId=219`
+en el lector local. La ficha muestra el número y la vía del nombre principal
+BMW y conserva la posición del punto. [Muestras y comprobación del lector](MAP_RENDERING_QUALITY_TRACKER.md#salidas-de-autovía-y-autopista).
+
+Durante el guiado, las variantes `HIGHWAY_OUT` de `Guidance.conclusiveDart`
+dan un rótulo de salida específico. Si BMW entrega los enlaces o el nudo
+de la bifurcación, el mapa principal puede relacionar la maniobra con un
+único POI y destacar su placa. [Identidad de los enlaces y prueba pendiente](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-la-próxima-salida).
 
 ### Calibración del mapa central 0.2.78
 
@@ -228,6 +289,204 @@ Del ZIP parcial local se verificó el CRC de diez miembros regionales de hasta 9
 
 REA identificó `libnav_ndslib.so` x86-64, SHA-256 `37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce`. El proveedor profundo no estaba configurado en la sesión de REA. El desensamblado local con Capstone comprobó que las referencias en `0x28f512`, `0x28f528` y `0x28f554` cargan, respectivamente, consultas SQL sobre `bmdTileTable`, `bmdTilePatternTable` y `routingTileTable`, y llaman al mismo preparador en `0x167776`. El dibujo recupera el BLOB `ndsData`, la versión y un identificador de patrón por tesela. El enrutamiento recupera su BLOB en otra tabla. Esto demuestra la existencia de las consultas en esta biblioteca, sin demostrar la decodificación de su geometría ni la igualdad de esquemas entre regiones o versiones.
 
+### Red de guiado BMW y calles ausentes en el dibujo
+
+El pseudocódigo local de Ghidra para ese mismo ELF permite seguir la topología
+desde `0x2f70ce` hasta el lector `0x25e63e`. La cabecera distingue grupos mediante
+diez bits. Cada grupo presente tiene un desplazamiento de 32 bits alineado al byte.
+Se cotejaron los lectores `0x248d84` para la paleta de atributos, `0x251ae2` para
+intersecciones y `0x248ca8` para enlaces base. El grupo de intersecciones usa
+coordenadas con signo de 13 bits en la muestra de nivel 13. La tabla regional
+`levelMetadataTable` declara el desplazamiento de coordenadas 6, coherente con la
+conversión aplicada por `0x31f268`. El origen del centro de la tesela sigue
+`0x273cd9`. El cotejo con las coordenadas Morton de `crossroadFtsTable` da 108
+coincidencias exactas de 108 en la ventana examinada.
+
+El desensamblado de `0x136a48` distingue la variante de enlace con puntos de forma
+de la variante que solo requiere extremos. La variante con puntos pasa por
+`0x135b94` y solicita `CRoutingGeoTile` mediante `0x149aba`. El lector
+`0x2504b0` recibe un bloque de geometría con su propia cabecera. La rama de
+consulta 25 de la tabla de saltos de `0x28eb4f` carga `ndsData, versionId`
+de `routingAuxTileTable` en `0x28f5d8`. En el miembro E19 las dos revisiones de
+cada tesela coinciden. El grupo auxiliar leído por `0x2503ca` contiene una
+entrada por enlace base. El lector `0x25010a` acumula los deltas con signo de
+cada punto. `0x13756c` añade el extremo inicial y `0x138626` aplica el
+desplazamiento de coordenadas y el origen de la tesela. NDS.Classic documenta
+que el trazado se construye incorporando los extremos procedentes de las
+intersecciones a los puntos de forma. [Descripción de NDS.Classic](https://nds-association.org/nds-live-nds-classic-conceptual-differences/).
+
+El identificador de 15 bits que se lee en cada cruce puede tener huecos. El
+grupo principal `0x008` contiene rangos inclusivos que `0x31f432` convierte a
+ordinales. En 629101684, 145 rangos describen 4.032 enlaces. La dirección del
+extremo se obtiene del bit alto y se invierte al llenar la tabla nativa de
+extremos en `0x31cda0`. La prueba gráfica une el punto inicial desde ese
+extremo, añade los puntos de forma en orden y termina en el otro extremo.
+El grupo de geometría extendida resuelve los tramos con extremos en teselas
+vecinas como fragmentos locales, descritos más abajo.
+
+La función `0x18f612` solicita los atributos fijos del enlace y extrae
+`(atributo >>> 13) & 0x0f`. En el cotejo de las trazas de València, los
+valores 2 y 3 coinciden con arterias BMD, el 4 con colectoras salvo un tramo,
+el 5 con calles locales y el 6 con vías de servicio. Los bits `0x10` y
+`0x20` coinciden con las marcas de puente y túnel de BMD en 73 casos de 74.
+Este resultado permite contrastar la jerarquía y las estructuras al trasladar
+la geometría a la pantalla principal. Queda pendiente el cotejo de autovías
+y carreteras fuera de esa ventana.
+
+La sonda de PC requiere Python 3.10+ y abre el SQLite reconstruido en modo
+de solo lectura. Devuelve tamaños y recuentos. El rectángulo del ejemplo
+corresponde a una zona pública de València.
+
+```powershell
+python tools/map-runtime/Inspect-NdsRouting.py RUTA_NHE19_SQLITE 629101684 629101685 --geometry --bounds -0.379 39.4745 -0.3755 39.478
+```
+
+La salida esperada contiene 2.870 y 3.019 intersecciones por tesela, 4.032
+y 4.336 enlaces base, 2.955 y 2.557 puntos de forma, y `exact_matches: 108`.
+El análisis pertenece al navegador
+principal y la sonda queda fuera del paquete MGU. [Validación y alcance](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
+
+#### Nivel de un enlace en los cruces
+
+En `libnav_ndslib.so` x86-64 de la MGU21, SHA-256
+`37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce`,
+la tabla virtual `0x9d3b48` identifica por RTTI a
+`CRoadZLevelHandler`. Su constructor `0x194464` almacena el tipo de la
+interfaz `0x51`. Los accesores `0x22c5c1` y `0x2384f7` comprueban
+`eROAD_Z_LEVEL` con valor binario `0x85`. Para la codificación de
+disco, el selector `0x25a342` lee ocho bits en `0x85`. La entrada
+`0x0` llama al lector `0x240b46` para dos descriptores de posición.
+Cada descriptor empieza con cuatro bits y el valor 15 da paso a
+la forma extendida de ocho bits, con otros 16 si aparece 255.
+
+El directorio de `guidanceAttributeLayer` presenta ese par de tipos
+en bloques de entidad 2, que corresponde al enlace base. El grupo
+disperso de modo 2 de `0x25db26` recorre los IDs hasta el último,
+incluidos los huecos. Un registro activo empieza por `10` si hay un
+valor y por `11` si sigue un contador de ocho bits. La alineación y
+la lectura de la lista siguen `0x25d9fa` y `0x25d94e`. Se han
+contrastado el pseudocódigo de Ghidra 12.1.4 y las instrucciones x86-64.
+
+El miembro regional E19 contiene 9.484 capas de guiado de nivel 13. En
+2.267 bloques de nivel se decodificaron 15.480 valores y todos enlazan
+con un ID original de la propia tesela. Se obtuvieron 9.168 valores
+`+8`, 5.077 valores `0` y 1.235 valores `−8` al leer el byte con signo.
+Los cruces exactos confirmaron 224 pares de enlaces con dos niveles
+distintos en un vértice interior, 192 de ellos sin marca de puente ni
+túnel en ninguna de las dos vías. Se exigió que la intersección de las
+polilíneas fuese un punto. Los valores ordenan los pasos en estas
+muestras. Falta acreditar una unidad física para los valores.
+
+```powershell
+python tools/map-runtime/Inspect-NdsRouting.py RUTA_NHE19_SQLITE 629101684 629101683 629013572 --road-levels
+```
+
+La sonda abre la base en solo lectura. Comprueba ID, tamaño, posición
+dentro de los vértices y niveles distintos en un vértice compartido.
+Ese último contador incluye candidatos geométricos y requiere el
+cotejo de intersección puntual para confirmar los pares. En estas
+tres teselas devuelve 1, 2 y 2 vértices comunes con niveles distintos.
+La salida contiene recuentos, sin coordenadas ni geometría. Se
+compararon ocho cruces puntuales de Eivissa, la A-7 y València
+con BMD. Para cada enlace se midió la separación máxima de la línea
+BMD de la misma clase en cinco puntos entre 4 m antes y 4 m después
+del cruce. En tres se encontraron ambas líneas con separaciones
+máximas entre 0,25 y 2,25 m. En otros cuatro apareció solo una línea
+dentro del margen de 5 m y en el último no apareció ninguna. El
+ensayo compara con una sola línea BMD por enlace.
+
+El lector de producción añade `routing-with-levels` con topología,
+geometría, nombres y capa de guiado en la misma respuesta. En una
+base sin la columna opcional devuelve igualmente las vías y los
+nombres. El auxiliar solo propone cruces con dos enlaces de nivel
+distinto, el mismo vértice interior y cuatro brazos que se alternan.
+La visualización coteja ambos enlaces con las líneas visibles,
+incluidas las partidas y el callejero adicional. Se contrasta la
+clase, la proximidad de ambos brazos y el cruce geométrico de las
+dos líneas que se van a dibujar. Coincidencias ambiguas o ausentes
+conservan el trazado base. [Resultados visuales](MAP_RENDERING_QUALITY_TRACKER.md#orden-entre-vías-según-el-nivel-bmw).
+
+#### Cruces con un nivel indicado por intervalo
+
+Se cotejaron 1.696 registros con posiciones inicial y final
+distintas en enlaces con los dos extremos locales y geometría
+completa. En 1.680 registros los dos índices pertenecen a los
+vértices reconstruidos. Dieciséis quedan fuera. El lector conserva
+los intervalos con inicio y fin dentro del enlace y descarta las
+posiciones restantes sin ajustarlas al extremo más cercano.
+
+El cotejo independiente de las polilíneas obtuvo 279 cruces con
+niveles distintos y al menos un intervalo. En 211 los dos enlaces
+figuran como superficie. El auxiliar ordena los segmentos candidatos
+por la longitud geográfica de su extremo occidental y exige un nivel
+conocido para cada vía en el punto de cruce. Ese nivel puede proceder
+de un intervalo o de un vértice. Se descartan los extremos de enlace,
+los valores que se contradicen y los contactos sin cuatro brazos
+alternados. La superposición con las líneas visibles sigue
+validándose antes de dibujar.
+
+Los intervalos dan orden relativo en el cruce. Las entradas y
+salidas se colocan en la unión de las líneas BMW con marca de
+túnel y sus continuaciones de superficie verificadas. Esa posición
+corresponde a la transición del mapa. La posición física de la
+obra requiere otra comprobación.
+[Escenas y coste local](MAP_RENDERING_QUALITY_TRACKER.md#niveles-bmw-por-intervalo).
+
+#### Nombres y escudos de los enlaces base
+
+En el mismo `libnav_ndslib.so`, la entrada 27 de la tabla de saltos de
+`0x28eb4f` llega a `0x28f604` y consulta `nameAttributeLayer` de
+`routingAuxTileTable`. El pseudocódigo de Ghidra en `0x25e1bc` y `0x25df8c`
+muestra la lista opcional de teselas vecinas y el directorio de bloques
+con desplazamientos absolutos en bytes. El selector `0x241814` lee 15 bits
+para la entidad enlace base (`target = 2`, caso `0x241879`). `0x25d750` y
+`0x25d802` distinguen las entradas directas de las listas compactas; los
+identificadores de una lista se leen sin relleno entre ellos.
+
+En Europe JOY E19, `0x96` refiere a nombres y `0x90` a escudos. En las formas
+verificadas pueden compartir bloque con `0x99` sin campos adicionales.
+Las referencias de enlace se resuelven por su identificador de 15 bits antes
+de seleccionar el ordinal de geometría. El índice `crossroadFtsTable`
+confirma 6.959 de 6.965 comprobaciones nominales en cruces de las dos teselas
+de València. En la tesela este, los diez cruces que publican el escudo de la
+muestra coinciden con la referencia leída. Una tercera tesela de E19 conserva
+las mismas formas de bloque. La aplicación ignora entidades y atributos
+que estas comprobaciones todavía no cubren. Las referencias con valores
+incompatibles se quedan sin rótulo y un bloque opcional truncado conserva
+la geometría.
+
+#### Fragmentos que atraviesan teselas
+
+El pseudocódigo de `0x2504b0` llega a `0x24fbee` tras leer la geometría
+ordinaria. `0x24faac` lee la geometría dividida. `0x248b32` elige entre un
+índice de paleta y atributos de 24 bits en línea. `0x240a46`, `0x2640aa` y
+`0x24f338` leen el número de puntos, las coordenadas iniciales con signo y
+los deltas. `0x2489b6` y `0x248940` leen el identificador de 15 bits en la
+tesela propietaria, con índice de vecina opcional. Se comprobó la anchura
+de 13 bits para el primer vértice contra tres teselas reales. Las demás
+anchuras ensayadas no recorren los registros completos.
+
+Cada fragmento conserva la polilínea hasta el límite de su propia tesela.
+Los 380 y 448 vértices leídos en València quedan dentro de ±2.048 unidades
+respecto del origen. En la frontera común hay 49 coordenadas distintas y
+coinciden exactamente a ambos lados. En 185 fragmentos con enlace en la
+propia tesela, de tres muestras, coinciden todos los atributos contrastados
+con el enlace del que proceden. El navegador pinta cada fragmento en la
+tesela que lo contiene. Los 219 fragmentos externos de esas tres muestras
+identifican su tesela propietaria con un índice desde cero en el grupo
+`0x001` de la topología. El grupo comienza por el número de entradas
+`var15`, seguido por los identificadores de tesela de 32 bits. Se verificó
+el atributo completo de 24 bits de cada referencia contra el enlace
+de la tesela propietaria. El índice iniciado en uno dio solo 12 coincidencias.
+
+El trabajador resuelve las referencias en `nameAttributeLayer` de la
+tesela propietaria y lee los textos desde `namedObjectTable` del mismo
+miembro. La consulta opcional acotada se emite después de la geometría.
+El nombre y escudo conservan su identificador incluso si pasan de un
+fragmento al siguiente. Si la tesela propietaria no existe en ese miembro,
+queda el dibujo disponible y el nombre pendiente. Falta validar la
+resolución entre miembros cartográficos distintos.
+
 ### Aplicación al cuadro
 
 - **Marcha libre.** Con una muestra completa de Basic Map Display, aislar una tesela de nivel de zoom bajo, validar su geometría y comparar sus carreteras y superficies con el mapa original de esa zona. Solo con esa prueba tiene sentido un lector por ventana y nivel, con E/S en un auxiliar, caché acotada y una paleta propia. La posición GPS normalizada ya llega al cuadro.
@@ -256,6 +515,22 @@ La siguiente prueba requiere una copia NHE íntegra del i4 o de una actualizaci�
 La página raíz 37 del fragmento `NHEA2EI9.NDS` llevó a 199 páginas hoja completas. Contienen 3.776 registros SQLite de siete campos con cuerpo BMD y claves de tesela coherentes. Entre ellos hay 662 teselas de nivel 11 y 3.009 de nivel 15. El identificador de nivel 15 `2208552272` da una esquina suroeste WGS84 de 25,29052734° E y 41,484375° N, con lado de 0,00549316°. La muestra cubre Bulgaria. Se contrastaron además las filas de patrones de la página 41 con los recuentos de estadísticas del índice en los siete miembros parciales.
 
 El análisis de la biblioteca original sigue la lectura de la tesela hasta el despachador BMD en `0x2e314c` y `0x25e36c`. También identifica conversiones de coordenadas de la salida de línea. La relación entre los campos binarios de la tesela, las clases de vía y sus polilíneas sigue pendiente de validar. La versión de prueba separa esta evidencia de la geometría sintética que usa para verificar solo la presentación en la unidad. [Empaquetado de identificadores NDS](https://nds.live/specs/tiling-and-coordinates)
+
+### Ferris de la cartografía local
+
+En `bmdTileTable` del miembro `NHE19EI9.NDS` de Europe JOY 2026-4, las
+líneas del grupo BMD `0x20`, tipo `1`, llevan el atributo de 17 bits
+tanto en línea como en paleta. Cuando `atributo & 0x1fff` vale `0x01c0`
+se ha comprobado que esas líneas corresponden a travesías. Las fichas de
+`routingTileTable` de Dénia mantienen ese valor aunque subdividan la
+misma geometría en más enlaces. El navegador principal dibuja la fuente
+BMD y excluye esos enlaces del suplemento de carreteras y cruces.
+
+Las teselas existentes de niveles 9 y 11 con cabecera `0x4a` y solo
+travesías se reconocen como agua abierta. La tesela de nivel 9 aporta
+superficie y las líneas se seleccionan desde el nivel 11. Las costas
+mixtas siguen delimitadas por las máscaras BMD `0x9f`. Se mantiene el
+tratamiento de las teselas ausentes. [Muestras y contraste geográfico](MAP_RENDERING_QUALITY_TRACKER.md#travesías-de-ferri-y-mar-abierto).
 
 ## Qué falta para usar el mapa original
 

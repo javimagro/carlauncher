@@ -1,10 +1,24 @@
 'use strict';
 const { Recorder } = require('./vendor/kit_record');
-const { clipSegment, world } = require('./navigation-map');
-const { map } = require('./drivehub-state');
+const { cameraKey, clipSegment, world } = require('./navigation-map');
 const { routeStyle } = require('./map-style');
 
 const segmentsPerRange = 64;
+const projectedRoutes = new WeakMap();
+
+// The navigation model replaces the route array when its geometry changes.
+function routeCoordinates(route) {
+    let points = projectedRoutes.get(route);
+    if (!points) {
+        points = new Float64Array(route.length * 2);
+        for (let i = 0; i < route.length; i++) {
+            const [x, y] = route[i].mercator || world(route[i], 0);
+            points[i * 2] = x; points[i * 2 + 1] = y;
+        }
+        projectedRoutes.set(route, points);
+    }
+    return points;
+}
 
 function routeRanges(points) {
     const ranges = [];
@@ -31,19 +45,30 @@ function visibleRange(range, bounds) {
     return range.west + wrapping <= bounds.east + margin && range.east + wrapping >= bounds.west - margin;
 }
 
+function drawStroke(cv, [a, b], width, color, scales) {
+    if (!scales) { cv.line(a[0], a[1], b[0], b[1], width, color); return; }
+    const [startScale, endScale] = scales, start = width * startScale, end = width * endScale;
+    if (Math.abs(start - end) < .5) {
+        cv.line(a[0], a[1], b[0], b[1], (start + end) / 2, color);
+        return;
+    }
+    // A long section can cross most of the view. Taper along its projected
+    // axis and use round joins so consecutive segments keep a solid stroke.
+    const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+    const nx = -dy / (length * 2), ny = dx / (length * 2);
+    cv.quad([[a[0] + nx * start, a[1] + ny * start], [a[0] - nx * start, a[1] - ny * start],
+        [b[0] - nx * end, b[1] - ny * end], [b[0] + nx * end, b[1] + ny * end]], color);
+    cv.circle(a[0], a[1], start / 2, color);
+    cv.circle(b[0], b[1], end / 2, color);
+}
+
 function createRouteLayer() {
     let lastRoute, lastKey, recording, points, ranges, routePixels;
     function clear() { lastRoute = lastKey = recording = points = ranges = routePixels = undefined; }
     return { clear, draw(cv, route, camera, projection, box, night) {
-        const vp = camera.viewport || map;
-        const key = [camera.latitude, camera.longitude, camera.zoom, camera.bearing, camera.perspective, camera.pitch, camera.streetView,
-            vp.x, vp.y, vp.w, vp.h, box.x, box.y, box.w, box.h, night].join(',');
+        const key = cameraKey(camera, box) + ',' + night;
         if (lastRoute !== route) {
-            points = new Float64Array(route.length * 2);
-            for (let i = 0; i < route.length; i++) {
-                const [x, y] = route[i].mercator || world(route[i], 0);
-                points[i * 2] = x; points[i * 2 + 1] = y;
-            }
+            points = routeCoordinates(route);
             ranges = routeRanges(points);
             lastRoute = route; lastKey = undefined;
         }
@@ -67,15 +92,18 @@ function createRouteLayer() {
             }
             // Draw the whole outline first so the next short segment cannot cover the blue stroke.
             const { ink, edge, width, outer } = routeStyle(camera.zoom, night);
-            for (const [a, b] of visibleSegments)
-                recording.line(a[0], a[1], b[0], b[1], outer, edge);
-            for (const [a, b] of visibleSegments)
-                recording.line(a[0], a[1], b[0], b[1], width, ink);
-            routePixels = { segments: visibleSegments, padding: outer / 2 };
+            const scales = camera.perspective && visibleSegments.map(([a, b]) =>
+                [Math.min(1, projection.strokeScale(a[1])), Math.min(1, projection.strokeScale(b[1]))]);
+            visibleSegments.forEach((line, i) => drawStroke(recording, line, outer, edge, scales && scales[i]));
+            visibleSegments.forEach((line, i) => drawStroke(recording, line, width, ink, scales && scales[i]));
+            // Round outward to half pixels so contiguous straight pieces can
+            // share label obstacles without hiding a wider part of the stroke.
+            const segmentPadding = scales ? scales.map(([a, b]) => Math.ceil(outer * Math.max(a, b)) / 2) : undefined;
+            routePixels = { segments: visibleSegments, padding: outer / 2, segmentPadding };
             lastKey = key;
         }
         cv.append(recording);
         return routePixels;
     } };
 }
-module.exports = { createRouteLayer };
+module.exports = { createRouteLayer, routeCoordinates };

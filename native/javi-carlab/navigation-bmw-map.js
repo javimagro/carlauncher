@@ -1,62 +1,162 @@
 'use strict';
 
 const { map } = require('./drivehub-state');
-const { world, geo, cameraProjection, streetPitch } = require('./navigation-map');
+const { world, geo, cameraProjection, angleDelta, streetPitch } = require('./navigation-map');
 const { createMapLoader } = require('./cockpit-map-loader');
-const { mapDetailLevel, tileWindow, tileOrigin, tileId } = require('./cockpit-nds-tiles');
-const { drawMapRoads, drawMapRailways, drawMapWatercourses } = require('./navigation-map-roads');
-const { terrainOrder, roadStyles, railwayStyle, watercourseStyle, streetLabels, poiMapZoom, day, night: dark } = require('./map-style');
-const { prepareMesh, prepareRelief, drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
+const { mapDetailLevel, tileWindow, tileOrigin, tileId, tileCorners, buildingTerrainKinds } = require('./cockpit-nds-tiles');
+const { drawMapRoads, drawMapDashedLines, drawMapWatercourses } = require('./navigation-map-roads');
+const { terrainOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, placeLabels,
+    surfaceLabels, streetLabels, labelZoomBand, poiMapZoom,
+    withOpacity, day, night: dark } = require('./map-style');
+const { createVegetation } = require('./navigation-map-vegetation');
+const { drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
+const { unpackModelMeshes } = require('./navigation-model-packet');
 const { maxCells } = require('./navigation-nds-pois');
 const { reliefKeys } = require('./navigation-nds-relief');
 const { matchSurfaceNames } = require('./navigation-surface-labels');
-const { Recorder } = require('./vendor/kit_record');
+const { Recorder, pack } = require('./vendor/kit_record');
 
 const streetZoom = 18.2;
 const minimumZoom = 10;
+const regionalZoom = 11.4;
+const regionalZoomMargin = .18;
 const maximumZoom = 19.2;
 const buildingZoom = 16.25;
-const streetLabelZoom = streetLabels.highway.min;
-const roadNumberZoom = streetLabels.highway.shieldMin;
+const streetNameReadZoom = streetLabels.highway.min - labelZoomBand;
+const roadNumberReadZoom = streetLabels.highway.shieldMin - labelZoomBand;
+const labelJunctionZoom = 15.5;
+const surfaceNameZoom = Math.min(...Object.keys(surfaceLabels).map(kind => surfaceLabels[kind].min)) - labelZoomBand;
 const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
+const terrainMargin = 24;
 const terrainInOrder = new WeakMap();
+
+function visibleTileKeys(keys, projection) {
+    const left = area.x - terrainMargin, right = area.x + area.w + terrainMargin;
+    const top = area.y - terrainMargin, bottom = area.y + area.h + terrainMargin;
+    const cx = area.x + area.w / 2, cy = area.y + area.h * .65;
+    const ranked = [];
+    for (const key of keys) {
+        const ground = tileCorners(key).map(projection.ground);
+        const points = ground.every(point => point[1] <= projection.near) ? ground.map(projection.display) :
+            projection.clipTriangle(ground.slice(0, 3)).concat(projection.clipTriangle(ground.slice(1)));
+        if (points.length < 3) continue;
+        const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+        const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+        if (minX > right || maxX < left || minY > bottom || maxY < top) continue;
+        const dx = Math.max(minX - cx, cx - maxX, 0), dy = Math.max(minY - cy, cy - maxY, 0);
+        ranked.push({ key, distance: dx * dx + dy * dy });
+    }
+    return ranked.sort((a, b) => a.distance - b.distance || a.key - b.key).map(item => item.key);
+}
 
 function orderedTerrain(terrain) {
     let ordered = terrainInOrder.get(terrain);
     if (!ordered) {
-        ordered = [];
-        for (const kind of terrainOrder) {
-            for (const mesh of terrain) if (mesh.kind === kind) ordered.push(mesh);
+        const groups = new Map();
+        for (const mesh of terrain) {
+            if (!groups.has(mesh.kind)) groups.set(mesh.kind, []);
+            groups.get(mesh.kind).push(mesh);
         }
+        ordered = {
+            ground: [].concat(...terrainOrder.map(kind => groups.get(kind) || [])),
+            footprints: buildingTerrainKinds.map(kind => groups.get(kind) || [])
+        };
         terrainInOrder.set(terrain, ordered);
     }
     return ordered;
 }
 
-function drawMapTerrain(cv, projection, tiles, colors) {
+function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch) {
     let visible = false;
-    function paint(points, color) {
+    const { groundWorld, near } = projection;
+    const left = area.x, right = area.x + area.w, top = area.y, bottom = area.y + area.h;
+    const vegetationColors = new Map();
+    function paint(points, color, footprint) {
         if (points.length < 3) return;
-        const left = area.x, right = left + area.w, top = area.y, bottom = top + area.h;
         if (points.every(p => p[0] < left) || points.every(p => p[0] > right) ||
             points.every(p => p[1] < top) || points.every(p => p[1] > bottom)) return;
         cv.triangleStrip(points, color, area);
-        visible = true;
+        if (!footprint) visible = true;
     }
-    function strip(points, color) {
-        if (points.length < 3) return;
+    function clipStrip(points, color, footprint) {
         const ground = points.map(projection.ground);
-        if (ground.every(p => p[1] <= projection.near)) paint(ground.map(projection.display), color);
-        else if (ground.some(p => p[1] <= projection.near)) {
-            for (let i = 2; i < ground.length; i++) {
-                paint(projection.clipTriangle([ground[i - 2], ground[i - 1], ground[i]]), color);
-            }
+        if (!ground.some(p => p[1] <= projection.near)) return;
+        for (let i = 2; i < ground.length; i++) {
+            paint(projection.clipTriangle([ground[i - 2], ground[i - 1], ground[i]]), color, footprint);
         }
     }
-    for (const tile of tiles) {
+    function strip(points, color, footprint) {
+        if (points.length < 3) return;
+        const { ground, vertices, screen } = scratch;
+        let outside = 15;
+        for (let i = 0; i < points.length; i++) {
+            const world = points[i].mercator;
+            const point = vertices[i] || (vertices[i] = [0, 0]);
+            groundWorld(world[0], world[1], ground, point);
+            if (!(ground[1] <= near)) return clipStrip(points, color, footprint);
+            outside &= (point[0] < left ? 1 : point[0] > right ? 2 : 0) |
+                (point[1] < top ? 4 : point[1] > bottom ? 8 : 0);
+            screen[i] = point;
+        }
+        if (outside) return;
+        screen.length = points.length;
+        cv.triangleStrip(screen, color, area);
+        if (!footprint) visible = true;
+    }
+    const layers = tiles.map(tile => orderedTerrain(tile.terrain));
+    for (let i = 0; i < tiles.length; i++) {
+        const tile = tiles[i];
         strip(tile.corners, colors.sea);
-        for (const mesh of orderedTerrain(tile.terrain)) {
-            if (projection.overlaps(mesh.bounds)) strip(mesh.points, colors[mesh.kind]);
+        for (const mesh of layers[i].ground) {
+            if (!projection.overlaps(mesh.bounds)) continue;
+            let color = colors[mesh.kind];
+            const fade = vegetationFade[mesh.kind];
+            const surface = fade && vegetation.get(mesh);
+            if (surface) {
+                if (!vegetationColors.has(surface)) {
+                    const [minimum, full] = fade;
+                    const area = surface.area * projection.areaScale(surface.centre);
+                    const progress = Math.max(0, Math.min(1, (area - minimum) / (full - minimum)));
+                    const opacity = progress * progress * (3 - 2 * progress);
+                    vegetationColors.set(surface, Math.round(255 * opacity) ? withOpacity(color, opacity) : null);
+                }
+                color = vegetationColors.get(surface);
+            }
+            if (color) strip(mesh.points, color);
+        }
+    }
+    if (zoom <= buildingZoom) return visible;
+    const screen = [], ground = [0, 0], opacity = Math.min(1, (zoom - buildingZoom) / .55);
+    // The projected coordinates can only be reused within this camera frame.
+    const frame = {};
+    const behind = 16;
+    for (let layer = 0; layer < buildingTerrainKinds.length; layer++) {
+        const color = pack(withOpacity(colors[buildingTerrainKinds[layer]], opacity));
+        for (const tile of layers) for (const mesh of tile.footprints[layer]) {
+            if (!projection.overlaps(mesh.bounds)) continue;
+            const points = mesh.points;
+            let outside = 15, i = 0;
+            for (; i < points.length; i++) {
+                const vertex = points[i];
+                if (vertex.frame !== frame) {
+                    vertex.frame = frame;
+                    const point = vertex.projected;
+                    groundWorld(vertex.mercator[0], vertex.mercator[1], ground, point);
+                    if (ground[1] > near) vertex.outside = behind;
+                    else {
+                        const x = point[0], y = point[1];
+                        vertex.outside = (x < left ? 1 : x > right ? 2 : 0) | (y < top ? 4 : y > bottom ? 8 : 0);
+                    }
+                }
+                if (vertex.outside === behind) break;
+                screen[i] = vertex.projected;
+                outside &= vertex.outside;
+            }
+            if (i !== points.length) strip(points, color, true);
+            else if (!outside) {
+                screen.length = points.length;
+                cv.triangleStrip(screen, color, area);
+            }
         }
     }
     return visible;
@@ -74,7 +174,7 @@ function boundsIntersection(projection, box) {
     const cx = (box.left + box.right) / (2 * scale), top = box.top / scale, bottom = box.bottom / scale;
     return bounds => {
         if (!bounds) return true;
-        const [west, north, east, south] = bounds;
+        const west = bounds[0], north = bounds[1], east = bounds[2], south = bounds[3];
         if (south < top || north > bottom) return false;
         const width = east - west;
         if (width > 128) return true;
@@ -83,13 +183,27 @@ function boundsIntersection(projection, box) {
     };
 }
 
+function newModelView(previous, camera) {
+    if (!previous || previous.perspective !== camera.perspective || previous.streetView !== camera.streetView ||
+        Math.abs(angleDelta(previous.bearing || 0, camera.bearing || 0)) >= 15 ||
+        Math.abs((previous.pitch || 0) - (camera.pitch || 0)) >= 8 ||
+        Math.abs(previous.zoom - camera.zoom) >= .4) return true;
+    const a = previous.viewport || map, b = camera.viewport || map;
+    if (Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h)) >= 48) return true;
+    const [x, y] = world(camera, 0), [previousX, previousY] = world(previous, 0);
+    const dx = (x - previousX + 384) % 256 - 128;
+    return Math.hypot(dx, y - previousY) * Math.pow(2, camera.zoom) >= 96;
+}
+
 function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
+    const terrainScratch = { ground: [0, 0], vertices: [], screen: [] };
+    let vegetation = createVegetation();
     let recording;
-    let rawModels, buildings, rawRelief, relief;
-    let rawNames, namesTerrain, surfaceNames;
-    let camera, projection, window, level, windowKey, tileKey, tiles, renderKey, nextReadAt = 0, active = false;
-    let ready = false;
+    let rawModels, referenceModelCamera, buildings = [], modelView = 0;
+    let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
+    let camera, projection, window, level, windowKey, tileKey, tiles, viewPriority, priorityKey, renderKey, nextReadAt = 0, active = false;
+    let ready = false, hasDrawnMap = false, regional = false;
     function signature(c) {
         const [x, y] = world(c, c.zoom);
         const box = c.viewport || map;
@@ -97,12 +211,15 @@ function createBmwMap(invalidate, start) {
     }
     function close() {
         source.close();
-        active = ready = false;
-        windowKey = tileKey = renderKey = tiles = window = projection = undefined;
+        terrainScratch.vertices.length = terrainScratch.screen.length = 0;
+        vegetation = createVegetation();
+        active = ready = hasDrawnMap = regional = false;
+        windowKey = tileKey = renderKey = tiles = viewPriority = priorityKey = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
-        rawModels = buildings = rawRelief = relief = undefined;
-        rawNames = namesTerrain = surfaceNames = undefined;
+        rawModels = referenceModelCamera = undefined;
+        buildings = [];
+        rawNames = namesTerrain = surfaceNames = labelTiles = labelCoverage = undefined;
     }
     function prepare(next, now, widestZoom, showPois) {
         camera = next;
@@ -120,12 +237,38 @@ function createBmwMap(invalidate, start) {
             const { left, right, top, bottom } = survey === camera ? window : coverage(cameraProjection(survey));
             const centre = geo((left + right) / 2, (top + bottom) / 2, zoom);
             level = mapDetailLevel(zoom, level);
-            tiles = tileWindow(centre, null, right - left, bottom - top, zoom, undefined, level);
+            const w = right - left, h = bottom - top;
+            regional = zoom < regionalZoom + (regional ? regionalZoomMargin : -regionalZoomMargin);
+            const detailed = tileWindow(centre, null, w, h, zoom, undefined, level);
+            // Reserve the entire regional window before prefetching the detail.
+            const nextTiles = regional ?
+                tileWindow(centre, null, w, h, zoom, undefined, 9).concat(detailed).slice(0, 64) : detailed;
+            // The loader caches geographic selections by the identity of this ordered list.
+            if (!tiles || nextTiles.length !== tiles.length || nextTiles.some((id, i) => tiles[i] !== id)) {
+                const membership = nextTiles.slice().sort((a, b) => a - b).join(',');
+                // Labels keep a stable order while the reader reprioritizes the same coverage.
+                if (membership !== labelCoverage) {
+                    labelTiles = nextTiles;
+                    labelCoverage = membership;
+                }
+                tiles = nextTiles;
+            }
             tileKey = nextTileKey;
         }
+        const nextPriority = windowKey + '|' + tileKey;
+        if (nextPriority !== priorityKey) {
+            viewPriority = visibleTileKeys(tiles, projection);
+            priorityKey = nextPriority;
+        }
         nextReadAt = now + 250;
-        const detailed = active && ready;
-        const roadNameCentre = detailed && camera.zoom >= roadNumberZoom ?
+        const detailed = active && hasDrawnMap, models = detailed && camera.zoom >= buildingZoom;
+        const modelCamera = models ? Object.assign({}, camera) : undefined;
+        if (!modelCamera) referenceModelCamera = undefined;
+        else if (newModelView(referenceModelCamera, modelCamera)) {
+            referenceModelCamera = modelCamera;
+            modelView++;
+        }
+        const roadNameCentre = detailed && camera.zoom >= roadNumberReadZoom ?
             [camera.latitude, camera.longitude].map(value => Math.round(value * 500) * 2000) : undefined;
         const poiKeys = showPois && detailed && camera.zoom >= poiMapZoom ? tiles.reduce((ids, key) => {
             const cell = tileOrigin(key);
@@ -134,14 +277,18 @@ function createBmwMap(invalidate, start) {
             if (!ids.includes(parent)) ids.push(parent);
             return ids;
         }, []) : undefined;
-        source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed && camera.zoom >= roadNumberZoom,
-            roadNameCentre, poiKeys, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetLabelZoom,
-            models: detailed && camera.zoom >= buildingZoom,
+        source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed, progressiveTerrain: active,
+            viewPriority, viewZoom: camera.zoom,
+            regionalPlaces: detailed && camera.zoom < placeLabels.municipality.min - labelZoomBand,
+            roadNameCentre, poiKeys, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetNameReadZoom,
+            models, modelCamera, modelView: models ? modelView : undefined,
             relief: detailed && camera.perspective ? reliefKeys(tiles, zoom) : undefined });
     }
     return {
         update(next, visible, now = Date.now(), widestZoom, showPois = true) {
-            active = !!(visible && next && next.zoom >= minimumZoom);
+            const shown = !!(visible && next && next.zoom >= minimumZoom);
+            if (active && !shown) source.hideView();
+            active = shown;
             if (active) prepare(next, now, widestZoom, showPois);
             else camera = visible ? next : undefined;
         },
@@ -150,26 +297,21 @@ function createBmwMap(invalidate, start) {
         },
         draw(cv, night) {
             if (!active) return;
-            const key = windowKey + ':' + source.revision() + ':' + night;
+            const key = windowKey + ':' + source.revision() + ':' + source.modelRevision() + ':' + night;
             if (key !== renderKey) {
                 const colors = night ? dark : day, zoom = camera.zoom;
                 if (recording) recording.reset(); else recording = new Recorder(map.x + map.w, map.y + map.h);
                 recording.clip(area.x, area.y, area.w, area.h);
                 recording.fillRect(area.x, area.y, area.w, area.h, colors.terrain.land);
                 const boundedProjection = Object.assign({ overlaps: boundsIntersection(projection, window) }, projection);
-                const terrain = drawMapTerrain(recording, boundedProjection, source.terrain(tiles), colors.terrain);
-                if (camera.perspective) {
-                    const ground = source.relief();
-                    if (ground !== rawRelief) {
-                        relief = prepareRelief(ground);
-                        rawRelief = ground;
-                    }
-                    drawMapRelief(recording, area, projection, relief, colors.relief);
-                }
+                const groundTiles = source.terrain(tiles);
+                const terrain = drawMapTerrain(recording, boundedProjection, groundTiles, vegetation(groundTiles), colors.terrain, zoom, terrainScratch);
+                if (camera.perspective) drawMapRelief(recording, area, projection, source.relief(), colors.relief);
                 if (zoom >= buildingZoom) {
                     const models = source.models();
                     if (models !== rawModels) {
-                        buildings = models.map(({ points, indices }) => prepareMesh(points, indices));
+                        const prepared = unpackModelMeshes(models);
+                        if (prepared) buildings = prepared;
                         rawModels = models;
                     }
                     if (!camera.perspective) drawMapMeshes(recording, area, projection, buildings, 0, colors.buildings, true);
@@ -177,12 +319,18 @@ function createBmwMap(invalidate, start) {
                 const streamStyle = watercourseStyle(zoom, colors);
                 const watercourses = streamStyle &&
                     drawMapWatercourses(recording, area, boundedProjection, source.watercourses(tiles), streamStyle);
+                const channels = canalStyle(zoom, colors);
+                const canals = channels &&
+                    drawMapWatercourses(recording, area, boundedProjection, source.canals(tiles), channels, 'canalLine');
                 const tracks = railwayStyle(zoom, colors);
-                const railways = tracks && drawMapRailways(recording, area, boundedProjection, source.railways(tiles), tracks);
+                const railways = tracks && drawMapDashedLines(recording, area, boundedProjection, source.railways(tiles), tracks);
+                const ferries = drawMapDashedLines(recording, area, boundedProjection, source.ferries(tiles), ferryStyle(zoom, colors));
                 const styles = roadStyles(zoom, colors);
-                const roads = drawMapRoads(recording, area, boundedProjection, source.roads(tiles), styles) ||
-                    drawMapRoads(recording, area, boundedProjection, source.roads(tiles, true), styles);
-                ready = terrain || roads || !!railways || !!watercourses;
+                const crossings = zoom >= 15.5 ? source.crossings() : undefined;
+                const directionInk = roadDirectionStyle(zoom, colors);
+                const roads = drawMapRoads(recording, area, boundedProjection, source.roads(tiles), styles, crossings, directionInk) ||
+                    drawMapRoads(recording, area, boundedProjection, source.roads(tiles, true), styles, crossings, directionInk);
+                ready = terrain || roads || ferries || !!railways || !!watercourses || !!canals;
                 if (ready && camera.perspective && zoom >= buildingZoom)
                     drawMapMeshes(recording, area, projection, buildings, 0, colors.buildings);
                 if (ready && camera.perspective) {
@@ -195,12 +343,16 @@ function createBmwMap(invalidate, start) {
                 recording.noclip();
                 renderKey = key;
             }
-            if (ready) cv.append(recording);
+            if (ready) {
+                hasDrawnMap = true;
+                cv.append(recording);
+                source.terrainDrawn();
+            }
         },
         names() {
             const names = source.mapNames();
-            if (!tiles || !names.length) return names;
-            const terrain = source.terrain(tiles);
+            if (!labelTiles || !names.length || camera && camera.zoom < surfaceNameZoom) return names;
+            const terrain = source.terrain(labelTiles);
             if (names !== rawNames || terrain !== namesTerrain) {
                 surfaceNames = matchSurfaceNames(names, terrain);
                 rawNames = names;
@@ -210,9 +362,9 @@ function createBmwMap(invalidate, start) {
         },
         localPois: () => active && ready && camera.zoom >= poiMapZoom ? source.localPois() : [],
         streetNames() {
-            if (!ready || !active || camera.zoom < roadNumberZoom) return [];
+            if (!ready || !active || camera.zoom < roadNumberReadZoom) return [];
             const overlaps = boundsIntersection(projection, window);
-            return source.namedRoads(tiles).filter(road => overlaps(road.bounds));
+            return source.namedRoads(labelTiles, camera.zoom >= labelJunctionZoom).filter(road => overlaps(road.bounds));
         },
         status() {
             const available = active && ready;
