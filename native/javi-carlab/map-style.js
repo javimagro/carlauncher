@@ -84,6 +84,7 @@ const regionalPlaceLabels = {
 const surfaceLabels = {
     water: { min: 12.4, max: Infinity, priority: 68, size: 17 },
     protected: { min: 12.8, max: Infinity, priority: 66, size: 16 },
+    industrial: { min: 13.65, max: Infinity, priority: 64, size: 15, drivingReduction: .55 },
     green: placeLabels.landmark
 };
 const streetLabels = {

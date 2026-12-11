@@ -4100,6 +4100,42 @@ locales se llaman `exposiciones-*-antes.png`,
 `exposiciones-*-despues.png` y `exposiciones-*-ficha.png`.
 Queda comprobar la presentación y la cadencia en el i4.
 
+### Nombres de polígonos y parques empresariales
+
+El lector devuelve 3.763 nombres de objeto simple de tipo 000e del miembro
+NHE19EI9. De estos, 632 coinciden con la familia de denominaciones industriales
+probada en la muestra. El anclaje BMW queda dentro de una malla BMD 0x38
+de niveles 11 y 13 en los nueve recintos comprobados directamente. Algunos
+también tienen una malla urbana en el mismo punto. La clase industrial no se
+deduce de la malla urbana, de la proximidad a una carretera ni de que el
+nombre lleve «Parque». La categoría 15030 del catálogo POI devuelve 95
+registros de universidades y sus edificios. La muestra no permite
+atribuir una categoría análoga a colegios e institutos de enseñanza secundaria.
+
+El mapa principal da la prioridad de superficie industrial a los nombres
+con anclaje sobre una malla 0x38. El texto exacto del registro entra a
+partir del zoom 13,65 con la transición de etiquetas existente. El anclaje
+interior se comprueba al preparar los nombres, se proyecta en cada vista
+y se somete a las colisiones con el resto de rótulos, la ruta y los
+controles. Los recintos contiguos pueden compartir clase BMD. Por eso se
+conserva el punto BMW en vez de buscar una posición en las parcelas vecinas.
+Con un obstáculo se omite el rótulo y se puede volver a mostrar al liberarse.
+Un nombre sin malla confirmada conserva su tratamiento anterior.
+
+| Replay BMW, Node 8.16.2 | Visible antes → ahora (151 poses) | p50 de órdenes de etiquetas, ms | p95, ms |
+| --- | ---: | ---: | ---: |
+| Cabezo Beaza, día, 2D | 0 → 151 | 2,01 → 2,45 | 5,46 → 6,34 |
+| Son Oms, noche, 3D | 0 → 151 | 2,07 → 2,27 | 9,66 → 12,19 |
+| Marratxí, día, 2D | 0 → 151 | 2,09 → 2,55 | 4,87 → 5,78 |
+
+Medición alternada con los mismos datos, 21 poses iniciales de calentamiento
+y 130 medidas por versión. En Cabezo Beaza, la variante descartada que
+buscaba espacio en toda la malla alcanzó un p95 de 14,95 ms. Los valores
+corresponden a generación de órdenes en el PC. Queda medir el impacto sobre
+la CPU y la presentación en la MGU. Capturas locales de las familias
+`industrial-cabezo-beaza-dia-*`, `industrial-son-oms-noche-*` e
+`industrial-marratxi-dia-*`.
+
 ### El recorte del terreno en perspectiva
 
 El mapa principal proyectaba una malla hasta encontrar un vértice

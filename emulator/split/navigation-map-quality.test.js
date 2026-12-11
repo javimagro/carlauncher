@@ -945,6 +945,34 @@ test('regional water and protected names use their BMW surfaces and a reservoir 
     }
 });
 
+test('industrial names enter at district scale only with their BMW industrial mesh', () => {
+    const { matchSurfaceNames } = require('../../native/javi-carlab/navigation-surface-labels');
+    const box = { x: 0, y: 0, w: 680, h: 240 };
+    const camera = { latitude: 39.5, longitude: -.4, zoom: 14.1, viewport: box };
+    const projection = cameraProjection(camera);
+    const ground = point => projection.toWorld(point).map(value => value / projection.scale);
+    const mesh = (kind, left, right) => ({ kind, points: [[left, 24], [right, 24], [left, 200], [right, 200]]
+        .map(point => ({ mercator: ground(point) })) });
+    const named = (name, x) => ({ name, ...geo(...ground([x, 108]), 0) });
+    const zones = [named('P. I. Fase Norte', 100), named('Polígon Industrial de prova', 440),
+        named('Parque Empresarial sin recinto', 595), named('Parque de prueba', 615)];
+    const features = matchSurfaceNames(zones, [{ level: 11, terrain: [
+        mesh('industrialCommercial', 20, 240), mesh('industrialCommercial', 325, 557), mesh('park', 568, 667)
+    ] }]);
+    assert.deepEqual(features.map(point => point.surface && point.surface.kind), ['industrial', 'industrial', undefined, 'green']);
+    const cv = new Recorder(680, 240), engine = createMapLabels(), labels = new Map();
+    cv.text = (text, x, y, size, color) => { if (color !== day.label.halo) labels.set(text, x); };
+    engine.draw(cv, features, [], box, projection, camera.zoom, false, []);
+    assert(labels.get(zones[0].name) > 20 && labels.get(zones[0].name) < 240);
+    assert(labels.get(zones[1].name) > 325 && labels.get(zones[1].name) < 557);
+    assert(!labels.has(zones[2].name));
+    labels.clear();
+    engine.draw(cv, features, [], box, projection, camera.zoom, false, [{ x: 65, y: 80, w: 70, h: 60 }]);
+    assert(!labels.has(zones[0].name), 'the native industrial anchor does not move onto an adjacent parcel');
+    assert(labels.has(zones[1].name));
+    engine.clear();
+});
+
 test('a narrow BMW reservoir keeps its name close to a verified visible anchor', () => {
     const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
     const box = { x: 0, y: 0, w: 360, h: 250 };

@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · nombres de polígonos y parques empresariales
+
+- Los nombres industriales del catálogo BMW entran a escala de barrio cuando su anclaje cae sobre una superficie industrial/comercial BMW. Se mantiene la posición original y se cede espacio a la ruta y los controles. Un parque empresarial sin la malla correspondiente no cuenta como jardín.
+- Cabezo Beaza, Son Oms y Marratxí se dibujaron en los 151 fotogramas de cada replay con cartografía real. Se mantuvo la búsqueda de posición fuera del dibujo por fotograma. [Resultados y coste del etiquetado](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-polígonos-y-parques-empresariales).
+- Pasaron 913 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Los módulos de estilos y superficies pasaron sintaxis y carga con Node 8.16.2. Queda medir el coste en el i4.
+
 ## Mapa principal · recorte del terreno en perspectiva
 
 - Cuando un vértice cruzaba el plano cercano de la cámara, la malla se volvía a proyectar entera y todos sus triángulos pasaban por el recortador. El mapa reutiliza la proyección anterior al cruce y recorta los triángulos que atraviesan el plano. Los triángulos visibles conservan su orden.
