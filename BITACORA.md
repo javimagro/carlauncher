@@ -2,9 +2,9 @@
 
 ## Ajustes · espacio entre filas y filtros POI del mapa BMW
 
-- Las filas de Ajustes tienen altura, margen vertical y foco propios. Al desplazarse con el mando, el panel mantiene visible la fila enfocada. Los interruptores responden al toque en toda la fila.
+- Las filas de Ajustes tienen altura, margen vertical y foco propios. Al desplazarse con el mando, el panel mantiene visible la fila enfocada. Los interruptores responden al toque en toda la fila. El acceso a Asistente queda antes de la lista de categorías POI.
 - Cada categoría de marcador reconocida por el lector BMW tiene un filtro persistente. El mapa aplica la preferencia al icono, la etiqueta y el área táctil. Los puntos de BMW que llegan sin categoría concreta quedan bajo «Otros puntos de BMW». Si un punto genérico coincide con un punto local identificado y desactivado, se ocultan ambos.
-- La migración conserva la visibilidad de los ajustes guardados de puntos genéricos y aparcamientos. Pasaron 148 pruebas de navegación y se revisaron las capturas a 1960 × 520 y 1960 × 572. Pendiente comprobar la legibilidad y el mando físico en el i4.
+- La migración conserva la visibilidad de los ajustes guardados de puntos genéricos y aparcamientos. Se revisaron las capturas a 1960 × 520 y 1960 × 572. La suite general pasó 881 de 883 comprobaciones antes de recuperar el acceso a Asistente. Con el acceso recolocado pasaron 203 de 204 comprobaciones dirigidas y la de escritura pasó al repetirla aislada. Pendiente comprobar la legibilidad y el mando físico en el i4.
 
 ## Tiempo · previsión deslizante
 

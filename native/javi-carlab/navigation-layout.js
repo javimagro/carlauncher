@@ -28,9 +28,9 @@ const settingsItems = [
     { title: 'Filtros de cargadores', gap: 24, height: 32 },
     { title: 'Potencia mínima', caption: true, height: 24 },
     ...powerRows.map(ids => ({ ids, power: true, height: 42 })),
+    { title: 'Asistente', ids: ['assistant:settings'], gap: 24 },
     { title: 'Puntos de interés', gap: 24, height: 32 },
-    ...Object.keys(poiFilters).map(type => ({ title: poiFilters[type], ids: ['pref:poi-' + type] })),
-    { title: 'Asistente', ids: ['assistant:settings'], gap: 24 }
+    ...Object.keys(poiFilters).map(type => ({ title: poiFilters[type], ids: ['pref:poi-' + type] }))
 ].map(item => {
     const gap = item.gap === undefined ? (item.ids ? 9 : 0) : item.gap;
     const top = settingsHeight + gap, height = item.height || settingRow;
