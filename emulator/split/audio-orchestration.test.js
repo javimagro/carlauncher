@@ -905,6 +905,31 @@ test('a confirmed native call keeps media and the microphone muted through lost 
     assert.equal(ui.events.filter(event => event === 'microphone opened').length, 2);
 });
 
+test('BMW and Android Auto keep media attenuated until both active speech routes end', async t => {
+    const ui = await launcherAudio(t);
+    ui.confirm();
+    ui.tapMicrophone();
+    ui.providerReady();
+    ui.session.audioInterruptions({ call: false, navigation: true, projectionSpeech: true });
+    assert.equal(ui.policy.snapshot().media, 0.25);
+    assert.deepEqual(ui.events.slice(-2), ['session closed', 'microphone closed']);
+
+    t.mock.timers.tick(2800);
+    assert.equal(ui.policy.snapshot().media, 0.25, 'a stale report cannot end an active speech route');
+    ui.session.audioInterruptions(null);
+    assert.equal(ui.policy.snapshot().radar, false);
+    ui.session.audioInterruptions({ call: false, navigation: false, projectionSpeech: null });
+    assert.equal(ui.policy.snapshot().media, 0.25, 'BMW ending does not end the Android Auto route');
+    ui.tapMicrophone();
+    assert.equal(ui.events.filter(event => event === 'connected').length, 1);
+
+    ui.session.audioInterruptions({ call: false, navigation: null, projectionSpeech: false });
+    assert.equal(ui.policy.snapshot().media, 1);
+    ui.tapMicrophone();
+    ui.providerReady();
+    assert.equal(ui.events.filter(event => event === 'microphone opened').length, 2);
+});
+
 test('native navigation interrupts an active assistant microphone and prevents another capture', async t => {
     const { createAssistant } = require('../../native/javi-carlab/assistant');
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'audio-assistant-'));

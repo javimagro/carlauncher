@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Pérdida del estado de una locución
+
+- Tras 2,5 s sin informes, el nivel de los medios volvía al 100 % aunque la última lectura indicara una ruta de voz activa.
+- El motor conserva cada ruta activa hasta recibir su cierre confirmado. La regresión activa BMW y Android Auto, interrumpe los informes y cierra las rutas por separado. La radio y la TDT se mantienen al 25 %, el gong sigue aplazado y el asistente no abre el micrófono hasta que terminan ambas rutas.
+
 ## 2026-12-11 · Recuperación de consultas de audio bloqueadas
 
 - Una consulta SOME/IP que no resolvía dejaba ocupado el observador de telefonía o navegación. El teléfono podía quedarse esperando indefinidamente una lectura de fin de llamada.

@@ -103,8 +103,23 @@ module.exports = function createSession(gpu, options) {
         if (options.audioPolicy) updateAudio(Date.now());
     });
     navigationUi.assistant = assistant;
-    let nativeCall = false, nativeSpeech = null, nativeSpeechAt = 0;
+    let nativeCall = false, nativeSpeechAt;
+    let nativeSpeech = { navigation: null, projectionSpeech: null };
     const sampleAudio = options.tdtPlayback && options.tdtPlayback.nativeAudio;
+    function rememberSpeech(value, now) {
+        function observed(next, previous) {
+            if (typeof next === 'boolean') return next;
+            return previous === true ? true : null;
+        }
+        nativeSpeech = {
+            navigation: observed(value && value.navigation, nativeSpeech.navigation),
+            projectionSpeech: observed(value && value.projectionSpeech, nativeSpeech.projectionSpeech)
+        };
+        nativeSpeechAt = value ? now : undefined;
+    }
+    function speechExpired(now) {
+        return nativeSpeechAt !== undefined && (now < nativeSpeechAt || now - nativeSpeechAt > 2500);
+    }
     function publishAudio(state, now = Date.now()) {
         const policy = options.audioPolicy.update(state);
         roadAlerts.setQuiet(!policy.radar, now);
@@ -112,9 +127,9 @@ module.exports = function createSession(gpu, options) {
     }
     function updateAudio(now) {
         if (!options.audioPolicy) return null;
-        const observed = nativeSpeech && now >= nativeSpeechAt && now - nativeSpeechAt <= 2500 ? nativeSpeech : {};
+        if (speechExpired(now)) rememberSpeech(null);
         const currentCall = cockpitInCall || nativeCall;
-        const voicing = observed.navigation === true || observed.projectionSpeech === true;
+        const voicing = nativeSpeech.navigation === true || nativeSpeech.projectionSpeech === true;
         assistant.setAudioBlocked(currentCall || voicing);
         const assistantActive = !!assistant.state.indicator || assistant.state.busy;
         if ((currentCall || voicing || assistantActive) && tdt.nativeSamplePlaying()) tdt.back();
@@ -122,8 +137,7 @@ module.exports = function createSession(gpu, options) {
             visible: shown && onScreen && confirmedOnScreen,
             programme: cards[panel.state.selected].id === 'tdtworld' ? 'tv' : 'radio',
             callOverlay: cockpitInCall, call: nativeCall,
-            navigation: observed.navigation === undefined ? null : observed.navigation,
-            projectionSpeech: observed.projectionSpeech === undefined ? null : observed.projectionSpeech,
+            navigation: nativeSpeech.navigation, projectionSpeech: nativeSpeech.projectionSpeech,
             guiding: !!data.navigation && data.navigation.state === 'active',
             projected: aa.state.source === 'aa', assistant: assistantActive,
             nativeSample: tdt.nativeSamplePlaying() || !!(sampleAudio && sampleAudio.engaged())
@@ -483,7 +497,7 @@ module.exports = function createSession(gpu, options) {
             if (following && !data.toast) notify(following.message, following.severity, now);
             dirty = true;
         }
-        if (options.audioPolicy && nativeSpeech && now - nativeSpeechAt > 2500) { nativeSpeech = null; updateAudio(now); }
+        if (options.audioPolicy && speechExpired(now)) updateAudio(now);
         const radioCard = cards[1], radioX = viewport.x + radioCard.x - panel.position();
         const tdtSelected = cards[panel.state.selected].id === 'tdtworld';
         if (!tdtSelected) tdt.update(now, false);
@@ -552,12 +566,9 @@ module.exports = function createSession(gpu, options) {
         audioInterruptions(value) {
             // Only a confirmed telephone state can end an active call.
             if (value && typeof value.call === 'boolean') nativeCall = value.call;
-            nativeSpeech = value && {
-                navigation: typeof value.navigation === 'boolean' ? value.navigation : null,
-                projectionSpeech: typeof value.projectionSpeech === 'boolean' ? value.projectionSpeech : null
-            };
-            nativeSpeechAt = Date.now();
-            updateAudio(nativeSpeechAt);
+            const now = Date.now();
+            rememberSpeech(value, now);
+            updateAudio(now);
             dirty = true;
         },
         setController(status) {
