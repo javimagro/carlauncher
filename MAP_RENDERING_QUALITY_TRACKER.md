@@ -428,6 +428,36 @@ de 52,482 ms. El receptor del ensayo era simulado y los eventos nativos del ejem
 son un fixture. Se verifican el camino de registro y la lectura del informe. Los
 valores de tiempo del PC no acreditan el rendimiento de la MGU.
 
+#### Retorno al mapa y memoria en una reproducción repetida
+
+En Windows con Node 8.16.2 e Intel Core i5-8350U se comparó `76ce02c` con
+el navegador que completa el terreno tras el primer dibujo y libera la
+ampliación cancelada. El lector NDS y la interfaz de producción dibujaron tres
+pasadas de ocho segundos en cada una de las tres zonas públicas de ensayo.
+Se mantuvo un solo trabajador por variante. La reproducción alterna posición
+detenida, velocidad simulada, tema, un intervalo de ocultación y apertura de
+Ajustes. Entre zonas reinicia la cámara para excluir la interpolación de un
+salto geográfico. El proceso sigue conservando su caché. Los cuadros se graban
+en memoria y tres muestras se rasterizan fuera de las ventanas medidas.
+
+| Medida en PC | Referencia | Candidato |
+| --- | ---: | ---: |
+| Cuadros grabados | 811 | 843 |
+| Peticiones de mapa y ampliación | 74 | 75 |
+| Vuelta al estado de carga o indisponibilidad tras el primer mapa de cada escena | 0 | 0 |
+| Heap tras GC de la segunda y tercera pasadas, MiB | 31,46–33,70 | 31,72–33,55 |
+| RSS máximo entre pasadas, MiB | 131,32 | 127,66 |
+| Auxiliares arrancados y cerrados | 1 / 1 | 1 / 1 |
+
+El p95 por pasada desde actualizar la vista hasta grabar el cuadro varió
+entre 56 y 483 ms en la referencia y entre 61 y 421 ms en el candidato. La
+dispersión impide atribuir una mejora estable de rendimiento a esta prueba.
+El estado «listo» solo acredita que hay geometría visible. Las muestras
+rasterizadas permiten verificar por separado que las vistas seleccionadas
+contienen el callejero del centro de València, la red y el barranco de Ondara,
+y los enlaces, litoral y puntos BMW de Palma. Aún se necesita una sesión larga
+con la unidad para medir cuadros presentados, CPU, GPU y memoria reales.
+
 ## Evidencia local
 
 El auxiliar consulta hasta 12 celdas vecinas y 128 filas por celda. La consulta de rango Morton aprovecha
@@ -3411,6 +3441,15 @@ el auxiliar contestó 34 ms después. La referencia obtuvo los mismos vértices
 en una renovación ordinaria que dependió del ciclo de actualización. En otra
 ejecución la versión de referencia llegó a emitir tres peticiones. El replay
 graba cada 900 ms. Mide el intercambio local y no la presentación en la MGU.
+
+El cargador avisa al auxiliar si la ampliación se descarta al ocultar el mapa,
+cambiar de ventana o comprobar que no cabe otro paquete. El auxiliar elimina
+su referencia a las mallas de esa secuencia. La caché general del lector y el
+callejero conservan sus propios ciclos de vida. La regresión cubre tanto una
+respuesta que llega al ocultar como la cancelación entre el primer dibujo y
+la ampliación. En el lector real de Palma, pedir una ampliación tras liberar
+esa secuencia devolvió una confirmación vacía y el cuadro mantuvo sus 266.363
+palabras de órdenes.
 
 ### Plazas y superficie del río Segura
 

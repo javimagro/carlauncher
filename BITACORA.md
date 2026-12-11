@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Cancelación de terreno y retorno al navegador principal · rama local
+
+- Al ocultar el mapa o invalidar una ampliación antes de usarla, el cargador avisa por secuencia y el auxiliar suelta la referencia correspondiente. La reproducción con el lector BMW de Palma devolvió una confirmación vacía al pedir el terreno después de liberarlo y conservó las órdenes del primer cuadro.
+- En 843 cuadros locales de València, Ondara y Palma no se volvió al estado de carga tras el primer mapa de cada escena. Se comprobó el callejero en capturas separadas y que el único auxiliar terminase al cerrar. Pasaron 865 pruebas, Node 8.16.2 y el cotejo de diez interfaces. Queda la medición de pantalla y memoria en el i4. [Ensayo y límites](MAP_RENDERING_QUALITY_TRACKER.md#retorno-al-mapa-y-memoria-en-una-reproducción-repetida).
+
 ## Terreno pendiente al mover el navegador principal · rama local
 
 - Al mover la cámara a una zona sin teselas, un cuadro sin cobertura podía cambiar las opciones de la petición e invalidar la lectura que ya estaba en marcha. El mapa mantiene el detalle solicitado y, tras grabar el primer cuadro, puede completar una sola vez las superficies visibles pendientes con mallas que el auxiliar ya leyó.

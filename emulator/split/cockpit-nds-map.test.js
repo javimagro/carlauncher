@@ -470,8 +470,8 @@ test('only an omitted visible terrain class that can fit another packet asks for
 });
 
 test('a visible map completes its terrain after drawing without repeating or filling a hidden map', async t => {
-    const child = new EventEmitter(), requests = [];
-    child.send = request => requests.push(request);
+    const child = new EventEmitter(), requests = [], releases = [];
+    child.send = request => request.releaseTerrain ? releases.push(request.releaseTerrain) : requests.push(request);
     child.kill = () => {};
     const loader = createMapLoader({ start: () => child });
     t.after(() => loader.close());
@@ -489,6 +489,7 @@ test('a visible map completes its terrain after drawing without repeating or fil
     loader.terrainDrawn();
     await new Promise(setImmediate);
     assert.equal(requests.length, 2);
+    assert.deepEqual(releases, [], 'the follow-up takes ownership of the cached meshes');
     assert.equal(requests[1].terrainOnly, requests[0].seq);
     assert.deepEqual(requests[1].knownTerrain.entries, [[key, ['land']]]);
     child.emit('message', { seq: requests[0].seq, version: 'v1', mapNames: [{ name: 'Lugar de ensayo' }] });
@@ -505,6 +506,15 @@ test('a visible map completes its terrain after drawing without repeating or fil
     update(3600, 2000, false);
     update(4500, 2000);
     assert.equal(requests.length, 3, 'a reply arriving after hiding cannot arm a follow-up');
+    assert.deepEqual(releases, [requests[2].seq], 'an in-flight reply releases its meshes when hidden');
+
+    update(5400, 3000);
+    reply('woodland');
+    loader.terrainDrawn();
+    loader.hideView();
+    await new Promise(setImmediate);
+    assert.equal(requests.length, 4, 'hiding before the next turn cancels the follow-up');
+    assert.deepEqual(releases, [requests[2].seq, requests[3].seq]);
 });
 
 test('the main map advertises only verified terrain and retries an omission it cannot satisfy', t => {

@@ -257,7 +257,12 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (changed) { trimTiles(); revision++; onChange(); }
     }
 
+    function releaseTerrain(seq) {
+        if (child && child.connected !== false) child.send({ releaseTerrain: seq }, () => {});
+    }
+
     function cancelTerrainFill() {
+        if (terrainFill) releaseTerrain(terrainFill.seq);
         terrainFill = undefined;
         if (pending && pending.terrainOnly) {
             clearTimeout(pending.timeout);
@@ -411,6 +416,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             const useful = stale ? new Set(currentKeys) : null;
             if (stale && (!Array.isArray(message.tiles) ||
                 !message.tiles.some(tile => useful.has(tile[0]) && (tile[1].length || tile[2].length)))) {
+                if (message.terrainPending === true) releaseTerrain(completed.seq);
                 request(latestIds, latestAt);
                 return;
             }
@@ -494,9 +500,12 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 const trimmed = trimTiles();
                 state = tiles.size ? 'ready' : 'unavailable';
                 if (!completed.viewRoads || geometryChanged || trimmed) revision++;
-                if (!stale && completed.progressiveTerrain && !message.incomplete && message.terrainPending === true &&
-                    cachedVertices && cachedVertices + terrainPacketBudget <= maxCachedVertices && terrainFilledKey !== completed.key)
-                    terrainFill = { key: completed.key, seq: completed.seq, drawn: false };
+                if (message.terrainPending === true) {
+                    if (!stale && completed.progressiveTerrain && !message.incomplete && cachedVertices &&
+                        cachedVertices + terrainPacketBudget <= maxCachedVertices && terrainFilledKey !== completed.key)
+                        terrainFill = { key: completed.key, seq: completed.seq, drawn: false };
+                    else releaseTerrain(completed.seq);
+                }
             }
             if (stale) request(latestIds, latestAt);
             onChange();

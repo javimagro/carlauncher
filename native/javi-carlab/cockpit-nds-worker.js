@@ -494,17 +494,23 @@ if (require.main === module && typeof process.send === 'function') {
     }
     process.on('disconnect', () => process.exit(0));
     process.on('message', async request => {
-        if (!request || !Number.isInteger(request.seq) || !Array.isArray(request.keys) ||
+        if (!request) return;
+        if (Number.isInteger(request.releaseTerrain)) {
+            if (terrainSource && terrainSource.seq === request.releaseTerrain) terrainSource = undefined;
+            return;
+        }
+        if (!Number.isInteger(request.seq) || !Array.isArray(request.keys) ||
             request.keys.length > 64 || request.keys.some(key => !Number.isInteger(key) || (key | 0) !== key)) return;
         if (request.terrainOnly) {
             const response = { seq: request.seq, terrainOnly: true }, cached = terrainSource, known = request.knownTerrain;
-            if (cached && cached.seq === request.terrainOnly && known && known.version === cached.version &&
-                known.spareVertices >= terrainPacketBudget) {
+            if (cached && cached.seq === request.terrainOnly) {
                 terrainSource = undefined;
-                try {
-                    response.version = cached.version;
-                    response.tiles = pack(cached.tiles, cached.keys, cached.priority, undefined, known);
-                } catch (_) { /* Optional terrain must not affect the current frame. */ }
+                if (known && known.version === cached.version && known.spareVertices >= terrainPacketBudget) {
+                    try {
+                        response.version = cached.version;
+                        response.tiles = pack(cached.tiles, cached.keys, cached.priority, undefined, known);
+                    } catch (_) { /* Optional terrain must not affect the current frame. */ }
+                }
             }
             if (process.connected) process.send(response);
             return;
