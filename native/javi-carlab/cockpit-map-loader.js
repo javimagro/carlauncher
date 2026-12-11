@@ -339,6 +339,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (details.landCover) message.landCover = true;
         if (details.viewRoads) message.viewRoads = true;
         if (details.names) message.names = true;
+        if (details.regionalPlaces) message.regionalPlaces = true;
         if (details.roadNameCentre) message.roadNameCentre = details.roadNameCentre;
         if (details.roadNumbersOnly) message.roadNumbersOnly = true;
         if (details.poiKeys) message.poiKeys = details.poiKeys;
@@ -372,7 +373,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
 
     function update(ids, now, layers = {}) {
         const key = ids.slice().sort((a, b) => a - b).join(',') + (layers.models ? ':models' : '') + (layers.landCover ? ':cover' : '') +
-            (layers.names ? ':names' : '') + (layers.roadNameCentre ? ':roads:' + layers.roadNameCentre.join(',') : '') +
+            (layers.regionalPlaces ? ':regional-places' : layers.names ? ':names' : '') +
+            (layers.roadNameCentre ? ':roads:' + layers.roadNameCentre.join(',') : '') +
             (layers.roadNumbersOnly ? ':numbers-only' : '') +
             (layers.poiKeys ? ':poi:' + layers.poiKeys.slice().sort((a, b) => a - b).join(',') : '') +
             (layers.viewRoads ? ':view-roads' : '') + (layers.relief ? ':relief:' + layers.relief.slice().sort((a, b) => a - b).join(',') : '');

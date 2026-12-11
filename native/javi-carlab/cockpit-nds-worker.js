@@ -282,11 +282,12 @@ if (require.main === module && typeof process.send === 'function') {
     async function sendNames() {
         if (writingNames || !nextNames && !nextRoutingNames) return;
         writingNames = true;
-        const { seq, keys, version, roadKeys, poiKeys, centre, routing, owners, numbersOnly, parks } = nextNames || nextRoutingNames;
+        const { seq, keys, version, roadKeys, poiKeys, centre, routing, owners, numbersOnly, parks,
+            regionalPlaces } = nextNames || nextRoutingNames;
         if (routing) nextRoutingNames = undefined; else nextNames = undefined;
+        const current = () => process.connected && seq === latest;
         try {
             if (routing) {
-                const current = () => process.connected && seq === latest;
                 if (!current()) return;
                 const nameOwners = owners.length ? await read.routingNameRefs(owners, version, current) : [];
                 if (!current()) return;
@@ -300,10 +301,10 @@ if (require.main === module && typeof process.send === 'function') {
                 return;
             }
             const [mapNames, roadNames, localPois] = await Promise.all([
-                read.mapNames(keys, version), roadKeys.length ? read.roadNames(roadKeys, version) : [],
+                read.mapNames(keys, version, current, regionalPlaces), roadKeys.length ? read.roadNames(roadKeys, version) : [],
                 poiKeys.length ? read.localPois(poiKeys, version) : []
             ]);
-            if (process.connected && !nextNames) process.send({ seq, version, mapNames, roadNames,
+            if (current() && !nextNames) process.send({ seq, version, mapNames, roadNames,
                 localPois: nearestPois(confirmAmusementParks(localPois, parks), centre) });
         } catch (_) { /* Optional labels never invalidate geometry. */ }
         finally { writingNames = false; if (process.connected) sendNames(); }
@@ -358,6 +359,7 @@ if (require.main === module && typeof process.send === 'function') {
                     request.poiKeys.filter(key => Number.isInteger(key) && (key | 0) === key && tileOrigin(key).level === 13) : [];
                 const roadKeys = centre ? nearbyRoadNames(tiles, centre, request.roadNumbersOnly === true) : [];
                 nextNames = { seq: request.seq, keys: request.keys, version: result.version, roadKeys, poiKeys, centre,
+                    regionalPlaces: viewRoads && request.regionalPlaces === true,
                     parks: amusementParkSurfaces(result.tiles, poiKeys) };
                 sendNames();
             }

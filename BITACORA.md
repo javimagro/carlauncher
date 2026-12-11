@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Localidades por escala en el mapa principal · rama local
+
+- La vista regional quedaba sin poblaciones antes de cargar los nombres urbanos. El auxiliar cruza los municipios con las referencias BMD de niveles 3, 5, 7 y 9. El mapa aplica esa prioridad y conserva el tratamiento local de los núcleos.
+- València, Palma, Alicante y Dénia se verificaron de día y de noche con el lector de cartografía BMW. En València, el filtro redujo la lista regional de 267.352 a 24.902 bytes respecto al envío de todos los nombres de la ventana. Pasaron 832 pruebas, la carga con Node 8.16.2 y la comprobación de las diez interfaces. Queda la comprobación en el i4. [Datos y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#localidades-en-la-vista-regional).
+
 ## Red BMW en la vista regional · rama local
 
 - El límite de 64 teselas de detalle podía dejar sin carreteras parte del encuadre. El mapa principal reserva la ventana de nivel 9 y usa su red de 12.889 tramos terrestres. El nivel 11 aporta respaldo en las zonas sin cobertura regional confirmada.

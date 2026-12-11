@@ -277,10 +277,12 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         return routingNameRefs(aliases, owner.members, version, () => owner === catalog && current());
     };
     let readNames;
-    read.mapNames = (keys, version) => {
-        if (!catalog || version !== catalog.version) return [];
+    read.mapNames = (keys, version, current, regionalPlaces) => {
+        const owner = catalog;
+        if (!owner || version !== owner.version) return [];
         if (!readNames) readNames = createMapNameSource(run);
-        return readNames(keys, memberRequests(ancestors(keys), catalog.rows).files.keys(), version);
+        return readNames(keys, memberRequests(ancestors(keys), owner.rows).files.keys(), version,
+            () => owner === catalog && current(), regionalPlaces);
     };
     let roadNames;
     read.roadNames = (keys, version) => {

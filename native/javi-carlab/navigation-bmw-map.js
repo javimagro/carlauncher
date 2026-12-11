@@ -5,7 +5,8 @@ const { world, geo, cameraProjection, angleDelta, streetPitch } = require('./nav
 const { createMapLoader } = require('./cockpit-map-loader');
 const { mapDetailLevel, tileWindow, tileOrigin, tileId, buildingTerrainKinds } = require('./cockpit-nds-tiles');
 const { drawMapRoads, drawMapDashedLines, drawMapWatercourses } = require('./navigation-map-roads');
-const { terrainOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, streetLabels, labelZoomBand, poiMapZoom,
+const { terrainOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, placeLabels,
+    surfaceLabels, streetLabels, labelZoomBand, poiMapZoom,
     withOpacity, day, night: dark } = require('./map-style');
 const { createVegetation } = require('./navigation-map-vegetation');
 const { drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
@@ -23,6 +24,7 @@ const maximumZoom = 19.2;
 const buildingZoom = 16.25;
 const streetNameReadZoom = streetLabels.highway.min - labelZoomBand;
 const roadNumberReadZoom = streetLabels.highway.shieldMin - labelZoomBand;
+const surfaceNameZoom = Math.min(...Object.keys(surfaceLabels).map(kind => surfaceLabels[kind].min)) - labelZoomBand;
 const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
 const terrainInOrder = new WeakMap();
 
@@ -231,7 +233,8 @@ function createBmwMap(invalidate, start) {
             if (!ids.includes(parent)) ids.push(parent);
             return ids;
         }, []) : undefined;
-        source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed && camera.zoom >= roadNumberReadZoom,
+        source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed,
+            regionalPlaces: detailed && camera.zoom < placeLabels.municipality.min - labelZoomBand,
             roadNameCentre, poiKeys, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetNameReadZoom,
             models, modelCamera, modelView: models ? modelView : undefined,
             relief: detailed && camera.perspective ? reliefKeys(tiles, zoom) : undefined });
@@ -299,7 +302,7 @@ function createBmwMap(invalidate, start) {
         },
         names() {
             const names = source.mapNames();
-            if (!labelTiles || !names.length) return names;
+            if (!labelTiles || !names.length || camera && camera.zoom < surfaceNameZoom) return names;
             const terrain = source.terrain(labelTiles);
             if (names !== rawNames || terrain !== namesTerrain) {
                 surfaceNames = matchSurfaceNames(names, terrain);

@@ -2,7 +2,7 @@
 
 const { Canvas } = require('./vendor/kit_canvas');
 const { makeImage, dropImage } = require('./vendor/kit_record');
-const { day, night, labelZoomBand, placeLabels, surfaceLabels, streetLabels, roadShieldColors } = require('./map-style');
+const { day, night, labelZoomBand, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors } = require('./map-style');
 const { distance } = require('./navigation-model');
 const { world, clipSegment, cameraKey } = require('./navigation-map');
 const { endpointKey } = require('./navigation-map-roads');
@@ -557,7 +557,8 @@ function createMapLabels() {
             return owner && owner.id;
         };
         for (const feature of features) {
-            const style = feature.surface ? surfaceLabels[feature.surface.kind] : placeLabels[feature.kind || 'landmark'];
+            const style = feature.surface ? surfaceLabels[feature.surface.kind] : placeLabelStyle(feature.kind, feature.placeLevel);
+            if (zoom < style.min - labelZoomBand || zoom >= style.max + labelZoomBand) continue;
             const id = feature.kind ? feature.region + ':' + feature.id :
                 feature.name + ':' + Math.round(feature.latitude * 10000) + ':' + Math.round(feature.longitude * 10000);
             const opacity = labelOpacity(id, zoom, style.min, style.max);

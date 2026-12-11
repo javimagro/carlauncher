@@ -1,16 +1,17 @@
 'use strict';
 
-function lineRanks(ranges, total) {
+function featureRanks(ranges, total) {
     const rank = new Map(), count = ranges.read(16);
     let next = 0, prior = -1;
     for (let i = 0; i < count; i++) {
         const first = ranges.read(16), last = ranges.read(16);
-        if (first <= prior || first > last || next + last - first >= total) throw Error('BMD line range');
+        if (first <= prior || first > last || next + last - first >= (total === undefined ? 32768 : total))
+            throw Error('BMD feature range');
         for (let key = first; key <= last; key++) rank.set(key, next++);
         prior = last;
     }
     ranges.end();
-    if (next !== total) throw Error('BMD line rank count');
+    if (total !== undefined && next !== total) throw Error('BMD feature rank count');
     return rank;
 }
 
@@ -40,11 +41,9 @@ function readReferences(blob, start, end, rank, references) {
     if (at !== end) throw Error('BMD name block size');
 }
 
-function roadReferences(blob, ranges, attributes, total) {
-    const result = { names: new Map(), numbers: new Map() };
-    if (!ranges || !attributes || !total || total > 32768) return result;
+function bmdReferenceBlocks(attributes, targetType) {
     const count = attributes.var15();
-    if (!count || count > 128) return result;
+    if (!count || count > 128) return [];
     const blocks = [];
     let prior = 0;
     for (let i = 0; i < count; i++) {
@@ -53,13 +52,21 @@ function roadReferences(blob, ranges, attributes, total) {
         if (types > 1) attributes.skip((types - 1) * 16);
         const target = attributes.read(4), offset = attributes.read(32) >>> 0;
         if (offset <= prior || offset >= attributes.limit) throw Error('BMD attribute offset');
-        const field = types === 1 && target === 8 && (first === 0x96 ? 'names' : first === 0x90 ? 'numbers' : undefined);
+        const field = types === 1 && target === targetType &&
+            (first === 0x96 ? 'names' : targetType === 8 && first === 0x90 ? 'numbers' : undefined);
         blocks.push({ field, offset });
         prior = offset;
     }
     if (blocks[0].offset !== attributes.bytePosition()) throw Error('BMD attribute directory');
+    return blocks;
+}
+
+function bmdReferences(blob, ranges, attributes, total, target) {
+    const result = { names: new Map(), numbers: new Map() };
+    if (!ranges || !attributes) return result;
+    const blocks = bmdReferenceBlocks(attributes, target);
     if (!blocks.some(block => block.field)) return result;
-    const rank = lineRanks(ranges, total);
+    const rank = featureRanks(ranges, total);
     const malformed = new Set();
     blocks.forEach(({ field, offset }, i) => {
         if (!field || malformed.has(field)) return;
@@ -71,6 +78,16 @@ function roadReferences(blob, ranges, attributes, total) {
         }
     });
     return result;
+}
+
+function roadReferences(blob, ranges, attributes, total) {
+    if (!total || total > 32768) return { names: new Map(), numbers: new Map() };
+    return bmdReferences(blob, ranges, attributes, total, 8);
+}
+
+function placeReferences(blob, ranges, attributes) {
+    // Target 9 names use point IDs from group 0x02, independent of line IDs.
+    return bmdReferences(blob, ranges, attributes, undefined, 9).names.values();
 }
 
 function routingAttributeBlocks(blob, bits) {
@@ -166,4 +183,4 @@ function routingLevels(blob, bits, ids) {
     return levels;
 }
 
-module.exports = { roadReferences, routingReferences, routingLevels };
+module.exports = { roadReferences, placeReferences, routingReferences, routingLevels };

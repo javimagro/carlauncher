@@ -235,6 +235,15 @@ selección de cada capa evita dibujar la misma región a dos escalas.
 La red regional se excluye del descarte de duplicados de Routing en
 las vistas cercanas.
 
+El trabajador del mapa principal resuelve los nombres de población por
+miembro NDS. Combina los municipios con las referencias exactas de
+puntos BMD de niveles 3, 5, 7 y 9. El nivel más general disponible
+determina cuándo se ofrece el rótulo y su prioridad. Al alejar la cámara,
+la respuesta incluye únicamente los municipios con referencia regional.
+La geometría llega antes de esta lectura opcional. Los cambios de
+producto y de ventana invalidan las respuestas antiguas.
+[Datos y verificación](MAP_RENDERING_QUALITY_TRACKER.md#localidades-en-la-vista-regional).
+
 En las vistas de detalle, el trabajador del mapa principal publica las
 teselas BMD antes de leer la geometría complementaria. El lector NDS
 entrega `routingTileTable` y `routingAuxTileTable` de la misma revisión para

@@ -59,6 +59,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD 0xb2 en nivel 15 | Planta simplificada de instalaciones hospitalarias, contrastada con edificios de Catastro | Silueta gris rosada bajo las calles a escala urbana |
 | LME / DTM | Triángulos XYZ y relieve validado, cobertura regional | Techo de planta real en 2D o malla completa en 3D, sombra de relieve |
 | namedObjectTable 0009, 000a y 000e | Municipio, núcleo y punto con nombre, respectivamente | Nombre regional, nombre local y punto de detalle, con jerarquía según zoom |
+| BMD grupos 0x02 y 0x01, atributo 0x96, destino 9 | Identificador de punto → objeto con nombre del mismo miembro | El primer nivel BMD con referencia al municipio determina su prioridad regional |
 | BMD grupos 0x04 y 0x01, atributo 0x96, y objeto 000b | ID exacto de línea → ID de nombre → texto local | Calle alineada a la vía por clase, zoom y espacio disponible |
 | BMD atributo 0x90 y objeto 000b ROAD_NUMBER | Referencia directa al número de la vía, con prefijo y sufijo del registro | Escudo en el tramo visible, con escala por clase y sin duplicados |
 | currentRoad, ruta activa e indicación | Texto BMW y geometría real del guiado | Nombre alineado si la posición coincide con la ruta y existe un tramo legible antes de la maniobra |
@@ -2577,3 +2578,39 @@ Son mediciones de Node 8.16.2 en PC. La vista de control de Ondara
 a zoom 14,95 coincide píxel a píxel en ambos temas. Pasaron 831
 pruebas y el contraste de las diez interfaces. Queda medir la
 presentación y el coste de lectura en la MGU.
+
+### Localidades en la vista regional
+
+En Europe JOY 2026-4 E19, los bloques BMD de atributo `0x96` con
+destino 9 enlazan identificadores del rango de puntos del grupo
+`0x02` con objetos de `namedObjectTable`. Se cotejaron 3, 14, 152 y
+432 referencias de localidades en los niveles 3, 5, 7 y 9. La
+selección usa los identificadores exactos del miembro cartográfico
+y el tipo BMW `0x0009` para municipios. El nivel mide la presencia
+en la cartografía a distintas escalas. El registro `0x000a` conserva
+el tratamiento de núcleo a escala local.
+
+El auxiliar consulta los padres regionales de las teselas de la
+ventana en lotes de hasta 32. Conserva hasta 128 claves por miembro
+y un máximo de tres miembros. Devuelve los nombres en una respuesta
+posterior a la geometría. Si cambia la ventana, deja de abrir nuevos
+lotes de la lectura anterior. Si falta un bloque, la lectura de
+nombres urbanos conserva su escala habitual. En la vista alejada,
+el auxiliar transmite solo municipios con nivel BMD comprobado.
+
+En el replay se usaron el lector de producción y las posiciones y
+nombres BMW de ese miembro, con referencia al commit `27ac124`.
+València y Palma aparecen en zoom 10,15, Alicante en 10,65 y Dénia
+en 11,24. En cada pareja se mantuvieron cámara, tema y controles.
+En València, la lista de nombres pasó de 267.352 a 24.902 bytes al
+filtrar el resultado regional en el auxiliar. En los 160 fotogramas
+medidos por muestra, el p95 de generación de órdenes pasó de 12,50
+a 13,91 ms en València y de 7,36 a 7,17 ms en Dénia, entre el
+commit base y la versión final. Son medidas del simulador en PC.
+La regresión valida la prioridad por nivel, el ámbito del
+identificador, un punto fuera de su rango, la reutilización de
+lecturas, el cambio de producto y el descarte al mover la cámara.
+Pasaron 832 pruebas, la carga con Node 8.16.2 y el contraste de
+las diez interfaces.
+Queda contrastar en el i4 el tiempo hasta el primer rótulo y su
+estabilidad al cambiar de escala.

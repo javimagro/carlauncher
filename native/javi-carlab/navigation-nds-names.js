@@ -1,10 +1,13 @@
 'use strict';
 
 const path = require('path');
-const { tileId, tileOrigin } = require('./cockpit-nds-tiles');
+const { tileId, tileOrigin, tileParents, bmdGroup } = require('./cockpit-nds-tiles');
+const { placeReferences } = require('./navigation-nds-road-references');
 
 const maxRegions = 3;
 const maxNames = 16384;
+const maxRankTiles = 128;
+const rankBatchSize = 32;
 const sectorDegrees = 180 / 512;
 const scale = 360 / 0x100000000;
 
@@ -63,10 +66,53 @@ function decodeNames(buffer) {
     return sectors;
 }
 
+function readPlaceRankTiles(buffer, requested) {
+    const found = new Map(requested.map(key => [key, []]));
+    let at = 0;
+    while (at < buffer.length) {
+        if (at + 8 > buffer.length) throw Error('NDS place rank header');
+        const key = buffer.readInt32LE(at), size = buffer.readUInt32LE(at + 4);
+        at += 8;
+        if (!found.has(key) || !size || at + size > buffer.length) throw Error('NDS place rank tile');
+        const blob = buffer.slice(at, at + size);
+        at += size;
+        try { found.set(key, Array.from(placeReferences(blob, bmdGroup(blob, 2), bmdGroup(blob, 1))).filter(Boolean)); }
+        catch (_) { /* A missing rank leaves the usual local name available. */ }
+    }
+    return found;
+}
+
+async function rankedPlaces(run, file, keys, cache, current) {
+    const ranks = new Map(), missing = [];
+    for (const key of keys) {
+        if (!cache.has(key)) missing.push(key);
+        else {
+            const ids = cache.get(key);
+            cache.delete(key);
+            cache.set(key, ids);
+        }
+    }
+    for (let at = 0; at < missing.length && current(); at += rankBatchSize) {
+        const batch = missing.slice(at, at + rankBatchSize);
+        try {
+            const bytes = await run(['tiles', file].concat(batch.map(String)), 3500);
+            for (const [key, ids] of readPlaceRankTiles(bytes, batch)) cache.set(key, ids);
+        } catch (_) { /* Retry failed reads on a later map selection. */ }
+    }
+    for (const key of keys) {
+        const level = tileOrigin(key).level;
+        for (const id of cache.get(key) || []) {
+            if (!ranks.has(id) || level < ranks.get(id)) ranks.set(id, level);
+        }
+    }
+    while (cache.size > maxRankTiles) cache.delete(cache.keys().next().value);
+    return ranks;
+}
+
 function createMapNameSource(run) {
     const members = new Map();
     let product;
-    return async function read(keys, files, version) {
+    return async function read(keys, files, version, current = () => true, regionalPlaces = false) {
         if (product !== version) { members.clear(); product = version; }
         const wanted = new Map();
         for (const id of keys) {
@@ -77,10 +123,11 @@ function createMapNameSource(run) {
         }
         const names = new Map();
         for (const file of Array.from(files).slice(0, maxRegions)) {
+            if (!current()) return [];
             const now = Date.now();
             let entry = members.get(file);
             if (!entry || entry.retry && entry.retry < now) {
-                try { entry = { sectors: decodeNames(await run(['map-names', file], 3500)) }; }
+                try { entry = { sectors: decodeNames(await run(['map-names', file], 3500)), ranks: new Map() }; }
                 catch (_) { entry = { retry: now + 60000 }; }
                 if (product !== version) return [];
             }
@@ -88,14 +135,24 @@ function createMapNameSource(run) {
             members.set(file, entry);
             if (members.size > maxRegions) members.delete(members.keys().next().value);
             if (!entry.sectors) continue;
+            const parents = new Set();
+            for (const sector of wanted.keys()) {
+                if (entry.sectors.has(sector)) for (const key of tileParents(sector, 3)) parents.add(key);
+            }
+            const ranks = await rankedPlaces(run, file, parents, entry.ranks, current);
+            if (product !== version || !current()) return [];
             const region = path.basename(file);
             for (const [sector, areas] of wanted) {
                 for (const item of entry.sectors.get(sector) || []) {
                     if (!areas.some(({ unit, x, y }) => Math.floor(item.longitude / unit) === x &&
                         Math.floor(item.latitude / unit) === y)) continue;
+                    const placeLevel = item.kind === 'municipality' ? ranks.get(item.id) : undefined;
+                    if (regionalPlaces && placeLevel === undefined) continue;
                     const key = (item.kind || '') + ':' + item.name + ':' +
                         Math.round(item.latitude * 10000) + ':' + Math.round(item.longitude * 10000);
-                    names.set(key, item.kind ? Object.assign({ region }, item) : item);
+                    const known = names.get(key);
+                    if (known && known.placeLevel !== undefined && (placeLevel === undefined || known.placeLevel <= placeLevel)) continue;
+                    names.set(key, item.kind ? Object.assign({ region, placeLevel }, item) : item);
                 }
             }
         }

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { decodeNames, roadText, roadNumberText } = require('../../native/javi-carlab/navigation-nds-names');
+const { decodeNames, createMapNameSource, roadText, roadNumberText } = require('../../native/javi-carlab/navigation-nds-names');
 const { createMapLabels, currentRoadParts, lineCandidates, streetSections, rectangle, crosses } = require('../../native/javi-carlab/navigation-map-labels');
 const { roadStyles, railwayStyle, ferryStyle, watercourseStyle, day, night } = require('../../native/javi-carlab/map-style');
 const { drawMapRoads, drawMapDashedLines, drawMapWatercourses } = require('../../native/javi-carlab/navigation-map-roads');
@@ -79,6 +79,57 @@ test('BMW municipalities and their local places use the proper anchors at each m
     assert.deepEqual(drawn(16), [{ text: 'Población', x: 260, size: 17 }, { text: 'Parque', x: 380, size: 15 }]);
     assert.equal(drawn(15.45)[0].x, 260);
     engine.clear();
+});
+
+test('regional municipalities use the coarsest BMW name reference in their member', async () => {
+    function tile(key, name, target = 9, point = 0) {
+        const blob = Buffer.from('06000000090000000f0001000000000101009690000001800040000000000000', 'hex');
+        blob[19] = target << 4;
+        blob.writeUInt16BE(point, 26);
+        blob.writeUInt32BE(name, 28);
+        const header = Buffer.alloc(8);
+        header.writeInt32LE(key);
+        header.writeUInt32LE(blob.length, 4);
+        return Buffer.concat([header, blob]);
+    }
+    const key = tileId(9, 0, 0), city = tileId(3, 0, 0), town = tileId(7, 0, 0);
+    const names = (cityName, id) => namedPoint(.08, .08, cityName, { type: 9, id, parent: 10 });
+    const calls = [];
+    let active = true, replace = false;
+    const source = createMapNameSource(async ([method, file, ...ids]) => {
+        calls.push([method, file]);
+        if (replace) active = false;
+        if (method === 'map-names') return file === 'other.NDS' ? names('Otra ciudad', 64) :
+            Buffer.concat([names('Ciudad', 64), names('Villa', 65), names('Sin nivel', 66)]);
+        assert.ok(ids.includes(String(city)));
+        assert.ok(ids.includes(String(town)));
+        if (file === 'other.NDS') return tile(city, 64, 8);
+        return Buffer.concat([tile(city, 64), tile(town, 65), tile(key, 66, 9, 1)]);
+    });
+    const files = ['first.NDS', 'other.NDS'];
+    const features = await source([key], files, 'one');
+    assert.deepEqual(features.map(p => [p.name, p.placeLevel]), [
+        ['Ciudad', 3], ['Villa', 7], ['Sin nivel', undefined], ['Otra ciudad', undefined]
+    ]);
+    assert.deepEqual(await source([key], files, 'one'), features);
+    assert.deepEqual(await source([key], files, 'one', undefined, true), features.slice(0, 2));
+    assert.equal(calls.length, 4, 'stationary selections reuse the regional references');
+    await source([key], files, 'two');
+    assert.equal(calls.length, 8, 'a different map product cannot reuse name ranks');
+    replace = true;
+    assert.deepEqual(await source([key], files, 'three', () => active), []);
+    assert.deepEqual(calls.slice(8), [['map-names', 'first.NDS']], 'a newer viewport prevents further reads');
+
+    const drawn = [], cv = new Recorder(600, 400), engine = createMapLabels();
+    cv.text = (text, x, y, size, color) => { if (color === day.label.ink) drawn.push([text, size]); };
+    cv.textWidth = text => text.length * 7;
+    const screen = { screen: f => [90 + features.indexOf(f) * 130, 110] };
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    engine.draw(cv, features, [], box, screen, 10.1, false, []);
+    assert.deepEqual(drawn, [['Ciudad', 25]]);
+    drawn.length = 0;
+    engine.draw(cv, features, [], box, screen, 11.15, false, []);
+    assert.deepEqual(drawn, [['Ciudad', 25], ['Villa', 21]]);
 });
 
 test('casings in a mixed-class crossing are all painted before the fills', () => {

@@ -301,5 +301,5 @@ function decodeTerrain(blob, id, landCover, mainMap = false, roads = []) {
     return meshes;
 }
 
-module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, roadClass, oneWayDirection,
+module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, bmdGroup, roadClass, oneWayDirection,
     buildingTerrainKinds, detailedTerrainKinds };
