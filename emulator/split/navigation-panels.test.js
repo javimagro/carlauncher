@@ -598,6 +598,13 @@ test('settings sections scroll together and switches accept a tap or a horizonta
     assert.ok(r.ui.state.settingsOffset > 0);
     const powers = r.ui.state.buttons.filter(b => b.id.startsWith('minimum-power:'));
     assert.deepEqual(powers.map(b => b.id), [0, 11, 22, 50, 100, 150, 200].map(kw => 'minimum-power:' + kw));
+    const cv = new Recorder(1960, 520), labels = [];
+    const drawText = cv.text.bind(cv);
+    cv.text = (label, ...args) => { labels.push(label); return drawText(label, ...args); };
+    controls(cv, r.ui, r.nav);
+    assert(!labels.includes('Potencia mínima'));
+    for (const kw of [11, 22, 50, 100, 150, 200]) assert(labels.includes('> ' + kw + ' kW'), String(kw));
+    assert(labels.includes('Todos'));
     assert(!get('operator-filter'));
     for (const kw of [200, 11, 0]) {
         r.tap('minimum-power:' + kw);

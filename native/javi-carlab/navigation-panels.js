@@ -349,12 +349,12 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         if (d.pictures && d.pictures.length > 1) button('place-photo', 'Foto ' + (s.pictureIndex + 1) + '/' + d.pictures.length,
             left + wide - 115, y + h - 63, 115, 44, { size: 17 });
     }
-    function powerOptions(ids, left, top, width) {
+    function powerOptions(ids, left, top, width, prefix = '') {
         const gap = 8, keyWidth = (width - 3 * gap) / 4;
         ids.forEach((id, i) => {
             const kw = Number(id.slice(layout.powerAction.length));
-            button(id, kw ? kw + ' kW' : 'Todos', left + i * (keyWidth + gap), top, keyWidth, 40,
-                { primary: kw === s.preferences.minPower, size: 17 });
+            button(id, kw ? prefix + kw + ' kW' : 'Todos', left + i * (keyWidth + gap), top, keyWidth, 40,
+                { primary: kw === s.preferences.minPower, size: prefix ? 15 : 17 });
         });
     }
     function settings() {
@@ -366,16 +366,12 @@ function controls(cv, ui, nav, now = Date.now(), part) {
             const { title, ids, height } = item, top = bounds.y + item.top - offset;
             if (top + height <= bounds.y || top >= bottom ||
                 part === 'panel' && (top < bounds.y || top + height > bottom)) return;
-            if (item.caption) {
-                text(title, left, top + 18, 16, p.secondary, right - left);
-                return;
-            }
             if (!ids) {
                 text(title, left, top + 22, 20, p.text, right - left, true);
                 return;
             }
             if (item.power) {
-                powerOptions(ids, bounds.x, top + 1, bounds.w);
+                powerOptions(ids, bounds.x, top + 1, bounds.w, '> ');
                 return;
             }
             const id = ids[0], centerY = top + height / 2, baseline = centerY + 6;
