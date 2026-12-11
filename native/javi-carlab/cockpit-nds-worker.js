@@ -8,7 +8,7 @@ const { uncoveredRoads } = require('./navigation-nds-routing');
 const { levelCrossings } = require('./navigation-road-crossings');
 const { maxReliefTiles } = require('./navigation-nds-relief');
 
-const networkOrder = ['highway', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse', 'ferry', 'canalLine'];
+const networkOrder = ['highway', 'trunk', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse', 'ferry', 'canalLine'];
 function viewBounds(keys) {
     const bounds = { west: 180, east: -180, south: 90, north: -90 };
     for (const id of keys) {
@@ -140,7 +140,7 @@ function packRouting(tiles, routing, keys) {
 }
 
 function nearbyRoadNames(tiles, centre, numbersOnly, ownersOnly = false) {
-    const rank = new Map(), priority = networkOrder.slice(0, 7);
+    const rank = new Map(), priority = networkOrder.slice(0, 8);
     for (const [, lines] of tiles) for (const line of lines) {
         const refs = line[line.length - 1];
         if (!Array.isArray(refs)) continue;

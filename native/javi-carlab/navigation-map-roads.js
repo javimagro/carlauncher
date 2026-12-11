@@ -6,7 +6,7 @@ const { registeredCrossings } = require('./navigation-road-crossings');
 
 const roadsByKind = new WeakMap();
 const arrowAnchors = new WeakMap();
-const directionOrder = ['arterial', 'collector', 'linked', 'local', 'service'];
+const directionOrder = ['trunk', 'arterial', 'collector', 'linked', 'local', 'service'];
 const continuationCosine = -.93;
 const bridgeCasingScale = 1.18;
 
@@ -65,8 +65,11 @@ function structureJoins(structures, surface, tunnel = false) {
     const joins = [];
     if (!structures || !surface) return joins;
     const tunnelEnds = tunnel && new Map();
+    // A trunk road can change functional class at the end of a bridge or tunnel.
+    const majorRoads = surface.trunk && surface.arterial ?
+        surface.trunk.concat(surface.arterial) : surface.trunk || surface.arterial;
     for (const kind of Object.keys(structures)) {
-        const roads = surface[kind];
+        const roads = kind === 'trunk' || kind === 'arterial' ? majorRoads : surface[kind];
         if (!roads && !tunnel) continue;
         const endpoints = new Map();
         for (const road of structures[kind]) {

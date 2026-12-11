@@ -16,6 +16,7 @@ function roadClass(attributes, mainMap) {
     // Both BMD and routing use this ferry attribute independently of rank.
     if (mainMap && (attributes & 0x1fff) === 0x01c0) return 'ferry';
     const rank = attributes >>> 13;
+    if (mainMap && rank === 2) return 'trunk';
     return mainMap && rank === 7 ? 'minorAccess' : roadClasses[rank] || 'linked';
 }
 const auxiliaryLines = { 5: 'rail', 16: 'watercourse', 18: 'canalLine' };

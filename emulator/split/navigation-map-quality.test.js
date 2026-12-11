@@ -120,6 +120,41 @@ test('BMW lowest-ranked access lines fade in locally without changing the cockpi
     }
 });
 
+test('the main map keeps BMW trunk roads distinct from arterials and motorways at the same scale', t => {
+    const attributes = [0x0080, 0x4080, 0x6080];
+    const fields = [[0, 8], [1, 8], [1, 8], [attributes.length, 16]];
+    for (const word of attributes)
+        fields.push([0, 1], [1, 1], [word, 17], [2, 4], [0, 13], [0, 13], [4, 4], [11, 5], [0, 5]);
+    const bits = fields.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    const raw = Buffer.concat([Buffer.from([0x40, 0, 0, 0, 5]),
+        Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)))]);
+    const key = tileId(11, 0, 0);
+    const input = decodeRoads(raw, key, undefined, true);
+    assert.deepEqual(input.map(road => road.kind), ['highway', 'trunk', 'arterial']);
+    assert.deepEqual(decodeRoads(raw, key).map(road => road.kind), ['highway', 'arterial', 'arterial']);
+
+    const requests = [], child = new EventEmitter();
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const ids = [key];
+    loader.update(ids, 0, { viewRoads: true });
+    child.emit('message', { seq: requests[0].seq, tiles: pack([[key, { roads: input, terrain: [] }]], ids), version: 'v' });
+    const roads = loader.roads(ids), order = ['arterial', 'trunk', 'highway'];
+    const area = { x: 0, y: 0, w: 1050, h: 500 }, zoom = 16;
+    const projection = Object.assign({ overlaps: () => true }, cameraProjection({ ...input[0].points[0], zoom, viewport: area }));
+    for (const profile of [day, night]) {
+        const styles = roadStyles(zoom, profile), calls = [];
+        assert.equal(drawMapRoads({ line: (...args) => calls.push(args) }, area, projection, roads, styles), true);
+        assert.deepEqual(calls.map(call => call[5]), order.map(kind => styles[kind].casing).concat(order.map(kind => styles[kind].ink)));
+        for (const level of [10, 12.7, 16, 18.5, 19.2]) {
+            const { arterial, trunk, highway } = roadStyles(level, profile);
+            assert.ok(arterial.width < trunk.width && trunk.width < highway.width);
+        }
+    }
+});
+
 test('BMW bridge and tunnel records preserve relative paint order through the central tile transport', t => {
     const fields = [[1, 8], [0x00a0, 17], [1, 8], [1, 8], [4, 16]];
     for (const attr of [null, 0x6180, 0x0090, 0x00b0]) {
@@ -220,6 +255,9 @@ test('bridge casing is filled at a unique connected endpoint and remains intact 
     assert.equal(draw([crossing, bridge, { ...surface, numberKey: 'member:7' }]).length, 6);
     assert.equal(draw([crossing, bridge, surface, ambiguous]).length, 8);
     assert.equal(draw([crossing, bridge, make('highway', [[48, 28], [48, 62]])]).length, 6);
+    const classChange = draw([crossing, { ...bridge, kind: 'trunk' }, { ...surface, kind: 'arterial' }]);
+    assert.equal(classChange.length, 7);
+    assert.deepEqual(classChange[6].slice(4), [styles.trunk.width, styles.trunk.ink]);
 });
 
 test('marks only verified tunnel mouths and keeps their side walls below the surface', () => {

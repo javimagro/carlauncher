@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Jerarquía troncal BMW en el navegador principal · rama local
+
+- El navegador agrupaba los tramos BMD de clase 2 y 3 en el mismo estilo arterial. La clase 2 tiene ahora grosor, contraste y visibilidad de escudo propios entre la autovía y la arterial, respetando la clase que indica BMW en cada tramo.
+- Comparativas de día y noche en Gandía, Ondara, Benissa y Castellón. Se verificaron el orden del borde, el relleno y los empalmes entre clases en un paso elevado. Pasaron 827 pruebas en cuatro grupos, la carga con Node 8.16.2 y la comprobación de las diez interfaces. [Fuente de datos y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#jerarquía-troncal-bmw).
+
 ## Nombres de las travesías de ferri · rama local
 
 - El grupo BMD aporta ocho nombres para los 233 segmentos de ferri analizados. El mapa principal los coloca sobre su itinerario a escala regional y conserva su selección cuando aumenta el detalle costero.

@@ -44,7 +44,8 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD 0x88 | Arenales costeros cotejados con playas y dunas | Arena clara de día y pardo apagado de noche |
 | BMD grupo 0x20, tipo 1, clase 0–1 | Red de mayor jerarquía, con ejes de autopista observados | Autopista/autovía, color y ancho principales |
 | BMD grupo 0x20, tipo 1, bits 0x10 y 0x20 del atributo de 17 bits | Marcas de estructura contrastadas con pasos elevados y subterráneos | Contorno elevado sobre las calles de superficie y paso inferior atenuado |
-| Clase 2–3 | Red principal comprobada | Arterial |
+| Clase 2 | Red troncal BMD. Incluye tramos de N-332, N-340 y Ma-15 | Entre autovía y arterial en grosor y contraste |
+| Clase 3 | Red arterial. Incluye tramos de N-332, N-340, CV-50 y CV-70 | Arterial |
 | Clase 4 | Colectoras | Vía intermedia |
 | Clase 5 | Red de detalle predominante en el callejero | Calle local |
 | Clase 6 | Vías de servicio y vías menores en el cotejo | Trazo de servicio |
@@ -198,7 +199,7 @@ la rejilla de colisiones y la reserva de espacio local. El cuadro sigue recibien
 
 
 map-style.js fija tonos de día/noche, orden de terreno, rango continuo de grosores, borde, filtro por zoom y
-colores de ruta. A los niveles 12/16/18, la autovía usa 3,25/10,4/16,8 px lógicos, la arterial 1,95/7,2/11,5,
+colores de ruta. A los niveles 12/16/18, la autovía usa 3,25/10,4/16,8 px lógicos, la vía troncal 2,58/8,68/13,85 y la arterial 1,95/7,2/11,5,
 la colectora 1,3/5,2/8,3 y la calle local queda oculta/3,45/5,9. La perspectiva aplica su escala existente. El
 ancho exterior es relleno + dos veces el borde, limitado a 2 px lógicos por lado. Se proyecta cada
 red de la ventana y se emiten todos sus bordes antes de todos sus rellenos para que las uniones de distintas
@@ -2436,3 +2437,35 @@ preparar órdenes en Elche pasó de 7,20 a 7,52 ms y el p95 de 12,53 a
 y 11,43 → 10,13 ms. La variación entre pasadas impide atribuir una
 mejora de rendimiento. Pasaron 826 pruebas y la comprobación del
 catálogo. Queda por observar la presentación en la MGU.
+
+### Jerarquía troncal BMW
+
+Se censaron las vías del grupo lineal BMD de E19 y se resolvieron sus
+referencias 0x90 con los objetos BMW. En el nivel 11 se leyeron 2.118
+tramos de clase 0, 1.393 de clase 2, 13.112 de clase 3 y 35.698 de
+clase 4. La clase 2 contiene 154 tramos rotulados N-332 y 31 de
+N-340. En clase 3 figuran otros 254 y 349 tramos con esas mismas
+referencias, respectivamente. CV-50 y CV-70 aportan 196 y 88 tramos
+rotulados de clase 3. La clasificación de la vista sigue los bits
+altos del atributo de cada tramo. La titularidad y el prefijo del
+escudo se mantienen independientes de esa jerarquía.
+[Contexto de clasificación funcional](https://eea.github.io/CLMS_documents/develop/products/products_Mapping_Guide_Land%20_Cover_Land_Use_2006.html).
+
+El navegador principal distingue la clase 2 mediante una capa troncal
+entre la autovía y la arterial. El ancho interpolado pasa por
+1,32, 2,58, 5,15, 8,68, 13,85 y 18,6 px lógicos en los seis
+niveles del estilo. Aplica relleno y borde `#C3D1DD/#90A4B3` de día
+y `#7E96AA/#4A647A` de noche. Desde zoom 12,35 se admiten sus escudos.
+Se conserva la continuidad del contorno cuando dos tramos unidos cambian
+de clase en la boca de un paso elevado o subterráneo. La prueba
+reproduce esa transición y conserva el orden de las calzadas a una
+misma altura. El cuadro mantiene la clasificación anterior.
+
+Se compararon Gandía, Ondara, Benissa y la N-340 de Castellón a igual
+escala y pose, de día y de noche, con el auxiliar NDS de producción.
+La captura de Ondara muestra la AP-7 y la N-332 diferenciadas del
+callejero. En 160 cuadros por versión con Node 8.16.2, la mediana de
+órdenes en Ondara pasó de 5,34 a 4,97 ms y el p95 de 7,11 a 7,41 ms.
+En Gandía los tiempos fueron 4,46 → 4,58 y 5,96 → 7,04 ms,
+respectivamente. Son mediciones del PC con teselas cargadas. Queda
+verificar la presentación y la lectura de la jerarquía en la MGU.
