@@ -196,7 +196,8 @@ function localPoiColor(glyph, dark) {
     const group = /^(rail-station|bus-station|airport|ferry)$/.test(glyph) ? 'transport' : glyph;
     return (localPoiColors[group] || localPoiColors.common)[dark ? 1 : 0];
 }
-const poiMapZoom = localPoiStyles[14010].min, mapPoiQueryZoom = 15.5;
+const poiZoomFade = .35;
+const poiMapZoom = localPoiStyles[14010].min - poiZoomFade, mapPoiQueryZoom = 15.5;
 const roadShieldColors = { european: '#287453', national: '#9D4246', motorway: '#2F5782', regional: '#445F64' };
 const route = { day: { ink: '#2375CD', edge: '#F5F8FC' }, night: { ink: '#74C0FF', edge: '#143A5C' } };
 const unit = value => Math.max(0, Math.min(1, value));
@@ -304,4 +305,4 @@ function routeStyle(zoom, dark) {
 
 module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, visibleLineKinds,
     withOpacity, day, night,
-    labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiFilter, localPoiColor, poiFilters, poiVisible, poiMapZoom, mapPoiQueryZoom };
+    labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiFilter, localPoiColor, poiFilters, poiVisible, poiZoomFade, poiMapZoom, mapPoiQueryZoom };

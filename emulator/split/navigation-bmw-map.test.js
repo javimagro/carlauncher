@@ -869,7 +869,7 @@ test('the BMW view reuses label positions until the pose, obstacles or name data
     assert.ok(projections > projected, 'clearing artwork also clears the recording');
 });
 
-test('BMW map requests nearby points once, draws a selectable POI and cancels when hidden', t => {
+test('BMW map requests nearby points once, retains their fade when zooming out, and cancels when hidden', t => {
     const child = worker(), sent = [];
     const ui = createNavigationUI({ createNavigationMap: invalidate => createBmwMap(invalidate, () => child),
         navigationCommand(command) { sent.push(command); return true; } }, () => {});
@@ -890,11 +890,35 @@ test('BMW map requests nearby points once, draws a selectable POI and cancels wh
     assert(hit);
     render();
     ui.touch('down', hit.x + 22, hit.y + 21); ui.touch('up', hit.x + 22, hit.y + 21);
-    assert.equal(sent.at(-1).action, 'select-map-poi');
     assert.equal(sent.at(-1).id, '1:17');
-    ui.update(frame, cameraVehicle, false, 1200);
-    assert.equal(sent.at(-1).action, 'stop-map-pois');
+    ui.state.follow = false;
+    ui.state.camera.zoom = 15.3;
+    ui.update(frame, cameraVehicle, true, 1200);
+    const fading = scene.markers(ui.state).find(point => point.id === parking.id);
+    assert.ok(fading && fading.opacity > 0 && fading.opacity < 1);
+    assert.deepEqual(sent.map(command => command.action), ['map-pois', 'select-map-poi']);
+    ui.update(frame, cameraVehicle, false, 1250);
+    assert.deepEqual(sent.map(command => command.action),
+        ['map-pois', 'select-map-poi', 'stop-map-pois']);
     assert.equal(scene.hits(ui.state).length, 0);
+});
+
+test('the map reads NDS points before the first full-opacity zoom', t => {
+    const child = worker(), panel = createBmwMap(() => {}, () => child);
+    t.after(() => panel.close());
+    const camera = { ...location, bearing: 0, zoom: 14.2, perspective: false, viewport: map };
+    panel.update(camera, true, 1000);
+    deliver(child);
+    panel.draw(new Recorder(1960, 520), false);
+    panel.update(camera, true, 1500);
+    const { seq, poiKeys } = child.requests.at(-1);
+    assert.ok(poiKeys && poiKeys.length && poiKeys.length <= 12, 'the airport icon is already fading in at zoom 14.2');
+    deliver(child);
+    const airport = { ...location, id: 'm:airport', name: 'Aeropuerto', category: 14010 };
+    child.emit('message', { seq, version: 'test', mapNames: [], roadNames: [], localPois: [airport] });
+    assert.deepEqual(panel.localPois(), [airport]);
+    panel.update({ ...camera, zoom: 14 }, true, 1540);
+    assert.deepEqual(panel.localPois(), [], 'the retained source cannot expose an icon below the fade band');
 });
 
 test('local BMW POIs appear without OAP, open a local card and restore the map', t => {

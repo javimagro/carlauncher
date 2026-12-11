@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · transición de los puntos de interés con el zoom
+
+- Los iconos de fondo y sus rótulos aparecen progresivamente antes de alcanzar su escala habitual. Los puntos secundarios conservan la reducción de detalle en marcha. El mapa anticipa la lectura NDS y mantiene los resultados BMW ya recibidos durante la salida del intervalo.
+- Una ficha genérica de BMW conserva el icono y la escala de su punto equivalente en NDS. Los marcadores casi transparentes ceden el toque al mapa. [Reproducción y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#transición-de-los-iconos-al-cambiar-de-escala).
+
 ## Mapa principal · espacio de los avisos y selección de puntos
 
 - Los rótulos tenían en cuenta el radar y la retención, pero se seguían colocando iconos con toque activo debajo de esos avisos. El mapa comparte ahora los límites de los avisos, sus sombras y los controles entre rótulos, iconos y toque.

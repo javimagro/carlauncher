@@ -10,7 +10,7 @@ const { panels: panelMotion } = require('./panel-motion');
 const { dropImage } = require('./vendor/kit_record');
 const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
-const { mapPoiQueryZoom, poiFilters, poiVisible } = require('./map-style');
+const { mapPoiQueryZoom, poiZoomFade, poiFilters, poiVisible } = require('./map-style');
 const poiCategories = Object.keys(poiFilters);
 const { loadHistory, remember, suggest } = require('./navigation-suggestions');
 const { distance } = require('./navigation-model');
@@ -65,7 +65,8 @@ function createNavigationUI(options, invalidate) {
     function refreshMapPois(nav, now) {
         const location = state.location, confirmed = nav.controls && nav.controls.mapPois;
         const types = Object.keys(scene.poiTypes).filter(type => state.preferences['poi-' + type]);
-        const visible = course && on && types.length && state.panel === 'none' && state.camera && state.camera.zoom >= mapPoiQueryZoom && tiles.status().ready;
+        const zoom = state.camera && state.camera.zoom;
+        const visible = course && on && types.length && state.panel === 'none' && zoom > mapPoiQueryZoom - poiZoomFade && tiles.status().ready;
         if (!visible || !location || !options.navigationCommand) {
             state.mapPois = undefined;
             if (mapPoiAttempt !== undefined) options.navigationCommand({ action: 'stop-map-pois' });
@@ -74,7 +75,7 @@ function createNavigationUI(options, invalidate) {
         }
         state.mapPois = confirmed && now >= confirmed.at && now - confirmed.at < 240000 && distance(location, confirmed.origin) < 1800 ? confirmed.items : undefined;
         const elapsed = mapPoiAttempt === undefined ? Infinity : now - mapPoiAttempt;
-        if (!nav.controls || pending || nav.controls.busy || elapsed < 0 || elapsed < 12000 ||
+        if (zoom < mapPoiQueryZoom || !nav.controls || pending || nav.controls.busy || elapsed < 0 || elapsed < 12000 ||
             elapsed < 60000 && mapPoiOrigin && distance(location, mapPoiOrigin) < 450) return;
         mapPoiAttempt = now;
         if (options.navigationCommand({ action: 'map-pois', origin: location, types })) mapPoiOrigin = location;

@@ -3903,3 +3903,39 @@ El arranque del proceso de la prueba de pantalla alta agotó su plazo
 en esa pasada. La misma prueba pasó al ejecutarla sola con las
 opciones originales, en 3,94 s. Los seis módulos comprobados cargan
 con Node 8.16.2.
+
+### Transición de los iconos al cambiar de escala
+
+El mapa ocultaba cada punto NDS al quedar por debajo de un umbral de
+zoom. La consulta de proximidad descartaba igualmente su última
+respuesta al pasar por debajo de 15,5. Si un punto NDS tenía además una
+ficha OAP, ese icono genérico podía reaparecer al desaparecer la
+versión específica.
+
+Los puntos de fondo y sus rótulos comparten un fundido de 0,35 niveles
+antes de su escala de opacidad completa. Se mantiene la escala
+de opacidad completa de cada categoría. La reducción en marcha se
+aplica a los puntos secundarios. El contacto mantiene el umbral
+anterior de opacidad 0,35. Las salidas vinculadas a la maniobra y los
+puntos elegidos en una búsqueda conservan su prioridad.
+
+La lectura de los puntos NDS empieza a 14,05, con el mismo límite de
+teselas. Los resultados OAP confirmados se conservan hasta que salen
+de su banda de fundido. Las peticiones nuevas mantienen el umbral de
+15,5 y la cadencia existente. Cuando se encuentra una coincidencia
+única, la ficha respeta la escala del icono NDS y conserva el
+identificador de la acción táctil.
+
+El lector NDS y la cartografía BMW de Ondara se usaron en una
+secuencia de 12 escalas de ida y vuelta. El Auditori d'Ondara antes
+saltaba de invisible a opaco en 16,2. Con la corrección registró
+14 %, 36 %, 50 % y 71 % en 15,9, 15,975, 16,025 y 16,1,
+respectivamente, y la secuencia simétrica al alejar el mapa.
+Se inspeccionaron las capturas `zoom-poi-antes-mitad-dia.png`,
+`zoom-poi-despues-mitad-dia.png` y la variante nocturna del directorio
+local de previsualizaciones. Los rótulos viales se entregan por separado
+y variaron entre ejecuciones del lector. La medida del icono se obtuvo
+de su colocación en cada cuadro.
+
+Pasaron las 157 comprobaciones dirigidas de cartografía e interfaz y
+la carga con Node 8.16.2. Queda validar la cadencia del fundido en el i4.

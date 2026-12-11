@@ -1978,7 +1978,10 @@ test('BMW culture and library points use separate markers and the existing POI f
     assert.deepEqual(markers(scene, places).map(point => [point.glyph, point.categoryLabel]), [
         ['library', 'Biblioteca'], ['culture', 'Centro cultural']
     ]);
-    assert.deepEqual(markers({ ...scene, camera: { zoom: 16.3 } }, places).map(point => point.glyph), ['culture']);
+    assert.deepEqual(markers({ ...scene, camera: { zoom: 16.14 } }, places).map(point => point.glyph), ['culture']);
+    const approaching = markers({ ...scene, camera: { zoom: 16.3 } }, places);
+    assert.equal(approaching.length, 2);
+    assert.ok(approaching[0].opacity > 0 && approaching[0].opacity < approaching[1].opacity);
     assert.deepEqual(markers({ ...scene, camera: { zoom: 15.6 } }, places), []);
     assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
     const charger = { id: 'charge', name: 'Cargador', category: 13000, latitude: .0001, longitude: .0001 };
@@ -2011,6 +2014,25 @@ test('nearby BMW places require a unique same-name match before sharing an icon 
     const result = { ...alias, positionState: 'ready' };
     assert.deepEqual(markers({ ...state, mapPois: [alias], controls: { results: [result] } }, [local])
         .map(point => point.action), ['result:1:25']);
+});
+
+test('BMW points retain their icon and detail during the two-way zoom fade', () => {
+    const { markers, hits } = require('../../native/javi-carlab/navigation-scene');
+    const { cameraProjection, geo } = require('../../native/javi-carlab/navigation-map');
+    const { viewport } = require('../../native/javi-carlab/navigation-layout');
+    const state = { panel: 'none' };
+    const camera = { latitude: 38, longitude: 0, zoom: 16.3, perspective: false, viewport: viewport(state) };
+    const point = geo(...cameraProjection(camera).toWorld([745, 285]), camera.zoom);
+    const local = { ...point, id: 'library', category: 15060, name: 'Biblioteca Municipal' };
+    const alias = { ...point, id: '1:25', type: 'poi', name: local.name };
+    const scene = zoom => ({ ...state, camera: { ...camera, zoom }, mapPois: [alias] });
+    for (const zoom of [16.2, 16.36, 16.5, 16.36, 16.2]) {
+        const [marker] = markers(scene(zoom), [local]);
+        assert.deepEqual([marker.id, marker.mapPoiId, marker.glyph], [local.id, alias.id, 'library']);
+        assert.ok(Math.abs(marker.opacity - (1 + (zoom - 16.5) / .35)) < 1e-8);
+        assert.equal(hits(scene(zoom), [local]).some(hit => hit.id === 'local-poi:library'), zoom >= 16.36);
+    }
+    assert.deepEqual(markers(scene(16.1), [local]), [], 'a generic alias cannot bypass the library scale');
 });
 
 test('BMW maritime names separate ports and nautical clubs from ferries and aquatic facilities', () => {
