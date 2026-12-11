@@ -89,6 +89,59 @@ test('the map microphone keeps one live conversation through long speech, interr
     await assistant.configure({ voice: 'cedar' }); assert.equal(assistant.state.message, '');
 });
 
+test('a new conversation waits for microphone release and a call cancels the pending capture', async t => {
+    const config = createConfig();
+    await config.update({ key: fakeKey });
+    let receive, captures = 0;
+    const sent = [], releases = [];
+    const assistant = createAssistant({ config, assistantAudio: { capture: {}, playback: {} },
+        assistantConnect(credentials, emit) {
+            receive = emit;
+            return { send(message) { sent.push(message.op); }, close() {} };
+        },
+        assistantAudioFactory() {
+            return {
+                listen() { captures++; },
+                close() { return new Promise(resolve => releases.push(resolve)); }
+            };
+        }
+    }, () => {});
+    t.after(() => {
+        assistant.close();
+        releases.forEach(release => release());
+    });
+    await assistant.ready;
+    assistant.setVisible(true);
+    function open() {
+        assert(assistant.toggleVoice());
+        receive({ type: 'ready' });
+    }
+    open();
+    assert.equal(captures, 1);
+    assert.equal(assistant.toggleVoice(), false);
+    open();
+    assert.equal(assistant.state.indicator, 'connecting');
+    assert.equal(captures, 1);
+    assert.deepEqual(sent, ['listen']);
+
+    releases[0]();
+    await settle();
+    assert.equal(assistant.state.indicator, 'listening');
+    assert.equal(captures, 2);
+    assert.deepEqual(sent, ['listen', 'listen']);
+
+    assert.equal(assistant.toggleVoice(), false);
+    open();
+    assistant.setAudioBlocked(true);
+    releases[1]();
+    await settle();
+    assert.equal(captures, 2, 'the waiting session must not reopen the mic during a call');
+    assert.equal(assistant.state.busy, false);
+    assistant.setAudioBlocked(false);
+    open();
+    assert.equal(captures, 3, 'a new press is required after the call');
+});
+
 test('missing wrapping key or corrupted ciphertext never silently overwrites existing credentials', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-assistant-corrupt-'));
     try {

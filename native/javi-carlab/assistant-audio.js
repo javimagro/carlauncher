@@ -125,15 +125,19 @@ function createAudio(options, emit, dependencies) {
     };
 }
 function isolatedAudio(options, emit) {
-    let closed = false, queued = 0;
+    let closed = false, queued = 0, force;
     const worker = fork(__filename, [], { silent: true }); worker.stdout.resume(); worker.stderr.resume();
+    const ended = new Promise(resolve => worker.once('close', () => { clearTimeout(force); resolve(); }));
     function close() {
-        if (closed) return; closed = true;
+        if (closed) return ended;
+        closed = true;
+        if (worker.exitCode !== null || worker.signalCode !== null) return ended;
         // Let the owner reap FFmpeg/ALSA/capture before terminating the IPC process.
         if (worker.connected) worker.send({ op: 'close' }, (error) => { if (error) worker.kill(); });
         else worker.kill();
-        const force = setTimeout(() => { if (worker.exitCode === null) worker.kill('SIGKILL'); }, 1200);
-        force.unref(); worker.once('exit', () => clearTimeout(force));
+        force = setTimeout(() => { if (worker.exitCode === null && worker.signalCode === null) worker.kill('SIGKILL'); }, 1200);
+        force.unref();
+        return ended;
     }
     worker.on('message', (m) => { if (!closed) emit(m); });
     worker.on('error', () => { if (!closed) emit({ type: 'audio-error', message: 'Audio no disponible' }); close(); });

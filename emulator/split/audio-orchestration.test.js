@@ -752,7 +752,7 @@ function hasSamples(bytes, check) {
     return false;
 }
 
-async function packagedAssistant(t, programme) {
+async function packagedAssistant(t, programme, capture) {
     const { createAssistant } = require('../../native/javi-carlab/assistant');
     const { createConfig } = require('../../native/javi-carlab/assistant-config');
     let media, assistant, liveMedia;
@@ -775,7 +775,7 @@ async function packagedAssistant(t, programme) {
     let receive;
     const sent = [];
     assistant = createAssistant({ config, assistantAudio: {
-        capture: { command: process.execPath, args: ['-e',
+        capture: capture || { command: process.execPath, args: ['-e',
             'const frame = Buffer.alloc(960); for (let i = 0; i < frame.length; i += 2) frame.writeInt16LE(700, i);' +
             'setInterval(() => process.stdout.write(frame), 20);'] },
         ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
@@ -879,6 +879,48 @@ test('packaged live audio cuts interrupted speech, keeps the microphone active a
         assert.equal(assistant.toggleVoice(), false);
         await verifyFreshMedia();
         assert(!(await anySpeechCapture(value => value > 10000)), 'the interrupted answer never plays its marked tail');
+    });
+
+test('the live audio worker releases an exclusive microphone before another conversation captures',
+    { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-capture-exclusive-'));
+        const lock = path.join(folder, 'device');
+        t.after(() => fs.rm(folder, { recursive: true, force: true }));
+        const command = `
+            const fs = require('node:fs');
+            const device = process.argv[1];
+            fs.writeFileSync(device, String(process.pid), { flag: 'wx' });
+            const frames = setInterval(() => process.stdout.write(Buffer.alloc(960, 1)), 20);
+            process.once('SIGTERM', () => {
+                clearInterval(frames);
+                setTimeout(() => fs.rmSync(device, { force: true }), 275);
+            });
+        `;
+        const { assistant, receive, sent, policy, waitFor } = await packagedAssistant(t, 'radio', {
+            command: process.execPath, args: ['-e', command, lock]
+        });
+        function start() {
+            assert(assistant.toggleVoice());
+            receive({ type: 'ready' });
+        }
+        const isPcm = message => message.op === 'pcm';
+        start();
+        await waitFor(() => sent.some(isPcm), 'the first capture owns the synthetic device');
+        const firstOwner = await fs.readFile(lock, 'utf8');
+
+        assert.equal(assistant.toggleVoice(), false);
+        const firstSessionLength = sent.length;
+        start();
+        assert.equal(assistant.state.indicator, 'connecting');
+        assert.equal(policy.snapshot().media, 0);
+        await waitFor(() => sent.slice(firstSessionLength).some(isPcm), 'the second conversation captures after the first exits');
+        assert.notEqual(await fs.readFile(lock, 'utf8'), firstOwner);
+        assert.equal(assistant.state.indicator, 'listening');
+        assert.equal(assistant.toggleVoice(), false);
+        await waitFor(async () => !(await fs.stat(lock).catch(error => {
+            if (error.code !== 'ENOENT') throw error;
+            return null;
+        })), 'the second capture releases the synthetic device');
     });
 
 test('the packaged radar keeps playing and ducks the selected programme across a radio to TV change',

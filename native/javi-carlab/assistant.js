@@ -27,7 +27,7 @@ function createAssistant(options, execute, invalidate) {
     const state = { status: 'idle', message: '', input: '', answer: '', config: config.snapshot(), busy: false, loading: true,
         audio: 'Micrófono y salida de voz pendientes de validar en la MGU', saving: false };
     let client, audio, audioToken, generation = 0, active = false, closed = false, pendingText, turnTimer, cancelSampleWait, queue = Promise.resolve();
-    let outputFailed = false, outputPending = false, voiceSession = false, speechAt = 0, silenceTimer;
+    let outputFailed = false, outputPending = false, voiceSession = false, speechAt = 0, silenceTimer, captureRelease;
     let outputItem, interruptionId = 0, outputId = 0, drainId, userSpeaking = false;
     const interruptedItems = new Map();
     const seen = new Set(), requests = new Map(), retryAt = Object.create(null);
@@ -42,8 +42,12 @@ function createAssistant(options, execute, invalidate) {
     function stopAudio() {
         outputPending = false; outputItem = null; drainId = undefined; interruptedItems.clear();
         audioToken = null;
-        if (audio) audio.close();
+        const released = audio && audio.close();
         audio = null;
+        if (voiceSession && released && typeof released.then === 'function') {
+            captureRelease = released;
+            released.then(() => { if (captureRelease === released) captureRelease = null; });
+        }
     }
     function finishOutput() {
         outputPending = false; outputItem = null; drainId = undefined;
@@ -120,7 +124,7 @@ function createAssistant(options, execute, invalidate) {
         const sample = options.tdtPlayback && options.tdtPlayback.nativeAudio;
         function begin() {
             if (epoch !== generation || !active || closed) return;
-            if (voiceSession) beginListening();
+            if (voiceSession) beginListening(epoch);
             else {
                 state.status = 'ready';
                 if (pendingText) { const text = pendingText; pendingText = null; sendText(text); }
@@ -225,8 +229,13 @@ function createAssistant(options, execute, invalidate) {
             invalidate();
         });
     }
-    function beginListening() {
+    function beginListening(epoch) {
+        if (epoch !== generation || !active || closed || !voiceSession) return;
         if (audioBlocked) { stop(); return; }
+        if (captureRelease) {
+            captureRelease.then(() => beginListening(epoch));
+            return;
+        }
         outputFailed = false;
         ensureAudio(); if (!audio || !client) return;
         state.input = 'Petición por voz'; state.answer = ''; state.message = '';

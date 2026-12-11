@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Relevo del micrófono entre conversaciones
+
+- Al cerrar y reabrir una conversación, la nueva podía cursar la orden de escucha antes de que terminase el proceso de audio anterior. Un dispositivo de captura exclusivo puede rechazar esa segunda apertura.
+- El asistente espera el cierre del auxiliar anterior antes de arrancar la captura. Si se oculta la capa o entra una llamada durante la espera, se descarta la captura pendiente. La regresión reproduce la orden prematura y comprueba la cancelación por llamada.
+
 ## 2026-12-11 · Reconexión del observador durante una llamada
 
 - Al cerrar el observador, una baja de suscripción sin respuesta podía impedir cerrar el proxy. La conexión OAP siguiente espera esa retirada para volver a recibir estados de llamada y voz.
