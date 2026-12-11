@@ -257,6 +257,15 @@ clases visibles. Cada tramo se envía entero y la respuesta marca las
 teselas recortadas por presupuesto.
 [Comparativa](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-las-vías-visibles-en-panorámica).
 
+Aunque se mantengan las mismas teselas en la ventana solicitada,
+el giro puede hacer visible una de las que se habían recortado.
+El mapa central comprueba las teselas de la proyección y las clases
+de líneas del zoom actual. El auxiliar devuelve solo las líneas de
+hasta cuatro teselas por lectura complementaria. El cliente conserva
+el terreno y el titular de la lectura de nombres. Un resultado
+antiguo o con una red ya verificada queda fuera de esta actualización.
+[Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#red-vial-al-girar-dentro-de-la-misma-ventana).
+
 La proyección del terreno del navegador principal reutiliza un
 par de coordenadas intermedias y un búfer de pantalla por instancia.
 La propia tira permite descartar el conjunto al caer completamente

@@ -5,6 +5,7 @@ const { fork } = require('child_process');
 const { tileOrigin, tileParents, tileCorners, buildingTerrainKinds } = require('./cockpit-nds-tiles');
 const { world } = require('./navigation-map');
 const { joinNamedRoads } = require('./navigation-map-roads');
+const { visibleLineKinds } = require('./map-style');
 
 const maxRoadNames = 768;
 const maxNameOwners = 144;
@@ -98,7 +99,78 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     const roadNames = new Map(), nameOwners = new Map();
     let localPois = [], namesOwner, nameRevision = 0;
     let routingOwner, routingNameOwner, routing = [], routingCrossings = [];
+    let budgetedRoads = new Set(), roadCoverage = new Map(), nextRoadAt = 0;
     const views = new WeakMap();
+
+    function storeTile(id, old, roads, terrain, verifiedTerrainKinds, flags) {
+        const sameRoads = old && roads === old.roads;
+        const corners = old && terrain === old.terrain ? old.corners : terrain.some(mesh => mesh.kind === 'land') ?
+            (old && old.corners.length ? old.corners : tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) }))) : [];
+        const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
+        if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
+        const { complete, completeRoads, roadSlice, viewRoads } = flags;
+        tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices, verifiedTerrainKinds,
+            railways: sameRoads ? old.railways : viewRoads && roads.filter(road => road.kind === 'rail'),
+            watercourses: sameRoads ? old.watercourses : viewRoads && roads.filter(road => road.kind === 'watercourse'),
+            canals: sameRoads ? old.canals : viewRoads && roads.filter(road => road.kind === 'canalLine'),
+            ferries: sameRoads ? old.ferries : viewRoads && roads.filter(road => road.kind === 'ferry'),
+            hasRoadNetwork: sameRoads ? old.hasRoadNetwork : roads.some(road => road.kind !== 'road' &&
+                road.kind !== 'rail' && road.kind !== 'watercourse' && road.kind !== 'canalLine' &&
+                road.kind !== 'minorAccess' && road.kind !== 'ferry'),
+            roadSlice: sameRoads ? old.roadSlice : !!roadSlice,
+            completeRoads: sameRoads ? old.completeRoads : completeRoads,
+            complete: complete || old && old.complete });
+        cachedVertices += vertices;
+    }
+
+    function trimTiles() {
+        // Discard distant and prefetched tiles before those in use.
+        for (const key of currentKeys) {
+            const tile = tiles.get(key);
+            if (tile) { tiles.delete(key); tiles.set(key, tile); }
+        }
+        while (tiles.size > 112 || cachedVertices > 114000) {
+            const key = tiles.keys().next().value;
+            cachedVertices -= tiles.get(key).vertices;
+            tiles.delete(key);
+        }
+    }
+
+    function priorityRoadTiles(priorities) {
+        const selected = new Set();
+        for (const key of priorities || []) for (const id of tileParents(key))
+            if (budgetedRoads.has(id)) selected.add(id);
+        return selected;
+    }
+
+    function acceptRoadRefresh(message, completed) {
+        if (completed.key !== wanted) return;
+        if (message.version && message.version !== version) loadedUntil = 0;
+        const relevant = priorityRoadTiles(details.viewPriority);
+        for (const id of completed.targets) {
+            if (!relevant.has(id)) continue;
+            const covered = roadCoverage.get(id);
+            const kinds = completed.kinds;
+            roadCoverage.set(id, covered ? Array.from(new Set(covered.concat(kinds))) : kinds);
+        }
+        if (message.version !== version || !Array.isArray(message.roadTiles)) return;
+        let changed = false;
+        for (const [id, lines, , slice] of message.roadTiles) {
+            if (!relevant.has(id) || !completed.targets.includes(id) || !lines.length) continue;
+            const old = tiles.get(id);
+            if (old && old.roads.length && (old.completeRoads || slice || message.incomplete)) continue;
+            const kinds = new Set(lines.map(line => line[0]));
+            const retained = old ? old.roads.filter(road => !kinds.has(road.kind)) : [];
+            const roads = retained.concat(lines.map(line => unpack(line, true)));
+            const options = { viewRoads: true, roadSlice: true, completeRoads: false, complete: false };
+            storeTile(id, old, roads, old ? old.terrain : [], old && old.verifiedTerrainKinds, options);
+            changed = true;
+        }
+        if (!changed) return;
+        trimTiles();
+        revision++;
+        onChange();
+    }
     function finishModelRequest() {
         if (modelPending) clearTimeout(modelPending.timeout);
         modelPending = undefined;
@@ -146,6 +218,9 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             namesSeq = 0;
             version = undefined;
             loaded = '';
+            budgetedRoads.clear();
+            roadCoverage.clear();
+            nextRoadAt = 0;
             state = 'waiting';
             retryAt = 0;
             revision++;
@@ -221,6 +296,12 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             const completed = pending;
             clearTimeout(completed.timeout);
             pending = undefined;
+            if (completed.targets) {
+                if (completed.key === undefined) return;
+                if (message.roadRefresh) acceptRoadRefresh(message, completed);
+                if (completed.key !== wanted) request(latestIds, latestAt);
+                return;
+            }
             const stale = completed.key !== wanted;
             // The worker can also return coarser tiles shared by the two windows.
             // Decide what is useful before converting a single coordinate.
@@ -239,6 +320,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     namesOwner = completed.names ? completed : undefined;
                     routingOwner = completed.viewRoads ? completed : undefined;
                     routingNameOwner = undefined;
+                    budgetedRoads = new Set(completed.viewPriority ? message.tiles.filter(tile => tile[3]).map(tile => tile[0]) : []);
+                    roadCoverage = new Map(Array.from(priorityRoadTiles(completed.viewPriority), key => [key, completed.lineKinds]));
                 }
                 loadedUntil = completed.now + (message.incomplete || message.reliefIncomplete ? 5000 : 60000);
                 if (message.version !== version) {
@@ -286,36 +369,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const { terrain, verifiedTerrainKinds } = completed.viewRoads ? mergeMainTerrain(old, meshes, complete) : {
                         terrain: old && old.terrain.length && !(replace && meshes.length) ? old.terrain : unpackTerrain(meshes, false)
                     };
-                    const corners = old && terrain === old.terrain ? old.corners : terrain.some(mesh => mesh.kind === 'land') ?
-                        (old && old.corners.length ? old.corners :
-                            tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) }))) : [];
-                    const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
-                    if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
-                    const sameRoads = old && roads === old.roads;
-                    tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices,
-                        verifiedTerrainKinds,
-                        railways: sameRoads ? old.railways : completed.viewRoads && roads.filter(road => road.kind === 'rail'),
-                        watercourses: sameRoads ? old.watercourses : completed.viewRoads && roads.filter(road => road.kind === 'watercourse'),
-                        canals: sameRoads ? old.canals : completed.viewRoads && roads.filter(road => road.kind === 'canalLine'),
-                        ferries: sameRoads ? old.ferries : completed.viewRoads && roads.filter(road => road.kind === 'ferry'),
-                        hasRoadNetwork: sameRoads ? old.hasRoadNetwork :
-                            roads.some(road => road.kind !== 'road' && road.kind !== 'rail' &&
-                                road.kind !== 'watercourse' && road.kind !== 'canalLine' && road.kind !== 'minorAccess' && road.kind !== 'ferry'),
-                        roadSlice: roads === (old && old.roads) ? old.roadSlice : !!roadSlice,
-                        completeRoads: keepRoads ? old.completeRoads : completeRoads,
-                        complete: complete || old && old.complete });
-                    cachedVertices += vertices;
+                    storeTile(id, old, roads, terrain, verifiedTerrainKinds,
+                        { complete, completeRoads, roadSlice, viewRoads: completed.viewRoads });
                 }
-                // Discard distant and prefetched tiles before those in use.
-                for (const key of currentKeys) {
-                    const tile = tiles.get(key);
-                    if (tile) { tiles.delete(key); tiles.set(key, tile); }
-                }
-                while (tiles.size > 112 || cachedVertices > 114000) {
-                    const key = tiles.keys().next().value;
-                    cachedVertices -= tiles.get(key).vertices;
-                    tiles.delete(key);
-                }
+                trimTiles();
                 state = tiles.size ? 'ready' : 'unavailable';
                 revision++;
             }
@@ -331,7 +388,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (!worker) return;
         const seq = ++sequence;
         pending = { seq, key: wanted, now, models: details.models, modelView: details.modelView, relief: details.relief,
-            viewRoads: details.viewRoads, names: details.names, timeout: setTimeout(() => {
+            viewRoads: details.viewRoads, names: details.names, viewPriority: details.viewPriority,
+            lineKinds: details.viewPriority && visibleLineKinds(details.viewZoom), timeout: setTimeout(() => {
             retryAt = now + 12000;
             state = 'unavailable';
             stop(true);
@@ -370,6 +428,36 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         });
     }
 
+    function requestRoads(ids, now) {
+        if (!child || pending || modelPending || wanted !== loaded || now < nextRoadAt ||
+            !budgetedRoads.size || !details.viewPriority || !Number.isFinite(details.viewZoom)) return;
+        const kinds = visibleLineKinds(details.viewZoom), targets = [];
+        for (const key of priorityRoadTiles(details.viewPriority)) {
+            const tile = tiles.get(key), covered = roadCoverage.get(key);
+            if (tile && tile.completeRoads || covered && kinds.every(kind => covered.includes(kind))) continue;
+            targets.push(key);
+            if (targets.length >= 4) break;
+        }
+        if (!targets.length) return;
+        const seq = ++sequence, owner = child;
+        nextRoadAt = now + 800;
+        function finish() {
+            if (child !== owner || !pending || pending.seq !== seq) return;
+            clearTimeout(pending.timeout);
+            pending = undefined;
+            if (wanted !== loaded) request(latestIds, latestAt);
+        }
+        pending = { seq, key: wanted, targets, kinds, timeout: setTimeout(() => {
+            // A timed-out read can still own the auxiliary. Terminate it before
+            // sending the next window, leaving its decoded tiles on screen.
+            stop(true);
+            loadedUntil = 0;
+            retryAt = latestAt + 5000;
+            onChange();
+        }, 4000) };
+        owner.send({ seq, version, keys: ids, roadTargets: targets, viewZoom: details.viewZoom }, error => { if (error) finish(); });
+    }
+
     function requestModels(ids, now) {
         const { modelCamera, modelView: view } = details;
         if (!child || pending || modelPending || wanted !== loaded || !modelsLimited ||
@@ -401,6 +489,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         latestAt = now;
         request(ids, now);
         requestModels(ids, now);
+        requestRoads(ids, now);
     }
 
     function selectTiles(ids, field, minimumLevel, includeAncestors) {
@@ -507,11 +596,12 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         localPois: () => localPois,
         models: () => models,
         modelRevision: () => modelRevision,
-        hideModels() {
+        hideView() {
             if (modelPending) {
                 modelPending.key = undefined;
                 attemptedModelView = undefined;
             }
+            if (pending && pending.targets) pending.key = undefined;
         },
         relief: () => relief,
         status: () => state, loading: () => !!pending, revision: () => revision,

@@ -266,6 +266,57 @@ test('a later complete tile adds roads to a previously partial read across regio
     assert.deepEqual(loader.roads([id]).map(road => road.kind), ['linked', 'road']);
 });
 
+test('turning within the same window fills newly visible clipped tiles without renewing terrain or names', t => {
+    const worker = new EventEmitter(), requests = [];
+    worker.send = value => requests.push(value);
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const west = tileId(11, 1040, 770), east = tileId(11, 1041, 770);
+    const keys = [west, east];
+    const road = ['arterial', 39000000, 2800000, 39100000, 2800000];
+    const land = ['land', 39000000, 2800000, 39100000, 2800000, 39100000, 2810000];
+    const update = (now, viewPriority, viewZoom = 12.35) => loader.update(keys, now,
+        { viewRoads: true, landCover: true, names: true, viewPriority, viewZoom });
+
+    update(1000, [west]);
+    const base = requests[0];
+    worker.emit('message', { seq: base.seq, version: 'a', tiles: [[west, [road], [land], true], [east, [], [land], true]] });
+    const terrain = loader.terrain(keys).map(tile => tile.terrain);
+    const before = loader.roads(keys);
+    update(1250, [west, east]);
+    const turn = requests[1];
+    assert.deepEqual(turn.roadTargets, [east]);
+    assert.equal(turn.landCover, undefined);
+    assert.equal(turn.names, undefined);
+    assert.equal(loader.roads(keys), before);
+
+    // The full-window label response still belongs to the original request.
+    const names = [{ name: 'Locality' }];
+    worker.emit('message', { seq: base.seq, version: 'a', mapNames: names });
+    assert.equal(loader.mapNames(), names);
+    worker.emit('message', { seq: turn.seq, version: 'a', roadRefresh: true, roadTiles: [[east, [road], [], false]] });
+    assert.equal(loader.roads(keys).length, 2);
+    loader.terrain(keys).forEach((tile, i) => assert.equal(tile.terrain, terrain[i]));
+
+    update(2100, [east, west]);
+    assert.equal(requests.length, 2);
+    update(2350, [west, east], 14.5);
+    assert.deepEqual(requests[2].roadTargets, [west, east]);
+    update(2600, [east], 14.5);
+    // The old reply is ignored when the clipped tile leaves the panel.
+    worker.emit('message', { seq: requests[2].seq, version: 'a', roadRefresh: true,
+        roadTiles: [[west, [['local', 39000000, 2800000, 39100000, 2800000]], [], false],
+            [east, [['local', 39000000, 2900000, 39100000, 2900000]], [], false]] });
+    assert.deepEqual(loader.roads(keys).map(value => value.kind), ['arterial', 'arterial', 'local']);
+    update(3400, [west, east], 14.5);
+    assert.deepEqual(requests[3].roadTargets, [west]);
+    loader.hideView();
+    worker.emit('message', { seq: requests[3].seq, version: 'a', roadRefresh: true,
+        roadTiles: [[west, [['service', 39000000, 2800000, 39100000, 2800000]], [], false]] });
+    assert.deepEqual(loader.roads(keys).map(value => value.kind), ['arterial', 'arterial', 'local']);
+});
+
 test('an obsolete tile is rejected before its coordinates are accessed; its shared parent stays available', t => {
     const worker = new EventEmitter(), requests = [];
     worker.send = value => requests.push(value); worker.kill = () => {};

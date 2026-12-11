@@ -2653,6 +2653,42 @@ lecturas, el cambio de producto y el descarte al mover la cámara.
 Pasaron 832 pruebas, la carga con Node 8.16.2 y el contraste de
 las diez interfaces.
 
+### Red vial al girar dentro de la misma ventana
+
+El conjunto de teselas solicitadas puede conservarse al girar
+la cámara. La selección de vías del paquete está limitada a 40.000
+vértices. Al entrar una tesela que había quedado fuera de esa selección,
+la vigencia del paquete impedía completar su callejero.
+
+El navegador principal comprueba de nuevo las teselas de la proyección
+y las clases de líneas activas al cambiar de escala. Solo pide las
+teselas recortadas que ganan prioridad o que necesitan una clase nueva.
+La respuesta envía las clases visibles a esa escala. Se actualizan
+esas clases y se conservan las demás si ya están en caché.
+La lectura complementaria se limita a cuatro teselas y a una petición
+cada 800 ms. Conserva el terreno, los nombres y los modelos de la
+petición principal. El cliente verifica la ventana, el producto y la
+visibilidad antes de convertir las coordenadas. Una respuesta recortada
+no sustituye la red que ya se puede dibujar. El caso de zoom y la
+salida de la vista durante la petición tienen una regresión con reloj
+simulado.
+
+En l’Albufera, un giro de 25° a 27° a zoom 12,35 conservó las 64
+teselas de la ventana. La lectura complementaria de dos teselas
+recuperó 36 tramos principales de la tesela que acababa de entrar en
+el margen de proyección. La respuesta ocupó 31.564 bytes y llegó
+en 369 ms en el PC con Node 8.16.2. Como las nuevas vías todavía
+quedaban fuera del área dibujada, ese ángulo coincide píxel a píxel.
+En Benimaclet, un giro de 204° a 236° a zoom 12,55 deja invariables
+las 54 teselas solicitadas. Vuelven a verse vías alrededor de
+la CV-35 y el sur de València. En una de las teselas, el auxiliar
+entrega 93 tramos principales que faltaban. Las tres respuestas
+complementarias suman 338.886 bytes y tardan 338, 84 y 52 ms en el
+PC, incluido el tránsito por el proceso de la interfaz. Ninguno de
+los dos giros provoca una nueva lectura de la ventana completa.
+Pasaron 839 pruebas y el contraste de las diez interfaces. Queda
+medir la llegada y la presentación en la MGU.
+
 ### Prioridad de las vías visibles en panorámica
 
 El auxiliar agotaba el límite de 40.000 vértices en las primeras

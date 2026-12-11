@@ -213,11 +213,20 @@ function canalStyle(zoom, profile) {
         width: mainWidth([.60, .98, 1.35, 1.85, 2.45, 3.05], zoom) };
 }
 
+function visibleLineKinds(zoom) {
+    const kinds = Object.keys(roadStyles(zoom, day));
+    kinds.push('ferry');
+    if (canalStyle(zoom, day)) kinds.push('canalLine');
+    if (watercourseStyle(zoom, day)) kinds.push('watercourse');
+    if (railwayStyle(zoom, day)) kinds.push('rail');
+    return kinds;
+}
+
 function routeStyle(zoom, dark) {
     const width = mainWidth([4, 4.4, 5.2, 6, 7.2, 8], zoom);
     return Object.assign({ width, outer: width + 3.5 }, route[dark ? 'night' : 'day']);
 }
 
-module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle,
+module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, visibleLineKinds,
     withOpacity, day, night,
     labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiColor, poiMapZoom };

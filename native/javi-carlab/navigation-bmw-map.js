@@ -201,7 +201,7 @@ function createBmwMap(invalidate, start) {
     let recording;
     let rawModels, referenceModelCamera, buildings = [], modelView = 0;
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
-    let camera, projection, window, level, windowKey, tileKey, tiles, viewPriority, renderKey, nextReadAt = 0, active = false;
+    let camera, projection, window, level, windowKey, tileKey, tiles, viewPriority, priorityKey, renderKey, nextReadAt = 0, active = false;
     let ready = false, regional = false;
     function signature(c) {
         const [x, y] = world(c, c.zoom);
@@ -213,7 +213,7 @@ function createBmwMap(invalidate, start) {
         terrainScratch.vertices.length = terrainScratch.screen.length = 0;
         vegetation = createVegetation();
         active = ready = regional = false;
-        windowKey = tileKey = renderKey = tiles = viewPriority = window = projection = undefined;
+        windowKey = tileKey = renderKey = tiles = viewPriority = priorityKey = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
         rawModels = referenceModelCamera = undefined;
@@ -252,8 +252,12 @@ function createBmwMap(invalidate, start) {
                 }
                 tiles = nextTiles;
             }
-            viewPriority = visibleTileKeys(nextTiles, projection);
             tileKey = nextTileKey;
+        }
+        const nextPriority = windowKey + '|' + tileKey;
+        if (nextPriority !== priorityKey) {
+            viewPriority = visibleTileKeys(tiles, projection);
+            priorityKey = nextPriority;
         }
         nextReadAt = now + 250;
         const detailed = active && ready, models = detailed && camera.zoom >= buildingZoom;
@@ -282,7 +286,7 @@ function createBmwMap(invalidate, start) {
     return {
         update(next, visible, now = Date.now(), widestZoom, showPois = true) {
             const shown = !!(visible && next && next.zoom >= minimumZoom);
-            if (active && !shown) source.hideModels();
+            if (active && !shown) source.hideView();
             active = shown;
             if (active) prepare(next, now, widestZoom, showPois);
             else camera = visible ? next : undefined;

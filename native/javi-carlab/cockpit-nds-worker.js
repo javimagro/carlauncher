@@ -3,7 +3,7 @@
 const { createSource } = require('./cockpit-nds-source');
 const { tileOrigin, tileParents, buildingTerrainKinds, detailedTerrainKinds } = require('./cockpit-nds-tiles');
 const { amusementParkSurfaces, confirmAmusementParks, maxCells } = require('./navigation-nds-pois');
-const { localPoiStyle, roadStyles, railwayStyle, watercourseStyle, canalStyle, day } = require('./map-style');
+const { localPoiStyle, visibleLineKinds } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
 const { levelCrossings } = require('./navigation-road-crossings');
 const { maxReliefTiles } = require('./navigation-nds-relief');
@@ -96,18 +96,8 @@ function viewportRanks(requested, keys) {
     return priority;
 }
 
-function roadLayersAt(zoom) {
-    if (!Number.isFinite(zoom)) return new Set(displayRoadOrder);
-    const kinds = new Set(Object.keys(roadStyles(zoom, day)));
-    kinds.add('ferry');
-    if (canalStyle(zoom, day)) kinds.add('canalLine');
-    if (watercourseStyle(zoom, day)) kinds.add('watercourse');
-    if (railwayStyle(zoom, day)) kinds.add('rail');
-    return kinds;
-}
-
 function packRankedRoads(entries, priority, window, zoom) {
-    const drawn = roadLayersAt(zoom), visible = [], border = [];
+    const drawn = new Set(Number.isFinite(zoom) ? visibleLineKinds(zoom) : displayRoadOrder), visible = [], border = [];
     for (const entry of entries) {
         entry.groups = new Map();
         entry.selected = new Set();
@@ -212,6 +202,25 @@ function pack(tiles, viewKeys, viewPriority, zoom) {
         writeTerrain(border, writeTerrain(visible, 36000, true, priority), true);
     } else writeTerrain(records, 36000, !!window);
     return records.map(({ record }) => record);
+}
+
+// Reuse the same source and packet budget for the few clipped tiles that
+// enter the current panel. Their terrain and optional data are already owned.
+async function refreshRoads(read, request) {
+    const targets = request.roadTargets;
+    if (!Array.isArray(targets) || !targets.length || targets.length > 4 ||
+        targets.some(key => !Number.isInteger(key) || (key | 0) !== key ||
+            !request.keys.some(id => tileParents(id).includes(key)))) return {};
+    const result = await read(targets, { landCover: true, viewRoads: true });
+    if (result.version !== request.version) return { version: result.version };
+    const targetIds = new Set(targets), requested = new Set(request.keys);
+    const kinds = new Set(visibleLineKinds(request.viewZoom));
+    const entries = result.tiles.filter(([id]) => targetIds.has(id)).map(([id, tile]) =>
+        [id, { roads: tile.roads.filter(road => kinds.has(road.kind)) }]);
+    const priority = new Map(targets.map((key, rank) => [key, rank]));
+    const { linesByTile, sliced } = packRoads(entries, requested, viewBounds(request.keys), priority, request.viewZoom);
+    return { version: result.version, roadTiles: entries.map(([id]) => [id, linesByTile.get(id) || [], [], sliced.has(id)]),
+        incomplete: result.incomplete };
 }
 
 function regionalFallback(keys, result) {
@@ -423,6 +432,17 @@ if (require.main === module && typeof process.send === 'function') {
                 }
                 catch (_) { /* A missing optional model leaves the existing selection in use. */ }
                 finally { readingModels = false; }
+            }
+            if (process.connected) process.send(response);
+            return;
+        }
+        if (request.roadTargets) {
+            const response = { seq: request.seq, roadRefresh: true };
+            if (!active && !readingModels) {
+                active = true;
+                try { Object.assign(response, await refreshRoads(read, request)); }
+                catch (_) { /* Keep the last working tile after a failed refresh. */ }
+                finally { active = false; }
             }
             if (process.connected) process.send(response);
             return;

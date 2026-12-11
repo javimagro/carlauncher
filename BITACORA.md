@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Red vial al girar el mapa dentro de la misma ventana · rama local
+
+- Un giro podía mantener la lista de teselas solicitadas y mostrar una zona que había quedado fuera del presupuesto de líneas. El mapa principal completa las teselas recortadas que entran en la proyección o ganan detalle, con una lectura limitada a cuatro teselas. El terreno y los nombres siguen sirviendo la vista actual.
+- En el replay de l’Albufera, el lector BMW recuperó 36 tramos principales con una respuesta de 31,6 kB. En Benimaclet se ven las vías recuperadas en ambos temas. Las pruebas cubren cambios de escala y respuestas tardías al girar u ocultar el panel. Pasaron 839 pruebas, la carga con Node 8.16.2 y la comprobación de diez interfaces. [Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#red-vial-al-girar-dentro-de-la-misma-ventana).
+
 ## Continuidad de la red vial en panorámica · rama local
 
 - El límite de 40.000 vértices se agotaba en las primeras teselas, en parte con calles locales que quedaban ocultas a esa escala. El lector central reserva espacio para las vías visibles y conserva los tramos completos y sus clases.
