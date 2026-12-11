@@ -541,7 +541,7 @@ test('native navigation defers the packaged radar cue and a passed camera stays 
         policy.update({ visible: true, guiding: true });
         const bmw = { sourceID: 993, connectionState: 'CS_CONNECTED' };
         const aa = { sourceID: 271, connectionState: 'CS_CONNECTED' };
-        let routes = [bmw], subscribe, observations;
+        let routes = [bmw], subscribe, observations, alerts, time;
         const observer = observeInterruptions({ async buildAndInitTypedProxy(name) {
             if (name.endsWith('.ConnectivityAggregator')) return { aggregatedCallState: { async getValue() { return 'DISCONNECTED'; } } };
             return {
@@ -554,7 +554,11 @@ test('native navigation defers the packaged radar cue and a passed camera stays 
                 },
                 async getListMainConnections() { return { amError: 0, listConnections: routes }; }
             };
-        } }, report => { observations = report; policy.update(report); });
+        } }, report => {
+            observations = report;
+            const state = policy.update(report);
+            if (alerts) alerts.setQuiet(!state.radar, time);
+        });
         t.after(() => observer.close());
         async function waitFor(predicate) {
             const deadline = Date.now() + 5500;
@@ -571,8 +575,8 @@ test('native navigation defers the packaged radar cue and a passed camera stays 
             ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
             playback: { handshake: true, mix: { path: address, source: 'radar' } }
         });
-        let time, attempts = 0, outcome;
-        const alerts = createRoadAlerts({ now: () => time, start() {
+        let attempts = 0, outcome;
+        alerts = createRoadAlerts({ now: () => time, start() {
             const tracker = new EventEmitter();
             tracker.send = message => tracker.emit('message', {
                 seq: message.seq, alert: detect(region, message.position, message.heading)

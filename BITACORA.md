@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Gong interrumpido antes del siguiente fotograma
+
+- Al entrar una locución o llamada, el mezclador podía cancelar el gong antes de que el detector recibiera el nuevo estado en el siguiente dibujo. El productor podía registrar ese cierre como un fallo de audio y consumir el reintento.
+- El motor comunica al detector el cambio de prioridad en el mismo evento. Cierra el productor, invalida su respuesta pendiente y conserva el aviso mientras el radar sigue delante. La regresión simula dos interrupciones con respuestas tardías y confirma que el gong vuelve a sonar y se registra una sola entrega. Pasaron 46 pruebas dirigidas en Windows.
+
 ## 2026-12-11 · Progreso de voz al interrumpir al asistente
 
 - El asistente calculaba el tramo reproducido a partir del PCM enviado al mezclador. En la regresión llegaban 120 ms de PCM al dispositivo de prueba, que solo confirmaba 30 ms de avance. El resto podía quedar indebidamente en el historial de OpenAI.

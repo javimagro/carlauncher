@@ -260,6 +260,56 @@ for (const mode of ['bmw', 'aa']) {
         t => verifyDeferredGong(mode, t));
 }
 
+test('native interruptions cancel the gong before the next frame and preserve its retry budget', t => {
+    let now, peer, stops = 0;
+    const attempts = [], failures = [];
+    const manager = createRoadAlerts({ now: () => now, start() {
+        peer = new EventEmitter();
+        peer.send = message => { peer.seq = message.seq; };
+        peer.kill = () => {};
+        return peer;
+    }, soundError: reason => failures.push(reason), chime: {
+        play(_, done) { attempts.push(done); return true; },
+        stop() { stops++; }
+    } }, () => {});
+    t.after(() => manager.suspend());
+    const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 240 };
+    function tick(at, east, quiet) {
+        now = at;
+        const update = () => manager.update('bmw', { location: xy(east), speed: 40 }, at, at, null, quiet, at);
+        update();
+        if (peer) peer.emit('message', { seq: peer.seq, alert: hit });
+        return update();
+    }
+    function preempt(at) {
+        now = at;
+        const previousStops = stops;
+        manager.setQuiet(true, at);
+        assert.equal(stops, previousStops + 1, 'a policy change cancels the cue without drawing a frame');
+        attempts.at(-1)('output');
+    }
+
+    tick(1000, 0, false);
+    tick(2000, 15, false);
+    tick(3700, 34, false);
+    assert.equal(attempts.length, 1);
+    preempt(3900);
+    tick(5000, 46, true);
+    tick(6800, 64, true);
+    assert.equal(attempts.length, 1);
+    manager.setQuiet(false, 7800);
+    assert.equal(tick(7800, 74, false).id, 'camera');
+    assert.equal(attempts.length, 2, 'the deferred gong still plays after its initial window');
+    preempt(7950);
+    manager.setQuiet(false, 9200);
+    tick(9200, 90, false);
+    assert.equal(attempts.length, 3, 'priority interruptions do not exhaust retries for output failures');
+    attempts[2]('delivered');
+    tick(9400, 92, false);
+    assert.equal(attempts.length, 3);
+    assert.deepEqual(failures, []);
+});
+
 test('a failed gong retries once while the same radar is ahead and stops after delivery', t => {
     let now, peer;
     const attempts = [], failures = [];

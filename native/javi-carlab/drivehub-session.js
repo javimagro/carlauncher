@@ -105,6 +105,11 @@ module.exports = function createSession(gpu, options) {
     navigationUi.assistant = assistant;
     let nativeAudio = null, nativeAudioAt = 0;
     const sampleAudio = options.tdtPlayback && options.tdtPlayback.nativeAudio;
+    function publishAudio(state, now = Date.now()) {
+        const policy = options.audioPolicy.update(state);
+        roadAlerts.setQuiet(!policy.radar, now);
+        return policy;
+    }
     function updateAudio(now) {
         if (!options.audioPolicy) return null;
         const observed = nativeAudio && now >= nativeAudioAt && now - nativeAudioAt <= 2500 ? nativeAudio : {};
@@ -113,7 +118,7 @@ module.exports = function createSession(gpu, options) {
         assistant.setAudioBlocked(currentCall || voicing);
         const assistantActive = !!assistant.state.indicator || assistant.state.busy;
         if ((currentCall || voicing || assistantActive) && tdt.nativeSamplePlaying()) tdt.back();
-        return options.audioPolicy.update({
+        return publishAudio({
             visible: shown && onScreen && confirmedOnScreen,
             programme: cards[panel.state.selected].id === 'tdtworld' ? 'tv' : 'radio',
             callOverlay: cockpitInCall, call: observed.call === undefined ? null : observed.call,
@@ -122,7 +127,7 @@ module.exports = function createSession(gpu, options) {
             guiding: !!data.navigation && data.navigation.state === 'active',
             projected: aa.state.source === 'aa', assistant: assistantActive,
             nativeSample: tdt.nativeSamplePlaying() || !!(sampleAudio && sampleAudio.engaged())
-        });
+        }, now);
     }
     panel.setArticleCount((data.news || []).length);
     if (screenPending) fs.readFile(options.screenFile, 'utf8', (error, value) => {
@@ -220,7 +225,7 @@ module.exports = function createSession(gpu, options) {
 
     function hideAudio() {
         assistant.setVisible(false);
-        if (options.audioPolicy) options.audioPolicy.update({ visible: false });
+        if (options.audioPolicy) publishAudio({ visible: false });
         if (tdt.nativeSamplePlaying()) tdt.back();
     }
 
@@ -590,7 +595,7 @@ module.exports = function createSession(gpu, options) {
             if (closing) return;
             const wasInCall = cockpitInCall;
             cockpitInCall = !on && callOverlay === true;
-            if (cockpitInCall && options.audioPolicy) options.audioPolicy.update({ callOverlay: true });
+            if (cockpitInCall && options.audioPolicy) publishAudio({ callOverlay: true });
             if (shown === on) {
                 if (!on && !nativePage && nativeCoverTimeout) {
                     endNativeCover();
