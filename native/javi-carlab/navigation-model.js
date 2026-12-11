@@ -244,16 +244,18 @@ function createNavigation() {
                 return;
             }
             const final = frame.destinations.find((d) => d.final);
-            const point = final && final.position;
+            const last = frame.segments[frame.segments.length - 1];
+            const point = final && final.position || (frame.state === 'active' && frame.routeKey === route.key && validPoint(last) ? last : null);
             const end = point && point.latitude + ':' + point.longitude;
-            if (geometryKey === route.key && encoded === route.encoded && endpointKey === end) return;
+            if (geometryKey === route.key && encoded === route.encoded &&
+                (endpointKey === end || !end && geometry.length)) return;
             geometryKey = route.key; encoded = route.encoded; endpointKey = end;
             try { geometry = routeGeometry(encoded, point); geometryError = null; }
             catch (err) { geometry = []; geometryError = err.message; }
         },
         snapshot(now) {
             if (!fresh(now)) return { state: 'unavailable', points: [], destinations: [], segments: [], theme: 'auto' };
-            const current = data.route && now >= data.route.at && now - data.route.at < 60000;
+            const current = data.route && now >= data.route.at;
             const stops = itinerary && data.state === 'active' && itineraryKey === data.routeKey &&
                 now >= itineraryAt && now - itineraryAt < 15000 ? itinerary : data.segments;
             return Object.assign({}, data, { points: current ? geometry : [], geometryError, segments: stops, preview });

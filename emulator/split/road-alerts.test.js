@@ -32,21 +32,23 @@ test('road and direction proof excludes opposite flow, passed cameras, parallels
     assert.equal(detect(indexRegion([base], [camera(120, 10, null)]), xy(30), 90), null);
 });
 
-test('BMW radar follows occupied map panels and moves into the narrow free area beside the keyboard', () => {
+test('BMW radar shares the width and position of the top stack throughout map movement', () => {
     const { map, viewport } = require('../../native/javi-carlab/drivehub-state');
     const layout = require('../../native/javi-carlab/navigation-layout');
     const { bmwBox } = require('../../native/javi-carlab/road-alert-view');
-    const state = { panel: 'none', keyboard: false, buttons: [] }, ui = { state };
+    const state = { panel: 'none', keyboard: false, quickDestinations: [{}, {}, {}] }, ui = { state };
     const panel = layout.panel(state);
     const overlaps = (a,b) => a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
-    state.buttons = [{ x: panel.x, y: panel.y, w: 440, h: 52 }];
-    const free = bmwBox(ui);
-    assert.ok(free.y >= panel.y + 52 && free.x === panel.x);
-    const turn = { x: panel.x, y: panel.y, w: 560, h: 88 };
-    state.roadAlertObstacles = [turn,layout.eta()];
-    const active = bmwBox(ui);
-    assert.ok(active.y > free.y);
-    assert.ok(!overlaps(active, turn) && !overlaps(active, layout.eta()));
+    const free = bmwBox(ui, { state: 'inactive' });
+    assert.deepEqual(free, { x: panel.x, y: panel.y + 58 + 3 * 57 + 10 + 8, w: 420, h: 72 });
+    const nav = { state: 'active', instruction: {} };
+    const active = bmwBox(ui, nav);
+    assert.deepEqual(active, { x: panel.x, y: panel.y + 88 + 8, w: 420, h: 72 });
+    assert.ok(!overlaps(active, layout.eta()));
+    assert.equal(bmwBox(ui, { state: 'active' }).y, panel.y + 52 + 8);
+    state.buttons = [{ x: active.x, y: active.y + 4, w: active.w, h: 40 }];
+    state.camera = { zoom: 16, bearing: 128 };
+    assert.deepEqual(bmwBox(ui, nav), active);
     for (const keyboard of [false, true]) {
         state.panel = 'search'; state.keyboard = keyboard;
         const box = bmwBox(ui);
@@ -54,8 +56,6 @@ test('BMW radar follows occupied map panels and moves into the narrow free area 
         assert.ok(box.x >= map.x && box.y >= map.y && box.x + box.w <= map.x + map.w && box.y + box.h <= map.y + map.h);
         assert.ok(!overlaps(box, viewport));
     }
-    state.roadAlertObstacles = [map];
-    assert.equal(bmwBox(ui), null);
 });
 
 test('packaged ODbL catalog reads Madrid roads and reports no coverage outside catalog', t => {

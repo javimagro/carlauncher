@@ -837,9 +837,10 @@ function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentReco
     else if (aaVisible) drawAA(cv, data.aaUi, night, now, aaLayout.content, alert, radar ? radar.fraction : 0);
     else {
         const start = trace && trace.now();
-        drawNavigation(cv, data.navigation, vehicle, data.mapZoom, now, data.navigationUi, !!alert);
+        const sign = alert && bmwBox(data.navigationUi, data.navigation);
+        drawNavigation(cv, data.navigation, vehicle, data.mapZoom, now, data.navigationUi, sign);
         if (trace) trace.mapUs = trace.now() - start;
-        if (alert) drawSlidingSign(cv, alert, bmwBox(data.navigationUi), night, radar.fraction);
+        if (sign) drawSlidingSign(cv, alert, sign, night, radar.fraction);
     }
     cards.forEach((card, index) => drawCard(cv, card, viewport.x + card.x - scroll,
         state.selected === index, data, state, art, now, vehicle));

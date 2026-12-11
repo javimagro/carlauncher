@@ -303,6 +303,32 @@ test('BMW adapter exports only the active route, filters other sessions and rele
     assert.equal(r.timers.every((t) => t.cancelled), true);
     await r.tick(1000); assert.equal(r.calls.length, 1);
 });
+test('active route survives failed re-exports and a temporary gap in BMW arrival data', async t => {
+    const r = rig('ACTIVE');
+    t.after(() => r.probe.stop());
+    await flush();
+    r.callbacks.allDestinationsInfo(r.values.allDestinationsInfo);
+    await r.tick(1000);
+    r.callbacks.exported({ exportSuccess: true, referencingMethod: 'POLYLINE', encodedRoute: encoded,
+        routeIdentifier: r.values.currentRoute });
+    const model = createNavigation();
+    const receive = () => {
+        const frame = r.probe.snapshot();
+        model.receive(frame, frame.at);
+        return model.snapshot(frame.at).points;
+    };
+    const points = receive();
+    assert(points.length > 1);
+    r.proxies[services.routing.name].exportActiveRoute = async () => { throw new Error('not available'); };
+    r.values.allDestinationsInfo = [];
+    for (let i = 0; i < 13; i++) {
+        r.advance(5000); await r.tick(5000); await r.tick(1000);
+    }
+    assert.equal(r.probe.snapshot().routeStatus, 'ready');
+    assert.strictEqual(receive(), points);
+    r.callbacks.currentRoute({ sessionID: 1, routeHandle: 3 });
+    assert.deepEqual(receive(), []);
+});
 test('a late proxy is disposed and unresponsive fields expire without invented route data', async () => {
     let release; const pending = new Promise((resolve) => { release = resolve; }); let disposed = 0;
     const p = createProbe({ buildAndInitTypedProxy: () => pending }, { every: () => 1, cancel() {} });

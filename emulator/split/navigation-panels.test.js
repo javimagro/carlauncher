@@ -55,7 +55,10 @@ test('ETA shows CarLauncher actions and reads arrival time and zero battery from
         b.y >= eta.y && b.y < eta.y + eta.h);
     assert.deepEqual(actions.map((b) => [b.id, b.h]), [['stop', 46], ['add-stop-search', 46], ['route-panel', 46]]);
     assert(actions.every((b) => b.x + b.w <= eta.x + eta.w && b.y + b.h <= eta.y + eta.h));
-    assert.deepEqual(r.ui.state.buttons.filter((b) => b.id === 'settings').map((b) => [b.w, b.h]), [[60, 60]]);
+    const toolbar = layout.toolbar(true);
+    assert.equal(eta.x, toolbar.x + toolbar.inset);
+    const assistant = r.ui.state.buttons.find(b => b.id === 'assistant');
+    assert(assistant.y + assistant.h < eta.y);
     for (const label of ['1 h y 6 min', '92 km - ', '00:42', '0 %']) assert(labels.includes(label), label);
     delete r.nav.energy;
     labels.length = 0;
@@ -74,6 +77,32 @@ test('ETA shows CarLauncher actions and reads arrival time and zero battery from
     r.tap('route-panel');
     assert.equal(r.ui.state.panel, 'route');
     assert.equal(r.sent[1].action, 'itinerary');
+});
+
+test('Traffic sits in the upper right ETA badge without moving or shrinking arrival time', (t) => {
+    const r = rig(); t.after(() => r.ui.close());
+    const eta = layout.eta(), cv = new Recorder(1960, 520), labels = new Map(), cards = [];
+    const text = cv.text.bind(cv), roundRect = cv.roundRect.bind(cv);
+    cv.text = (label, ...args) => { labels.set(label, args); return text(label, ...args); };
+    cv.roundRect = (...args) => { cards.push(args); return roundRect(...args); };
+    Object.assign(r.nav, { state: 'active', destinations: [{ final: true, metres: 92000, seconds: 3960 }] });
+    r.receive({});
+    for (const theme of ['day', 'night']) {
+        r.nav.theme = theme;
+        delete r.nav.traffic;
+        controls(cv.reset(), r.ui, r.nav);
+        const time = labels.get('1 h y 6 min');
+        labels.clear(); cards.length = 0;
+        r.nav.traffic = { status: 'heavy', detail: 'queue', delaySeconds: 420 };
+        controls(cv.reset(), r.ui, r.nav);
+        assert.deepEqual(labels.get('1 h y 6 min'), time);
+        const [labelX, labelY] = labels.get('Retención en ruta');
+        const [delayX, delayY] = labels.get('+7 min');
+        assert.equal(labelY, delayY);
+        assert(labelX > eta.x + 40 && delayX > labelX);
+        assert(cards.some(([x, y, w, h, r]) => x < labelX && x + w >= delayX + 40 &&
+            x + w <= eta.x + eta.w && y < eta.y && y + h > labelY && r > 0));
+    }
 });
 
 test('reopening the active route shows remaining distance, arrival battery and completed stops', t => {

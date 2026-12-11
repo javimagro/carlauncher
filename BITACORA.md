@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Ruta activa, radar y llegada en el mapa principal · rama local
+
+- La polilínea activa caducaba tras 60 s aunque el observador siguiera confirmando el mismo guiado. El mapa también la ocultaba al cargar teselas y la recortaba al área de encuadre. Se conserva la exportación validada mientras se confirma la misma ruta y se retira al cambiar de ruta, recalcular o perder el estado. El trazado se dibuja sobre la superficie de navegación durante la carga de cartografía. La última parada de un trayecto BMW identificado por su ruta puede validar el extremo cuando falta temporalmente la ficha de llegada.
+- El aviso de radar queda anclado bajo la columna de destinos o maniobra, con sus 420 px de ancho. Las fichas abiertas conservan una posición fija en el área restante. La llegada se alinea al borde visual de la barra vertical y el tráfico va en una pastilla superior. El nombre de la calle usa una pastilla centrada bajo la flecha.
+- Las regresiones automatizadas comprobaron la continuidad de la ruta, su descarte al cambiar de handle, las posiciones y la anchura del aviso, la hora y tipografía de llegada y el centrado del nombre de la calle. Las capturas son del simulador. Pendiente comprobar la exportación en el i4 cuando el mapa original sí muestra una ruta.
+
 ## Uniones de los túneles en el mapa principal · rama local
 
 - Los remates translúcidos se acumulaban y marcaban los vértices del túnel. A plena visibilidad, el relleno subterráneo usa un tono atenuado uniforme. Las bocas y los cruces a distinto nivel conservan su orden.

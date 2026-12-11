@@ -2,6 +2,8 @@
 
 const { map } = require('./drivehub-state');
 const searchWidth = 420;
+const searchHeight = 52, destinationsTop = 58, destinationRow = 57, destinationsPadding = 10, maneuverHeight = 88;
+const toolbarLeft = map.x + 12, toolbarTop = map.y + 8;
 // Carlinkit panel proportions, adapted to the 1038 x 468 logical map surface.
 // Drawing, touch and camera padding share these bounds.
 function panel(state) {
@@ -53,7 +55,18 @@ function keyboardBounds() {
 }
 function eta() {
     const h = 150;
-    return { x: map.x + 78, y: map.y + map.h - 16 - h, w: 334, h };
+    return { x: toolbarLeft + 3.6, y: map.y + map.h - 16 - h, w: 334, h };
+}
+function toolbar(guiding) {
+    const compact = guiding && toolbarTop + 5 * 62 + 60 + 8 > eta().y;
+    return { x: toolbarLeft + (compact ? 3 : 0), y: toolbarTop, size: compact ? 54 : 60,
+        step: compact ? 55 : 62, inset: compact ? .6 : 3.6 };
+}
+function upperStack(state, nav) {
+    const { x, y } = panel(state), count = nav.state !== 'active' ? (state.quickDestinations || []).length : 0;
+    const h = nav.state === 'active' && nav.instruction ? maneuverHeight :
+        count ? destinationsTop + count * destinationRow + destinationsPadding : searchHeight;
+    return { x, y, w: searchWidth, h };
 }
 function pageSize(state) { return state.panel === 'route' ? 3 : state.panel === 'search' && state.searchKind === 'chargers' ? 2 : 4; }
 function listBounds(state) {
@@ -65,4 +78,6 @@ function visibleResults(state) {
     const offset = Math.max(0, Math.min(state.offset, Math.max(0, list.length - pageSize(state))));
     return list.slice(offset, offset + pageSize(state)).map((item, i) => Object.assign({ number: offset + i + 1 }, item));
 }
-module.exports = { panel, viewport, keyboardBounds, eta, pageSize, listBounds, visibleResults, searchWidth, settingsItems, settingsBounds, settingsScroll, settingsHeight, minimumPowers, powerAction, powerRows };
+module.exports = { panel, viewport, keyboardBounds, eta, toolbar, upperStack, pageSize, listBounds, visibleResults, searchWidth,
+    searchHeight, destinationsTop, destinationRow, destinationsPadding, maneuverHeight,
+    settingsItems, settingsBounds, settingsScroll, settingsHeight, minimumPowers, powerAction, powerRows };

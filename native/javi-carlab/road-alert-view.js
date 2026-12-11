@@ -6,34 +6,18 @@ const layout = require('./navigation-layout');
 const gap = 8, full = { w: 378, h: 72 }, compact = { w: 184, h: 58 };
 const labels = { fixed_speed_camera: 'Radar fijo', red_light_camera: 'Radar de semáforo', average_speed_camera: 'Radar de tramo' };
 
-function intersects(a, b) {
-    return a.x < b.x + b.w + gap && a.x + a.w + gap > b.x &&
-        a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
-}
-
-// Prefer the left-hand stack under the maneuver. Every other candidate starts at
-// an actual panel edge; opening a drawer can move the alert into the remaining map.
-function bmwBox(ui) {
+// Anchor to the controls. Camera movement and changes in map content cannot move the sign.
+function bmwBox(ui, nav) {
     if (!ui) return null;
-    const s = ui.state, panel = layout.panel(s);
-    const drawer = s.panel !== 'none';
-    const buttons = (s.buttons || []).filter(b => !drawer || b.x < panel.x || b.y < panel.y ||
-        b.x + b.w > panel.x + panel.w || b.y + b.h > panel.y + panel.h);
-    const occupied = (s.roadAlertObstacles || []).concat(buttons);
-    if (drawer) occupied.push(panel);
-    const xs = Array.from(new Set([panel.x].concat(occupied.map(b => b.x + b.w + gap)))).sort((a, b) => a - b);
-    const ys = Array.from(new Set([panel.y].concat(occupied.map(b => b.y + b.h + gap)))).sort((a, b) => a - b);
-    for (const size of [full, compact]) {
-        for (const x of xs) {
-            if (x < panel.x || x + size.w + gap > map.x + map.w) continue;
-            for (const y of ys) {
-                if (y < panel.y || y + size.h + gap > map.y + map.h) continue;
-                const box = { x, y, w: size.w, h: size.h };
-                if (!occupied.some(b => intersects(box, b))) return box;
-            }
-        }
+    const s = ui.state;
+    if (s.panel === 'none') {
+        const top = layout.upperStack(s, nav || s.nav || {});
+        return { x: top.x, y: top.y + top.h + gap, w: top.w, h: full.h };
     }
-    return null;
+    const panel = layout.panel(s), x = panel.x + panel.w + gap;
+    const free = map.x + map.w - x - gap;
+    const size = free >= full.w ? full : free >= compact.w ? compact : null;
+    return size && { x, y: panel.y, w: size.w, h: size.h };
 }
 
 // AA exposes the video rectangle including phone-owned UI, not the bounds of

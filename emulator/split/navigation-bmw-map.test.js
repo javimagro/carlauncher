@@ -1085,13 +1085,52 @@ test('street view plots only verified BMW charging and parking positions above t
     const vehicle = { location };
     ui.update(snapshot, vehicle, true, 1000);
     const cv = new Recorder(1960, 520);
-    drawNavigation(cv, snapshot, vehicle, 1, 1000, ui, true);
+    const glyphs = [], draw = cv.circle.bind(cv);
+    cv.circle = (x, y, r, color) => { if (r === 18) glyphs.push([x, y]); return draw(x, y, r, color); };
+    drawNavigation(cv, snapshot, vehicle, 1, 1000, ui);
     const [x, y] = cameraProjection(ui.state.camera).screen(charger);
-    assert.ok(ui.state.roadAlertObstacles.some(box => box.x === x - 20 && box.y === y - 50 && box.h === 54));
+    assert.ok(glyphs.some(([px, py]) => px === x && py === y - 30));
     const [unresolvedX] = cameraProjection(ui.state.camera).screen(unresolved);
-    assert.ok(!ui.state.roadAlertObstacles.some(box => box.x === unresolvedX - 20 && box.h === 54));
+    assert.ok(!glyphs.some(([px]) => px === unresolvedX));
     const [parkingX, parkingY] = cameraProjection(ui.state.camera).screen(parking);
-    assert.ok(ui.state.roadAlertObstacles.some(box => box.x === parkingX - 20 && box.y === parkingY - 50 && box.h === 54));
+    assert.ok(glyphs.some(([px, py]) => px === parkingX && py === parkingY - 30));
+});
+
+test('an active BMW line is drawn during map loading and extends beyond the camera framing inset', t => {
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: false, loading: true, issue: 'Cargando mapa BMW…' }) }) }, () => {});
+    t.after(() => ui.close());
+    const active = { ...nav, state: 'active', theme: 'day', points: [
+        { latitude: location.latitude - .004, longitude: location.longitude },
+        { latitude: location.latitude + .004, longitude: location.longitude }
+    ] };
+    ui.update(active, { location }, true, 1000);
+    ui.state.camera = { latitude: location.latitude, longitude: location.longitude, zoom: 17,
+        x: 620, y: 240, bearing: 0, perspective: false };
+    ui.mapWaitElapsed = () => 800;
+    const cv = new Recorder(1960, 520), clip = cv.clip.bind(cv), clips = [];
+    cv.clip = (...args) => { clips.push(args); return clip(...args); };
+    drawNavigation(cv, active, { location }, 1, 1800, ui);
+    assert(clips.some(([x, y, w, h]) => x === map.x && y === map.y && w === map.w && h === map.h));
+    assert(cv.words().includes(pack('#2375CD')));
+});
+
+test('the current street pill sits below the vehicle and fits the street name', t => {
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    const active = { ...nav, state: 'active', currentRoad: 'Calle del Prado' };
+    ui.update(active, { location }, true, 1000);
+    const [carX, carY] = cameraProjection(ui.state.camera).screen(ui.state.visualLocation);
+    const cv = new Recorder(1960, 520), text = cv.text.bind(cv), rr = cv.roundRect.bind(cv), cards = [];
+    let street;
+    cv.text = (label, ...args) => { if (label === active.currentRoad) street = args; return text(label, ...args); };
+    cv.roundRect = (...args) => { cards.push(args); return rr(...args); };
+    drawNavigation(cv, active, { location }, 1, 1000, ui);
+    assert.equal(street[0], carX);
+    assert(street[1] > carY);
+    const expectedWidth = Math.ceil(cv.textWidth(active.currentRoad, street[2], street[4])) + 26;
+    assert(cards.some(([x, y, w, h]) => x + w / 2 === carX && y > carY && w === expectedWidth && h === 33));
 });
 
 test('following speed changes only secondary detail at a fixed scale and manual exploration restores it', t => {

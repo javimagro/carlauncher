@@ -75,7 +75,7 @@ async function main() {
         for (const scenario of scenarios) {
             ui.drawerMotion.reset();
             Object.assign(nav, { state: 'inactive', points: [], route: null, preview: undefined, instruction: null,
-                destinations: [], segments: [], presentation: undefined, energy: undefined, traffic: undefined });
+                destinations: [], segments: [], presentation: undefined, energy: undefined, traffic: undefined, currentRoad: '' });
             ui.tiles.status = realStatus; ui.tiles.draw = realDraw;
             data.roadAlert = data.aaUi = undefined;
             ui.state.offset = 0; ui.state.routeFocus = null; ui.state.pointCard = undefined; ui.state.routePage = 'summary'; ui.state.camera = Object.assign({ zoom: 16 }, point); ui.state.follow = true; data.toast = undefined;
@@ -101,6 +101,7 @@ async function main() {
             if (scenario.startsWith('guiado')) {
                 nav.state = 'active'; nav.points = [point, { latitude: point.latitude + .001, longitude: point.longitude + .001 }];
                 nav.instruction = { kind: 'intersection', direction: 'RIGHT', road: 'Vía de prueba', metres: 200, exit: null };
+                nav.currentRoad = 'Calle del Prado';
                 nav.destinations = [{ final: true, metres: 92000, seconds: 3960 }]; nav.segments = [{ name: 'Destino de prueba' }];
                 nav.at = new Date(2026, 0, 1, 21, 36).getTime();
                 if (scenario !== 'guiado-sin-bateria') nav.energy = { source: 'bmw', destinationSoc: 17 };

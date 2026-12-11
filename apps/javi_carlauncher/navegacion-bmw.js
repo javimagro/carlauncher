@@ -221,7 +221,9 @@ function createProbe(builders, options) {
         snapshot() {
             const state = fresh('guidanceState');
             const live = active(state) && routeKey(fresh('currentRoute'));
-            const line = live && exported && exported.key === routeKey(route) && now() - exported.at < 60000 ? exported : null;
+            // A failed refresh must not erase the confirmed line for the same live
+            // route. Both a new handle and an announced recalculation invalidate it.
+            const line = live && exported && exported.key === live ? exported : null;
             const destinations = live && fresh('allDestinationsInfo');
             return { version: 1, at: now(), state: state === undefined ? 'unavailable' : active(state) ? 'active' :
                 (state === 1 || state === 'CALCULATING_ROUTE' ? 'calculating' : 'inactive'),
