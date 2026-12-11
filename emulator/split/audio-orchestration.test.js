@@ -1308,20 +1308,26 @@ test('native read-only observer derives calls and selected navigation sources, a
     assert.equal(messages.length, last);
 });
 
-async function launcherAudio(t) {
-    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+async function launcherAudio(t, { audioPolicy, assistantAudio } = {}) {
+    if (!assistantAudio) t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
     const createSession = require('../../native/javi-carlab/drivehub-session');
     const { createConfig } = require('../../native/javi-carlab/assistant-config');
     const { toolbar } = require('../../native/javi-carlab/navigation-layout');
     const config = createConfig();
     await config.update({ key: 'test_audio_session_only_never_sent' });
     const gpu = Object.assign(new EventEmitter(), { place() {}, claim() {}, frame() {}, show() {}, close() {} });
-    const policy = createAudioPolicy(() => {}), events = [];
+    const policy = audioPolicy || createAudioPolicy(() => {}), events = [], sent = [];
     let receive;
     const session = createSession(gpu, { config, area: () => ({ scale: 1 }), fixture: { news: [], tdtChannels: [] }, audioPolicy: policy,
-        assistantAudio: { capture: {}, playback: {} },
-        assistantConnect(credentials, emit) { events.push('connected'); receive = emit; return { send() {}, close() { events.push('session closed'); } }; },
-        assistantAudioFactory() { return { listen() { events.push('microphone opened'); }, close() { events.push('microphone closed'); } }; }
+        assistantAudio: assistantAudio || { capture: {}, playback: {} },
+        assistantConnect(credentials, emit) {
+            events.push('connected');
+            receive = emit;
+            return { send(message) { sent.push(message); }, close() { events.push('session closed'); } };
+        },
+        assistantAudioFactory: assistantAudio ? undefined : () => ({
+            listen() { events.push('microphone opened'); }, close() { events.push('microphone closed'); }
+        })
     });
     t.after(() => session.close());
     await Promise.resolve();
@@ -1331,9 +1337,81 @@ async function launcherAudio(t) {
         const { x, y, size, step } = toolbar(false);
         for (const phase of ['down', 'up']) gpu.emit('touch', phase, x + size / 2, y + 5 * step + size / 2);
     }
-    function confirm() { gpu.emit('state', { onScreen: true }); t.mock.timers.tick(40); }
-    return { gpu, session, policy, events, confirm, tapMicrophone, providerReady: () => receive({ type: 'ready' }) };
+    function confirm() {
+        gpu.emit('state', { onScreen: true });
+        if (!assistantAudio) t.mock.timers.tick(40);
+    }
+    return { gpu, session, policy, events, sent, confirm, tapMicrophone,
+        providerReady: () => receive({ type: 'ready' }), providerEvent: event => receive(event) };
 }
+
+test('a native call cuts the packaged voice and microphone until radio returns with fresh PCM',
+    { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        let ui, observer, radio, feed, phone;
+        t.after(async () => {
+            clearInterval(feed);
+            if (observer) await observer.close();
+            if (ui) await ui.session.close();
+            if (radio) radio.kill();
+        });
+        const { address, captures, policy, waitFor, recorded } = await packagedCapture(t, 'bmw-call-voice-');
+        const microphone = path.join(path.dirname(address), 'capturing');
+        const capture = `
+            const fs = require('node:fs');
+            const state = process.argv[1];
+            fs.writeFileSync(state, 'active');
+            process.once('SIGTERM', () => { fs.rmSync(state, { force: true }); process.exit(0); });
+            setInterval(() => process.stdout.write(Buffer.alloc(960, 1)), 20);
+        `;
+        ui = await launcherAudio(t, { audioPolicy: policy, assistantAudio: {
+            capture: { command: process.execPath, args: ['-e', capture, microphone] },
+            ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
+            playback: { handshake: true, mix: { path: address, source: 'assistant' } }
+        } });
+        let call = 'DISCONNECTED';
+        observer = observeInterruptions({ async buildAndInitTypedProxy(name) {
+            if (!name.endsWith('.ConnectivityAggregator')) throw new Error('test no navigation source');
+            return { aggregatedCallState: { async getValue() { return call; }, subscribe(callback) { phone = callback; } } };
+        } }, report => ui.session.audioInterruptions(report));
+        ui.confirm();
+        await waitFor(() => phone && policy.snapshot().output, 'the launcher and phone observer are ready');
+        radio = createOutlet({ path: address, source: 'radio' });
+        await once(radio.stdout, 'data');
+        let radioBlock = pcm(-8000);
+        feed = setInterval(() => radio.stdin.write(radioBlock), 16);
+        await waitFor(async () => hasSamples(await recorded(0), value => value < -9000), 'radio is playing before the call');
+
+        ui.tapMicrophone();
+        ui.providerReady();
+        const isPcm = message => message.op === 'pcm';
+        await waitFor(() => ui.sent.some(isPcm), 'the capture worker forwards microphone samples');
+        radioBlock = pcm(-14000);
+        const voice = Buffer.concat([assistantPcm(7000, 1400), assistantPcm(14500, 400)]);
+        ui.providerEvent({ type: 'audio', data: voice.toString('base64') });
+        ui.providerEvent({ type: 'turn' });
+        await waitFor(async () => hasSamples(await recorded(1), value => value > 4000), 'the response reaches ALSA before the call');
+
+        phone(call = 'INCOMING');
+        const sentBeforeCut = ui.sent.filter(isPcm).length;
+        assert.equal(policy.snapshot().output, false);
+        assert.equal(ui.events.at(-1), 'session closed');
+        await waitFor(async () => !(await fs.stat(microphone).catch(error => {
+            if (error.code !== 'ENOENT') throw error;
+            return null;
+        })), 'the capture process closes its simulated microphone');
+        await delay(120);
+        assert.equal(captures.length, 2, 'the call keeps ALSA closed while radio keeps sending');
+        assert.equal(ui.sent.filter(isPcm).length, sentBeforeCut);
+
+        radioBlock = pcm(-5000);
+        phone(call = 'DISCONNECTED');
+        await waitFor(async () => hasSamples(await recorded(2), value => value < -5000 && value > -8000),
+            'new radio samples reach ALSA after hanging up');
+        assert(!hasSamples(await recorded(1), value => value > 10000), 'the interrupted answer never reaches its marked tail');
+        assert(!hasSamples(await recorded(2), value => value < -12000 || value > 1000), 'the radio resumes without the muted media or voice');
+        assert.equal(ui.sent.filter(isPcm).length, sentBeforeCut);
+        assert.deepEqual(ui.events, ['connected', 'session closed']);
+    });
 
 test('the launcher hands media from radio to TV and back on carousel selection', async t => {
     const ui = await launcherAudio(t);
