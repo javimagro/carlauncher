@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Aplazamiento del radar hasta la salida ALSA
+
+- La prueba integrada emite estados de voz BMW y Android Auto por el observador, usa un tramo y un radar sintéticos y comprueba la salida con el WAV incluido, FFmpeg y el auxiliar ALSA empaquetados.
+- Con la locución BMW activa, el detector entrega el estado del aviso visual sin abrir la salida. Al terminar la locución, el radar que sigue delante entrega PCM. Si se pasa el radar antes de que termine la voz de Android Auto, no se envía el aviso atrasado.
+- Pasaron las comprobaciones dirigidas de audio y radar en Windows y el [ensayo de Linux](https://github.com/javimagro/carlauncher/actions/runs/48814982488). Queda verificar la relación entre las señales de locución y el sonido por los altavoces del i4.
+
 ## 2026-12-11 · Interrupciones breves con IPC ocupado
 
 - Una orden breve de llamada o navegación podía desaparecer si el IPC seguía enviando el estado anterior y se recuperaba la prioridad normal antes de terminar el envío. El mezclador tampoco cancelaba un aviso ya abierto hasta recibir más datos o una solicitud de vaciado.
