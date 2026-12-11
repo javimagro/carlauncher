@@ -72,6 +72,21 @@ function unpackTerrain(meshes, includeBounds) {
     });
 }
 
+function mergeMainTerrain(old, meshes, complete) {
+    const terrain = old ? old.terrain : [];
+    const verified = old && old.verifiedTerrainKinds || new Set();
+    const existing = complete ? verified : new Set(terrain.map(mesh => mesh.kind));
+    const incoming = meshes.filter(([kind]) => !existing.has(kind));
+    if (!incoming.length) return { terrain, verifiedTerrainKinds: verified };
+    // The worker sends each included terrain class whole. Keep decoded
+    // coverage for this product when a later budget leaves a class out.
+    const changed = new Set(incoming.map(([kind]) => kind));
+    return {
+        terrain: terrain.filter(mesh => !changed.has(mesh.kind)).concat(unpackTerrain(incoming, true)),
+        verifiedTerrainKinds: complete ? new Set([...verified, ...changed]) : verified
+    };
+}
+
 function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-worker.js'), [],
     { execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }), onChange = () => {} } = {}) {
     let child, pending, sequence = 0, retryAt = 0, loadedUntil = 0;
@@ -268,23 +283,17 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const keepRoads = old && old.roads.length &&
                         (old.completeRoads || !lines.length || !(replace || windowChanged || completeRoads));
                     const roads = keepRoads ? old.roads : lines.map(line => unpack(line, true));
-                    let terrain;
-                    if (old && old.terrain.length && !(replace && meshes.length)) {
-                        terrain = old.terrain;
-                        if (completed.viewRoads && (!old.footprintKinds || old.footprintKinds.size < buildingTerrainKinds.length)) {
-                            const extra = meshes.filter(([kind]) => buildingTerrainKinds.includes(kind) &&
-                                (!old.footprintKinds || !old.footprintKinds.has(kind)));
-                            if (extra.length) terrain = terrain.concat(unpackTerrain(extra, true));
-                        }
-                    } else terrain = unpackTerrain(meshes, completed.viewRoads);
+                    const { terrain, verifiedTerrainKinds } = completed.viewRoads ? mergeMainTerrain(old, meshes, complete) : {
+                        terrain: old && old.terrain.length && !(replace && meshes.length) ? old.terrain : unpackTerrain(meshes, false)
+                    };
                     const corners = old && terrain === old.terrain ? old.corners : terrain.some(mesh => mesh.kind === 'land') ?
-                        tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) })) : [];
+                        (old && old.corners.length ? old.corners :
+                            tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) }))) : [];
                     const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
                     if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
                     const sameRoads = old && roads === old.roads;
                     tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices,
-                        footprintKinds: completed.viewRoads && (old && terrain === old.terrain ? old.footprintKinds :
-                            new Set(buildingTerrainKinds.filter(kind => terrain.some(mesh => mesh.kind === kind)))),
+                        verifiedTerrainKinds,
                         railways: sameRoads ? old.railways : completed.viewRoads && roads.filter(road => road.kind === 'rail'),
                         watercourses: sameRoads ? old.watercourses : completed.viewRoads && roads.filter(road => road.kind === 'watercourse'),
                         canals: sameRoads ? old.canals : completed.viewRoads && roads.filter(road => road.kind === 'canalLine'),

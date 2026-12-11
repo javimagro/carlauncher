@@ -374,6 +374,7 @@ comprobar.
 | Continuidad de nombres entre ventanas | Reproducida y corregida en PC | La consulta parcial del mismo producto conserva nombres y escudos de vías que siguen en pantalla. El límite de caché y el cambio de producto se comprobaron por separado. Pendiente presentación en la MGU. |
 | Continuidad de las calles de Routing | Verificada en PC con cartografía BMW y fallo inyectado | Se conservan los miembros válidos, se distingue la ausencia confirmada y se reintenta la lectura incompleta. Pendiente presentación en la MGU. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
+| Continuidad del terreno al acercar el mapa | Reproducida y corregida en PC | La caché incorpora la superficie que faltaba y conserva las clases recibidas durante nuevas lecturas de la ventana. Pendiente la cadencia en la MGU. |
 | Tráfico real y alternativa | Resumen validado en simulador y catálogo, pendiente en el i4 | La tarjeta distingue retención y atasco cuando `Routing2` los comunica para el tramo activo. La asociación de los intervalos al trazado y las geometrías alternativas siguen pendientes. |
 | Continuidad del guiado con avisos incompatibles | Reproducida y corregida en PC | Se descarta el aviso de otra ruta, se conserva la llegada vigente y se espera la geometría correcta al recalcular. Pendiente observación en la MGU. |
 | Rendimiento central y ciclo gráfico | Verificado en PC, pendiente en MGU | Las vías reutilizan sus vértices proyectados y conservan el recorte. El tiempo de GPU, IPC y presentación sigue por medir en el i4. |
@@ -2614,6 +2615,39 @@ identificador, un punto fuera de su rango, la reutilización de
 lecturas, el cambio de producto y el descarte al mover la cámara.
 Pasaron 832 pruebas, la carga con Node 8.16.2 y el contraste de
 las diez interfaces.
+
+### Continuidad del terreno durante el zoom
+
+Las respuestas del trabajador tienen un presupuesto de 36.000
+vértices de terreno. En la vista amplia de nivel 11 se midieron
+omisiones de clases elegidas en 32 teselas de Palma, 12 de
+Benimaclet y 9 de l’Albufera. El cliente conservaba la primera
+versión del terreno de cada tesela. Después de acercarse,
+seguía usando esa versión aunque el auxiliar entregara más
+superficies en una ventana con menos vértices.
+
+El cliente integra las clases nuevas en la tesela correspondiente
+al mismo producto y reutiliza las clases ya completas. Si falta
+un miembro, conserva las clases utilizables y permite que una
+lectura completa sustituya la parte inicial. El lector marca el
+terreno que no puede decodificar como incompleto. La regresión
+cubre una omisión por presupuesto, la llegada posterior, el
+regreso a la vista amplia, el cambio de producto y el reintento
+tras recibir una malla dañada de uno de dos miembros.
+
+Con el lector BMW y Node 8.16.2, la primera vista inclinada
+de Palma entregó cero mallas de pista para la tesela
+`134390109`. Al acercar, entregó once en ambas variantes.
+La referencia `0f0d054` dejaba la pista vacía y la versión
+corregida la dibuja junto con la franja de litoral que faltaba.
+El regreso a la panorámica vuelve a omitir el detalle en la
+transferencia y la caché conserva las mallas. En Cullera se
+recuperaron las seis mallas de zona protegida del nivel 11.
+En los 140 fotogramas medidos por encuadre próximo, el p95
+de generación de órdenes pasó de 7,72 a 9,02 ms en Son Sant
+Joan y de 6,48 a 6,12 ms en Cullera. Son tiempos de PC.
+Pasaron 834 pruebas. Queda medir la presentación y la
+continuidad del zoom en la MGU.
 Queda contrastar en el i4 el tiempo hasta el primer rótulo y su
 estabilidad al cambiar de escala.
 

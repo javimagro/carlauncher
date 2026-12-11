@@ -235,6 +235,15 @@ selección de cada capa evita dibujar la misma región a dos escalas.
 La red regional se excluye del descarte de duplicados de Routing en
 las vistas cercanas.
 
+El mapa principal conserva el terreno por producto, tesela y clase.
+La transferencia reserva primero espacio para el terreno base y añade
+clases completas dentro del presupuesto. Al estrechar la ventana, las
+clases nuevas se incorporan a la tesela ya visible. Una lectura
+completa puede actualizar la parte de una clase que llegó de un solo
+miembro. Un fallo de decodificación del terreno marca la lectura como
+incompleta y permite reintentar sin perder lo que ya se puede dibujar.
+[Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-terreno-durante-el-zoom).
+
 El trabajador del mapa principal resuelve los nombres de población por
 miembro NDS. Combina los municipios con las referencias exactas de
 puntos BMD de niveles 3, 5, 7 y 9. El nivel más general disponible

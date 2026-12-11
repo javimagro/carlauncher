@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Continuidad del terreno al acercar el mapa · rama local
+
+- Al acercarse, el auxiliar entregaba superficies que se habían quedado fuera del presupuesto de la panorámica. La caché del mapa principal conservaba la primera versión de la tesela. Ahora incorpora las clases completas que llegan después y mantiene la cobertura al volver a alejar el mapa.
+- La comparación de Son Sant Joan recupera el recinto, las pistas y la franja litoral con cartografía BMW. Se comprobó también el reintento de un miembro con terreno dañado. Pasaron 834 pruebas, la carga con Node 8.16.2 y la comprobación de diez interfaces. [Reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-terreno-durante-el-zoom).
+
 ## Plazas y lámina fluvial en el mapa principal · rama local
 
 - Los recintos pavimentados, la plaza ajardinada del Río Duero y el agua de la desembocadura del Segura se confundían con el terreno de fondo. El mapa principal dibuja las tres superficies a partir de sus mallas BMD.

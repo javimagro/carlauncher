@@ -97,7 +97,8 @@ function readTileReply(buffer, requested, landCover, viewRoads, member) {
                 }
             }
         } catch (_) { /* Keep independent groups. */ }
-        try { tile.terrain = decodeTerrain(blob, key, landCover, viewRoads, tile.roads); } catch (_) { /* Keep independent groups. */ }
+        try { tile.terrain = decodeTerrain(blob, key, landCover, viewRoads, tile.roads); }
+        catch (_) { tile.terrainIncomplete = viewRoads; }
 
         results.set(key, tile);
         at += size;
@@ -231,6 +232,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                 try {
                     const reply = readTileReply(await run(['tiles', member].concat(batch.map(String))), new Set(batch), landCover, windowedRoads, member);
                     for (const [id, tile] of reply) {
+                        if (tile.terrainIncomplete) incomplete.add(id);
                         const previous = found.get(id);
                         if (!previous) found.set(id, tile);
                         else {

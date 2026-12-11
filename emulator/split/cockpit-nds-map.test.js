@@ -4,7 +4,7 @@ const { EventEmitter } = require('node:events');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { tileId, tileOrigin, tileParents, tileWindow, mapDetailLevel, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
-const { readIndex, memberRequests } = require('../../native/javi-carlab/cockpit-nds-source');
+const { readIndex, memberRequests, createSource } = require('../../native/javi-carlab/cockpit-nds-source');
 const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
 const { createMapPreview } = require('../../native/javi-carlab/cockpit-map-preview');
 const { geo, world } = require('../../native/javi-carlab/navigation-map');
@@ -337,6 +337,87 @@ test('optional central terrain leaves room for complete baseline tiles', () => {
         assert.deepEqual(records(kind, 1000), [['land', kind], ['land']]);
         assert.deepEqual(records(kind, 950), [['land', kind], ['land', 'buildingFootprint']]);
     }
+});
+
+test('main terrain recovers classes omitted by the worker budget and keeps them through later wide views', t => {
+    const child = new EventEmitter(), requests = [];
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const nearby = tileId(11, 164, 408), target = tileId(11, 165, 408);
+    const point = [malta, { latitude: 35.892, longitude: 14.464 }, { latitude: 35.9, longitude: 14.46 }];
+    const land = count => ({ kind: 'land', points: Array.from({ length: count }, (_, i) => point[i % 3]) });
+    const protectedArea = { kind: 'protected', points: land(1200).points };
+    const wide = [
+        [nearby, { roads: [], terrain: [land(20000)] }],
+        [target, { roads: [], terrain: [land(15500), protectedArea] }]
+    ];
+    function receive(keys, data, now, version = 'one', incomplete = false) {
+        loader.update(keys, now, { viewRoads: true });
+        const tiles = pack(data, keys);
+        child.emit('message', { tiles, seq: requests.at(-1).seq, version, incomplete });
+        return tiles;
+    }
+    const first = receive([nearby, target], wide, 1000);
+    assert.deepEqual(first[1][2].map(mesh => mesh[0]), ['land']);
+    const initial = loader.terrain([target])[0].terrain;
+    receive([target], wide.slice(1), 2000);
+    const recovered = loader.terrain([target])[0].terrain;
+    assert.deepEqual(recovered.map(mesh => mesh.kind), ['land', 'protected']);
+    assert.equal(recovered[0], initial[0], 'the verified land keeps its identity');
+    receive([nearby, target], wide, 3000);
+    assert.equal(loader.terrain([target])[0].terrain, recovered);
+    receive([target], [[target, { roads: [], terrain: [{ kind: 'protected', points: point.slice() }] }]], 4000, 'two', true);
+    const partial = loader.terrain([target])[0].terrain;
+    assert.deepEqual(partial.map(mesh => mesh.kind), ['protected'], 'the new map product has its own coverage');
+    receive([target], wide.slice(1), 9010, 'two');
+    const complete = loader.terrain([target])[0].terrain;
+    assert.equal(complete.filter(mesh => mesh.kind === 'protected').length, 1);
+    assert.equal(complete.find(mesh => mesh.kind === 'protected').points.length, protectedArea.points.length);
+});
+
+test('a malformed BMD terrain member remains retryable alongside usable terrain in the other member', async t => {
+    const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
+    const { tmpdir } = require('node:os');
+    const { join, basename } = require('node:path');
+    const root = await mkdtemp(join(tmpdir(), 'bmw-bmd-terrain-'));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    const product = join(root, 'AMD_TEST'), dir = join(product, 'ME__');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(product, 'ROOT.NDS'), '');
+    await writeFile(join(dir, '0ME__TEST.NDS'), '');
+    const id = tileId(13, 658, 1633);
+    const index = Buffer.from([19, 20].map(n => `13\t${id}\t1\t1\tE${n}/NHE${n}EI9.NDS\n`).join(''));
+    const bits = [[1, 8], [0x9f, 8], [1, 16], [0, 1], [3, 4], [100, 13], [50, 13], [3, 4], [0, 2],
+        [5, 4], [0, 4], [0, 2], [0, 4], [5, 4], [1, 2]]
+        .map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    const body = Buffer.concat([Buffer.from([0x80, 0, 0, 0, 5]),
+        Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(value => parseInt(value, 2)))]);
+    function frame(mesh) {
+        const header = Buffer.alloc(8);
+        header.writeInt32LE(id);
+        header.writeUInt32LE(mesh.length, 4);
+        return Buffer.concat([header, mesh]);
+    }
+    let recover = false, calls = 0;
+    const read = createSource({ root, exec: (_, args, options, done) => {
+        if (args[0] === 'index') return done(null, index);
+        assert.equal(args[0], 'tiles');
+        calls++;
+        const second = basename(args[1]) === 'NHE20EI9.NDS';
+        done(null, frame(second && !recover ? body.subarray(0, -1) : body));
+    } });
+    const layers = { viewRoads: true, landCover: true };
+    const partial = await read([id], layers);
+    assert.equal(partial.incomplete, true);
+    assert.equal(partial.tiles.find(([key]) => key === id)[1].terrain.length, 1);
+    recover = true;
+    const complete = await read([id], layers);
+    assert.equal(complete.incomplete, false);
+    assert.equal(complete.tiles.find(([key]) => key === id)[1].terrain.length, 2);
+    await read([id], layers);
+    assert.equal(calls, 4, 'successful combined terrain is cached');
 });
 
 test('building footprints received later augment retained base terrain', t => {
