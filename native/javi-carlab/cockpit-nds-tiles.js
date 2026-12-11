@@ -302,4 +302,4 @@ function decodeTerrain(blob, id, landCover, mainMap = false, roads = []) {
 }
 
 module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, bmdGroup, roadClass, oneWayDirection,
-    buildingTerrainKinds, detailedTerrainKinds };
+    buildingTerrainKinds, detailedTerrainKinds, terrainPacketBudget: 36000 };

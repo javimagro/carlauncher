@@ -251,7 +251,11 @@ incompleta y permite reintentar sin perder lo que ya se puede dibujar.
 El auxiliar confirma las clases de terreno que el mapa principal
 ya recibió completas para el mismo producto NDS. Si cabe otro paquete
 de terreno en la caché, el presupuesto se dedica a clases nuevas,
-con prioridad para las teselas del panel.
+con prioridad para las teselas del panel. Si aún queda terreno visible
+que cabe en ese presupuesto, el navegador puede pedirlo una vez después
+de grabar el primer cuadro. El auxiliar reutiliza la malla ya leída y
+mantiene la petición de nombres y el callejero en curso. Cambiar de
+ventana u ocultar el mapa invalida la ampliación anterior.
 [Renovación y pruebas](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-clases-de-terreno-completas).
 
 Al renovar una ventana del mapa principal, el auxiliar omite las vías

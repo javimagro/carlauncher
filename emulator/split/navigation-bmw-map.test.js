@@ -237,6 +237,27 @@ test('a same-product name refresh reuses the recorded ground and the confirmed R
     assert.notDeepEqual(cv.words(), baseline);
 });
 
+test('panning to an uncached map keeps the same request while its initial terrain is still loading', t => {
+    const child = worker(), bmw = createBmwMap(() => {}, () => child), cv = new Recorder(1100, 536);
+    t.after(() => bmw.close());
+    const start = { ...location, zoom: 14.5, viewport: map }, next = { ...start, longitude: 2.73, latitude: 39.538 };
+    bmw.update(start, true, 0);
+    deliver(child);
+    bmw.draw(cv.reset(), false);
+    assert.ok(bmw.status().ready);
+    bmw.update(next, true, 1000);
+    const opening = child.requests.at(-1);
+    assert.equal(opening.names, true);
+    bmw.draw(cv.reset(), false);
+    assert.equal(bmw.status().ready, false);
+    bmw.update(next, true, 1300);
+    const land = [['land', 39537800, 2729800, 39538200, 2729800, 39537800, 2730200]];
+    child.emit('message', { seq: opening.seq, version: 'test', tiles: [[opening.keys[0], [], land]] });
+    assert.equal(child.requests.length, 2);
+    bmw.draw(cv.reset(), false);
+    assert.ok(bmw.status().ready);
+});
+
 test('a map refresh with unknown road acknowledgements retries without changing the displayed coverage', t => {
     const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
     const child = worker(), loader = createMapLoader({ start: () => child });

@@ -3,7 +3,7 @@
 const { createHash } = require('crypto');
 
 const { createSource } = require('./cockpit-nds-source');
-const { tileOrigin, tileParents, buildingTerrainKinds, detailedTerrainKinds } = require('./cockpit-nds-tiles');
+const { tileOrigin, tileParents, buildingTerrainKinds, detailedTerrainKinds, terrainPacketBudget } = require('./cockpit-nds-tiles');
 const { amusementParkSurfaces, confirmAmusementParks, maxCells } = require('./navigation-nds-pois');
 const { localPoiStyle, visibleLineKinds } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
@@ -12,7 +12,6 @@ const { maxReliefTiles } = require('./navigation-nds-relief');
 
 const networkOrder = ['highway', 'trunk', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse', 'ferry', 'canalLine'];
 const roadBudget = 40000;
-const terrainBudget = 36000;
 const displayRoadOrder = ['highway', 'trunk', 'arterial', 'ferry', 'canalLine', 'watercourse', 'rail',
     'collector', 'linked', 'local', 'service', 'road', 'minorAccess'];
 const groundMask = new Set(['land', 'sea', 'water', 'coastalWater']);
@@ -53,8 +52,12 @@ function terrainCoordinates(meshes, retained) {
     return (retained ? meshes.filter(mesh => !retained.has(mesh.kind)) : meshes).map(coordinates);
 }
 
-function writeTerrain(tiles, budget, windowed, priority) {
+function writeTerrain(tiles, budget, windowed, priority, progress) {
     const optional = [];
+    function deferred(meshes, count, retained) {
+        if (progress && count <= terrainPacketBudget && (!retained || meshes.some(mesh => !retained.has(mesh.kind))))
+            progress.terrainPending = true;
+    }
     for (const tile of tiles) {
         const { record, terrain, retained } = tile;
         const base = priority ? terrain.filter(mesh => groundMask.has(mesh.kind)) :
@@ -62,7 +65,7 @@ function writeTerrain(tiles, budget, windowed, priority) {
             !detailedTerrainKinds.has(mesh.kind)) : terrain;
         // Keep the entire base of a tile together so its coastline stays valid.
         const count = base.reduce((sum, strip) => sum + strip.points.length, 0);
-        if (count > budget) continue;
+        if (count > budget) { deferred(base, count, retained); continue; }
         budget -= count;
         record[2] = terrainCoordinates(base, retained);
         if (base.length !== terrain.length) optional.push(tile);
@@ -79,7 +82,7 @@ function writeTerrain(tiles, budget, windowed, priority) {
         }
         for (const detail of groups.values()) {
             const count = detail.reduce((sum, strip) => sum + strip.points.length, 0);
-            if (count > budget) continue;
+            if (count > budget) { deferred(detail, count, retained); continue; }
             budget -= count;
             record[2] = record[2].concat(terrainCoordinates(detail, retained));
         }
@@ -87,7 +90,8 @@ function writeTerrain(tiles, budget, windowed, priority) {
     for (const kind of buildingTerrainKinds) for (const { record, terrain, retained } of optional) {
         const buildings = terrain.filter(mesh => mesh.kind === kind);
         const count = buildings.reduce((sum, strip) => sum + strip.points.length, 0);
-        if (!count || count > budget) continue;
+        if (!count) continue;
+        if (count > budget) { deferred(buildings, count, retained); continue; }
         budget -= count;
         record[2] = record[2].concat(terrainCoordinates(buildings, retained));
     }
@@ -193,7 +197,7 @@ function packRoads(tiles, requested, window, priority, zoom) {
     return { linesByTile, sliced };
 }
 
-function pack(tiles, viewKeys, viewPriority, zoom, knownTerrain) {
+function pack(tiles, viewKeys, viewPriority, zoom, knownTerrain, progress) {
     const terrainOrder = tiles.map(([id, tile], index) => ({ id, tile, index, level: tileOrigin(id).level }))
         .sort((a, b) => a.level - b.level || a.index - b.index);
     const requested = viewKeys && new Set(viewKeys), window = viewKeys && viewBounds(viewKeys);
@@ -202,7 +206,7 @@ function pack(tiles, viewKeys, viewPriority, zoom, knownTerrain) {
     const entries = viewKeys && knownTerrain && knownTerrain.entries;
     const cached = new Map(Array.isArray(entries) && entries.length <= 112 ? entries.filter(entry =>
         Array.isArray(entry) && Number.isInteger(entry[0]) && Array.isArray(entry[1]) && entry[1].length <= 64) : []);
-    const fillMissing = cached.size && knownTerrain.spareVertices >= terrainBudget;
+    const fillMissing = cached.size && knownTerrain.spareVertices >= terrainPacketBudget;
     const records = terrainOrder.map(({ id, tile: { terrain } }) => {
         const record = [id, linesByTile.get(id) || [], []];
         if (sliced.has(id)) record.push(true);
@@ -222,8 +226,10 @@ function pack(tiles, viewKeys, viewPriority, zoom, knownTerrain) {
     if (priority) {
         const visible = records.filter(({ record }) => priority.has(record[0]));
         const border = records.filter(({ record }) => !priority.has(record[0]));
-        writeTerrain(border, writeTerrain(visible, terrainBudget, true, priority), true);
-    } else writeTerrain(records, terrainBudget, !!window);
+        // A second pass may still be unable to fit the entire panorama.
+        // Leave the remaining classes to the normal renewal in that case.
+        writeTerrain(border, writeTerrain(visible, terrainPacketBudget, true, priority, fillMissing ? undefined : progress), true);
+    } else writeTerrain(records, terrainPacketBudget, !!window);
     return records.map(({ record }) => record);
 }
 
@@ -386,6 +392,7 @@ if (require.main === module && typeof process.send === 'function') {
     const read = createSource(process.argv.length > 3 ? { root: process.argv[2], binary: process.argv[3] } : undefined);
     let active = false, readingModels = false, writingNames = false, nextNames, nextRoutingNames;
     let readingRouting = false, nextRouting, latest, packedRouting;
+    let terrainSource;
     let packModelMeshes, packReliefMeshes;
     function modelPayload(result, packets, knownSignature) {
         if (!result || !Array.isArray(result.models)) return {};
@@ -489,6 +496,19 @@ if (require.main === module && typeof process.send === 'function') {
     process.on('message', async request => {
         if (!request || !Number.isInteger(request.seq) || !Array.isArray(request.keys) ||
             request.keys.length > 64 || request.keys.some(key => !Number.isInteger(key) || (key | 0) !== key)) return;
+        if (request.terrainOnly) {
+            const response = { seq: request.seq, terrainOnly: true }, cached = terrainSource, known = request.knownTerrain;
+            if (cached && cached.seq === request.terrainOnly && known && known.version === cached.version &&
+                known.spareVertices >= terrainPacketBudget) {
+                terrainSource = undefined;
+                try {
+                    response.version = cached.version;
+                    response.tiles = pack(cached.tiles, cached.keys, cached.priority, undefined, known);
+                } catch (_) { /* Optional terrain must not affect the current frame. */ }
+            }
+            if (process.connected) process.send(response);
+            return;
+        }
         if (request.modelsOnly === true) {
             const response = { seq: request.seq, version: request.version, modelRefresh: true };
             if (!active && !readingModels) {
@@ -516,6 +536,7 @@ if (require.main === module && typeof process.send === 'function') {
         }
         if (active) return;
         active = true;
+        terrainSource = undefined;
         latest = request.seq;
         nextRoutingNames = undefined;
         try {
@@ -533,12 +554,15 @@ if (require.main === module && typeof process.send === 'function') {
                 if (detail.length) result = await read(regional.concat(detail), layers);
             } else result = await read(request.keys, layers);
             const terrain = request.knownTerrain && request.knownTerrain.version === result.version ? request.knownTerrain : undefined;
-            const tiles = pack(result.tiles, viewRoads ? request.keys : undefined, request.viewPriority, request.viewZoom, terrain);
+            const progress = viewRoads && request.progressiveTerrain === true && !result.incomplete ? {} : undefined;
+            const tiles = pack(result.tiles, viewRoads ? request.keys : undefined, request.viewPriority, request.viewZoom, terrain, progress);
+            if (progress && progress.terrainPending) terrainSource = { seq: request.seq, version: result.version,
+                keys: request.keys, priority: request.viewPriority, tiles: result.tiles.map(([id, tile]) => [id, { roads: [], terrain: tile.terrain }]) };
             const centre = request.names === true && viewRoads ? nameCentre(request) : undefined;
             const knownRoads = request.knownRoads && request.knownRoads.version === result.version ? request.knownRoads.entries : undefined;
             if (process.connected) process.send(Object.assign({ seq: request.seq,
                 tiles: viewRoads ? roadPayload(tiles, knownRoads) : tiles, version: result.version,
-                incomplete: result.incomplete }, modelPayload(result, request.modelPackets), reliefPayload(result, request.knownRelief)));
+                incomplete: result.incomplete }, modelPayload(result, request.modelPackets), reliefPayload(result, request.knownRelief), progress));
             nextRouting = viewRoads && request.keys.some(key => tileOrigin(key).level >= 13) ?
                 { seq: request.seq, keys: request.keys, result, centre, numbersOnly: request.roadNumbersOnly === true,
                     knownRouting: request.knownRouting } : undefined;

@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Terreno pendiente al mover el navegador principal · rama local
+
+- Al mover la cámara a una zona sin teselas, un cuadro sin cobertura podía cambiar las opciones de la petición e invalidar la lectura que ya estaba en marcha. El mapa mantiene el detalle solicitado y, tras grabar el primer cuadro, puede completar una sola vez las superficies visibles pendientes con mallas que el auxiliar ya leyó.
+- En el replay BMW de Palma se incorporaron 35.820 vértices. El auxiliar devolvió la ampliación de solo terreno 34 ms después de pedirla en el PC. Pasaron 865 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Queda medir la presentación y la ocupación de caché en la unidad. [Reproducción y medidas](MAP_RENDERING_QUALITY_TRACKER.md#terreno-pendiente-tras-dibujar-una-zona-nueva).
+
 ## Reutilización del terreno al renovar el mapa · rama local
 
 - El auxiliar confirma las clases completas del mismo producto NDS que ya están en caché. Si hay margen para otro paquete, puede recuperar clases que el presupuesto inicial dejó pendientes. En Palma se recuperaron 35.820 vértices y se ve más bosque con el mismo encuadre.

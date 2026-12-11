@@ -203,7 +203,7 @@ function createBmwMap(invalidate, start) {
     let rawModels, referenceModelCamera, buildings = [], modelView = 0;
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
     let camera, projection, window, level, windowKey, tileKey, tiles, viewPriority, priorityKey, renderKey, nextReadAt = 0, active = false;
-    let ready = false, regional = false;
+    let ready = false, hasDrawnMap = false, regional = false;
     function signature(c) {
         const [x, y] = world(c, c.zoom);
         const box = c.viewport || map;
@@ -213,7 +213,7 @@ function createBmwMap(invalidate, start) {
         source.close();
         terrainScratch.vertices.length = terrainScratch.screen.length = 0;
         vegetation = createVegetation();
-        active = ready = regional = false;
+        active = ready = hasDrawnMap = regional = false;
         windowKey = tileKey = renderKey = tiles = viewPriority = priorityKey = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
@@ -261,7 +261,7 @@ function createBmwMap(invalidate, start) {
             priorityKey = nextPriority;
         }
         nextReadAt = now + 250;
-        const detailed = active && ready, models = detailed && camera.zoom >= buildingZoom;
+        const detailed = active && hasDrawnMap, models = detailed && camera.zoom >= buildingZoom;
         const modelCamera = models ? Object.assign({}, camera) : undefined;
         if (!modelCamera) referenceModelCamera = undefined;
         else if (newModelView(referenceModelCamera, modelCamera)) {
@@ -277,7 +277,7 @@ function createBmwMap(invalidate, start) {
             if (!ids.includes(parent)) ids.push(parent);
             return ids;
         }, []) : undefined;
-        source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed,
+        source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed, progressiveTerrain: active,
             viewPriority, viewZoom: camera.zoom,
             regionalPlaces: detailed && camera.zoom < placeLabels.municipality.min - labelZoomBand,
             roadNameCentre, poiKeys, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetNameReadZoom,
@@ -343,7 +343,11 @@ function createBmwMap(invalidate, start) {
                 recording.noclip();
                 renderKey = key;
             }
-            if (ready) cv.append(recording);
+            if (ready) {
+                hasDrawnMap = true;
+                cv.append(recording);
+                source.terrainDrawn();
+            }
         },
         names() {
             const names = source.mapNames();

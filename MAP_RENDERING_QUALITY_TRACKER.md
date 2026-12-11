@@ -3385,6 +3385,33 @@ El lector BMW devolvió el terreno íntegro al indicar una caché de otro produc
 Queda verificar la ocupación de caché durante un trayecto y la cadencia del Renderer
 en la unidad.
 
+#### Terreno pendiente tras dibujar una zona nueva
+
+Al mover el navegador principal a una zona sin teselas, el dibujo podía dejar de
+estar listo durante un cuadro. Se desactivaban entonces las capas de detalle y
+cambiaba la identidad de la petición. Dependiendo del orden entre la respuesta del
+auxiliar y el siguiente ciclo, el cambio invalidaba una lectura en curso o lanzaba
+otra lectura con opciones distintas. Tras el primer dibujo, el navegador conserva
+las capas solicitadas mientras la misma vista sigue activa.
+
+El auxiliar indica si omitió por presupuesto una clase completa del terreno
+visible que cabe en un paquete de 36.000 vértices. Después de grabar el primer
+cuadro, el mapa puede pedir una sola ampliación con las mallas ya leídas. La
+petición no vuelve a decodificar el NDS ni sustituye los nombres o el callejero.
+La ampliación se descarta al cambiar de ventana u ocultar la vista y solo se pide
+si queda capacidad en caché para otro paquete. Las lecturas incompletas conservan
+su ciclo de reintento.
+
+En PC con Node 8.16.2 y cartografía BMW, el replay desplazó una cámara ya activa
+hasta Palma a zoom 12,35. Las dos variantes grabaron primero 266.363 palabras de
+dibujo y terminaron con 283.411 tras recibir 35.820 vértices más. En la repetición
+documentada, el primer dibujo se grabó a 1.170 ms en la referencia y a 1.182 ms
+con el cambio. La ampliación de solo terreno salió junto al primer dibujo y
+el auxiliar contestó 34 ms después. La referencia obtuvo los mismos vértices
+en una renovación ordinaria que dependió del ciclo de actualización. En otra
+ejecución la versión de referencia llegó a emitir tres peticiones. El replay
+graba cada 900 ms. Mide el intercambio local y no la presentación en la MGU.
+
 ### Plazas y superficie del río Segura
 
 Se inventariaron los tres tipos del grupo de superficies BMD

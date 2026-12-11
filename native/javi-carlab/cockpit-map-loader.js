@@ -2,7 +2,7 @@
 
 const path = require('path');
 const { fork } = require('child_process');
-const { tileOrigin, tileParents, tileCorners, buildingTerrainKinds } = require('./cockpit-nds-tiles');
+const { tileOrigin, tileParents, tileCorners, buildingTerrainKinds, terrainPacketBudget } = require('./cockpit-nds-tiles');
 const { world } = require('./navigation-map');
 const { joinNamedRoads, endpointKey } = require('./navigation-map-roads');
 const { placeStreetJunctions, maxLabelJunctions } = require('./navigation-road-crossings');
@@ -131,6 +131,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let localPois = [], namesOwner, nameRevision = 0, junctionPoints = new Map();
     let routingOwner, routingNameOwner, routingRevision, routing = [], routingCrossings = [];
     let budgetedRoads = new Set(), roadCoverage = new Map(), nextRoadAt = 0;
+    let terrainFill, terrainFilledKey;
     const views = new WeakMap();
 
     function storeTile(id, old, roads, terrain, verifiedTerrainKinds, flags) {
@@ -240,7 +241,32 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         return true;
     }
 
+    function acceptTerrain(message) {
+        if (message.terrainOnly !== true || message.version !== version || !Array.isArray(message.tiles)) return;
+        let changed = false;
+        const relevant = new Set(currentKeys);
+        for (const [id, , meshes, , , retained] of message.tiles) {
+            if (!relevant.has(id)) continue;
+            const old = tiles.get(id);
+            if (Array.isArray(retained) && retained.some(kind => !old || !old.verifiedTerrainKinds || !old.verifiedTerrainKinds.has(kind)))
+                loadedUntil = Math.min(loadedUntil, latestAt + 5000);
+            if (!meshes.length) continue;
+            const { terrain, verifiedTerrainKinds } = mergeMainTerrain(old, meshes, true);
+            if (storeTile(id, old, old ? old.roads : [], terrain, verifiedTerrainKinds, { complete: true, viewRoads: true })) changed = true;
+        }
+        if (changed) { trimTiles(); revision++; onChange(); }
+    }
+
+    function cancelTerrainFill() {
+        terrainFill = undefined;
+        if (pending && pending.terrainOnly) {
+            clearTimeout(pending.timeout);
+            pending = undefined;
+        }
+    }
+
     function stop(keepTiles) {
+        terrainFill = undefined;
         const previous = child;
         child = namesOwner = routingOwner = routingNameOwner = undefined;
         if (pending) clearTimeout(pending.timeout);
@@ -268,6 +294,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             namesSeq = 0;
             version = undefined;
             loaded = '';
+            terrainFilledKey = undefined;
             budgetedRoads.clear();
             roadCoverage.clear();
             nextRoadAt = 0;
@@ -368,6 +395,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             const completed = pending;
             clearTimeout(completed.timeout);
             pending = undefined;
+            if (completed.terrainOnly) {
+                if (completed.key === wanted) acceptTerrain(message);
+                return;
+            }
             if (completed.targets) {
                 if (completed.key === undefined) return;
                 if (message.roadRefresh) acceptRoadRefresh(message, completed);
@@ -398,6 +429,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 loadedUntil = completed.now + (message.incomplete || message.reliefIncomplete ? 5000 : 60000);
                 let geometryChanged = message.version !== version;
                 if (geometryChanged) {
+                    terrainFilledKey = undefined;
                     tiles.clear();
                     cachedVertices = 0;
                     models = [];
@@ -462,6 +494,9 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 const trimmed = trimTiles();
                 state = tiles.size ? 'ready' : 'unavailable';
                 if (!completed.viewRoads || geometryChanged || trimmed) revision++;
+                if (!stale && completed.progressiveTerrain && !message.incomplete && message.terrainPending === true &&
+                    cachedVertices && cachedVertices + terrainPacketBudget <= maxCachedVertices && terrainFilledKey !== completed.key)
+                    terrainFill = { key: completed.key, seq: completed.seq, drawn: false };
             }
             if (stale) request(latestIds, latestAt);
             onChange();
@@ -470,19 +505,26 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     }
 
     function request(ids, now) {
-        if (pending || now < retryAt || (wanted === loaded && now < loadedUntil)) return;
+        const fill = details.progressiveTerrain && terrainFill && terrainFill.drawn && terrainFill.key === wanted &&
+            cachedVertices + terrainPacketBudget <= maxCachedVertices ? terrainFill : undefined;
+        if (pending || now < retryAt || (wanted === loaded && now < loadedUntil && !fill)) return;
         const worker = child || open(now);
         if (!worker) return;
+        if (fill) terrainFilledKey = wanted;
+        terrainFill = undefined;
         const seq = ++sequence;
-        pending = { seq, key: wanted, now, models: details.models, modelView: details.modelView, relief: details.relief,
+        pending = { seq, key: wanted, now, terrainOnly: !!fill, models: details.models, modelView: details.modelView, relief: details.relief,
             viewRoads: details.viewRoads, names: details.names, viewPriority: details.viewPriority,
+            progressiveTerrain: details.progressiveTerrain,
             lineKinds: details.viewPriority && visibleLineKinds(details.viewZoom), timeout: setTimeout(() => {
+            if (fill) { pending = undefined; return; }
             retryAt = now + 12000;
             state = 'unavailable';
             stop(true);
             onChange();
-        }, 6500) };
+        }, fill ? 2200 : 6500) };
         const message = { seq, keys: ids };
+        if (fill) message.terrainOnly = fill.seq;
         if (details.models) {
             message.models = true;
             if (details.modelCamera) {
@@ -493,6 +535,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (details.landCover) message.landCover = true;
         if (details.viewRoads) {
             message.viewRoads = true;
+            if (details.progressiveTerrain) message.progressiveTerrain = true;
             if (routingRevision !== undefined) message.knownRouting = routingRevision;
             const knownRoads = [], knownTerrain = [];
             for (const key of currentKeys) {
@@ -521,6 +564,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         }
         worker.send(message, error => {
             if (error && child === worker && pending && pending.seq === seq) {
+                if (fill) { clearTimeout(pending.timeout); pending = undefined; return; }
                 retryAt = now + 5000;
                 state = 'unavailable';
                 stop(true);
@@ -583,6 +627,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             (layers.viewRoads ? ':view-roads' : '') + (layers.relief ? ':relief:' + layers.relief.slice().sort((a, b) => a - b).join(',') : '');
         if (key !== wanted) {
             wanted = key;
+            cancelTerrainFill();
+            terrainFilledKey = undefined;
             attemptedModelView = undefined;
             currentKeys = Array.from(new Set([].concat(...ids.map(id => tileParents(id))))).reverse();
         }
@@ -703,7 +749,18 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         localPois: () => localPois,
         models: () => models,
         modelRevision: () => modelRevision,
+        terrainDrawn() {
+            const fill = terrainFill;
+            if (!fill || fill.drawn || fill.key !== wanted || loaded !== wanted) return;
+            fill.drawn = true;
+            // Return the base frame to the renderer before sending more data.
+            setImmediate(() => {
+                if (terrainFill === fill) request(latestIds, latestAt);
+            });
+        },
         hideView() {
+            cancelTerrainFill();
+            if (pending) pending.progressiveTerrain = false;
             if (modelPending) {
                 modelPending.key = undefined;
                 attemptedModelView = undefined;

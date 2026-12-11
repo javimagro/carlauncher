@@ -455,6 +455,58 @@ test('verified ground frees transmission space for whole terrain classes when th
     assert.equal((fresh[0][2][0].length - 1) / 2, 18000);
 });
 
+test('only an omitted visible terrain class that can fit another packet asks for a follow-up', () => {
+    const visible = tileId(11, 40, 350), border = tileId(11, 41, 351);
+    const mesh = (kind, count) => ({ kind, points: Array(count).fill(malta) });
+    function progress(woodland, priority = [visible]) {
+        const result = {}, tiles = [[visible, { roads: [], terrain: [mesh('land', 28000), mesh('woodland', woodland)] }],
+            [border, { roads: [], terrain: [mesh('land', 12000)] }]];
+        pack(tiles, [visible, border], priority, 14, undefined, result);
+        return result.terrainPending;
+    }
+    assert.equal(progress(12000), true);
+    assert.equal(progress(37000), undefined, 'an indivisible class larger than the packet cannot be recovered this way');
+    assert.equal(progress(7000), undefined, 'a distant tile alone should not trigger another read');
+});
+
+test('a visible map completes its terrain after drawing without repeating or filling a hidden map', async t => {
+    const child = new EventEmitter(), requests = [];
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const key = tileId(11, 40, 350), ids = [key];
+    const mesh = kind => [kind, 35900000, 14460000, 35901000, 14461000, 35902000, 14462000];
+    const update = (now, zoom, progressiveTerrain = true) => loader.update(ids, now,
+        { viewRoads: true, names: true, progressiveTerrain, roadNameCentre: [35000000, zoom] });
+    const reply = (kind, extra) => child.emit('message', { tiles: [[key, [], [mesh(kind)]]],
+        seq: requests.at(-1).seq, version: 'v1', terrainPending: true, ...extra });
+
+    update(0, 1000);
+    reply('land');
+    update(600, 1000);
+    assert.equal(requests.length, 1, 'the first packet is drawn before the follow-up');
+    loader.terrainDrawn();
+    await new Promise(setImmediate);
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1].terrainOnly, requests[0].seq);
+    assert.deepEqual(requests[1].knownTerrain.entries, [[key, ['land']]]);
+    child.emit('message', { seq: requests[0].seq, version: 'v1', mapNames: [{ name: 'Lugar de ensayo' }] });
+    assert.equal(loader.mapNames()[0].name, 'Lugar de ensayo', 'the original names request keeps its owner');
+    reply('woodland', { terrainOnly: true });
+    loader.terrainDrawn();
+    update(1800, 1000);
+    assert.equal(requests.length, 2, 'the same request cannot keep asking for extra terrain');
+    assert.deepEqual(loader.terrain(ids)[0].terrain.map(p => p.kind), ['land', 'woodland']);
+
+    update(2700, 2000);
+    loader.hideView();
+    reply('water');
+    update(3600, 2000, false);
+    update(4500, 2000);
+    assert.equal(requests.length, 3, 'a reply arriving after hiding cannot arm a follow-up');
+});
+
 test('the main map advertises only verified terrain and retries an omission it cannot satisfy', t => {
     const child = new EventEmitter(), requests = [];
     child.send = request => requests.push(request);
