@@ -27,8 +27,10 @@ function createAudioOrchestrator(base, config, log) {
         worker.send({ policy }, () => { sent = false; flush(); });
     }
     const policy = createAudioPolicy(value => { latest = value; flush(); });
-    worker.once('message', value => {
+    worker.on('message', value => {
         if (value && value.path === address) { ready = true; flush(); }
+        else if (!closing && value && /^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(value.status))
+            log.warn('BMWLauncher: salida de audio: ' + value.status);
     });
     worker.send({ config }, () => {});
     return {

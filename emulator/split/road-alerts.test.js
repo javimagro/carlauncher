@@ -127,7 +127,7 @@ test('BMW and AA require distinct recent GPS fixes, suppress stale speed and rel
         peer.send = msg => { peer.last = msg; };
         peer.kill = () => { peer.killed = true; };
         peers.push(peer); return peer;
-    }, chime: { play: warning => { cues.push(warning); return true; }, stop() {} } }, () => {});
+    }, chime: { play: (warning, done) => { cues.push(warning); done('delivered'); return true; }, stop() {} } }, () => {});
     t.after(() => manager.suspend());
     const hit = { id: 'one', kind: 'fixed_speed_camera', limit: 50, metres: 250 };
     const update = (mode, x, fix = now, speedAt = now) => manager.update(mode, { location: xy(x), speed: 60 }, fix, speedAt, null, false, now);
@@ -161,7 +161,7 @@ test('the same camera rings on a new approach and stays quiet after a short GPS 
         peer.send = msg => { peer.seq = msg.seq; };
         peer.kill = () => {};
         return peer;
-    }, chime: { play() { gongs++; return true; }, stop() {} } }, () => {});
+    }, chime: { play(_, done) { gongs++; done('delivered'); return true; }, stop() {} } }, () => {});
     t.after(() => manager.suspend());
     const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 300 };
     const update = (at, x) => {
@@ -217,7 +217,7 @@ function verifyDeferredGong(mode, t) {
         peer.send = message => { peer.seq = message.seq; };
         peer.kill = () => {};
         return peer;
-    }, chime: { play() { played++; return true; }, stop() {} } }, () => {});
+    }, chime: { play(_, done) { played++; done('delivered'); return true; }, stop() {} } }, () => {});
     t.after(() => manager.suspend());
     const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 240 };
     const update = (at, x, speaking) => {
@@ -255,3 +255,39 @@ for (const mode of ['bmw', 'aa']) {
     test(mode + ' radar defers its gong through navigation and drops it when the camera is passed',
         t => verifyDeferredGong(mode, t));
 }
+
+test('a failed gong retries once while the same radar is ahead and stops after delivery', t => {
+    let now, peer;
+    const attempts = [], failures = [];
+    const manager = createRoadAlerts({ now: () => now, start() {
+        peer = new EventEmitter();
+        peer.send = message => { peer.seq = message.seq; };
+        peer.kill = () => {};
+        return peer;
+    }, soundError: reason => failures.push(reason), chime: {
+        play(_, done) { attempts.push(done); return true; },
+        stop() {}
+    } }, () => {});
+    t.after(() => manager.suspend());
+    const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 240 };
+    function update(at, east, report) {
+        now = at;
+        const tick = () => manager.update('bmw', { location: xy(east), speed: 40 }, at, at, null, false, at);
+        tick();
+        if (report) peer.emit('message', { seq: peer.seq, alert: hit });
+        return tick();
+    }
+    update(1000, 0, false);
+    update(2000, 15, true);
+    update(3700, 34, true);
+    assert.equal(attempts.length, 1);
+    attempts[0]('output');
+    update(4200, 40, true);
+    assert.equal(attempts.length, 1);
+    update(4900, 48, true);
+    assert.equal(attempts.length, 2);
+    attempts[1]('delivered');
+    update(5500, 55, true);
+    assert.equal(attempts.length, 2);
+    assert.deepEqual(failures, ['output']);
+});

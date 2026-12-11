@@ -208,6 +208,7 @@ const session = createSession(gpu, {
         } : null
     },
     radarAudio: mix && { ffmpeg: path.join(__dirname, 'bin/ffmpeg'), playback: mix.outlet('radar', mediaOutput) },
+    radarAudioError: reason => console.warn('BMWLauncher: aviso de radar sin salida: ' + reason),
     tdtDirectory: dataDirectory,
     tdtMediaset: resolveTdtMediaset,
     tdtPlayback: {

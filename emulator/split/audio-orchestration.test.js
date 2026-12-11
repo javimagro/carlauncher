@@ -13,6 +13,7 @@ const { createAudioPolicy } = require('../../native/javi-carlab/audio-policy');
 const { createMix, block } = require('../../native/javi-carlab/audio-mix');
 const createOutlet = require('../../native/javi-carlab/audio-outlet');
 const { serve } = require('../../native/javi-carlab/audio-mixer');
+const { createChime } = require('../../native/javi-carlab/road-alert-sound');
 const { callState, navigationSources, navigationState, observeInterruptions } =
     require('../../apps/javi_carlauncher/audio-interruptions');
 
@@ -181,7 +182,7 @@ test('default gain increases moderate samples and leaves headroom for peaks', ()
     assert.equal(rendered.readInt16LE(4), 13000);
 });
 
-test('the mixer sends PCM to the packaged Linux ALSA helper and releases it on a call',
+test('the packaged Linux output handles a call and a real radar waveform can recover after busy focus',
     { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
         const { spawn } = require('node:child_process');
         const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-alsa-'));
@@ -189,13 +190,18 @@ test('the mixer sends PCM to the packaged Linux ALSA helper and releases it on a
         const config = path.join(folder, 'asound.conf');
         await fs.writeFile(config, 'pcm.verify { type file slave.pcm { type null } file "' + capture + '" format raw }\n');
         const helper = path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm');
-        let nativeExit;
-        const mixer = serve(address, { command: '/lib64/ld-linux-x86-64.so.2', handshake: true, args: [helper, 'verify'] },
+        let nativeExit, busy = false;
+        const failures = [];
+        const mixer = serve(address, { command: '/lib64/ld-linux-x86-64.so.2', handshake: true, args: [helper, 'verify'],
+            bmwFocus: true, createFocus: () => ({
+                start: () => busy ? Promise.reject(new Error('busy')) : Promise.resolve(),
+                close: () => Promise.resolve()
+            }) },
             (command, args, options) => {
                 const child = spawn(command, args, { ...options, env: { ...options.env, ALSA_CONFIG_PATH: config } });
                 nativeExit = once(child, 'close');
                 return child;
-            });
+            }, status => failures.push(status));
         await new Promise((resolve, reject) => {
             mixer.onError(reject);
             mixer.start(resolve);
@@ -226,6 +232,31 @@ test('the mixer sends PCM to the packaged Linux ALSA helper and releases it on a
         tv.stdin.write(pcm(26000));
         await delay(100);
         assert.equal((await fs.stat(capture)).size, captured.length);
+
+        tv.kill();
+        await fs.unlink(capture);
+        policy.update({ call: false });
+        const chime = createChime({
+            ffmpeg: path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
+            playback: { handshake: true, mix: { path: address, source: 'radar' } }
+        });
+        t.after(() => chime.stop());
+        function gong() {
+            return new Promise(resolve => assert(chime.play(false, resolve)));
+        }
+        busy = true;
+        assert.equal(await gong(), 'output');
+        assert.deepEqual(failures, ['audio-focus-error']);
+        await assert.rejects(fs.stat(capture), { code: 'ENOENT' });
+        busy = false;
+        await delay(1050);
+        assert.equal(await gong(), 'delivered');
+        const waveform = await fs.readFile(capture);
+        assert(waveform.length > block * 8);
+        let maximum = 0;
+        for (let at = 0; at + 1 < waveform.length; at += 2)
+            maximum = Math.max(maximum, Math.abs(waveform.readInt16LE(at)));
+        assert(maximum > 100, 'actual radar PCM reached ALSA');
     });
 
 test('media resumes after native focus loss without replaying what arrived during backoff', async t => {

@@ -9,13 +9,14 @@ const playAudio = require('./tdt-audio');
 const { sources } = require('./audio-policy');
 const { createMix, block } = require('./audio-mix');
 const focusBackoff = [1000, 2500, 5000];
+const isCue = name => name === 'assistant' || name === 'radar';
 
-function serve(socketPath, config, launch = spawn) {
+function serve(socketPath, config, launch = spawn, report = () => {}) {
     const peers = new Map(), sockets = new Set(), mix = createMix();
     let clockInput;
     let policy = { output: false, media: 0, assistant: false, radar: false };
     let sink, previous, idle = 0, failed = false, closed = false, timer;
-    let focusAttempts = 0, retryAt = 0, readyAt;
+    let focusAttempts = 0, retryAt = 0, readyAt, failedAt = 0, lastReportAt = -Infinity;
     let frames = 0, tvRanges = [];
     function resetClock() {
         tvRanges = [];
@@ -58,7 +59,12 @@ function serve(socketPath, config, launch = spawn) {
         const canRetry = focusError && ['lost', 'busy', 'read'].includes(reason) &&
             policy.media > 0 && (peers.has('radio') || peers.has('tv')) && focusAttempts < focusBackoff.length;
         failed = !canRetry;
-        if (canRetry) retryAt = clock() + focusBackoff[focusAttempts++];
+        failedAt = clock();
+        if (canRetry) retryAt = failedAt + focusBackoff[focusAttempts++];
+        if (failedAt - lastReportAt >= 15000) {
+            lastReportAt = failedAt;
+            report(status);
+        }
         for (const name of sources) mix.remove(name);
         retire();
         for (const [name, peer] of peers) {
@@ -87,7 +93,7 @@ function serve(socketPath, config, launch = spawn) {
                 if (focusAttempts && clock() - readyAt >= 5000) focusAttempts = 0;
                 const frame = mix.render();
                 if (frame) {
-                    const { media, mediaFrames } = mix.snapshot();
+                    const { media, mediaFrames, foreground } = mix.snapshot();
                     const tv = peers.get('tv');
                     if (media === 'tv' && tv && mediaFrames) {
                         const origin = tv.frames - mix.size('tv') / 4 - mediaFrames;
@@ -96,6 +102,8 @@ function serve(socketPath, config, launch = spawn) {
                     }
                     frames += block / 4;
                     sink.write(frame, frames / 48);
+                    const cue = peers.get(foreground);
+                    if (sink && cue) cue.mixed = true;
                 }
             }
         }
@@ -104,7 +112,10 @@ function serve(socketPath, config, launch = spawn) {
         for (const [name, peer] of peers) {
             if (peer.drain && mix.size(name) < 4) {
                 if (!peer.due) peer.due = Date.now() + 180;
-                if (Date.now() >= peer.due) peer.socket.end();
+                if (Date.now() >= peer.due) {
+                    peer.drain = false;
+                    peer.socket.end(!isCue(name) || peer.mixed ? undefined : 'failed\n');
+                }
             }
         }
     }
@@ -149,6 +160,16 @@ function serve(socketPath, config, launch = spawn) {
                 }
                 if (length > 65536 || length % 4) { socket.destroy(); return; }
                 if (frames.length - at - 4 < length) break;
+                if (isCue(role)) {
+                    if (!policy.output || !policy[role] || clock() < retryAt ||
+                        (failed && clock() - failedAt < 1000)) {
+                        retiring = true;
+                        socket.end('failed\n'); return;
+                    }
+                    // A later cue can request the now-free source even if
+                    // no live programme or policy transition reset the sink.
+                    failed = false;
+                }
                 peer.frames += length / 4;
                 if (!failed && clock() >= retryAt &&
                     !mix.push(role, frames.slice(at + 4, at + 4 + length))) { socket.destroy(); return; }
@@ -167,8 +188,11 @@ function serve(socketPath, config, launch = spawn) {
             focusAttempts = retryAt = 0;
         }
         if (cutMedia || !policy.output) retire();
-        if (!policy.output) {
-            for (const peer of peers.values()) if (peer.drain) peer.socket.end();
+        for (const [name, peer] of peers) {
+            if (peer.drain && (!policy.output || isCue(name) && !policy[name])) {
+                peer.drain = false;
+                peer.socket.end('failed\n');
+            }
         }
     }
     return {
@@ -208,7 +232,9 @@ if (require.main === module) {
     process.on('message', message => {
         if (ending) return;
         if (message.config && !mixer) {
-            mixer = serve(address, message.config);
+            mixer = serve(address, message.config, spawn, status => {
+                if (process.connected) process.send({ status }, () => {});
+            });
             mixer.onError(close);
             mixer.start(() => { if (process.connected) process.send({ path: address }, () => {}); });
         } else if (mixer && message.policy) mixer.update(message.policy);

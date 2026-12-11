@@ -92,7 +92,8 @@ module.exports = function createSession(gpu, options) {
     data.aaUi = aa;
     data.menuMotion = reveal(280);
     data.radarMotion = createAlertMotion();
-    const roadAlerts = createRoadAlerts({ audio: options.audioPolicy ? options.radarAudio : options.assistantAudio }, () => { dirty = true; });
+    const roadAlerts = createRoadAlerts({ audio: options.audioPolicy ? options.radarAudio : options.assistantAudio,
+        soundError: options.radarAudioError }, () => { dirty = true; });
     let telemetryRecords;
     const currentVehicle = (now = Date.now()) => vehicleReadings(telemetryRecords, now);
     const vehicleDisplay = createVehicleDisplay();

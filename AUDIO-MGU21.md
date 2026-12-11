@@ -24,6 +24,7 @@ La TV conserva el vídeo mientras el mezclador descarta su PCM durante el silenc
 - El OAP solo comunica estados agregados por su canal existente. Las observaciones caducan y se anulan al perder el socket. El motor puede reducir la ganancia de su PCM y liberar su foco. La regulación del volumen de iDrive sigue en el vehículo.
 - Cada productor dispone de una cola acotada. Los medios descartan las muestras antiguas durante retomas o silencio. El reloj de TDT usa los informes del auxiliar ALSA cuando las muestras reproducidas se pueden asociar a su salida, y conserva su reloj de presentación en los intervalos sin informe válido. El reconocimiento de la conexión del socket acredita recepción en el mezclador. Los informes ALSA describen la entrega y el avance del dispositivo.
 - Si iDrive retira el foco de medios de forma recuperable, Radio y TDT conservan sus decodificadores. El mezclador intenta recuperarlo hasta tres veces con pausas crecientes y descarta el PCM recibido durante la espera. La adquisición comprueba que la fuente esté libre. Al agotarse los intentos, comunica la interrupción. Los avisos y la voz del asistente que quedaron interrumpidos se descartan.
+- El detector cuenta el gong cuando termina de vaciarse en el mezclador. Si la salida falla, puede intentarlo una vez más mientras el radar sigue delante. El registro del servicio distingue un aviso sin salida de un fallo de foco o ALSA y limita esos mensajes. El registro de entrega describe el recorrido PCM.
 
 ## Comprobar y revertir
 
@@ -33,4 +34,4 @@ node --test --test-concurrency=1 emulator/split/audio-orchestration.test.js emul
 
 La prueba física debe cubrir una llamada sin abrir la pantalla de teléfono, instrucciones consecutivas, radar durante instrucciones de BMW y Android Auto, micrófono del asistente con radio o TV en reproducción y retorno de las interrupciones. Comprueba en particular que las rutas de locución se abren y se cierran alrededor de la voz real, la sincronía de TDT y el retorno del volumen. Para revertir, reinstala BMWLauncher y su Motor gráfico de la versión anterior como pareja.
 
-El trabajo de GitHub Actions «Build TDT runtime» tiene un modo PCM que verifica el socket Unix, el mezclador, el auxiliar empaquetado y la escritura de muestras en ALSA con un dispositivo de prueba.
+El trabajo de GitHub Actions «Build TDT runtime» tiene un modo PCM que verifica el socket Unix, el mezclador, el auxiliar empaquetado y la escritura de muestras en ALSA con un dispositivo de prueba. Incluye la conversión y reproducción del WAV de radar empaquetado tras un rechazo simulado del foco.

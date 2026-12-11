@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Confirmación y recuperación del gong de radar
+
+- El detector daba por reproducido el aviso cuando pidió abrir el reproductor. Una pérdida de foco con el radar como única fuente también podía dejar posteriores avisos en silencio hasta otro cambio del sistema.
+- El gong confirma el vaciado del mezclador. Si la salida falla, el detector permite un reintento acotado mientras el radar sigue delante. El mezclador puede volver a solicitar el foco en el siguiente aviso. El registro acota los mensajes de fallo de foco y del dispositivo.
+
 ## 2026-12-11 · Volumen, casita y controles de navegación
 
 - Radio IP, TDT, radar y asistente ganan un 30 % de amplitud en el mezclador, con compresión de los picos. Las voces originales de navegación dependen de su volumen propio en iDrive.
