@@ -7,6 +7,7 @@
 - El radio de los accesos redondos baja 1,5 px y la escala de los glifos pasa de 0,84 a 0,79. Favoritos y Recientes usan pestañas y filas de destino. El editor de la clave conserva el enmascarado y reutiliza el teclado inferior de búsqueda. El proveedor activo se distingue en dos pestañas vinculadas a la configuración de OpenAI o Gemini.
 - La potencia de carga seleccionada lleva un contorno propio. Se retira el mensaje fijo del editor de clave y se conservan los errores de validación.
 - Gemini cambia a `gemini-4-live` siguiendo la migración oficial. Se mantiene la configuración guardada y el modo de conversación predeterminado, con pruebas simuladas de texto, voz y herramientas. [Modelo y migración](https://aistudio.google.com/docs/models/gemini-4-live#migrating)
+- Verificación final del commit `1817932`. Pasaron 868 pruebas con `node --test --test-timeout=30000 --test-concurrency=1 emulator/split/*.test.js`. La prueba reservada para Linux pasó con el auxiliar ALSA empaquetado. Se revisaron capturas diurnas y nocturnas a 1960 × 520 y 1960 × 572, la carga de los módulos en Node 8.16.2 y el paquete del Motor. Pendientes la prueba por altavoces del i4 y el acceso de la clave real de Gemini. [Prueba ALSA](https://github.com/javimagro/carlauncher/actions/runs/48796523518)
 
 ## 2026-12-11 · Coordinación de audio de BMWLauncher
 
