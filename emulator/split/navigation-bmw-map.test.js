@@ -1423,6 +1423,47 @@ test('the main map uses BMW heading at rest, tracks without GNSS in gray and ble
     assert.equal(ui.state.visualLocation.longitude, recovered.longitude);
 });
 
+test('active route labels follow the bounded BMW position through GNSS loss and recovery', t => {
+    const east = metres => ({ ...location, longitude: location.longitude + metres / (111195 * Math.cos(location.latitude * Math.PI / 180)) });
+    const turn = east(160), end = { ...turn, latitude: turn.latitude + 180 / 111195 };
+    const currentRoad = 'Calle del túnel', road = 'Avenida de la salida';
+    const streets = [{ id: 'exit', text: road, kind: 'local', points: [turn, end].map(p => ({ mercator: world(p, 0) })) }];
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        streetNames: () => streets, status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    ui.state.orientation = 'north';
+    const points = [location, turn, end];
+    const moving = (at, heading = 90) => ({ speed: 72, heading, headingSampledAt: at, speedSampledAt: at });
+    const cv = new Recorder(1960, 520), drawLabels = ui.mapLabels.drawFrame;
+    let drawn;
+    ui.mapLabels.drawFrame = (target, frame) => { drawn = frame.roads; return drawLabels(target, frame); };
+    const draw = (at, metres, vehicle) => {
+        const active = { ...nav, state: 'active', points, currentRoad, instruction: { road, metres, turnPoint: turn } };
+        ui.update(active, vehicle, true, at);
+        drawNavigation(cv.reset(), active, vehicle, 1, at, ui);
+        return drawn;
+    };
+    const gps = draw(1000, 160, { ...moving(1000), location, positionSampledAt: 1000 });
+    assert.deepEqual(gps.map(part => part.text), [currentRoad, road]);
+    const estimated = draw(2000, 140, moving(2000));
+    assert(ui.state.positionEstimated);
+    assert.deepEqual(estimated.map(part => part.text), [currentRoad, road]);
+    assert(estimated[0].from.longitude > gps[0].from.longitude);
+    assert.deepEqual(estimated[1].to, gps[1].to, 'both anchors still match the same verified turn');
+
+    const offRoute = { ...east(40), latitude: location.latitude + 65 / 111195 };
+    assert.deepEqual(draw(3000, 120, { ...moving(3000), location: offRoute, positionSampledAt: 3000 }), []);
+    assert(!ui.state.positionEstimated);
+    assert(Math.abs(ui.state.visualLocation.latitude - location.latitude) < .0001,
+        'the labels use the confirmed fix even while the cursor is still easing into it');
+    assert.deepEqual(draw(4000, 100, moving(4000)), [], 'an estimate off the route does not authorize either name');
+    assert(ui.state.positionEstimated);
+    assert.deepEqual(draw(5000, 100, { ...moving(5000), location: east(60), positionSampledAt: 5000 }).map(part => part.text),
+        [currentRoad, road]);
+    assert.deepEqual(draw(8100, 100, moving(8100)), [], 'the lost estimate drops the extra route labels');
+    assert.equal(ui.state.mapLocation, undefined);
+});
+
 test('following speed changes only secondary detail at a fixed scale and manual exploration restores it', t => {
     const { markers, hits } = require('../../native/javi-carlab/navigation-scene');
     const { viewport } = require('../../native/javi-carlab/navigation-layout');

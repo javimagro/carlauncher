@@ -678,6 +678,36 @@ con 66 tramos nombrados dieron p50/p95 de 0,276/0,912 ms antes y
 La medición corresponde al emparejamiento local en PC. La entrega de la
 instrucción y la cadencia en la MGU quedan pendientes.
 
+### Rótulos en un túnel con posición estimada
+
+En `drawNavigation` la flecha gris y el encuadre siguen la estimación cuando
+falta la posición GPS. La vista entregaba `vehicle.location` al cálculo de los
+rótulos del guiado. Durante el corte esa posición queda vacía y desaparecían
+las etiquetas destacadas aunque la proyección siguiera la ruta. La vista
+entrega ahora la misma fuente de posición que la cámara, sin la interpolación
+del marcador. El motor conserva el margen de 30 m para ubicar la posición en
+la ruta y descarta pasadas ambiguas. Al expirar la estimación o volver un
+GPS fuera del itinerario, retira esos rótulos. La tarjeta de calle BMW bajo
+el vehículo sigue su lógica anterior.
+
+Se comprobó la composición de día y noche con los seis vértices BMW de
+un tramo subterráneo de 479 m de la A-7, denominado «Autovía del Mediterráneo»
+en `NHE19EI9`. La velocidad de 54 km/h, el corte GPS y la recuperación se
+inyectaron en la interfaz del simulador. Se reprodujeron el GPS inicial,
+dos avances de un segundo, una corrección GPS y una caducidad. La pantalla
+presentó el rótulo de la A-7 junto al trazado con la flecha gris. Las diferencias
+de píxeles quedan en el rótulo y en el escudo contiguo, que cede espacio. La regresión
+del simulador también comprueba el nombre de la calle al salir, una posición
+estimada fuera del itinerario y un GPS que vuelve fuera de la ruta mientras
+el marcador todavía interpola. Las capturas privadas se guardaron con el
+prefijo `rotulos-tunel-` en `bmwlauncher-preview-navegacion`.
+
+En Node 8.16.2, 1.000 evaluaciones del emparejamiento local sobre ese tramo
+pasaron de cero a 1.000 rótulos disponibles durante la estimación. El
+p50/p95 pasó de 0,003/0,006 ms a 0,036/0,110 ms en el PC. El ensayo mide
+la selección de rótulos, con la cartografía ya cargada. Queda observar la
+frescura de rumbo y velocidad y el dibujo en un túnel con la MGU.
+
 ### Avance del guiado sobre rutas de alta densidad
 
 El mapa principal consideraba ambiguo un punto cercano al GPS cuando

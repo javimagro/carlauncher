@@ -189,7 +189,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                 if (markerBounds) obstacles.push(markerBounds);
                 const following = guiding && s.follow;
                 const streets = ui.tiles.streetNames ? ui.tiles.streetNames() : [];
-                const roads = following ? ui.mapLabels.guidance(route, vehicle.location, nav, streets) : [];
+                const roads = following ? ui.mapLabels.guidance(route, position, nav, streets) : [];
                 ui.mapLabels.drawFrame(cv, { features: ui.tiles.names ? ui.tiles.names() : [], roads, box, projection: view,
                     camera: s.camera, dark: night, obstacles, markers, streets, routePixels, detailReduction: scene.detailReduction(s), now });
             }

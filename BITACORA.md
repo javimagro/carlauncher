@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · nombres de guiado durante la pérdida de GPS
+
+- La cámara y el marcador seguían la estimación BMW, pero el cálculo de los rótulos pedía la posición GPS y devolvía una lista vacía. Los rótulos usan la posición disponible del mapa. El emparejamiento existente conserva su margen y descarta las pasadas ambiguas. Al recuperar el GPS, usa la posición confirmada desde el primer fotograma, aunque el marcador todavía complete su animación.
+- Se reprodujo el corte de GPS sobre seis vértices BMW de un túnel de la A-7. Se comprobó el nombre destacado de día y noche, dos avances, la recuperación y la retirada del rótulo al caducar la estimación. [Reproducción y límites](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-en-un-túnel-con-posición-estimada).
+- Pasaron 917 de 918 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. La prueba del perfil alto agotó su plazo en la suite y pasó al repetirla aislada. Sintaxis y carga comprobadas con Node 8.16.2. Queda validar la entrega del rumbo y la velocidad durante un túnel real.
+
 ## Mapa principal · nombre de la próxima calle entre fragmentos BMW
 
 - Un segmento de ruta con pocos vértices podía abarcar varios fragmentos de la próxima calle. El realce exigía que las tres muestras coincidieran con un único fragmento y dejaba el nombre como rótulo ambiental. El mapa comprueba ahora también la continuidad de los fragmentos con el mismo identificador BMW y clase de estructura, unidos por extremos registrados a un máximo de 8 m del segmento.
