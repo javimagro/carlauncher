@@ -109,11 +109,12 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
         const route = scene.routePoints(s);
         const overview = s.panel === 'route' && route.length > 0;
         const guiding = nav.state === 'active' && s.panel === 'none';
+        const position = s.mapLocation || vehicle.location;
         let routePixels, currentRoad;
         if (s.camera && (status.ready || s.panel === 'route' || guiding && route.length)) {
             const box = layout.viewport(s);
             const view = mapDrawing.cameraProjection(s.camera);
-            const car = s.panel === 'none' && vehicle.location && view.screen(s.visualLocation || vehicle.location);
+            const car = s.panel === 'none' && position && view.screen(s.visualLocation || position);
             const markerScale = navigationMarkerScale(s.orientation), radius = 32 * markerScale;
             if (guiding && s.follow && nav.currentRoad && car)
                 currentRoad = currentRoadLabel(cv, nav.currentRoad, car, markerScale);
@@ -134,7 +135,8 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                     const eta = layout.eta();
                     obstacles.push(layout.upperStack(s, nav));
                     if (guiding) {
-                        obstacles.push({ x: eta.x, y: eta.y - 25, w: eta.w, h: eta.h + 27 });
+                        obstacles.push(eta);
+                        if (nav.traffic) obstacles.push(layout.etaTraffic(!!nav.traffic.delaySeconds));
                         if (currentRoad) obstacles.push(currentRoad);
                     }
                     if (ui.canRecenter()) obstacles.push({ x: box.x + box.w / 2 - 100, y: box.y + box.h - 30, w: 200, h: 82 });
@@ -156,10 +158,11 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
             }
             if (car && car[0] + radius > box.x && car[0] - radius < box.x + box.w &&
                 car[1] + radius > box.y && car[1] - radius < box.y + box.h)
-                drawVehicleMarker(cv, car[0], car[1], (s.bearing || 0) - (s.camera.bearing || 0), night, s.camera.perspective, markerScale);
+                drawVehicleMarker(cv, car[0], car[1], (s.bearing || 0) - (s.camera.bearing || 0), night, s.camera.perspective,
+                    markerScale, s.positionEstimated);
             cv.noclip();
         }
-        const lostGps = status.ready && !vehicle.location && s.follow && s.panel === 'none';
+        const lostGps = status.ready && !position && s.follow && s.panel === 'none';
         const waiting = ui.mapWaitElapsed(now, status);
         const showingRoute = routePixels && routePixels.segments.length > 0;
         if (waiting !== undefined && !showingRoute) {

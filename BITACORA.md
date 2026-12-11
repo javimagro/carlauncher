@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Rumbo BMW y continuidad visual sin GPS · rama local
+
+- El mapa principal deducía el rumbo de desplazamientos GPS, insuficientes para orientar una flecha con el coche parado. El consumidor usa el rumbo absoluto de `Positioning.currentLocation` y conserva el cálculo entre posiciones como respaldo para el GPS. Se cotejaron los campos, instancias, acceso y permisos con el catálogo MGU21. El nuevo seguimiento usa el rumbo, la velocidad y el sentido confirmado durante una pérdida de GPS. Pinta la flecha existente en gris, indica pérdida de GPS al agotar la estimación y suaviza la recuperación próxima. Cockpit, radar y búsquedas siguen con sus fuentes anteriores.
+- La repetición local cubre rumbo en parado, paso 359° a 1°, avance medido, marcha atrás, parada, caducidad de señales y vuelta a GPS. Falta comprobar la señal de rumbo en parado y su continuidad en un túnel real.
+- La revisión visual separa el aviso de tráfico en dos líneas cortas, por encima de la tarjeta y 24 px más allá de su borde derecho. El tiempo de llegada conserva su línea y tamaño.
+
 ## Ruta activa, radar y llegada en el mapa principal · rama local
 
 - La polilínea activa caducaba tras 60 s aunque el observador siguiera confirmando el mismo guiado. El mapa también la ocultaba al cargar teselas y la recortaba al área de encuadre. Se conserva la exportación validada mientras se confirma la misma ruta y se retira al cambiar de ruta, recalcular o perder el estado. El trazado se dibuja sobre la superficie de navegación durante la carga de cartografía. La última parada de un trayecto BMW identificado por su ruta puede validar el extremo cuando falta temporalmente la ficha de llegada.

@@ -126,7 +126,16 @@
         "Main_Instance"
       ],
       "attributes": {
-        "rawPositionData": "rs"
+        "rawPositionData": "rs",
+        "currentLocation": "rs"
+      }
+    },
+    "de.bmw.chassis.SpeedAcceleration": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "drivingDirection": "rs"
       }
     },
     "de.bmw.infotainment.telematic.journeyhistory.BcPersonal": {

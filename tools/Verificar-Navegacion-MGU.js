@@ -42,6 +42,19 @@ assert.deepStrictEqual(routing.methods.exportActiveRoute.inputs.map((p) => p.nam
 assert.strictEqual(routing.events.routeExported.outputs.find((p) => p.name === 'encodedRoute').dataRef, 'ByteBuffer');
 const types = catalog.datatypes;
 const ns = 'de.bmw.infotainment.navigation.';
+const positioning = ns + 'positioning.Positioning', chassis = 'de.bmw.chassis.SpeedAcceleration';
+assert.strictEqual(catalog.instanceIDs[positioning].Main_Instance, 128);
+assert.strictEqual(catalog.interfaces[positioning].fields.currentLocation.getter.id, 1);
+assert.strictEqual(catalog.interfaces[positioning].fields.currentLocation.notifier.id, 32769);
+assert.strictEqual(catalog.interfaces[positioning].fields.currentLocation.dataRef, ns + 'PositioningTypes.CurrentLocation');
+assert.strictEqual(manifest.proxies[positioning].attributes.currentLocation, 'rs');
+assert.strictEqual(catalog.instanceIDs[chassis]['1'], 1);
+assert.strictEqual(catalog.interfaces[chassis].fields.drivingDirection.getter.id, 1);
+assert.strictEqual(catalog.interfaces[chassis].fields.drivingDirection.notifier.id, 32782);
+assert.strictEqual(manifest.proxies[chassis].attributes.drivingDirection, 'rs');
+assert.strictEqual(types[ns + 'NaviCommonTypes.DirectionAbsolute'].dataRef, ns + 'CommonTypes.Angle');
+assert.strictEqual(types[ns + 'PositioningTypes.CurrentLocation'].members.find(m => m.name === 'heading').dataRef,
+    ns + 'NaviCommonTypes.DirectionAbsolute');
 assert.strictEqual(types[ns + 'RoutingTypes.ReferencingMethod'].items.POLYLINE, 3);
 assert(types[ns + 'RoutingTypes2.RouteTripDefinition'].members.some((m) => m.name === 'routeIdentifer'));
 assert(types[ns + 'GuidingTypes.DestinationInfo'].members.some((m) => m.name === 'isChargingStation'));

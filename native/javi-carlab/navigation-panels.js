@@ -389,19 +389,13 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         if (label) {
             const color = ['heavy', 'blocked'].includes(traffic.status) || ['queue', 'jam'].includes(traffic.detail) ? p.danger :
                 traffic.status === 'free' ? p.good : p.warn;
-            const font = { font: 'bold' }, size = 17;
-            const delayWidth = delay ? cv.textWidth(delay, size, font) + 22 : 0;
-            const badgeWidth = Math.ceil(cv.textWidth(label, size) + delayWidth + 26);
-            const badgeX = right - badgeWidth + 4, badgeY = top - 23;
-            cv.roundRect(badgeX + 1, badgeY + 2, badgeWidth, 34, 11, [0, 0, 0, day ? 32 : 70]);
-            cv.roundRect(badgeX, badgeY, badgeWidth, 34, 11, mix(p.surface, color, day ? .07 : .12));
-            cv.strokeRoundRect(badgeX, badgeY, badgeWidth, 34, 11, 1, mix(p.line, color, .30));
-            cv.text(label, badgeX + 13, badgeY + 23, size, color);
-            if (delay) {
-                const split = badgeX + badgeWidth - delayWidth - 3;
-                cv.fillRect(split, badgeY + 8, 1, 18, mix(p.line, color, .30));
-                cv.text(delay, split + 10, badgeY + 23, size, color, font);
-            }
+            const badge = layout.etaTraffic(!!delay), cx = badge.x + badge.w / 2;
+            cv.roundRect(badge.x + 1, badge.y + 2, badge.w, badge.h, 12, [0, 0, 0, day ? 32 : 70]);
+            cv.roundRect(badge.x, badge.y, badge.w, badge.h, 12, mix(p.surface, color, day ? .07 : .12));
+            cv.strokeRoundRect(badge.x, badge.y, badge.w, badge.h, 12, 1, mix(p.line, color, .30));
+            const size = Math.min(17, 17 * (badge.w - 24) / cv.textWidth(label, 17));
+            cv.text(label, cx, badge.y + 23, size, color, { align: 'center' });
+            if (delay) cv.text(delay, cx, badge.y + 46, 19, color, { align: 'center', font: 'bold' });
         }
         const arrival = Number.isFinite(seconds) ? new Date((nav.at || now) + seconds * 1000) : null;
         const clock = arrival ? ('0' + arrival.getHours()).slice(-2) + ':' + ('0' + arrival.getMinutes()).slice(-2) : '—:—';

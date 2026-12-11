@@ -98,10 +98,13 @@ test('Traffic sits in the upper right ETA badge without moving or shrinking arri
         assert.deepEqual(labels.get('1 h y 6 min'), time);
         const [labelX, labelY] = labels.get('Retención en ruta');
         const [delayX, delayY] = labels.get('+7 min');
-        assert.equal(labelY, delayY);
-        assert(labelX > eta.x + 40 && delayX > labelX);
-        assert(cards.some(([x, y, w, h, r]) => x < labelX && x + w >= delayX + 40 &&
-            x + w <= eta.x + eta.w && y < eta.y && y + h > labelY && r > 0));
+        const badge = layout.etaTraffic(true);
+        assert.equal(labelX, delayX);
+        assert(delayY - labelY >= 20);
+        assert(labelX > eta.x + eta.w * .75);
+        assert(badge.x + badge.w > eta.x + eta.w);
+        assert(time[1] - time[2] - (badge.y + badge.h) >= 11);
+        assert(cards.some(([x, y, w, h, r]) => x === badge.x && y === badge.y && w === badge.w && h === badge.h && r > 0));
     }
 });
 

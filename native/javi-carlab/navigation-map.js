@@ -25,20 +25,20 @@ function createPositionMotion() {
     function reset() { target = from = lastSample = undefined; }
     return {
         advance, reset, moving: () => !!from,
-        accept(point, sampledAt, now, speed, animate, visualAt = now) {
+        accept(point, sampledAt, now, speed, animate, visualAt = now, estimated) {
             if (!point || !Number.isFinite(sampledAt) || sampledAt > now || sampledAt <= lastSample) return;
             const gap = sampledAt - lastSample;
             lastSample = sampledAt;
-            const old = advance(visualAt);
-            if (target && point.latitude === target.latitude && point.longitude === target.longitude) return;
-            if (animate && old && gap > 0 && gap <= 2500) {
+            const old = estimated || advance(visualAt);
+            if (!estimated && target && point.latitude === target.latitude && point.longitude === target.longitude) return;
+            if (animate && old && (estimated || gap > 0 && gap <= 2500)) {
                 from = world(old, 0);
                 to = world(point, 0);
                 const dx = (to[0] - from[0] + 384) % 256 - 128;
                 const metres = Math.hypot(dx, to[1] - from[1]) * (40075017 / 256) * Math.cos(point.latitude * Math.PI / 180);
-                if (speed >= 0 && speed <= 0.5 && metres <= 5) { from = undefined; return; }
+                if (!estimated && speed >= 0 && speed <= 0.5 && metres <= 5) { from = undefined; return; }
                 to[0] = from[0] + dx;
-                duration = Math.max(160, Math.min(1000, gap));
+                duration = estimated ? 650 : Math.max(160, Math.min(1000, gap));
                 start = visualAt;
             } else from = undefined;
             target = point;

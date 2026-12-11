@@ -27,6 +27,7 @@ const signals = [
         statusKombiSelection: ['rs', 'statusActivationInstrumentPackContent']
     }],
     ['de.bmw.infotainment.navigation.positioning.Positioning', 'Main_Instance', {
+        currentLocation: ['rs', 'heading', 'coordinatesValid', 'status'],
         rawPositionData: ['rs', 'fixType', 'position.heightValid', 'position.height.rawLengthMeter',
             'position.coordinatesValid', 'position.latitude', 'position.longitude',
             'utcDateTime.date.invalid', 'utcDateTime.date.year', 'utcDateTime.date.month', 'utcDateTime.date.day',
@@ -46,6 +47,9 @@ const signals = [
         statusCarSpeed2: ['rs', 'speedVehicleCentreOfGravity'],
         highVoltageStorageInfoToExternal: ['s', 'energyDischargeHighVoltageStoragePresentDynamic',
             'energyDischargeHighVoltageStorageMaximalDynamic']
+    }],
+    ['de.bmw.chassis.SpeedAcceleration', '1', {
+        drivingDirection: ['rs', 'drivingDirectionConfirmed']
     }],
     ['de.bmw.infrastructure.EnvironmentalInformation', '1', {
         ExteriorTemperature: ['s', 'temperatureExterior']
@@ -230,7 +234,8 @@ function start(builders, schedule = setTimeout, cancel = clearTimeout, options =
         });
     }
     function observe(session, attribute, [mode, ...paths], signal) {
-        const period = signal === 'statusCarSpeed2' ? 2000 : signal === 'statusHighVoltageBattery' ? 5000 : 10000;
+        const period = ['statusCarSpeed2', 'currentLocation', 'drivingDirection'].includes(signal) ? 2000 :
+            signal === 'statusHighVoltageBattery' ? 5000 : 10000;
         const readable = mode.includes('r');
         let notifications = 0;
         const active = () => session.active && !stopped;

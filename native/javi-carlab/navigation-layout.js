@@ -57,6 +57,10 @@ function eta() {
     const h = 150;
     return { x: toolbarLeft + 3.6, y: map.y + map.h - 16 - h, w: 334, h };
 }
+function etaTraffic(hasDelay) {
+    const card = eta(), w = 184, h = hasDelay ? 56 : 36;
+    return { x: card.x + card.w + 24 - w, y: card.y - 5 - h, w, h };
+}
 function toolbar(guiding) {
     const compact = guiding && toolbarTop + 5 * 62 + 60 + 8 > eta().y;
     return { x: toolbarLeft + (compact ? 3 : 0), y: toolbarTop, size: compact ? 54 : 60,
@@ -78,6 +82,6 @@ function visibleResults(state) {
     const offset = Math.max(0, Math.min(state.offset, Math.max(0, list.length - pageSize(state))));
     return list.slice(offset, offset + pageSize(state)).map((item, i) => Object.assign({ number: offset + i + 1 }, item));
 }
-module.exports = { panel, viewport, keyboardBounds, eta, toolbar, upperStack, pageSize, listBounds, visibleResults, searchWidth,
+module.exports = { panel, viewport, keyboardBounds, eta, etaTraffic, toolbar, upperStack, pageSize, listBounds, visibleResults, searchWidth,
     searchHeight, destinationsTop, destinationRow, destinationsPadding, maneuverHeight,
     settingsItems, settingsBounds, settingsScroll, settingsHeight, minimumPowers, powerAction, powerRows };

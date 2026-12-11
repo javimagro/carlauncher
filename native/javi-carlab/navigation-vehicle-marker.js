@@ -3,24 +3,38 @@
 const { makeLayer } = require('./vendor/kit_record');
 
 const upright = new Map();
+const grayscale = new Map();
 const size = 64;
 function navigationMarkerScale(orientation) {
     return orientation === 'heading' ? 1.26 : 1.9;
 }
 
 // Rotate the arrow's footprint around its GPS anchor before projecting the bevel.
-function paint(cv, cx, cy, bearing, night, streetArrow, scale) {
+function gray(color) {
+    let value = grayscale.get(color);
+    if (!value) {
+        const rgb = parseInt(color.slice(1), 16);
+        const light = Math.round((rgb >> 16) * .2126 + (rgb >> 8 & 255) * .7152 + (rgb & 255) * .0722);
+        value = [light, light, light, 255];
+        grayscale.set(color, value);
+    }
+    return value;
+}
+function paint(cv, cx, cy, bearing, night, streetArrow, scale, estimated) {
     const angle = bearing * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
     const tilt = streetArrow ? .33 : .81, width = streetArrow ? .69 : 1;
     const vertex = ([x, y, z = 0]) => [cx + (x * cos - y * sin) * width * scale,
         cy + ((x * sin + y * cos) * tilt - z) * scale];
     function face(points, first, second, third) {
+        if (estimated) {
+            first = gray(first); second = second && gray(second); third = third && gray(third);
+        }
         const p = points.map(vertex);
         if (p.length === 3) return cv.triangle(p, first, second || first, third || second || first);
         const colors = points.map(a => a[0] <= 0 ? first : second || first);
         for (let i = 2; i < p.length; i++) cv.triangle([p[0], p[i - 1], p[i]], colors[0], colors[i-1], colors[i]);
     }
-    function stroke(points, width, color) { cv.polyline(points.map(vertex), width * scale, color); }
+    function stroke(points, width, color) { cv.polyline(points.map(vertex), width * scale, estimated ? gray(color) : color); }
     function shadow(outline) {
         const projected = outline.map(vertex).map(([x, y]) => [x + 2 * scale, y + 3 * scale]);
         for (let i = 2; i < projected.length; i++)
@@ -58,15 +72,15 @@ function paint(cv, cx, cy, bearing, night, streetArrow, scale) {
     stroke([bevel[0],ridge], 1.6, night ? '#FFD99E' : '#FFF0BF');
 }
 
-function drawVehicleMarker(cv, x, y, bearing, night, streetArrow, scale = 1) {
-    if (bearing % 360) return paint(cv, x, y, bearing, night, streetArrow, scale);
+function drawVehicleMarker(cv, x, y, bearing, night, streetArrow, scale = 1, estimated = false) {
+    if (bearing % 360) return paint(cv, x, y, bearing, night, streetArrow, scale, estimated);
     // The upright layer is reused per perspective, illumination and size. Both
     // displays normally face forward; a panned camera keeps its exact angle.
-    const key = (streetArrow ? 'street' : 'raised') + (night ? '-night-' : '-day-') + scale;
+    const key = (streetArrow ? 'street' : 'raised') + (night ? '-night-' : '-day-') + scale + ',' + estimated;
     const side = Math.ceil(size * scale), center = side / 2;
     let layer = upright.get(key);
     if (!layer) {
-        layer = makeLayer(side, side, recorder => paint(recorder, center, center, 0, night, streetArrow, scale));
+        layer = makeLayer(side, side, recorder => paint(recorder, center, center, 0, night, streetArrow, scale, estimated));
         upright.set(key, layer);
     }
     cv.blit(layer, x - center, y - center);

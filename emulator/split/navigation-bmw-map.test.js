@@ -1133,6 +1133,40 @@ test('the current street pill sits below the vehicle and fits the street name', 
     assert(cards.some(([x, y, w, h]) => x + w / 2 === carX && y > carY && w === expectedWidth && h === 33));
 });
 
+test('the main map uses BMW heading at rest, tracks without GNSS in gray and blends into the returning fix', t => {
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    ui.state.orientation = 'north';
+    const moving = at => ({ speed: 72, heading: 90, headingSampledAt: at, speedSampledAt: at });
+    const gps = { ...moving(1000), speed: 0, location, positionSampledAt: 1000 };
+    ui.update(nav, gps, true, 1000);
+    assert.equal(ui.state.bearing, 90);
+    ui.update(nav, moving(2000), true, 2000);
+    assert(ui.state.positionEstimated && ui.state.visualLocation.longitude > location.longitude);
+    assert.equal(ui.state.location, undefined);
+    assert(ui.animating(2000));
+    const cv = new Recorder(1960, 520), triangle = cv.triangle.bind(cv), text = cv.text.bind(cv);
+    const colors = [], labels = [];
+    cv.triangle = (points, ...inks) => { colors.push(...inks.filter(Boolean)); return triangle(points, ...inks); };
+    cv.text = (label, ...args) => { labels.push(label); return text(label, ...args); };
+    drawNavigation(cv, nav, moving(2000), 1, 2000, ui);
+    assert(colors.some(c => Array.isArray(c) && c.slice(0, 3).every(v => v === c[0]) && c[0] > 80));
+    assert(!colors.includes('#FFC069'));
+    assert(!labels.some(label => String(label).includes('GPS')));
+    const estimate = ui.state.visualLocation;
+    const recovered = { latitude: estimate.latitude, longitude: estimate.longitude + .0002 };
+    const real = { ...moving(3000), location: recovered, positionSampledAt: 3000 };
+    ui.update(nav, real, true, 3000);
+    assert.equal(ui.state.positionEstimated, false);
+    assert(Math.abs(ui.state.visualLocation.longitude - estimate.longitude) < 1e-9);
+    colors.length = 0;
+    drawNavigation(cv.reset(), nav, real, 1, 3000, ui);
+    assert(colors.includes('#FFC069'));
+    ui.update(nav, real, true, 3650);
+    assert.equal(ui.state.visualLocation.longitude, recovered.longitude);
+});
+
 test('following speed changes only secondary detail at a fixed scale and manual exploration restores it', t => {
     const { markers, hits } = require('../../native/javi-carlab/navigation-scene');
     const { viewport } = require('../../native/javi-carlab/navigation-layout');

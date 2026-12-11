@@ -64,6 +64,8 @@ test('the probe reads named fields only and unsubscribes when closed', async () 
                 assert.equal(instance, 'Main_Instance');
                 return {
                     init() {}, waitUntilAvailable() {},
+                    currentLocation: { getValue: () => ({ coordinatesValid: true, heading: 141.5, status: 'ON_ROAD',
+                        latitude: 40, longitude: -3 }) },
                     rawPositionData: { getValue: () => ({
                         fixType: 'FIX_3D', utcDateTime: 'test', position: {
                             heightValid: true, coordinatesValid: true, height: { rawLengthMeter: -14 },
@@ -103,6 +105,7 @@ test('the probe reads named fields only and unsubscribes when closed', async () 
         fixType: 'FIX_3D', 'position.heightValid': true, 'position.height.rawLengthMeter': -14,
         'position.coordinatesValid': true, 'position.latitude': 40, 'position.longitude': -3
     });
+    assert.deepEqual(record('currentLocation').fields, { coordinatesValid: true, heading: 141.5, status: 'ON_ROAD' });
     assert.deepEqual(record('displayConditionHybrid').fields, { displayChargingconditionHighvoltageStorage: 0 });
     assert.equal(record('dataRangeDisplay').status, 'no-sample');
     assert.equal(record('statusCarSpeed2').phase, 'proxy');
