@@ -2,6 +2,15 @@
 
 ## POI del mapa principal
 
+Las fichas del mapa, la lista de destinos y los puntos del itinerario parten del
+resultado BMW y pueden enriquecerlo bajo demanda. El motor local consulta a
+Google Maps por nombre y coordenadas del establecimiento y a Overpass para
+los cargadores. El cruce exige proximidad y una coincidencia de nombre única,
+con una excepción para un único cargador sin nombre a menos de 25 m.
+El teléfono y la dirección BMW tienen prioridad en la presentación.
+Las fotos reutilizan el cargador y decodificador existentes. Las peticiones
+tienen propietario, límites y caché en memoria. [Detalles y cobertura](NAVEGACION-MGU21.md#información-externa-en-fichas-y-filtro-de-carga)
+
 El lector dedica doce registros por tesela a la categoría BMW 21010 de
 museos y salas de exposiciones. Presenta esa categoría en el filtro
 de museos. Antes de ordenar por distancia, el trabajador reúne las

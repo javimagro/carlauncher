@@ -7,6 +7,7 @@ const { mix } = require('./vendor/kit_canvas');
 const { map } = require('./drivehub-state');
 const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
+const { pagesForPlace } = require('./navigation-poi');
 const { poiGroupState } = require('./map-style');
 const { icon } = require('./navigation-icons');
 const assistantPanel = require('./assistant-panel');
@@ -201,11 +202,20 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         }
     }
     function list() {
-        const chargers = s.searchKind === 'chargers', parking = s.searchKind === 'parking', results = data.results || [], count = layout.pageSize(s);
+        const chargers = s.searchKind === 'chargers', parking = s.searchKind === 'parking', results = layout.searchResults(s), count = layout.pageSize(s);
+        const filter = s.chargeSearch;
         paging(results.length, count);
+        if (results.length && filter && filter.pending)
+            text('Comprobando más cargadores en OSM…', x + 121, y + h - 20, 15, p.secondary, w - 252);
         if (!results.length) {
             icon(cv, chargers ? 'chargers' : parking ? 'parking' : 'search', x + w / 2, y + 133, p.secondary, p.surface, 1.4);
-            wrap(searchMessage(data, busy, chargers, parking), x + 28, y + 190, w - 56, 21, p.secondary);
+            const limit = filter && filter.threshold + ' kW';
+            const message = filter && filter.hasCandidates && !busy ?
+                filter.pending ? 'Comprobando la potencia en OpenStreetMap…' :
+                    filter.unavailable ? 'No se ha podido completar la comprobación de potencia en OSM' :
+                        'OSM no confirma ningún cargador por encima de ' + limit :
+                searchMessage(data, busy, chargers, parking);
+            wrap(message, x + 28, y + 190, w - 56, 21, p.secondary);
             return;
         }
         results.slice(s.offset, s.offset + count).forEach((item, i) => {
@@ -299,7 +309,7 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         }
     }
     function detail() {
-        const selected = data.selected || {}, charger = selected.type === 'charger';
+        const selected = s.placeDetail || data.selected || {}, charger = selected.type === 'charger';
         text(charger ? 'Estación de carga' : 'Información del lugar', x + 20, y + 94, 18, p.secondary);
         wrap(selected.name, x + 20, y + 128, 450, 28, p.text, 2);
         const actionX = x + w - 234;
@@ -308,10 +318,10 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         button('save-destination', saved ? 'Quitar de favoritos' : 'Guardar favorito', actionX, y + 140, 214, 50, { disabled: !selected.address, size: 19 });
         if (!s.addingStop) button('add-stop', 'Añadir parada', actionX, y + 200, 214, 50, { disabled: busy || !(data.stops || []).length });
         cv.line(x + 20, y + 184, actionX - 24, y + 184, 1, p.line);
-        text('Información', x + 20, y + 218, 21, p.text, 440, true);
-        const details = selected.details || [], pages = Math.ceil(details.length / 3);
-        const page = Math.min(s.detailPage || 0, Math.max(0, pages - 1));
-        if (pages > 1) button('detail-page', 'Detalles ' + (page + 1) + '/' + pages, actionX,
+        const pages = pagesForPlace(selected, 3);
+        const page = Math.min(s.detailPage || 0, pages.length - 1);
+        text(pages[page].review ? 'Reseñas' : 'Información', x + 20, y + 218, 21, p.text, 440, true);
+        if (pages.length > 1) button('detail-page', 'Detalles ' + (page + 1) + '/' + pages.length, actionX,
             y + (s.picture !== undefined ? 402 : 291), 214, 44, { size: 18 });
         if (s.picture !== undefined) {
             cv.image(s.picture, actionX, y + 255, 214, 120);
@@ -320,10 +330,15 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         } else if (selected.pictures && selected.pictures.length > 1) {
             button('place-photo', 'Cambiar foto', actionX, y + 349, 214, 44, { size: 18 });
         }
-        if (details.length) details.slice(page * 3, page * 3 + 3).forEach((v, i) => text(v, x + 20, y + 248 + i * 26, 18, p.secondary, 450));
+        const pageContent = pages[page], factsWidth = actionX - x - 45;
+        if (pageContent.review) showReview(pageContent.review, x + 20, y + 248, factsWidth, 3);
+        else if (pageContent.facts.length) pageContent.facts.forEach((v, i) => text(v, x + 20, y + 248 + i * 26, 18, p.secondary, factsWidth));
         else text('Sin información adicional de BMW', x + 20, y + 248, 18, p.secondary);
-        if (selected.phone) text('Teléfono: ' + selected.phone, x + 20, y + 330, 19, p.text, 460);
-        if (Number.isFinite(selected.latitude)) text(selected.latitude.toFixed(5) + ', ' + selected.longitude.toFixed(5), x + 20, y + 362, 17, p.secondary);
+        if (s.picture !== undefined && (selected.googlePictures || []).includes((selected.pictures || [])[s.pictureIndex]))
+            text('Google Maps', actionX, y + 392, 14, p.secondary);
+        if (selected.phone) text('Teléfono: ' + selected.phone, x + 20, y + 352, 19, p.text, factsWidth);
+        if (Number.isFinite(selected.latitude)) text(selected.latitude.toFixed(5) + ', ' + selected.longitude.toFixed(5), x + 20, y + 380, 17, p.secondary);
+        if ((selected.reviews || []).length) button('detail-reviews', 'Reseñas', x + 317, y + 374, 135, 44, { size: 18 });
     }
     function route() {
         const active = !data.plan && nav.state === 'active' && !scene.switching(s);
@@ -377,21 +392,27 @@ function controls(cv, ui, nav, now = Date.now(), part) {
                 { primary: true, disabled: busy || !data.plan || data.status !== 'preview' });
         }
     }
+    function showReview(review, left, top, wide, lines) {
+        text(review.author + ' · ' + review.rating + '/5 · Google Maps', left, top, 17, p.secondary, wide, true);
+        wrap(review.body, left, top + 25, wide, 18, p.text, lines);
+    }
     function routePoint() {
-        const card = s.pointCard, point = card.point, d = card.detail || {};
+        const card = s.pointCard, point = card.point, d = s.placeDetail || card.detail || {};
         const left = x + 20, wide = w - 40, top = y + 71;
         const photo = s.picture !== undefined;
         const label = { origin: 'Origen del trayecto', charge: 'Estación de carga', destination: 'Destino', number: 'Parada intermedia' };
-        const facts = (d.details && d.details.length ? d.details : point.details || []).slice(0, 12);
-        if (d.phone && facts.length < 12) facts.push('Teléfono · ' + d.phone);
+        const facts = (d.details && d.details.length ? d.details : point.details || []).slice();
+        if (d.phone) facts.push('Teléfono · ' + d.phone);
         if (Number.isFinite(point.powerKw) && !facts.some(fact => /\bkw\b/i.test(fact))) facts.unshift('Potencia · ' + point.powerKw + ' kW');
-        const pages = Math.max(1, Math.ceil(facts.length / 4));
-        const page = Math.min(card.page, pages - 1);
-        card.pages = pages;
+        const pages = pagesForPlace(Object.assign({}, d, { details: facts }), 4);
+        const page = Math.min(card.page, pages.length - 1);
+        card.pages = pages.length;
+        card.reviewPage = pages.findIndex(item => item.review);
         wrap(point.name, left, top + 23, wide, 24, p.text, 2);
         text(point.categoryLabel || label[point.kind], left, top + 76, 18, p.secondary, wide);
-        if (facts.length) {
-            facts.slice(page * 4, page * 4 + 4).forEach((value, i) =>
+        if (pages[page].review) showReview(pages[page].review, left, top + 104, wide, 3);
+        else if (pages[page].facts.length) {
+            pages[page].facts.forEach((value, i) =>
                 text(value, left, top + 104 + 24 * i, 18, p.text, wide));
         } else {
             const status = card.request && !card.detail || d.status === 'loading' ? 'Consultando detalles en BMW…' :
@@ -399,8 +420,13 @@ function controls(cv, ui, nav, now = Date.now(), part) {
                     point.poiId ? 'Sin información adicional de BMW' : point.latitude.toFixed(5) + ', ' + point.longitude.toFixed(5);
             text(status, left, top + 104, 18, p.secondary, wide);
         }
-        if (photo) cv.image(s.picture, left + 52, top + 190, 236, 132);
-        if (pages > 1) button('point-page', 'Detalles ' + (page + 1) + '/' + pages, left, y + h - 63, 135, 44, { size: 17 });
+        if (photo) {
+            cv.image(s.picture, left + 52, top + 188, 236, 94);
+            if ((d.googlePictures || []).includes((d.pictures || [])[s.pictureIndex]))
+                text('Google Maps', left + 58, top + 294, 13, p.secondary);
+        }
+        if (pages.length > 1) button('point-page', 'Detalles ' + (page + 1) + '/' + pages.length, left, y + h - 63, 135, 44, { size: 17 });
+        if (card.reviewPage >= 0) button('point-reviews', 'Reseñas', left + 140, y + h - 63, 83, 44, { size: 16 });
         if (d.pictures && d.pictures.length > 1) button('place-photo', 'Foto ' + (s.pictureIndex + 1) + '/' + d.pictures.length,
             left + wide - 115, y + h - 63, 115, 44, { size: 17 });
     }

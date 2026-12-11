@@ -102,11 +102,14 @@ function listBounds(state) {
     const b = panel(state);
     return { x: b.x + 12, y: b.y + 68, w: b.w - 32, h: b.h - 92 };
 }
+function searchResults(state) {
+    return state.chargeSearch ? state.chargeSearch.results : state.controls && state.controls.results || [];
+}
 function visibleResults(state) {
-    const list = state.controls && state.controls.results || [];
+    const list = searchResults(state);
     const offset = Math.max(0, Math.min(state.offset, Math.max(0, list.length - pageSize(state))));
     return list.slice(offset, offset + pageSize(state)).map((item, i) => Object.assign({ number: offset + i + 1 }, item));
 }
-module.exports = { panel, viewport, keyboardBounds, eta, etaTraffic, etaTrafficBounds, recenter, mapOverlays, toolbar, upperStack, pageSize, listBounds, visibleResults, searchWidth,
+module.exports = { panel, viewport, keyboardBounds, eta, etaTraffic, etaTrafficBounds, recenter, mapOverlays, toolbar, upperStack, pageSize, listBounds, searchResults, visibleResults, searchWidth,
     searchHeight, destinationsTop, destinationRow, destinationsPadding, maneuverHeight,
     settingsItems, settingsBounds, settingsScroll, settingsHeight, minimumPowers, powerAction, powerRows, poiGroupAction };
