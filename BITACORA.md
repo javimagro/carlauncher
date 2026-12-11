@@ -4,6 +4,7 @@
 
 - Si el puente recibía la retirada de la ruta sin el aviso previo de fin o error, el reproductor podía quedarse activo y seguir bloqueando al mezclador. Una retirada sin confirmar tampoco habilitaba la comprobación de ausencia de ruta mientras el trabajo seguía marcado como activo.
 - La retirada cierra el reproductor de prueba cuando falta el estado terminal. Si aún no se confirma la ausencia de ruta, se mantiene la exclusividad y se espera a la siguiente lectura válida. Las regresiones cubren la limpieza del vídeo y del WAV, y comprueban que una lectura antigua o una ruta aún presente no liberan el audio.
+- En `b3465d8` pasaron 161 pruebas dirigidas en Windows y 38 en el banco PCM de Linux. Los dos módulos modificados cargaron con Node 8.16.2. Se verificaron los paquetes locales 0.2.86 y el enlace OAP con donante sintético. Sigue pendiente comprobar la retirada real en iDrive. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48854244859)
 
 ## 2026-12-11 · Llamada durante la respuesta hablada
 
