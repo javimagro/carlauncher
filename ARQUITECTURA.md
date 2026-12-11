@@ -242,13 +242,14 @@ Los paneles Carlinkit comparten geometría con la cámara y los hitboxes en `nav
 
 El modo Navegación BMW solo admite cartografía local instalada en la MGU. Para los modelos con altura, el auxiliar prioriza las hojas visibles con la cámara del mapa principal y el dibujante agrupa sus caras por fotograma sin alterar el orden de profundidad. Un giro puede renovar solo la selección 3D que alcanzó su presupuesto. El cliente conserva las mallas hasta recibir la selección de la vista vigente y usa una revisión separada de la geometría geográfica. El auxiliar prepara sus coordenadas e iluminación y el mapa principal recibe las mallas con vértices compartidos. `navigation-bmw-map.js` usa el lector regional NDS del cuadro en un proceso propio que se suspende al dejar de verse el mapa central. La perspectiva define la ventana de lectura, el recorte de superficies y la conversión inversa para arrastrar. La caché cartográfica es volátil y el grabador reutiliza los comandos de geometría mientras la vista permanece estable. El mapa principal conserva la última colocación de rótulos cuando coinciden la cámara, las fuentes y los obstáculos. La medida del texto se asocia a la vida de cada tramo BMW para reutilizarla al mover el mapa. El cálculo y el guiado siguen en BMW. La geometría activa se valida contra el destino y las previsiones ausentes se indican con guiones. [Diseño y verificación](NAVEGACION-MGU21.md).
 
-Al alejar el mapa principal se reserva primero la ventana completa de
-nivel 9. El trabajador consulta teselas de nivel 11 como respaldo en
-regiones donde falta terreno o una red principal válida. También
-conserva el respaldo si la lectura regional resulta incompleta. La
-selección de cada capa evita dibujar la misma región a dos escalas.
-La red regional se excluye del descarte de duplicados de Routing en
-las vistas cercanas.
+Al alejar el mapa principal se reserva primero la ventana regional de
+nivel 9 con respaldo de nivel 11. En la vista completa de un itinerario
+por debajo de zoom 10, se usan los niveles 7 y 9. Al acercarse, las teselas
+regionales del mismo producto y zona se vuelven a proyectar con la cámara
+nueva mientras falta red o terreno a mayor detalle. La selección de vías
+evita duplicar la representación de la región y el terreno más fino se
+pinta sobre el general. La red regional se excluye del descarte de
+duplicados de Routing en las vistas cercanas.
 
 El mapa principal conserva el terreno por producto, tesela y clase.
 La proyección identifica las teselas del panel y el auxiliar reserva

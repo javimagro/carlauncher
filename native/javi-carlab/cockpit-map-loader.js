@@ -684,7 +684,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             cancelTerrainFill();
             terrainFilledKey = undefined;
             attemptedModelView = undefined;
-            currentKeys = Array.from(new Set([].concat(...ids.map(id => tileParents(id))))).reverse();
+            const floor = layers.viewRoads ? 7 : 9;
+            currentKeys = Array.from(new Set([].concat(...ids.map(id => tileParents(id, floor))))).reverse();
         }
         details = layers;
         latestIds = ids;
@@ -733,10 +734,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         return false;
     }
 
-    function cachedRegionalLines(ids, field) {
+    function cachedRegionalLines(ids, field, floor = 9) {
         const regions = new Map(), held = new Set();
         for (const id of ids) {
-            const ancestry = tileParents(id), parent = ancestry.pop(), tile = tiles.get(parent);
+            const ancestry = tileParents(id, floor), parent = ancestry.pop(), tile = tiles.get(parent);
             if (held.has(parent) || !hasLines(tile, field)) continue;
             if (missingLineTiles.size && missingPart(ancestry, tile, field)) held.add(parent);
             if (regions.get(parent) !== false)
@@ -753,13 +754,36 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (overview) minimumLevel = 9;
         let regional = ids.filter(id => tileOrigin(id).level === regionalLevel);
         if (!regional.length && details.viewRoads && minimumLevel > 9) regional = cachedRegionalLines(ids, field);
-        if (!regional.length) return selectTiles(ids, field, minimumLevel, includeAncestors);
         const covered = new Set(regional.filter(id => hasLines(tiles.get(id), field)));
-        const detail = ids.filter(id => {
+        const detail = regional.length ? ids.filter(id => {
             const parents = tileParents(id, regionalLevel);
             return parents.length > 1 && !covered.has(parents[parents.length - 1]);
-        });
-        return Array.from(covered, id => tiles.get(id)).concat(selectTiles(detail, field, minimumLevel, includeAncestors));
+        }) : ids;
+        const selected = Array.from(covered, id => tiles.get(id))
+            .concat(selectTiles(detail, field, minimumLevel, includeAncestors));
+        if (overview || !details.viewRoads) return selected;
+        const backing = new Set(cachedRegionalLines(ids, field, 7));
+        if (!backing.size) return selected;
+        // Reproject the cached overview until the same geographic area has a replacement.
+        return Array.from(backing, id => tiles.get(id)).concat(selected.filter(tile =>
+            !backing.has(tileParents(tile.id, 7).pop())));
+    }
+
+    function selectTerrain(ids) {
+        if (ids.some(id => tileOrigin(id).level === 7)) return selectTiles(ids, 'terrain', 7, true);
+        const selected = selectTiles(ids, 'terrain', 9, true);
+        if (!details.viewRoads) return selected;
+        const backing = new Set();
+        for (const id of ids) {
+            const ancestry = tileParents(id, 7), parent = ancestry.pop(), tile = tiles.get(parent);
+            if (backing.has(parent) || !tile || !tile.terrain.length) continue;
+            const covered = ancestry.some(key => {
+                const detail = tiles.get(key), kinds = detail && detail.verifiedTerrainKinds;
+                return kinds && (kinds.has('land') || kinds.has('sea'));
+            });
+            if (!covered) backing.add(parent);
+        }
+        return selected.concat(Array.from(backing, id => tiles.get(id)));
     }
 
     function view(ids) {
@@ -810,10 +834,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         },
         terrain(ids) {
             const cached = view(ids);
-            if (!cached.terrain) {
-                const minimumLevel = ids.some(id => tileOrigin(id).level === 7) ? 7 : 9;
-                cached.terrain = selectTiles(ids, 'terrain', minimumLevel, true).sort((a, b) => a.level - b.level);
-            }
+            if (!cached.terrain) cached.terrain = selectTerrain(ids).sort((a, b) => a.level - b.level);
             return cached.terrain;
         },
         namedRoads(ids, clearJunctions) {

@@ -139,6 +139,58 @@ test('zooming in retains the regional carriageway until BMW delivers the full-de
     assert.equal(fillCount(close.zoom), 2, 'switch to the real pair without also painting the regional line');
 });
 
+test('switching from the full route to following reprojects the BMW overview until detail arrives', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const position = { latitude: 40.37, longitude: -3.69 };
+    const endpoints = [position, { latitude: 38.8408, longitude: .1057 }];
+    const viewport = require('../../native/javi-carlab/navigation-layout').viewport({ panel: 'route' });
+    const overview = fit(endpoints, viewport);
+    const following = { ...position, zoom: 13.2, viewport: map, bearing: 25, pitch: 45, perspective: true };
+    const cell = level => {
+        const scale = 180 / (2 ** level);
+        return tileId(level, Math.floor(position.longitude / scale), Math.floor(position.latitude / scale));
+    };
+    const highway = offset => ['highway', 40370000 + offset, -3713000, 40370000 + offset, -3668000];
+    const land = ['land', 40382000, -3713000, 40355000, -3713000, 40355000, -3668000, 40382000, -3668000];
+    const send = (tile, roads, terrain, version = 'test') => child.emit('message', {
+        seq: child.requests.at(-1).seq, version, tiles: [[tile, roads, terrain]]
+    });
+    const frame = zoom => {
+        const cv = new Recorder(1960, 520);
+        engine.draw(cv, false);
+        const roads = pack(styles.roadStyles(zoom, styles.day).highway.ink);
+        const words = Array.from(cv.words());
+        return { count: words.filter(word => word === roads).length, words };
+    };
+
+    engine.update(overview, true, 1000);
+    assert.ok(child.requests.at(-1).keys.includes(cell(7)));
+    send(cell(7), [highway(0)], [land]);
+    assert.equal(frame(overview.zoom).count, 1);
+
+    engine.update(following, true, 1300);
+    const request = child.requests.at(-1);
+    const detail = request.keys.find(key => key === cell(tileOrigin(key).level));
+    assert.ok(detail && tileOrigin(detail).level > 9);
+    const pending = frame(following.zoom);
+    assert.equal(engine.status().ready, true, 'the overview provides terrain and a road in the new camera');
+    assert.equal(pending.count, 1);
+    assert.ok(pending.words.includes(pack(styles.day.terrain.land)));
+    assert.ok(!pending.words.includes(pack(styles.day.terrain.sea)), 'a coarse land mask cannot classify missing coast');
+    child.emit('message', { seq: request.seq, unavailable: true });
+    assert.deepEqual(frame(following.zoom), pending, 'a failed read leaves the same map on screen');
+
+    engine.update(following, true, 6700);
+    send(detail, [highway(-1000), highway(1000)], [land]);
+    assert.equal(frame(following.zoom).count, 2, 'the detailed carriageways replace the coarse road');
+
+    engine.update(following, true, 67000);
+    send(detail, [], [], 'new-product');
+    assert.equal(frame(following.zoom).count, 0, 'a different map product cannot reuse the old coarse tile');
+    assert.equal(engine.status().ready, false);
+});
+
 test('the main map redraws when a new set of tiles is selected after the camera stops moving', t => {
     const child = worker(), engine = createBmwMap(() => {}, () => child);
     t.after(() => engine.close());

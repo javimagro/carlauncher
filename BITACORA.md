@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · continuidad de itinerario a seguimiento
+
+- Al pasar de zoom 7 al seguimiento, el cambio de ventana dejaba de seleccionar la cartografía regional de nivel 7 antes de recibir las calles de detalle. La caché conserva ahora esa cobertura del mismo producto y el mapa la dibuja con la nueva cámara. Una lectura fallida mantiene el encuadre y un cambio de producto invalida el respaldo.
+- En València, durante una espera inducida, el mapa pasó de emitir cero palabras de dibujo a 7.854. Se revisó el resultado en ambos temas con cartografía BMW. Al llegar el detalle, la imagen de día coincidió píxel a píxel con la referencia. Queda probar el paso de un itinerario real al seguimiento en el i4. [Método y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-de-itinerario-a-seguimiento).
+
 ## Mapa principal · nombres de ciudades en la vista de itinerario
 
 - La lectura regional recorre los dieciséis sectores de nombres de cada tesela de nivel 7 y adapta el zoom de los nombres según el nivel y la población de BMW. Con la cartografía E19, se revisaron las capturas de València–Murcia y Dénia–Palma en ambos temas. El lector Linux del cambio anterior verificó en QEMU el índice y la tesela BMW de nivel 7. [Escenas y controles](MAP_RENDERING_QUALITY_TRACKER.md#nombres-regionales-a-escala-de-itinerario).

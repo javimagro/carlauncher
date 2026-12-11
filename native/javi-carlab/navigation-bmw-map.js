@@ -169,7 +169,7 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
         // cover until the matching class from this tile is available.
         // A regional member can contain only its own part of the land mask.
         // The large overview paints water from the actual BMW mesh.
-        if (zoom >= minimumZoom && !preserveCover) strip(tile.corners, colors.sea);
+        if (tile.level > 7 && zoom >= minimumZoom && !preserveCover) strip(tile.corners, colors.sea);
         for (const mesh of layers[i].ground) {
             if (preserveCover && mesh.kind === 'land') continue;
             if (!projection.overlaps(mesh.bounds)) continue;
@@ -444,9 +444,10 @@ function createBmwMap(invalidate, start) {
                     if (groundRecording) groundRecording.reset();
                     else groundRecording = new Recorder(map.x + map.w, map.y + map.h);
                     groundRecording.clip(area.x, area.y, area.w, area.h);
-                    const background = zoom < minimumZoom ? colors.overviewBackground : colors.terrain.land;
-                    groundRecording.fillRect(area.x, area.y, area.w, area.h, background);
                     const groundTiles = source.terrain(tiles);
+                    const overview = zoom < minimumZoom || groundTiles.length && groundTiles.every(tile => tile.level === 7);
+                    groundRecording.fillRect(area.x, area.y, area.w, area.h,
+                        overview ? colors.overviewBackground : colors.terrain.land);
                     const terrain = drawMapTerrain(groundRecording, boundedProjection, groundTiles, vegetation(groundTiles),
                         colors.terrain, zoom, terrainScratch);
                     if (camera.perspective) drawMapRelief(groundRecording, area, projection, source.relief(), colors.relief);

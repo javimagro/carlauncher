@@ -411,7 +411,7 @@ comprobar.
 | Continuidad de nombres entre ventanas | Reproducida y corregida en PC | La consulta parcial del mismo producto conserva nombres y escudos de vías que siguen en pantalla. El límite de caché y el cambio de producto se comprobaron por separado. Pendiente presentación en la MGU. |
 | Continuidad de las calles de Routing | Verificada en PC con cartografía BMW y fallo inyectado | Se conservan los miembros válidos, se distingue la ausencia confirmada y se reintenta la lectura incompleta. Pendiente presentación en la MGU. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
-| Continuidad del terreno al acercar el mapa | Reproducida y corregida en PC | La caché incorpora la superficie que faltaba y conserva las clases recibidas durante nuevas lecturas de la ventana. Pendiente la cadencia en la MGU. |
+| Continuidad del terreno al acercar el mapa | Reproducida y corregida en PC | La caché conserva la cobertura válida al estrechar la ventana y al pasar del itinerario al seguimiento. Pendiente la cadencia en la MGU. |
 | Tráfico real y alternativa | Resumen validado en simulador y catálogo, pendiente en el i4 | La tarjeta distingue retención y atasco cuando `Routing2` los comunica para el tramo activo. La asociación de los intervalos al trazado y las geometrías alternativas siguen pendientes. |
 | Continuidad del guiado con avisos incompatibles | Reproducida y corregida en PC | Se descarta el aviso de otra ruta, se conserva la llegada vigente y se espera la geometría correcta al recalcular. Pendiente observación en la MGU. |
 | Rendimiento central y ciclo gráfico | Verificado en PC, pendiente en MGU | Las vías reutilizan sus vértices proyectados y conservan el recorte. El tiempo de GPU, IPC y presentación sigue por medir en el i4. |
@@ -2560,6 +2560,37 @@ El ELF se ejecutó en Linux x86-64 bajo QEMU. Leyó la entrada de índice
 BMD de esa tesela, conservados en un contenedor local ZV-zstd reducido.
 En el i4 queda comprobar el catálogo activo y la continuidad al pasar
 de vista completa a seguimiento en un itinerario largo.
+
+#### Continuidad de itinerario a seguimiento
+
+Al pasar de la cámara de itinerario a zoom 7 a la de seguimiento a
+13,2, la selección perdía la tesela de nivel 7 aunque su geometría se
+conservaba en caché. El nuevo encuadre no producía mapa hasta obtener la
+respuesta de detalle. Ahora incluye antecesores del mismo producto y
+reproyecta los que cubren la nueva ventana. Cada capa de línea cede
+su sitio al detalle disponible de esa región. El terreno regional se
+queda debajo de las capas detalladas hasta que hay una máscara más fina.
+La máscara regional conserva el fondo neutro donde faltan datos.
+
+La regresión reproduce la transición en perspectiva, el fallo de una
+lectura, la llegada de dos calzadas y la sustitución del producto. Pasan
+las 190 pruebas de los tres módulos cartográficos verificados, las 927
+pruebas de la suite completa y la sintaxis y carga en Node 8.16.2.
+
+En la reproducción de València se ejecutó el trabajador de producción
+con el miembro E19 y catálogo de ensayo en PC. La transición de cámara
+usó el encuadre de itinerario València–Murcia a zoom 7 y el seguimiento
+en València a 13,2, con 23° de rumbo y 52° de inclinación. Se retuvo la
+petición nueva de detalle para capturar el estado intermedio. El mapa
+anterior emitía cero palabras y la variante emitió 7.854. Tras la
+respuesta, ambos emitieron 176.786 palabras y la captura de día
+coincidió píxel a píxel. También se revisó el estado intermedio y final
+de noche. Una pasada de 100 giros pequeños tras 15 fotogramas de
+calentamiento situó el p95 local de preparación y dibujo en 29,94 ms
+antes y 28,62 ms con el cambio. La prueba no mide presentación en GPU ni
+cadencia de la MGU. La comprobación física requiere abrir un itinerario
+largo con cobertura BMW, iniciar el guiado y observar el encuadre hasta
+que entre el detalle de seguimiento.
 
 #### Nombres regionales a escala de itinerario
 
