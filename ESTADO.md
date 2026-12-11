@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.86
+
+- La tarjeta ETA del mapa BMW muestra Llegada, Distancia y Batería en tres columnas. Conserva el tamaño y las zonas táctiles. La batería usa la previsión de BMW cuando está disponible.
+- Incluye la brújula facetada del mapa principal, los ajustes de destinos y puntos de interés y los cambios de Tiempo integrados desde 0.2.85. La presentación y el toque se han revisado en el simulador. Pendiente comprobarlos en el i4.
+
 ## Versión de prueba 0.2.85
 
 - Nuevos avisos de retención y radar en el mapa BMW principal, con las previsiones de llegada separadas. La velocidad actual y el límite tienen el mismo diámetro.
