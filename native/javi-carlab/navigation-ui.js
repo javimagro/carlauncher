@@ -10,7 +10,8 @@ const { panels: panelMotion } = require('./panel-motion');
 const { dropImage } = require('./vendor/kit_record');
 const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
-const { mapPoiQueryZoom } = require('./map-style');
+const { mapPoiQueryZoom, poiFilters, poiVisible } = require('./map-style');
+const poiCategories = Object.keys(poiFilters);
 const { loadHistory, remember, suggest } = require('./navigation-suggestions');
 const { distance } = require('./navigation-model');
 const assistantPanel = require('./assistant-panel');
@@ -45,9 +46,9 @@ function createNavigationUI(options, invalidate) {
     const state = { panel: 'none', query: '', cursor: 0, searchKind: 'text', keyboard: false, keyboardNumbers: false, focus: -1, offset: 0, buttons: [],
         camera: null, follow: true, drivingDetailReduction: 0, orientation: 'perspective', theme: 'auto', markerStyle: null, settingsOffset: 0, recent: [], favorites: [], suggestions: [],
         quickDestinations: [], savedTab: 'recent',
-        preferences: { charging: true, arrival: 10, minPower: 50, tolls: true, motorways: true,
-            'poi-charger': true, 'poi-parking': true, 'poi-fuel': true, 'poi-poi': true }, nav: null, controls: null,
+        preferences: { charging: true, arrival: 10, minPower: 50, tolls: true, motorways: true }, nav: null, controls: null,
         stack: [], routePage: 'summary', addingStop: false };
+    for (const type of poiCategories) state.preferences['poi-' + type] = true;
     let gesture, knob, press = false, tilt, request = 0, pending = 0, deadline = 0, on = false, closed = false, saving = false, saveAgain = false;
     let loadedState = !options.navigationFile, changedTheme = false, changedOrientation = false;
     let closeWrite, finishClose;
@@ -234,8 +235,8 @@ function createNavigationUI(options, invalidate) {
                 if (!on) viewPitch = cameraPitch(state.orientation);
             }
             if (saved.preferences) Object.keys(state.preferences).forEach((key) => {
-                const value = saved.preferences[key];
                 if (Object.prototype.hasOwnProperty.call(savedPreferences, key)) return;
+                const value = key.startsWith('poi-') ? poiVisible(key.slice(4), saved.preferences) : saved.preferences[key];
                 if (validPreference(key, value)) {
                     state.preferences[key] = savedPreferences[key] = value;
                 }
@@ -254,7 +255,7 @@ function createNavigationUI(options, invalidate) {
         if (saving || !loadedState) { saveAgain = true; return; }
         saving = true;
         const content = JSON.stringify({ recent: state.recent, favorites: state.favorites, destinationHistory,
-            theme: state.theme, markerStyle: state.markerStyle, orientation: state.orientation, preferences: savedPreferences });
+            theme: state.theme, markerStyle: state.markerStyle, orientation: state.orientation, preferences: preferencesToSave() });
         function done(error) {
             saving = false;
             if (error && !closed) notify('No se han podido guardar los ajustes y destinos', 'error');
@@ -274,6 +275,15 @@ function createNavigationUI(options, invalidate) {
             if (error) done(error); else replace(0);
         });
     }
+    function preferencesToSave() {
+        const preferences = Object.assign({}, savedPreferences);
+        for (const type of poiCategories) {
+            const key = 'poi-' + type;
+            preferences[key] = state.preferences[key];
+        }
+        return preferences;
+    }
+
     function setPreference(key, value) {
         if (!Object.prototype.hasOwnProperty.call(state.preferences, key)) return false;
         if (!validPreference(key, value)) return false;
@@ -548,6 +558,7 @@ function createNavigationUI(options, invalidate) {
             if (typeof state.preferences[key] === 'boolean') setPreference(key, !state.preferences[key]);
         }
         const keepFocus = id.indexOf('itinerary:') === 0 || id.indexOf('key:') === 0 || id.indexOf('pref:') === 0 || id.indexOf('result:') === 0 ||
+            id.startsWith(layout.powerAction) ||
             ['erase', 'clear', 'cursor-left', 'cursor-right', 'numbers', 'arrival-up', 'arrival-down', 'zoom-in', 'zoom-out', 'orientation', 'theme', 'save-destination'].includes(id);
         state.focus = keepFocus ? id : id === 'back' ? state.focus :
             ['search', 'add-stop-search'].includes(id) && state.panel === 'suggestions' ? 'query' : -1;
@@ -820,7 +831,7 @@ function createNavigationUI(options, invalidate) {
                 if (t === 1) zoomMotion = undefined;
                 else coverageZoom = Math.min(zoomMotion.from, zoomMotion.target);
             }
-            const showPois = state.panel === 'none' && Object.keys(scene.poiTypes).some(type => state.preferences['poi-' + type]);
+            const showPois = state.panel === 'none' && poiCategories.some(type => state.preferences['poi-' + type]);
             tiles.update(state.camera, on, now, coverageZoom, showPois);
         },
         touch(phase, x, y) {
