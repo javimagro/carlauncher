@@ -582,6 +582,41 @@ test('main terrain recovers classes omitted by the worker budget and keeps them 
     assert.equal(complete.find(mesh => mesh.kind === 'protected').points.length, protectedArea.points.length);
 });
 
+test('an unreadable BMD line group is retried instead of being cached as empty', async t => {
+    const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const root = await mkdtemp(join(tmpdir(), 'bmw-bmd-lines-'));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    const product = join(root, 'AMD_TEST'), dir = join(product, 'ME__');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(product, 'ROOT.NDS'), '');
+    await writeFile(join(dir, '0ME__TEST.NDS'), '');
+    const id = tileId(11, 0, 441);
+    const index = Buffer.from(`11\t${id}\t1\t1\tE19/NHE19EI9.NDS\n`);
+    const valid = Buffer.from([0x40, 0, 0, 0, 5, 0, 0]);
+    let calls = 0;
+    const read = createSource({ root, exec: (_, args, options, done) => {
+        if (args[0] === 'index') return done(null, index);
+        assert.equal(args[0], 'tiles');
+        calls++;
+        const body = calls === 1 ? valid.subarray(0, -1) : valid;
+        const header = Buffer.alloc(8);
+        header.writeInt32LE(id);
+        header.writeUInt32LE(body.length, 4);
+        done(null, Buffer.concat([header, body]));
+    } });
+    const layers = { viewRoads: true };
+    const first = await read([id], layers);
+    assert.equal(first.incomplete, true);
+    assert.deepEqual(first.incompleteLineTiles, [id]);
+    const second = await read([id], layers);
+    assert.equal(second.incomplete, false);
+    assert.deepEqual(second.tiles.find(([key]) => key === id)[1].roads, []);
+    await read([id], layers);
+    assert.equal(calls, 2, 'only a verified empty tile is cached');
+});
+
 test('a malformed BMD terrain member remains retryable alongside usable terrain in the other member', async t => {
     const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
     const { tmpdir } = require('node:os');
@@ -709,6 +744,40 @@ test('an auxiliary line keeps its own regional fallback until the detailed line 
     assert.deepEqual(loader.ferries(window).map(line => line.nameKey), ['ferry-detail']);
     assert.deepEqual(loader.watercourses(window).map(line => line.nameKey), ['watercourse-detail']);
     assert.deepEqual(loader.railways(window).map(line => line.nameKey), ['rail-detail']);
+});
+
+test('an unfinished line read never creates a gap in the regional ferry', t => {
+    const peer = new EventEmitter(), requests = [];
+    peer.send = request => requests.push(request);
+    peer.kill = () => {};
+    const loader = createMapLoader({ start: () => peer });
+    t.after(() => loader.close());
+    const coarse = tileId(9, 0, 110), port = tileId(11, 0, 441), offshore = tileId(11, 1, 441);
+    const window = [offshore, port], layers = { viewRoads: true };
+    const completeFerry = ['ferry', 38800000, 30000, 38800000, 165000, ['regional']];
+    const offshoreFerry = ['ferry', 38800000, 87890, 38800000, 165000, ['offshore']];
+    const portFerry = ['ferry', 38800000, 30000, 38800000, 87890, ['port']];
+    const water = ['watercourse', 38835000, 100000, 38840000, 140000, ['east']];
+    const send = (tiles, incompleteLineTiles) => peer.emit('message', {
+        seq: requests.at(-1).seq, version: 'test', tiles,
+        incomplete: !!incompleteLineTiles, incompleteTiles: incompleteLineTiles, incompleteLineTiles
+    });
+    loader.update([coarse], 1000, layers);
+    send([[coarse, [completeFerry, water], []]]);
+    loader.update(window, 1300, layers);
+    send([[offshore, [offshoreFerry, water], []]], [port]);
+    assert.deepEqual(loader.ferries(window).map(line => line.nameKey), ['regional']);
+    assert.equal(loader.watercourses(window)[0].nameKey, 'east');
+    assert.equal(loader.watercourses(window)[0].points[0], loader.watercourses([offshore])[0].points[0],
+        'a line outside the incomplete cell can use the detailed geometry');
+
+    loader.update(window, 6600, layers);
+    send([[offshore, [offshoreFerry, water], []], [port, [portFerry], []]]);
+    const ferry = () => loader.ferries(window).map(line => line.nameKey);
+    assert.deepEqual(ferry(), ['offshore', 'port']);
+    loader.update(window, 67000, layers);
+    send([[offshore, [offshoreFerry, water], []]], [port]);
+    assert.deepEqual(ferry(), ['offshore', 'port'], 'an already complete cached port tile still closes the gap');
 });
 
 test('detailed terrain can coexist with roads from a coarser tile', t => {

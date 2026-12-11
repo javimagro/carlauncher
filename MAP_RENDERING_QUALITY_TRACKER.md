@@ -3235,6 +3235,35 @@ las dos variantes dibujaron 966 y coincidieron píxel a píxel en ambos
 temas. Las medidas cuentan órdenes, sin atribuirles tiempos de GPU
 ni de presentación en la unidad.
 
+#### Continuidad al recibir una ventana incompleta
+
+En Dénia quedó sin leer la tesela de detalle `134384259`. La copia
+regional y una segunda lectura íntegra sitúan en esa tesela los
+cuatro tramos de salida del puerto. La capa de ferris abandonaba el
+nivel regional al recibir una tesela de mar de la misma región y
+quedaba un corte cerca de tierra. El lector ahora distingue una
+lectura lineal incompleta de un problema exclusivo de terreno.
+Si falla el decodificador de líneas, esa respuesta no se guarda
+como una tesela vacía confirmada.
+
+El cargador conserva la capa regional si una de sus líneas atraviesa
+una tesela de detalle pendiente cuya geometría no está confirmada.
+Conmuta la capa por región para evitar superponer trazados de dos
+niveles que tienen distinta simplificación. Las capas que no cruzan
+la tesela pendiente pueden usar el detalle. Si ya hay detalle
+completo en caché, un nuevo error de lectura no lo degrada. La
+comprobación geométrica se ejecuta al reconstruir la selección de
+teselas, solo si hay una lectura incompleta.
+
+Con cartografía BMW de Dénia, la entrega incompleta reducía los
+trazos de ferri de 184 a 129. El candidato conserva 184 en esa fase.
+Tras reponer la tesela con una lectura válida, los dos dibujos
+emiten 180 trazos y coinciden píxel a píxel, de día y de noche.
+La regresión cubre el error en el lector, el relevo de la capa y
+una segunda lectura parcial con la tesela ya en caché. Los datos
+proceden del lector de producción y la presentación se comprobó
+en el simulador de PC. Falta verificar el mismo escenario en el i4.
+
 ### Localidades en la vista regional
 
 En Europe JOY 2026-4 E19, los bloques BMD de atributo `0x96` con

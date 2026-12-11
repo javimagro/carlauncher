@@ -568,7 +568,8 @@ if (require.main === module && typeof process.send === 'function') {
             const knownRoads = request.knownRoads && request.knownRoads.version === result.version ? request.knownRoads.entries : undefined;
             if (process.connected) process.send(Object.assign({ seq: request.seq,
                 tiles: viewRoads ? roadPayload(tiles, knownRoads) : tiles, version: result.version,
-                incomplete: result.incomplete, incompleteTiles: result.incompleteTiles },
+                incomplete: result.incomplete, incompleteTiles: result.incompleteTiles,
+                incompleteLineTiles: result.incompleteLineTiles },
             modelPayload(result, request.modelPackets), reliefPayload(result, request.knownRelief), progress));
             nextRouting = viewRoads && request.keys.some(key => tileOrigin(key).level >= 13) ?
                 { seq: request.seq, keys: request.keys, result, centre, numbersOnly: request.roadNumbersOnly === true,
