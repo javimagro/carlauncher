@@ -65,7 +65,7 @@ function faceColor(face, palette, colors) {
     return color;
 }
 
-function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette, roofOnly = false) {
+function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette, roofOnly = false, change) {
     const visible = [];
     let colors = meshColors.get(palette);
     if (!colors) {
@@ -74,6 +74,7 @@ function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette, roofOn
     }
     const left = area.x, right = left + area.w, top = area.y, bottom = top + area.h;
     for (const mesh of meshes) {
+        const fading = change && change.meshes.has(mesh);
         const screenPoints = mesh.points.map(point => projection.elevated(point, roofOnly ? 0 : point.elevation - baseHeight));
         for (const face of mesh.faces) {
             if (roofOnly && !face.roof) continue;
@@ -82,11 +83,12 @@ function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette, roofOn
                 Math.max(a[1], b[1], c[1]) < top || Math.min(a[1], b[1], c[1]) > bottom) continue;
             // Degenerate projected faces and subpixel triangles add no detail.
             if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) < 0.5) continue;
-            visible.push({ a, b, c, color: faceColor(face, palette, colors), distance: a[2] + b[2] + c[2] });
+            visible.push({ a, b, c, color: faceColor(face, palette, colors), distance: a[2] + b[2] + c[2], fading });
         }
     }
     visible.sort((a, b) => a.distance - b.distance);
-    cv.solidTriangles(visible);
+    if (change) change.setOpacity = cv.animatableSolidTriangles(visible);
+    else cv.solidTriangles(visible);
     return visible.length;
 }
 

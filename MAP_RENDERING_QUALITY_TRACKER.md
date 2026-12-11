@@ -1951,8 +1951,42 @@ Medición en PC con Node 8.16.2. Se alternaron las dos selecciones
 200 veces por variante después del calentamiento. Los tiempos
 reflejan decodificación, con dispersión en el sistema Windows.
 La lectura del auxiliar y la presentación en la MGU requieren
-mediciones independientes. Sigue pendiente suavizar la sustitución
-de figuras cuyo paquete sí cambia.
+mediciones independientes.
+
+### Fundido de las mallas al renovar la vista
+
+La selección de edificios BMW se podía sustituir de golpe tras recibir
+una respuesta durante un giro. La identidad recuperada de cada paquete
+permite conservar su opacidad si está en las dos selecciones.
+
+Las mallas que salen pierden opacidad durante 120 ms. Cuando llegan a
+cero, se cambia al conjunto validado y las figuras nuevas ganan
+opacidad en otros 120 ms. Si solo cambia uno de los lados, se usa una
+fase. Así se mantiene el orden de profundidad habitual y el máximo de
+caras de una sola selección en el Renderer. Una respuesta adicional
+vigente queda disponible para la siguiente transición. Sigue vigente
+el fundido al cruzar el umbral de zoom.
+
+En un encuadre fijo, la grabación de la fase actual se conserva. Los
+fotogramas intermedios actualizan los bytes de opacidad de las tres
+esquinas de las caras afectadas. Las coordenadas, la profundidad y los
+colores de las otras caras se mantienen. La selección final vuelve a
+la opacidad completa sin volver a proyectarla.
+
+En un replay de Node 8.16.2 con selecciones del lector BMW real,
+se mantuvo fija la cámara intermedia de cada giro y se cotejaron
+cinco instantes con la sustitución inmediata. La imagen final usa
+exactamente las mismas órdenes. En los instantes de 60, 180 y
+240 ms se reutilizaron los triángulos ya proyectados.
+
+| Vista | Mallas comunes | Caras de salida afectadas / visibles | Caras de entrada afectadas / visibles |
+| --- | ---: | ---: | ---: |
+| Palau de la Música | 3 | 147 / 1.658 | 524 / 2.035 |
+| Estació del Nord | 4 | 262 / 2.487 | 444 / 2.669 |
+
+La comparación `fundido-renovacion-mallas-palau.png` usa terreno
+y mallas BMW fijos. Queda verificar la transición y la cadencia
+del Renderer con el i4 en uso.
 
 ### Preparación de las mallas en el auxiliar
 

@@ -1648,14 +1648,15 @@ test('BMW map draws first and fades the verified roofs on arrival and across zoo
     }
 });
 
-test('a fresh BMW selection with identical model packets keeps its stationary recording', (t) => {
+test('BMW model refresh retains identical geometry and fades only the replacement', (t) => {
     const child = worker(), bmw = createBmwMap(() => {}, () => child);
     t.after(() => bmw.close());
     const cv = new Recorder(1960, 520), camera = { ...location, zoom: streetZoom, perspective: false, bearing: 0 };
     const { packModelMeshes } = require('../../native/javi-carlab/navigation-model-packet');
     const east = Math.round(location.longitude / degrees), north = Math.round(location.latitude / degrees);
-    const models = packModelMeshes([{ points: [[east, north, 1700], [east + 3000, north, 1700],
-        [east, north + 3000, 1700]], indices: [0, 1, 2] }]);
+    const body = offset => ({ points: [[east + offset, north, 1700], [east + offset + 3000, north, 1700],
+        [east + offset, north + 3000, 1700]], indices: [0, 1, 2] });
+    const models = packModelMeshes([body(0), body(5000)]);
     bmw.update(camera, true, 0);
     deliver(child);
     bmw.draw(cv, false, 0);
@@ -1675,6 +1676,30 @@ test('a fresh BMW selection with identical model packets keeps its stationary re
     bmw.draw(cv.reset(), false, 1310);
     assert.deepEqual(cv.words(), previous);
     assert.equal(triangles.mock.callCount(), 0, 'an unchanged selection does not project the same triangles again');
+
+    bmw.update(camera, true, 2200);
+    const replacement = child.requests.at(-1);
+    assert.equal(replacement.modelsOnly, true);
+    bmw.draw(cv.reset(), false, 2200);
+    child.emit('message', { seq: replacement.seq, version: 'test', modelRefresh: true,
+        models: packModelMeshes([body(0), body(-5000)]), modelsLimited: true, modelSignature: 'changed-building' });
+    const roofRgb = pack([232, 237, 239, 0]) >>> 8;
+    function roofOpacities(at) {
+        bmw.draw(cv.reset(), false, at);
+        const colors = Array.from(cv.words()).filter(word => word >>> 8 === roofRgb);
+        assert.equal(colors.length, 6, 'each frame draws the shared roof and exactly one of the changing roofs');
+        return [colors[0] & 255, colors[3] & 255].sort((a, b) => a - b);
+    }
+    assert.deepEqual(roofOpacities(2210), [255, 255]);
+    const recorded = triangles.mock.callCount();
+    assert.deepEqual(roofOpacities(2270), [128, 255]);
+    assert.equal(triangles.mock.callCount(), recorded, 'fading out updates colors without reprojecting');
+    assert.deepEqual(roofOpacities(2330), [0, 255]);
+    assert.equal(triangles.mock.callCount(), recorded + 1, 'projects the incoming selection at the swap');
+    assert.deepEqual(roofOpacities(2390), [128, 255]);
+    assert.deepEqual(roofOpacities(2450), [255, 255]);
+    assert.equal(triangles.mock.callCount(), recorded + 1, 'the completed fade reuses the incoming recording');
+    assert.equal(bmw.animating(), false);
 });
 
 test('BMW map prepares while AA is visible and draws on the first frame after switching', async (t) => {

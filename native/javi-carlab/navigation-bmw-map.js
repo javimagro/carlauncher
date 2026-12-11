@@ -230,13 +230,50 @@ function newModelView(previous, camera) {
     return Math.hypot(dx, y - previousY) * Math.pow(2, camera.zoom) >= 96;
 }
 
+function createModelPresentation() {
+    let current = [], replacement, firstModelSince;
+    const half = modelFadeMs / 2;
+    function select(models, visible, now) {
+        if (!visible) {
+            current = models;
+            replacement = firstModelSince = undefined;
+        } else {
+            if (replacement && now >= replacement.end) {
+                current = replacement.next;
+                replacement = undefined;
+            }
+            if (!replacement && current !== models) {
+                if (!current.length) {
+                    if (models.length) firstModelSince = now;
+                    current = models;
+                } else {
+                    const outgoing = new Set(current.filter(mesh => !models.includes(mesh)));
+                    const incoming = new Set(models.filter(mesh => !current.includes(mesh)));
+                    if (outgoing.size || incoming.size) {
+                        const swap = now + (outgoing.size ? half : 0);
+                        replacement = { next: models, outgoing, incoming, swap, end: swap + (incoming.size ? half : 0) };
+                    } else current = models;
+                }
+            }
+        }
+        if (firstModelSince !== undefined && now - firstModelSince >= modelFadeMs) firstModelSince = undefined;
+        const opacity = firstModelSince === undefined ? 1 : smoothFade((now - firstModelSince) / modelFadeMs);
+        if (!replacement) return { meshes: current, opacity };
+        const leaving = now < replacement.swap;
+        return { meshes: leaving ? current : replacement.next, opacity,
+            fading: leaving ? replacement.outgoing : replacement.incoming,
+            changedOpacity: smoothFade((leaving ? replacement.swap - now : now - replacement.swap) / half) };
+    }
+    return { select, moving: onScreen => !!replacement || onScreen && firstModelSince !== undefined };
+}
+
 function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
     const terrainScratch = { ground: [0, 0], vertices: [], screen: [], clipGround: [[0, 0], [0, 0], [0, 0]] };
     let vegetation = createVegetation();
     let recording;
-    let rawModels, acceptedModels, recordedBuildings, referenceModelCamera, modelFadeSince, setModelAlpha;
-    let buildings = [], modelView = 0;
+    let rawModels, acceptedModels, recordedBuildings, recordedFade, referenceModelCamera, setModelAlpha, setReplacementAlpha;
+    let buildings = [], modelView = 0, presentation = createModelPresentation();
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
     let camera, projection, window, level, windowKey, tileKey, tiles, viewPriority, priorityKey, renderKey, nextReadAt = 0, active = false;
     let ready = false, hasDrawnMap = false, regional = false;
@@ -253,8 +290,9 @@ function createBmwMap(invalidate, start) {
         windowKey = tileKey = renderKey = tiles = viewPriority = priorityKey = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
-        rawModels = acceptedModels = recordedBuildings = referenceModelCamera = modelFadeSince = setModelAlpha = undefined;
+        rawModels = acceptedModels = recordedBuildings = recordedFade = referenceModelCamera = setModelAlpha = setReplacementAlpha = undefined;
         buildings = [];
+        presentation = createModelPresentation();
         rawNames = namesTerrain = surfaceNames = labelTiles = labelCoverage = undefined;
     }
     function prepare(next, now, widestZoom, showPois) {
@@ -322,15 +360,20 @@ function createBmwMap(invalidate, start) {
             models, modelCamera, modelView: models ? modelView : undefined,
             relief: detailed && camera.perspective ? reliefKeys(tiles, zoom) : undefined });
     }
-    function recordModels(palette, roofOnly) {
+    function recordModels(palette, roofOnly, modelFrame) {
         const setAlpha = recording.animatableAlpha();
-        if (drawMapMeshes(recording, area, projection, buildings, 0, palette, roofOnly)) setModelAlpha = setAlpha;
+        const change = modelFrame.fading && { meshes: modelFrame.fading };
+        if (drawMapMeshes(recording, area, projection, modelFrame.meshes, 0, palette, roofOnly, change)) setModelAlpha = setAlpha;
+        setReplacementAlpha = change && change.setOpacity;
         recording.alpha(1);
     }
     return {
         update(next, visible, now = Date.now(), widestZoom, showPois = true) {
             const shown = !!(visible && next && next.zoom >= minimumZoom);
-            if (active && !shown) source.hideView();
+            if (active && !shown) {
+                source.hideView();
+                presentation.select(buildings, false, now);
+            }
             active = shown;
             if (active) prepare(next, now, widestZoom, showPois);
             else camera = visible ? next : undefined;
@@ -338,9 +381,8 @@ function createBmwMap(invalidate, start) {
         prefetch(next, now) {
             if (!active && next.zoom >= minimumZoom) prepare(next, now);
         },
-        animating(now) {
-            return active && ready && !!setModelAlpha && modelFadeSince !== undefined &&
-                now - modelFadeSince < modelFadeMs;
+        animating() {
+            return active && ready && presentation.moving(!!setModelAlpha);
         },
         draw(cv, night, now = Date.now()) {
             if (!active) return;
@@ -351,18 +393,21 @@ function createBmwMap(invalidate, start) {
                     const prepared = unpackModelMeshes(models, acceptedModels, buildings);
                     if (prepared) {
                         acceptedModels = models;
-                        if (!buildings.length && prepared.length) modelFadeSince = now;
-                        if (!prepared.length) modelFadeSince = undefined;
                         if (buildings.length !== prepared.length || prepared.some((mesh, i) => mesh !== buildings[i]))
                             buildings = prepared;
                     }
                     rawModels = models;
                 }
             }
+            const modelFrame = presentation.select(buildings, zoom > buildingZoom, now);
+            if (!modelFrame.fading && recordedFade && modelFrame.meshes === recordedBuildings) {
+                if (setReplacementAlpha) setReplacementAlpha(1);
+                recordedFade = setReplacementAlpha = undefined;
+            }
             const key = windowKey + ':' + labelCoverage + ':' + source.revision() + ':' + night;
-            if (key !== renderKey || buildings !== recordedBuildings) {
-                const colors = night ? dark : day, showModels = buildings.length && zoom > buildingZoom;
-                setModelAlpha = undefined;
+            if (key !== renderKey || modelFrame.meshes !== recordedBuildings || modelFrame.fading !== recordedFade) {
+                const colors = night ? dark : day, showModels = modelFrame.meshes.length && zoom > buildingZoom;
+                setModelAlpha = setReplacementAlpha = undefined;
                 if (recording) recording.reset(); else recording = new Recorder(map.x + map.w, map.y + map.h);
                 recording.clip(area.x, area.y, area.w, area.h);
                 recording.fillRect(area.x, area.y, area.w, area.h, colors.terrain.land);
@@ -370,7 +415,7 @@ function createBmwMap(invalidate, start) {
                 const groundTiles = source.terrain(tiles);
                 const terrain = drawMapTerrain(recording, boundedProjection, groundTiles, vegetation(groundTiles), colors.terrain, zoom, terrainScratch);
                 if (camera.perspective) drawMapRelief(recording, area, projection, source.relief(), colors.relief);
-                if (showModels && !camera.perspective) recordModels(colors.buildings, true);
+                if (showModels && !camera.perspective) recordModels(colors.buildings, true, modelFrame);
                 const streamStyle = watercourseStyle(zoom, colors);
                 const watercourses = streamStyle &&
                     drawMapWatercourses(recording, area, boundedProjection, source.watercourses(tiles), streamStyle);
@@ -386,7 +431,7 @@ function createBmwMap(invalidate, start) {
                 const roads = drawMapRoads(recording, area, boundedProjection, source.roads(tiles), styles, crossings, directionInk) ||
                     drawMapRoads(recording, area, boundedProjection, source.roads(tiles, true), styles, crossings, directionInk);
                 ready = terrain || roads || ferries || !!railways || !!watercourses || !!canals;
-                if (ready && showModels && camera.perspective) recordModels(colors.buildings, false);
+                if (ready && showModels && camera.perspective) recordModels(colors.buildings, false, modelFrame);
                 if (ready && camera.perspective) {
                     // The far ground gets a soft atmospheric tint. The route,
                     // vehicle and controls are drawn afterwards at full contrast.
@@ -396,11 +441,13 @@ function createBmwMap(invalidate, start) {
                 }
                 recording.noclip();
                 renderKey = key;
-                recordedBuildings = buildings;
+                recordedBuildings = modelFrame.meshes;
+                recordedFade = modelFrame.fading;
             }
             if (ready) {
                 if (setModelAlpha) setModelAlpha(smoothFade((zoom - buildingZoom) / buildingFadeSpan) *
-                    smoothFade((now - modelFadeSince) / modelFadeMs));
+                    modelFrame.opacity);
+                if (setReplacementAlpha) setReplacementAlpha(modelFrame.changedOpacity);
                 hasDrawnMap = true;
                 cv.append(recording);
                 source.terrainDrawn();

@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · fundido al renovar los edificios
+
+- Al girar y recibir una selección BMW diferente, las mallas compartidas conservan su opacidad. Las salientes se atenúan durante 120 ms y las entrantes aparecen en los 120 ms siguientes. Cada fotograma dibuja una sola selección y conserva el orden de profundidad. A cámara quieta solo se modifica la opacidad de las caras afectadas en los fotogramas intermedios.
+- La regresión comprueba las mallas compartidas, la opacidad a mitad de cada fase, el conjunto final y la reutilización de las órdenes entre fotogramas. [Comparación con mallas BMW](MAP_RENDERING_QUALITY_TRACKER.md#fundido-de-las-mallas-al-renovar-la-vista).
+- Pasaron 914 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Los módulos instalados modificados pasaron sintaxis y carga con Node 8.16.2. Queda comprobar la presentación en la MGU.
+
 ## Mapa principal · mallas compartidas tras un giro
 
 - Al llegar una selección nueva, el mapa redecodificaba todos sus paquetes de edificios. Los paquetes idénticos a los de la última selección válida conservan ahora su malla preparada. Los paquetes reutilizados cuentan para los mismos límites de vértices y caras.

@@ -241,6 +241,22 @@ class Recorder {
         this.n = i;
         return this;
     }
+    // Keep an alpha setter for the marked faces without recording their coordinates again.
+    animatableSolidTriangles(faces) {
+        const firstColor = this.n + 4, marked = [];
+        this.solidTriangles(faces);
+        for (let i = 0; i < faces.length; i++) {
+            if (faces[i].fading) marked.push(firstColor + 9 * i);
+        }
+        if (!marked.length) return;
+        return opacity => {
+            const alpha = Math.round(255 * opacity), words = this.u;
+            for (const index of marked) {
+                const color = (words[index] & 0xffffff00) | alpha;
+                words[index] = words[index + 3] = words[index + 6] = color;
+            }
+        };
+    }
     /** Fill a triangle with interpolated colours at its vertices. */
     triangle(points, first, second = first, third = first) {
         this._grow(11);
