@@ -73,19 +73,21 @@ function occupation(obstacles) {
 }
 
 function routeOccupation(routePixels) {
-    const index = occupation([]), padding = routePixels.padding + 1;
-    let start, ux, uy, extent;
+    const index = occupation([]), { segments, segmentPadding } = routePixels;
+    let start, ux, uy, extent, padding;
     function addRun() {
         index.add(rectangle(start[0] + ux * extent / 2, start[1] + uy * extent / 2,
             extent + padding * 2, padding * 2, Math.atan2(uy, ux)));
     }
-    for (const [a, b] of routePixels.segments) {
+    for (let i = 0; i < segments.length; i++) {
+        const [a, b] = segments[i];
+        const radius = (segmentPadding ? segmentPadding[i] : routePixels.padding) + 1;
         const dx = b[0] - a[0], dy = b[1] - a[1];
         if (start) {
             const ax = a[0] - start[0], ay = a[1] - start[1], along = dx * ux + dy * uy;
             // Keep short, contiguous pieces of the same straight run in one obstacle.
             // Test against the initial axis so a succession of small turns cannot drift.
-            if (along > 0 && Math.abs(dx * uy - dy * ux) <= along * .01 &&
+            if (padding === radius && along > 0 && Math.abs(dx * uy - dy * ux) <= along * .01 &&
                 Math.abs(ax * ux + ay * uy - extent) <= .05 &&
                 Math.abs(ax * uy - ay * ux) <= .05 &&
                 Math.abs((ax + dx) * uy - (ay + dy) * ux) <= .05) {
@@ -94,7 +96,7 @@ function routeOccupation(routePixels) {
             }
             addRun();
         }
-        start = a; extent = Math.hypot(dx, dy);
+        start = a; extent = Math.hypot(dx, dy); padding = radius;
         ux = extent ? dx / extent : 1;
         uy = extent ? dy / extent : 0;
     }

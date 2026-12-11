@@ -546,6 +546,25 @@ test('guidance names clear the painted route and retain the other side when a pa
     engine.clear();
 });
 
+test('a distant map label can keep its position beside a tapered route without crossing a wider section', () => {
+    const cv = new Recorder(600, 400), engine = createMapLabels();
+    const drawn = new Map(), box = { x: 0, y: 0, w: 600, h: 400 };
+    const features = [
+        { name: 'Enlace lejano', longitude: 0, latitude: 0, centre: [160, 163] },
+        { name: 'Enlace cercano', longitude: .01, latitude: 0, centre: [440, 163] }
+    ];
+    cv.textWidth = () => 55;
+    cv.text = (text, x, y, size, ink) => {
+        if (ink === day.label.ink) drawn.set(text, [x, Math.round(y - size * .29)]);
+    };
+    engine.draw(cv, features, [], box, { screen: f => f.centre }, 17, false, [], [], [],
+        { segments: [[[100, 180], [220, 180]], [[380, 180], [500, 180]]],
+            padding: 6, segmentPadding: [3, 6] });
+    assert.deepEqual(drawn.get('Enlace lejano'), [160, 163]);
+    assert.deepEqual(drawn.get('Enlace cercano'), [440, 142]);
+    engine.clear();
+});
+
 test('guidance labels stay off the chord of a densely sampled tight curve', () => {
     const engine = createMapLabels(), cv = new Recorder(600, 400), box = { x: 0, y: 0, w: 600, h: 400 };
     cv.textWidth = () => 44;

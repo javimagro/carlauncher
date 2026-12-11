@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Grosor de la ruta en el navegador principal 3D · rama local
+
+- En perspectiva, el callejero BMW estrechaba las calzadas con la distancia y la ruta conservaba una anchura fija. El itinerario sigue ahora la profundidad de la cámara, con un contorno continuo. La anchura cerca del vehículo conserva su valor de referencia.
+- Los rótulos comprueban la anchura del tramo visible antes de separarse de la ruta. Se compararon Ondara y la V-30 en ambos temas con la geometría NDS y mensajes de guiado de ensayo. [Comparativa y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#anchura-de-la-ruta-en-perspectiva).
+
 ## Puertos, clubes náuticos y terminales en el navegador principal · rama local
 
 - Los puntos BMW de la categoría `20070` mezclan puertos, clubes, piscinas y otras instalaciones acuáticas. Usaban el icono de ferri. Ahora un ancla distingue los puertos y clubes con nombre explícito. El resto usa un símbolo de agua y las terminales `14060` mantienen el barco.

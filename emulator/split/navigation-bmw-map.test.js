@@ -723,7 +723,7 @@ test('route recorder reuses the projection and invalidates on camera, route, vie
     layer.clear(); frame(points, false); assert.equal(calls, 14);
 });
 
-test('moving route emits the same clipped lines as geographic projection in both themes', () => {
+test('moving route keeps its constant-width strokes in 2D in both themes', () => {
     const { createRouteLayer } = require('../../native/javi-carlab/navigation-route-layer');
     const layer = createRouteLayer();
     const route = [
@@ -731,7 +731,7 @@ test('moving route emits the same clipped lines as geographic projection in both
         { latitude: 40.415, longitude: -3.695 }, { latitude: 40.4, longitude: -3.66 }
     ];
     for (const night of [false, true]) {
-        const camera = { ...location, bearing: night ? 110 : 20, zoom: 15, perspective: true, viewport: map };
+        const camera = { ...location, bearing: night ? 110 : 20, zoom: 15, perspective: false, viewport: map };
         const projection = cameraProjection(camera);
         const expected = new Recorder(1960, 520), actual = new Recorder(1960, 520);
         const segments = route.slice(1).map((point, i) => {
@@ -746,6 +746,32 @@ test('moving route emits the same clipped lines as geographic projection in both
         layer.draw(actual, route, camera, projection, map, night);
         assert.deepEqual(actual.words(), expected.words());
     }
+});
+
+test('a long 3D route segment tapers continuously without widening near the vehicle', () => {
+    const { createRouteLayer } = require('../../native/javi-carlab/navigation-route-layer');
+    const camera = { ...location, zoom: 17, perspective: true, pitch: 65, streetView: true, viewport: map };
+    const projection = cameraProjection(camera);
+    const x = map.x + map.w / 2, far = map.y + 20, near = map.y + map.h - 20;
+    const route = [far, near].map(y => ({ mercator: projection.toWorld([x, y]).map(point => point / projection.scale) }));
+    const actual = new Recorder(1960, 520), expected = new Recorder(1960, 520);
+    const stroke = styles.routeStyle(camera.zoom, false);
+    const taper = projection.strokeScale(far);
+    assert.ok(taper < .8);
+    assert.ok(projection.strokeScale(near) > 1);
+    function paint(width, color) {
+        const a = width * taper / 2, b = width / 2;
+        expected.quad([[x - a, far], [x + a, far], [x + b, near], [x - b, near]], color);
+        expected.circle(x, far, a, color);
+        expected.circle(x, near, b, color);
+    }
+    paint(stroke.outer, stroke.edge);
+    paint(stroke.width, stroke.ink);
+    const pixels = createRouteLayer().draw(actual, route, camera, projection, map, false);
+    assert.deepEqual(actual.words(), expected.words());
+    assert.equal(pixels.padding, stroke.outer / 2);
+    assert.equal(pixels.segmentPadding.length, 1);
+    assert.ok(pixels.segmentPadding[0] >= pixels.padding);
 });
 
 test('long route draws only visible ranges and preserves crossing segments at the horizon and dateline', () => {
@@ -773,14 +799,14 @@ test('long route draws only visible ranges and preserves crossing segments at th
             if (clipped) segments.push(clipped);
         }
         assert.ok(segments.length);
-        const actual = new Recorder(1960, 520), expected = new Recorder(1960, 520);
+        const actual = new Recorder(1960, 520);
         const stroke = styles.routeStyle(camera.zoom, false);
-        for (const [a, b] of segments) expected.line(...a, ...b, stroke.outer, stroke.edge);
-        for (const [a, b] of segments) expected.line(...a, ...b, stroke.width, stroke.ink);
         let projected = 0;
         const projection = Object.assign({}, raw, { groundWorld(...points) { projected++; return raw.groundWorld(...points); } });
-        createRouteLayer().draw(actual, route, camera, projection, box, false);
-        assert.deepEqual(actual.words(), expected.words());
+        const pixels = createRouteLayer().draw(actual, route, camera, projection, box, false);
+        assert.deepEqual(pixels.segments, segments);
+        assert.ok(actual.words().includes(pack(stroke.ink)));
+        assert.ok(actual.words().includes(pack(stroke.edge)));
         if (cull) assert.ok(projected < route.length / 2);
         else { assert.equal(raw.groundBounds(box), null); assert.ok(projected >= route.length); }
     }

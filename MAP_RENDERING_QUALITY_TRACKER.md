@@ -337,6 +337,7 @@ comprobar.
 | Plantas de edificios singulares | Validado visualmente en PC | Cuatro tipos BMD verificados con el Catastro y seis encuadres reproducidos con el lector de producción. Pendiente comprobar la cobertura de la cartografía activa en el i4. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
 | Señales de salida | Validado visualmente en PC | Cuatro enlaces en la AP-7, V-30 y CV-10. La salida activa se priorizó en una reproducción con geometría BMW e instrucción de ensayo. Pendiente la entrega de enlaces del guiado real y la presentación en marcha. |
+| Anchura de la ruta activa | Validado visualmente en PC | AP-7 en Ondara y V-30 en 3D. El borde y el relleno se estrechan con la distancia y la colocación de rótulos usa el grosor del tramo. Pendiente presentación en la MGU. |
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
@@ -1987,6 +1988,45 @@ presentado, la cobertura del índice activo y el coste de composición en la MGU
 Pasaron las 808 pruebas en grupos separados y la carga de los módulos cambiados
 con Node 8.16.2. Una comprobación asíncrona de logotipos de radio agotó la espera
 en el primer pase. Las 39 de radio pasaron al repetir el archivo de forma aislada.
+
+### Anchura de la ruta en perspectiva
+
+El mapa base ya aplicaba `cameraProjection.strokeScale` al callejero 3D.
+El itinerario usaba el mismo ancho en toda la pantalla. Su borde y su
+relleno usan ahora la escala de la cámara en los extremos visibles del
+tramo, con un máximo de uno. En los tramos con menos de medio píxel de
+diferencia se usa el grosor medio. El resto se dibuja como un trapecio
+con remates redondos. Se sigue dibujando todo el borde antes del relleno
+para conservar las uniones. Los comandos de la ruta plana se compararon
+con el recorrido anterior.
+
+La capa de nombres reserva la anchura de cada tramo, incluyendo el borde.
+El medio píxel de redondeo hacia fuera permite agrupar piezas contiguas
+con un mismo grosor. Una prueba verifica que un nombre distante conserva
+su posición junto al itinerario estrecho y que la misma separación resulta
+insuficiente junto a un tramo ancho.
+
+Se compararon las salidas 62 de la AP-7 (tesela NDS 539535400, enlaces
+4 y 204) y 10 de la V-30 (629101680, enlaces 57 y 887) con el lector de
+producción y el lienzo del simulador. Los mensajes de maniobra y llegada
+son de ensayo sobre el trazado BMW. En el encuadre de Ondara el relleno
+pasa de 7,11 px lógicos cerca del vehículo a 5,16 px en el extremo lejano.
+En la V-30 pasa de 7,11 a 5,68 px. Se conservó la misma cámara en cada par
+de capturas y se comprobó la visibilidad de la maniobra en ambos temas.
+
+| Encuadre en PC, Node 8.16.2 | Mediana antes → después (ms) | p95 antes → después (ms) | Palabras de órdenes antes → después |
+| --- | ---: | ---: | ---: |
+| Ondara, mapa y guiado | 2,57 → 2,43 | 5,91 → 6,63 | 11.251 → 11.251 |
+| V-30, mapa y guiado | 3,41 → 2,98 | 7,69 → 6,40 | 12.502 → 12.556 |
+| Ondara, solo ruta remuestreada con 629 vértices | 0,24 → 0,40 | 0,83 → 1,11 | 8.792 → 8.792 |
+| V-30, solo ruta remuestreada con 467 vértices | 0,16 → 0,26 | 0,40 → 0,72 | 6.524 → 6.524 |
+
+Se usaron 72 cuadros por variante en la prueba de mapa y 190 para el
+trazo aislado. La prueba densa remuestrea la misma geometría para medir
+el coste adicional en el dibujo de la capa. Pasaron 817 pruebas y las
+comprobaciones de sintaxis y carga de los dos módulos instalados en
+Node 8.16.2. Está pendiente medir la transferencia y la presentación en
+la MGU.
 
 ### Severidad del tráfico e intervalos sobre la ruta
 

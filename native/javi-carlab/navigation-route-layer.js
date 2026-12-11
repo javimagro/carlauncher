@@ -45,6 +45,23 @@ function visibleRange(range, bounds) {
     return range.west + wrapping <= bounds.east + margin && range.east + wrapping >= bounds.west - margin;
 }
 
+function drawStroke(cv, [a, b], width, color, scales) {
+    if (!scales) { cv.line(a[0], a[1], b[0], b[1], width, color); return; }
+    const [startScale, endScale] = scales, start = width * startScale, end = width * endScale;
+    if (Math.abs(start - end) < .5) {
+        cv.line(a[0], a[1], b[0], b[1], (start + end) / 2, color);
+        return;
+    }
+    // A long section can cross most of the view. Taper along its projected
+    // axis and use round joins so consecutive segments keep a solid stroke.
+    const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+    const nx = -dy / (length * 2), ny = dx / (length * 2);
+    cv.quad([[a[0] + nx * start, a[1] + ny * start], [a[0] - nx * start, a[1] - ny * start],
+        [b[0] - nx * end, b[1] - ny * end], [b[0] + nx * end, b[1] + ny * end]], color);
+    cv.circle(a[0], a[1], start / 2, color);
+    cv.circle(b[0], b[1], end / 2, color);
+}
+
 function createRouteLayer() {
     let lastRoute, lastKey, recording, points, ranges, routePixels;
     function clear() { lastRoute = lastKey = recording = points = ranges = routePixels = undefined; }
@@ -75,11 +92,14 @@ function createRouteLayer() {
             }
             // Draw the whole outline first so the next short segment cannot cover the blue stroke.
             const { ink, edge, width, outer } = routeStyle(camera.zoom, night);
-            for (const [a, b] of visibleSegments)
-                recording.line(a[0], a[1], b[0], b[1], outer, edge);
-            for (const [a, b] of visibleSegments)
-                recording.line(a[0], a[1], b[0], b[1], width, ink);
-            routePixels = { segments: visibleSegments, padding: outer / 2 };
+            const scales = camera.perspective && visibleSegments.map(([a, b]) =>
+                [Math.min(1, projection.strokeScale(a[1])), Math.min(1, projection.strokeScale(b[1]))]);
+            visibleSegments.forEach((line, i) => drawStroke(recording, line, outer, edge, scales && scales[i]));
+            visibleSegments.forEach((line, i) => drawStroke(recording, line, width, ink, scales && scales[i]));
+            // Round outward to half pixels so contiguous straight pieces can
+            // share label obstacles without hiding a wider part of the stroke.
+            const segmentPadding = scales ? scales.map(([a, b]) => Math.ceil(outer * Math.max(a, b)) / 2) : undefined;
+            routePixels = { segments: visibleSegments, padding: outer / 2, segmentPadding };
             lastKey = key;
         }
         cv.append(recording);
