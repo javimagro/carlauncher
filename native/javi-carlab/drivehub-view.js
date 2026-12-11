@@ -365,7 +365,7 @@ function forecastRow(cv, art, left, top, width, entries, daily) {
         const value = daily ? temperature(entry.high) + ' / ' + temperature(entry.low) :
             temperature(entry.temp) + ' · ' + number(entry.probability) + '%';
         const size = Math.min(22, 22 * (column - 8) / cv.textWidth(value, 22, centered));
-        cv.text(value, at, top + 143, size, primary, centered);
+        cv.text(value, at, top + 150, size, primary, centered);
     });
 }
 
