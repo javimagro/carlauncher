@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Reemplazo del proceso mezclador
+
+- El servicio iniciaba el mezclador una sola vez. Si terminaba, Radio cerraba su salida y permanecería sin audio aunque reapareciera el socket. La regresión reproduce la desconexión terminal después de simular un nuevo servidor.
+- El servicio repone el proceso con reintentos acotados, retira primero el socket anterior y vuelve a aplicar la política actual. Las conexiones de Radio y TDT reintentan el transporte y descartan las muestras recibidas durante la espera. Los avisos y la voz del asistente interrumpidos no se reproducen de nuevo desde el punto de corte.
+- En Linux se termina el proceso del mezclador con una llamada ya activa. Se comprueba que el sustituto mantiene el silencio hasta el fin de la llamada, recupera el directo con muestras nuevas y retira su socket al cerrar el servicio.
+
 ## 2026-12-11 · Recuperación de la salida PCM de Radio y TDT
 
 - Al atascarse el auxiliar PCM con código 8, el mezclador cerraba la conexión de Radio y TDT. Se reprodujo el cierre con un fallo simulado y muestras identificables enviadas durante la espera.

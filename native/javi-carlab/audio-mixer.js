@@ -247,7 +247,6 @@ if (require.main === module) {
         if (ending) return;
         ending = true;
         Promise.resolve(mixer && mixer.close()).then(() => {
-            try { fs.rmdirSync(directory); } catch (_) {}
             if (process.connected) process.disconnect();
         });
     }

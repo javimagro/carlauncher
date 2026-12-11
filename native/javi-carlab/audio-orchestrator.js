@@ -5,34 +5,77 @@ const path = require('path');
 const { fork } = require('child_process');
 const { createAudioPolicy } = require('./audio-policy');
 
-function createAudioOrchestrator(base, config, log) {
+const restartDelays = [250, 750, 1500];
+
+function createAudioOrchestrator(base, config, log, launch = fork) {
     const directory = fs.mkdtempSync(path.join(base, 'mix-'));
     const address = path.join(directory, 'audio.sock');
-    const worker = fork(path.join(__dirname, 'audio-mixer.js'), [directory], {
-        stdio: ['ignore', 'ignore', 'ignore', 'ipc']
-    });
-    let ready = false, closing = false, sent = false, latest;
-    const ended = new Promise(resolve => {
-        worker.once('exit', resolve);
-        worker.once('error', resolve);
-    }).then(() => {
-        fs.unlink(address, () => fs.rmdir(directory, () => {}));
-        if (!closing) log.warn('BMWLauncher: mezclador de audio no disponible');
-    });
-    function flush() {
-        if (!ready || sent || !latest || closing || !worker.connected) return;
-        sent = true;
-        const policy = latest;
-        latest = null;
-        worker.send({ policy }, () => { sent = false; flush(); });
-    }
+    let worker, latest, restartTimer, attempts = 0, closing, reaped = Promise.resolve();
     const policy = createAudioPolicy(value => { latest = value; flush(); });
-    worker.on('message', value => {
-        if (value && value.path === address) { ready = true; flush(); }
-        else if (!closing && value && /^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(value.status))
-            log.warn('BMWLauncher: salida de audio: ' + value.status);
-    });
-    worker.send({ config }, () => {});
+
+    function flush() {
+        const peer = worker;
+        if (!peer || !peer.ready || peer.sending || !latest || closing || !peer.child.connected) return;
+        peer.sending = true;
+        const value = latest;
+        latest = null;
+        peer.child.send({ policy: value }, () => {
+            if (worker !== peer) return;
+            peer.sending = false;
+            flush();
+        });
+    }
+
+    function retry() {
+        if (closing) return;
+        if (attempts === restartDelays.length) {
+            log.warn('BMWLauncher: mezclador de audio no disponible');
+            return;
+        }
+        restartTimer = setTimeout(start, restartDelays[attempts++]);
+    }
+
+    function start() {
+        if (closing) return;
+        let child;
+        try {
+            child = launch(path.join(__dirname, 'audio-mixer.js'), [directory], {
+                stdio: ['ignore', 'ignore', 'ignore', 'ipc']
+            });
+        } catch (_) { retry(); return; }
+        const peer = worker = { child, ready: false, sending: false };
+        const deadline = setTimeout(() => child.kill('SIGKILL'), 4000);
+        peer.ended = new Promise(resolve => {
+            child.once('close', () => {
+                clearTimeout(deadline);
+                worker = null;
+                // Node removes its socket on graceful close. A crashed worker
+                // can leave it on disk, so remove it before launching another.
+                reaped = new Promise(done => fs.unlink(address, () => done()));
+                reaped.then(() => {
+                    if (peer.ready && Date.now() - peer.readyAt >= 5000) attempts = 0;
+                    resolve();
+                    retry();
+                });
+            });
+        });
+        child.on('error', () => {}); // Spawn failures are followed by close.
+        child.on('message', value => {
+            if (worker !== peer || closing || !value) return;
+            if (value.path === address && !peer.ready) {
+                clearTimeout(deadline);
+                peer.ready = true;
+                peer.readyAt = Date.now();
+                latest = policy.snapshot();
+                flush();
+            } else if (/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(value.status)) {
+                log.warn('BMWLauncher: salida de audio: ' + value.status);
+            }
+        });
+        if (child.connected) child.send({ config }, () => {});
+    }
+
+    start();
     return {
         update: policy.update,
         snapshot: policy.snapshot,
@@ -41,11 +84,16 @@ function createAudioOrchestrator(base, config, log) {
             return Object.assign({}, playback, { bmwFocus: false, handshake: true, mix: { path: address, source } });
         },
         close() {
-            if (closing) return ended;
-            closing = true;
-            if (worker.connected) worker.disconnect();
-            const fuse = setTimeout(() => worker.kill('SIGKILL'), 25000);
-            return ended.then(() => clearTimeout(fuse));
+            if (closing) return closing;
+            clearTimeout(restartTimer);
+            const peer = worker;
+            closing = (peer ? peer.ended : reaped).then(() => new Promise(resolve => fs.rmdir(directory, () => resolve())));
+            if (peer) {
+                if (peer.child.connected) peer.child.disconnect();
+                const fuse = setTimeout(() => peer.child.kill('SIGKILL'), 25000);
+                peer.ended.then(() => clearTimeout(fuse));
+            }
+            return closing;
         }
     };
 }

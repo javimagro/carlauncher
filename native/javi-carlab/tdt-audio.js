@@ -10,7 +10,9 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
         alsa: null, focus: audio.bmwFocus ? 'waiting' : 'unused' };
     let sink, ready = false, blocked = false, stopped = false, flushing = false;
     let timer, stalled, retry, draining;
-    let failures = 0;
+    let failures = 0, readySince;
+    const liveMix = audio.mix && ['radio', 'tv'].includes(audio.mix.source);
+    const now = clock || Date.now;
     let sentFrames = 0, mediaOrigin, deviceReport;
     let tail = Buffer.alloc(0);
     // At 48 kHz stereo S16LE this holds at most 100 ms while the pipe drains.
@@ -48,15 +50,22 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
         sink.once('close', () => { flushing = false; });
         release();
     }
-    function fail(peer, reason, detail) {
+    function fail(peer, reason, detail, lostSocket) {
         if (stopped || sink !== peer) return;
+        const reconnect = liveMix && lostSocket && !draining;
+        if (reconnect && readySince !== undefined && now() - readySince >= 5000) failures = 0;
+        readySince = undefined;
+        const canRetry = failures++ < (reconnect ? 3 : maxRetries);
         stats.failures++;
         stats.lastFailure = detail || reason;
         release();
-        log.warn('TDTWorld: salida de audio: ' + reason + (detail ? ' (' + detail + ')' : ''));
-        changed('audio-' + reason, detail);
-        if (failures++ < maxRetries && !stopped) retry = setTimeout(() => { retry = null; open(); }, retryMs * failures);
-        else if (focus) { focusFailed = true; focusReady = false; stats.focus = 'released'; focus.close(); }
+        if (!reconnect || !canRetry) {
+            log.warn('TDTWorld: salida de audio: ' + reason + (detail ? ' (' + detail + ')' : ''));
+            changed('audio-' + reason, detail);
+        }
+        if (canRetry && !stopped) {
+            retry = setTimeout(() => { retry = null; open(); }, (reconnect ? 250 : retryMs) * failures);
+        } else if (focus) { focusFailed = true; focusReady = false; stats.focus = 'released'; focus.close(); }
     }
     function open() {
         if (stopped || sink || flushing) return;
@@ -97,15 +106,15 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
         changed('audio-connecting');
         if (stopped || sink !== peer) return;
         let diagnostic = '', stderr = '', reply = '';
-        const failure = (reason) => fail(peer, reason, diagnostic);
-        peer.on('error', () => failure('unavailable'));
+        const failure = (reason, lostSocket) => fail(peer, reason, diagnostic, lostSocket);
+        peer.on('error', () => failure('unavailable', true));
         peer.on('close', (code) => {
             if (sink === peer && draining && code === 0 && !audio.mix) {
                 const done = draining;
                 sink = null;
                 release();
                 done();
-            } else failure({ 3: 'alsa', 4: 'open', 5: 'format', 7: 'write', 8: 'stall' }[code] || 'unavailable');
+            } else failure({ 3: 'alsa', 4: 'open', 5: 'format', 7: 'write', 8: 'stall' }[code] || 'unavailable', true);
         });
         peer.stderr.on('data', (chunk) => {
             stderr = (stderr + String(chunk)).slice(-512);
@@ -139,6 +148,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
                 if (!ready && line === 'ready') {
                     clearTimeout(timer);
                     ready = true;
+                    readySince = now();
                     changed('audio-ready');
                 } else if (audio.mix && line === 'failed') {
                     failure('unavailable');
@@ -178,9 +188,9 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
                 stats.backpressure++; blocked = true;
                 stalled = setTimeout(() => fail(peer, 'pipe'), 2500);
             }
-        } catch (_) {
+        } catch (error) {
             stats.droppedBytes += bytes.length; stats.blockedBytes += bytes.length;
-            fail(peer, 'pipe');
+            fail(peer, 'pipe', undefined, error && error.message === 'OUTPUT_CLOSED');
         }
     }
     function write(bytes, mediaEnd) {

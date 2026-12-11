@@ -11,6 +11,7 @@ const { EventEmitter, once } = require('node:events');
 const { PassThrough } = require('node:stream');
 const { setTimeout: delay } = require('node:timers/promises');
 const { createAudioPolicy } = require('../../native/javi-carlab/audio-policy');
+const { createAudioOrchestrator } = require('../../native/javi-carlab/audio-orchestrator');
 const { createMix, block } = require('../../native/javi-carlab/audio-mix');
 const createOutlet = require('../../native/javi-carlab/audio-outlet');
 const { serve } = require('../../native/javi-carlab/audio-mixer');
@@ -232,6 +233,45 @@ test('navigation and cue cancellation discard queued device audio without releas
     assert.equal(focusCloses, 0);
 });
 
+test('a live outlet reconnects after its mixer socket disappears', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-outlet-restart-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-outlet-' + randomUUID() : path.join(folder, 'a.sock');
+    const written = [], statuses = [];
+    let mixer;
+    async function listen() {
+        mixer = serve(address, { handshake: true }, () => {
+            const device = Object.assign(new EventEmitter(), { exitCode: null, stdin: new PassThrough(),
+                stdout: new PassThrough(), stderr: new PassThrough() });
+            device.stdin.on('data', frame => written.push(frame.readInt16LE(block - 2)));
+            device.kill = () => { device.exitCode = 0; device.emit('close', 0); };
+            setImmediate(() => device.stdout.write('ready\n'));
+            return device;
+        });
+        await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+        createAudioPolicy(value => mixer.update(value)).update({ visible: true, navigation: false });
+    }
+    const input = new PassThrough();
+    const audio = playAudio(input, status => statuses.push(status), null,
+        { mix: { path: address, source: 'radio' }, handshake: true, maxRetries: 0 },
+        () => assert.fail('radio should use the mixer'), { warn() {} });
+    t.after(async () => { audio.close(); if (mixer) await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    async function waitForOutput(value) {
+        const deadline = Date.now() + 3000;
+        while (!written.some(value) && Date.now() < deadline) { input.write(pcm(9000)); await delay(25); }
+        assert(written.some(value), statuses.join(', '));
+    }
+    await listen();
+    await waitForOutput(sample => sample > 0);
+    const before = written.length;
+    await mixer.close();
+    await delay(60);
+    input.write(pcm(-32000));
+    await listen();
+    await waitForOutput((sample, index) => index >= before && sample > 0);
+    assert.equal(statuses.filter(status => status === 'audio-ready').length, 2);
+    assert(written.slice(before).every(sample => sample >= 0));
+});
+
 test('default gain increases moderate samples and leaves headroom for peaks', () => {
     const mix = createMix();
     mix.update({ output: true, media: 0, assistant: true, radar: true });
@@ -384,6 +424,61 @@ test('the packaged Linux output recovers a failed device, handles a call and del
         for (let at = 0; at + 1 < waveform.length; at += 2)
             maximum = Math.max(maximum, Math.abs(waveform.readInt16LE(at)));
         assert(maximum > 100, 'actual radar PCM reached ALSA');
+    });
+
+test('replacing the mixer process keeps live audio connected and applies an intervening call',
+    { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        const { fork } = require('node:child_process');
+        const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-restart-'));
+        const captures = [path.join(folder, 'before.raw'), path.join(folder, 'after.raw')];
+        const configs = captures.map((file, i) => path.join(folder, 'alsa-' + i + '.conf'));
+        await Promise.all(configs.map((file, i) => fs.writeFile(file,
+            'pcm.verify { type file slave.pcm { type null } file "' + captures[i] + '" format raw }\n')));
+        const workers = [], statuses = [];
+        const output = {
+            command: '/lib64/ld-linux-x86-64.so.2',
+            args: [path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm'), 'verify'],
+            handshake: true
+        };
+        const mix = createAudioOrchestrator(folder, output, { warn() {} }, (file, args, options) => {
+            const worker = fork(file, args, { ...options, env: { ...process.env, ALSA_CONFIG_PATH: configs[workers.length] } });
+            workers.push(worker);
+            return worker;
+        });
+        const input = new PassThrough();
+        const playback = mix.outlet('radio', output);
+        const live = playAudio(input, status => statuses.push(status), null, { ...playback, maxRetries: 0 },
+            () => assert.fail('radio should keep using the mixer'), { warn() {} });
+        t.after(async () => { live.close(); await mix.close(); await fs.rm(folder, { recursive: true, force: true }); });
+        async function waitFor(test, value) {
+            const until = Date.now() + 3500;
+            while (!(await test()) && Date.now() < until) { input.write(pcm(value)); await delay(20); }
+            assert(await test(), statuses.join(', '));
+        }
+        async function captured(file) {
+            const info = await fs.stat(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+            return !!info && info.size >= block;
+        }
+        mix.update({ visible: true, navigation: false });
+        await waitFor(() => captured(captures[0]), 9000);
+
+        mix.update({ call: true });
+        assert(workers[0].kill('SIGKILL'));
+        await waitFor(() => statuses.filter(status => status === 'audio-ready').length === 2, -32000);
+        assert.equal(workers.length, 2);
+        input.write(pcm(-32000));
+        await delay(100);
+        await assert.rejects(fs.stat(captures[1]), { code: 'ENOENT' });
+
+        mix.update({ call: false });
+        await waitFor(() => captured(captures[1]), 8000);
+        const restored = await fs.readFile(captures[1]);
+        assert(restored.readInt16LE(block - 2) > 0);
+        for (let at = 0; at + 1 < restored.length; at += 2) assert(restored.readInt16LE(at) >= 0);
+        assert(!statuses.includes('audio-unavailable'));
+        live.close();
+        await mix.close();
+        await assert.rejects(fs.stat(path.dirname(playback.mix.path)), { code: 'ENOENT' });
     });
 
 async function checkMediaRecovery(t, failDevice) {
