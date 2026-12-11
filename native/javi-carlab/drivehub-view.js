@@ -2,7 +2,7 @@
 
 const { weatherPlace } = require('./weather-location');
 
-const { cards, map, energyBar, viewport, dailyChart, height } = require('./drivehub-state.js');
+const { cards, map, energyBar, viewport, dailyChart, weatherForecast, forecastPosition, height } = require('./drivehub-state.js');
 const { layout: tdtLayout, playerOverlay, visibleChannels } = require('./tdtworld.js');
 const { vehicleReadings, journeyReading, staleSample, thermalStatus, tripSummary } = require('./vehicle-readings.js');
 const { bmwBox, bmwRadarBounds, drawBmwRadar } = require('./road-alert-view');
@@ -344,9 +344,11 @@ function sunTime(cv, x, y, time, rise) {
     cv.text(time || '–', x + 28, y + 13, 26, primary, bold);
 }
 
-function forecastRow(cv, art, left, top, width, title, entries, daily) {
-    cv.line(left, top, left + width, top, 1, [183, 206, 225, 85]);
-    cv.text(title, left, top + 19, 16, secondary, bold);
+function forecastRow(cv, art, left, top, width, entries, daily) {
+    cv.text(daily ? 'Próximos días' : 'Próximas horas', left, top + 24, 16, secondary, bold);
+    const arrowX = left + width - 10, arrowY = top + 19, direction = daily ? -1 : 1;
+    cv.polyline([[arrowX - 6, arrowY - 3 * direction], [arrowX, arrowY + 3 * direction],
+        [arrowX + 6, arrowY - 3 * direction]], 2, secondary);
     if (!entries || !entries.length) {
         cv.text('Pendiente de actualización', left + width / 2, top + 79, 19, secondary, centered);
         return;
@@ -354,16 +356,16 @@ function forecastRow(cv, art, left, top, width, title, entries, daily) {
     const column = width / 3;
     entries.forEach((entry, index) => {
         const at = left + (index + 0.5) * column;
-        if (index) cv.line(at - column / 2, top + 29, at - column / 2, top + 108, 1, [183, 206, 225, 65]);
-        cv.text(daily ? entry.label + ' ' + entry.date : entry.time, at, top + 42, 21, primary, centered);
-        conditionIcon(cv, art, at, top + 75, 56, entry.icon, entry.kind);
+        if (index) cv.line(at - column / 2, top + 56, at - column / 2, top + 137, 1, [183, 206, 225, 65]);
+        cv.text(daily ? entry.label + ' ' + entry.date : entry.time, at, top + 65, 21, primary, centered);
+        conditionIcon(cv, art, at, top + 100, 60, entry.icon, entry.kind);
         cv.text(daily ? temperature(entry.high) + ' / ' + temperature(entry.low) :
-            temperature(entry.temp) + ' · ' + number(entry.probability) + '%', at, top + 116, 22, primary, centered);
+            temperature(entry.temp) + ' · ' + number(entry.probability) + '%', at, top + 143, 22, primary, centered);
     });
 }
 
-function weatherSummary(cv, x, y, w, h, data, art) {
-    const inset = 18, left = x + inset, inner = w - 2 * inset;
+function weatherSummary(cv, x, y, w, h, data, art, state, now) {
+    const left = x + 34;
     conditionIcon(cv, art, left + 51, y + 83, 87, data.cockpitIcon, data.kind);
     cv.text(temperature(data.temp), left + 110, y + 106, 52, primary);
     cv.text('Sensación ' + temperature(data.feels), left + 5, y + 132, 16, primary);
@@ -373,12 +375,21 @@ function weatherSummary(cv, x, y, w, h, data, art) {
     cv.text(number(data.probability) + '% · ' + number(data.rain, 1) + ' mm', metrics, y + 85, 19, primary);
     cv.text('Viento', metrics, y + 122, 14, secondary);
     cv.text(number(data.wind) + ' km/h · ' + number(data.direction) + '°', metrics, y + 144, 19, primary);
-    const spacing = (h - 468) / 3;
-    forecastRow(cv, art, left, y + 162 + spacing, inner, 'Próximas horas', data.hours, false);
-    forecastRow(cv, art, left, y + 286 + 2 * spacing, inner, 'Previsión de 3 días', data.days, true);
-    cv.line(left, y + h - 55, left + inner, y + h - 55, 1, [183, 206, 225, 85]);
-    sunTime(cv, left + inner * 0.16, y + h - 25, data.sunrise, true);
-    sunTime(cv, left + inner * 0.65, y + h - 25, data.sunset, false);
+    sunTime(cv, left + 16, y + h - 25, data.sunrise, true);
+    sunTime(cv, left + 190, y + h - 25, data.sunset, false);
+
+    const rowLeft = x + weatherForecast.x, top = y + weatherForecast.y;
+    const { w: rowWidth, h: rowHeight } = weatherForecast;
+    const offset = forecastPosition(state, now) * rowHeight;
+    if (offset > 0 && offset < rowHeight) {
+        const clipLeft = Math.max(rowLeft, viewport.x);
+        const clipRight = Math.min(rowLeft + rowWidth, viewport.x + viewport.w);
+        if (clipRight <= clipLeft) return;
+        cv.noclip();
+        cv.clip(clipLeft, top, clipRight - clipLeft, rowHeight);
+    }
+    if (offset > 0) forecastRow(cv, art, rowLeft, top + offset - rowHeight, rowWidth, data.days, true);
+    if (offset < rowHeight) forecastRow(cv, art, rowLeft, top + offset, rowWidth, data.hours, false);
 }
 
 function rainChart(cv, x, y, w, h, series, hourly, selected = -1) {
@@ -730,7 +741,7 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
         cv.roundRect(badgeX, y + 7, badgeWidth, 23, 5, '#263D53');
         cv.text('Sin actualizar', badgeX + badgeWidth / 2, y + 24, 14, '#F1F7FD', { align: 'center' });
     } else fit(cv, title, x + w / 2, y + 25, 19, w - 35, primary, { align: 'center', spacing: 2 });
-    cv.rampRect(x + 8, y + 35, w - 16, 2, 0, ['#17383e', '#239696', '#17383e']);
+    if (card.id !== 'weather') cv.rampRect(x + 8, y + 35, w - 16, 2, 0, ['#17383e', '#239696', '#17383e']);
 
     if (journey) trip(cv, x, y, w, h, journey, data.altitudeHistory);
     if (card.id === 'radio') drawRadio(cv, x, y, w, h, data.radio, now);
@@ -739,7 +750,7 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
             data.weatherStatus === 'location' ? 'Esperando posición del coche…' : 'Cargando el tiempo…',
             'El tiempo no está disponible', data.weatherDetail);
         else if (state.weatherPage === 'rain') weatherRain(cv, x, y, w, h, data.weather, state.weatherDay, art);
-        else weatherSummary(cv, x, y, w, h, data.weather, art);
+        else weatherSummary(cv, x, y, w, h, data.weather, art, state, now);
     }
     if (card.id === 'news') news(cv, x, y, w, h, data, state.article, now);
     if (card.id === 'tdtworld' && data.tdt) tdtworld(cv, x, y, w, h, data.tdt, selected, clipLeft, clipRight, now);
