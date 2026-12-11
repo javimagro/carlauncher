@@ -1,25 +1,10 @@
 'use strict';
 const { Recorder } = require('./vendor/kit_record');
-const { cameraKey, clipSegment, world } = require('./navigation-map');
+const { cameraKey, clipSegment } = require('./navigation-map');
 const { routeStyle } = require('./map-style');
+const { routeCoordinates, motorwayExitSegment } = require('./navigation-route-position');
 
 const segmentsPerRange = 64;
-const projectedRoutes = new WeakMap();
-
-// The navigation model replaces the route array when its geometry changes.
-function routeCoordinates(route) {
-    let points = projectedRoutes.get(route);
-    if (!points) {
-        points = new Float64Array(route.length * 2);
-        for (let i = 0; i < route.length; i++) {
-            const [x, y] = route[i].mercator || world(route[i], 0);
-            points[i * 2] = x; points[i * 2 + 1] = y;
-        }
-        projectedRoutes.set(route, points);
-    }
-    return points;
-}
-
 function routeRanges(points) {
     const ranges = [];
     for (let start = 0; start + 2 < points.length; start += segmentsPerRange * 2) {
@@ -64,8 +49,40 @@ function drawStroke(cv, [a, b], width, color, scales) {
 
 function createRouteLayer() {
     let lastRoute, lastKey, recording, points, ranges, routePixels;
-    function clear() { lastRoute = lastKey = recording = points = ranges = routePixels = undefined; }
-    return { clear, draw(cv, route, camera, projection, box, night) {
+    let arrowRoute, arrowKey, arrowSegment;
+    function clear() {
+        lastRoute = lastKey = recording = points = ranges = routePixels = undefined;
+        arrowRoute = arrowKey = arrowSegment = undefined;
+    }
+    function drawExit(cv, route, at, turn, camera, projection, night) {
+        if (!at || !Number.isFinite(at.latitude) || !Number.isFinite(at.longitude) ||
+            !turn || !turn.highwayExit || !turn.exitLinks ||
+            !Number.isFinite(turn.metres) || turn.metres < 0 || turn.metres > 350 || camera.zoom < 14) return;
+        const key = JSON.stringify([at.latitude.toFixed(5), at.longitude.toFixed(5), turn.metres, turn.exitLinks, turn.exitPoint]);
+        if (route !== arrowRoute || key !== arrowKey) {
+            arrowRoute = route;
+            arrowKey = key;
+            arrowSegment = motorwayExitSegment(route, at, turn);
+        }
+        if (!arrowSegment) return;
+        const [from, to] = arrowSegment.map(projection.screen);
+        if (!from || !to) return;
+        const x = (from[0] + to[0]) / 2, y = (from[1] + to[1]) / 2;
+        const stepX = to[0] - from[0], stepY = to[1] - from[1], length = Math.hypot(stepX, stepY);
+        const style = routeStyle(camera.zoom, night);
+        const width = style.width * (camera.perspective ? Math.min(1, projection.strokeScale(y)) : 1);
+        if (length < 13 || width < 5) return;
+        const dx = stepX / length, dy = stepY / length;
+        const half = width * .58, depth = width * .62;
+        const tailX = x - dx * depth, tailY = y - dy * depth;
+        const tipX = x + dx * depth, tipY = y + dy * depth;
+        const left = [tailX - dy * half, tailY + dx * half], right = [tailX + dy * half, tailY - dx * half];
+        cv.line(left[0], left[1], tipX, tipY, 4, style.arrowEdge);
+        cv.line(right[0], right[1], tipX, tipY, 4, style.arrowEdge);
+        cv.line(left[0], left[1], tipX, tipY, 2.4, style.arrow);
+        cv.line(right[0], right[1], tipX, tipY, 2.4, style.arrow);
+    }
+    return { clear, drawExit, draw(cv, route, camera, projection, box, night) {
         const key = cameraKey(camera, box) + ',' + night;
         if (lastRoute !== route) {
             points = routeCoordinates(route);
@@ -111,4 +128,4 @@ function createRouteLayer() {
         return routePixels;
     } };
 }
-module.exports = { createRouteLayer, routeCoordinates };
+module.exports = { createRouteLayer };

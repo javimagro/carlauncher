@@ -38,8 +38,12 @@ function instruction(dart) {
     const roads = item.roadlinks && item.roadlinks.value;
     if (kind === 'branch' && [6, 7, 8, 'HIGHWAY_OUT_LEFT', 'HIGHWAY_OUT_RIGHT', 'HIGHWAY_OUT_STRAIGHT'].includes(item.branchType)) {
         result.highwayExit = true;
-        const links = roads && [exitLink(roads.exitLink), exitLink(roads.entryLink)].filter(Boolean);
-        if (links && links.length) result.exitLinks = links;
+        if (roads) {
+            const outgoing = exitLink(roads.exitLink), incoming = exitLink(roads.entryLink);
+            if (outgoing) outgoing.outgoing = true;
+            const links = [outgoing, incoming].filter(Boolean);
+            if (links.length) result.exitLinks = links;
+        }
         const junction = roads && roadPoint(roads.turningPoint);
         if (junction) result.exitPoint = junction;
     } else if (roads && (kind === 'intersection' || kind === 'branch')) {

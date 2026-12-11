@@ -212,7 +212,10 @@ function localPoiColor(glyph, dark) {
 const poiZoomFade = .35;
 const poiMapZoom = localPoiStyles[14010].min - poiZoomFade, mapPoiQueryZoom = 15.5;
 const roadShieldColors = { european: '#287453', national: '#9D4246', motorway: '#2F5782', regional: '#445F64' };
-const route = { day: { ink: '#2375CD', edge: '#F5F8FC' }, night: { ink: '#74C0FF', edge: '#143A5C' } };
+const route = {
+    day: { ink: '#2375CD', edge: '#F5F8FC', arrow: '#ffffff', arrowEdge: '#1553b3' },
+    night: { ink: '#74C0FF', edge: '#143A5C', arrow: '#10396b', arrowEdge: '#74C0FF' }
+};
 const unit = value => Math.max(0, Math.min(1, value));
 const interpolate = (a, b, t) => a + (b - a) * unit(t);
 

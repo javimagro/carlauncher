@@ -8,7 +8,7 @@ const { world, clipSegment, cameraKey } = require('./navigation-map');
 const { endpointKey } = require('./navigation-map-roads');
 const { surfacePositions } = require('./navigation-surface-labels');
 const { amusementParkName } = require('./navigation-nds-pois');
-const { routeCoordinates } = require('./navigation-route-layer');
+const { routeProgress, between, routeSection, metresToJunction, metresToRoundaboutExit } = require('./navigation-route-position');
 
 const cell = 64;
 const nearbyPointOffsets = [[0, 0], [0, -21], [0, 21], [-22, 0], [22, 0]];
@@ -284,105 +284,6 @@ function streetSections(points, projection, box, minLength,
     // Keep an eligible curved placement even if a straight alternative has just entered the view.
     if (curves.length && curves[0].retained !== undefined) return [curves[0]].concat(longest);
     return longest;
-}
-
-function separateRouteVisits(route, earlier, later) {
-    let metres = 0;
-    for (let i = earlier.index; i <= later.index; i++) {
-        const begin = i === earlier.index ? earlier.fraction : 0, end = i === later.index ? later.fraction : 1;
-        metres += (end - begin) * distance(route[i - 1], route[i]);
-        if (metres > 20) return true;
-    }
-    return false;
-}
-
-function routeProgress(route, at, tolerance = 30) {
-    if (!at || route.length < 2) return;
-    const coordinates = routeCoordinates(route), [x, y] = world(at, 0);
-    const metresPerPixel = worldCircumference * Math.cos(at.latitude * Math.PI / 180) / 256;
-    const radius = tolerance / metresPerPixel, radiusSquared = radius * radius, nearby = [];
-    const localX = px => (px - x + 384) % 256 - 128;
-    let best;
-    let ax = localX(coordinates[0]), ay = coordinates[1] - y;
-    for (let offset = 2; offset < coordinates.length; offset += 2) {
-        const bx = localX(coordinates[offset]), by = coordinates[offset + 1] - y;
-        if (Math.abs(ax - bx) <= 128 &&
-            Math.min(ax, bx) <= radius && Math.max(ax, bx) >= -radius &&
-            Math.min(ay, by) <= radius && Math.max(ay, by) >= -radius) {
-            const dx = bx - ax, dy = by - ay, square = dx * dx + dy * dy;
-            if (square) {
-                const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / square));
-                const ex = ax + t * dx, ey = ay + t * dy, errorSquared = ex * ex + ey * ey;
-                if (errorSquared <= radiusSquared) {
-                    const match = { index: offset / 2, fraction: t, errorSquared };
-                    if (!best || errorSquared < best.errorSquared) best = match;
-                    nearby.push(match);
-                }
-            }
-        }
-        ax = bx; ay = by;
-    }
-    if (!best) return;
-    // Dense samples on the same road are one match. A separate visit at a
-    // similar distance from the GPS fix would put the labels on the wrong leg.
-    const similarError = Math.sqrt(best.errorSquared) + 4 / metresPerPixel;
-    const similar = nearby.filter(match => match.errorSquared <= similarError * similarError);
-    if (separateRouteVisits(route, similar[0], best) ||
-        separateRouteVisits(route, best, similar[similar.length - 1])) return;
-    return best;
-}
-
-function between(from, to, fraction) {
-    const longitude = ((to.longitude - from.longitude + 540) % 360) - 180;
-    return { latitude: from.latitude + fraction * (to.latitude - from.latitude),
-        longitude: ((from.longitude + fraction * longitude + 540) % 360) - 180 };
-}
-
-function routeSection(route, progress, begin, end) {
-    const points = [];
-    let travelled = 0, start = progress.fraction;
-    for (let i = progress.index; i < route.length && travelled < end; i++) {
-        const from = route[i - 1], to = route[i], length = distance(from, to);
-        const finish = travelled + (1 - start) * length;
-        if (length && finish > begin) {
-            const first = start + Math.max(0, begin - travelled) / length;
-            if (!points.length) points.push(first ? between(from, to, first) : from);
-            points.push(finish > end ? between(from, to, start + (end - travelled) / length) : to);
-        }
-        travelled = finish;
-        start = 0;
-    }
-    return points;
-}
-
-function metresAlong(route, progress, point, limit) {
-    const match = routeProgress(route, point, 8);
-    if (!match || match.index < progress.index ||
-        match.index === progress.index && match.fraction < progress.fraction) return;
-    let metres = 0;
-    for (let i = progress.index; i <= match.index; i++) {
-        const start = i === progress.index ? progress.fraction : 0;
-        const end = i === match.index ? match.fraction : 1;
-        metres += (end - start) * distance(route[i - 1], route[i]);
-        if (metres > limit) return;
-    }
-    return metres;
-}
-
-function metresToJunction(route, progress, point, reported) {
-    const metres = metresAlong(route, progress, point, reported + 45);
-    if (metres >= reported - 45) return metres;
-}
-
-function metresToRoundaboutExit(route, progress, link, reported) {
-    // The link can be stored against the direction of travel. Use the first
-    // endpoint visited by the active route, provided it also visits the other.
-    const from = metresAlong(route, progress, link.from, reported + 800);
-    if (from === undefined) return;
-    const to = metresAlong(route, progress, link.to, reported + 800);
-    if (to === undefined || Math.abs(to - from) < 9) return;
-    const first = Math.min(from, to);
-    if (first >= reported - 45 && first <= reported + 350) return first;
 }
 
 function currentSection(route, progress, until, text) {

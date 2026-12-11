@@ -1394,6 +1394,41 @@ test('BMW roundabout exit endpoints anchor the name beyond the far side of the r
     engine.clear();
 });
 
+test('the motorway exit arrow follows the confirmed outgoing link on the current route', () => {
+    const { instruction } = require('../../apps/javi_carlauncher/navegacion-indicaciones');
+    const { createRouteLayer } = require('../../native/javi-carlab/navigation-route-layer');
+    const point = (x, y) => ({ longitude: x / 111320, latitude: y / 111320, coordinatesValid: true });
+    const at = point(0, 0), fork = point(0, 155), bend = point(46, 187), exit = point(112, 207);
+    const route = [at, fork, bend, exit], straight = [at, fork, point(0, 330)];
+    const linkDescriptor = { tileDescriptor: { tileId: 539535401 }, linkId: 188 };
+    const link = { startPointCoordinate: exit, endPointCoordinate: fork, linkDescriptor };
+    const branch = { branchType: 'HIGHWAY_OUT_RIGHT', formattedDistance: { rawDistance: 155 } };
+    const turn = links => instruction({ maneuver: { branch: { ...branch, roadlinks: { value: links } } } });
+    const actual = turn({ exitLink: link, turningPoint: fork });
+    const view = { screen: p => [p.longitude * 111320, -p.latitude * 111320] };
+    const layer = createRouteLayer();
+    const draw = (points, maneuver, dark = false, zoom = 17) => {
+        const lines = [];
+        layer.drawExit({ line: (...args) => lines.push(args) }, points, at, maneuver, { zoom }, view, dark);
+        return lines;
+    };
+    const lines = draw(route, actual);
+    assert.equal(lines.length, 4);
+    const [left, right] = lines.slice(2);
+    assert.deepEqual(left.slice(2, 4), right.slice(2, 4));
+    assert.ok(left[2] > Math.max(left[0], right[0]), 'the arrow points down the outgoing ramp');
+    assert.ok(left[2] > 46 && left[2] < 112, 'the arrow stays past the fork');
+    assert.ok(Math.abs((left[3] + 187) + (left[2] - 46) * 20 / 66) < .01, 'the arrow stays on the exported curve');
+    assert.equal(left[5], '#ffffff');
+    assert.equal(draw(route, actual, true)[2][5], '#10396b');
+    assert.deepEqual(draw(straight, actual), [], 'replacing the route discards the previous match');
+    assert.deepEqual(draw(route, turn({ entryLink: link })), [], 'an entry descriptor cannot mark an exit');
+    assert.deepEqual(draw(route, turn({ exitLink: link, turningPoint: point(0, 210) })), [], 'a distant junction is rejected');
+    assert.deepEqual(draw(route, { ...actual, metres: 60 }), [], 'a stale distance is rejected');
+    assert.deepEqual(draw(route, actual, false, 12), [], 'the overview stays uncluttered');
+    assert.deepEqual(draw(route, actual), lines, 'restoring the confirmed route restores its arrow');
+});
+
 test('a guided exit name replaces nearby copies of its BMW street while leaving other streets eligible', () => {
     const box = { x: 0, y: 0, w: 600, h: 500 }, engine = createMapLabels();
     const cv = new Recorder(600, 500), ink = [];

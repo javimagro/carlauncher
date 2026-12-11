@@ -81,6 +81,11 @@
       "mode": "0644"
     },
     {
+      "path": "navigation-route-position.js",
+      "from": "navigation-route-position.js",
+      "mode": "0644"
+    },
+    {
       "path": "road-alerts.js",
       "from": "road-alerts.js",
       "mode": "0644"

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · flecha sobre el ramal de la próxima salida
+
+- El guiado distingue el enlace saliente del entrante. El mapa coloca la flecha solo si ambos extremos del saliente coinciden con la geometría activa y son coherentes con la distancia de la maniobra. El nudo y las polilíneas del replay de Ondara se extrajeron de Routing BMW. La maniobra es de ensayo y queda verificar la entrega de estos campos y su presentación en el i4. [Cotejo y criterios de dibujo](MAP_RENDERING_QUALITY_TRACKER.md#flecha-en-el-ramal-guiado).
+
 ## Mapa principal · forma de vía y nudos de autopista
 
 - El desensamblado de `libnav_ndslib.so` identifica la conversión del campo de forma de vía de Routing. El código que predomina en las glorietas y los dos que predominan en los ramales se solapan con otros tipos de tramo. Las 612 líneas principales BMD cotejadas llevan ese campo a cero.

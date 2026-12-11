@@ -177,6 +177,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                 const routeClip = guiding ? map : box;
                 cv.clip(routeClip.x, routeClip.y, routeClip.w, routeClip.h);
                 routePixels = ui.routeLayer.draw(cv, route, s.camera, view, routeClip, night);
+                if (guiding && s.follow) ui.routeLayer.drawExit(cv, route, position, nav.instruction, s.camera, view, night);
                 cv.noclip();
             }
             cv.clip(box.x, box.y, box.w, box.h);

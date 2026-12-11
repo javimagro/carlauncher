@@ -3285,6 +3285,43 @@ comprobar con la vista principal en seguimiento y una captura de solo
 lectura de la maniobra durante un guiado. El rótulo debe cambiar a la
 instrucción de salida y, si llegan los enlaces o el nudo, debe resaltarse
 la placa de ese acceso y desaparecer la prioridad tras la maniobra.
+
+### Flecha en el ramal guiado
+
+El observador conserva el papel de `RoadLinks.exitLink` al normalizar
+`Guidance.conclusiveDart`. `RoadLinks.entryLink` sigue sirviendo para
+identificar la placa de salida. El mapa principal busca el enlace
+saliente en la geometría exportada de la ruta activa y comprueba los
+dos extremos con un margen lateral de 6 m. Verifica también el orden
+con respecto al coche, la distancia informada dentro de ±45 m y, si
+existe, que el nudo BMW quede a no más de 12 m de uno de los extremos.
+Se omiten coincidencias ambiguas, fuera del enlace o por detrás del
+coche. La flecha toma su posición y orientación del tramo exportado
+después de la bifurcación y ajusta el tamaño al grosor visible de la
+ruta. Solo se muestra en seguimiento, a un máximo de 350 m de la salida
+y cuando la escala permite leerla.
+
+El cotejo en Ondara utilizó el nudo de la tesela `539535400` donde el
+enlace `316` se divide entre `3` y `505` en el sentido de Routing.
+El replay construye la maniobra con ese nudo, los enlaces `316` y `505`
+y una distancia de 106 m. La vista usa cartografía BMW y el mismo
+decodificador de ruta y renderer software que el simulador. La
+notificación de maniobra proviene del ensayo. La prueba automatizada
+cubre el orden inverso de los extremos, el cambio de ruta, un nudo
+distante y la recepción exclusiva del enlace de entrada.
+
+Las comparaciones de Ondara en planta y perspectiva, de día y de noche,
+conservan la misma imagen fuera del área de la flecha. La mediana de la
+grabación sube 28 palabras por fotograma. Los tiempos de dibujo del PC
+variaron durante el replay y no permiten estimar el efecto en la MGU.
+Capturas locales `flecha-ramal-ondara-2D.png` y `flecha-ramal-ondara-3D.png`.
+
+La captura de una salida real sigue pendiente. En el i4 se debe cotejar
+que el siguiente `HIGHWAY_OUT` entregue `exitLink` con extremos válidos
+y que la exportación de la misma ruta atraviese ambos. En la pantalla
+hay que comprobar el contraste de la flecha en día y noche y que se
+retire al desviarse o al finalizar la maniobra.
+
 ### Referencias regionales
 
 Se siguió el atributo 0x90 del grupo BMD hasta 1.311 objetos distintos
