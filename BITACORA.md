@@ -4,7 +4,7 @@
 
 - El servicio iniciaba el mezclador una sola vez. Si terminaba, Radio cerraba su salida y permanecería sin audio aunque reapareciera el socket. La regresión reproduce la desconexión terminal después de simular un nuevo servidor.
 - El servicio repone el proceso con reintentos acotados, retira primero el socket anterior y vuelve a aplicar la política actual. Las conexiones de Radio y TDT reintentan el transporte y descartan las muestras recibidas durante la espera. Los avisos y la voz del asistente interrumpidos no se reproducen de nuevo desde el punto de corte.
-- En Linux se termina el proceso del mezclador con una llamada ya activa. Se comprueba que el sustituto mantiene el silencio hasta el fin de la llamada, recupera el directo con muestras nuevas y retira su socket al cerrar el servicio.
+- En Linux se termina el proceso del mezclador con una llamada ya activa. El sustituto mantiene el silencio hasta el fin de la llamada, recupera el directo con muestras nuevas y retira su socket al cerrar el servicio. Node 8.16.2 y Node moderno pueden emitir `exit` sin `close` tras desconectar IPC con las demás salidas ignoradas. El servicio espera `exit` para confirmar la retirada. [Ejecución en Linux](https://github.com/javimagro/carlauncher/actions/runs/48812800242).
 
 ## 2026-12-11 · Recuperación de la salida PCM de Radio y TDT
 
@@ -58,6 +58,13 @@
 - Al retirar iDrive el foco de medios sin otro cambio de política, el mezclador se quedaba en silencio aunque el decodificador siguiera activo. La regresión reproduce la falta de una segunda adquisición. Las pérdidas recuperables permiten hasta tres reintentos, descartan el PCM recibido en la espera y conservan la conexión con el productor. El modo de llamada y la locución siguen impidiendo adquirir la salida.
 - Android Auto conservaba el cartel y silenciaba el radar durante toda la proyección. SmartX de 036.010.004 identifica `AndroidAutoGuidance` y `AndroidAutoVoice` como fuentes distintas de `AndroidAutoMedia`. El observador resuelve las fuentes anunciadas y publica su actividad. Los dos modos de navegación prueban el aviso diferido y su cancelación al pasar el radar. Queda comprobar en el i4 la relación entre el estado de esas conexiones y la voz audible.
 - El gong sale con foco temporal de medios al PCM `plug:smartx:MediaSink_AudioOut_Front_CF_48_COMBINED_STEREO_MULTICHANNEL`. En Windows la suite dio 862 pruebas correctas, tres fallos y una prueba reservada para Linux. El guardado de vista, el cierre del decodificador y el arranque desde el manifiesto pasaron al repetirlos por separado. También pasó el arranque hasta el renderer con el paquete final. [Prueba del mezclador en Linux](https://github.com/javimagro/carlauncher/actions/runs/48789394699)
+
+## Tarjeta de llegada del mapa principal
+
+- Durante el guiado, la tarjeta ETA presenta el tiempo en verde a 31 px y las columnas Llegada, Distancia y Batería en peso normal. Conserva los 334 × 150 píxeles lógicos y las zonas táctiles de Finalizar, Añadir parada e Información. La batería usa la previsión BMW del destino y muestra un guion cuando falta ese dato.
+- La regresión comprueba la hora al cruzar medianoche, el orden y la alineación de las columnas, la distancia máxima admitida (50000 km), la batería al 0 % y al 100 %, los datos ausentes y las tres acciones. El aviso de tráfico conserva su espacio.
+- `node --test --test-concurrency=1 emulator/split/*.test.js`: 885 pruebas correctas. Comprobadas la sintaxis y la carga del módulo en Node 8.16.2. El empaquetador de MGU Store generó el artefacto local del motor y se cotejó el módulo empaquetado con el fichero fuente.
+- `node tools/Previsualizar-Navegacion.js --eta` genera capturas en ambos temas con datos sintéticos. Se revisaron las salidas de 1960 × 520 y, con `JAVI_DRIVEHUB_TALL=1`, de 1960 × 572. Con el mismo guiado, la diferencia píxel a píxel queda dentro de la tarjeta y su sombra. Las capturas de entrega se escalaron al encuadre central de 2880 × 960. Pendiente comprobar la presentación y el toque en el i4.
 
 ## Brújula facetada del mapa principal
 
