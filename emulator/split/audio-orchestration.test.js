@@ -694,15 +694,15 @@ function hasSamples(bytes, check) {
 async function packagedAssistant(t, programme) {
     const { createAssistant } = require('../../native/javi-carlab/assistant');
     const { createConfig } = require('../../native/javi-carlab/assistant-config');
-    const { address, captures, policy, waitFor, recorded } = await packagedCapture(t, 'bmw-assistant-alsa-');
-    policy.update({ visible: true, navigation: false, programme });
-    const media = createOutlet({ path: address, source: programme });
-    let assistant, liveMedia;
+    let media, assistant, liveMedia;
     t.after(() => {
         clearInterval(liveMedia);
         if (assistant) assistant.close();
-        media.kill();
+        if (media) media.kill();
     });
+    const { address, captures, policy, waitFor, recorded } = await packagedCapture(t, 'bmw-assistant-alsa-');
+    policy.update({ visible: true, navigation: false, programme });
+    media = createOutlet({ path: address, source: programme });
     await once(media.stdout, 'data');
     await waitFor(async () => {
         media.stdin.write(pcm(-8000));
@@ -822,16 +822,21 @@ test('packaged live audio cuts interrupted speech, keeps the microphone active a
 
 test('the packaged radar keeps playing and ducks the selected programme across a radio to TV change',
     { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        let radio, tv, chime, feed;
+        t.after(() => {
+            clearInterval(feed);
+            if (chime) chime.stop();
+            if (radio) radio.kill();
+            if (tv) tv.kill();
+        });
         const { address, captures, policy, waitFor, recorded } = await packagedCapture(t, 'bmw-radar-switch-');
         policy.update({ visible: true, navigation: false, programme: 'radio' });
-        const radio = createOutlet({ path: address, source: 'radio' });
-        const tv = createOutlet({ path: address, source: 'tv' });
-        const chime = createChime({
+        radio = createOutlet({ path: address, source: 'radio' });
+        tv = createOutlet({ path: address, source: 'tv' });
+        chime = createChime({
             ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
             playback: { handshake: true, mix: { path: address, source: 'radar' } }
         });
-        let feed;
-        t.after(() => { clearInterval(feed); chime.stop(); radio.kill(); tv.kill(); });
         await Promise.all([once(radio.stdout, 'data'), once(tv.stdout, 'data')]);
 
         // Opposite channels identify each programme independently of the mono bell.
