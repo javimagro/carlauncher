@@ -12,7 +12,6 @@ const { createAudio } = require('../../native/javi-carlab/assistant-audio');
 const { createCommands } = require('../../native/javi-carlab/assistant-drivehub');
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { createTdt } = require('../../native/javi-carlab/tdtworld');
-const { createRadioUI } = require('../../native/javi-carlab/radio-ui');
 const panel = require('../../native/javi-carlab/assistant-panel');
 const fakeKey = 'fixture_not_a_real_provider_credential';
 
@@ -22,8 +21,10 @@ test('covered renderer ignores its CCU copy and resumes the same card', async (t
     const { play } = require('../../native/javi-carlab/vendor/kit_record');
     const canvas = new Canvas(width, height);
     Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, grab() {}, frame(cv) { play(cv.words(), canvas); last = Buffer.from(canvas.d); } });
-    const s = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] } });
-    t.after(() => s.close()); gpu.emit('ready', {}, { controller: true, touch: true }); s.show(true);
+    const s = createSession(gpu, { area: () => ({ scale: 1 }), fixture: { news: [] }, radioCatalog: () => [] });
+    t.after(() => s.close());
+    await new Promise(resolve => setImmediate(resolve));
+    gpu.emit('ready', {}, { controller: true, touch: true }); s.show(true);
     gpu.emit('state', { onScreen: true }); await delay(50); const before = last;
     gpu.emit('state', { onScreen: false });
     for (let knob = 100; knob < 105; knob++) gpu.emit('ccu', { knob, press: 0, tilt: 0 });
@@ -165,18 +166,6 @@ test('retrying an offline TV catalogue waits for the new response', async (t) =>
     release(Buffer.from(JSON.stringify({ countries: [{ name: 'Spain', ambits: [{ name: 'Generalistas', channels: [{ name: 'La 1', epg_id: 'La1.TV', options: [{ format: 'm3u8', url: 'https://example.test/live.m3u8' }] }] }] }] })));
     assert.equal(await result, 'ready');
     assert.equal(tdt.state.channels[0].name, 'La 1');
-});
-
-test('radio cache invalidates on native lists, local overrides, external filters and expiration', () => {
-    const ui = createRadioUI({});
-    const s = (id, list) => ({ key: '' + id, memoryKey: 'm' + id, id, position: 0, name: 'Radio ' + id, title: '', artist: '', band: 'DAB', frequency: null,
-        list, category: 'music', favorite: false, receptionLost: false, programme: null });
-    const f = (stations) => ({ version: 1, stations, current: null, active: false, sourceKnown: true, listError: '', logo: null, artwork: null, result: null });
-    ui.receive(f([s(1, 2), s(1, 7), s(2, 2)]), 10000); ui.state.filters = ['favorites'];
-    assert.deepEqual(ui.rows().map((s) => s.id), [1]); ui.toggleFavorite(ui.rows()[0]); assert.equal(ui.rows().length, 0);
-    ui.state.filters = []; assert.equal(ui.rows().length, 2);
-    ui.receive(f([s(3, 7)]), 10001); ui.state.filters = ['favorites']; assert.deepEqual(ui.rows().map((s) => s.id), [3]);
-    ui.update(15002, false); assert.equal(ui.rows().length, 0); ui.close();
 });
 
 test('stable navigation geometry preserves manual camera while new route, location and stops reframe', () => {

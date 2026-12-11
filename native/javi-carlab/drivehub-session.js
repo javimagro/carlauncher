@@ -294,8 +294,8 @@ module.exports = function createSession(gpu, options) {
         preconditioning.reset();
         reportScreen(reason);
         panel.resetInput();
-        tdt.update(Date.now(), false);
         radio.update(Date.now(), false);
+        tdt.update(Date.now(), false);
         photos.prune();
     }
     function hidden(reason) { onScreen = false; suspend(false, reason); }
@@ -395,9 +395,10 @@ module.exports = function createSession(gpu, options) {
         if (data.toast && now >= data.toast.until) { data.toast = undefined; dirty = true; }
         const radioCard = cards[1], radioX = viewport.x + radioCard.x - panel.position();
         const tdtSelected = cards[panel.state.selected].id === 'tdtworld';
-        tdt.update(now, onScreen && tdtSelected);
+        if (!tdtSelected) tdt.update(now, false);
         radio.update(now, onScreen && radioX < viewport.x + viewport.w && radioX + radioCard.w > viewport.x,
             onScreen && confirmedOnScreen && !tdtSelected);
+        if (tdtSelected) tdt.update(now, onScreen);
         if (tdtSelected && waitingForVideo(tdt.state.playback) && now - lastFrame >= 66) dirty = true;
         const newsLoading = onScreen && cards[panel.state.selected].id === 'news' && data.photoStatus === 'loading';
         const voiceIndicator = onScreen && !data.diagnostics && navigationUi.state.panel === 'none' && assistant.state.indicator;
@@ -454,7 +455,6 @@ module.exports = function createSession(gpu, options) {
             }
             dirty = true;
         },
-        radio(frame) { radio.receive(frame, Date.now()); dirty = true; },
         setController(status) {
             if (data.controllerStatus !== status) { data.controllerStatus = status; dirty = true; }
         },
@@ -529,10 +529,8 @@ module.exports = function createSession(gpu, options) {
                 // The native telephone overlay can revoke the renderer lease.
                 // Allow one request as the call takes over, then let iDrive arbitrate.
                 if (restoreDuringCall) cockpitFocusUntil = Date.now() + 3000;
-                radio.receive(null, Date.now());
             } else {
                 if (enteringLauncher || wasInCall) cockpitFocusRetryAt = 0;
-                radio.beginVisibility();
             }
             panel.resetInput();
             reportScreen();

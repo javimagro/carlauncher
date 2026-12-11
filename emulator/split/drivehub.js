@@ -14,6 +14,8 @@ const profile = process.env.LOCALAPPDATA || os.homedir();
 const ffmpeg = process.env.JAVI_TDT_FFMPEG || 'ffmpeg';
 const ffplay = process.env.JAVI_ASSISTANT_FFPLAY;
 const microphone = process.env.JAVI_ASSISTANT_PC_MIC;
+const playbackArgs = ['-nodisp', '-autoexit', '-loglevel', 'error', '-f', 's16le', '-ar', '48000', '-ch_layout', 'stereo', '-i', 'pipe:0'];
+const download = require(native + 'drivehub-network');
 const tdtDirectory = path.join(profile, mode === 'live' ? 'BMWLauncher-TDT' : 'BMWLauncher-TDT-Demo');
 fs.mkdirSync(tdtDirectory, { recursive: true });
 
@@ -72,10 +74,13 @@ const session = createSession(gpu, {
     assistantDirectory: path.join(profile, 'BMWLauncher-Assistant'),
     navigationFile: path.join(profile, 'BMWLauncher-Navigation.json'),
     tdtDirectory,
+    radioFile: path.join(profile, mode === 'live' ? 'BMWLauncher-Radio-IP.json' : 'BMWLauncher-Radio-IP-Demo.json'),
+    radioPlayback: mode === 'live' && { ffmpeg, audio: { command: ffplay || 'ffplay', args: playbackArgs } },
+    radioGuide: mode === 'live' && ((url, limit, timeout, owner) => download(url, limit, undefined, undefined, owner)),
     tdtMediaset: require(native + 'tdt-mediaset').startMediaset,
     assistantAudio: ffplay && {
         ffmpeg,
-        playback: { command: ffplay, drain: true, args: ['-nodisp', '-autoexit', '-loglevel', 'error', '-f', 's16le', '-ar', '48000', '-ch_layout', 'stereo', '-i', 'pipe:0'] },
+        playback: { command: ffplay, drain: true, args: playbackArgs },
         capture: microphone && { command: ffmpeg, args: ['-loglevel', 'error', '-f', 'dshow', '-i', 'audio=' + microphone, '-ar', '24000', '-ac', '1', '-f', 's16le', 'pipe:1'] }
     },
     tdtPlayback: mode === 'live' ? require('./tdt-browser-audio').playback(ffmpeg, (message, done) => {

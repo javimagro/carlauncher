@@ -6,7 +6,6 @@ const { observe } = require('./controller.js');
 const { report } = require('./telemetria-mgu.js');
 const { report: reportNavigation } = require('./navegacion-bmw.js');
 
-const { report: reportRadio } = require('./radio-bmw.js');
 const { report: reportAudio } = require('./audio-bmw-transport.js');
 const { observeLease } = require('./visibility-lease.js');
 
@@ -16,7 +15,6 @@ module.exports = function run() {
     const app = new OnlineApp();
     const telemetry = report(someipBuilders);
     const navigation = reportNavigation(someipBuilders);
-    const radio = reportRadio(someipBuilders);
     const audio = reportAudio(someipBuilders);
     let controller;
     let entry;
@@ -68,7 +66,6 @@ module.exports = function run() {
             telemetry.setInteractive(visible);
             navigation.setInteractive(visible);
             updatePower();
-            radio.show(visible);
             audio.show(visible);
         }
         registerVisibility();
@@ -147,7 +144,6 @@ module.exports = function run() {
         if (controller) controller.close();
         telemetry.show(false);
         navigation.show(false);
-        radio.show(false);
         audio.close().then(() => app.destroyBundles()).then(() => process.exit(0), () => process.exit(0));
     });
     app.start().catch((err) => console.error('CarLab: ' + err.message));

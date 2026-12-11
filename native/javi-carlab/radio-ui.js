@@ -1,338 +1,352 @@
 'use strict';
 
 const fs = require('fs');
-const { valid } = require('./radio-model');
 const { matching } = require('./assistant-tools');
 const { contains } = require('./drivehub-state');
-const { dropImage } = require('./vendor/kit_record.js');
+const { dropImage } = require('./vendor/kit_record');
+const { loadCatalog, readLogo } = require('./radio-catalog');
+const { createRadioPlayer } = require('./radio-player');
+const { createRadioGuide } = require('./radio-guide');
+
 const filters = ['favorites', 'popular', 'music', 'sports'];
-const normalizeName = (name) => String(name || '').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+
 function controls(w, h) {
-    return {
-        previous: { x: 18, y: h - 52, w: 54, h: 42 },
-        list: { x: 82, y: h - 52, w: w - 228, h: 42 },
-        next: { x: w - 136, y: h - 52, w: 54, h: 42 },
-        favorite: { x: w - 72, y: h - 52, w: 54, h: 42 }
-    };
+    const keys = ['previous', 'play', 'next', 'list', 'favorite'];
+    const widths = [48, 50, 48, w - 242, 48];
+    let x = 16;
+    const buttons = {};
+    keys.forEach((key, index) => {
+        buttons[key] = { x, y: h - 54, w: widths[index], h: 44 };
+        x += widths[index] + 4;
+    });
+    return buttons;
 }
+
 function listLayout(w, h) {
     return { filterWidth: (w - 47) / 4, rowTop: 112, rowStep: Math.min(84, Math.floor((h - 174) / 4)),
         back: { x: 16, y: h - 47, w: w - 32, h: 34 } };
 }
-const empty = () => ({ stations: [], current: null, active: false, sourceKnown: false, loading: false, listError: '', result: null });
+
 function createRadioUI(options, invalidate) {
-    options = options || {}; invalidate = invalidate || (() => {});
-    const state = { mode: 'playing', filters: [], index: 0, top: 0, message: '', logoDiagnostic: null, frame: empty() };
-    const favorites = new Map(), images = new Map(), attempted = new Map(), decoding = new Set();
-    let received = 0, serial = 0, pending = null, closed = false, writing = Promise.resolve(), savePending = false;
-    let favoriteFilterTouched = false, closing;
-    let startup = options.autoStartRadio === true, retryStartupAt = 0;
-    let assistantRequest;
-    function endAssistant(result) { if (assistantRequest) { const r = assistantRequest; assistantRequest = null; clearTimeout(r.timer); r.resolve(result); } }
-    let indexedSource, stations = [], nativeFavorites = new Set(), popular = new Set(), rowCache, rowFilters, favoriteRevision = 0, rowRevision;
-    function allStations() {
-        if (indexedSource !== state.frame.stations) {
-            indexedSource = state.frame.stations; rowCache = null;
-            const seen = new Map(); nativeFavorites = new Set(); popular = new Set();
-            indexedSource.forEach((s) => {
-                if (s.list === 7 || s.favorite) nativeFavorites.add(s.memoryKey);
-                if (s.list === 10) popular.add(s.memoryKey);
-                if (!seen.has(s.memoryKey)) seen.set(s.memoryKey, s);
-            });
-            stations = Array.from(seen.values());
-        }
-        return stations;
-    }
-    let lastArt = '', lastLogo = '', artRequest, enabled = false, imageEpoch = 0;
-    // Same decorative spectrum as DriveHub; these bars are NOT audio amplitude.
-    let random = 0x51f15eed, tick = 0, lastAnimation = 0;
+    options = options || {};
+    invalidate = invalidate || (() => {});
+    const state = { mode: 'playing', filters: [], index: 0, top: 0, filterFocus: -1, station: null, status: 'idle',
+        message: '', loading: true, catalogError: false };
+    const player = options.radioPlayer || createRadioPlayer(options.radioPlayback);
+    const guide = createRadioGuide(options.radioGuide, invalidate);
+    const favorites = new Map(), images = new Map(), failedImages = new Set();
+    let stations = [], cache, filterKey, visible = false, allowed = false, requested = false;
+    let closed = false, closing, generation = 0, assistant, preferencesTouched = false;
+    let candidate, currentImages = [], saving = false, lastAnimation = 0, lastMinute, imageEpoch = 0;
     const levels = Array(64).fill(.025), targets = levels.slice();
-    function favorite(s) { allStations(); return favorites.has(s.memoryKey) ? favorites.get(s.memoryKey) :
-        s.favorite || s.list === 7 || nativeFavorites.has(s.memoryKey); }
+    let random = 0x51f15eed, tick = 0;
+
+    function allStations() { return stations; }
+    function favorite(s) { return favorites.has(s.id) ? favorites.get(s.id) : !!s.favorite; }
     function rows() {
-        const source = allStations(), filterKey = state.filters.join(',');
-        if (rowCache && rowFilters === filterKey && rowRevision === favoriteRevision) return rowCache;
-        const onlyFavorites = state.filters.includes('favorites'), categories = state.filters.filter((f) => f !== 'favorites');
-        rowCache = source.filter((s) => (!onlyFavorites || favorite(s)) &&
-            (!categories.length || categories.some((f) => f === s.category || f === 'popular' && popular.has(s.memoryKey))))
-            .map((s) => Object.assign({}, s, { favorite: favorite(s) }));
-        rowFilters = filterKey; rowRevision = favoriteRevision;
-        return rowCache;
+        const key = state.filters.join(',');
+        if (cache && filterKey === key) return cache;
+        filterKey = key;
+        cache = state.filters.includes('favorites') ? stations.filter(favorite) : state.filters.length ?
+            stations.filter(s => s.groups.some(group => state.filters.includes(group))) : stations;
+        return cache;
     }
     function clamp() {
-        const length = rows().length; state.index = Math.max(0, Math.min(state.index, length - 1));
-        state.top = Math.max(0, Math.min(state.top, Math.max(0, length - 4)));
-        if (state.index < state.top) state.top = state.index;
+        const length = rows().length;
+        state.index = Math.max(0, Math.min(state.index, length - 1));
+        state.top = Math.max(0, Math.min(state.top, length - 4, state.index));
         if (state.index >= state.top + 4) state.top = state.index - 3;
     }
-    function send(op, station) {
-        const id = 'r' + (++serial);
-        if (!options.radioCommand || !options.radioCommand({ id, op, key: station && station.key,
-            list: station && station.list, memoryKey: station && station.memoryKey })) {
-            if (op === 'tune') state.message = 'Sin conexión con la radio BMW'; return null;
-        }
-        return id;
-    }
-    function tune(s) {
-        if (!s || pending || !enabled) return;
-        const id = send('tune', s);
-        if (id) { startup = false; pending = { id, at: Date.now(), op: 'tune' }; state.message = 'Sintonizando…'; }
-        invalidate();
-    }
-    function save() {
-        if (!options.radioFile || savePending) return;
-        savePending = true;
-        writing = writing.then(() => {
-            savePending = false;
-            const temporary = options.radioFile + '.tmp';
-            const snapshot = JSON.stringify({ version: 1, onlyFavorites: state.filters.includes('favorites'),
-                favorites: Array.from(favorites.entries()).slice(-256) });
-            return new Promise(resolve => {
-                const done = (error) => {
-                    if (error && !closed) { state.message = 'No se pudieron guardar los favoritos'; invalidate(); }
-                    resolve();
-                };
-                fs.writeFile(temporary, snapshot, { mode: 0o600 }, error => {
-                    if (error) done(error);
-                    else fs.rename(temporary, options.radioFile, done);
-                });
-            });
-        });
-    }
-    if (options.radioFile) writing = new Promise(resolve => {
-        fs.stat(options.radioFile, (error, info) => {
-            if (error || info.size > 128 * 1024) return resolve();
-            fs.readFile(options.radioFile, 'utf8', (err, raw) => {
-                if (!err) {
+
+    const readPreferences = !options.radioFile ? Promise.resolve({}) : new Promise(resolve => {
+        fs.stat(options.radioFile, (err, info) => {
+            if (err || info.size > 128 * 1024) { resolve({}); return; }
+            fs.readFile(options.radioFile, 'utf8', (error, raw) => {
+                if (!error) {
                     try {
-                        const p = JSON.parse(raw);
-                        if (p.version === 1 && Array.isArray(p.favorites)) p.favorites.slice(-256).forEach((pair) => {
-                            if (Array.isArray(pair) && typeof pair[0] === 'string' && pair[0].length <= 110 &&
-                                typeof pair[1] === 'boolean' && !favorites.has(pair[0]) && favorites.size < 256)
-                                favorites.set(pair[0], pair[1]);
-                        });
-                        if (p.version === 1 && p.onlyFavorites === true && !favoriteFilterTouched) state.filters.push('favorites');
-                        if (!closed) { favoriteRevision++; clamp(); invalidate(); }
-                    } catch (_) { /* A malformed preference file must not stop the tuner. */ }
+                        const pref = JSON.parse(raw);
+                        if (pref && pref.version === 1) { resolve(pref); return; }
+                    } catch (_) { /* Ignore incomplete preferences. */ }
                 }
-                resolve();
+                resolve({});
             });
         });
     });
+    let writing = Promise.resolve();
+    function save() {
+        if (!options.radioFile || saving) return;
+        saving = true;
+        writing = writing.then(() => ready).then(() => new Promise(resolve => {
+            saving = false;
+            const temporary = options.radioFile + '.tmp';
+            const snapshot = JSON.stringify({ version: 1, filters: state.filters,
+                favorites: Array.from(favorites.entries()), last: state.station && state.station.id });
+            function done(error) {
+                if (error && !closed) { state.message = 'No se pudieron guardar las preferencias'; invalidate(); }
+                resolve();
+            }
+            fs.writeFile(temporary, snapshot, { mode: 0o600 }, error => {
+                if (error) done(error);
+                else fs.rename(temporary, options.radioFile, done);
+            });
+        }));
+    }
+    const ready = Promise.all([Promise.resolve().then(options.radioCatalog || loadCatalog), readPreferences]).then(([catalog, pref]) => {
+        if (closed) return;
+        stations = catalog;
+        const ids = new Set(stations.map(s => s.id));
+        if (Array.isArray(pref.favorites)) pref.favorites.forEach(pair => {
+            if (Array.isArray(pair) && ids.has(pair[0]) && typeof pair[1] === 'boolean' && !favorites.has(pair[0]))
+                favorites.set(pair[0], pair[1]);
+        });
+        if (!preferencesTouched && Array.isArray(pref.filters))
+            state.filters = filters.filter(filter => pref.filters.includes(filter));
+        state.station = stations.find(s => s.id === pref.last) || stations[0] || null;
+        requested = !!state.station && options.autoStartRadio === true;
+        state.loading = false;
+        cache = null; clamp(); syncPlayback(); invalidate();
+    }, () => {
+        if (closed) return;
+        state.loading = false; state.catalogError = true; invalidate();
+    });
+
     function toggleFavorite(s) {
-        if (closed || !s) return; const value = !favorite(s); favorites.delete(s.memoryKey); favorites.set(s.memoryKey, value);
-        if (favorites.size > 256) favorites.delete(favorites.keys().next().value);
-        favoriteRevision++;
-        state.message = value ? 'Añadida a favoritos de BMWLauncher' : 'Quitada de favoritos de BMWLauncher';
-        clamp(); save(); invalidate();
+        if (closed || !s) return;
+        const value = !favorite(s);
+        favorites.set(s.id, value);
+        state.message = value ? 'Añadida a favoritos' : 'Quitada de favoritos';
+        cache = null; clamp(); save(); invalidate();
+    }
+
+    function setFilters(next) {
+        preferencesTouched = true;
+        state.filters = next;
+        state.index = state.top = 0;
+        state.message = '';
+        save(); invalidate();
     }
     function filter(index) {
-        if (closed) return;
-        const name = filters[index], wasFavorites = state.filters.includes('favorites');
-        if (name === 'favorites') state.filters = wasFavorites ? [] : ['favorites'];
-        else if (wasFavorites) state.filters = [name];
-        else {
-            const at = state.filters.indexOf(name);
-            if (at < 0) state.filters.push(name); else state.filters.splice(at, 1);
-        }
-        if (wasFavorites || name === 'favorites') { favoriteFilterTouched = true; save(); }
-        state.index = state.top = 0; invalidate();
+        const name = filters[index], current = state.filters;
+        if (!name || closed) return;
+        if (name === 'favorites') setFilters(current.includes(name) ? [] : [name]);
+        else if (current.includes('favorites')) setFilters([name]);
+        else setFilters(current.includes(name) ? current.filter(item => item !== name) : current.concat(name));
     }
-    let logoIndex, loadingLogoIndex = false;
-    const failedLocalLogos = new Set();
-    function fallback(s) {
-        if (!s || !options.photo) return;
-        if (!logoIndex && !loadingLogoIndex) {
-            loadingLogoIndex = true;
-            fs.readFile(__dirname + '/radio-logos.json', 'utf8', (error, text) => {
-                if (error || closed) return;
-                try {
-                    logoIndex = new Map();
-                    JSON.parse(text).logos.forEach((entry, i) => {
-                        const logo = { key: 'local:' + i, bytes: entry.image };
-                        entry.names.forEach((name) => logoIndex.set(name, logo));
-                    });
-                } catch (_) { logoIndex = new Map(); }
-                invalidate();
-            });
-        }
-        if (logoIndex) return logoIndex.get(normalizeName(s.name)) || logoIndex.get(normalizeName(s.shortName));
+
+    function endAssistant(result) {
+        if (!assistant) return;
+        const previous = assistant;
+        assistant = null;
+        clearTimeout(previous.timer);
+        previous.resolve(result);
     }
-    function stationImage(s) {
-        if (!s) return;
-        const local = logoIndex && fallback(s);
-        return images.get(s.key) || local && images.get(local.key);
-    }
-    function image(p, local) {
-        if (!p || !p.bytes || !options.photo || decoding.has(p.key)) return;
-        const epoch = imageEpoch;
-        const diagnostic = { key: p.key, status: 'decoding', attempts: p.attempts || [] };
-        if (!local) state.logoDiagnostic = diagnostic;
-        decoding.add(p.key);
-        options.photo('https://radio.invalid/' + p.key, () => Promise.resolve(Buffer.from(p.bytes, 'base64')), 160, 160, true,
-            () => !closed && enabled && epoch === imageEpoch).then((img) => {
-                if (closed || !enabled || epoch !== imageEpoch) { dropImage(img); return; }
-                if (images.has(p.key)) dropImage(images.get(p.key));
-                images.delete(p.key); images.set(p.key, img);
-                diagnostic.status = 'ready';
-                if (images.size > 20) { const key = images.keys().next().value; dropImage(images.get(key)); images.delete(key); }
-                invalidate();
-            }, (error) => {
-                if (closed || !enabled || epoch !== imageEpoch) return;
-                if (error && error.code === 'IMAGE_CANCELLED') return;
-                diagnostic.status = 'decode-failed';
-                if (local) { failedLocalLogos.add(p.key); return; }
-                console.warn('BMWLauncher: logo de radio recibido pero no decodificable');
-            }).then(() => decoding.delete(p.key));
-    }
-    function receive(frame, now) {
-        if (closed) return;
-        const selected = rows()[state.index];
-        if (!frame || !valid(frame)) {
-            state.frame = empty(); state.logoDiagnostic = null; received = 0;
-            pending = null; endAssistant({ status: 'unavailable', message: 'Sin conexión con la radio BMW' });
-            images.forEach(dropImage); images.clear(); attempted.clear();
-            lastArt = lastLogo = ''; artRequest = null; imageEpoch++; invalidate(); return;
-        }
-        state.frame = frame; received = now;
-        if (assistantRequest && assistantRequest.accepted && frame.active && frame.current && frame.current.memoryKey === assistantRequest.memoryKey) {
-            endAssistant({ status: 'confirmed', station: frame.current.name, message: 'BMW informa de esta emisora activa; no se ha medido el sonido' });
-        }
-        if (selected) { const index = rows().findIndex((s) => s.memoryKey === selected.memoryKey); if (index >= 0) state.index = index; }
-        clamp();
-        if (pending && frame.result && frame.result.id === pending.id && frame.result.ok !== null) {
-            if (!frame.result.ok) endAssistant({ status: 'error', message: frame.result.message });
-            else if (assistantRequest) {
-                assistantRequest.accepted = true;
-                if (frame.active && frame.current && frame.current.memoryKey === assistantRequest.memoryKey) endAssistant({ status: 'confirmed', station: frame.current.name });
-            }
-            if (pending.op === 'tune' || !frame.result.ok) state.message = frame.result.message;
-            if (frame.result.ok && pending.op === 'tune') state.mode = 'playing';
-            pending = null;
-        }
-        if (enabled) {
-            if (frame.logo && frame.logo.key + ':' + frame.logo.serial !== lastLogo) {
-                lastLogo = frame.logo.key + ':' + frame.logo.serial; image(frame.logo);
-            }
-            if (frame.artwork && frame.artwork.key + ':' + frame.artwork.serial !== lastArt) {
-                if (!frame.artwork.bytes) state.logoDiagnostic = { key: frame.artwork.key, status: 'unavailable', attempts: frame.artwork.attempts || [] };
-                lastArt = frame.artwork.key + ':' + frame.artwork.serial; image(frame.artwork);
-                if (artRequest && artRequest.key === frame.artwork.key) artRequest = null;
-            }
-        }
+    function stop(status) {
+        generation++;
+        player.stop();
+        levels.fill(.025);
+        state.status = status;
         invalidate();
     }
-    function update(now, visible, allowStartup) {
+    function syncPlayback() {
+        if (closed || !allowed || !requested || !state.station ||
+            ['playing', 'connecting', 'reconnecting'].includes(state.status)) return;
+        const id = ++generation, station = state.station;
+        state.status = 'connecting'; invalidate();
+        player.play(station, status => {
+            if (closed || id !== generation) return;
+            if (assistant && !assistant.alive()) {
+                requested = false;
+                endAssistant({ status: 'cancelled' });
+                stop('paused'); return;
+            }
+            state.status = status;
+            if (status === 'playing') {
+                endAssistant({ status: 'confirmed', station: station.name });
+            } else if (status !== 'connecting' && status !== 'reconnecting') {
+                requested = false;
+                levels.fill(.025);
+                endAssistant({ status: 'error', message: 'No se pudo reproducir ' + station.name });
+            } else levels.fill(.025);
+            invalidate();
+        });
+    }
+    function tune(s) {
+        if (!s || !allowed || closed) return;
+        stop('idle');
+        state.station = s;
+        state.mode = 'playing';
+        state.message = '';
+        requested = true;
+        save(); syncPlayback();
+    }
+    function togglePlayback() {
+        if (!state.station || !allowed || closed) return;
+        endAssistant({ status: 'cancelled' });
+        if (requested) { requested = false; stop('paused'); }
+        else { state.message = ''; requested = true; syncPlayback(); }
+    }
+    function adjacent(delta) {
+        const list = rows();
+        if (!list.length) return;
+        const index = Math.max(0, list.indexOf(state.station));
+        return list[((index + delta) % list.length + list.length) % list.length];
+    }
+    function skip(delta) {
+        endAssistant({ status: 'cancelled' });
+        tune(adjacent(delta));
+    }
+
+    function open() {
+        if (state.mode === 'list') return;
+        state.index = Math.max(0, rows().indexOf(state.station));
+        state.message = '';
+        state.filterFocus = -1;
+        state.mode = 'list'; clamp(); invalidate();
+    }
+    function back() {
+        if (state.mode !== 'list') return false;
+        state.message = '';
+        state.mode = 'playing'; invalidate(); return true;
+    }
+    function rotate(delta) {
+        if (state.mode !== 'list') return false;
+        if (state.filterFocus >= 0) state.filterFocus = Math.max(0, Math.min(3, state.filterFocus + delta));
+        else { state.index += delta; clamp(); } invalidate(); return true;
+    }
+    function tilt(delta) {
+        if (state.mode !== 'list') return;
+        if (state.filterFocus >= 0) {
+            if (delta > 0) state.filterFocus = -1;
+        } else if (delta < 0 && state.index === 0) state.filterFocus = 0;
+        else { state.index += delta; clamp(); }
+        invalidate();
+    }
+    function select(s) {
+        endAssistant({ status: 'cancelled' });
+        if (s && s === state.station && state.status === 'playing') back();
+        else tune(s);
+    }
+
+    function updateImage() {
+        if (!options.photo || candidate) return;
+        const station = currentImages.find(s => (s.logo || s.logoUrl) && !images.has(s.id) && !failedImages.has(s.id));
+        if (!station) return;
+        candidate = station;
+        const epoch = imageEpoch;
+        const current = () => !closed && visible && epoch === imageEpoch && currentImages.includes(station);
+        const get = station.logo ? () => readLogo(station.logo) : options.get;
+        if (!get) { failedImages.add(station.id); candidate = null; return; }
+        options.photo(station.logoUrl || 'https://radio.invalid/' + station.id, get, 144, 144, true, current).then(img => {
+            if (!current()) { dropImage(img); return; }
+            images.set(station.id, img);
+            if (images.size > 16) {
+                const key = images.keys().next().value;
+                dropImage(images.get(key)); images.delete(key);
+            }
+            invalidate();
+        }, error => {
+            if (current() && error && error.code !== 'IMAGE_CANCELLED') failedImages.add(station.id);
+        }).then(() => { candidate = null; });
+    }
+
+    function update(now, onCard, canPlay = onCard) {
         if (closed) return;
-        if (enabled !== visible) { enabled = visible; imageEpoch++; if (!enabled) { levels.fill(.025); lastLogo = lastArt = ''; } }
-        if (received && now - received >= 5000) { state.frame = empty(); received = 0; invalidate(); }
-        if (pending && now - pending.at > 18000) {
-            state.message = pending.op === 'activate' ? 'BMW no ha confirmado la fuente de radio' : 'BMW no ha confirmado la emisora';
-            pending = null; invalidate();
+        if (visible && !onCard) imageEpoch++;
+        visible = onCard;
+        if (allowed !== canPlay) {
+            allowed = canPlay;
+            if (!allowed) {
+                if (assistant) { requested = false; endAssistant({ status: 'cancelled' }); }
+                if (requested || ['playing', 'connecting', 'reconnecting'].includes(state.status)) stop('paused');
+            } else syncPlayback();
         }
-        if (startup && allowStartup && !pending && !state.frame.busy && state.frame.canActivate && now >= retryStartupAt) {
-            const id = send('activate');
-            if (id) { startup = false; pending = { id, at: now, op: 'activate' }; }
-            else retryStartupAt = now + 1000;
+        if (assistant && !assistant.alive()) {
+            requested = false; endAssistant({ status: 'cancelled' }); stop('paused');
         }
-        if (!enabled) return;
-        if (artRequest && now - artRequest.at > 10000) artRequest = null;
-        const candidates = state.mode === 'list' ? rows().slice(state.top, state.top + 4) : [state.frame.current].filter(Boolean);
-        if (!artRequest && !pending && !state.frame.artworkBusy) {
-            const next = candidates.find((s) => !images.has(s.key) && !decoding.has(s.key) && (!attempted.has(s.key) || now - attempted.get(s.key) > 60000));
-            if (next && send('artwork', next)) {
-                attempted.set(next.key, now);
-                if (attempted.size > 128) attempted.delete(attempted.keys().next().value);
-                artRequest = { key: next.key, at: now };
-            }
-        }
-        if (!decoding.size) {
-            for (const station of candidates) {
-                if (images.has(station.key)) continue;
-                const local = fallback(station);
-                if (local && !images.has(local.key) && !failedLocalLogos.has(local.key)) { image(local, true); break; }
-            }
-        }
-        if (state.mode !== 'playing' || now - lastAnimation < 50) return;
+        guide.update(now, visible && !!state.station);
+        currentImages = !visible ? [] : state.mode === 'list' ? rows().slice(state.top, state.top + 4) : [state.station].filter(Boolean);
+        if (!visible) return;
+        updateImage();
+        const minute = Math.floor(now / 60000);
+        if (minute !== lastMinute) { lastMinute = minute; invalidate(); }
+        if (state.mode !== 'playing' || state.status !== 'playing' || now - lastAnimation < 50) return;
         lastAnimation = now;
-        if (!state.frame.active || !state.frame.current || state.frame.current.receptionLost) { levels.fill(.025); return; }
         if (++tick % 2 === 0) targets.forEach((_, i) => {
             random ^= random << 13; random ^= random >>> 17; random ^= random << 5;
             const unit = (random & 0x7fffffff) / 0x7fffffff;
             targets[i] = .025 + .975 * Math.pow(unit, 3) * (1 - i / 64 * .2);
         });
-        levels.forEach((value, i) => { levels[i] = value + (targets[i] - value) * .46; }); invalidate();
+        levels.forEach((value, i) => { levels[i] = value + (targets[i] - value) * .46; });
+        invalidate();
     }
-    function open() {
-        if (state.mode === 'list') return;
-        const current = state.frame.current;
-        const index = current ? rows().findIndex((s) => s.memoryKey === current.memoryKey) : -1;
-        state.index = index < 0 ? 0 : index;
-        state.mode = 'list'; clamp(); invalidate();
-    }
-    function back() {
-        if (state.mode !== 'list') return false;
-        state.mode = 'playing'; invalidate(); return true;
-    }
-    function rotate(delta) {
-        if (state.mode !== 'list') return false;
-        state.index += delta; clamp(); invalidate(); return true;
-    }
-    function adjacent(delta) {
-        const stations = rows(), current = state.frame.current;
-        const index = current ? stations.findIndex((s) => s.memoryKey === current.memoryKey) : -1;
-        return stations[index < 0 ? (delta > 0 ? 0 : stations.length - 1) : index + delta];
-    }
-    function skip(delta) { tune(adjacent(delta)); }
-    return { state, rows, favorite, levels, images, stationImage, receive, update, open, back, rotate, filter, toggleFavorite, allStations, adjacent, skip,
-        beginVisibility() { startup = options.autoStartRadio === true; retryStartupAt = 0; },
+
+    return { state, rows, favorite, levels, stationImage: s => s && images.get(s.id),
+        programme: guide.programme, update, open, back, rotate, tilt, filter, setFilters, toggleFavorite, allStations, adjacent, skip, togglePlayback,
         playNamed(name, alive) {
-            if (closed || !alive() || !received || Date.now() - received >= 5000) return Promise.resolve({ status: 'unavailable', message: 'No hay una lista vigente de BMW' });
-            if (pending || assistantRequest) return Promise.resolve({ status: 'busy' });
-            const candidates = matching(allStations(), name);
-            if (candidates.length !== 1) return Promise.resolve({ status: candidates.length ? 'selection_required' : 'not_found', candidates: candidates.slice(0, 8).map((s) => s.name) });
-            const id = send('tune', candidates[0]);
-            if (!id) return Promise.resolve({ status: 'unavailable' });
-            startup = false; pending = { id, at: Date.now(), op: 'tune' }; state.message = 'Sintonizando…'; invalidate();
-            return new Promise((resolve) => { assistantRequest = { resolve, memoryKey: candidates[0].memoryKey, accepted: false,
-                timer: setTimeout(() => { endAssistant({ status: 'timeout', message: 'BMW no ha confirmado la emisora activa' }); }, 18000) }; });
+            if (closed || !alive() || !allowed || !stations.length)
+                return Promise.resolve({ status: 'unavailable', message: 'Radio IP no disponible' });
+            if (assistant) return Promise.resolve({ status: 'busy' });
+            const candidates = matching(stations, name);
+            if (candidates.length !== 1) return Promise.resolve({ status: candidates.length ? 'selection_required' : 'not_found',
+                candidates: candidates.slice(0, 8).map(s => s.name) });
+            const station = candidates[0];
+            if (station === state.station && state.status === 'playing') return Promise.resolve({ status: 'confirmed', station: station.name });
+            return new Promise(resolve => {
+                assistant = { resolve, alive, timer: setTimeout(() => {
+                    endAssistant({ status: 'timeout', message: 'La emisión sigue sin estar disponible' });
+                    requested = false; stop('stream-error');
+                }, 18000) };
+                tune(station);
+            });
         },
         press(long) {
-            if (state.mode !== 'list') { if (long) toggleFavorite(state.frame.current); else open(); }
-            else if (long) toggleFavorite(rows()[state.index]); else tune(rows()[state.index]);
+            if (state.mode === 'list') {
+                if (state.filterFocus >= 0) {
+                    if (!long) filter(state.filterFocus);
+                    return;
+                }
+                if (long) toggleFavorite(rows()[state.index]);
+                else select(rows()[state.index]);
+            } else if (long) togglePlayback();
+            else open();
         },
         touch(x, y, w, h, swipe) {
+            state.filterFocus = -1;
             if (swipe) { rotate(swipe); return; }
             if (state.mode === 'list') {
-                const layout = listLayout(w, h);
-                const step = layout.filterWidth + 5;
-                const filterIndex = Math.floor((x - 16) / step);
-                if (filterIndex >= 0 && filterIndex < filters.length && y >= 48 && y < 100 &&
-                    (x - 16) % step < layout.filterWidth) { filter(filterIndex); return; }
+                const layout = listLayout(w, h), step = layout.filterWidth + 5;
+                const index = Math.floor((x - 16) / step);
+                if (index >= 0 && index < filters.length && y >= 48 && y < 100 &&
+                    (x - 16) % step < layout.filterWidth) { filter(index); return; }
                 if (contains(layout.back, x, y)) { back(); return; }
                 const at = y - layout.rowTop, row = Math.floor(at / layout.rowStep);
                 if (x >= 16 && x < w - 16 && row >= 0 && row < 4 && at % layout.rowStep < layout.rowStep - 4) {
                     const station = rows()[state.top + row];
                     if (!station) return;
                     state.index = state.top + row;
-                    if (x >= w - 68) toggleFavorite(station); else tune(station);
+                    if (station && x >= w - 68) toggleFavorite(station);
+                    else select(station);
                 }
             } else {
                 const button = controls(w, h);
                 if (contains(button.previous, x, y)) skip(-1);
                 else if (contains(button.next, x, y)) skip(1);
-                else if (contains(button.favorite, x, y)) toggleFavorite(state.frame.current);
-                else if (y < h - 58 || contains(button.list, x, y)) open();
+                else if (contains(button.favorite, x, y)) toggleFavorite(state.station);
+                else if (contains(button.play, x, y) || contains({ x: (w - 144) / 2, y: h / 2 - 66, w: 144, h: 144 }, x, y))
+                    togglePlayback();
+                else open();
             }
-            invalidate();
         },
         close() {
-            if (closing) return closing;
-            closed = true; enabled = false; endAssistant({ status: 'cancelled' }); imageEpoch++;
+            if (closed) return closing;
+            closed = true; generation++;
+            endAssistant({ status: 'cancelled' });
+            guide.update(0, false);
             images.forEach(dropImage); images.clear();
-            closing = writing;
+            closing = Promise.all([player.stop(), writing]);
             return closing;
         }
     };
 }
+
 module.exports = { createRadioUI, filters, controls, listLayout };

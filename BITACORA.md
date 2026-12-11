@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Radio IP de DriveHub
+
+- La tarjeta Radio pasa del sintonizador del coche al catálogo IP de DriveHub Android 39688a2. Incluye 486 emisoras tras deduplicar, 485 logos, filtros, favoritos, pausa, emisora anterior y siguiente y guía OndaChannels. La última emisora, los filtros y los favoritos se guardan en su propio archivo. [Uso, ciclo de vida y reversión](RADIO-MGU21.md).
+- Reproducción por FFmpeg y el destino multimedia de TDT, con alternativas y cierre al perder la capa central. En Windows, FFmpeg entregó PCM a un receptor de prueba con MP3, HLS/AAC y Onda Cero en directo. La prueba descubrió que el cierre por IPC podía omitir la notificación close. El controlador espera la salida del proceso y una regresión verifica dos reproducciones consecutivas.
+- Node 8.16.2 comprobó sintaxis y carga. El enlace OAP con un donante sintético resolvió 21 módulos. El simulador generó 24 capturas en ambos formatos y temas, con el mapa y la barra verificados píxel a píxel dentro de cada tema. El proveedor XMLTV devolvió 51 canales del catálogo con programación reciente o próxima.
+- FFmpeg n9.0.2 estático para Linux x86-64 incorpora Ogg. Se verificaron Ogg/Opus a PCM, decodificación con recorte de AA, ELF, pila de 8 MiB y ausencia de dependencias dinámicas. Queda la prueba de altavoces, avisos y foco multimedia en el i4. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48777039449).
+
 ## 0.2.85 · avisos de retención y radar en el mapa principal
 
 - La retención usa una burbuja azul noche con contorno curvo, triángulo ámbar y retraso separado. Si se cruza con un nombre de calle largo en 2D, la etiqueta conserva su eje debajo del coche y baja lo necesario para poder leerse.

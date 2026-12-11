@@ -202,7 +202,7 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
             } else if (radio && cards[state.selected].id === 'radio') {
                 if (press === 2 && pressed !== 2) radio.press(true);
                 if (!down && pressed === 1) radio.press(false);
-                if (deflected) radio.rotate(direction === 'up' ? -1 : 1);
+                if (deflected) radio.tilt(direction === 'up' ? -1 : 1);
             } else if (tdt && cards[state.selected].id === 'tdtworld') {
                 if (press === 2 && pressed !== 2) tdt.press(true);
                 if (!down && pressed === 1) tdt.press(false);
