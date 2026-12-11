@@ -1,0 +1,210 @@
+'use strict';
+
+const fs = require('fs');
+const net = require('net');
+const path = require('path');
+const { EventEmitter } = require('events');
+const { spawn } = require('child_process');
+const playAudio = require('./tdt-audio');
+const { sources } = require('./audio-policy');
+const { createMix, block } = require('./audio-mix');
+
+function serve(socketPath, config, launch = spawn) {
+    const peers = new Map(), sockets = new Set(), mix = createMix();
+    let clockInput;
+    let policy = { output: false, media: 0, assistant: false, radar: false };
+    let sink, previous, idle = 0, failed = false, closed = false, timer;
+    let frames = 0, tvRanges = [];
+    function resetClock() {
+        tvRanges = [];
+        const tv = peers.get('tv');
+        if (tv) {
+            tv.reported = 0;
+            if (!tv.socket.bufferSize) tv.socket.write('reset\n');
+        }
+    }
+    function clock() {
+        const value = process.hrtime();
+        return value[0] * 1000 + value[1] / 1e6;
+    }
+    function tvClock() {
+        const device = sink && sink.stats();
+        if (!device || device.lastDeviceFrames === null || !policy.media) return;
+        const played = device.lastDeviceFrames - device.lastDeviceDelayFrames;
+        while (tvRanges.length && tvRanges[0].end < played) tvRanges.shift();
+        const range = tvRanges[0];
+        const tv = peers.get('tv');
+        if (!range || !tv || range.tv !== tv || played < range.start) return;
+        const submitted = range.origin + played - range.start;
+        if (submitted <= tv.reported || tv.socket.bufferSize) return;
+        tv.reported = submitted;
+        tv.socket.write('pcm ' + submitted + ' 0\n');
+    }
+    function retire() {
+        const old = sink;
+        sink = null;
+        if (old) {
+            frames = 0;
+            resetClock();
+            previous = Promise.resolve(old.close());
+        }
+    }
+    function pump() {
+        if (!policy.output || failed) return;
+        const hasPCM = sources.some(name => mix.size(name) >= 4);
+        if (!hasPCM && ++idle > 25) retire();
+        if (hasPCM) {
+            idle = 0;
+            if (!sink) {
+                if (policy.navigation) return;
+                clockInput = new EventEmitter();
+                sink = playAudio(clockInput, (status) => {
+                    if (/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(status)) {
+                        failed = true;
+                        for (const name of sources) mix.remove(name);
+                        retire();
+                        // BMW can legitimately withdraw focus for an external
+                        // source. Keep outlets and let the next verified policy
+                        // transition decide when media can claim focus again.
+                        if (status.indexOf('audio-focus-') !== 0) {
+                            for (const peer of peers.values()) {
+                                if (!peer.socket.destroyed) peer.socket.end('failed\n');
+                            }
+                        } else {
+                            for (const [name, peer] of peers) {
+                                if (name === 'assistant' || name === 'radar') peer.socket.end('failed\n');
+                            }
+                        }
+                    }
+                }, { push() {} }, Object.assign({}, config, { maxRetries: 0 }), launch, { warn() {} }, clock, previous);
+            }
+            // Open and drain only through the single native PCM owner.
+            if (sink && !sink.isReady()) clockInput.emit('data', Buffer.alloc(0));
+            if (sink && sink.isReady()) {
+                const frame = mix.render();
+                if (frame) {
+                    const { media, mediaFrames } = mix.snapshot();
+                    const tv = peers.get('tv');
+                    if (media === 'tv' && tv && mediaFrames) {
+                        const origin = tv.frames - mix.size('tv') / 4 - mediaFrames;
+                        tvRanges.push({ tv, start: frames, end: frames + mediaFrames, origin });
+                        if (tvRanges.length > 50) tvRanges.shift();
+                    }
+                    frames += block / 4;
+                    sink.write(frame, frames / 48);
+                }
+            }
+        }
+        tvClock();
+        // Drain acknowledgements are delayed briefly past the last mix block.
+        for (const [name, peer] of peers) {
+            if (peer.drain && mix.size(name) < 4) {
+                if (!peer.due) peer.due = Date.now() + 180;
+                if (Date.now() >= peer.due) peer.socket.end();
+            }
+        }
+    }
+
+    const server = net.createServer({ allowHalfOpen: true }, socket => {
+        if (sockets.size >= sources.length + 2) { socket.destroy(); return; }
+        sockets.add(socket);
+        let role, pending = Buffer.alloc(0), retiring = false;
+        const peer = { socket, drain: false, due: 0, frames: 0, reported: 0 };
+        const timeout = setTimeout(() => { if (!role) socket.destroy(); }, 1200);
+        socket.on('error', () => {});
+        socket.once('close', () => {
+            clearTimeout(timeout);
+            sockets.delete(socket);
+            if (peers.get(role) === peer) { peers.delete(role); mix.remove(role); }
+        });
+        socket.on('end', () => { if (!peer.drain) socket.destroy(); });
+        socket.on('data', bytes => {
+            if (retiring || (role && peers.get(role) !== peer)) { socket.destroy(); return; }
+            if (!role) {
+                role = sources[bytes[0]];
+                if (!role) { socket.destroy(); return; }
+                clearTimeout(timeout);
+                const replaced = peers.get(role);
+                if (replaced) { mix.remove(role); replaced.socket.destroy(); }
+                peers.set(role, peer);
+                if (role === 'tv' || role === 'radio') failed = false;
+                socket.write('ready\n');
+                bytes = bytes.slice(1);
+            }
+            const frames = pending.length ? Buffer.concat([pending, bytes]) : bytes;
+            let at = 0;
+            while (frames.length - at >= 4) {
+                const length = frames.readUInt32LE(at);
+                if (length === 0) {
+                    retiring = peer.drain = true;
+                    if (frames.length - at !== 4) socket.destroy();
+                    return;
+                }
+                if (length > 65536 || length % 4) { socket.destroy(); return; }
+                if (frames.length - at - 4 < length) break;
+                peer.frames += length / 4;
+                if (!failed && !mix.push(role, frames.slice(at + 4, at + 4 + length))) { socket.destroy(); return; }
+                at += 4 + length;
+            }
+            pending = Buffer.from(frames.slice(at));
+        });
+    });
+    function update(value) {
+        const wake = policy.output !== value.output || policy.navigation !== value.navigation || policy.assistant !== value.assistant;
+        if (policy.media > 0 && value.media === 0) resetClock();
+        policy = value;
+        mix.update(value);
+        if (wake) failed = false;
+        if (!policy.output) {
+            retire();
+            for (const peer of peers.values()) if (peer.drain) peer.socket.end();
+        }
+    }
+    return {
+        start(ready) {
+            server.listen(socketPath, () => {
+                if (process.platform !== 'win32') fs.chmodSync(socketPath, 0o600);
+                timer = setInterval(pump, block / 192);
+                ready();
+            });
+        },
+        onError(error) { server.on('error', error); },
+        update,
+        close() {
+            if (closed) return previous;
+            closed = true;
+            clearInterval(timer);
+            for (const socket of sockets) socket.destroy();
+            server.close();
+            retire();
+            return previous;
+        }
+    };
+}
+
+if (require.main === module) {
+    const directory = process.argv[2];
+    const address = path.join(directory, 'audio.sock');
+    let mixer, ending = false;
+    function close() {
+        if (ending) return;
+        ending = true;
+        Promise.resolve(mixer && mixer.close()).then(() => {
+            try { fs.rmdirSync(directory); } catch (_) {}
+            if (process.connected) process.disconnect();
+        });
+    }
+    process.on('message', message => {
+        if (ending) return;
+        if (message.config && !mixer) {
+            mixer = serve(address, message.config);
+            mixer.onError(close);
+            mixer.start(() => { if (process.connected) process.send({ path: address }, () => {}); });
+        } else if (mixer && message.policy) mixer.update(message.policy);
+        else if (message.stop) close();
+    });
+    process.once('disconnect', close);
+    process.once('SIGTERM', close);
+}
+
+module.exports = { serve };

@@ -25,6 +25,7 @@
     "navegacion-pantallas.js",
     "audio-bmw.js",
     "audio-bmw-transport.js",
+    "audio-interruptions.js",
     "navegacion-energia.js"
   ],
   "sdk": [

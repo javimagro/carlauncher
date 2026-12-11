@@ -206,3 +206,43 @@ test('radar scrolls down on entry and scrolls up when the live alert goes away',
     assert.equal(motion.update(null, 530), null);
     assert.equal(motion.moving(), false);
 });
+
+test('radar defers its gong through navigation and drops it when the camera is passed', t => {
+    let now, peer, played = 0;
+    const manager = createRoadAlerts({ now: () => now, start() {
+        peer = new EventEmitter();
+        peer.send = message => { peer.seq = message.seq; };
+        peer.kill = () => {};
+        return peer;
+    }, chime: { play() { played++; return true; }, stop() {} } }, () => {});
+    t.after(() => manager.suspend());
+    const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 240 };
+    const update = (at, x, quiet) => {
+        now = at;
+        return manager.update('bmw', { location: xy(x), speed: 40 }, at, at, null, quiet, at);
+    };
+    function observe(at, x, value, quiet) {
+        update(at, x, quiet);
+        peer.emit('message', { seq: peer.seq, alert: value });
+        return update(at, x, quiet);
+    }
+
+    update(1000, 0, true);
+    observe(2000, 15, hit, true);
+    assert.equal(observe(3700, 34, hit, true).id, 'camera');
+    observe(6400, 63, hit, true);
+    assert.equal(played, 0);
+    assert.equal(observe(9000, 90, hit, false).id, 'camera');
+    assert.equal(played, 1, 'plays once even after the original window if still approaching');
+    update(9000, 90, false);
+    assert.equal(played, 1);
+
+    manager.suspend();
+    hit.id = 'later';
+    update(20000, 0, true);
+    observe(21000, 15, hit, true);
+    observe(22700, 34, hit, true);
+    assert.equal(observe(24000, 50, null, true), null);
+    assert.equal(update(24500, 56, false), null);
+    assert.equal(played, 1, 'a deferred alert is cancelled once the camera is no longer relevant');
+});

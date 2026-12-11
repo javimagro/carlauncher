@@ -10,6 +10,7 @@ if (process.env.JAVI_DRIVEHUB_TALL === '1' && !displayProfile.selectEnvironment(
 }
 const record = require('./vendor/kit_record.js');
 const createSession = require('./drivehub-session.js');
+const { createAudioOrchestrator } = require('./audio-orchestrator');
 const { listen } = require('./controller-input.js');
 const { createLease, createGateProbe, captureReason, projectionBlocker } = require('./controller-lease.js');
 const { createInstallation } = require('./installation.js');
@@ -138,7 +139,10 @@ const androidAuto = createAndroidAuto(gpu, {
     createFocus: underlay.acquire,
     vehicleReadings: () => session.aaVehicleReadings()
 });
+const mediaOutput = tdtAudio !== 'off' && { command: path.join(__dirname, 'bin/tdt-pcm'), args: [tdtAudio], handshake: true, bmwFocus: true };
+const mix = mediaOutput && createAudioOrchestrator('/run/javi-carlab', mediaOutput, console);
 const session = createSession(gpu, {
+    audioPolicy: mix || null,
     createNavigationMap: createBmwMap,
     navigationRenderTrace: process.env.JAVI_NAV_RENDER_TRACE === '1' ?
         frames => console.info('BMWLauncher mapa-render ' + JSON.stringify({ pid: process.pid, frames })) : undefined,
@@ -154,7 +158,7 @@ const session = createSession(gpu, {
         ffmpeg: path.join(__dirname, 'bin/ffmpeg'),
         caFile: path.join(__dirname, 'bin/ca-certificates.crt'),
         proxy: startRadioProxy,
-        audio: tdtAudio !== 'off' && { command: path.join(__dirname, 'bin/tdt-pcm'), args: [tdtAudio], handshake: true, bmwFocus: true }
+        audio: mix && mix.outlet('radio', mediaOutput)
     },
     screenFile: path.join(dataDirectory, 'screen-view'),
     navigationCommand(command) { return launcherVisible && screenConfirmed && navigation.send(JSON.stringify(command) + '\n'); },
@@ -197,12 +201,13 @@ const session = createSession(gpu, {
     assistantNetwork: async () => ({ uid: await onlineApp(), uplink: true }),
     assistantAudio: {
         ffmpeg: path.join(__dirname, 'bin/ffmpeg'),
-        playback: tdtAudio !== 'off' && { command: path.join(__dirname, 'bin/tdt-pcm'), args: [tdtAudio], handshake: true, bmwFocus: true },
+        playback: mix && mix.outlet('assistant', mediaOutput),
         // Never select a telephone/emergency capture channel by guesswork. Set only after an ENET validation.
         capture: process.env.JAVI_ASSISTANT_CAPTURE_DEVICE && fs.existsSync('/usr/bin/arecord') ? {
             command: '/usr/bin/arecord', args: ['-q', '-D', process.env.JAVI_ASSISTANT_CAPTURE_DEVICE, '-t', 'raw', '-f', 'S16_LE', '-r', '24000', '-c', '1']
         } : null
     },
+    radarAudio: mix && { ffmpeg: path.join(__dirname, 'bin/ffmpeg'), playback: mix.outlet('radar', mediaOutput) },
     tdtDirectory: dataDirectory,
     tdtMediaset: resolveTdtMediaset,
     tdtPlayback: {
@@ -214,7 +219,7 @@ const session = createSession(gpu, {
         caFile: path.join(__dirname, 'bin/ca-certificates.crt'),
         proxy: startTdtProxy,
         get: downloadAsApp,
-        audio: tdtAudio !== 'off' && { command: path.join(__dirname, 'bin/tdt-pcm'), args: [tdtAudio], handshake: true, bmwFocus: true }
+        audio: mix && mix.outlet('tv', mediaOutput)
     },
     get: downloadAsApp,
     area(screen, info) {
@@ -252,8 +257,13 @@ const navigation = listen('/run/javi-carlab/navigation.sock', session.navigation
     (err) => console.warn('BMWLauncher: navegación OAP: ' + err.code),
     consumeNavigation, () => session.navigation(null));
 
-const audio = listen('/run/javi-carlab/audio.sock', bmwAudio.receive,
-    (err) => console.warn('BMWLauncher: audio BMW: ' + err.code), nativeAudio.consume, bmwAudio.disconnected);
+const audio = listen('/run/javi-carlab/audio.sock', message => {
+    if (message && message.state === 'interruptions') session.audioInterruptions(message);
+    else bmwAudio.receive(message);
+}, (err) => console.warn('BMWLauncher: audio BMW: ' + err.code), nativeAudio.consume, () => {
+    bmwAudio.disconnected();
+    session.audioInterruptions(null);
+});
 
 function networkError(code) {
     return Object.assign(new Error(code), { code });
@@ -531,7 +541,7 @@ function shutdown(code) {
         console.warn('BMWLauncher: cierre de Android Auto sin confirmar');
         process.exit(1);
     }, 15000);
-    session.close().then(() => {
+    Promise.all([session.close(), mix && mix.close()]).then(() => {
         clearTimeout(deadline); process.exit(code);
     }, () => {
         clearTimeout(deadline);

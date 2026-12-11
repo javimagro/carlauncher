@@ -398,7 +398,18 @@
         "sendButtonEvent"
       ]
     },
+    "de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "aggregatedCallState": "rs"
+      }
+    },
     "org.genivi.am.commandinterface.CommandControl": {
+      "attributes": {
+        "listOfMainConnections": "rs"
+      },
       "instances": [
         "1"
       ],

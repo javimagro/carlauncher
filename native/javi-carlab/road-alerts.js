@@ -8,11 +8,11 @@ const rearmAfterMs = 15000;
 function createRoadAlerts(options, changed) {
     const clock = options.now || Date.now, course = createCourse(), sound = options.chime || createChime(options.audio);
     let worker, seq = 0, waiting, alarm, candidate, since, lastFix, lastSent, lastRoute, lastMode;
-    let retry = 0, audible, warned, lastSeenWarned, repeat = 0, overspeed = false, latestFix, confirmedAt;
+    let retry = 0, audible, warned, lastSeenWarned, repeat = 0, overspeed = false, latestFix, confirmedAt, deferred;
     function clear() {
         if (alarm || candidate) sound.stop();
         if (alarm) changed();
-        alarm = candidate = null; confirmedAt = undefined; overspeed = false;
+        alarm = candidate = null; confirmedAt = deferred = undefined; overspeed = false;
     }
     function suspend() {
         clearTimeout(waiting); waiting = null;
@@ -80,8 +80,13 @@ function createRoadAlerts(options, changed) {
         audible = !quiet;
         if (speeding && !overspeed) repeat = 0;
         overspeed = speeding;
-        if (!quiet && (speeding ? now >= repeat : warned !== alarm.id && now - since < 5500)) {
-            if (sound.play(speeding)) { warned = alarm.id; lastSeenWarned = confirmedAt; repeat = now + 1000; }
+        if (quiet && warned !== alarm.id && now - since < 5500 && deferred === undefined)
+            deferred = now + 12000;
+        const recent = now - since < 5500 || (deferred !== undefined && now < deferred);
+        if (!quiet && (speeding ? now >= repeat : warned !== alarm.id && recent)) {
+            if (sound.play(speeding)) {
+                warned = alarm.id; lastSeenWarned = confirmedAt; repeat = now + 1000; deferred = undefined;
+            }
         }
         return Object.assign({ speeding, speed: freshSpeed ? Math.round(vehicle.speed) : null }, alarm);
     }

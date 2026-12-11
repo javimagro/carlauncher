@@ -189,6 +189,10 @@ La sesión posee un único pronóstico para la tarjeta Tiempo y el cuadro. `weat
 
 La tarjeta muestra las tres próximas horas en una fila con margen lateral. Un toque en esa fila desliza la previsión de tres días desde arriba y otro toque recupera las horas. Ambos contenidos comparten el área de dibujo y de toque. La salida y la puesta de sol se agrupan a la izquierda en la última línea. El código diario procede de Open-Meteo y los iconos meteorológicos de ambas pantallas usan `cockpit-weather.rgba.gz`, que la tarjeta carga bajo demanda. El arte se genera con `python tools/Preparar-ArteCockpit.py <BMWLauncher-Android>` y Pillow. [API de previsión de Open-Meteo](https://open-meteo.com/en/docs)
 
+### Coordinación de audio
+
+La política de audio de la capa central está en `audio-policy.js`. Las conexiones nativas de voz y el estado agregado de llamada se observan por el OAP. El auxiliar `audio-mixer.js` recibe PCM de Radio, TDT, asistente y radar por un socket privado. Mezcla solo las fuentes autorizadas en cada fase y posee el único foco de medios de la reproducción ordinaria. La ruta de diagnóstico de TDT tiene exclusividad y se cede al primer evento de voz o llamada. [Prioridades, señales y pruebas](AUDIO-MGU21.md)
+
 ### DriveHub, Radio y TDTWorld
 
 Cada actualización de Tiempo posee sus descargas de pronóstico y localidad. Se cancelan juntas al perder el último consumidor o quedar obsoleta la posición. El relay DASH reutiliza la selección del MPD solo para la primera lectura de cada pista en el arranque. Las siguientes consultas de pista vuelven a la fuente en directo. [Mediciones y escenarios](AUDITORIA-CONCURRENCIA-MGU21-2026-12.md)

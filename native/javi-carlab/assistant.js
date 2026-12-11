@@ -111,6 +111,7 @@ function createAssistant(options, execute, invalidate) {
         invalidate();
     }
     function ensureAudio() {
+        if (audioBlocked) { outputFailed = true; return; }
         if (audio || outputFailed || !options.assistantAudio) return;
         const epoch = generation, token = {}; audioToken = token;
         audio = (options.assistantAudioFactory || isolatedAudio)(options.assistantAudio, (event) => {
@@ -151,6 +152,7 @@ function createAssistant(options, execute, invalidate) {
         });
     }
     function beginListening() {
+        if (audioBlocked) { stop(); return; }
         outputFailed = false;
         ensureAudio(); if (!audio || !client) return;
         state.status = 'listening'; state.busy = true; state.input = 'Petición por voz'; state.answer = ''; state.message = '';
@@ -162,16 +164,27 @@ function createAssistant(options, execute, invalidate) {
             else if (voiceSession) audio.listen();
             else fail('MICROPHONE');
         }, voiceSession ? 15000 : 35000);
-        client.send({ op: 'listen' }); audio.listen(); invalidate();
+        invalidate();
+        if (!client || !audio) return;
+        client.send({ op: 'listen' }); audio.listen();
     }
     function open(credentials, epoch) {
         client = (options.assistantConnect || connect)(Object.assign({}, credentials, { audio: !!(options.assistantAudio && options.assistantAudio.playback) }), (event) => receive(event, epoch), options.assistantNetwork);
     }
+    let audioBlocked = false;
     return { state, ready: config.ready,
+        setAudioBlocked(blocked) {
+            if (audioBlocked === blocked) return;
+            audioBlocked = blocked;
+            if (blocked && (voiceSession || pendingListen || state.status === 'listening')) stop();
+            else if (blocked && audio) {
+                audioToken = null; audio.close(); audio = null; outputFailed = true;
+            }
+        },
         setVisible(value) { if (active && !value) stop(); active = value; },
         toggleVoice() {
             if (voiceSession) { stop(); state.message = ''; invalidate(); return false; }
-            if (closed || !active || state.loading) return false;
+            if (closed || !active || state.loading || audioBlocked) return false;
             if (!options.assistantAudio || !options.assistantAudio.capture) { fail('NO_CAPTURE'); return false; }
             const credentials = config.credentials();
             if (!credentials.key) { fail('CONFIG'); return false; }
@@ -185,6 +198,7 @@ function createAssistant(options, execute, invalidate) {
             invalidate(); return true;
         },
         previewVoice() {
+            if (audioBlocked) return false;
             if (!options.assistantAudio || !options.assistantAudio.playback) {
                 fail('AUDIO_OUTPUT');
                 return false;
@@ -203,7 +217,7 @@ function createAssistant(options, execute, invalidate) {
             invalidate(); return true;
         },
         listen() {
-            if (closed || !active || state.loading) return false;
+            if (closed || !active || state.loading || audioBlocked) return false;
             if (state.status === 'listening' && audio) { audio.listen(); return true; }
             if (state.busy) return false;
             if (!options.assistantAudio || !options.assistantAudio.capture) { fail('NO_CAPTURE'); return false; }

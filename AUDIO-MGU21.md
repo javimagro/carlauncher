@@ -1,0 +1,30 @@
+# Coordinación de audio de BMWLauncher
+
+Radio IP, TDT en directo, voz del asistente y avisos de radar comparten una salida multimedia. El motor decide las prioridades y un auxiliar mezcla PCM estéreo de 48 kHz en bloques de 20 ms. Los decodificadores y el asistente envían PCM por un socket Unix privado del servicio. El auxiliar posee la salida ALSA y el foco temporal de medios. Los canales de llamada, navegación y alertas originales pertenecen a iDrive.
+
+## Prioridades
+
+| Situación | Radio y TDT | Voz del asistente | Radar |
+| --- | --- | --- | --- |
+| Llamada entrante, activa, en espera o superposición del teléfono | Silencio. Descarta el PCM pendiente y libera la salida | Cancela el turno de voz y cierra el micrófono | Espera mientras el radar siga vigente |
+| Locución de navegación detectada | 25 % de amplitud, unos −12 dB | Cede el micrófono. La respuesta escrita sigue disponible | Espera al cierre de la ruta de locución |
+| Asistente escuchando, procesando o hablando | Silencio durante el turno | Tiene la salida y el micrófono según la fase | Espera mientras el radar siga vigente |
+| Aviso de radar en su ventana | 25 % de amplitud durante el aviso | Tiene prioridad si empieza un turno | Se mezcla en la misma salida con margen para evitar saturación |
+| Fin de una interrupción | Recuperación progresiva del nivel con los datos actuales | Disponible para el siguiente turno | Un aviso diferido caduca tras 12 s o al perder relevancia |
+
+La TV conserva el vídeo mientras el mezclador descarta su PCM durante el silencio. Radio conserva el directo durante silencios con la capa visible. Si la llamada o iDrive retiran la capa central, el ciclo de visibilidad de cada tarjeta libera decodificadores y suscripciones. El diagnóstico TDT «Prueba BMW · 30 s» conserva su salida nativa exclusiva y se cierra ante una llamada, una locución observada o el asistente.
+
+## Señales y transporte
+
+- `ConnectivityAggregator.aggregatedCallState` (45131 v1, instancia 1) aporta el estado agregado del teléfono. La superposición de llamada ya identificada por el motor sirve como señal adicional.
+- `CommandControl.getListMainSources` permite resolver los IDs de las fuentes de locución. El observador admite los nombres `SpeechNavigationTTSSource`, `Navigation`, `ITS_Navi_General`, `ITS_Navi_Prioritized` y `CarplayNavigation`. Se cotejaron con el catálogo SOME/IP de 036.010.004 y la configuración SmartX disponible de esa unidad. `listOfMainConnections` y `getListMainConnections` aportan la apertura y el cierre de las rutas. La asociación con el comienzo y fin audible requiere prueba en el i4. Cuando una ruta está activa y la señal de voz falta o ha caducado, el radar conserva el aviso visual y espera una ventana confirmada. Durante Android Auto el radar visual sigue disponible y la proyección conserva su propia salida.
+- El OAP solo comunica estados agregados por su canal existente. Las observaciones caducan y se anulan al perder el socket. El motor puede reducir la ganancia de su PCM y liberar su foco. La regulación del volumen de iDrive sigue en el vehículo.
+- Cada productor dispone de una cola acotada. Los medios descartan las muestras antiguas durante retomas o silencio. El reloj de TDT usa los informes del auxiliar ALSA cuando las muestras reproducidas se pueden asociar a su salida, y conserva su reloj de presentación en los intervalos sin informe válido. El reconocimiento de la conexión del socket acredita recepción en el mezclador. Los informes ALSA describen la entrega y el avance del dispositivo.
+
+## Comprobar y revertir
+
+```powershell
+node --test --test-concurrency=1 emulator/split/audio-orchestration.test.js emulator/split/road-alerts.test.js emulator/split/assistant.test.js emulator/split/radio.test.js emulator/split/tdtworld.test.js emulator/split/aa-oap-visibility.test.js
+```
+
+La prueba física debe cubrir una llamada sin abrir la pantalla de teléfono, instrucciones consecutivas, radar durante una instrucción, micrófono del asistente con radio o TV en reproducción y retorno de las tres interrupciones. Comprueba en particular que la ruta de locución se abre y se cierra alrededor de la voz real, la sincronía de TDT y el retorno del volumen. Para revertir, reinstala BMWLauncher y su Motor gráfico de la versión anterior como pareja.

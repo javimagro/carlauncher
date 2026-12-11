@@ -1,5 +1,6 @@
 'use strict';
 const { createFocus } = require('./tdt-audio-focus');
+const createOutlet = require('./audio-outlet');
 
 // Audio failure never pauses FFmpeg's PCM pipe or restarts its video decoder.
 function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus) {
@@ -84,7 +85,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
             options.env = Object.assign({}, process.env, { BMWLAUNCHER_TDT_PCM_CLOCK: '1', BMWLAUNCHER_TDT_PCM_DIAG: '1' });
         stats.generation++;
         stats.alsa = null; stats.lastDeviceFrames = stats.lastDeviceDelayFrames = null;
-        try { peer = spawn(audio.command, audio.args, options); }
+        try { peer = audio.mix ? createOutlet(audio.mix) : spawn(audio.command, audio.args, options); }
         catch (_) { fail(sink, 'unavailable'); return; }
         sink = peer;
         changed('audio-connecting');
@@ -133,6 +134,11 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
                     clearTimeout(timer);
                     ready = true;
                     changed('audio-ready');
+                } else if (audio.mix && line === 'failed') {
+                    failure('unavailable');
+                } else if (audio.mix && line === 'reset') {
+                    deviceReport = undefined;
+                    stats.lastDeviceFrames = stats.lastDeviceDelayFrames = null;
                 } else if (clock && line.indexOf('alsa ') === 0) {
                     const sample = /^alsa (\d{1,15}) (\d{1,15}) (\d{1,15}) (-1|[0-8]) (-1|\d{1,15})$/.exec(line);
                     if (sample) stats.alsa = { frames: Number(sample[1]), eagain: Number(sample[2]),

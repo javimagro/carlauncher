@@ -16,6 +16,31 @@
   },
   "files": [
     {
+      "path": "audio-policy.js",
+      "from": "audio-policy.js",
+      "mode": "0644"
+    },
+    {
+      "path": "audio-mix.js",
+      "from": "audio-mix.js",
+      "mode": "0644"
+    },
+    {
+      "path": "audio-outlet.js",
+      "from": "audio-outlet.js",
+      "mode": "0644"
+    },
+    {
+      "path": "audio-mixer.js",
+      "from": "audio-mixer.js",
+      "mode": "0644"
+    },
+    {
+      "path": "audio-orchestrator.js",
+      "from": "audio-orchestrator.js",
+      "mode": "0644"
+    },
+    {
       "path": "map-style.js",
       "from": "map-style.js",
       "mode": "0644"

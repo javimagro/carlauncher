@@ -88,14 +88,35 @@ module.exports = function createSession(gpu, options) {
     data.aaUi = aa;
     data.menuMotion = reveal(280);
     data.radarMotion = createAlertMotion();
-    const roadAlerts = createRoadAlerts({ audio: options.assistantAudio }, () => { dirty = true; });
+    const roadAlerts = createRoadAlerts({ audio: options.audioPolicy ? options.radarAudio : options.assistantAudio }, () => { dirty = true; });
     let telemetryRecords;
     const currentVehicle = (now = Date.now()) => vehicleReadings(telemetryRecords, now);
     const vehicleDisplay = createVehicleDisplay();
     const assistant = createAssistant(options, createCommands({ panel, radio, tdt, navigation: navigationUi, data,
         vehicle: currentVehicle, weather: () => provider.weatherSnapshot(Date.now()),
-        comfort: () => comfortReadings(telemetryRecords, Date.now()), preconditioning }), () => { dirty = true; });
+        comfort: () => comfortReadings(telemetryRecords, Date.now()), preconditioning }), () => {
+        dirty = true;
+        if (options.audioPolicy) updateAudio(Date.now());
+    });
     navigationUi.assistant = assistant;
+    let nativeAudio = null, nativeAudioAt = 0;
+    function updateAudio(now) {
+        if (!options.audioPolicy) return null;
+        const observed = nativeAudio && now >= nativeAudioAt && now - nativeAudioAt <= 2500 ? nativeAudio : {};
+        const currentCall = cockpitInCall || observed.call === true;
+        const voicing = observed.navigation === true;
+        assistant.setAudioBlocked(currentCall || voicing);
+        const assistantActive = !!assistant.state.indicator || assistant.state.busy;
+        if ((currentCall || voicing || assistantActive) && tdt.nativeSamplePlaying()) tdt.back();
+        return options.audioPolicy.update({
+            visible: shown && onScreen && confirmedOnScreen,
+            callOverlay: cockpitInCall, call: observed.call === undefined ? null : observed.call,
+            navigation: observed.navigation === undefined ? null : observed.navigation,
+            guiding: !!data.navigation && data.navigation.state === 'active',
+            projected: aa.state.source === 'aa', assistant: assistantActive,
+            nativeSample: tdt.nativeSamplePlaying()
+        });
+    }
     panel.setArticleCount((data.news || []).length);
     if (screenPending) fs.readFile(options.screenFile, 'utf8', (error, value) => {
         screenPending = false;
@@ -198,8 +219,9 @@ module.exports = function createSession(gpu, options) {
         const fix = telemetryRecords && telemetryRecords.get('rawPositionData');
         const speed = telemetryRecords && telemetryRecords.get('statusCarSpeed2');
         const alertMode = shown && onScreen && confirmedOnScreen && !data.diagnostics && aa.state.source;
+        const audioPolicy = updateAudio(now);
         data.roadAlert = roadAlerts.update(alertMode, vehicle, fix && fix.sampledAt, speed && speed.sampledAt,
-            data.navigation, !!assistant.state.indicator || tdt.state.mode === 'player', now);
+            data.navigation, audioPolicy ? !audioPolicy.radar : !!assistant.state.indicator || tdt.state.mode === 'player', now);
         const trace = renderTrace && shown && area && onScreen && !waitingForNativeReturn &&
             aa.state.source === 'bmw' && !data.diagnostics ? { started: renderTrace.now(), now: renderTrace.now } : undefined;
         drawHome(cv, panel.state, scroll, data, art, now, vehicle, telemetryRecords, trace);
@@ -295,6 +317,7 @@ module.exports = function createSession(gpu, options) {
         reportScreen(reason);
         panel.resetInput();
         radio.update(Date.now(), false);
+        if (options.audioPolicy) options.audioPolicy.update({ visible: false });
         tdt.update(Date.now(), false);
         photos.prune();
     }
@@ -393,6 +416,7 @@ module.exports = function createSession(gpu, options) {
         if (!shown || !area || !onScreen || waitingForNativeReturn) return;
         const now = Date.now();
         if (data.toast && now >= data.toast.until) { data.toast = undefined; dirty = true; }
+        if (options.audioPolicy && nativeAudio && now - nativeAudioAt > 2500) { nativeAudio = null; updateAudio(now); }
         const radioCard = cards[1], radioX = viewport.x + radioCard.x - panel.position();
         const tdtSelected = cards[panel.state.selected].id === 'tdtworld';
         if (!tdtSelected) tdt.update(now, false);
@@ -455,6 +479,15 @@ module.exports = function createSession(gpu, options) {
             }
             dirty = true;
         },
+        audioInterruptions(value) {
+            nativeAudio = value && {
+                call: typeof value.call === 'boolean' ? value.call : null,
+                navigation: typeof value.navigation === 'boolean' ? value.navigation : null
+            };
+            nativeAudioAt = Date.now();
+            updateAudio(nativeAudioAt);
+            dirty = true;
+        },
         setController(status) {
             if (data.controllerStatus !== status) { data.controllerStatus = status; dirty = true; }
         },
@@ -491,6 +524,7 @@ module.exports = function createSession(gpu, options) {
             if (closing) return;
             const wasInCall = cockpitInCall;
             cockpitInCall = !on && callOverlay === true;
+            if (cockpitInCall && options.audioPolicy) options.audioPolicy.update({ callOverlay: true });
             if (shown === on) {
                 if (!on && !nativePage && nativeCoverTimeout) {
                     endNativeCover();
