@@ -150,8 +150,9 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
     if (ui) {
         const s = ui.state, night = (s.theme === 'auto' ? nav.theme : s.theme) !== 'day';
         const p = panels.palettes[night ? 'night' : 'day'];
+        const reduction = scene.detailReduction(s);
         cv.roundRect(map.x, map.y, map.w, map.h, 10, p.ground);
-        ui.tiles.draw(cv, night, now);
+        ui.tiles.draw(cv, night, now, reduction);
         const status = ui.tiles.status();
         const route = scene.routePoints(s);
         const overview = s.panel === 'route' && route.length > 0;
@@ -191,7 +192,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                 const streets = ui.tiles.streetNames ? ui.tiles.streetNames() : [];
                 const roads = following ? ui.mapLabels.guidance(route, position, nav, streets) : [];
                 ui.mapLabels.drawFrame(cv, { features: ui.tiles.names ? ui.tiles.names() : [], roads, box, projection: view,
-                    camera: s.camera, dark: night, obstacles, markers, streets, routePixels, detailReduction: scene.detailReduction(s), now });
+                    camera: s.camera, dark: night, obstacles, markers, streets, routePixels, detailReduction: reduction, now });
             }
             for (const placement of markers) {
                 const opacity = placement.marker.opacity;

@@ -1091,6 +1091,38 @@ test('BMW panel distinguishes road widths at the same camera depth in both theme
     }
 });
 
+test('a change in driving detail softens minor roads without drawing the terrain again', t => {
+    const child = worker(), panel = createBmwMap(() => {}, () => child);
+    t.after(() => panel.close());
+    const zoom = 17.65;
+    panel.update({ ...location, bearing: 0, zoom, perspective: false, viewport: map }, true, 1000);
+    const { seq, keys } = child.requests[0];
+    const lines = ['highway', 'local', 'service', 'minorAccess'].map((kind, i) =>
+        [kind, 40410000 + 100 * i, -3701000, 40410000 + 100 * i, -3699000]);
+    const terrain = [['urban', 40409800, -3701000, 40409800, -3699000, 40410500, -3701000]];
+    child.emit('message', { seq, version: 'test', tiles: [[keys[0], lines, terrain]] });
+    const triangle = t.mock.method(Recorder.prototype, 'triangleStrip');
+    const cv = new Recorder(1960, 520);
+    const draw = reduction => { panel.draw(cv.reset(), false, 1100, reduction); return Array.from(cv.words()); };
+    const stationary = draw(0), drawingCalls = triangle.mock.calls.length;
+    assert.ok(drawingCalls > 0);
+    const highway = pack(styles.roadStyles(zoom, styles.day).highway.ink);
+    for (const reduction of [.55, 1.15]) {
+        const driving = draw(reduction);
+        const paints = styles.roadStyles(zoom, styles.day, reduction);
+        assert.ok(driving.includes(highway));
+        for (const kind of ['local', 'service', 'minorAccess']) {
+            const faded = pack(paints[kind].ink);
+            assert.ok(driving.includes(faded) && (faded & 255) < 255);
+        }
+        assert.equal(triangle.mock.calls.length, drawingCalls);
+        assert.equal(panel.status().ready, true);
+    }
+    assert.deepEqual(draw(0), stationary);
+    assert.equal(triangle.mock.calls.length, drawingCalls);
+    assert.equal(child.requests.length, 1);
+});
+
 test('BMW panel spins with a fading trail while loading, and stops when ready or hidden', (t) => {
     const child = worker(), ui = createNavigationUI({ createNavigationMap: invalidate => createBmwMap(invalidate, () => child) }, () => {});
     t.after(() => ui.close());
@@ -1507,7 +1539,9 @@ test('following speed changes only secondary detail at a fixed scale and manual 
     const { markers, hits } = require('../../native/javi-carlab/navigation-scene');
     const { viewport } = require('../../native/javi-carlab/navigation-layout');
     const streets = [], places = [];
-    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+    let reduction;
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {},
+        draw(cv, night, now, value) { reduction = value; },
         streetNames: () => streets, localPois: () => places, status: () => ({ ready: true }) }) }, () => {});
     t.after(() => ui.close());
     ui.state.orientation = 'heading';
@@ -1532,6 +1566,7 @@ test('following speed changes only secondary detail at a fixed scale and manual 
         return new Set(labels);
     };
     assert.ok(draw(3500).has('Calle cercana'));
+    assert.equal(reduction, 0);
     assert.ok(hits(ui.state, places).some(hit => hit.id === 'local-poi:parking'));
     vehicle.speed = 115;
     for (let now = 3600; now <= 3900; now += 100) ui.update(nav, vehicle, true, now);
@@ -1539,6 +1574,7 @@ test('following speed changes only secondary detail at a fixed scale and manual 
     assert.ok(reduced && reduced.opacity < 1 && reduced.opacity > 0);
     for (let now = 4000; now <= 5700; now += 100) ui.update(nav, vehicle, true, now);
     const cruise = draw(5700);
+    assert.ok(reduction > 1);
     assert.equal(ui.state.camera.zoom, 16.72);
     assert.ok(cruise.has('AP-7') && !cruise.has('Calle cercana'));
     assert.deepEqual(markers(ui.state, places).map(marker => marker.id), ['charge', 'exit']);
@@ -1549,6 +1585,8 @@ test('following speed changes only secondary detail at a fixed scale and manual 
     ui.touch('move', box.x + 839, box.y + 171);
     ui.touch('up', box.x + 839, box.y + 171);
     assert.equal(ui.state.follow, false);
+    draw(6300);
+    assert.equal(reduction, 0);
     assert.deepEqual(markers(ui.state, places).map(marker => marker.id), ['parking', 'charge', 'exit']);
     ui.activate('center');
     ui.update(nav, { location, speed: 115 }, true, 6400);

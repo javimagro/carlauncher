@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · contraste de vías menores en seguimiento
+
+- A igual escala, el estado de conducción reducía rótulos y pines ambientales pero dejaba todas las calles con su contraste de exploración. El mapa aplica ahora el fundido progresivo a vías locales y de servicio y a los accesos menores. La grabación de terreno se reutiliza cuando solo cambia el contraste.
+- Las capturas de Quart y Benimaclet comprueban el resultado diurno y nocturno. Pasaron 144 pruebas de mapa y la carga con Node 8.16.2. En la suite general pasaron 920 de 921. El arranque del motor gráfico agotó el plazo del proceso hijo y pasó al repetirlo aislado. Falta medir el render en la MGU. [Comparación y límites de clasificación](MAP_RENDERING_QUALITY_TRACKER.md#contraste-de-las-calles-secundarias-a-igual-escala).
+
 ## Mapa principal · sedes municipales de BMW
 
 - El catálogo BMW ya incluía la categoría `15100`. El lector `map-pois` recupera sus nombres y posiciones con un límite específico. El navegador la muestra con un edificio y bandera, a escala de barrio, con ficha local y dentro del filtro de lugares de interés.

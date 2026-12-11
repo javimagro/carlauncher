@@ -374,7 +374,7 @@ comprobar.
 | Anchura de la ruta activa | Validado visualmente en PC | AP-7 en Ondara y V-30 en 3D. El borde y el relleno se estrechan con la distancia y la colocación de rótulos usa el grosor del tramo. Pendiente presentación en la MGU. |
 | POI de fondo y selección | Validado visualmente en PC | 24 categorías NDS, ficha por toque, vuelta al mapa, continuidad durante una lectura parcial y conservación del icono al incorporar la ficha BMW. Pendiente el contraste en la MGU y en otras regiones. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
-| Densidad en movimiento | Verificada con cartografía BMW y velocidad simulada | Tres comparaciones con escala fija. En parado coinciden píxel a píxel. En marcha se reduce el detalle secundario y se conserva la información prioritaria. Pendiente validación en el i4. |
+| Densidad en movimiento | Validada visualmente en PC con cartografía BMW y velocidad simulada | Comparaciones a escala fija para rótulos, pines y contraste de vías menores. En parado coinciden píxel a píxel. En marcha pierden protagonismo los elementos secundarios. Falta validación en el i4. |
 | Continuidad de nombres entre ventanas | Reproducida y corregida en PC | La consulta parcial del mismo producto conserva nombres y escudos de vías que siguen en pantalla. El límite de caché y el cambio de producto se comprobaron por separado. Pendiente presentación en la MGU. |
 | Continuidad de las calles de Routing | Verificada en PC con cartografía BMW y fallo inyectado | Se conservan los miembros válidos, se distingue la ausencia confirmada y se reintenta la lectura incompleta. Pendiente presentación en la MGU. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
@@ -1509,6 +1509,35 @@ registrados corresponden a órdenes tipográficas directas y excluyen
 rótulos girados que se pintan como imagen. Falta medir la presentación
 real, la legibilidad y el seguimiento en la MGU.
 
+#### Contraste de las calles secundarias a igual escala
+
+La reducción de detalle en seguimiento ya afectaba a los nombres y los
+puntos, pero las calles locales, de servicio y de menor jerarquía se
+dibujaban con el mismo contraste a cualquier velocidad. Los trazos
+ahora usan ese mismo estado filtrado. Al llegar a la reducción máxima,
+la opacidad base de las calles locales queda en el 59 %, la de servicio
+en el 36 % y la de los accesos menores en el 26 %. La geometría, los
+grosores y la selección por zoom se conservan. Se conserva el contraste
+de las carreteras principales, los enlaces y el trazado guiado. Al
+dejar de seguir el vehículo por un gesto, se recupera el contraste de
+exploración.
+
+El mapa graba terreno y vías por separado. Una variación del contraste a
+igual pose reutiliza el terreno y no vuelve a pedir teselas. La prueba
+recorre el fundido intermedio y máximo, comprueba el dibujo del terreno
+una sola vez y compara todas las órdenes al recuperar el estado parado.
+
+Se revisaron las capturas `trazos-en-marcha-v30-quart.png` en 3D diurno
+y `trazos-en-marcha-noche-benimaclet.png` en 2D nocturno. Ambas se
+reprodujeron con el lector BMW y Node 8.16.2. En la toma quieta de cada
+escena se obtuvo la misma imagen antes y después. A 115 km/h simulados
+se conserva la jerarquía de la V-30 y la Ronda Norte. Los pines y rótulos
+del mismo estado de seguimiento coinciden. En Benimaclet, con la misma
+respuesta del auxiliar para ambas versiones, el p95 de generación de
+órdenes de 120 cuadros en movimiento fue 11,509 → 12,091 ms en el PC.
+La toma de Quart fue más variable. Falta comprobar presentación, coste
+del compositor y contraste a distancia de conducción en la MGU.
+
 ### Identidad del nombre y repetición de escudos
 
 El rótulo de la calle conserva el NamedObject regional y la referencia de carretera BMW
@@ -2413,6 +2442,26 @@ Node 8.16.2. No se incluye la presentación en la MGU.
 | Ciutat Vella 2D, zoom 18,45 | 2,97 → 3,42 ms | 10.305 → 9.754 |
 | Lorca 3D, zoom 17,75 | 4,22 → 3,99 ms | 24.816 → 24.172 |
 | Dénia 3D, zoom 17,75 | 2,62 → 2,90 ms | 7.387 → 6.869 |
+
+El segundo cotejo conserva separados el firme, el acceso y la forma de
+la vía. En ocho ventanas coinciden 20.466 tramos pavimentados, 1.512 con
+firme tratado y 446 sin pavimentar. El valor cero del campo de forma de
+Routing aparece en 12.914 pavimentados y 438 sin pavimentar. El valor
+ocho aparece en 1.348 pavimentados, 1.405 tratados y ocho sin pavimentar.
+También aparece en 111 coincidencias ciclistas, 537 peatonales y 541 con
+tráfico de vehículos. Estos valores no separan el firme ni el acceso.
+
+La tabla de `NavigationBasic` original en `0x1bc1c20` traduce su enum
+propio a nombres como `ePEDESTRIAN_ZONE`, `ePARKING` y `eSLIP_ROAD`.
+`libnav_ndslib.so` convierte el campo crudo mediante otra tabla
+(`0x27050a`). El valor dos de la primera tabla es `eRAMP`, mientras
+que el valor crudo dos coincide mayoritariamente con glorietas. No se
+ha demostrado la conversión intermedia. El censo de directorios BMD
+no encontró `0x62`, el atributo de pavimento del lector de Routing.
+`NavigationBasic` contiene un receptor de pavimento BMD, así que queda
+por identificar la clave de su proveedor y comprobar si este producto
+presenta esos valores. La prueba sobre el miembro `NHE19EI9` mantiene las
+categorías que ya están acreditadas. [Organización NDS de atributos](https://nds-association.org/nds-map-attributes-and-conditions/).
 
 ### Conservación de calles al renovar la cobertura
 

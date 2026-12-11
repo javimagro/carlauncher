@@ -12,10 +12,10 @@ const stops = [10, 12, 14, 16, 18, 19.2];
 // Logical pixels at the vehicle plane. The central perspective compresses
 // lines in the distance.
 const roads = {
-    minorAccess: { width: [.22, .30, .44, .85, 1.65, 2.45], min: 17, fade: .65, edge: 0, minScale: .34 },
-    service:   { width: [.35, .45, .70, 1.65, 3.2, 4.8], min: 15.1, fade: .60, edge: .46, minScale: .34 },
-    road:      { width: [.40, .65, .95, 2.25, 4.1, 6.0], min: 14.65, fade: .60, edge: .60, minScale: .34 },
-    local:     { width: [.45, .70, 1.45, 3.45, 5.9, 8.6], min: 14.30, fade: .68, edge: .92, minScale: .34 },
+    minorAccess: { width: [.22, .30, .44, .85, 1.65, 2.45], min: 17, fade: .65, edge: 0, minScale: .34, drivingFade: .64 },
+    service:   { width: [.35, .45, .70, 1.65, 3.2, 4.8], min: 15.1, fade: .60, edge: .46, minScale: .34, drivingFade: .56 },
+    road:      { width: [.40, .65, .95, 2.25, 4.1, 6.0], min: 14.65, fade: .60, edge: .60, minScale: .34, drivingFade: .45 },
+    local:     { width: [.45, .70, 1.45, 3.45, 5.9, 8.6], min: 14.30, fade: .68, edge: .92, minScale: .34, drivingFade: .36 },
     linked:    { width: [.65, 1.00, 2.10, 4.15, 7.0, 9.8], min: 12.4, fade: .55, edge: 1.02, minScale: .44 },
     collector: { width: [.75, 1.30, 2.75, 5.20, 8.3, 11.6], min: 11.9, fade: .65, edge: 1.23, minScale: .48 },
     arterial:  { width: [1.0, 1.95, 4.10, 7.20, 11.5, 15.7], min: 10, fade: 0, edge: 1.62 },
@@ -245,12 +245,12 @@ function roadOpacity(rule, zoom) {
     return rule.fade ? unit((zoom - rule.min) / rule.fade) : +(zoom >= rule.min);
 }
 
-function roadStyles(zoom, profile) {
+function roadStyles(zoom, profile, detailReduction = 0) {
     const styles = Object.create(null);
     const underground = tunnelColors(profile);
     for (const kind of roadOrder) {
         const rule = roads[kind], colors = profile.road[kind];
-        const opacity = roadOpacity(rule, zoom);
+        const opacity = roadOpacity(rule, zoom) * (1 - unit(detailReduction * (rule.drivingFade || 0)));
         if (!opacity) continue;
         const width = mainWidth(rule.width, zoom);
         const edge = colors[1] && Math.min(rule.edge, Math.max(0, (width - 1.3) * .27));
