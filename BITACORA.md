@@ -4,11 +4,12 @@
 
 - Las filas de Ajustes tienen altura, margen vertical y foco propios. Al desplazarse con el mando, el panel mantiene visible la fila enfocada. Los interruptores responden al toque en toda la fila. El acceso a Asistente queda antes de la lista de categorías POI.
 - Cada categoría de marcador reconocida por el lector BMW tiene un filtro persistente. El mapa aplica la preferencia al icono, la etiqueta y el área táctil. Los puntos de BMW que llegan sin categoría concreta quedan bajo «Otros puntos de BMW». Si un punto genérico coincide con un punto local identificado y desactivado, se ocultan ambos.
+- En Ajustes, el grupo Filtros de cargadores muestra el signo `>` antes de cada valor en kW y conserva la opción «Todos».
 - La migración conserva la visibilidad de los ajustes guardados de puntos genéricos y aparcamientos. Se revisaron las capturas a 1960 × 520 y 1960 × 572. La suite general pasó 881 de 883 comprobaciones antes de recuperar el acceso a Asistente. Con el acceso recolocado pasaron 203 de 204 comprobaciones dirigidas y la de escritura pasó al repetirla aislada. Pendiente comprobar la legibilidad y el mando físico en el i4.
 
 ## Tiempo · previsión deslizante
 
-- El bloque de previsión se acerca al borde derecho. Las horas y las temperaturas quedan centradas sobre su icono.
+- El bloque de previsión queda a la derecha con un margen de 16 píxeles lógicos. Las horas y las temperaturas quedan centradas sobre su icono.
 - La tarjeta presentaba las horas y los días a la vez. Ahora arranca con las horas y alterna al tocar la fila. Los días entran desde arriba y el segundo toque recupera las horas. El detalle de precipitación sigue accesible con el gesto vertical.
 - Las tres columnas se acercan entre sí y quedan alineadas al lado derecho de la tarjeta. Se retiran los separadores horizontales y se aumenta el espacio entre el título de la previsión y los datos. La salida y la puesta de sol se agrupan a la izquierda en la línea inferior. La prueba de captura comprueba que el deslizamiento solo altera la franja de previsión.
 - En la pasada general pasaron 877 de 882 pruebas. La de cierre de Android Auto pasó al repetirla. Las cuatro comprobaciones de pantalla, Radio y arranque pasaron con plazos ampliados solo para la repetición. La versión final superó las pruebas de toque y lluvia, las capturas a 1960 × 520 y 1960 × 572 y la carga con Node 8.16.2. Pendiente comprobar el toque y el dibujo en el i4.
