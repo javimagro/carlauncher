@@ -80,14 +80,16 @@ test('a successful background key save preserves a later sidebar navigation', as
     assert(!ui.state.stack.some((entry) => entry.panel === 'assistant-edit')); ui.close();
 });
 
-async function voiceRig(t) {
+async function voiceRig(t, text) {
     const config = createConfig(); await config.ready; await config.update({ key: fakeKey });
     let receive, emit, audioInstances = 0;
-    const a = createAssistant({ config, assistantAudio: { capture: {} },
+    const a = createAssistant({ config, assistantNow: () => Date.now(), assistantAudio: { capture: {}, playback: {} },
         assistantConnect(c, cb) { receive = cb; return { send() {}, close() {} }; },
         assistantAudioFactory(o, cb) { audioInstances++; emit = cb; return { listen() {}, pcm() {}, finish() {}, close() {} }; }
     }, async () => ({}));
-    await a.ready; t.after(() => a.close()); a.setVisible(true); a.listen(); receive({ type: 'ready' });
+    await a.ready; t.after(() => a.close()); a.setVisible(true);
+    if (text) { a.submit('Muéstrame el tiempo'); receive({ type: 'ready' }); receive({ type: 'audio', data: 'AAAA' }); }
+    else { a.listen(); receive({ type: 'ready' }); }
     return { a, emit, receive, audioInstances: () => audioInstances };
 }
 test('audio-worker failure releases listening and permits a new text request', async (t) => {
@@ -97,30 +99,39 @@ test('audio-worker failure releases listening and permits a new text request', a
     emit({ type: 'capture-end', samples: 10000 }); assert.equal(a.state.status, 'connecting');
 });
 test('losing the audio output preserves the pending text response', async (t) => {
-    const { a, emit, receive } = await voiceRig(t);
-    emit({ type: 'capture-end', samples: 24000 });
+    const { a, emit, receive } = await voiceRig(t, true);
     emit({ type: 'audio-error', message: 'Salida no disponible' });
     assert.equal(a.state.status, 'thinking'); assert(a.state.busy);
     receive({ type: 'text', text: 'Estos son los datos del coche' }); receive({ type: 'turn' });
     assert.equal(a.state.answer, 'Estos son los datos del coche'); assert.equal(a.state.busy, false);
 });
 test('a failed voice output cannot respawn per fragment and is retried only for a new request', async (t) => {
-    const r = await voiceRig(t); r.emit({ type: 'capture-end', samples: 24000 });
+    const r = await voiceRig(t, true);
     r.emit({ type: 'audio-error', message: 'Salida no disponible' });
     for (let i = 0; i < 20; i++) r.receive({ type: 'audio', data: 'AAAA' });
     assert.equal(r.audioInstances(), 1); r.receive({ type: 'turn' });
     assert(r.a.submit('Otra petición')); r.receive({ type: 'audio', data: 'AAAA' }); assert.equal(r.audioInstances(), 2);
 });
 test('the listening owner times out even when the capture child never responds', async (t) => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    const next = await voiceRig(t); t.mock.timers.tick(35001);
-    assert.equal(next.a.state.busy, false); assert.equal(next.a.state.status, 'error');
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const next = await voiceRig(t); t.mock.timers.tick(10000);
+    assert.equal(next.a.state.busy, false); assert.equal(next.a.state.status, 'idle');
 });
 
-test('microphone chunks preserve PCM across IPC bounds and odd-byte splits', () => {
+test('microphone chunks preserve PCM across IPC bounds and stay open beyond thirty seconds', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const events = [], peer = new EventEmitter(); peer.stdout = new PassThrough(); peer.exitCode = 0; peer.kill = () => {};
     const audio = createAudio({ capture: { command: 'fixture', args: [] } }, (e) => events.push(e), { spawn: () => peer });
-    audio.listen(); const pcm = Buffer.alloc(65536, 7); peer.stdout.write(pcm.subarray(0, 65535)); peer.stdout.write(pcm.subarray(65535)); audio.listen(); audio.close();
+    audio.listen();
+    const pcm = Buffer.alloc(65536, 7);
+    peer.stdout.write(pcm.subarray(0, 65535));
+    t.mock.timers.tick(31000);
+    assert(!events.some(e => e.type === 'capture-end'));
+    peer.stdout.write(pcm.subarray(65535));
+    audio.interrupt(1);
+    assert.deepEqual(events[events.length - 1], { type: 'audio-interrupted', id: 1, playedMs: 0 });
+    peer.emit('close', 0);
+    audio.close();
     const frames = events.filter((e) => e.type === 'capture');
     assert(frames.every((e) => e.data.length <= 64000 && Buffer.from(e.data, 'base64').length % 2 === 0));
     assert.deepEqual(Buffer.concat(frames.map((e) => Buffer.from(e.data, 'base64'))), pcm);

@@ -26,18 +26,22 @@ test('private credentials survive restart, never occur in snapshots or ciphertex
     } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
-test('the map microphone starts and cancels listening in place; voice preview stays in settings', async (t) => {
+test('the map microphone keeps one live conversation through long speech, interruption and silence', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let time = 0, drainId, interrupted;
+    function advance(ms) { time += ms; t.mock.timers.tick(ms); }
     const config = createConfig(); await config.update({ key: fakeKey });
     const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
     let receive, audioEvent;
     const sent = [], calls = [];
-    const assistant = createAssistant({ config, assistantAudio: { capture: {}, playback: {} },
+    const assistant = createAssistant({ config, assistantNow: () => time, assistantAudio: { capture: {}, playback: {} },
         assistantConnect(credentials, callback) {
             assert.equal(credentials.audio, true); receive = callback;
             return { send(event) { sent.push(event); }, close() { calls.push('close'); } };
         }, assistantAudioFactory(options, callback) {
             audioEvent = callback;
-            return { listen() { calls.push('listen'); }, pcm() { calls.push('pcm'); }, finish() { calls.push('finish'); }, close() {} };
+            return { listen() { calls.push('listen'); }, pcm() { calls.push('pcm'); },
+                finish(id) { drainId = id; calls.push('finish'); }, interrupt(id) { interrupted = id; calls.push('interrupt'); }, close() {} };
         } }, async () => ({}));
     const ui = createNavigationUI({}, () => {});
     t.after(() => { ui.close(); assistant.close(); });
@@ -45,13 +49,36 @@ test('the map microphone starts and cancels listening in place; voice preview st
     ui.activate('assistant');
     assert.equal(ui.state.panel, 'none'); assert.equal(assistant.state.indicator, 'connecting');
     receive({ type: 'ready' }); assert.equal(assistant.state.indicator, 'listening');
+    receive({ type: 'speech-start' });
+    for (let i = 0; i < 9; i++) {
+        advance(4000); audioEvent({ type: 'capture', data: 'AAAA', speaking: true });
+    }
+    assert.equal(assistant.state.indicator, 'listening');
+    assert.equal(sent.filter(event => event.op === 'pcm').length, 9);
+    assert.equal(sent.filter(event => event.op === 'listen').length, 1);
+    receive({ type: 'speech-end' }); assert.equal(assistant.state.indicator, 'processing');
+    receive({ type: 'audio', data: Buffer.alloc(2400).toString('base64'), item: 'i1', index: 0 });
+    assert.equal(assistant.state.indicator, 'speaking');
+    audioEvent({ type: 'capture', data: 'AAAA' }); assert.equal(sent[sent.length - 1].op, 'pcm');
+    receive({ type: 'turn' }); const oldDrain = drainId;
+    receive({ type: 'speech-start' });
+    assert.equal(assistant.state.indicator, 'listening');
+    audioEvent({ type: 'audio-interrupted', id: interrupted, playedMs: 21 });
+    assert.deepEqual(sent[sent.length - 1], { op: 'truncate', item: 'i1', index: 0, audioMs: 21 });
+    audioEvent({ type: 'audio-status', finished: true, id: oldDrain });
+    receive({ type: 'speech-end' });
+    receive({ type: 'audio', data: 'AAAA' }); receive({ type: 'turn' });
+    assert.equal(assistant.state.indicator, 'speaking');
+    audioEvent({ type: 'audio-status', finished: true, id: drainId });
+    assert.equal(assistant.state.indicator, 'listening');
+    advance(9999); assert.equal(assistant.state.indicator, 'listening');
+    advance(1); assert.equal(assistant.state.indicator, '');
     audioEvent({ type: 'capture', data: 'AAAA', speaking: true });
-    audioEvent({ type: 'capture-end', samples: 3200 }); assert.equal(assistant.state.indicator, 'processing');
-    receive({ type: 'audio', data: 'AAAA' }); assert.equal(assistant.state.indicator, 'speaking');
-    receive({ type: 'turn' });
-    audioEvent({ type: 'audio-status', finished: true }); assert.equal(assistant.state.indicator, 'listening');
+    receive({ type: 'audio', data: 'AAAA' });
+    assert.deepEqual(calls, ['listen', 'pcm', 'finish', 'interrupt', 'pcm', 'finish', 'close']);
+    ui.activate('assistant'); receive({ type: 'ready' });
+    assert.equal(assistant.state.indicator, 'listening');
     ui.activate('assistant'); assert.equal(assistant.state.indicator, '');
-    assert.deepEqual(calls, ['listen', 'pcm', 'finish', 'listen', 'close']);
     ui.activate('assistant:settings'); ui.activate('assistant:preview');
     assert.equal(ui.state.panel, 'assistant-settings');
     receive({ type: 'ready' }); assert.equal(sent[sent.length - 1].op, 'text');
@@ -434,18 +461,7 @@ test('Gemini WebSocket setup, transcription and tool responses use the expected 
         assert.equal(events.filter(e => e.type === 'turn').length, 1);
         assert(session.text('Siguiente consulta'));
         await until(() => messages.length === 4);
-        peer.send(JSON.stringify({ serverContent: { turnComplete: true } }));
-        await until(() => events.filter(e => e.type === 'turn').length === 2);
-        assert(session.beginAudio());
         const pcm = Buffer.from([1, 0, 2, 0]);
-        session.audio(pcm, false);
-        session.audio(null, true);
-        await until(() => messages.length === 7);
-        assert.deepEqual(messages.slice(4), [
-            { realtimeInput: { activityStart: {} } },
-            { realtimeInput: { audio: { data: pcm.toString('base64'), mimeType: 'audio/pcm;rate=24000' } } },
-            { realtimeInput: { activityEnd: {} } }
-        ]);
         peer.send(JSON.stringify({ serverContent: { modelTurn: { parts: [
             { inlineData: { mimeType: 'audio/pcm;rate=24000', data: pcm.toString('base64') } }
         ] }, turnComplete: true } }));
@@ -454,7 +470,62 @@ test('Gemini WebSocket setup, transcription and tool responses use the expected 
     } finally { session.close(); if (peer) peer.terminate(); await new Promise((r) => server.close(r)); }
 });
 
-test('voice is push-to-talk, stops on hiding, and an unavailable MGU microphone never opens a cloud session', async () => {
+for (const provider of ['openai', 'gemini']) {
+    test(provider + ' live streams through a response and restarts the turn after speech interrupts', async () => {
+        const server = new WS.Server({ port: 0, host: '127.0.0.1' });
+        await new Promise(resolve => server.on('listening', resolve));
+        const sent = [], received = [];
+        let peer;
+        server.on('connection', socket => {
+            peer = socket;
+            peer.on('message', data => sent.push(JSON.parse(String(data))));
+        });
+        class LocalSocket extends WS { constructor() { super('ws://127.0.0.1:' + server.address().port); } }
+        const openai = provider === 'openai';
+        const bytes = Buffer.alloc(480, 1);
+        const pcm = bytes.toString('base64');
+        const session = start({ provider, voice: openai ? 'cedar' : 'Kore', key: fakeKey, audio: true, live: true },
+            event => received.push(event), { WebSocket: LocalSocket });
+        const send = value => peer.send(JSON.stringify(value));
+        const speech = (started) => send(openai ? { type: 'input_audio_buffer.speech_' + (started ? 'started' : 'stopped') }
+            : { voiceActivity: { type: started ? 'ACTIVITY_START' : 'ACTIVITY_END' } });
+        const audio = () => send(openai ? { type: 'response.output_audio.delta', item_id: 'a1', content_index: 0, delta: pcm }
+            : { serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: pcm } }] } } });
+        try {
+            await until(() => sent.length === 1);
+            if (openai) assert.equal(sent[0].session.audio.input.turn_detection.interrupt_response, true);
+            else assert.equal(sent[0].setup.realtimeInputConfig.activityHandling, 'START_OF_ACTIVITY_INTERRUPTS');
+            send(openai ? { type: 'session.updated' } : { setupComplete: {} });
+            await until(() => received.length === 1);
+            assert(session.beginAudio());
+            session.audio(bytes);
+            speech(true); speech(false); audio();
+            await until(() => received.some(e => e.type === 'audio'));
+            session.audio(bytes);
+            await until(() => sent.length === 3);
+            sent.slice(1).forEach(message => assert.equal(openai ? message.audio : message.realtimeInput.audio.data, pcm));
+
+            speech(true);
+            send(openai ? { type: 'response.done', response: { status: 'cancelled' } }
+                : { serverContent: { interrupted: true, turnComplete: true } });
+            audio(); // Old output still in flight at the moment of interruption.
+            speech(false);
+            audio();
+            send(openai ? { type: 'response.done', response: { status: 'completed', id: 'r2' } }
+                : { serverContent: { turnComplete: true } });
+            await until(() => received.some(e => e.type === 'turn'));
+            assert.deepEqual(received.map(event => event.type),
+                ['ready', 'speech-start', 'speech-end', 'audio', 'speech-start', 'speech-end', 'audio', 'turn']);
+            if (openai) {
+                session.truncate('a1', 0, 10);
+                await until(() => sent.length === 4);
+                assert.deepEqual(sent[3], { type: 'conversation.item.truncate', item_id: 'a1', content_index: 0, audio_end_ms: 10 });
+            }
+        } finally { session.close(); if (peer) peer.terminate(); await new Promise(resolve => server.close(resolve)); }
+    });
+}
+
+test('live voice stops on hiding and an unavailable MGU microphone never opens a cloud session', async () => {
     const config = createConfig(); await config.ready; await config.update({ key: fakeKey });
     let receives, audioEvents, peers = 0, audioClosed = 0; const sent = [];
     const options = { config, assistantConnect(c, cb) { receives = cb; peers++; return { send(m) { sent.push(m); return true; }, close() {} }; } };
@@ -468,8 +539,8 @@ test('voice is push-to-talk, stops on hiding, and an unavailable MGU microphone 
         assistantAudioFactory(o, cb) { audioEvents = cb; return { listen() {}, pcm() {}, finish() {}, close() { audioClosed++; } }; } }), async () => ({}));
     await a.ready; a.setVisible(true); assert(a.listen()); receives({ type: 'ready' }); assert.equal(a.state.status, 'listening');
     audioEvents({ type: 'capture', data: 'AA==' }); assert.equal(sent[sent.length - 1].op, 'pcm');
-    audioEvents({ type: 'capture-end', samples: 24000 }); assert.equal(sent[sent.length - 1].op, 'audio-end');
-    assert.equal(a.state.status, 'thinking'); a.setVisible(false); assert.equal(audioClosed, 1); a.close();
+    receives({ type: 'speech-end' }); assert.equal(a.state.status, 'thinking');
+    a.setVisible(false); assert.equal(audioClosed, 1); a.close();
 });
 
 test('settings are reachable by touch and the knob can select voices without exposing a key', async () => {

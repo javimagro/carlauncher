@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Conversación continua del asistente
+
+- El capturador cortaba a los 30 segundos y se cerraba durante cada respuesta. El WebSocket y el micrófono ahora permanecen abiertos al hablar o escuchar la respuesta. El detector de voz del proveedor separa los turnos. Diez segundos de silencio en escucha cierran la sesión hasta la próxima pulsación.
+- Si el usuario empieza a hablar durante una respuesta, el auxiliar vacía el PCM y conserva el micrófono. Se invalidan las acciones pendientes del turno interrumpido. Con OpenAI Realtime se trunca la parte pendiente en el historial usando el PCM entregado a la salida como estimación de reproducción.
+- Se comprobaron 36 segundos de voz simulada, el cierre a los diez segundos, la reactivación por pulsación y los mensajes WebSocket de ambos proveedores con servidores locales. Queda validar el micrófono, la cancelación de eco y la interrupción audible en el i4.
+
 ## 2026-12-11 · Confirmación y recuperación del gong de radar
 
 - El detector daba por reproducido el aviso cuando pidió abrir el reproductor. Una pérdida de foco con el radar como única fuente también podía dejar posteriores avisos en silencio hasta otro cambio del sistema.

@@ -11,13 +11,17 @@ function setup(config) {
     if (config.provider === 'openai') return { type: 'session.update', session: {
         type: 'realtime', model: providers.openai.model, instructions, tools, tool_choice: 'auto',
         output_modalities: [config.audio ? 'audio' : 'text'],
-        audio: { input: { format: { type: 'audio/pcm', rate: 24000 }, turn_detection: null },
+        audio: { input: { format: { type: 'audio/pcm', rate: 24000 }, turn_detection: config.live ? {
+            type: 'server_vad', silence_duration_ms: 750, create_response: true, interrupt_response: true
+        } : null },
             output: { format: { type: 'audio/pcm', rate: 24000 }, voice: config.voice } }
     } };
     return { setup: { model: 'models/' + providers.gemini.model,
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: config.voice } } } },
         systemInstruction: { parts: [{ text: instructions }] }, outputAudioTranscription: {}, inputAudioTranscription: {},
-        realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
+        realtimeInputConfig: config.live
+            ? { automaticActivityDetection: { silenceDurationMs: 750 }, activityHandling: 'START_OF_ACTIVITY_INTERRUPTS' }
+            : { automaticActivityDetection: { disabled: true } },
         tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description,
             parameters: { type: 'object', properties: t.parameters.properties, required: t.parameters.required } })) }] } };
 }
@@ -45,8 +49,10 @@ function events(provider, message) {
     if (message.error) return [{ type: 'error', code: providerError(message.error, 'PROVIDER_ERROR') }];
     if (provider === 'openai') {
         if (message.type === 'session.updated') out.push({ type: 'ready' });
+        if (message.type === 'input_audio_buffer.speech_started') out.push({ type: 'speech-start' });
+        if (message.type === 'input_audio_buffer.speech_stopped') out.push({ type: 'speech-end' });
         if (['response.output_text.delta', 'response.output_audio_transcript.delta'].includes(message.type)) out.push({ type: 'text', text: message.delta });
-        if (message.type === 'response.output_audio.delta') out.push({ type: 'audio', data: message.delta, rate: 24000 });
+        if (message.type === 'response.output_audio.delta') out.push({ type: 'audio', data: message.delta, rate: 24000, item: message.item_id, index: message.content_index });
         if (message.type === 'response.function_call_arguments.done') {
             let args; try { args = JSON.parse(message.arguments); } catch (_) { args = null; }
             out.push({ type: 'tool', id: message.call_id, name: message.name, args });
@@ -59,8 +65,10 @@ function events(provider, message) {
         }
     } else {
         if (message.setupComplete || message.setup_complete) out.push({ type: 'ready' });
+        if (message.voiceActivity && message.voiceActivity.type === 'ACTIVITY_START') out.push({ type: 'speech-start' });
+        if (message.voiceActivity && message.voiceActivity.type === 'ACTIVITY_END') out.push({ type: 'speech-end' });
         const content = message.serverContent || {};
-        if (content.interrupted) out.push({ type: 'interrupt' });
+        if (content.interrupted) return out.concat({ type: 'interrupt' });
         if (content.outputTranscription && content.outputTranscription.text) out.push({ type: 'text', text: content.outputTranscription.text });
         if (content.inputTranscription && content.inputTranscription.text) out.push({ type: 'input', text: content.inputTranscription.text });
         const parts = content.modelTurn && content.modelTurn.parts || [];

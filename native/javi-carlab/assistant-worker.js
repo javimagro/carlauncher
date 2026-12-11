@@ -30,7 +30,12 @@ function start(config, emit, dependencies) {
         if (phase !== 'waiting' || !responseEnded || pending.size) return;
         responseEnded = false;
         if (config.provider === 'openai' && hadTools) { hadTools = false; send({ type: 'response.create' }); }
-        else { phase = 'idle'; hadTools = false; emit({ type: 'turn' }); }
+        else { phase = config.live ? 'listening' : 'idle'; hadTools = false; count = 0; emit({ type: 'turn' }); }
+    }
+    function interrupt(event) {
+        pending.clear(); responseEnded = hadTools = false; count = 0;
+        phase = event.type === 'speech-start' ? 'recording' : 'listening';
+        emit(event);
     }
     socket.on('open', () => send(protocol.setup(config)));
     socket.on('error', (error) => {
@@ -59,8 +64,24 @@ function start(config, emit, dependencies) {
             if (event.type === 'error') { fail(event.code); break; }
             if (event.type === 'ready') {
                 if (!ready) { ready = true; clearTimeout(timeout); emit(event); }
-            } else if (phase === 'idle' || phase === 'recording' && event.type !== 'input' && event.type !== 'interrupt') continue;
-            else if (event.type === 'tool') {
+                continue;
+            }
+            if (phase === 'idle') continue;
+            if (config.live) {
+                if (event.type === 'speech-start') {
+                    if (phase !== 'recording') interrupt(event);
+                    continue;
+                }
+                if (event.type === 'speech-end') { phase = 'waiting'; emit(event); continue; }
+                if (event.type === 'interrupt') {
+                    if (config.provider === 'gemini' && phase !== 'recording') interrupt(event);
+                    continue;
+                }
+                if (config.provider === 'gemini' && phase === 'listening' &&
+                    (event.type === 'audio' || event.type === 'tool' || event.type === 'text')) phase = 'waiting';
+            }
+            if (phase !== 'waiting' && event.type !== 'input' && event.type !== 'interrupt') continue;
+            if (event.type === 'tool') {
                 if (typeof event.id !== 'string' || event.id.length > 200 || !event.id) { fail('PROTOCOL'); break; }
                 if (seen.has(event.id)) continue;
                 if (++count > 32 || seen.size >= 128) { fail('TOOL_LIMIT'); break; }
@@ -93,25 +114,26 @@ function start(config, emit, dependencies) {
     timeout = setTimeout(() => fail('SETUP_TIMEOUT'), 15000); touch();
     return { close, result,
         beginAudio() {
-            if (!ready || ended || phase !== 'idle') return false;
-            phase = 'recording'; count = 0; touch();
-            return config.provider !== 'gemini' || send({ realtimeInput: { activityStart: {} } });
+            if (!config.live || !ready || ended || phase !== 'idle') return false;
+            phase = 'listening'; touch();
+            return true;
         },
         text(value) {
-            if (!ready || ended || phase !== 'idle' || typeof value !== 'string' || !value.trim() || value.length > 1000) return false;
+            if (config.live || !ready || ended || phase !== 'idle' || typeof value !== 'string' || !value.trim() || value.length > 1000) return false;
             phase = 'waiting'; count = 0; touch(); return protocol.textInput(config.provider, value).every(send);
         },
-        audio(bytes, finish) {
-            if (!ready || ended || phase !== 'recording') return;
-            if (finish) {
-                phase = 'waiting';
-                if (config.provider === 'openai') { if (send({ type: 'input_audio_buffer.commit' })) send({ type: 'response.create' }); }
-                else send({ realtimeInput: { activityEnd: {} } });
-            } else if (bytes && bytes.length <= 48000) {
-                const base64 = bytes.toString('base64');
-                send(config.provider === 'openai' ? { type: 'input_audio_buffer.append', audio: base64 } :
-                    { realtimeInput: { audio: { data: base64, mimeType: 'audio/pcm;rate=24000' } } });
-            }
+        audio(bytes) {
+            if (!config.live || !ready || ended || phase === 'idle' || !bytes || bytes.length > 48000) return;
+            touch();
+            const base64 = bytes.toString('base64');
+            send(config.provider === 'openai' ? { type: 'input_audio_buffer.append', audio: base64 } :
+                { realtimeInput: { audio: { data: base64, mimeType: 'audio/pcm;rate=24000' } } });
+        },
+        truncate(item, index, audioMs) {
+            if (!config.live || config.provider !== 'openai' || !ready || ended ||
+                typeof item !== 'string' || !item || item.length > 200 ||
+                !Number.isInteger(index) || index < 0 || !Number.isInteger(audioMs) || audioMs < 0) return;
+            send({ type: 'conversation.item.truncate', item_id: item, content_index: index, audio_end_ms: audioMs });
         }
     };
 }
@@ -129,7 +151,7 @@ if (require.main === module) {
             else if (m.op === 'result' && session) session.result(m.id, m.result);
             else if (m.op === 'listen' && session) session.beginAudio();
             else if (m.op === 'pcm' && session && typeof m.data === 'string' && m.data.length <= 64000) session.audio(Buffer.from(m.data, 'base64'));
-            else if (m.op === 'audio-end' && session) session.audio(null, true);
+            else if (m.op === 'truncate' && session) session.truncate(m.item, m.index, m.audioMs);
             else if (m.op === 'close') { if (session) session.close(); process.exit(0); }
         } catch (_) { emit({ type: 'error', code: 'WORKER' }); if (session) session.close(); process.exitCode = 1; }
     });
