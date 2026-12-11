@@ -78,6 +78,14 @@
 - En la rama de mapa principal el aviso desplazado usa el mismo rectángulo para dibujo, rótulos y toque. La regresión comprueba la región oculta y su liberación al retirar el radar en ambos perfiles. Pasaron 908 de 909 pruebas en la suite integrada. El arranque del motor agotó cinco segundos en Windows y pasó en 2,98 s al repetirlo aislado.
 - El servidor de simulación envía el estado de visibilidad al mostrar u ocultar la capa de BMWLauncher. Antes dibujaba la pantalla sin confirmar la capa y Ajustes ignoraba el toque. En el navegador se abrió el selector desde la barra izquierda, se seleccionó AA sin teléfono y se volvió a Datos del coche.
 
+## Tarjeta de llegada del mapa principal
+
+- En la integración local, el aviso sigue superpuesto a la esquina superior derecha del ETA. El tiempo disponible respeta el margen horizontal de la sombra. Se comprobó el radar junto con la retención de día y de noche a 1960 × 520 y 1960 × 572, con datos sintéticos. Pasaron 83 pruebas de mapa, paneles y radar, y las tres comprobaciones específicas de ETA y radar a la altura ampliada.
+- Durante el guiado, la tarjeta ETA presenta el tiempo en verde a 31 px y las columnas Llegada, Distancia y Batería en peso normal. Conserva los 334 × 150 píxeles lógicos y las zonas táctiles de Finalizar, Añadir parada e Información. La batería usa la previsión BMW del destino y muestra un guion cuando falta ese dato.
+- La regresión comprueba la hora al cruzar medianoche, el orden y la alineación de las columnas, la distancia máxima admitida (50000 km), la batería al 0 % y al 100 %, los datos ausentes y las tres acciones. El aviso de tráfico conserva su espacio.
+- `node --test --test-concurrency=1 emulator/split/*.test.js`: 885 pruebas correctas. Comprobadas la sintaxis y la carga del módulo en Node 8.16.2. El empaquetador de MGU Store generó el artefacto local del motor y se cotejó el módulo empaquetado con el fichero fuente.
+- `node tools/Previsualizar-Navegacion.js --eta` genera capturas en ambos temas con datos sintéticos. Se revisaron las salidas de 1960 × 520 y, con `JAVI_DRIVEHUB_TALL=1`, de 1960 × 572. Con el mismo guiado, la diferencia píxel a píxel queda dentro de la tarjeta y su sombra. Las capturas de entrega se escalaron al encuadre central de 2880 × 960. Pendiente comprobar la presentación y el toque en el i4.
+
 ## Brújula facetada del mapa principal
 
 - La brújula de la pantalla central tiene una base circular fija de 48 píxeles lógicos y dos puntas facetadas rojo y plata, separadas por un hueco de 2 píxeles sobre 36 de punta a punta. El fondo translúcido deja ver el mapa.

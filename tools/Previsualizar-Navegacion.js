@@ -70,9 +70,11 @@ async function main() {
         let reference;
         const energyReferences = new Map();
         const compass = ['brujula-dia', 'brujula-noche', 'brujula-noche-giro'];
+        const eta = ['guiado', 'guiado-eta', 'guiado-eta-noche', 'guiado-eta-distancia', 'guiado-eta-sin-datos',
+            'radar-bmw-retencion', 'radar-bmw-retencion-noche'];
         const settings = ['ajustes', 'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'ajustes-poi-noche', 'ajustes-poi-final',
             'asistente', 'asistente-voces-noche', 'asistente-clave', 'guardados', 'aviso', ...compass];
-        const scenarios = process.argv.includes('--compass') ? compass : process.argv.includes('--settings') ? settings : ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
+        const scenarios = process.argv.includes('--eta') ? eta : process.argv.includes('--compass') ? compass : process.argv.includes('--settings') ? settings : ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
             'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'voz-activa', 'voz-silenciada', 'guiado-noche',
             'guiado-sin-bateria', 'guiado-fluido-prueba', 'guiado-fluido-prueba-noche', 'guiado-trafico-prueba', 'guiado-retencion-prueba', 'guiado-atasco-prueba-noche', 'guiado-corte-prueba-noche',
             'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-retencion', 'radar-bmw-retencion-noche',
@@ -129,6 +131,14 @@ async function main() {
                 nav.destinations = [{ final: true, metres: 92000, seconds: 3960 }]; nav.segments = [{ name: 'Destino de prueba' }];
                 nav.at = new Date(2026, 0, 1, 21, 36).getTime();
                 if (scenario !== 'guiado-sin-bateria') nav.energy = { source: 'bmw', destinationSoc: 17 };
+                if (scenario === 'guiado-eta-distancia') {
+                    nav.destinations[0].metres = 50000000;
+                    nav.energy.destinationSoc = 100;
+                }
+                if (scenario === 'guiado-eta-sin-datos') {
+                    nav.destinations = [];
+                    nav.energy = undefined;
+                }
                 if (scenario.startsWith('guiado-fluido-prueba')) nav.traffic = { key: '80:3', status: 'free' };
                 if (scenario === 'guiado-trafico-prueba') nav.traffic = { key: '80:3', status: 'slow', delaySeconds: 420 };
                 if (scenario === 'guiado-retencion-prueba') nav.traffic = { key: '80:3', status: 'heavy', delaySeconds: 420, detail: 'queue' };
@@ -157,7 +167,7 @@ async function main() {
                     ui.state.pointCard = { point: chosen, page: 0, detail: { status: 'ready', details: labels } };
                 }
             }
-            if (compass.includes(scenario) || scenario.indexOf('ensayo-flecha') === 0 || scenario.indexOf('radar-') === 0) {
+            if (compass.includes(scenario) || scenario.startsWith('guiado-eta') || scenario.indexOf('ensayo-flecha') === 0 || scenario.indexOf('radar-') === 0) {
                 // Representative geometry for visual regression, never used in the installed app.
                 const night = ui.state.theme === 'night', { map } = require('../native/javi-carlab/drivehub-state');
                 ui.tiles.status = () => ({ ready: true });
