@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Interrupciones breves con IPC ocupado
+
+- Una orden breve de llamada o navegación podía desaparecer si el IPC seguía enviando el estado anterior y se recuperaba la prioridad normal antes de terminar el envío. El mezclador tampoco cancelaba un aviso ya abierto hasta recibir más datos o una solicitud de vaciado.
+- Con un solo envío en curso, el servicio conserva las restricciones pendientes y el estado más reciente. El mezclador aplica primero las restricciones para cortar los búferes y cerrar los avisos o respuestas interrumpidos.
+- Los ensayos retienen la confirmación de IPC mientras el estado vuelve a la normalidad y comprueban que se conserva el corte. También se comprueba que la llamada cierra el socket de un radar activo aunque todavía no haya solicitado vaciado.
+
 ## 2026-12-11 · Reemplazo del proceso mezclador
 
 - El servicio iniciaba el mezclador una sola vez. Si terminaba, Radio cerraba su salida y permanecería sin audio aunque reapareciera el socket. La regresión reproduce la desconexión terminal después de simular un nuevo servidor.

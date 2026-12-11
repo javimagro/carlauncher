@@ -59,6 +59,39 @@ test('projection keeps radar quiet only while its speech route is active or unkn
     assert.equal(policy.update({ projectionSpeech: null }).radar, false);
 });
 
+test('queued IPC keeps a brief interruption when the active policy has already recovered', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-audio-policy-'));
+    const messages = [], nextSend = [];
+    const child = Object.assign(new EventEmitter(), { connected: true, pid: 1,
+        send(message, done) { if (message.policy) { messages.push(message); nextSend.push(done); } else done(); },
+        disconnect() { this.connected = false; setImmediate(() => this.emit('exit', 0)); },
+        kill() { this.disconnect(); }
+    });
+    const mixer = createAudioOrchestrator(folder, {}, { warn() {} }, () => child);
+    t.after(async () => { await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    mixer.update({ visible: true, navigation: false });
+    child.emit('message', { path: mixer.outlet('radio', {}).mix.path });
+    assert.equal(messages.length, 1);
+    mixer.update({ call: true });
+    mixer.update({ call: false, navigation: true });
+    mixer.update({ navigation: false });
+    assert.equal(messages.length, 1, 'there is only one policy write in flight');
+    nextSend.shift()();
+    assert.equal(messages.length, 2);
+    assert.deepEqual(messages[1], {
+        restrictions: { output: false, navigation: true, media: 0, assistant: false, radar: false },
+        policy: { output: true, navigation: false, media: 1, assistant: true, radar: true }
+    });
+    nextSend.shift()();
+
+    mixer.update({ navigation: true });
+    mixer.update({ navigation: false });
+    nextSend.shift()();
+    assert.equal(messages.at(-1).policy.media, 1);
+    assert.equal(messages.at(-1).restrictions, undefined, 'an already sent restriction is not repeated');
+    nextSend.shift()();
+});
+
 test('one compositor attenuates and sums radar with live media, flushes media for voice and calls', () => {
     const mix = createMix(), policy = createAudioPolicy(value => mix.update(value));
     policy.update({ visible: true, navigation: false });
@@ -145,9 +178,11 @@ test('two IPC PCM producers share one device and a call retires it', async (t) =
     assert.equal(launched.length, 1);
     assert.equal(written[0].readInt16LE(0), 15600);
     await deadline(() => timing.includes('pcm 960 0\n'));
+    let radarReply = '';
+    radar.stdout.on('data', bytes => { radarReply += bytes.toString(); });
     policy.update({ call: true });
     await deadline(() => launched[0].exitCode === 0);
-    await deadline(() => timing.includes('reset\n'));
+    await deadline(() => timing.includes('reset\n') && radarReply.includes('failed\n'));
     const count = written.length;
     tv.stdin.write(pcm(10000));
     await delay(70);

@@ -81,6 +81,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         for (const [name, peer] of peers) {
             if (peer.socket.destroyed || peer.done) continue;
             if (canRetry && !isCue(name)) continue;
+            peer.done = true;
             peer.socket.end(focusError && !isCue(name) ? 'focus-lost\n' : 'failed\n');
         }
     }
@@ -150,6 +151,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         });
         socket.on('end', () => { if (!peer.drain) socket.destroy(); });
         socket.on('data', bytes => {
+            if (peer.done) return;
             if (retiring || (role && peers.get(role) !== peer)) { socket.destroy(); return; }
             if (!role) {
                 role = sources[bytes[0]];
@@ -183,7 +185,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                 if (isCue(role)) {
                     if (!policy.output || !policy[role] || clock() < retryAt ||
                         (failed && clock() - failedAt < 1000)) {
-                        retiring = true;
+                        peer.done = true;
                         socket.end('failed\n'); return;
                     }
                     // A later cue can request the now-free source even if
@@ -211,7 +213,8 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         if (cutMedia || !policy.output) retire();
         else if (startsNavigation || lastCue && !policy[lastCue]) flushOutput();
         for (const [name, peer] of peers) {
-            if (peer.drain && !peer.done && (!policy.output || isCue(name) && !policy[name])) {
+            const interrupted = isCue(name) ? !policy.output || !policy[name] : peer.drain && !policy.output;
+            if (!peer.done && interrupted) {
                 peer.done = true;
                 peer.socket.end('failed\n');
             }
@@ -258,8 +261,10 @@ if (require.main === module) {
             });
             mixer.onError(close);
             mixer.start(() => { if (process.connected) process.send({ path: address }, () => {}); });
-        } else if (mixer && message.policy) mixer.update(message.policy);
-        else if (message.stop) close();
+        } else if (mixer && message.policy) {
+            if (message.restrictions) mixer.update(message.restrictions);
+            mixer.update(message.policy);
+        } else if (message.stop) close();
     });
     process.once('disconnect', close);
     process.once('SIGTERM', close);

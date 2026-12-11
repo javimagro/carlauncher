@@ -10,16 +10,27 @@ const restartDelays = [250, 750, 1500];
 function createAudioOrchestrator(base, config, log, launch = fork) {
     const directory = fs.mkdtempSync(path.join(base, 'mix-'));
     const address = path.join(directory, 'audio.sock');
-    let worker, latest, restartTimer, attempts = 0, closing, reaped = Promise.resolve();
-    const policy = createAudioPolicy(value => { latest = value; flush(); });
+    let worker, latest, restrictions, restartTimer, attempts = 0, closing, reaped = Promise.resolve();
+    const policy = createAudioPolicy(value => {
+        restrictions = restrictions ? {
+            output: restrictions.output && value.output,
+            navigation: restrictions.navigation || value.navigation,
+            media: Math.min(restrictions.media, value.media),
+            assistant: restrictions.assistant && value.assistant,
+            radar: restrictions.radar && value.radar
+        } : value;
+        latest = value;
+        flush();
+    });
 
     function flush() {
         const peer = worker;
         if (!peer || !peer.ready || peer.sending || !latest || closing || !peer.child.connected) return;
         peer.sending = true;
-        const value = latest;
-        latest = null;
-        peer.child.send({ policy: value }, () => {
+        const message = { policy: latest };
+        if (restrictions && Object.keys(latest).some(key => latest[key] !== restrictions[key])) message.restrictions = restrictions;
+        latest = restrictions = null;
+        peer.child.send(message, () => {
             if (worker !== peer) return;
             peer.sending = false;
             flush();
@@ -71,6 +82,7 @@ function createAudioOrchestrator(base, config, log, launch = fork) {
                 peer.ready = true;
                 peer.readyAt = Date.now();
                 latest = policy.snapshot();
+                restrictions = null;
                 flush();
             } else if (/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(value.status)) {
                 log.warn('BMWLauncher: salida de audio: ' + value.status);
