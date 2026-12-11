@@ -132,6 +132,20 @@ test('regional municipalities use the coarsest BMW name reference in their membe
     assert.deepEqual(drawn, [['Ciudad', 25], ['Villa', 21]]);
 });
 
+test('a water line resolves its BMW landmark by member and ID even outside the name viewport', async () => {
+    const key = tileId(9, 0, 0), calls = [];
+    const source = createMapNameSource(async ([method, file]) => {
+        calls.push(method);
+        assert.equal(method, 'map-names');
+        return namedPoint(1, 1, file === 'first.NDS' ? 'Río de prueba' : 'Canal de prueba', { id: 64 });
+    });
+    assert.deepEqual(await source([key], ['first.NDS', 'other.NDS'], 'one'), []);
+    assert.deepEqual(source.landmarks(['other.NDS:64', 'first.NDS:64', 'third.NDS:64'], 'one'),
+        [['other.NDS:64', 'Canal de prueba'], ['first.NDS:64', 'Río de prueba']]);
+    assert.deepEqual(source.landmarks(['first.NDS:64'], 'two'), []);
+    assert.deepEqual(calls, ['map-names', 'map-names']);
+});
+
 test('casings in a mixed-class crossing are all painted before the fills', () => {
     const roads = [
         { kind: 'local', points: [[50, 0], [50, 100]] },
@@ -549,6 +563,59 @@ test('BMW watercourses inherit independently of the street network and draw only
     assert.equal(drawMapWatercourses(cv, area, projection, lines, style), true);
     assert.equal(calls.length, 1);
     assert.equal(calls[0][5], night.terrain.water);
+});
+
+test('BMW water references follow the original line and reserve one label for coincident aliases', t => {
+    function packedBits(fields) {
+        const bits = fields.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+        return Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)));
+    }
+    const trace = packedBits([[0, 8], [1, 8], [16, 8], [1, 16], [0, 1], [2, 4], [0, 13], [0, 13], [3, 4], [5, 4], [0, 4]]);
+    const ranges = Buffer.from([0, 1, 0, 9, 0, 9]);
+    const offset = 13 + trace.length + ranges.length;
+    const header = Buffer.alloc(13);
+    header[0] = 0x4a;
+    header.writeUInt32BE(13, 1);
+    header.writeUInt32BE(13 + trace.length, 5);
+    header.writeUInt32BE(offset, 9);
+    const attributes = packedBits([[1, 8], [1, 8], [0x96, 16], [8, 4], [offset + 9, 32]]);
+    const blob = Buffer.concat([header, trace, ranges, attributes, Buffer.from([0, 64, 0, 9, 0, 0, 0, 64])]);
+    const tile = tileId(13, 0, 0);
+    const [decoded] = decodeRoads(blob, tile, undefined, true);
+    assert.equal(decoded.nameId, 64);
+    assert.equal(decodeRoads(blob, tile)[0].nameId, undefined);
+
+    const child = new EventEmitter();
+    child.kill = () => {};
+    let request;
+    child.send = value => { request = value; };
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const points = [{ latitude: 0, longitude: -.003 }, { latitude: 0, longitude: .003 }];
+    const river = { ...decoded, points, nameKey: 'member:64' };
+    const alias = { ...river, points: points.slice().reverse(), nameKey: 'member:65' };
+    loader.update([tile], 0, { viewRoads: true, names: true });
+    child.emit('message', { seq: request.seq, tiles: pack([[tile, { roads: [alias, river], terrain: [] }]], [tile]), version: 'v' });
+    child.emit('message', { seq: request.seq, mapNames: [], roadNames: [['member:64', 'Río de prueba'], ['member:65', 'Riu de prova']], version: 'v' });
+    const names = loader.namedRoads([tile]);
+    assert.deepEqual(names.map(feature => [feature.kind, feature.id, feature.text]), [['watercourse', 'member:64', 'Río de prueba']]);
+    assert.deepEqual(names[0].points, loader.watercourses([tile])[1].points);
+    const area = { x: 0, y: 0, w: 1050, h: 500 };
+    const projection = cameraProjection({ latitude: 0, longitude: 0, zoom: 16, perspective: false, viewport: area });
+    const cv = new Recorder(1050, 500), drawn = [], engine = createMapLabels();
+    t.after(() => engine.clear());
+    cv.text = (text, x, y, size, color) => { if (color === night.label.water) drawn.push({ text, y }); };
+    engine.draw(cv, [], [], area, projection, 12.2, true, [], [], names);
+    assert.deepEqual(drawn, []);
+    engine.draw(cv, [], [], area, projection, 16, true, [], [], names);
+    const [, midY] = projection.screen({ latitude: 0, longitude: 0 });
+    assert.deepEqual(drawn.map(label => label.text), ['Río de prueba']);
+    assert.ok(drawn[0].y < midY);
+    drawn.length = 0;
+    engine.clear();
+    engine.draw(cv, [], [], area, projection, 16, true, [{ x: 0, y: midY - 45, w: area.w, h: 36 }], [], names);
+    assert.deepEqual(drawn.map(label => label.text), ['Río de prueba']);
+    assert.ok(drawn[0].y > midY);
 });
 
 test('the regional view draws a coarse BMW road once and falls back where coverage is absent', t => {

@@ -833,6 +833,55 @@ Segura diurno pasó de 10,34 a 9,45 ms y en el nocturno, de 7,69 a 8,52 ms. Los 
 midieron en Windows sin IPC ni presentación. Pasaron 760 pruebas y los cinco paquetes Store
 con enlace OAP sintético. Se conserva por hash el marcador y los módulos propios del cuadro.
 
+### Nombres de ríos y canales BMW
+
+El atributo BMD `0x96`, destino 8, enlaza los identificadores
+del grupo lineal `0x20` con `namedObjectTable`. En la muestra E19
+de Europe JOY 2026-4 se leyeron 165 teselas de niveles 9, 11,
+13 y 15 sin contar repeticiones. Sus 566 cauces tipo 16 y sus
+38 canales tipo 18 tienen una referencia de nombre. Los 326
+tramos ferroviarios de la muestra carecen de esa referencia.
+El lector retenía antes las referencias de las vías tipo 1.
+
+Los nombres de agua se resuelven por miembro e identificador en
+los registros de tipo 14. Se reutiliza la lectura de `map-names`
+incluso si el punto original queda fuera de las teselas detalladas.
+El mensaje limita a 48 los nombres de agua y conserva los cupos de
+referencias y calles. Cuando hay una referencia al tramo, el rótulo
+se coloca con la geometría del cauce y evita duplicar el punto del
+mismo objeto. Los cauces y los canales entran desde zoom 12,65 y
+13,15, con las reglas de posición, contraste, colisión y fundido del
+mapa principal.
+
+La muestra contiene 76 geometrías con más de una referencia exacta,
+entre ellas `riu Túria` y `Río Turia`. Se elige un único identificador
+estable por geometría, incluyendo las líneas con sentido invertido.
+La comprobación compara todos sus vértices, incluidos los interiores.
+El rótulo no se traslada a cauces cercanos por similitud de texto.
+
+El lector Windows de producción consultó el miembro `NHE19EI9.NDS`,
+SHA-256 `56191f2df96da00858244179d1379048d9fff95df60db1b5e26f9522d1a8e71d`.
+La comparación con `0f6d526` usa el mismo panel, cámara y marcador en
+cada pareja. El simulador muestra Río Segura, Río Turia y Canal Júcar
+Turia de día y de noche. Se conserva la grafía entregada por BMW.
+Orriols coincide píxel a píxel en ambos temas. La etiqueta puede pasar
+al otro lado de un tramo recto si el primer lado está ocupado. El
+contraste de tinta sobre tierra, ciudad y cuatro rellenos de agua es
+como mínimo 4,75:1 en diurno y 5,29:1 en nocturno, sin contar el halo.
+
+| Escena | Tamaño del mensaje de nombres, bytes | Generación de órdenes p50, ms | Generación de órdenes p95, ms |
+| --- | ---: | ---: | ---: |
+| Murcia, Segura | 16.173 → 18.431 | 5,00 → 4,61 | 9,02 → 9,23 |
+| Tous, canal Júcar–Turia | 7.350 → 7.535 | 0,79 → 0,88 | 1,32 → 1,47 |
+| València, Túria | 7.914 → 8.281 | 1,59 → 1,82 | 2,76 → 2,81 |
+| Orriols, control | 6.076 → 6.277 | 1,28 → 1,24 | 2,39 → 2,48 |
+
+Se midieron 120 cuadros alternados por variante en PC con Node 24.12.0.
+Las cifras incluyen la preparación del cuadro y excluyen el dispositivo
+BMW, el transporte y la presentación. Pasaron 844 pruebas y el contraste
+de las diez interfaces. Los módulos instalados cargan con Node 8.16.2.
+Queda comprobar la legibilidad, continuidad y coste en el i4.
+
 ### Canales y acequias BMW
 
 Se censaron 7.698 teselas del miembro E19 de Europe JOY 2026-4.

@@ -286,6 +286,8 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         return readNames(keys, memberRequests(ancestors(keys), owner.rows).files.keys(), version,
             () => owner === catalog && current(), regionalPlaces);
     };
+    read.landmarkNames = (keys, version) => readNames && catalog && version === catalog.version ?
+        readNames.landmarks(keys, version) : [];
     let roadNames;
     read.roadNames = (keys, version) => {
         if (!catalog || version !== catalog.version) return [];

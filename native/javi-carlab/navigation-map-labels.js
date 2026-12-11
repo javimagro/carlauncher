@@ -14,6 +14,7 @@ const cell = 64;
 const pointOffsets = [[0, 0], [0, -21], [0, 21], [-22, 0], [22, 0], [0, -66], [0, 62]];
 const angleStep = Math.PI / 12;
 const streetLabelOffset = 13;
+const waterLabelOffsets = [streetLabelOffset, -streetLabelOffset];
 const worldCircumference = 40075017;
 const centre = { align: 'center' };
 
@@ -134,7 +135,8 @@ function lineCandidates(a, b, labelWidth, retained, side, offsets = [streetLabel
 }
 
 function lineAlternatives(item, width, clearance) {
-    const offsets = [clearance, -streetLabelOffset, -clearance, clearance + 6, -(clearance + 6)];
+    const offsets = [clearance, -clearance, clearance + 6, -(clearance + 6)];
+    if (!item.water) offsets.splice(1, 0, -streetLabelOffset);
     if (item.street && item.shield) offsets.unshift(streetLabelOffset);
     return lineCandidates(item.line[0], item.line[1], width + (item.shield ? 14 : 0), item.retained, item.side, offsets);
 }
@@ -634,6 +636,7 @@ function createMapLabels() {
             for (const { run, length, retained } of streetSections(street.points, projection, box, minLength, placement)) {
                 const side = retained === undefined ? undefined : projected.side;
                 candidates.push({ id: street.id, text: street.text, line: run, street: true, width, shield, size, retained, side, opacity,
+                    water: style.water,
                     road: shield ? undefined : street,
                     priority: style.priority + (shield ? 11 : 0) + Math.min(length / 55, 4) + (retained === undefined ? 0 : 5) });
             }
@@ -666,7 +669,8 @@ function createMapLabels() {
                 Math.max(streetLabelOffset + 6, routePixels.padding + (size + 7) / 2 + 3) : 0;
             const positions = item.surface ? surfacePositions(item.surface, item.p, projection, box, width + 14, size + 8, retained) :
                 item.street && shield ? shieldCandidates(item.line, width, item.retained) :
-                item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side) :
+                item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side,
+                    item.water ? waterLabelOffsets : undefined) :
                     pointOffsets.map(([dx, dy]) => [item.p[0] + dx, item.p[1] + dy, 0]);
             if (item.labelPin) {
                 const [x, y] = item.labelPin, lateral = width / 2 + 40;
@@ -732,7 +736,7 @@ function createMapLabels() {
         const labels = (dark ? night : day).label;
         for (const { item, x, y, width, rotation } of placements) {
             const { text, size, shield } = item;
-            const ink = item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
+            const ink = item.water ? labels.water : item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
             const translucent = item.opacity < 1;
             if (translucent) cv.alpha(item.opacity);
             if (shield) {

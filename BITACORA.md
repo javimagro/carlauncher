@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Nombres de ríos y canales en el mapa principal · rama local
+
+- El lector descartaba la referencia que enlaza los trazados de ríos y canales con los nombres del propio catálogo BMW. Se recupera ese enlace por miembro e identificador y se coloca un rótulo sobre el cauce. Ante una colisión, puede pasar al otro lado. Las variantes con los mismos vértices se reducen a un único rótulo estable.
+- El lector BMW y el simulador muestran el Segura, el Túria y el canal Júcar–Turia en ambos temas. Orriols coincide píxel a píxel como control. Pasaron 844 pruebas, la carga con Node 8.16.2 y el contraste de diez interfaces. Queda medir la presentación y la estabilidad de los nombres en el i4. [Datos, contraste y tiempos](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-ríos-y-canales-bmw).
+
 ## Recálculo con el mismo identificador de ruta · rama local
 
 - El mapa podía mantener el itinerario anterior hasta la siguiente exportación cuando BMW recalculaba con el mismo handle. El puente escucha `Guidance.activeRouteChanged`, retira el trazado y el aviso de tráfico previos y solicita el nuevo. La exportación que ya estaba en curso se descarta o vence antes de volver a pedir la geometría de ese handle.

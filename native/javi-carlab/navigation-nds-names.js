@@ -27,7 +27,7 @@ function placeOffset(blob) {
     return blob[at] === 3 && blob[at + 1] === 0 ? at + 3 : 0;
 }
 
-function decodeNames(buffer) {
+function decodeNames(buffer, landmarks) {
     const sectors = new Map();
     let at = 0, count = 0;
     while (at < buffer.length) {
@@ -61,6 +61,7 @@ function decodeNames(buffer) {
         if (!list) sectors.set(key, list = []);
         const item = { name, latitude, longitude };
         if (place) Object.assign(item, { kind: type === 9 ? 'municipality' : 'settlement', id, parent });
+        else if (landmarks) { item.id = id; landmarks.set(id, name); }
         list.push(item);
     }
     return sectors;
@@ -112,7 +113,7 @@ async function rankedPlaces(run, file, keys, cache, current) {
 function createMapNameSource(run) {
     const members = new Map();
     let product;
-    return async function read(keys, files, version, current = () => true, regionalPlaces = false) {
+    async function read(keys, files, version, current = () => true, regionalPlaces = false) {
         if (product !== version) { members.clear(); product = version; }
         const wanted = new Map();
         for (const id of keys) {
@@ -127,7 +128,8 @@ function createMapNameSource(run) {
             const now = Date.now();
             let entry = members.get(file);
             if (!entry || entry.retry && entry.retry < now) {
-                try { entry = { sectors: decodeNames(await run(['map-names', file], 3500)), ranks: new Map() }; }
+                const landmarks = new Map();
+                try { entry = { sectors: decodeNames(await run(['map-names', file], 3500), landmarks), landmarks, ranks: new Map() }; }
                 catch (_) { entry = { retry: now + 60000 }; }
                 if (product !== version) return [];
             }
@@ -152,12 +154,25 @@ function createMapNameSource(run) {
                         Math.round(item.latitude * 10000) + ':' + Math.round(item.longitude * 10000);
                     const known = names.get(key);
                     if (known && known.placeLevel !== undefined && (placeLevel === undefined || known.placeLevel <= placeLevel)) continue;
-                    names.set(key, item.kind ? Object.assign({ region, placeLevel }, item) : item);
+                    names.set(key, item.kind ? Object.assign({ region, placeLevel }, item) :
+                        { name: item.name, latitude: item.latitude, longitude: item.longitude, nameKey: region + ':' + item.id });
                 }
             }
         }
         return Array.from(names.values());
+    }
+    read.landmarks = (keys, version) => {
+        if (version !== product || !keys.length) return [];
+        const byMember = new Map(Array.from(members, ([file, entry]) => [path.basename(file), entry.landmarks]));
+        const resolved = [];
+        for (const key of keys) {
+            const split = key.lastIndexOf(':'), names = byMember.get(key.slice(0, split));
+            const name = names && names.get(Number(key.slice(split + 1)));
+            if (name) resolved.push([key, name]);
+        }
+        return resolved;
     };
+    return read;
 }
 
 function roadText(blob) {

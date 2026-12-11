@@ -289,6 +289,13 @@ determina cuándo se ofrece el rótulo y su prioridad. Al alejar la cámara,
 la respuesta incluye únicamente los municipios con referencia regional.
 La geometría llega antes de esta lectura opcional. Los cambios de
 producto y de ventana invalidan las respuestas antiguas.
+
+El atributo BMD de nombre también enlaza líneas de agua y canales
+con los objetos nombrados del mismo miembro. El auxiliar reutiliza
+el índice de nombres puntuales, con un presupuesto independiente.
+El mapa centra esos textos en los tramos visibles y elige una sola
+referencia cuando dos variantes comparten todos sus vértices.
+[Datos y capturas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-ríos-y-canales-bmw).
 [Datos y verificación](MAP_RENDERING_QUALITY_TRACKER.md#localidades-en-la-vista-regional).
 
 En las vistas de detalle, el trabajador del mapa principal publica las

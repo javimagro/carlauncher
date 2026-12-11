@@ -42,7 +42,7 @@ const day = {
         arterial: ['#D4DFE7', '#9EAFBB'], trunk: ['#C3D1DD', '#90A4B3'], highway: ['#AEBFCC', '#8298A7']
     },
     rail: '#95918C', ferry: '#366683', canalLine: '#73B2C9', roadDirection: '#636F78',
-    label: { ink: '#344956', muted: '#4C656E', halo: '#F4F7F4', route: '#155395', shieldInk: '#FFFFFF' }
+    label: { ink: '#344956', muted: '#4C656E', water: '#22546C', halo: '#F4F7F4', route: '#155395', shieldInk: '#FFFFFF' }
 };
 const night = {
     terrain: { land: '#1E2A2F', urban: '#273542', industrialCommercial: '#343A49', commercialArea: '#3E3A34',
@@ -64,7 +64,7 @@ const night = {
         arterial: ['#728A9D', '#435B72'], trunk: ['#7E96AA', '#4A647A'], highway: ['#8AA4B8', '#506C81']
     },
     rail: '#827E73', ferry: '#75B2D0', canalLine: '#578EA8', roadDirection: '#D5E2EB',
-    label: { ink: '#DFEBF2', muted: '#BED0DC', halo: '#22323F', route: '#A9D3FF', shieldInk: '#FFFFFF' }
+    label: { ink: '#DFEBF2', muted: '#BED0DC', water: '#91CBE1', halo: '#22323F', route: '#A9D3FF', shieldInk: '#FFFFFF' }
 };
 const labelZoomBand = .18;
 const placeLabels = {
@@ -88,6 +88,8 @@ const surfaceLabels = {
 };
 const streetLabels = {
     ferry: { min: 11.6, priority: 58, size: 14 },
+    watercourse: { min: 12.65, priority: 61, size: 14, water: true },
+    canalLine: { min: 13.15, priority: 57, size: 14, water: true },
     trunk: { min: 14.6, shieldMin: 12.35, priority: 75, size: 15 },
     highway: { min: 14.6, shieldMin: 11.6, priority: 77, size: 15 },
     arterial: { min: 14.9, shieldMin: 13.2, priority: 73, size: 15 },

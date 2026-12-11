@@ -213,7 +213,7 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
                 if (structure) path.structure = structure;
                 if (oneWay) path.oneWay = oneWay;
                 paths.push(path);
-                if (ordinals) ordinals.push(type === 1 ? ordinal : -1);
+                if (ordinals) ordinals.push(type === 1 || type === 16 || type === 18 ? ordinal : -1);
             }
             ordinal++;
         }
@@ -226,7 +226,7 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
                 const nameId = names.get(ordinal);
                 if (nameId) paths[i].nameId = nameId;
                 const numberId = numbers.get(ordinal);
-                if (numberId && paths[i].kind !== 'ferry') paths[i].numberId = numberId;
+                if (numberId && !['ferry', 'watercourse', 'canalLine'].includes(paths[i].kind)) paths[i].numberId = numberId;
             });
         } catch (_) { /* Optional labels must not invalidate street geometry. */ }
     }
