@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Llamada durante la respuesta hablada
+
+- El ensayo comunica una llamada entrante desde el observador hasta la sesión del launcher durante una respuesta del asistente. Usa un proveedor y un micrófono simulados, un productor continuo de radio y el FFmpeg y el auxiliar ALSA empaquetados.
+- La captura verifica que se descarta el final marcado de la respuesta, se cierra el proceso de micrófono y se mantiene el silencio hasta colgar. La radio vuelve con muestras nuevas y el micrófono queda cerrado.
+- En `7a97112` pasaron 38 pruebas en Linux y 57 pruebas dirigidas en Windows. Queda por comprobar la interrupción durante una llamada real en el i4. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48852898696)
+
 ## 2026-12-11 · Recuperación del directo después de una locución
 
 - Mientras esperaba el fin de una locución para abrir la salida, el mezclador seguía guardando PCM del programa. La regresión reproduce la apertura de ALSA con esas muestras después de la locución, aunque el decodificador todavía no haya entregado audio nuevo.
