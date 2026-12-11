@@ -1855,7 +1855,7 @@ test('commercial places merge nearby aliases without removing a separate place w
         record(81, 'Centre Comercial La Galería Jorge Juan', .004), record(90, 'Aparcamiento', .00003, 11030)
     ]);
     const read = createLocalPoiSource(async () => payload);
-    const points = await read(new Map([['sample.NDS', [key]]]), 'v1');
+    const { points } = await read(new Map([['sample.NDS', [key]]]), 'v1');
     assert.deepEqual(points.filter(point => point.category === 17020).map(point => point.id),
         ['sample.NDS:32:poi', 'sample.NDS:81:poi']);
     const scene = { panel: 'none', camera: { zoom: 16.8 } };
@@ -1863,6 +1863,45 @@ test('commercial places merge nearby aliases without removing a separate place w
     assert.equal(markers(scene, points).filter(point => point.kind === 'parking').length, 1);
     assert.ok(!markers({ ...scene, preferences: { 'poi-poi': false } }, points).some(point => point.glyph === 'shopping'));
     assert.ok(!markers({ ...scene, camera: { zoom: 14.8 } }, points).some(point => point.glyph === 'shopping'));
+});
+
+test('local POIs from a reused cell survive a full cache while the next cells are loaded', async () => {
+    const { createLocalPoiSource } = require('../../native/javi-carlab/navigation-nds-pois');
+    const requests = [];
+    let failed = false;
+    const read = createLocalPoiSource(async ([, , ...coordinates]) => {
+        requests.push(coordinates);
+        if (failed) throw Error('NDS read failed');
+        return Buffer.concat(coordinates.map(coordinate => {
+            const x = Number(coordinate.split(':')[0]), name = Buffer.from('Biblioteca ' + x);
+            const record = Buffer.alloc(20 + name.length);
+            record.writeUInt32LE(x + 1, 0);
+            record.writeUInt32LE(12 + name.length, 4);
+            record.writeUInt32LE(15060, 8);
+            record.writeInt32LE((x << 18) + 32, 12);
+            record.writeInt32LE(32, 16);
+            name.copy(record, 20);
+            return record;
+        }));
+    });
+    const readCells = xs => read(new Map([['sample.NDS', xs.map(x => tileId(13, x, 0))]]), 'v1');
+    for (let block = 0; block < 4; block++)
+        await readCells(Array.from({ length: 12 }, (_, i) => block * 12 + i));
+    const visible = await readCells([0, 48, 49]);
+    assert.deepEqual(requests.at(-1), ['48:0', '49:0']);
+    assert.deepEqual(visible.points.map(point => point.name), ['Biblioteca 0', 'Biblioteca 48', 'Biblioteca 49']);
+    await readCells([0, 49]);
+    assert.equal(requests.length, 5);
+
+    failed = true;
+    const partial = await readCells([0, 50]);
+    assert.deepEqual(partial.points.map(point => point.name), ['Biblioteca 0']);
+    assert.deepEqual(partial.incomplete, [tileId(13, 50, 0)]);
+    failed = false;
+    const retry = await readCells([0, 50]);
+    assert.deepEqual(requests.at(-1), ['50:0']);
+    assert.deepEqual(retry.points.map(point => point.name), ['Biblioteca 0', 'Biblioteca 50']);
+    assert.deepEqual(retry.incomplete, []);
 });
 
 test('named sites keep their ground position when their icon must clear a charger', () => {

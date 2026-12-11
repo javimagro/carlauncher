@@ -322,7 +322,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
     };
     let localPois;
     read.localPois = (keys, version) => {
-        if (!catalog || version !== catalog.version || !keys.length) return [];
+        if (!catalog || version !== catalog.version || !keys.length) return { points: [], incomplete: [] };
         if (!localPois) localPois = createLocalPoiSource(run);
         return localPois(memberRequests(keys, catalog.rows, true).files, version);
     };

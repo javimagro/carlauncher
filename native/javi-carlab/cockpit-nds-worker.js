@@ -4,8 +4,8 @@ const { createHash } = require('crypto');
 
 const { createSource } = require('./cockpit-nds-source');
 const { tileOrigin, tileParents, buildingTerrainKinds, detailedTerrainKinds, terrainPacketBudget } = require('./cockpit-nds-tiles');
-const { amusementParkSurfaces, confirmAmusementParks, maxCells } = require('./navigation-nds-pois');
-const { localPoiStyle, visibleLineKinds } = require('./map-style');
+const { amusementParkSurfaces, confirmAmusementParks, maxCells, nearestPois } = require('./navigation-nds-pois');
+const { visibleLineKinds } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
 const { levelCrossings, labelJunctions } = require('./navigation-road-crossings');
 const { maxReliefTiles } = require('./navigation-nds-relief');
@@ -366,28 +366,6 @@ function nearbyRoadNames(tiles, centre, numbersOnly, ownersOnly = false) {
     return Array.from(rank).sort((a, b) => a[1] - b[1]).slice(0, 144).map(item => item[0]);
 }
 
-function nearestPois(points, centre) {
-    if (!centre) return [];
-    const longitudeWeight = Math.cos(centre[0] / 1e6 * Math.PI / 180);
-    const byCategory = new Map(), filtered = [];
-    const score = point => {
-        const longitudeDelta = ((point.longitude * 1e6 - centre[1] + 540e6) % 360e6) - 180e6;
-        return Math.hypot(point.latitude * 1e6 - centre[0], longitudeDelta * longitudeWeight) -
-            localPoiStyle(point).priority * 180;
-    };
-    const ranked = points.map(point => ({ point, score: score(point) }))
-        .sort((a, b) => a.score - b.score || (a.point.id < b.point.id ? -1 : 1));
-    for (const { point } of ranked) {
-        const category = point.scenic ? localPoiStyle(point).glyph : point.category;
-        const count = byCategory.get(category) || 0;
-        if (count >= 12) continue;
-        byCategory.set(category, count + 1);
-        filtered.push(point);
-        if (filtered.length === 112) break;
-    }
-    return filtered;
-}
-
 if (require.main === module && typeof process.send === 'function') {
     const read = createSource(process.argv.length > 3 ? { root: process.argv[2], binary: process.argv[3] } : undefined);
     let active = false, readingModels = false, writingNames = false, nextNames, nextRoutingNames;
@@ -481,13 +459,14 @@ if (require.main === module && typeof process.send === 'function') {
             }
             const [mapNames, roadNames, localPois] = await Promise.all([
                 read.mapNames(keys, version, current, regionalPlaces), roadKeys.length ? read.roadNames(roadKeys, version) : [],
-                poiKeys.length ? read.localPois(poiKeys, version) : []
+                poiKeys.length ? read.localPois(poiKeys, version) : { points: [], incomplete: [] }
             ]);
             if (current() && !nextNames) {
                 const waterNames = read.landmarkNames(waterKeys, version);
                 process.send({ seq, version, mapNames, roadNames, waterNames,
                     labelJunctions: roadTiles ? labelJunctions(roadTiles, roadKeys, centre) : [],
-                    localPois: nearestPois(confirmAmusementParks(localPois, parks), centre) });
+                    localPois: nearestPois(confirmAmusementParks(localPois.points, parks), centre),
+                    incompletePoiKeys: localPois.incomplete.length ? localPois.incomplete : undefined });
             }
         } catch (_) { /* Optional labels never invalidate geometry. */ }
         finally { writingNames = false; if (process.connected) sendNames(); }

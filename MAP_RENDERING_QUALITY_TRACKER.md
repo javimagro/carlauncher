@@ -370,7 +370,7 @@ comprobar.
 | Señales de salida | Validado visualmente en PC | Cuatro enlaces en la AP-7, V-30 y CV-10. La salida activa se priorizó en una reproducción con geometría BMW e instrucción de ensayo. Pendiente la entrega de enlaces del guiado real y la presentación en marcha. |
 | Salida de glorieta | Validado visualmente en PC | El enlace de salida BMW permite destacar la calle correcta aunque el recorrido por la glorieta exceda la ventana habitual. Pendiente comprobar la entrega de sus extremos en la MGU. |
 | Anchura de la ruta activa | Validado visualmente en PC | AP-7 en Ondara y V-30 en 3D. El borde y el relleno se estrechan con la distancia y la colocación de rótulos usa el grosor del tramo. Pendiente presentación en la MGU. |
-| POI de fondo y selección | Validado visualmente en PC | 24 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Se comprobaron bibliotecas y centros culturales en tres encuadres con cartografía BMW. Queda el contraste en la MGU y en otras regiones. |
+| POI de fondo y selección | Validado visualmente en PC | 24 categorías NDS, ficha por toque, vuelta al mapa y continuidad durante una lectura parcial del mismo producto. Pendiente el contraste en la MGU y en otras regiones. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Densidad en movimiento | Verificada con cartografía BMW y velocidad simulada | Tres comparaciones con escala fija. En parado coinciden píxel a píxel. En marcha se reduce el detalle secundario y se conserva la información prioritaria. Pendiente validación en el i4. |
 | Continuidad de nombres entre ventanas | Reproducida y corregida en PC | La consulta parcial del mismo producto conserva nombres y escudos de vías que siguen en pantalla. El límite de caché y el cambio de producto se comprobaron por separado. Pendiente presentación en la MGU. |
@@ -3788,3 +3788,39 @@ de los módulos instalados con Node 8.16.2. La suite general dio
 885 de 888 con tres vencimientos de plazo en Windows. Las dos
 pruebas del capturador de Android Auto y la del arranque del motor
 pasaron al repetirlas por separado con sus plazos originales.
+
+### Continuidad de puntos de interés con una lectura incompleta
+
+El lector de POI de fondo conservaba hasta 48 pares de miembro y
+tesela por orden de inserción. Consultar de nuevo un par ya leído
+no actualizaba su antigüedad. Cuando entraban teselas vecinas, el
+lector podía expulsar un par que pertenecía a la petición en curso
+antes de reunir sus puntos. Ahora se actualiza el orden de uso de
+los pares de la petición. El límite sigue siendo 48.
+
+Una lectura fallida podía producir la misma lista vacía que una
+lectura correcta sin puntos. El auxiliar identifica las teselas
+pedidas que no ha podido leer. El navegador principal conserva sus
+puntos anteriores solo dentro de esas teselas y del mismo producto
+BMW. Junta el resultado con los puntos leídos y aplica el orden por
+distancia y prioridad. Reprograma la lectura a los cinco segundos.
+Una respuesta completa sustituye la selección y un cambio de
+producto invalida los datos anteriores.
+
+Se reprodujo con el código del navegador y el lector NDS de Windows
+usando cartografía real de Ondara. Se cerró el proceso auxiliar y se
+inyectó un fallo en su primera consulta de POI al volver a abrirlo.
+La versión de referencia mostró 3 → 0 → 3 iconos y su renovación
+salió a los 60,5 s del reloj simulado. La variante mostró
+3 → 3 → 3 iconos y pidió de nuevo la lectura a los 5,05 s.
+En el fallo cambiaron 7.093 píxeles de la captura de referencia.
+La captura nueva durante el fallo y tras recuperarse coincidió
+píxel a píxel con su cuadro estable. Se comprobó el cargador y
+los dos iconos culturales próximos. El ensayo no mide tiempos de
+presentación en la MGU.
+
+La regresión de caché llena cubre la tesela reutilizada y un reintento
+del dato pendiente. La regresión del cliente cubre el orden de los
+puntos conservados, la salida de una tesela, un resultado tardío,
+la confirmación de una tesela vacía y el cambio de producto.
+Pasaron las 890 pruebas del simulador y la comprobación de sintaxis y carga de los cuatro módulos instalados con Node 8.16.2.

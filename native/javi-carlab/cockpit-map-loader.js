@@ -394,7 +394,18 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         if (junctionsChanged) junctionPoints = next;
                     }
                     if (streetsChanged || waterChanged || junctionsChanged) nameRevision++;
-                    localPois = Array.isArray(message.localPois) ? message.localPois : [];
+                    let points = Array.isArray(message.localPois) ? message.localPois : [];
+                    const incomplete = message.incompletePoiKeys, poiKeys = details.poiKeys;
+                    const unread = poiKeys && Array.isArray(incomplete) && incomplete.length <= poiKeys.length ?
+                        new Set(incomplete.filter(key => poiKeys.includes(key))) : undefined;
+                    if (unread && unread.size) {
+                        loadedUntil = Math.min(loadedUntil, namesOwner.now + 5000);
+                        const { poiCell, nearestPois } = require('./navigation-nds-pois');
+                        const received = new Set(points.map(point => point.id));
+                        const retained = localPois.filter(point => !received.has(point.id) && unread.has(poiCell(point)));
+                        if (retained.length) points = nearestPois(points.concat(retained), details.roadNameCentre);
+                    }
+                    localPois = points;
                     namesSeq = message.seq;
                     onChange();
                 }

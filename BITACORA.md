@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · continuidad de puntos de interés
+
+- La caché actualiza la antigüedad de las teselas usadas para que la entrada de vecinas no expulse una tesela incluida en la petición.
+- El lector distingue una consulta fallida de una tesela vacía. La vista conserva los puntos de las teselas pendientes del mismo producto y los vuelve a pedir a los cinco segundos.
+- En la repetición con cartografía BMW de Ondara, el cargador y dos puntos culturales quedaron visibles durante un fallo inyectado. [Prueba y capturas](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-de-puntos-de-interés-con-una-lectura-incompleta).
+
 ## Mapa principal · bibliotecas y centros culturales
 
 - Se incorporaron los puntos BMW 15060 y 21080 con iconos y fichas distintos. Una consulta separada mantiene la densidad anterior de los servicios y deja al trabajador ordenar por distancia incluso en las teselas más densas de València.

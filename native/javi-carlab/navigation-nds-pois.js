@@ -126,17 +126,50 @@ function decodePois(buffer, keys, member) {
     return cells;
 }
 
+function poiCell(point) {
+    return tileId(13, Math.floor(point.longitude / (degrees * cellSize)),
+        Math.floor(point.latitude / (degrees * cellSize)));
+}
+
+function nearestPois(points, centre) {
+    if (!centre) return [];
+    const longitudeWeight = Math.cos(centre[0] / 1e6 * Math.PI / 180);
+    const byCategory = new Map(), filtered = [];
+    const score = point => {
+        const longitudeDelta = ((point.longitude * 1e6 - centre[1] + 540e6) % 360e6) - 180e6;
+        return Math.hypot(point.latitude * 1e6 - centre[0], longitudeDelta * longitudeWeight) -
+            localPoiStyle(point).priority * 180;
+    };
+    const ranked = points.map(point => ({ point, score: score(point) }))
+        .sort((a, b) => a.score - b.score || (a.point.id < b.point.id ? -1 : 1));
+    for (const { point } of ranked) {
+        const category = point.scenic ? localPoiStyle(point).glyph : point.category;
+        const count = byCategory.get(category) || 0;
+        if (count >= 12) continue;
+        byCategory.set(category, count + 1);
+        filtered.push(point);
+        if (filtered.length === 112) break;
+    }
+    return filtered;
+}
+
 function createLocalPoiSource(run) {
     const cache = new Map();
     let product;
     return async function read(files, version) {
         if (product !== version) { cache.clear(); product = version; }
-        const byMember = [];
+        const byMember = [], incomplete = new Set();
         for (const [file, ids] of files) {
             if (byMember.length >= 3) break;
             const member = path.basename(file);
             const keys = Array.from(ids).filter(id => tileOrigin(id).level === 13).slice(0, maxCells);
-            const missing = keys.filter(key => !cache.has(member + ':' + key));
+            const missing = keys.filter(key => {
+                const id = member + ':' + key, points = cache.get(id);
+                if (!points) return true;
+                cache.delete(id);
+                cache.set(id, points);
+                return false;
+            });
             byMember.push({ file, member, keys, missing });
         }
         for (const { file, member, missing } of byMember) {
@@ -145,12 +178,16 @@ function createLocalPoiSource(run) {
                 const { x, y } = tileOrigin(key);
                 return x + ':' + y;
             });
-            try {
-                const cells = decodePois(await run(['map-pois', file].concat(coordinates)), missing, member);
-                if (product !== version) return [];
-                for (const [id, pois] of cells) cache.set(member + ':' + id, pois);
-                while (cache.size > 48) cache.delete(cache.keys().next().value);
-            } catch (_) { /* A transient read never poisons the POI cache. */ }
+            let cells;
+            try { cells = decodePois(await run(['map-pois', file].concat(coordinates)), missing, member); }
+            catch (_) { /* A read failure leaves these cells eligible for retry. */ }
+            if (product !== version) return { points: [], incomplete: [] };
+            if (!cells) {
+                for (const id of missing) incomplete.add(id);
+                continue;
+            }
+            for (const [id, pois] of cells) cache.set(member + ':' + id, pois);
+            while (cache.size > 48) cache.delete(cache.keys().next().value);
         }
         const selected = new Map();
         for (const { member, keys } of byMember) {
@@ -162,8 +199,8 @@ function createLocalPoiSource(run) {
                 }
             }
         }
-        return mergeCommercialAliases(selected.values());
+        return { points: mergeCommercialAliases(selected.values()), incomplete: Array.from(incomplete) };
     };
 }
 
-module.exports = { createLocalPoiSource, decodePois, amusementParkSurfaces, amusementParkName, confirmAmusementParks, maxCells };
+module.exports = { createLocalPoiSource, decodePois, amusementParkSurfaces, amusementParkName, confirmAmusementParks, maxCells, poiCell, nearestPois };

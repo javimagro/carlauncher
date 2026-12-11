@@ -217,6 +217,50 @@ test('a partial map reply preserves visible streets until the map product change
     assert.equal(loader.roads([near]).length, 0);
 });
 
+test('the main map keeps POIs from an unread cell until its retry confirms the result', t => {
+    const worker = new EventEmitter(), requests = [];
+    worker.send = value => requests.push(value);
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const centre = [0, 2000], near = containing({ latitude: .0001, longitude: .0001 }, 13);
+    const west = tileId(13, -1, 0), east = tileId(13, 1, 0);
+    const library = { id: 'm:15:poi', category: 15060, latitude: .0001, longitude: .002, name: 'Biblioteca' };
+    const charger = { id: 'm:16:charger', category: 13000, latitude: .0001, longitude: .003, name: 'Cargador' };
+    const previous = { id: 'm:17:poi', category: 21080, latitude: .0001, longitude: -.003, name: 'Auditorio' };
+    const newPoint = { id: 'm:18:poi', category: 21080, latitude: .0001, longitude: .026, name: 'Centro cultural' };
+    const update = (ids, now) => loader.update(ids, now, { viewRoads: true, names: true, poiKeys: ids, roadNameCentre: centre });
+    const base = (version = 'v1') => {
+        const { seq, keys } = requests.at(-1);
+        worker.emit('message', { seq, version, tiles: keys.map(key => [key, [], []]) });
+        return seq;
+    };
+    const places = (seq, localPois, rest) =>
+        worker.emit('message', { seq, version: 'v1', mapNames: [], localPois, ...rest });
+    update([west, near], 1000);
+    const first = base();
+    places(first, [charger, library, previous]);
+    assert.deepEqual(loader.localPois(), [charger, library, previous]);
+
+    update([near, east], 2000);
+    const incomplete = base();
+    places(incomplete, [newPoint], { incompletePoiKeys: [near] });
+    assert.deepEqual(loader.localPois().map(point => point.id).sort(), [charger, library, newPoint].map(point => point.id).sort());
+    assert.equal(loader.localPois()[0], charger, 'a retained charger is still ranked ahead of the other points');
+    places(first, [previous], { incompletePoiKeys: [west] });
+    assert.equal(loader.localPois().length, 3, 'an obsolete window does not replace the current one');
+    update([near, east], 6999);
+    assert.equal(requests.length, 2);
+    update([near, east], 7000);
+    assert.equal(requests.length, 3, 'retry the unread cell without waiting a minute');
+    places(base(), [newPoint]);
+    assert.deepEqual(loader.localPois(), [newPoint], 'an empty confirmed cell removes the old points');
+
+    update([near], 9000);
+    base('v2');
+    assert.deepEqual(loader.localPois(), [], 'a different map product has its own points');
+});
+
 test('a budgeted main-map window cannot replace a full road tile already on screen', t => {
     const worker = new EventEmitter(), requests = [];
     worker.send = value => requests.push(value);
