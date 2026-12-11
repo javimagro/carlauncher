@@ -12,7 +12,7 @@ de parque y aparcamiento. [Cotejo local](MAP_RENDERING_QUALITY_TRACKER.md#nombre
 
 El motor solicita puntos de interés por el puente local solo cuando el mapa de calle está visible y preparado. El puente usa sesiones propias de búsqueda, reutiliza la lectura de categorías y cancela la consulta al cerrar el mapa o comenzar una orden explícita. Los marcadores y sus áreas táctiles comparten la misma proyección. Tocar un punto pide su ficha BMW y conserva sus datos de navegación.
 
-En Ajustes, la sección Puntos de interés permite activar o desactivar las categorías que identifica el lector local de BMW. Los filtros se guardan en BMWLauncher y se aplican al icono, a su etiqueta y a su área táctil en el mapa principal. Las respuestas de la MGU sin categoría específica quedan bajo «Otros puntos de BMW». Si coinciden con un POI local desactivado, tampoco se dibuja el duplicado.
+En Ajustes, la sección Puntos de interés reúne las categorías del mapa BMW en ocho grupos. Un cambio de grupo guarda todas sus categorías en una sola operación. Si los ajustes restaurados combinan categorías visibles y ocultas dentro de un grupo, su interruptor muestra un estado parcial hasta que se pulse o deslice. Cada categoría conserva su icono, etiqueta, área táctil y reglas de escala en el mapa principal. Las respuestas de la MGU sin categoría específica quedan bajo «Otros puntos de BMW». Si coinciden con un POI local desactivado, tampoco se dibuja el duplicado.
 
 ## Capa del cuadro y órdenes de navegación desde 0.2.77
 
@@ -34,7 +34,7 @@ La sesión visual invalida las imágenes obsoletas al perder su consumidor. El c
 
 La entrada OAP solo ejecuta acciones con permiso escrito, contexto reciente y toque confirmado. En espera, las muestras sincronizan los contadores de las vistas. El retorno mediante la casita retira la captura antes de solicitar el cambio al HMI. Se conserva el vencimiento nativo de 700 ms.
 
-La central y el cockpit comparten el modelo de marcador y usan la flecha naranja como estilo predeterminado. Ambos respetan una selección guardada. Cada estilo tiene una capa reutilizable por iluminación en orientación frontal. El cargador NDS descarta ventanas obsoletas antes de proyectarlas y conserva padres que cubren la nueva vista. Las sesiones de detalle de POI tienen propietario y plazo propios. El guiado original tiene un ciclo de vida independiente.
+La brújula de la central usa la orientación de la cámara del mapa, incluida la transición entre los modos. La central y el cockpit comparten el modelo de marcador y usan la flecha naranja como estilo predeterminado. Ambos respetan una selección guardada. Cada estilo tiene una capa reutilizable por iluminación en orientación frontal. El cargador NDS descarta ventanas obsoletas antes de proyectarlas y conserva padres que cubren la nueva vista. Las sesiones de detalle de POI tienen propietario y plazo propios. El guiado original tiene un ciclo de vida independiente.
 
 Un contexto de iDrive incompleto o transitorio de Android Auto congela la entrada sin desmontar el vídeo durante 650 ms. Una cobertura de cámara o una página nativa identificada desde la franja de climatización conserva la proyección hasta ocho segundos, con el control cedido a iDrive. En el retorno se comprueban tanto contexto como capa. El cuadro puede seguir renovando su foco durante la cobertura. Nunca se reabre MAIN por la simple aparición de un menú distinto.
 

@@ -7,6 +7,7 @@ const { mix } = require('./vendor/kit_canvas');
 const { map } = require('./drivehub-state');
 const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
+const { poiGroupState } = require('./map-style');
 const { icon } = require('./navigation-icons');
 const assistantPanel = require('./assistant-panel');
 const trafficLabels = { blocked: ['Corte', 'en ruta'], heavy: ['Tráfico', 'intenso'], slow: ['Tráfico', 'lento'],
@@ -110,9 +111,30 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         }
         if (line) text(line + (words.length ? '…' : ''), xx, yy + n * (size + 7), size, color, width);
     }
+    function focusDot(xx, yy) {
+        cv.circle(xx, yy, 3.5, day ? p.primaryText : p.accent);
+    }
     function button(id, label, xx, yy, ww, hh, opts) {
         opts = opts || {};
         s.buttons.push({ id, x: xx, y: yy, w: ww, h: hh, disabled: !!opts.disabled });
+        if (opts.option) {
+            const start = opts.option === 'start';
+            const size = opts.size || 20, center = yy + hh / 2;
+            const focused = !opts.disabled && s.focus === id;
+            const emphasized = focused || opts.primary;
+            const ink = opts.disabled ? mix(p.secondary, p.surface, .35) : emphasized ? (day ? p.primaryText : p.accent) : p.text;
+            if (start) {
+                if (focused) focusDot(xx + 5, center);
+                text(label, xx + 17, center + size * .35, size, ink, ww - (opts.next ? 45 : 24), emphasized);
+                if (opts.next) icon(cv, 'next', xx + ww - 12, center, ink, p.surface, .8);
+            } else {
+                const mid = xx + ww / 2;
+                cv.text(label, mid, center + size * .35, size, ink, { align: 'center', font: emphasized ? 'bold' : undefined });
+                if (focused) focusDot(mid, yy + 4);
+                if (opts.primary) cv.roundRect(mid - 8, yy + hh - 3, 16, 2, 1, ink);
+            }
+            return;
+        }
         const surface = opts.circle ? (day ? '#FFFFFF' : p.control) : opts.field ? p.surface : opts.card ? p.card : opts.primary ? p.selected : opts.flat ? p.surface : p.control;
         const inset = opts.circleInset || 0;
         const radius = opts.circle ? hh / 2 - inset : 10;
@@ -354,7 +376,7 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         ids.forEach((id, i) => {
             const kw = Number(id.slice(layout.powerAction.length));
             button(id, kw ? prefix + kw + ' kW' : 'Todos', left + i * (keyWidth + gap), top, keyWidth, 40,
-                { primary: kw === s.preferences.minPower, size: prefix ? 15 : 17 });
+                { primary: kw === s.preferences.minPower, option: !!prefix, size: prefix ? 16 : 17 });
         });
     }
     function settings() {
@@ -376,36 +398,37 @@ function controls(cv, ui, nav, now = Date.now(), part) {
             }
             const id = ids[0], centerY = top + height / 2, baseline = centerY + 6;
             const focused = ids.includes(s.focus);
-            cv.roundRect(bounds.x, top, bounds.w, height, 10, p.card);
-            cv.strokeRoundRect(bounds.x, top, bounds.w, height, 10, focused ? 2 : 1, focused ? p.accent : p.line);
             if (id === 'assistant:settings') {
-                s.buttons.push({ id, x: bounds.x, y: top, w: bounds.w, h: height, disabled: !ui.assistant });
-                text(title, left, baseline, 18, ui.assistant ? p.text : p.secondary);
-                cv.polyline([[right - 9, centerY - 5], [right - 4, centerY], [right - 9, centerY + 5]], 2, p.secondary);
+                button(id, title, bounds.x, top, bounds.w - 8, height,
+                    { option: 'start', size: 18, next: true, disabled: !ui.assistant });
                 return;
             }
-            if (id.indexOf('pref:') === 0) {
+            if (item.group || id.startsWith('pref:')) {
                 const trackWidth = 54, trackHeight = 28, trackX = right - trackWidth;
                 const trackY = centerY - trackHeight / 2, min = trackX + 14, max = right - 14;
-                const enabled = s.preferences[id.slice(5)] === true;
-                const drag = s.preferenceDrag && s.preferenceDrag.id === id ? s.preferenceDrag.x : null;
-                const thumb = drag === null ? (enabled ? max : min) : Math.max(min, Math.min(max, drag));
+                const status = item.group ? poiGroupState(item.group, s.preferences) :
+                    s.preferences[id.slice(5)] ? 'on' : 'off';
+                const drag = s.preferenceDrag && s.preferenceDrag.id === id;
+                const thumb = drag ? Math.max(min, Math.min(max, drag.x)) :
+                    status === 'on' ? max : status === 'mixed' ? (min + max) / 2 : min;
+                const track = status === 'on' ? p.accent : p.line;
                 s.buttons.push({ id, x: bounds.x, y: top, w: bounds.w, h: height, disabled: false, toggle: true });
-                text(title, left, baseline, 18, p.text, trackX - left - 12);
-                cv.roundRect(trackX, trackY, trackWidth, trackHeight, 14, enabled ? p.accent : p.ground);
-                cv.strokeRoundRect(trackX, trackY, trackWidth, trackHeight, 14, 1, enabled ? p.accent : p.line);
-                cv.circle(thumb, centerY, 9.5, enabled ? '#FFFFFF' : p.secondary);
+                if (focused) focusDot(bounds.x + 4, centerY);
+                text(title, left, baseline, 18, p.text, trackX - left - 12, focused);
+                cv.roundRect(trackX, trackY, trackWidth, trackHeight, 14, track);
+                cv.circle(thumb, centerY, 9.5, status === 'on' ? '#FFFFFF' : p.secondary);
+                if (status === 'mixed' && !drag) cv.line(thumb - 4, centerY, thumb + 4, centerY, 2, p.surface);
                 return;
             }
             text(title, left, baseline, 18, p.text, right - left - 146);
             if (id === 'arrival-down') {
-                button(id, '−', right - 126, centerY - 17, 36, 34);
+                button(id, '−', right - 126, centerY - 17, 36, 34, { option: true });
                 cv.text(s.preferences.arrival + '%', right - 64, baseline, 18, p.text, { align: 'center' });
-                button('arrival-up', '+', right - 36, centerY - 17, 36, 34);
+                button('arrival-up', '+', right - 36, centerY - 17, 36, 34, { option: true });
                 return;
             }
             const theme = { auto: 'Automático', day: 'Diurno', night: 'Nocturno' }[s.theme];
-            button(id, theme, right - 130, centerY - 17, 130, 34, { size: 17 });
+            button(id, theme, right - 130, centerY - 17, 130, 34, { option: true, size: 17 });
         });
         if (part !== 'panel') cv.noclip();
         s.buttons = s.buttons.slice(0, buttonsBefore).concat(s.buttons.slice(buttonsBefore)
@@ -521,7 +544,7 @@ function controls(cv, ui, nav, now = Date.now(), part) {
     } else {
         const searchTitle = { chargers: 'Estaciones de carga', parking: 'Aparcamientos' }[s.searchKind];
         const titles = { search: searchTitle || s.query || 'Resultados', detail: 'Información del lugar', route: s.routePage === 'battery' ? 'Batería al llegar' : 'Itinerario', settings: 'Ajustes de navegación', recent: 'Destinos guardados', stop: 'Finalizar navegación' };
-        Object.assign(titles, { settings: 'Ajustes', 'assistant-settings': 'Configurar asistente', 'assistant-edit': 'Asistente', 'assistant-voices': 'Voces del asistente' });
+        Object.assign(titles, { settings: 'Ajustes', 'assistant-settings': 'Configurar asistente', 'assistant-edit': 'Clave API', 'assistant-voices': 'Voces del asistente' });
         if (s.pointCard && (s.panel === 'route' || s.panel === 'map-place')) {
             raised(x, y, w, h, 12, p.surface);
             headerButton('point-back', 'back', x + 10, y + 8, 48);
@@ -537,10 +560,12 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         else if (s.panel.indexOf('assistant') === 0 && ui.assistant) assistantPanel.draw({ ui, x, y, w, p, text, wrap, button });
         else if (s.panel === 'recent') {
             const favorites = s.savedTab === 'favorites', entries = favorites ? s.favorites : s.recent;
-            button('saved-recent', 'Recientes', x + 12, y + 68, 192, 46, { primary: !favorites });
-            button('saved-favorites', 'Favoritos', x + 212, y + 68, 196, 46, { primary: favorites });
+            button('saved-recent', 'Recientes', x + 12, y + 68, 192, 46, { option: true, primary: !favorites });
+            button('saved-favorites', 'Favoritos', x + 212, y + 68, 196, 46, { option: true, primary: favorites });
             paging(entries.length, 4);
-            entries.slice(s.offset, s.offset + 4).forEach((a, i) => button((favorites ? 'favorite:' : 'history:') + (s.offset + i), favorites ? a.name : a, x + 12, y + 126 + i * 58, w - 32, 50));
+            entries.slice(s.offset, s.offset + 4).forEach((entry, i) =>
+                button((favorites ? 'favorite:' : 'history:') + (s.offset + i), favorites ? entry.name : entry,
+                    x + 12, y + 126 + i * 58, w - 32, 50, { option: 'start', next: true }));
             if (!entries.length) wrap(favorites ? 'Guarda un destino desde su ficha.' : 'Aquí aparecerán tus búsquedas recientes.', x + 24, y + 170, w - 48, 21, p.secondary);
         } else if (s.panel === 'stop') {
             wrap('¿Finalizar el guiado de BMW Maps?', x + 24, y + 132, w - 48, 25, p.text);
