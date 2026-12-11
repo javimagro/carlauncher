@@ -1,7 +1,7 @@
 'use strict';
 
 const { createSource } = require('./cockpit-nds-source');
-const { tileOrigin, buildingTerrainKinds, detailedTerrainKinds } = require('./cockpit-nds-tiles');
+const { tileOrigin, tileParents, buildingTerrainKinds, detailedTerrainKinds } = require('./cockpit-nds-tiles');
 const { amusementParkSurfaces, confirmAmusementParks, maxCells } = require('./navigation-nds-pois');
 const { localPoiStyle } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
@@ -48,8 +48,13 @@ function pack(tiles, viewKeys) {
     const terrainOrder = tiles.map(([id, tile], index) => ({ id, tile, index, level: tileOrigin(id).level }))
         .sort((a, b) => a.level - b.level || a.index - b.index);
     const linesByTile = new Map(), sliced = new Set(), window = viewKeys && viewBounds(viewKeys);
-    for (const [id, { roads }] of tiles) {
+    const requested = viewKeys && new Set(viewKeys);
+    for (const [id, { roads: allRoads }] of tiles) {
         if (!roadBudget) break;
+        // A detailed window only needs the regional parent's canal fallback.
+        const roads = requested && tileOrigin(id).level === 9 && !requested.has(id) ?
+            allRoads.filter(road => road.kind === 'canalLine') : allRoads;
+        if (roads.length !== allRoads.length) sliced.add(id);
         let count = roads.reduce((sum, line) => sum + line.points.length, 0);
         if (!count) continue;
         if (window && (count >= 16000 || count > roadBudget)) {
@@ -109,11 +114,26 @@ function pack(tiles, viewKeys) {
     return records;
 }
 
+function regionalFallback(keys, result) {
+    const covered = new Set();
+    if (!result.incomplete) for (const [id, tile] of result.tiles) {
+        const sea = tile.terrain.some(mesh => mesh.kind === 'sea');
+        const land = tile.terrain.some(mesh => mesh.kind === 'land') &&
+            tile.roads.some(road => road.kind === 'highway' || road.kind === 'trunk' || road.kind === 'arterial');
+        if (sea || land) covered.add(id);
+    }
+    return keys.filter(id => {
+        const parents = tileParents(id, 9);
+        return parents.length > 1 && !covered.has(parents[parents.length - 1]);
+    });
+}
+
 function packRouting(tiles, routing, keys) {
     if (!routing.size) return [];
     const window = viewBounds(keys);
     const visible = line => touchesWindow(line, window);
-    const baseline = [].concat(...tiles.map(([, tile]) => tile.roads.filter(visible)));
+    const baseline = [].concat(...tiles.filter(([id]) => tileOrigin(id).level >= 11)
+        .map(([, tile]) => tile.roads.filter(visible)));
     // The BMD maritime layer already supplies these links across the visible window.
     const detailed = [].concat(...Array.from(routing.values(), lines => lines.filter(line => line.kind !== 'ferry' && visible(line))));
     const uncovered = uncoveredRoads(baseline, detailed, (window.north + window.south) / 2);
@@ -314,8 +334,16 @@ if (require.main === module && typeof process.send === 'function') {
             const relief = Array.isArray(request.relief) && request.relief.length <= maxReliefTiles &&
                 request.relief.every(key => Number.isInteger(key) && (key | 0) === key) ? request.relief : undefined;
             const viewRoads = request.viewRoads === true;
-            const result = await read(request.keys, { models: request.models === true && !readingModels,
-                modelCamera: viewRoads ? request.modelCamera : undefined, landCover: request.landCover === true, viewRoads, relief });
+            const layers = { models: request.models === true && !readingModels,
+                modelCamera: viewRoads ? request.modelCamera : undefined, landCover: request.landCover === true, viewRoads, relief };
+            const regional = viewRoads && !layers.models && !relief ?
+                request.keys.filter(key => tileOrigin(key).level === 9) : [];
+            let result;
+            if (regional.length) {
+                result = await read(regional, layers);
+                const detail = regionalFallback(request.keys, result);
+                if (detail.length) result = await read(regional.concat(detail), layers);
+            } else result = await read(request.keys, layers);
             const tiles = pack(result.tiles, viewRoads ? request.keys : undefined);
             const coordinates = request.roadNameCentre;
             const centre = request.names === true && viewRoads && Array.isArray(coordinates) && coordinates.length === 2 &&
@@ -339,4 +367,4 @@ if (require.main === module && typeof process.send === 'function') {
     });
 }
 
-module.exports = { pack, nearbyRoadNames, packRouting };
+module.exports = { pack, nearbyRoadNames, packRouting, regionalFallback };

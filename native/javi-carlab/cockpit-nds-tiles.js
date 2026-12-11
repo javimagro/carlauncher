@@ -98,7 +98,7 @@ function tileWindow(position, previous, w, h, zoom, orientation = mapOrientation
         const lastX = Math.floor(((cx + offsetX + halfX) / period * 360 - 180) * range / 180);
         const firstY = Math.floor(visibleSouth * range / 180), lastY = Math.floor(visibleNorth * range / 180);
         // The prefetch border can be trimmed independently of the visible map.
-        if ((lastX - firstX + 1) * (lastY - firstY + 1) <= 64 || desired === 11) {
+        if ((lastX - firstX + 1) * (lastY - firstY + 1) <= 64 || desired <= 11) {
             keys = [];
             for (let y = tileSouth; y <= tileNorth; y++) {
                 for (let x = tileWest; x <= tileEast; x++) {
@@ -172,13 +172,13 @@ function bmdGroup(blob, flag) {
 function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
     const { level, x, y } = tileOrigin(id);
     if (!(levels.includes(level) || mainMap && level === 9) || !blob.length) return [];
-    const canalOverview = level === 9 && blob[0] !== ferryOnlyLayout;
+
     const group = bmdGroup(blob, 0x20);
     if (!group) return [];
     const { read, signed, var15 } = group;
     const references = new Uint32Array(var15());
     for (let i = 0; i < references.length; i++) references[i] = read(17);
-    const paths = [], ordinals = mainMap && !canalOverview ? [] : null, layers = read(8);
+    const paths = [], ordinals = mainMap ? [] : null, layers = read(8);
     let vertices = 0, ordinal = 0;
     for (let layer = 0; layer < layers; layer++) {
         const type = read(8), lines = read(16);
@@ -202,10 +202,7 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
             if (!count || count > 2048 || vertices > maxVertices) throw Error('BMD vertices');
             let east = signed(13), north = signed(13);
             const bits = read(4) + 1, coordinates = [];
-            if (canalOverview && kind !== 'canalLine') {
-                group.skip((count - 1) * bits * 2);
-                continue;
-            }
+
             for (let i = 0; i < count; i++) {
                 if (i) { east += signed(bits); north += signed(bits); }
                 if (Math.abs(east) > 2048 || Math.abs(north) > 2048) throw Error('BMD coordinates');

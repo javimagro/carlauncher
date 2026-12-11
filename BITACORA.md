@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Red BMW en la vista regional · rama local
+
+- El límite de 64 teselas de detalle podía dejar sin carreteras parte del encuadre. El mapa principal reserva la ventana de nivel 9 y usa su red de 12.889 tramos terrestres. El nivel 11 aporta respaldo en las zonas sin cobertura regional confirmada.
+- Comparativas de día y noche en València, Murcia y Baleares. En València aumentó la cobertura de 4 a 17 sectores de 32 y se redujeron los datos de las teselas de 1,65 MB a 0,60 MB. Ondara cercana coincide píxel a píxel. Pasaron 831 pruebas. [Fuente de datos y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#red-vial-de-la-vista-regional).
+
 ## Continuidad del callejero de Routing · rama local
 
 - El mapa podía perder calles al releer una tesela con un miembro defectuoso. El auxiliar reutiliza los miembros comprobados y reintenta los pendientes. El cliente conserva el último dibujo ante un fallo completo y aplica una respuesta vacía confirmada.

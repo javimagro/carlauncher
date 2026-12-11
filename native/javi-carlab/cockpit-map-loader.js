@@ -403,6 +403,20 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         return Array.from(selection.values());
     }
 
+    function selectLines(ids, field, minimumLevel, includeAncestors = false) {
+        const regional = ids.filter(id => tileOrigin(id).level === 9);
+        if (!regional.length) return selectTiles(ids, field, minimumLevel, includeAncestors);
+        const covered = new Set(regional.filter(id => {
+            const tile = tiles.get(id);
+            return tile && tile[field] && tile[field].length && (field !== 'roads' || tile.hasRoadNetwork);
+        }));
+        const detail = ids.filter(id => {
+            const parents = tileParents(id, 9);
+            return parents.length > 1 && !covered.has(parents[parents.length - 1]);
+        });
+        return Array.from(covered, id => tiles.get(id)).concat(selectTiles(detail, field, minimumLevel, includeAncestors));
+    }
+
     function view(ids) {
         let cached = views.get(ids);
         if (!cached || cached.revision !== revision) {
@@ -417,7 +431,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         roads(ids, includeAncestors = false) {
             const cached = view(ids), key = includeAncestors ? 'ancestors' : 'roads';
             if (!cached[key]) {
-                cached[key] = [].concat(...selectTiles(ids, 'roads', 11, includeAncestors).map(tile => tile.roads));
+                cached[key] = [].concat(...selectLines(ids, 'roads', 11, includeAncestors).map(tile => tile.roads));
                 if (routing.length && details.viewRoads && ids.some(id => tileOrigin(id).level >= 13))
                     cached[key] = cached[key].concat(routing);
             }
@@ -426,23 +440,23 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         crossings: () => routingCrossings,
         railways(ids) {
             const cached = view(ids);
-            if (!cached.railways) cached.railways = [].concat(...selectTiles(ids, 'railways', 11, false).map(tile => tile.railways));
+            if (!cached.railways) cached.railways = [].concat(...selectLines(ids, 'railways', 11, false).map(tile => tile.railways));
             return cached.railways;
         },
         ferries(ids) {
             const cached = view(ids);
-            if (!cached.ferries) cached.ferries = [].concat(...selectTiles(ids, 'ferries', 11, false).map(tile => tile.ferries));
+            if (!cached.ferries) cached.ferries = [].concat(...selectLines(ids, 'ferries', 11, false).map(tile => tile.ferries));
             return cached.ferries;
         },
         watercourses(ids) {
             const cached = view(ids);
             if (!cached.watercourses)
-                cached.watercourses = [].concat(...selectTiles(ids, 'watercourses', 11, false).map(tile => tile.watercourses));
+                cached.watercourses = [].concat(...selectLines(ids, 'watercourses', 11, false).map(tile => tile.watercourses));
             return cached.watercourses;
         },
         canals(ids) {
             const cached = view(ids);
-            if (!cached.canals) cached.canals = [].concat(...selectTiles(ids, 'canals', 9, false).map(tile => tile.canals));
+            if (!cached.canals) cached.canals = [].concat(...selectLines(ids, 'canals', 9, false).map(tile => tile.canals));
             return cached.canals;
         },
         terrain(ids) {

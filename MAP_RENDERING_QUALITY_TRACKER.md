@@ -352,6 +352,7 @@ comprobar.
 | Criterio | Estado | Evidencia y siguiente comprobación |
 | --- | --- | --- |
 | Proveedor BMW, zoom máximo y marcador | Validado técnicamente | Misma fuente NDS, los límites y el archivo del marcador se comparan con la referencia local. |
+| Red de la vista regional | Verificada en PC con teselas de BMW | Cobertura regional independiente del límite de teselas de detalle. Se conserva respaldo cuando falta la capa regional. Pendiente presentación en la MGU. |
 | Jerarquía, anchos continuos, contornos y cruces al mismo nivel | Implementado | Pruebas sobre anchos y orden de comandos. Comparación de cruces reales en capturas. |
 | Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Las marcas 0x10/0x20 y el nivel de guiado ordenan los cruces. Las bocas con una transición BMW verificable tienen un borde plano. Quedan la presentación en la MGU y las bocas sin correspondencia geométrica confirmada. |
 | Sentidos de circulación | Verificado en PC con muestra regional y contraste municipal | Las flechas siguen la geometría BMW en vista plana e inclinada. Queda validar la representación en la MGU. |
@@ -2545,3 +2546,34 @@ necesitó una sola consulta. Las capturas muestran los caminos
 interiores de la Glorieta y de las manzanas próximas. Pasaron 829
 pruebas y la verificación de las diez interfaces. Queda validar la
 presentación y la cadencia en el i4.
+
+### Red vial de la vista regional
+
+En el miembro E19 de Europe JOY 2026-4 se decodificaron las 90 teselas
+de nivel 9 con datos. Su capa lineal incluye 1.436 tramos de autovía,
+1.064 troncales y 10.389 arteriales. También se recuperaron 65 trazos
+de ferri, 456 ejes de agua y 12 de canal. Se resolvieron 254 referencias
+de carretera de la capa regional, entre ellas AP-7 y N-332. El nivel
+11 aporta más detalle y se conserva para el acercamiento.
+
+La cámara principal usa el nivel 9 alrededor de zoom 11,4, con una
+banda de 0,18 niveles a cada lado. La ventana regional tiene prioridad
+dentro del límite de 64 claves. El auxiliar usa el terreno y las vías
+BMW de nivel 9 donde están presentes. Lee el nivel 11 en las regiones
+sin esa cobertura o si la lectura regional fue incompleta. Se evita
+duplicar las líneas de nivel 9 y 11 de una misma zona. Las vías
+regionales se excluyen al comprobar el solapamiento con Routing de
+detalle. El cuadro mantiene su selección previa.
+
+Se reprodujeron València, Murcia y Baleares de día y de noche con
+el lector de producción. En València a zoom 10,15, las vías
+principales ocuparon 17 de 32 sectores del encuadre frente a 4 en
+la versión anterior. Los datos serializados de teselas pasaron
+de 1.645.325 a 596.861 bytes. En Murcia se ocuparon 29 sectores
+frente a 4 y los datos bajaron de 1.720.457 a 478.818 bytes.
+En 160 cuadros con teselas ya leídas, el p95 de generación de órdenes
+en València pasó de 20,90 a 11,45 ms y en Murcia de 25,92 a 11,47 ms.
+Son mediciones de Node 8.16.2 en PC. La vista de control de Ondara
+a zoom 14,95 coincide píxel a píxel en ambos temas. Pasaron 831
+pruebas y el contraste de las diez interfaces. Queda medir la
+presentación y el coste de lectura en la MGU.

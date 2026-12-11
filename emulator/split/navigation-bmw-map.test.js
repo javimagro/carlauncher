@@ -7,7 +7,7 @@ const { createBmwMap, streetZoom } = require('../../native/javi-carlab/navigatio
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
 const { cameraProjection, clipSegment, geo, world } = require('../../native/javi-carlab/navigation-map');
-const { tileId } = require('../../native/javi-carlab/cockpit-nds-tiles');
+const { tileId, tileOrigin } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { degrees } = require('../../native/javi-carlab/navigation-nds-mesh');
 const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
@@ -50,6 +50,21 @@ function deliver(child) {
                 ['canal', 40410010, -3700000, 40410010, -3699000, 40410050, -3700000],
                 ['protected', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800]]]] });
 }
+
+test('the main map requests the whole regional view before its detailed fallback', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const pose = { latitude: 39.327, longitude: -.48, zoom: 10.1, viewport: map };
+    engine.update(pose, true, 1000);
+    const wide = child.requests.at(-1), levels = wide.keys.map(key => tileOrigin(key).level);
+    const count = levels.filter(level => level === 9).length;
+    assert.ok(count > 1 && count < levels.length);
+    assert.ok(wide.keys.length <= 64);
+    assert.deepEqual(levels.slice(0, count), Array(count).fill(9));
+    deliver(child);
+    engine.update({ ...pose, zoom: 12.2 }, true, 1400);
+    assert.ok(child.requests.at(-1).keys.every(key => tileOrigin(key).level === 11));
+});
 
 test('small gardens fade with projected area and adjacent tiles use the same opacity', t => {
     const child = worker(), engine = createBmwMap(() => {}, () => child);

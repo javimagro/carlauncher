@@ -10,7 +10,7 @@ const { cameraProjection, clipSegment, geo } = require('../../native/javi-carlab
 const { maximumZoom } = require('../../native/javi-carlab/navigation-bmw-map');
 const { Recorder, imageById } = require('../../native/javi-carlab/vendor/kit_record');
 const { roadReferences } = require('../../native/javi-carlab/navigation-nds-road-references');
-const { pack, packRouting, nearbyRoadNames } = require('../../native/javi-carlab/cockpit-nds-worker');
+const { pack, packRouting, nearbyRoadNames, regionalFallback } = require('../../native/javi-carlab/cockpit-nds-worker');
 const { tileId, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { memberRequests } = require('../../native/javi-carlab/cockpit-nds-source');
 const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
@@ -466,6 +466,44 @@ test('BMW watercourses inherit independently of the street network and draw only
     assert.equal(calls[0][5], night.terrain.water);
 });
 
+test('the regional view draws a coarse BMW road once and falls back where coverage is absent', t => {
+    const child = new EventEmitter(), requests = [], calls = [];
+    child.kill = () => {};
+    child.send = request => requests.push(request);
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const west = tileId(9, -1, 0), east = tileId(9, 0, 0);
+    const westDetail = tileId(11, -1, 0), eastDetail = tileId(11, 0, 0);
+    const keys = [west, east, westDetail, eastDetail], options = { viewRoads: true };
+    const roads = [
+        [west, [['trunk', 3000, -18000, 3000, -2000]], []],
+        [westDetail, [['arterial', 3000, -18000, 3000, -2000]], []],
+        [eastDetail, [['highway', 4000, 2000, 4000, 18000]], []]
+    ];
+    loader.update(keys, 0, options);
+    child.emit('message', { seq: requests[0].seq, tiles: roads, version: 'v' });
+    const line = { kind: 'trunk', points: [{ latitude: .003, longitude: -.018 }, { latitude: .003, longitude: -.002 }] };
+    const source = [[west, { roads: [line, { ...line, kind: 'canalLine' }], terrain: [] }]];
+    assert.deepEqual(pack(source, [westDetail])[0][1].map(road => road[0]), ['canalLine']);
+    assert.equal(pack(source, [westDetail])[0][3], true, 'the detailed viewport sends only part of its regional parent');
+    assert.deepEqual(pack(source, keys)[0][1].map(road => road[0]), ['trunk', 'canalLine']);
+    assert.deepEqual(regionalFallback(keys, { tiles: source }), [westDetail, eastDetail], 'undetermined land needs detail');
+    const regionalLand = { tiles: [[west, { roads: [line], terrain: [{ kind: 'land' }] }]] };
+    assert.deepEqual(regionalFallback(keys, regionalLand), [eastDetail]);
+    assert.deepEqual(regionalFallback(keys, { ...regionalLand, incomplete: true }), [westDetail, eastDetail]);
+    assert.deepEqual(packRouting(source, new Map([[westDetail, [{ ...line, kind: 'local' }]]]), [westDetail]).map(road => road[0]), ['local']);
+    const kind = ids => loader.roads(ids).map(road => road.kind).sort();
+    assert.deepEqual(kind(keys), ['highway', 'trunk']);
+    assert.deepEqual(kind([westDetail, eastDetail]), ['arterial', 'highway']);
+    const area = { x: 0, y: 0, w: 1050, h: 500 }, zoom = 11.15;
+    const projection = Object.assign({ overlaps: () => true },
+        cameraProjection({ latitude: 0, longitude: 0, zoom, viewport: area }));
+    const styles = roadStyles(zoom, day);
+    drawMapRoads({ line: (...args) => calls.push(args) }, area, projection, loader.roads(keys), styles);
+    assert.ok(calls.some(args => args[5] === styles.trunk.ink));
+    assert.ok(calls.every(args => args[5] !== styles.arterial.ink));
+});
+
 test('BMW regional canals keep their own geometry and never cover nearby roads', t => {
     const { canalStyle } = require('../../native/javi-carlab/map-style');
     const trace = [[0, 1], [2, 4], [0, 13], [0, 13], [4, 4], [11, 5], [0, 5]];
@@ -476,7 +514,7 @@ test('BMW regional canals keep their own geometry and never cover nearby roads',
         Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)))]);
     const regional = tileId(9, 0, 0), parent = tileId(11, 0, 0), fine = tileId(13, 0, 0);
     const overview = decodeRoads(raw, regional, undefined, true);
-    assert.deepEqual(overview.map(road => road.kind), ['canalLine']);
+    assert.deepEqual(overview.map(road => road.kind), ['local', 'canalLine']);
     const [street, canal] = decodeRoads(raw, parent, undefined, true);
     assert.equal(street.kind, 'local');
     assert.equal(canal.kind, 'canalLine');
@@ -499,7 +537,7 @@ test('BMW regional canals keep their own geometry and never cover nearby roads',
     assert.equal(canals.length, 1);
     assert.ok(loader.roads([fine]).some(road => road.kind === 'local'));
     const area = { x: 0, y: 0, w: 1050, h: 500 }, zoom = 13;
-    const projection = Object.assign({ overlaps: () => true }, cameraProjection({ ...overview[0].points[0], zoom, viewport: area }));
+    const projection = Object.assign({ overlaps: () => true }, cameraProjection({ ...overview[1].points[0], zoom, viewport: area }));
     const cv = { line: (...args) => calls.push(args) };
     assert.equal(drawMapRoads(cv, area, projection, canals, roadStyles(zoom, day)), false);
     assert.equal(drawMapWatercourses(cv, area, projection, canals, canalStyle(zoom, day), 'canalLine'), true);

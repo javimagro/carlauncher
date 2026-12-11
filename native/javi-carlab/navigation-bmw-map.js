@@ -17,6 +17,8 @@ const { Recorder, pack } = require('./vendor/kit_record');
 
 const streetZoom = 18.2;
 const minimumZoom = 10;
+const regionalZoom = 11.4;
+const regionalZoomMargin = .18;
 const maximumZoom = 19.2;
 const buildingZoom = 16.25;
 const streetNameReadZoom = streetLabels.highway.min - labelZoomBand;
@@ -161,7 +163,7 @@ function createBmwMap(invalidate, start) {
     let rawModels, referenceModelCamera, buildings = [], modelView = 0;
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
     let camera, projection, window, level, windowKey, tileKey, tiles, renderKey, nextReadAt = 0, active = false;
-    let ready = false;
+    let ready = false, regional = false;
     function signature(c) {
         const [x, y] = world(c, c.zoom);
         const box = c.viewport || map;
@@ -170,7 +172,7 @@ function createBmwMap(invalidate, start) {
     function close() {
         source.close();
         vegetation = createVegetation();
-        active = ready = false;
+        active = ready = regional = false;
         windowKey = tileKey = renderKey = tiles = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
@@ -194,7 +196,12 @@ function createBmwMap(invalidate, start) {
             const { left, right, top, bottom } = survey === camera ? window : coverage(cameraProjection(survey));
             const centre = geo((left + right) / 2, (top + bottom) / 2, zoom);
             level = mapDetailLevel(zoom, level);
-            const nextTiles = tileWindow(centre, null, right - left, bottom - top, zoom, undefined, level);
+            const w = right - left, h = bottom - top;
+            regional = zoom < regionalZoom + (regional ? regionalZoomMargin : -regionalZoomMargin);
+            const detailed = tileWindow(centre, null, w, h, zoom, undefined, level);
+            // Reserve the entire regional window before prefetching the detail.
+            const nextTiles = regional ?
+                tileWindow(centre, null, w, h, zoom, undefined, 9).concat(detailed).slice(0, 64) : detailed;
             // The loader caches geographic selections by the identity of this ordered list.
             if (!tiles || nextTiles.length !== tiles.length || nextTiles.some((id, i) => tiles[i] !== id)) {
                 const membership = nextTiles.slice().sort((a, b) => a - b).join(',');
