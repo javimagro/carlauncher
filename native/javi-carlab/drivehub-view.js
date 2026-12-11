@@ -333,15 +333,18 @@ function conditionIcon(cv, art, x, y, size, icon, kind) {
     cv.image(asset, x - w / 2, y - h / 2, w, h);
 }
 
-function sunTime(cv, x, y, time, rise) {
+function sunTime(cv, right, y, time, rise) {
+    const title = rise ? 'Salida del sol' : 'Puesta de sol', hour = time || '–';
+    const textWidth = Math.max(cv.textWidth(title, 16, centered), cv.textWidth(hour, 26, bold));
+    const labelX = right - textWidth / 2, x = right - textWidth - 28;
     cv.polyline([[x - 9, y + 5], [x - 8, y + 1], [x - 5, y - 2], [x, y - 4],
         [x + 5, y - 2], [x + 8, y + 1], [x + 9, y + 5]], 2.5, '#ffb53d');
     cv.line(x - 16, y + 5, x + 16, y + 5, 2, primary);
     const tip = y - (rise ? 22 : 12), wing = y - (rise ? 16 : 18);
     cv.line(x, y - 22, x, y - 12, 2, primary);
     cv.polyline([[x - 6, wing], [x, tip], [x + 6, wing]], 2, primary);
-    cv.text(rise ? 'Salida del sol' : 'Puesta de sol', x + 28, y - 13, 16, secondary);
-    cv.text(time || '–', x + 28, y + 13, 26, primary, bold);
+    cv.text(title, labelX, y - 13, 16, secondary, centered);
+    cv.text(hour, labelX, y + 13, 26, primary, { align: 'center', font: 'bold' });
 }
 
 function forecastRow(cv, art, left, top, width, entries, daily) {
@@ -377,8 +380,9 @@ function weatherSummary(cv, x, y, w, h, data, art, state, now) {
     cv.text(number(data.probability) + '% · ' + number(data.rain, 1) + ' mm', metrics, y + 85, 19, primary);
     cv.text('Viento', metrics, y + 122, 14, secondary);
     cv.text(number(data.wind) + ' km/h · ' + number(data.direction) + '°', metrics, y + 144, 19, primary);
-    sunTime(cv, left + 16, y + h - 25, data.sunrise, true);
-    sunTime(cv, left + 190, y + h - 25, data.sunset, false);
+    const solarRight = x + weatherForecast.x + weatherForecast.w;
+    sunTime(cv, solarRight - 174, y + h - 25, data.sunrise, true);
+    sunTime(cv, solarRight, y + h - 25, data.sunset, false);
 
     const rowLeft = x + weatherForecast.x, top = y + weatherForecast.y;
     const { w: rowWidth, h: rowHeight } = weatherForecast;
@@ -817,8 +821,8 @@ function energy(cv, readings, art, vehicle, navigation, reserved = 0) {
 function drawToast(cv, { message, severity }) {
     const p = navigationPalettes.night;
     const ink = severity === 'error' ? '#FF717A' : severity === 'warning' ? '#FFD166' : p.accent;
-    const width = 508, size = 22, leading = 29, inset = 32, textOffset = 92;
-    const textWidth = width - textOffset - inset;
+    const width = 508, size = 22, leading = 29, inset = 32, textPadding = 88;
+    const textWidth = width - 2 * textPadding;
     const maxLines = 5;
     const lines = wrap(cv, message, size, () => textWidth, bold).slice(0, maxLines + 1);
     if (lines.length > maxLines) {
@@ -835,8 +839,9 @@ function drawToast(cv, { message, severity }) {
     cv.circle(iconX, iconY, 15, '#000000');
     cv.circle(iconX, iconY - 6, 1.8, ink);
     cv.roundRect(iconX - 1.5, iconY - 1, 3, 10, 1.5, ink);
-    lines.forEach((line, index) => fit(cv, line, x + textOffset, y + 49 + leading * index,
-        size, textWidth, p.text, bold));
+    const textCenter = x + width / 2;
+    lines.forEach((line, index) => fit(cv, line, textCenter, y + 49 + leading * index,
+        size, textWidth, p.text, { align: 'center', font: 'bold' }));
 }
 
 function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentRecords, trace) {

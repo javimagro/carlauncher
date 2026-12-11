@@ -99,34 +99,21 @@ const streetLabels = {
     service: { min: 18.3, shieldMin: 18.8, priority: 38, size: 13, drivingReduction: 1 },
     minorAccess: { min: 18.3, shieldMin: 18.8, priority: 35, size: 13, drivingReduction: 1 }
 };
-const poiFilters = {
-    'charger': 'Cargadores',
-    'parking': 'Aparcamientos',
-    'parking-covered': 'Aparcamientos cubiertos',
-    'fuel': 'Gasolineras',
-    'rest-area': 'Áreas de descanso',
-    'motorway-exit': 'Salidas de autovía o autopista',
-    'airport': 'Aeropuertos',
-    'bus-station': 'Estaciones de autobuses',
-    'metro': 'Cercanías y metro',
-    'rail-station': 'Estaciones de ferrocarril',
-    'ferry': 'Terminales de ferris',
-    'harbor': 'Puertos y marinas',
-    'nautical-club': 'Clubes náuticos',
-    'hospital': 'Centros sanitarios',
-    'education': 'Universidades',
-    'shopping': 'Recintos comerciales',
-    'sport': 'Instalaciones deportivas',
-    'golf': 'Campos de golf',
-    'amusement-park': 'Parques de atracciones',
-    'water-sport': 'Instalaciones acuáticas',
-    'beach': 'Playas',
-    'cove': 'Calas',
-    'viewpoint': 'Miradores',
-    'museum': 'Museos y colecciones',
-    'landmark': 'Lugares de interés',
-    'poi': 'Otros puntos de BMW'
-};
+const poiGroups = [
+    { id: 'road', title: 'Servicios en carretera', types: ['charger', 'parking', 'parking-covered', 'fuel', 'rest-area', 'motorway-exit'] },
+    { id: 'transport', title: 'Transporte', types: ['airport', 'bus-station', 'metro', 'rail-station', 'ferry'] },
+    { id: 'public-services', title: 'Salud y educación', types: ['hospital', 'education'] },
+    { id: 'shopping', title: 'Compras', types: ['shopping'] },
+    { id: 'sports-leisure', title: 'Deporte y ocio', types: ['sport', 'golf', 'amusement-park', 'water-sport'] },
+    { id: 'coast', title: 'Costa y náutica', types: ['harbor', 'nautical-club', 'beach', 'cove'] },
+    { id: 'heritage', title: 'Cultura y turismo', types: ['viewpoint', 'museum', 'landmark'] },
+    { id: 'other', title: 'Otros puntos de BMW', types: ['poi'] }
+];
+const poiCategories = [].concat(...poiGroups.map(group => group.types));
+function poiGroupState(group, preferences) {
+    const visible = group.types.filter(type => poiVisible(type, preferences)).length;
+    return visible === group.types.length ? 'on' : visible === 0 ? 'off' : 'mixed';
+}
 function poiVisible(category, preferences) {
     if (!preferences) return true;
     const value = preferences['poi-' + category];
@@ -299,4 +286,4 @@ function routeStyle(zoom, dark) {
 
 module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, visibleLineKinds,
     withOpacity, day, night,
-    labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiFilter, localPoiColor, poiFilters, poiVisible, poiMapZoom, mapPoiQueryZoom };
+    labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiFilter, localPoiColor, poiGroups, poiCategories, poiGroupState, poiVisible, poiMapZoom, mapPoiQueryZoom };
