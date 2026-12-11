@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Nombres de las travesías de ferri · rama local
+
+- El grupo BMD aporta ocho nombres para los 233 segmentos de ferri analizados. El mapa principal los coloca sobre su itinerario a escala regional y conserva su selección cuando aumenta el detalle costero.
+- Capturas de día y noche en Dénia y el paso a Baleares. El control de Orriols coincide píxel a píxel. Pasaron 826 pruebas. [Fuente de datos y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-las-travesías).
+
 ## Escudos con numeración regional en el mapa principal · rama local
 
 - El lector descartaba referencias BMW con un prefijo compuesto o con el texto detrás de cabeceras largas. El mapa recupera 60 referencias distintas en E19, incluidas RM-D19, CS-V-6021 y EL-20. Conserva los 1.251 escudos ya leídos en la muestra.

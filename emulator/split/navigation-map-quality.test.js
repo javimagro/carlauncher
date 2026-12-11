@@ -327,7 +327,7 @@ test('Railway geometry and minor access lines leave the ancestor street network 
     assert.equal(calls.length, 4);
 });
 
-test('BMW ferry polylines bypass terrestrial road rendering and keep the street network from the ancestor', t => {
+test('BMW ferries retain their geometry and names independently of the terrestrial road network', t => {
     const fields = [[1, 8], [0x41c0, 17], [1, 8], [1, 8], [3, 16]];
     for (const attr of [null, 0x61c0, 0x6180]) {
         fields.push([0, 1], [attr === null ? 0 : 1, 1], [attr || 0, attr === null ? 8 : 17],
@@ -348,12 +348,20 @@ test('BMW ferry polylines bypass terrestrial road rendering and keep the street 
     child.kill = () => {};
     const loader = createMapLoader({ start: () => child });
     t.after(() => loader.close());
-    loader.update([fine], 0, { viewRoads: true });
-    child.emit('message', { seq: requests[0].seq, tiles: pack([
-        [fine, { roads: [inline], terrain: [] }], [parent, { roads: [street], terrain: [] }]
-    ], [fine]), version: 'v' });
-    assert.equal(loader.ferries([fine]).length, 1);
-    assert.ok(loader.roads([fine]).some(road => road.kind === street.kind));
+    const crossing = { ...inline, nameKey: 'member.NDS:74' };
+    const detailStreet = { ...street, points: inline.points };
+    const ids = [fine];
+    const tiles = pack([
+        [fine, { roads: [detailStreet], terrain: [] }], [parent, { roads: [crossing, street], terrain: [] }]
+    ], ids);
+    assert.deepEqual(nearbyRoadNames(tiles, [0, 0], true), [crossing.nameKey]);
+    loader.update(ids, 0, { viewRoads: true, names: true, roadNameCentre: [0, 0], roadNumbersOnly: true });
+    child.emit('message', { seq: requests[0].seq, tiles, version: 'v' });
+    child.emit('message', { seq: requests[0].seq, mapNames: [], roadNames: [[crossing.nameKey, 'Dénia-Eivissa']], version: 'v' });
+    assert.equal(loader.ferries(ids).length, 1);
+    assert.ok(loader.roads(ids).every(road => road.kind !== 'ferry'));
+    assert.deepEqual(loader.namedRoads(ids).map(({ kind, text, shield }) => [kind, text, shield]),
+        [['ferry', 'Dénia-Eivissa', undefined]]);
 
     const calls = [], cv = { line: (...args) => calls.push(args) };
     const area = { x: 4, y: 0, w: 40, h: 20 }, projection = { screen: point => point, overlaps: () => true };

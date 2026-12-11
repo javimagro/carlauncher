@@ -274,6 +274,27 @@ presentado en la unidad.
 Pasaron 813 pruebas en los tres grupos del simulador y la comprobación de
 sintaxis y carga en Node 8.16.2 de los ocho módulos instalados modificados.
 
+### Nombres de las travesías
+
+Los 233 segmentos de ferri del nivel 11 enlazan a ocho nombres del
+miembro E19 mediante el atributo BMD 0x96. El lector conserva ahora esa
+referencia, incluyendo los textos de cabecera larga. Una tesela
+terrestre más detallada puede sustituir las carreteras del nivel 11
+sin retirar las rutas marítimas ni su nombre. La consulta de nombres
+incluye estas ocho referencias dentro del presupuesto existente.
+El dibujo usa su trazado BMW y coloca el texto junto a la línea
+discontinua desde zoom 11,6. Comparte las reglas de contraste, colisión,
+orientación y retención de los rótulos del mapa.
+
+Se reprodujeron Dénia y el paso a Baleares de día y de noche. En mar
+abierto se leen Dénia-Palma y Dénia-Sant Antoni de Portmany. El control
+interior de Orriols coincide píxel a píxel en ambos temas. En 160
+cuadros por variante en Node 8.16.2, la mediana de órdenes de dibujo
+en mar abierto pasó de 0,92 a 1,26 ms, con p95 de 1,88 a 3,33 ms.
+En Dénia fueron 7,35 → 7,81 ms y 9,84 → 12,22 ms, respectivamente.
+Las medidas son del PC. Se verificaron 826 pruebas y las diez
+interfaces, y queda medir la presentación real en la MGU.
+
 ## Puertos, marinas y clubes náuticos
 
 Se compararon las mallas BMD de niveles 9, 11, 13 y 15 de `NHE19EI9.NDS`

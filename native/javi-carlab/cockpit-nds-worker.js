@@ -145,8 +145,9 @@ function nearbyRoadNames(tiles, centre, numbersOnly, ownersOnly = false) {
         const refs = line[line.length - 1];
         if (!Array.isArray(refs)) continue;
         const [name, number, , owner] = refs;
-        if (ownersOnly ? !owner : !number && (numbersOnly || !name)) continue;
-        const roadClass = priority.indexOf(line[0]);
+        const ferry = line[0] === 'ferry', showName = !numbersOnly || ferry;
+        if (ownersOnly ? !owner : !number && (!showName || !name)) continue;
+        const roadClass = ferry ? priority.length : priority.indexOf(line[0]);
         if (roadClass < 0) continue;
         // Score the closest vertex or segment rather than the centre of a long road.
         let distance = Infinity;
@@ -163,7 +164,7 @@ function nearbyRoadNames(tiles, centre, numbersOnly, ownersOnly = false) {
             if (!rank.has(owner) || score < rank.get(owner)) rank.set(owner, score);
         } else {
             if (number && (!rank.has(number) || score - 1000 < rank.get(number))) rank.set(number, score - 1000);
-            if (!numbersOnly && name && (!rank.has(name) || score < rank.get(name))) rank.set(name, score);
+            if (showName && name && (!rank.has(name) || score < rank.get(name))) rank.set(name, score);
         }
     }
     return Array.from(rank).sort((a, b) => a[1] - b[1]).slice(0, 144).map(item => item[0]);

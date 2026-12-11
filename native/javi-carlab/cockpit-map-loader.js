@@ -433,12 +433,17 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 const named = [];
                 for (const road of this.roads(ids)) {
                     const { kind, points, bounds, structure } = road;
+                    if (kind === 'ferry') continue;
                     const owner = nameOwners.get(road.nameOwnerKey);
                     const nameKey = road.nameKey || owner && owner[0], numberKey = road.numberKey || owner && owner[1];
                     const name = roadNames.get(nameKey) || routingNames.get(nameKey);
                     const number = roadNames.get(numberKey) || routingNames.get(numberKey);
                     if (name) named.push({ id: nameKey, text: name, kind, points, bounds, structure, numberKey });
                     if (number) named.push({ id: numberKey, text: number, kind, points, bounds, structure, shield: true });
+                }
+                for (const { kind, nameKey, points, bounds } of this.ferries(ids)) {
+                    const name = roadNames.get(nameKey);
+                    if (name) named.push({ id: nameKey, text: name, kind, points, bounds });
                 }
                 cached.namedRoads = joinNamedRoads(named);
             }

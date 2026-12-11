@@ -75,6 +75,7 @@ const surfaceLabels = {
     green: placeLabels.landmark
 };
 const streetLabels = {
+    ferry: { min: 11.6, priority: 58, size: 14 },
     highway: { min: 14.6, shieldMin: 11.6, priority: 77, size: 15 },
     arterial: { min: 14.9, shieldMin: 13.2, priority: 73, size: 15 },
     collector: { min: 15.4, shieldMin: 14.8, priority: 65, size: 14 },
