@@ -55,17 +55,12 @@ function eta() {
     const h = 150;
     return { x: toolbarLeft + 3.6, y: map.y + map.h - 16 - h, w: 334, h };
 }
-function etaTraffic(radar, vehicle) {
-    const card = eta(), box = { x: card.x + card.w - 121, y: card.y - 99, w: 228, h: 122 };
-    const overlaps = other => other && other.x < box.x + box.w + 6 && other.x + other.w + 6 > box.x &&
-        other.y < box.y + box.h + 12 && other.y + other.h > box.y;
-    if (overlaps(radar)) {
-        box.x = radar.x + radar.w + 12;
-        if (overlaps(vehicle)) box.x = Math.min(map.x + map.w - box.w - 12, vehicle.x + vehicle.w + 12);
-    }
-    return box;
+function etaTraffic() {
+    const card = eta();
+    return { x: card.x + card.w - 94, y: card.y - 46, w: 158, h: 81 };
 }
-function etaTrafficBounds(badge = etaTraffic()) {
+function etaTrafficBounds() {
+    const badge = etaTraffic();
     return { x: badge.x - 6, y: badge.y, w: badge.w + 12, h: badge.h + 12 };
 }
 function recenter(state, nav) {
@@ -88,13 +83,13 @@ function upperStack(state, nav) {
         count ? destinationsTop + count * destinationRow + destinationsPadding : searchHeight;
     return { x, y, w: searchWidth, h };
 }
-function mapOverlays(state, nav = state.nav || {}, trafficBox) {
+function mapOverlays(state, nav = state.nav || {}) {
     const overlays = [];
     if (state.panel === 'none') {
         overlays.push(upperStack(state, nav));
         if (nav.state === 'active') {
             overlays.push(eta());
-            if (nav.traffic) overlays.push(etaTrafficBounds(trafficBox));
+            if (nav.traffic) overlays.push(etaTrafficBounds());
         }
     }
     if (state.keyboard) overlays.push(keyboardBounds());

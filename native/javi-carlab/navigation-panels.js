@@ -30,11 +30,11 @@ function duration(seconds) {
     const n = Math.ceil(seconds / 60);
     return n >= 60 ? Math.floor(n / 60) + ' h y ' + n % 60 + ' min' : n + ' min';
 }
-function trafficBadge(cv, traffic, box = layout.etaTraffic()) {
+function trafficBadge(cv, traffic) {
     const label = traffic && trafficLabels[traffic.detail || traffic.status];
     if (!label) return;
     const delay = traffic.delaySeconds ? '+' + duration(traffic.delaySeconds) : '';
-    const { x, y, w, h } = box, amber = '#FFCF76';
+    const { x, y, w, h } = layout.etaTraffic(), amber = '#FFCF76';
     function shape(spread, offset, colorAt) {
         const centre = [x + w / 2, y + h / 2 + offset], mid = colorAt(.5);
         const pts = trafficContour.map(([u, v]) => [x - spread + (w + 2 * spread) * u,
@@ -50,21 +50,22 @@ function trafficBadge(cv, traffic, box = layout.etaTraffic()) {
         shape(spread, offset, () => shadow);
     }
     shape(0, 0, t => mix('#223C58', '#101E34', t));
-    const cx = x + 43, cy = y + (delay ? 49 : 61);
+    const cx = x + 30, cy = y + (delay ? 36 : 41);
     if (traffic.status === 'free') {
-        cv.polyline([[cx - 13, cy], [cx - 4, cy + 9], [cx + 16, cy - 12]], 4, '#A6DFC0');
+        cv.polyline([[cx - 9, cy], [cx - 3, cy + 6], [cx + 11, cy - 8]], 3, '#A6DFC0');
     } else {
-        cv.triangle([[cx, cy - 19], [cx - 21, cy + 17], [cx + 21, cy + 17]], amber);
-        cv.line(cx, cy - 6, cx, cy + 3, 3.2, '#1A2C44');
-        cv.circle(cx, cy + 9, 2, '#1A2C44');
+        cv.triangle([[cx, cy - 14], [cx - 15, cy + 12], [cx + 15, cy + 12]], amber);
+        cv.line(cx, cy - 5, cx, cy + 2, 2.5, '#1A2C44');
+        cv.circle(cx, cy + 6, 1.5, '#1A2C44');
     }
-    const left = x + 82, title = y + (delay ? 34 : 51), bold = { font: 'bold' };
-    cv.text(label[0], left, title, 22, '#F5F8FF', bold);
-    cv.text(label[1], left, title + 22, 21, '#F5F8FF');
+    const left = x + 55, title = y + (delay ? 23 : 36), bold = { font: 'bold' };
+    cv.text(label[0], left, title, 16, '#F5F8FF', bold);
+    cv.text(label[1], left, title + 16, 15, '#F5F8FF');
     if (delay) {
-        const width = w - 99;
-        const size = Math.min(33, 33 * width / cv.textWidth(delay, 33, bold));
-        cv.text(delay, left, y + 97, size, amber, bold);
+        const width = w - 38;
+        const size = Math.min(24, 24 * width / cv.textWidth(delay, 24, bold));
+        const delayX = Math.min(left, x + w - 18 - cv.textWidth(delay, size, bold));
+        cv.text(delay, delayX, y + 66, size, amber, bold);
     }
 }
 function searchMessage(data, busy, chargers, parking) {
@@ -85,7 +86,7 @@ function searchMessage(data, busy, chargers, parking) {
 function searchVisible(state, nav) {
     return state.panel === 'none' && (nav.state !== 'active' || !nav.instruction);
 }
-function controls(cv, ui, nav, now = Date.now(), part, trafficBox) {
+function controls(cv, ui, nav, now = Date.now(), part) {
     const s = ui.state, data = s.controls || {}, p = palettes[s.theme === 'auto' ? nav.theme === 'day' ? 'day' : 'night' : s.theme];
     const busy = s.pending || data.busy, b = layout.panel(s), x = b.x, y = b.y, w = b.w, h = b.h;
     const day = p === palettes.day;
@@ -448,8 +449,10 @@ function controls(cv, ui, nav, now = Date.now(), part, trafficBox) {
         const seconds = final && final.seconds, metres = final && final.metres;
         const soc = nav.energy && nav.energy.source === 'bmw' ? nav.energy.destinationSoc : null;
         const size = 24;
-        text(duration(seconds), left, top + 38, 31, p.eta, right - left);
-        trafficBadge(cv, nav.traffic, trafficBox);
+        const remaining = duration(seconds);
+        const remainingWidth = (nav.traffic ? layout.etaTrafficBounds().x - 12 : right) - left;
+        const remainingSize = Math.min(31, 31 * remainingWidth / cv.textWidth(remaining, 31));
+        text(remaining, left, top + 38, remainingSize, p.eta);
         const arrival = Number.isFinite(seconds) ? new Date((nav.at || now) + seconds * 1000) : null;
         const clock = arrival ? ('0' + arrival.getHours()).slice(-2) + ':' + ('0' + arrival.getMinutes()).slice(-2) : '—:—';
         const fields = [[(Number.isFinite(metres) ? Math.round(metres / 1000) : '—') + ' km - ', p.secondary], [clock, p.eta]];
@@ -475,6 +478,7 @@ function controls(cv, ui, nav, now = Date.now(), part, trafficBox) {
             }
             icon(cv, glyph, xx + ww / 2, yy + hh / 2, disabled ? p.secondary : i ? p.text : p.danger, p.control, 32 / 36);
         });
+        trafficBadge(cv, nav.traffic);
     }
     // Separate circles, in reference order; unavailable BMW features stay disabled.
     const ready = ui.tiles.status().ready;
@@ -571,7 +575,7 @@ function controls(cv, ui, nav, now = Date.now(), part, trafficBox) {
     }
     return p;
 }
-function paintControls(cv, ui, nav, now, trafficBox) {
+function paintControls(cv, ui, nav, now) {
     const s = ui.state;
     const detail = s.panel === 'detail' || s.panel === 'route' && !!s.pointCard;
     const slide = s.panel === 'settings' || s.panel === 'search' && ['chargers', 'parking'].includes(s.searchKind);
@@ -582,7 +586,7 @@ function paintControls(cv, ui, nav, now, trafficBox) {
         key, detail, slide, state: Object.assign({}, s, { pointCard: s.pointCard && Object.assign({}, s.pointCard) }), nav
     }, now);
     if (ui.prunePictures) ui.prunePictures();
-    if (!transition) return controls(cv, ui, nav, now, undefined, trafficBox);
+    if (!transition) return controls(cv, ui, nav, now);
     const { previous, t } = transition;
     controls(cv, ui, nav, now, 'toolbar');
     const toolbar = s.buttons;
@@ -593,7 +597,7 @@ function paintControls(cv, ui, nav, now, trafficBox) {
         const clip = surface(owner.state);
         cv.clip(clip.x, clip.y, clip.w, clip.h);
         cv.alpha(alpha);
-        controls(offset(cv, dx, 0), owner, source, now, 'panel', trafficBox);
+        controls(offset(cv, dx, 0), owner, source, now, 'panel');
         cv.alpha(1);
         cv.noclip();
     }

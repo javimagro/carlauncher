@@ -19,7 +19,7 @@ const palettes = {
 const center = { align: 'center' };
 const roadFont = { align: 'center', font: 'bold' };
 const loadingBounds = { x: map.x, y: map.y, w: map.w, h: map.h };
-function currentRoadLabel(cv, road, car, markerScale, badge) {
+function currentRoadLabel(cv, road, car, markerScale, traffic) {
     const [x, y] = car, height = 33, pad = 13, font = 19, eta = layout.eta();
     const bottom = map.y + map.h - height - 10;
     let top = Math.min(y + 21 * markerScale + 4, bottom);
@@ -31,8 +31,8 @@ function currentRoadLabel(cv, road, car, markerScale, badge) {
     while (label.length > 1 && cv.textWidth(label, font, roadFont) > textLimit)
         label = label.replace(/…$/, '').slice(0, -1) + '…';
     const width = Math.min(limit, Math.ceil(cv.textWidth(label, font, roadFont)) + pad * 2);
-    if (badge) {
-        const bounds = layout.etaTrafficBounds(badge), shadowBottom = bounds.y + bounds.h;
+    if (traffic) {
+        const bounds = layout.etaTrafficBounds(), shadowBottom = bounds.y + bounds.h;
         if (top < shadowBottom && top + height > bounds.y && x - width / 2 < bounds.x + bounds.w &&
             x + width / 2 > bounds.x) top = Math.min(bottom, shadowBottom + 6);
     }
@@ -133,15 +133,14 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
         const car = view && s.panel === 'none' && position && view.screen(s.visualLocation || position);
         const markerScale = navigationMarkerScale(s.orientation), radius = 32 * markerScale;
         const markerBounds = car && { x: car[0] - radius, y: car[1] - radius, w: radius * 2, h: radius * 2 };
-        const trafficBox = guiding && nav.traffic ? layout.etaTraffic(radarBox, markerBounds) : undefined;
-        const overlays = layout.mapOverlays(s, nav, trafficBox);
+        const overlays = layout.mapOverlays(s, nav);
         if (radarBox) overlays.push(radarBox);
         if (s.panel === 'none' && status.ready && ui.canRecenter()) overlays.push(layout.recenter(s, nav));
         let routePixels, currentRoad;
         if (view) {
             const box = layout.viewport(s);
             if (guiding && s.follow && nav.currentRoad && car) {
-                currentRoad = currentRoadLabel(cv, nav.currentRoad, car, markerScale, trafficBox);
+                currentRoad = currentRoadLabel(cv, nav.currentRoad, car, markerScale, nav.traffic);
                 if (currentRoad) overlays.push(currentRoad);
             }
             if (route.length && !(s.panel === 'search' && !s.keyboard) && s.panel !== 'detail') {
@@ -213,7 +212,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
         }
         if (s.camera && Number.isFinite(s.camera.bearing) && (waiting === undefined || showingRoute))
             compass(cv, s.camera.bearing, p, night);
-        panels.paintControls(cv, ui, nav, now, trafficBox);
+        panels.paintControls(cv, ui, nav, now);
         return;
     }
     const colors = palettes[nav.theme === 'day' ? 'day' : 'night'];

@@ -44,12 +44,11 @@ test('BMW radar shares the width and position of the top stack throughout map mo
     const nav = { state: 'active', instruction: {} };
     const active = bmwBox(ui, nav);
     assert.deepEqual(active, { x: panel.x, y: panel.y + 88 + 8, w: 420, h: 106 });
-    const radar = bmwRadarBounds(active), marker = { x: 505, y: 193, w: 96, h: 96 };
-    const traffic = layout.etaTraffic(radar, marker);
-    const trafficShadow = { x: traffic.x - 6, y: traffic.y, w: traffic.w + 12, h: traffic.h + 12 };
+    const radar = bmwRadarBounds(active), traffic = layout.etaTraffic();
+    const trafficShadow = layout.etaTrafficBounds();
     assert.ok(!overlaps(radar, layout.eta()));
     assert.ok(!overlaps(radar, trafficShadow));
-    assert.ok(!overlaps(marker, trafficShadow));
+    assert.ok(overlaps(layout.eta(), trafficShadow));
     assert.ok(traffic.x + traffic.w + 6 <= map.x + map.w);
     assert.equal(bmwBox(ui, { state: 'active' }).y, panel.y + 52 + 8);
     state.buttons = [{ x: active.x, y: active.y + 4, w: active.w, h: 40 }];

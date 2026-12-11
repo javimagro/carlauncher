@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · aviso de tráfico anclado al ETA
+
+- Con la barra bajo el mapa, la regla que esquivaba el radar podía llevar el aviso de tráfico junto al coche. La burbuja mide 158 × 81 px y se solapa con la esquina superior derecha del ETA. Su posición depende del panel de llegada. El mapa reserva también el espacio de la sombra al distribuir rótulos, iconos y toque.
+- En las capturas del simulador, el radar conserva su posición y quedan visibles la duración, la hora y la batería. La prueba registra la posición del aviso con y sin radar y comprueba su espacio en los dos perfiles y con retrasos de 7 min y 2 h y 15 min. Los tres módulos modificados cargan con Node 8.16.2. Queda la revisión en el i4.
+
 ## Mapa principal · ancho de la ruta en el borde del panel
 
 - Al mover o girar el mapa, el trazo de la ruta se descartaba cuando su eje salía del panel. El descarte conserva el margen del contorno y el Renderer recorta los píxeles al panel. La espera de mapa sigue usando la presencia del eje dentro de la vista. [Regresión y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#el-trazo-de-la-ruta-en-el-borde-del-mapa).
