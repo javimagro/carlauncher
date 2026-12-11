@@ -108,7 +108,9 @@ function mergeMainTerrain(old, meshes, complete) {
     const terrain = old ? old.terrain : [];
     const verified = old && old.verifiedTerrainKinds || new Set();
     const existing = complete ? verified : new Set(terrain.map(mesh => mesh.kind));
-    const incoming = meshes.filter(([kind]) => !existing.has(kind));
+    // A ferry-only BMD member supplies a water tile, not a local polygon.
+    // Other members can still place land in the same tile.
+    const incoming = meshes.filter(([kind]) => (complete || kind !== 'sea') && !existing.has(kind));
     if (!incoming.length) return { terrain, verifiedTerrainKinds: verified };
     // The worker sends each included terrain class whole. Keep decoded
     // coverage for this product when a later budget leaves a class out.
@@ -147,8 +149,13 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             tiles.set(id, old);
             return false;
         }
-        const corners = old && terrain === old.terrain ? old.corners : terrain.some(mesh => mesh.kind === 'land') ?
-            (old && old.corners.length ? old.corners : tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) }))) : [];
+        let corners = old ? old.corners : [];
+        if (!old || terrain !== old.terrain) {
+            const landMask = viewRoads ? verifiedTerrainKinds && verifiedTerrainKinds.has('land') :
+                terrain.some(mesh => mesh.kind === 'land');
+            if (!landMask) corners = [];
+            else if (!corners.length) corners = tileCorners(id).map(coordinate => ({ mercator: world(coordinate, 0) }));
+        }
         const vertices = roads.concat(terrain).reduce((sum, feature) => sum + feature.points.length, 0);
         if (old) { tiles.delete(id); cachedVertices -= old.vertices; }
         tiles.set(id, { roads, terrain, level: tileOrigin(id).level, corners, vertices, verifiedTerrainKinds,
@@ -467,6 +474,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         geometryChanged = true;
                     } else loadedUntil = completed.now + 5000;
                 }
+                const incompleteTerrain = completed.viewRoads && message.incomplete && Array.isArray(message.incompleteTiles) &&
+                    new Set(message.incompleteTiles);
                 for (const [id, lines, meshes, roadSlice, roadSignature, retainedTerrain] of message.tiles) {
                     if (useful && !useful.has(id)) continue;
                     const old = tiles.get(id);
@@ -491,7 +500,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const keepRoads = old && (completed.viewRoads && (!lines.length || samePacket) || old.roads.length &&
                         (old.completeRoads || !lines.length || !(replace || windowChanged || completeRoads)));
                     const roads = keepRoads ? old.roads : lines.map(line => unpack(line, true));
-                    const { terrain, verifiedTerrainKinds } = completed.viewRoads ? mergeMainTerrain(old, meshes, complete) : {
+                    const completeTerrain = complete || !stale && incompleteTerrain && !incompleteTerrain.has(id);
+                    const { terrain, verifiedTerrainKinds } = completed.viewRoads ? mergeMainTerrain(old, meshes, completeTerrain) : {
                         terrain: old && old.terrain.length && !(replace && meshes.length) ? old.terrain : unpackTerrain(meshes, false)
                     };
                     if (storeTile(id, old, roads, terrain, verifiedTerrainKinds,

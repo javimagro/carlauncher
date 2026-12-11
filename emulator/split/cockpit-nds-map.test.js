@@ -616,10 +616,12 @@ test('a malformed BMD terrain member remains retryable alongside usable terrain 
     const layers = { viewRoads: true, landCover: true };
     const partial = await read([id], layers);
     assert.equal(partial.incomplete, true);
+    assert.deepEqual(partial.incompleteTiles, [id]);
     assert.equal(partial.tiles.find(([key]) => key === id)[1].terrain.length, 1);
     recover = true;
     const complete = await read([id], layers);
     assert.equal(complete.incomplete, false);
+    assert.equal(complete.incompleteTiles, undefined);
     assert.equal(complete.tiles.find(([key]) => key === id)[1].terrain.length, 2);
     await read([id], layers);
     assert.equal(calls, 4, 'successful combined terrain is cached');

@@ -260,6 +260,12 @@ suelta por secuencia su referencia a las mallas si la ampliación se
 descarta antes de utilizarla.
 [Renovación y pruebas](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-clases-de-terreno-completas).
 
+La respuesta de terreno indica qué teselas tienen algún miembro pendiente.
+El navegador principal usa las máscaras terrestres y las teselas de mar
+abierto para deducir el fondo únicamente cuando su tesela está completa.
+Mientras tanto conserva el fondo de la escala anterior y dibuja las
+superficies explícitas que ya han llegado.
+
 Al renovar una ventana del mapa principal, el auxiliar omite las vías
 BMD que el cliente ya tiene con la misma firma y el mismo producto NDS.
 También puede confirmar la selección vigente del callejero Routing.

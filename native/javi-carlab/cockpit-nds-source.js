@@ -262,7 +262,9 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             details.models && read.models(keys, catalog.version, details.modelCamera),
             details.relief && readRelief(details.relief, catalog.dir, catalog.version)
         ]);
-        return Object.assign({ version: catalog.version, tiles, incomplete: incomplete.size > 0 }, modelSelection, relief);
+        const status = { version: catalog.version, tiles, incomplete: incomplete.size > 0 };
+        if (windowedRoads && incomplete.size) status.incompleteTiles = Array.from(incomplete);
+        return Object.assign(status, modelSelection, relief);
     }
     read.models = async (keys, version, camera) => {
         const owner = catalog;

@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Máscara de costa con lecturas parciales · rama local
+
+- El lector identifica las teselas con miembros pendientes. El mapa principal conserva el fondo de la escala anterior y aplica el relleno marino cuando se completa la máscara de su tesela. Los polígonos BMW disponibles siguen dibujándose.
+- En Ondara, los 15 puntos comprobados de la franja del horizonte están en el mar. Una entrega parcial simulada con mallas BMW sí pintaba mar sobre calles. La corrección recuperó el color de la lectura completa en 25.654 de los 25.655 píxeles que cambiaron. Los diez controles con datos completos coinciden, y pasaron 866 pruebas, Node 8.16.2 y el cotejo de diez interfaces. [Reproducción y límites](MAP_RENDERING_QUALITY_TRACKER.md#costa-y-teselas-con-un-miembro-pendiente).
+
 ## Cancelación de terreno y retorno al navegador principal · rama local
 
 - Al ocultar el mapa o invalidar una ampliación antes de usarla, el cargador avisa por secuencia y el auxiliar suelta la referencia correspondiente. La reproducción con el lector BMW de Palma devolvió una confirmación vacía al pedir el terreno después de liberarlo y conservó las órdenes del primer cuadro.

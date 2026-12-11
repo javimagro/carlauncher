@@ -3415,6 +3415,33 @@ El lector BMW devolvió el terreno íntegro al indicar una caché de otro produc
 Queda verificar la ocupación de caché durante un trayecto y la cadencia del Renderer
 en la unidad.
 
+#### Costa y teselas con un miembro pendiente
+
+Se invirtió la proyección de la vista de Ondara para identificar la franja azul
+del horizonte. Los 15 puntos de esa franja comparados con las teselas de la
+Base Topográfica Nacional están en el Mediterráneo. El punto de control
+sobre las carreteras del primer plano está en tierra.
+[Servicio de teselas BTN del IGN](https://www.ign.es/web/ide-area-nodo-ide-ign).
+
+Un fallo de lectura de un miembro sí dejaba otra mancha azul. Una sola malla
+terrestre activaba el relleno de mar para el rectángulo entero, incluso si
+faltaban más fragmentos de tierra. También podía aceptarse como definitiva
+la tesela de mar deducida de un miembro con solo líneas de ferri. El lector
+comunica qué teselas tienen miembros pendientes. En el mapa principal solo
+se confirma el relleno marino al completar su propia tesela. El fondo de
+la escala anterior y los polígonos explícitos disponibles se conservan.
+Un fallo en una tesela vecina no invalida una máscara íntegra.
+
+Se retiraron dos de los tres fragmentos terrestres de la tesela BMW
+539535489 de la misma escena para reproducir una entrega parcial.
+La versión anterior pintó de azul una cuña que cruzaba varias calles.
+De los 25.655 píxeles que cambiaron con la corrección, 25.654 coinciden
+con la lectura BMW completa. Las órdenes de los diez controles completos
+coinciden palabra por palabra, con cinco encuadres de Ondara, Alboraia,
+Palma y Lorca en día y noche. La comparación se generó en el PC y se
+inspeccionó en `comparacion-mascara-parcial-ondara.png`. Falta comprobar
+el retorno al mapa y su cadencia en el dispositivo.
+
 #### Terreno pendiente tras dibujar una zona nueva
 
 Al mover el navegador principal a una zona sin teselas, el dibujo podía dejar de

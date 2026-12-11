@@ -7,7 +7,7 @@ const { createBmwMap, streetZoom } = require('../../native/javi-carlab/navigatio
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
 const { cameraProjection, clipSegment, geo, world } = require('../../native/javi-carlab/navigation-map');
-const { tileId, tileOrigin } = require('../../native/javi-carlab/cockpit-nds-tiles');
+const { tileId, tileOrigin, tileParents } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { degrees } = require('../../native/javi-carlab/navigation-nds-mesh');
 const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
@@ -493,6 +493,42 @@ test('terrain culling keeps strips crossing the rotated viewport and omits dista
     assert.ok(tiles.status().ready);
     assert.ok(cv.words().includes(pack(styles.day.terrain.urban)));
     assert.ok(!cv.words().includes(pack(styles.day.terrain.park)));
+});
+
+test('an incomplete child terrain mask preserves the parent before the coastline is known', t => {
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const level = 15, step = 180 / (2 ** level);
+    const x = Math.floor(location.longitude / step), y = Math.floor(location.latitude / step);
+    const east = (x + .5) * step, north = (y + .5) * step;
+    const camera = { longitude: east, latitude: north, zoom: 17.8, viewport: map };
+    const key = tileId(level, x, y), parent = tileParents(key)[1], projection = cameraProjection(camera);
+    const rectangle = (kind, left, right) => [kind].concat(...[
+        [left, (y + 1) * step], [right, (y + 1) * step], [left, y * step], [right, y * step]
+    ].map(([lon, lat]) => [Math.round(lat * 1e6), Math.round(lon * 1e6)]));
+    const ground = rectangle('land', x * step, east);
+    const openWater = rectangle('sea', x * step, (x + 1) * step);
+    const urban = rectangle('urban', x * step, (x + 1) * step);
+    const cv = new Recorder(1960, 520), pixels = new Canvas(cv.w, cv.h);
+    const [px, py] = projection.screen({ latitude: north, longitude: east + step / 7 }).map(Math.round);
+    assert.ok(px > map.x && px < map.x + map.w && py > map.y && py < map.y + map.h);
+    const colorAt = () => {
+        engine.draw(cv.reset(), false);
+        play(cv.words(), pixels);
+        const start = (py * cv.w + px) * 4;
+        return Buffer.from(pixels.d.slice(start, start + 3)).toString('hex');
+    };
+
+    engine.update(camera, true, 1000);
+    assert.ok(child.requests[0].keys.includes(key));
+    child.emit('message', { seq: child.requests[0].seq, version: 'test',
+        tiles: [[parent, [], [urban]], [key, [], [ground, openWater]]], incomplete: true, incompleteTiles: [key] });
+    assert.equal(colorAt(), styles.day.terrain.urban.slice(1).toLowerCase());
+    engine.update(camera, true, 6200);
+    child.emit('message', { seq: child.requests.at(-1).seq, version: 'test',
+        tiles: [[key, [], [ground]]], incomplete: true, incompleteTiles: [tileId(level, x + 1, y)] });
+    assert.equal(colorAt(), styles.day.terrain.sea.slice(1).toLowerCase());
 });
 
 test('reused terrain buffers preserve short strips and triangles crossing the near plane', t => {
