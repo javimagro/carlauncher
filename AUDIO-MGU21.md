@@ -49,6 +49,6 @@ node --test --test-concurrency=1 emulator/split/audio-orchestration.test.js emul
 
 Para revertir, reinstala BMWLauncher y su Motor gráfico de la versión anterior como pareja.
 
-En la revisión `ad156d3` pasaron las 32 pruebas del modo PCM de GitHub Actions «Build TDT runtime». Este modo verifica el socket Unix, el mezclador, el auxiliar empaquetado y la escritura de muestras en ALSA con un dispositivo de prueba. La regresión de presión de escritura usa una salida simulada. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48845339916)
+En la revisión `791da53` pasaron las 34 pruebas del modo PCM de GitHub Actions «Build TDT runtime». Este modo verifica el socket Unix, el mezclador, el auxiliar empaquetado y la escritura de muestras en ALSA con un dispositivo de prueba. Las regresiones de presión de escritura y de cierre tardío usan una salida simulada. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48847957410)
 
 El ensayo del radar reproduce el WAV empaquetado tras un rechazo simulado del foco y verifica el aplazamiento desde la señal de voz hasta la salida ALSA. El observador recibe conexiones BMW y Android Auto simuladas y el detector usa un tramo y un radar sintéticos. Otro ensayo cambia de Radio a TDT durante el gong y mide el 25 % de amplitud en cada programa a partir de las muestras estéreo. La captura conserva el gong en el mismo dispositivo y la TDT recupera el nivel normal al terminar. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48846271246)

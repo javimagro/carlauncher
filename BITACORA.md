@@ -4,6 +4,7 @@
 
 - Al ceder la salida de Radio al asistente, el mezclador devolvía el foco y podía arrancar otro auxiliar mientras el anterior aún cerraba su dispositivo ALSA.
 - La regresión devuelve enseguida el foco del dispositivo simulado y retrasa el cierre del proceso PCM. Antes del cambio se llegaban a iniciar dos auxiliares. Ahora el mezclador espera ambas confirmaciones y la voz llega al nuevo dispositivo una vez cerrado el anterior.
+- En `791da53` pasaron 157 pruebas dirigidas en Windows y 34 en Linux. El mezclador cargó con Node 8.16.2. Se verificaron los paquetes locales 0.2.86 y el enlace OAP de 22 módulos con donante sintético. Sigue pendiente confirmar el relevo por SmartX en el i4. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48847957410)
 
 ## 2026-12-11 · Gong en curso al pasar de Radio a TDT
 
