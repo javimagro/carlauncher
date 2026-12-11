@@ -102,24 +102,58 @@ test('ETA shows CarLauncher actions and reads arrival time and zero battery from
     Object.assign(r.nav, { state: 'active', at: new Date(2026, 0, 1, 23, 36).getTime(),
         destinations: [{ final: true, metres: 92000, seconds: 3960 }], energy: { source: 'bmw', destinationSoc: 0 } });
     r.receive({});
-    const cv = new Recorder(1960, 520), labels = [];
+    const cv = new Recorder(1960, 520), labels = new Map();
     const text = cv.text.bind(cv);
-    cv.text = (label, ...args) => { labels.push(label); return text(label, ...args); };
+    cv.text = (label, ...args) => { labels.set(label, args); return text(label, ...args); };
     controls(cv, r.ui, r.nav);
     const eta = layout.eta();
     const actions = r.ui.state.buttons.filter((b) => b.x >= eta.x && b.x < eta.x + eta.w &&
         b.y >= eta.y && b.y < eta.y + eta.h);
-    assert.deepEqual(actions.map((b) => [b.id, b.h]), [['stop', 46], ['add-stop-search', 46], ['route-panel', 46]]);
+    assert.deepEqual([eta.w, eta.h], [334, 150]);
+    assert.deepEqual(actions.map(({ id, x, y, w, h }) => [id, Math.round(x - eta.x), y - eta.y, Math.round(w), h]),
+        [['stop', 19, 96, 94, 46], ['add-stop-search', 123, 96, 94, 46], ['route-panel', 228, 96, 94, 46]]);
     assert(actions.every((b) => b.x + b.w <= eta.x + eta.w && b.y + b.h <= eta.y + eta.h));
     const toolbar = layout.toolbar(true);
     assert.equal(eta.x, toolbar.x + toolbar.inset);
     const assistant = r.ui.state.buttons.find(b => b.id === 'assistant');
     assert(assistant.y + assistant.h < eta.y);
-    for (const label of ['1 h y 6 min', '92 km - ', '00:42', '0 %']) assert(labels.includes(label), label);
-    delete r.nav.energy;
-    labels.length = 0;
-    controls(cv, r.ui, r.nav);
-    assert(!labels.includes('0 %') && !labels.includes('— %'));
+    assert.equal(labels.get('1 h y 6 min')[2], 31);
+    const headings = ['Llegada', 'Distancia', 'Batería'];
+    function checkColumns(values) {
+        const [arrival, distance, battery] = headings.map(label => labels.get(label));
+        const columns = [arrival, distance, battery];
+        assert(arrival[0] < distance[0] && distance[0] < battery[0]);
+        assert(columns.every(([, y]) => y === arrival[1]));
+        assert(arrival[1] - labels.get('1 h y 6 min')[1] === 30);
+        const valueY = labels.get(values[0])[1];
+        values.forEach((value, i) => {
+            const [x, y, size, , options] = labels.get(value);
+            assert(y === valueY && y > arrival[1]);
+            assert(x >= columns[i][0]);
+            const right = i < 2 ? columns[i + 1][0] - 8 : eta.x + eta.w - 12;
+            assert(x + cv.textWidth(value, size, options) <= right);
+        });
+        for (const label of headings.concat(values, ['1 h y 6 min'])) assert.equal(labels.get(label)[4].font, undefined);
+    }
+    checkColumns(['00:42', '92 km', '0 %']);
+    r.nav.destinations[0].metres = 50000000;
+    r.nav.energy.destinationSoc = 100;
+    for (const scale of [1, 2880 / 1960]) {
+        cv.textScale = scale;
+        labels.clear();
+        controls(cv.reset(), r.ui, r.nav);
+        checkColumns(['00:42', '50000 km', '100 %']);
+    }
+    r.nav.energy = { source: 'demo', destinationSoc: 50 };
+    r.nav.destinations[0].metres = null;
+    labels.clear();
+    controls(cv.reset(), r.ui, r.nav);
+    checkColumns(['00:42', '— km', '—']);
+    assert(!labels.has('50 %'));
+    r.nav.destinations = [];
+    labels.clear();
+    controls(cv.reset(), r.ui, r.nav);
+    assert(labels.has('— min') && labels.has('—:—') && labels.has('— km') && labels.has('—'));
     r.tap('stop');
     assert.equal(r.ui.state.panel, 'stop');
     assert.equal(r.sent.length, 0);

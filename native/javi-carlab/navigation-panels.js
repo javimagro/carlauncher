@@ -443,37 +443,53 @@ function controls(cv, ui, nav, now = Date.now(), part) {
     function etaPanel() {
         const { x: start, y: top, w: width, h: height } = layout.eta();
         const radius = 15, left = start + 19, right = start + width - 12;
-        raised(start, top, width, height, radius, p.ground);
+        const divider = day ? [78, 105, 142, 62] : [161, 185, 218, 66];
+        const green = day ? '#13751D' : p.eta;
+        cv.roundRect(start - 4, top + 1, width + 8, height + 8, radius + 4, [12, 27, 47, day ? 10 : 24]);
+        cv.roundRect(start - 2, top + 1, width + 4, height + 5, radius + 2, [12, 27, 47, day ? 18 : 34]);
+        cv.roundRect(start, top + 2, width, height + 1, radius, [12, 27, 47, day ? 22 : 52]);
+        cv.card(start, top, width, height, radius, day ?
+            [[0, '#FAFCFF'], [.12, '#F1F5FC'], [.78, '#EEF2FA'], [1, '#E2E9F4']] :
+            [[0, '#283C53'], [.12, '#213247'], [.78, '#213247'], [1, '#192A3F']]);
         const final = (nav.destinations || []).find((d) => d.final);
         const seconds = final && final.seconds, metres = final && final.metres;
         const soc = nav.energy && nav.energy.source === 'bmw' ? nav.energy.destinationSoc : null;
-        const size = 24;
-        text(duration(seconds), left, top + 38, 31, p.eta, right - left);
+        text(duration(seconds), left, top + 34, 31, green, right - left);
         trafficBadge(cv, nav.traffic);
         const arrival = Number.isFinite(seconds) ? new Date((nav.at || now) + seconds * 1000) : null;
         const clock = arrival ? ('0' + arrival.getHours()).slice(-2) + ':' + ('0' + arrival.getMinutes()).slice(-2) : '—:—';
-        const fields = [[(Number.isFinite(metres) ? Math.round(metres / 1000) : '—') + ' km - ', p.secondary], [clock, p.eta]];
-        if (Number.isFinite(soc)) fields.push([' - ', p.secondary], [soc + ' %', p.text]);
-        let tx = left;
-        const fontSize = Math.min(size, size * (right - left - 20) / fields.reduce((sum, part) => sum + cv.textWidth(part[0], size), 0));
-        fields.forEach(([label, color]) => { text(label, tx, top + 71, fontSize, color); tx += cv.textWidth(label, fontSize); });
-        if (Number.isFinite(soc)) {
-            const bx = tx + 7, by = top + 55;
-            cv.fillRect(bx + 4, by, 4, 3, p.text);
-            cv.strokeRoundRect(bx + 1, by + 3, 10, 13, 2, 1, p.text);
-            const fill = soc * .09;
-            if (fill > 0) cv.fillRect(bx + 3, by + 14 - fill, 6, fill, p.text);
-        }
-        cv.fillRect(left, top + 85, right - left, 2, [63, 83, 103, 46]);
+        const hasSoc = Number.isFinite(soc);
+        const fields = [
+            ['Llegada', clock],
+            ['Distancia', (Number.isFinite(metres) ? Math.round(metres / 1000) : '—') + ' km'],
+            ['Batería', hasSoc ? soc + ' %' : '—']
+        ];
+        const columnWidth = (right - left) / 3, valueY = top + 89, size = 23;
+        fields.forEach(([label, value], i) => {
+            const edge = left + i * columnWidth, xx = edge + (i ? 8 : 0);
+            if (i) cv.fillRect(edge, top + 52, 1, 39, divider);
+            text(label, xx, top + 64, 16, p.secondary);
+            const battery = i === 2 && hasSoc;
+            const iconSpace = battery ? 30 : 0;
+            const max = edge + columnWidth - xx - 6 - iconSpace;
+            const fontSize = Math.min(size, size * max / cv.textWidth(value, size));
+            if (battery) {
+                const by = valueY - 15;
+                cv.strokeRoundRect(xx, by, 23, 14, 3, 2, green);
+                cv.roundRect(xx + 23, by + 4, 3, 6, 1, green);
+                const fill = 17 * soc / 100;
+                if (fill > 0) cv.roundRect(xx + 3, by + 3, fill, 8, Math.min(1.5, fill / 2), day ? '#69B629' : green);
+            }
+            text(value, xx + iconSpace, valueY, fontSize, p.text);
+        });
+        cv.fillRect(left, top + 100, right - left, 1, divider);
         const gap = 10, ww = (right - left - 2 * gap) / 3, yy = top + 96, hh = 46;
         [['stop', 'close'], ['add-stop-search', 'circle-plus'], ['route-panel', 'info']].forEach(([id, glyph], i) => {
             const xx = left + i * (ww + gap), disabled = id !== 'stop' && !!busy;
             s.buttons.push({ id, x: xx, y: yy, w: ww, h: hh, disabled });
-            if (!day || i) {
-                raised(xx, yy, ww, hh, 10, p.control);
-                cv.strokeRoundRect(xx, yy, ww, hh, 10, 1, p.line);
-            }
-            icon(cv, glyph, xx + ww / 2, yy + hh / 2, disabled ? p.secondary : i ? p.text : p.danger, p.control, 32 / 36);
+            if (i) cv.fillRect(xx - gap / 2, yy + 13, 1, 25, divider);
+            if (!disabled && s.focus === id) cv.roundRect(xx, yy + 7, ww, hh - 7, 9, p.selected);
+            icon(cv, glyph, xx + ww / 2, yy + hh / 2 + 2, disabled ? p.secondary : i ? p.text : p.danger, p.card, 38 / 36);
         });
     }
     // Separate circles, in reference order; unavailable BMW features stay disabled.
