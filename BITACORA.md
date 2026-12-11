@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Continuidad de los rótulos de agua al mover el mapa · rama local
+
+- El auxiliar ocultaba el punto nombrado de BMW antes de comprobar si el texto cabía en la línea. Ahora el mapa ofrece primero los tramos y conserva el punto como respaldo. Cuando dos referencias nombran exactamente los mismos vértices, comparten el mismo espacio de etiqueta. La caché de cauces tiene su propio límite y conserva las referencias al llegar una ventana parcial y llena de nombres de calles.
+- Con la cartografía BMW en el simulador, el nombre de la acequia del Vedat aparece en 120 de 120 cuadros, frente a 0 de 120 en la referencia. La Séquia de Quart sigue rotulada sobre el cauce y coincide píxel a píxel, como Orriols. Pasaron 844 pruebas, la carga con Node 8.16.2 y el contraste de diez interfaces. [Reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#respaldo-del-rótulo-de-agua-al-mover-la-cámara).
+
 ## Nombres de ríos y canales en el mapa principal · rama local
 
 - El lector descartaba la referencia que enlaza los trazados de ríos y canales con los nombres del propio catálogo BMW. Se recupera ese enlace por miembro e identificador y se coloca un rótulo sobre el cauce. Ante una colisión, puede pasar al otro lado. Las variantes con los mismos vértices se reducen a un único rótulo estable.

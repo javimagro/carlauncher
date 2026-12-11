@@ -294,7 +294,11 @@ El atributo BMD de nombre también enlaza líneas de agua y canales
 con los objetos nombrados del mismo miembro. El auxiliar reutiliza
 el índice de nombres puntuales, con un presupuesto independiente.
 El mapa centra esos textos en los tramos visibles y elige una sola
-referencia cuando dos variantes comparten todos sus vértices.
+referencia cuando dos variantes comparten todos sus vértices. La caché
+retiene hasta 96 nombres de cauces separados de las calles. Si ningún
+tramo se puede rotular en el cuadro actual, el motor de etiquetas puede
+usar el punto original de BMW. La elección se hace al comprobar las
+colisiones y ambas formas comparten una sola etiqueta.
 [Datos y capturas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-ríos-y-canales-bmw).
 [Datos y verificación](MAP_RENDERING_QUALITY_TRACKER.md#localidades-en-la-vista-regional).
 

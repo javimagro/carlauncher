@@ -8,6 +8,7 @@ const { joinNamedRoads, endpointKey } = require('./navigation-map-roads');
 const { visibleLineKinds } = require('./map-style');
 
 const maxRoadNames = 768;
+const maxWaterNames = 96;
 const maxNameOwners = 144;
 
 function retainNames(cache, entries, capacity) {
@@ -74,7 +75,7 @@ function unpackTerrain(meshes, includeBounds) {
 }
 
 function namedWater(lines, names) {
-    const distinct = new Map();
+    const distinct = new Map(), aliases = new Map();
     for (const { kind, nameKey, points, bounds } of lines) {
         const text = names.get(nameKey);
         if (!text) continue;
@@ -82,8 +83,22 @@ function namedWater(lines, names) {
         // Reserve a single label even if one of the strings runs in reverse.
         const vertices = points.map(endpointKey), forward = vertices.join('|'), backward = vertices.reverse().join('|');
         const key = forward < backward ? forward : backward, prior = distinct.get(key);
-        if (!prior || nameKey < prior.id) distinct.set(key, { id: nameKey, text, kind, points, bounds });
+        if (!prior) distinct.set(key, { id: nameKey, text, kind, points, bounds });
+        else if (nameKey !== prior.id) {
+            if (!prior.aliases) prior.aliases = new Set([prior.id]);
+            prior.aliases.add(nameKey);
+            if (nameKey < prior.id) Object.assign(prior, { id: nameKey, text, kind, points, bounds });
+        }
     }
+    // Joining adjacent pieces preserves the data of the first one. Give every
+    // piece with the same owner the verified aliases of the whole visible line.
+    for (const line of distinct.values()) {
+        if (!line.aliases) continue;
+        let ids = aliases.get(line.id);
+        if (!ids) aliases.set(line.id, ids = new Set());
+        for (const id of line.aliases) ids.add(id);
+    }
+    for (const line of distinct.values()) line.aliases = aliases.get(line.id);
     return Array.from(distinct.values());
 }
 
@@ -110,7 +125,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let models = [], relief = [], reliefSignature, unpackReliefMeshes, details = {}, mapNames = [], namesSeq = 0;
     let modelPending, modelView, attemptedModelView, modelSignature, modelsLimited = false;
     let modelRevision = 0, nextModelAt = 0;
-    const roadNames = new Map(), nameOwners = new Map();
+    const roadNames = new Map(), waterNames = new Map(), nameOwners = new Map();
     let localPois = [], namesOwner, nameRevision = 0;
     let routingOwner, routingNameOwner, routing = [], routingCrossings = [];
     let budgetedRoads = new Set(), roadCoverage = new Map(), nextRoadAt = 0;
@@ -181,11 +196,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             changed = true;
         }
         if (!changed) return;
-        if (retainNames(roadNames, message.waterNames, maxRoadNames)) {
-            nameRevision++;
-            const linked = new Set(message.waterNames.map(([key]) => key));
-            mapNames = mapNames.filter(place => !linked.has(place.nameKey));
-        }
+        if (retainNames(waterNames, message.waterNames, maxWaterNames)) nameRevision++;
         trimTiles();
         revision++;
         onChange();
@@ -230,6 +241,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             reliefSignature = undefined;
             mapNames = [];
             roadNames.clear();
+            waterNames.clear();
             localPois = [];
             routing = [];
             routingCrossings = [];
@@ -296,7 +308,9 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 if (namesOwner && namesOwner.key === wanted && namesOwner.seq === message.seq &&
                     message.version === version && message.seq > namesSeq) {
                     mapNames = message.mapNames;
-                    if (retainNames(roadNames, message.roadNames, maxRoadNames)) nameRevision++;
+                    const streetsChanged = retainNames(roadNames, message.roadNames, maxRoadNames);
+                    const waterChanged = retainNames(waterNames, message.waterNames, maxWaterNames);
+                    if (streetsChanged || waterChanged) nameRevision++;
                     localPois = Array.isArray(message.localPois) ? message.localPois : [];
                     namesSeq = message.seq;
                     onChange();
@@ -354,6 +368,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     reliefSignature = undefined;
                     mapNames = [];
                     roadNames.clear();
+                    waterNames.clear();
                     localPois = [];
                     routing = [];
                     routingCrossings = [];
@@ -589,7 +604,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             return cached.terrain;
         },
         namedRoads(ids) {
-            if (!roadNames.size) return [];
+            if (!roadNames.size && !waterNames.size) return [];
             const cached = view(ids);
             if (cached.nameRevision !== nameRevision) {
                 cached.nameRevision = nameRevision;
@@ -608,7 +623,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const name = roadNames.get(nameKey);
                     if (name) named.push({ id: nameKey, text: name, kind, points, bounds });
                 }
-                named.push(...namedWater(this.watercourses(ids).concat(this.canals(ids)), roadNames));
+                if (waterNames.size) named.push(...namedWater(this.watercourses(ids).concat(this.canals(ids)), waterNames));
                 cached.namedRoads = joinNamedRoads(named);
             }
             return cached.namedRoads;

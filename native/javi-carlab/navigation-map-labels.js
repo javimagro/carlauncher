@@ -533,7 +533,7 @@ function createMapLabels() {
         paint(cv, place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels), dark);
     }
     function place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels) {
-        const candidates = [], placements = [];
+        const candidates = [], placements = [], landmarks = [];
         if (routePixels !== indexedRoute) {
             indexedRoute = routePixels;
             routeStroke = routePixels && routePixels.segments.length ? routeOccupation(routePixels) : undefined;
@@ -573,6 +573,7 @@ function createMapLabels() {
             if (!feature.kind || feature.kind === 'landmark') candidate.site = nearbySite(feature);
             if (feature.kind) placeNames.add(feature.name);
             if (feature.kind === 'municipality') municipalities.set(id, candidate);
+            if (feature.nameKey) landmarks.push([feature.nameKey, candidate]);
             candidates.push(candidate);
         }
         for (const candidate of candidates) {
@@ -614,7 +615,7 @@ function createMapLabels() {
                     priority: 115 + Math.min(length / 32, 6), size: 15, shield });
             }
         }
-        const projections = new Map();
+        const projections = new Map(), waterOwners = new Map();
         for (const street of streets) {
             const style = streetLabels[street.kind], shield = street.shield;
             if (!style) continue;
@@ -633,13 +634,29 @@ function createMapLabels() {
             const minLength = shield ? 12 : width + 18;
             const placement = { maxDeviation: shield ? 0 : Math.min(size * .45, 6),
                 anchor: projected && projected.anchor, margin: shield ? 4 : width / 2 + 8 };
+            let weakestRun = Infinity;
             for (const { run, length, retained } of streetSections(street.points, projection, box, minLength, placement)) {
                 const side = retained === undefined ? undefined : projected.side;
+                const priority = style.priority + (shield ? 11 : 0) + Math.min(length / 55, 4) + (retained === undefined ? 0 : 5);
                 candidates.push({ id: street.id, text: street.text, line: run, street: true, width, shield, size, retained, side, opacity,
-                    water: style.water,
-                    road: shield ? undefined : street,
-                    priority: style.priority + (shield ? 11 : 0) + Math.min(length / 55, 4) + (retained === undefined ? 0 : 5) });
+                    water: style.water, road: shield ? undefined : street, priority });
+                if (style.water) weakestRun = Math.min(weakestRun, priority);
             }
+            if (landmarks.length && weakestRun < Infinity) {
+                for (const key of street.aliases || [street.id]) {
+                    const known = waterOwners.get(key);
+                    if (!known || street.id < known.id) waterOwners.set(key, { id: street.id, priority: weakestRun });
+                    else if (street.id === known.id) known.priority = Math.min(known.priority, weakestRun);
+                }
+            }
+        }
+        // The landmark is the original BMW fallback. Share one slot with the
+        // line and let it place only if every suitable run loses its position.
+        for (const [key, landmark] of landmarks) {
+            const line = waterOwners.get(key);
+            if (!line) continue;
+            landmark.id = line.id;
+            landmark.priority = Math.min(landmark.priority, line.priority - 1);
         }
         const stableBonus = id => previous.has(id) ? 5 : 0;
         candidates.sort((a, b) => b.priority + stableBonus(b.id) - a.priority - stableBonus(a.id) ||

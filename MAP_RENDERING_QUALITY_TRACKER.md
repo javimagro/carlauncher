@@ -882,6 +882,36 @@ BMW, el transporte y la presentación. Pasaron 844 pruebas y el contraste
 de las diez interfaces. Los módulos instalados cargan con Node 8.16.2.
 Queda comprobar la legibilidad, continuidad y coste en el i4.
 
+### Respaldo del rótulo de agua al mover la cámara
+
+La versión `66165cd` descartaba el punto nombrado en el trabajador
+cuando resolvía una referencia lineal. La selección de tramos y el
+espacio disponible para el texto se conocen más tarde, en la vista.
+Una ventana parcial podía entregar de nuevo el punto y el texto
+lineal ya almacenado podía quedar junto al nuevo rótulo puntual.
+
+La respuesta conserva ambas fuentes y limita a 48 los nombres de
+agua por lectura. La caché de esos nombres retiene hasta 96 entradas
+por separado del cupo de 768 de calles y referencias. El motor de
+etiquetas reserva una identidad al nombre por miembro e ID. Los
+alias de líneas con todos los vértices coincidentes comparten esa
+identidad. Solo si los tramos que comparten esa identidad quedan
+sin hueco se intenta el anclaje puntual original. Un mismo número
+de ID en otro miembro sigue siendo otro objeto.
+
+El replay con el lector BMW y la muestra E19 movió el encuadre y
+la orientación durante 120 cuadros por variante, con Node 24.12.0
+en PC. El rótulo «Acequia del Vedat» pasó de 0 a 120 cuadros visibles
+mediante el punto original BMW. El p95 de generación de órdenes pasó
+de 2,27 a 2,39 ms. La «Séquia de Quart» ocupó su tramo en 120 de 120
+cuadros en ambas variantes; el p95 pasó de 4,20 a 4,12 ms. Orriols
+coincide píxel a píxel y su p95 pasó de 3,14 a 3,81 ms en ese replay.
+Son medidas de generación de órdenes en un PC, sin transferencia ni
+presentación en el i4. Las comparativas de ambos temas coinciden píxel
+por píxel en Quart y Orriols. La regresión incluye una ventana parcial
+con 768 nombres de calles, una respuesta tardía, un alias coincidente,
+un punto de otro miembro y una obstrucción que fuerza el respaldo.
+
 ### Canales y acequias BMW
 
 Se censaron 7.698 teselas del miembro E19 de Europe JOY 2026-4.

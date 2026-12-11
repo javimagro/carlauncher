@@ -438,9 +438,8 @@ if (require.main === module && typeof process.send === 'function') {
             ]);
             if (current() && !nextNames) {
                 const waterNames = read.landmarkNames(waterKeys, version);
-                const linear = new Set(waterNames.map(([key]) => key));
-                process.send({ seq, version, mapNames: mapNames.filter(place => !linear.has(place.nameKey)),
-                    roadNames: roadNames.concat(waterNames), localPois: nearestPois(confirmAmusementParks(localPois, parks), centre) });
+                process.send({ seq, version, mapNames, roadNames, waterNames,
+                    localPois: nearestPois(confirmAmusementParks(localPois, parks), centre) });
             }
         } catch (_) { /* Optional labels never invalidate geometry. */ }
         finally { writingNames = false; if (process.connected) sendNames(); }

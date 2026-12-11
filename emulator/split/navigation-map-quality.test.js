@@ -596,7 +596,7 @@ test('BMW water references follow the original line and reserve one label for co
     const alias = { ...river, points: points.slice().reverse(), nameKey: 'member:65' };
     loader.update([tile], 0, { viewRoads: true, names: true });
     child.emit('message', { seq: request.seq, tiles: pack([[tile, { roads: [alias, river], terrain: [] }]], [tile]), version: 'v' });
-    child.emit('message', { seq: request.seq, mapNames: [], roadNames: [['member:64', 'Río de prueba'], ['member:65', 'Riu de prova']], version: 'v' });
+    child.emit('message', { seq: request.seq, mapNames: [], waterNames: [['member:64', 'Río de prueba'], ['member:65', 'Riu de prova']], version: 'v' });
     const names = loader.namedRoads([tile]);
     assert.deepEqual(names.map(feature => [feature.kind, feature.id, feature.text]), [['watercourse', 'member:64', 'Río de prueba']]);
     assert.deepEqual(names[0].points, loader.watercourses([tile])[1].points);
@@ -616,6 +616,30 @@ test('BMW water references follow the original line and reserve one label for co
     engine.draw(cv, [], [], area, projection, 16, true, [{ x: 0, y: midY - 45, w: area.w, h: 36 }], [], names);
     assert.deepEqual(drawn.map(label => label.text), ['Río de prueba']);
     assert.ok(drawn[0].y > midY);
+
+    const original = { nameKey: 'member:65', name: 'Riu de prova', latitude: .0018, longitude: 0 };
+    const unrelated = { nameKey: 'other:65', name: 'Otro río', latitude: -.0018, longitude: 0 };
+    const previousWindow = request;
+    loader.update([tile], 1000, { viewRoads: true, names: true, roadNameCentre: [1800, 0] });
+    assert.notEqual(request.seq, previousWindow.seq);
+    child.emit('message', { seq: request.seq, tiles: [[tile, [], []]], version: 'v', incomplete: true });
+    child.emit('message', { seq: request.seq, mapNames: [original, unrelated], waterNames: [],
+        roadNames: Array.from({ length: 768 }, (_, i) => [`roads:${i}`, `Calle ${i}`]), version: 'v' });
+    child.emit('message', { seq: previousWindow.seq, mapNames: [], waterNames: [['member:64', 'Nombre antiguo']], version: 'v' });
+    assert.deepEqual(loader.mapNames(), [original, unrelated]);
+    const retainedNames = loader.namedRoads([tile]);
+    assert.deepEqual(retainedNames.map(line => line.text), ['Río de prueba']);
+    cv.text = (text, x, y, size, color) => {
+        if (color === night.label.water || color === night.label.ink) drawn.push({ text, y });
+    };
+    drawn.length = 0;
+    engine.clear();
+    engine.draw(cv, loader.mapNames(), [], area, projection, 16, true, [], [], retainedNames);
+    assert.deepEqual(drawn.map(label => label.text).sort(), ['Otro río', 'Río de prueba']);
+    drawn.length = 0;
+    engine.draw(cv, loader.mapNames(), [], area, projection, 16, true,
+        [{ x: 0, y: midY - 38, w: area.w, h: 76 }], [], retainedNames);
+    assert.deepEqual(drawn.map(label => label.text).sort(), ['Otro río', 'Riu de prova']);
 });
 
 test('the regional view draws a coarse BMW road once and falls back where coverage is absent', t => {
