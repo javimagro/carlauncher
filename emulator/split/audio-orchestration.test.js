@@ -677,6 +677,20 @@ async function verifyAssistantHandoff(t, programme) {
     clearInterval(liveMedia);
     assert.match(assistant.state.audio, /entregada a la salida multimedia/);
     const speech = await recorded(1);
+    if (speech.length < 24 * block) {
+        const observed = [];
+        for (let index = 0; index < captures.length; index++) {
+            const bytes = await recorded(index);
+            let low = 0, high = 0;
+            for (let at = 0; at + 1 < bytes.length; at += 2) {
+                const sample = bytes.readInt16LE(at);
+                low = Math.min(low, sample);
+                high = Math.max(high, sample);
+            }
+            observed.push({ bytes: bytes.length, low, high });
+        }
+        t.diagnostic('ALSA captures ' + JSON.stringify(observed));
+    }
     assert(speech.length >= 24 * block, 'ALSA receives the half-second response');
     // Mono-to-stereo conversion can attenuate each channel.
     const left = speech.readInt16LE(10 * block);
