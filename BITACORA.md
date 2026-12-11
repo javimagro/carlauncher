@@ -4,6 +4,7 @@
 
 - Mientras esperaba el fin de una locución para abrir la salida, el mezclador seguía guardando PCM del programa. La regresión reproduce la apertura de ALSA con esas muestras después de la locución, aunque el decodificador todavía no haya entregado audio nuevo.
 - Si no hay salida activa, se descarta la cola anterior y el PCM que llega durante la espera. El reloj por fuente sigue contando las muestras recibidas. La reapertura requiere PCM nuevo, mientras una salida activa conserva la atenuación durante la locución.
+- En `ff6d040` pasaron 160 pruebas dirigidas en Windows y 37 en Linux. El mezclador cargó con Node 8.16.2. Se verificaron los paquetes locales 0.2.86 y el enlace OAP con donante sintético. Sigue pendiente comprobar la recuperación por SmartX en el i4. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48852178446)
 
 ## 2026-12-11 · Locución durante la recuperación de medios
 
