@@ -51,12 +51,15 @@ function createAudio(options, emit, dependencies) {
         timer = setInterval(() => {
             if (finished && !bytes) {
                 const drainingSink = sink;
-                function delivered() {
+                function finishPlayback(confirmed) {
                     if (sink !== drainingSink) return;
-                    stopOutput(); emit({ type: 'audio-status', finished: true, id: drainId, message: 'Respuesta entregada a la salida multimedia' });
+                    stopOutput();
+                    const message = confirmed === false ? 'La salida multimedia no confirmó el final de la voz' :
+                        'Respuesta entregada a la salida multimedia';
+                    emit({ type: 'audio-status', finished: true, id: drainId, message });
                 }
-                if ((options.playback.drain || options.playback.mix) && sink) { clearInterval(timer); sink.drain(delivered); }
-                else delivered();
+                if ((options.playback.drain || options.playback.mix) && sink) { clearInterval(timer); sink.drain(finishPlayback); }
+                else finishPlayback();
                 return;
             }
             if (!sink || !sink.stats().ready || sink.stats().blocked || !bytes) return;

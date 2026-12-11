@@ -269,7 +269,7 @@ test('interrupting the assistant reports only speech played by the shared output
     await discarded;
 });
 
-test('the mixer waits for ALSA to play the end of a gong before confirming delivery', async t => {
+async function verifyCueDrain(t, source) {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-gong-clock-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-gong-' + randomUUID() : path.join(folder, 'a.sock');
     let frames = 0, device, replies = '';
@@ -284,37 +284,60 @@ test('the mixer waits for ALSA to play the end of a gong before confirming deliv
         setImmediate(() => device.stdout.write('ready\n'));
         return device;
     });
-    let radar;
-    t.after(async () => { if (radar) radar.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    let outlet;
+    t.after(async () => { if (outlet) outlet.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
     await new Promise((resolve, reject) => {
         mixer.onError(reject);
         mixer.start(resolve);
     });
-    createAudioPolicy(value => mixer.update(value)).update({ visible: true, navigation: false });
-    radar = createOutlet({ path: address, source: 'radar' });
-    radar.stdout.on('data', data => { replies += data.toString(); });
-    await once(radar.stdout, 'data');
-    radar.stdin.write(pcm(8000));
-    radar.stdin.end();
+    createAudioPolicy(value => mixer.update(value)).update({ visible: true, navigation: false, assistant: source === 'assistant' });
+    async function queueCue(sample) {
+        outlet = createOutlet({ path: address, source });
+        outlet.stdout.on('data', data => { replies += data.toString(); });
+        await once(outlet.stdout, 'data');
+        outlet.stdin.write(pcm(sample));
+        outlet.stdin.end();
+    }
+    await queueCue(8000);
     for (let i = 0; i < 80 && !frames; i++) await delay(20);
     assert(frames >= 960);
     await delay(280);
-    assert.equal(replies.includes('drained\n'), false, 'ALSA still reports the gong queued');
-    assert(frames > 960, 'silence advances the playback clock after the last gong frame');
+    assert.equal(replies.includes('drained\n'), false, 'ALSA still reports the cue queued');
+    assert(frames > 960, 'silence advances the playback clock after the last cue frame');
     device.stdout.write('pcm ' + frames + ' 0\n');
     for (let i = 0; i < 30 && !replies.includes('drained\n'); i++) await delay(20);
     assert(replies.includes('drained\n'));
 
-    replies = '';
-    radar = createOutlet({ path: address, source: 'radar' });
-    radar.stdout.on('data', data => { replies += data.toString(); });
-    await once(radar.stdout, 'data');
-    radar.stdin.write(pcm(9000));
-    radar.stdin.end();
-    for (let i = 0; i < 100 && !replies.includes('failed\n'); i++) await delay(20);
-    assert(replies.includes('failed\n'), 'a missing confirmation has a bounded timeout');
-    assert.equal(replies.includes('drained\n'), false);
-});
+    if (source === 'radar') {
+        replies = '';
+        await queueCue(9000);
+        for (let i = 0; i < 100 && !replies.includes('failed\n'); i++) await delay(20);
+        assert(replies.includes('failed\n'), 'a missing confirmation has a bounded timeout');
+        assert.equal(replies.includes('drained\n'), false);
+        return;
+    }
+
+    const { createAudio } = require('../../native/javi-carlab/assistant-audio');
+    const converter = Object.assign(new EventEmitter(), { exitCode: null,
+        stdin: new PassThrough(), stdout: new PassThrough() });
+    converter.kill = () => { converter.exitCode = 0; };
+    converter.stdin.resume();
+    converter.stdin.once('end', () => { converter.exitCode = 0; converter.emit('close', 0); });
+    const events = [];
+    const voice = createAudio({ ffmpeg: 'fixture', playback: { handshake: true, mix: { path: address, source } } },
+        event => events.push(event), { spawn: () => converter });
+    t.after(() => voice.close());
+    voice.pcm(Buffer.alloc(960).toString('base64'));
+    converter.stdout.write(pcm(9000));
+    voice.finish(22);
+    for (let i = 0; i < 120 && !events.some(event => event.finished || event.failed); i++) await delay(20);
+    assert.deepEqual(events.find(event => event.finished || event.failed), {
+        type: 'audio-status', finished: true, id: 22, message: 'La salida multimedia no confirmó el final de la voz'
+    });
+}
+
+test('the mixer waits for ALSA to play the end of a gong before confirming delivery', t => verifyCueDrain(t, 'radar'));
+test('the mixer waits for ALSA to play the end of assistant speech before confirming delivery', t => verifyCueDrain(t, 'assistant'));
 
 test('navigation and cue cancellation discard queued device audio without releasing focus', async t => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-duck-'));

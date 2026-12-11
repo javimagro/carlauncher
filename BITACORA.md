@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Final de la respuesta hablada del asistente
+
+- La espera fija del mezclador podía dar por terminada una respuesta mientras ALSA todavía tenía voz en cola. El volumen de los medios podía recuperarse durante el final de una respuesta escrita con voz.
+- La voz comparte la confirmación de avance del gong. Si vence el plazo de 1,2 s se descarta el PCM pendiente y se indica que el final queda sin confirmar. El asistente conserva la respuesta escrita y mantiene el micrófono en la conversación en directo.
+- La regresión retrasa el reloj del dispositivo, comprueba el final confirmado y simula la falta de informe hasta verificar la devolución del turno sin un error fatal de salida. Pendiente comprobar la transición audible y el eco en el i4.
+
 ## 2026-12-11 · Confirmación de entrega del gong por ALSA
 
 - El mezclador confirmaba el gong tras una espera fija de 180 ms aunque el dispositivo siguiera informando que todas las muestras estaban en cola.

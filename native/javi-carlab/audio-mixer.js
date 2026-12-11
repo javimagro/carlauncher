@@ -10,10 +10,11 @@ const { sources } = require('./audio-policy');
 const { createMix, block } = require('./audio-mix');
 const recoveryBackoff = [1000, 2500, 5000];
 const temporaryOutputErrors = new Set(['audio-unavailable', 'audio-pipe', 'audio-stall', 'audio-write', 'audio-timeout']);
-const isCue = name => name === 'assistant' || name === 'radar';
+const cueSources = ['assistant', 'radar'];
+const isCue = name => cueSources.includes(name);
 const clockSources = ['tv', 'assistant'];
 const silentBlock = Buffer.alloc(block);
-const radarDrainTimeout = 1200;
+const cueDrainTimeout = 1200;
 
 function serve(socketPath, config, launch = spawn, report = () => {}) {
     const peers = new Map(), sockets = new Set(), mix = createMix();
@@ -24,10 +25,11 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
     let frames = 0, playbackRanges = [], lastCue;
     function resetClock() {
         playbackRanges = [];
-        const radar = peers.get('radar');
-        if (radar && radar.deviceEnd) {
-            radar.deviceEnd = 0;
-            if (!radar.confirmed) radar.incomplete = true;
+        for (const name of cueSources) {
+            const cue = peers.get(name);
+            if (!cue || !cue.deviceEnd) continue;
+            cue.deviceEnd = 0;
+            if (!cue.confirmed) cue.incomplete = true;
         }
         const tv = peers.get('tv');
         if (tv) {
@@ -47,8 +49,10 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         const device = sink && sink.stats();
         if (!device || device.lastDeviceFrames === null) return;
         const played = device.lastDeviceFrames - device.lastDeviceDelayFrames;
-        const radar = peers.get('radar');
-        if (radar && radar.deviceEnd && played >= radar.deviceEnd) radar.confirmed = true;
+        for (const name of cueSources) {
+            const cue = peers.get(name);
+            if (cue && cue.deviceEnd && played >= cue.deviceEnd) cue.confirmed = true;
+        }
         while (playbackRanges.length && playbackRanges[0].end <= played) updateProgress(playbackRanges.shift(), played);
         const range = playbackRanges[0];
         if (range && played > range.start) updateProgress(range, played);
@@ -104,10 +108,12 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         if (!policy.output || failed || clock() < retryAt) return;
         const hasPCM = sources.some(name => mix.size(name) >= 4);
         playbackClock();
-        const radar = peers.get('radar');
-        const awaitingRadar = radar && radar.drain && !radar.done && radar.deviceEnd && !radar.confirmed && !radar.incomplete;
         if (!hasPCM) {
-            if (awaitingRadar && sink && sink.isReady()) {
+            const awaitingCue = cueSources.some(name => {
+                const cue = peers.get(name);
+                return cue && cue.drain && !cue.done && cue.deviceEnd && !cue.confirmed && !cue.incomplete;
+            });
+            if (awaitingCue && sink && sink.isReady()) {
                 // The native helper reports its playback position after writes.
                 if (sink.canWrite()) {
                     frames += block / 4;
@@ -139,34 +145,31 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                         playbackRanges.push({ peer, start: frames, end: frames + clockFrames, origin });
                         if (playbackRanges.length > 50) playbackRanges.shift();
                     }
-                    if (foreground === 'radar' && radar) {
-                        radar.deviceEnd = frames + voiceFrames;
-                        radar.confirmed = false;
+                    const cue = peers.get(foreground);
+                    if (cue) {
+                        cue.deviceEnd = frames + voiceFrames;
+                        cue.confirmed = false;
                     }
                     frames += block / 4;
                     sink.write(frame, frames / 48);
-                    const cue = peers.get(foreground);
-                    if (sink && cue) { cue.mixed = true; lastCue = foreground; }
+                    if (sink && cue) lastCue = foreground;
                 }
             }
         }
         const now = clock();
         for (const [name, peer] of peers) {
             if (!peer.drain || peer.done || mix.size(name) >= 4) continue;
-            const gong = name === 'radar';
-            if (!peer.due) peer.due = now + (gong ? radarDrainTimeout : 180);
-            if (gong) {
-                if (!peer.confirmed && !peer.incomplete && now < peer.due) continue;
-            } else if (now < peer.due || (peer.mixed && sink && !sink.canWrite())) continue;
-
-            const delivered = gong ? peer.confirmed && !peer.incomplete :
-                !isCue(name) || peer.mixed && sink && sink.isReady();
+            const cue = isCue(name);
+            if (!peer.due) peer.due = now + (cue ? cueDrainTimeout : 180);
+            const delivered = cue ? peer.confirmed && !peer.incomplete : now >= peer.due;
+            if (!delivered && !peer.incomplete && now < peer.due) continue;
             peer.done = true;
             if (lastCue === name) {
                 if (delivered) lastCue = undefined;
                 else flushOutput();
             }
-            peer.socket.end(delivered ? 'drained\n' : 'failed\n');
+            const result = delivered ? 'drained' : name === 'assistant' ? 'unconfirmed' : 'failed';
+            peer.socket.end(result + '\n');
         }
     }
 
