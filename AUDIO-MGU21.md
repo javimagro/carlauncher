@@ -10,7 +10,7 @@ La salida mezclada gana por defecto un 30 % de amplitud, unos 2,3 dB en niveles 
 | --- | --- | --- | --- |
 | Llamada entrante, activa, en espera o superposición del teléfono | Silencio. Descarta el PCM pendiente y libera la salida | Cancela el turno de voz y cierra el micrófono | Espera mientras el radar siga vigente |
 | Locución de navegación detectada | 25 % de amplitud, unos −12 dB | Cede el micrófono. La respuesta escrita sigue disponible | Espera al cierre de la ruta de locución |
-| Asistente escuchando, procesando o hablando | Silencio hasta que la salida de voz termina de vaciarse | Tiene la salida y el micrófono según la fase | Espera mientras el radar siga vigente |
+| Conversación del asistente activa | Silencio hasta cerrar la sesión | Escucha también durante la respuesta. Cierra la sesión tras diez segundos de silencio en escucha | Espera mientras el radar siga vigente |
 | Aviso de radar en su ventana | 25 % de amplitud durante el aviso | Tiene prioridad si empieza un turno | Se mezcla en la misma salida con margen para evitar saturación |
 | Fin de una interrupción | Recuperación progresiva del nivel con los datos actuales | Disponible para el siguiente turno | Un aviso diferido caduca tras 12 s o al perder relevancia |
 
@@ -24,6 +24,7 @@ La TV conserva el vídeo mientras el mezclador descarta su PCM durante el silenc
 - El OAP solo comunica estados agregados por su canal existente. Las observaciones caducan y se anulan al perder el socket. El motor puede reducir la ganancia de su PCM y liberar su foco. La regulación del volumen de iDrive sigue en el vehículo.
 - Cada productor dispone de una cola acotada. Los medios descartan las muestras antiguas durante retomas o silencio. El reloj de TDT usa los informes del auxiliar ALSA cuando las muestras reproducidas se pueden asociar a su salida, y conserva su reloj de presentación en los intervalos sin informe válido. El reconocimiento de la conexión del socket acredita recepción en el mezclador. Los informes ALSA describen la entrega y el avance del dispositivo.
 - Si iDrive retira el foco de medios de forma recuperable, Radio y TDT conservan sus decodificadores. El mezclador intenta recuperarlo hasta tres veces con pausas crecientes y descarta el PCM recibido durante la espera. La adquisición comprueba que la fuente esté libre. Al agotarse los intentos, comunica la interrupción. Los avisos y la voz del asistente que quedaron interrumpidos se descartan.
+- Al empezar una locución con audio en curso o al cancelar un aviso o una respuesta ya enviada al dispositivo, se vacía también el búfer PCM del auxiliar ALSA. El mezclador espera su cierre y conserva la concesión de medios para reanudar con las prioridades vigentes. Antes de que exista una salida activa, se espera al final de la locución para pedir foco.
 - El detector cuenta el gong cuando termina de vaciarse en el mezclador. Si la salida falla, puede intentarlo una vez más mientras el radar sigue delante. El registro del servicio distingue un aviso sin salida de un fallo de foco o ALSA y limita esos mensajes. El registro de entrega describe el recorrido PCM.
 
 ## Comprobar y revertir

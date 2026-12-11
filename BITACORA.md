@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Vaciado de la salida al interrumpir voz y avisos
+
+- La cola del mezclador se vaciaba al cambiar la prioridad, pero quedaba PCM de la respuesta en el auxiliar ALSA. La regresión reproduce que el auxiliar sigue abierto cuando empieza una locución mientras suena el asistente.
+- El mezclador descarta esa salida al iniciar la locución y al cerrar el productor del aviso o de la respuesta interrumpida. Espera al cierre del dispositivo antes de seguir y mantiene el foco de medios para continuar con TV y Radio al nivel de la política vigente.
+- La prueba retarda el cierre del dispositivo simulado y mide las muestras. Comprueba que ninguna apertura se adelanta al cierre, que la TV continúa atenuada al 25 % durante la locución y que el foco se adquiere una sola vez. Pendiente comprobar la transición audible y la latencia en SmartX del i4.
+
 ## 2026-12-11 · Conversación continua del asistente
 
 - El capturador cortaba a los 30 segundos y se cerraba durante cada respuesta. El WebSocket y el micrófono ahora permanecen abiertos al hablar o escuchar la respuesta. El detector de voz del proveedor separa los turnos. Diez segundos de silencio en escucha cierran la sesión hasta la próxima pulsación.

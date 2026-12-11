@@ -8,7 +8,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
         notReadyBytes: 0, blockedBytes: 0, backpressure: 0, failures: 0, fifoRetirements: 0,
         lastDeviceFrames: null, lastDeviceDelayFrames: null, generation: 0, lastFailure: null,
         alsa: null, focus: audio.bmwFocus ? 'waiting' : 'unused' };
-    let sink, ready = false, blocked = false, stopped = false;
+    let sink, ready = false, blocked = false, stopped = false, flushing = false;
     let timer, stalled, retry, draining;
     let failures = 0;
     let sentFrames = 0, mediaOrigin, deviceReport;
@@ -42,6 +42,12 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
             force.unref();
         }
     }
+    function flush() {
+        if (!sink || stopped || flushing) return;
+        flushing = true;
+        sink.once('close', () => { flushing = false; });
+        release();
+    }
     function fail(peer, reason, detail) {
         if (stopped || sink !== peer) return;
         stats.failures++;
@@ -53,7 +59,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
         else if (focus) { focusFailed = true; focusReady = false; stats.focus = 'released'; focus.close(); }
     }
     function open() {
-        if (stopped || sink) return;
+        if (stopped || sink || flushing) return;
         if (!focusReady) {
             if (focusPending || focusFailed) return;
             focusPending = true;
@@ -207,6 +213,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
     pcm.on('error', () => { if (sink) fail(sink, 'unavailable'); });
     return {
         write,
+        flush,
         isReady: () => ready,
         canWrite: () => !blocked && !stopped,
         deviceClock: () => deviceReport,

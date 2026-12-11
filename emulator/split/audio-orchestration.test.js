@@ -170,6 +170,68 @@ test('two IPC PCM producers share one device and a call retires it', async (t) =
     assert.equal(written.at(-1).readInt16LE(0), 9100);
 });
 
+test('navigation and cue cancellation discard queued device audio without releasing focus', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-duck-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-duck-' + randomUUID() : path.join(folder, 'a.sock');
+    const devices = [], samples = [];
+    let focusStarts = 0, focusCloses = 0;
+    const mixer = serve(address, { handshake: true, bmwFocus: true, createFocus: () => ({
+        start() { focusStarts++; return Promise.resolve(); },
+        close() { focusCloses++; return Promise.resolve(); }
+    }) }, () => {
+        const device = Object.assign(new EventEmitter(), { exitCode: null, stdin: new PassThrough(),
+            stdout: new PassThrough(), stderr: new PassThrough(), stopping: false });
+        device.stdin.on('data', frame => samples.push(frame.readInt16LE(block - 2)));
+        device.kill = () => {
+            if (device.stopping) return;
+            device.stopping = true;
+            setTimeout(() => { device.exitCode = 0; device.emit('close', 0); }, 80);
+        };
+        devices.push(device);
+        setImmediate(() => device.stdout.write('ready\n'));
+        return device;
+    });
+    let tv, cue, radar;
+    t.after(async () => { if (tv) tv.kill(); if (cue) cue.kill(); if (radar) radar.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+    const policy = createAudioPolicy(value => mixer.update(value));
+    const deadline = async predicate => {
+        const limit = Date.now() + 2000;
+        while (!predicate() && Date.now() < limit) await delay(15);
+        assert(predicate());
+    };
+    policy.update({ visible: true, navigation: false, assistant: true });
+    cue = createOutlet({ path: address, source: 'assistant' });
+    tv = createOutlet({ path: address, source: 'tv' });
+    await Promise.all([once(cue.stdout, 'data'), once(tv.stdout, 'data')]);
+    cue.stdin.write(pcm(9000));
+    await deadline(() => samples.includes(11700));
+    policy.update({ navigation: true, assistant: false });
+    assert(devices[0].stopping, 'the device may still hold samples of the interrupted voice');
+    tv.stdin.write(pcm(12000));
+    await delay(30);
+    assert.equal(devices.length, 1, 'a replacement must wait until the old device closes');
+    await deadline(() => devices.length === 2 && samples.length > 1);
+    assert.equal(devices[0].exitCode, 0);
+    assert(samples.at(-1) > 0 && samples.at(-1) <= 3900);
+    assert.equal(focusStarts, 1);
+    assert.equal(focusCloses, 0);
+
+    policy.update({ navigation: false });
+    radar = createOutlet({ path: address, source: 'radar' });
+    await once(radar.stdout, 'data');
+    radar.stdin.write(pcm(8000));
+    await deadline(() => samples.includes(10400));
+    radar.kill();
+    await deadline(() => devices[1].stopping);
+    const count = samples.length;
+    tv.stdin.write(pcm(12000));
+    await deadline(() => devices.length === 3 && samples.length > count);
+    assert.equal(devices[1].exitCode, 0);
+    assert.equal(focusStarts, 1);
+    assert.equal(focusCloses, 0);
+});
+
 test('default gain increases moderate samples and leaves headroom for peaks', () => {
     const mix = createMix();
     mix.update({ output: true, media: 0, assistant: true, radar: true });
@@ -223,17 +285,20 @@ test('the packaged Linux output handles a call and a real radar waveform can rec
         const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-alsa-'));
         const address = path.join(folder, 'a.sock'), capture = path.join(folder, 'pcm.raw');
         const config = path.join(folder, 'asound.conf');
-        await fs.writeFile(config, 'pcm.verify { type file slave.pcm { type null } file "' + capture + '" format raw }\n');
+        const ducked = path.join(folder, 'ducked.raw'), duckedConfig = path.join(folder, 'ducked.conf');
+        const fileDevice = output => 'pcm.verify { type file slave.pcm { type null } file "' + output + '" format raw }\n';
+        await Promise.all([fs.writeFile(config, fileDevice(capture)), fs.writeFile(duckedConfig, fileDevice(ducked))]);
+        let alsaConfig = config, focusStarts = 0;
         const helper = path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm');
         let nativeExit, busy = false;
         const failures = [];
         const mixer = serve(address, { command: '/lib64/ld-linux-x86-64.so.2', handshake: true, args: [helper, 'verify'],
             bmwFocus: true, createFocus: () => ({
-                start: () => busy ? Promise.reject(new Error('busy')) : Promise.resolve(),
+                start: () => { focusStarts++; return busy ? Promise.reject(new Error('busy')) : Promise.resolve(); },
                 close: () => Promise.resolve()
             }) },
             (command, args, options) => {
-                const child = spawn(command, args, { ...options, env: { ...options.env, ALSA_CONFIG_PATH: config } });
+                const child = spawn(command, args, { ...options, env: { ...options.env, ALSA_CONFIG_PATH: alsaConfig } });
                 nativeExit = once(child, 'close');
                 return child;
             }, status => failures.push(status));
@@ -246,30 +311,40 @@ test('the packaged Linux output handles a call and a real radar waveform can rec
         await once(tv.stdout, 'data');
         const policy = createAudioPolicy(value => mixer.update(value));
         policy.update({ visible: true, navigation: false });
-        const until = Date.now() + 2300;
-        let reports = '', capturedBytes = 0;
+        let reports = '';
         tv.stdout.on('data', bytes => { reports += bytes; });
-        while ((!reports.includes('pcm ') || capturedBytes < block) && Date.now() < until) {
-            tv.stdin.write(pcm(12000));
-            await delay(20);
-            const info = await fs.stat(capture).catch(error => {
-                if (error.code !== 'ENOENT') throw error;
-            });
-            capturedBytes = info ? info.size : 0;
+        async function waitForPcm(file) {
+            const until = Date.now() + 2300;
+            while (Date.now() < until) {
+                tv.stdin.write(pcm(12000));
+                await delay(20);
+                const info = await fs.stat(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+                if (info && info.size >= block && reports.includes('pcm ')) return;
+            }
+            assert.fail('ALSA file plugin did not write a complete PCM block');
         }
+        await waitForPcm(capture);
         assert.match(reports, /pcm \d+ 0/);
-        assert(capturedBytes >= block, 'ALSA file plugin did not write a complete PCM block');
-        policy.update({ call: true });
-        assert(nativeExit);
+
+        const unduckedExit = nativeExit;
+        alsaConfig = duckedConfig; reports = '';
+        policy.update({ navigation: true });
+        await unduckedExit;
+        await waitForPcm(ducked);
+        assert.equal(focusStarts, 1, 'a locution reopens ALSA without a new focus request');
+        policy.update({ call: true, navigation: false });
         await nativeExit;
-        const captured = await fs.readFile(capture);
-        assert(captured.readInt16LE(2) > 0);
+        const captured = await fs.readFile(ducked);
+        assert(captured.readInt16LE(block - 2) > 0);
+        for (let at = 0; at + 1 < captured.length; at += 2)
+            assert(Math.abs(captured.readInt16LE(at)) <= 3900, 'media samples stay at or below 25% of normal amplitude');
         tv.stdin.write(pcm(26000));
         await delay(100);
-        assert.equal((await fs.stat(capture)).size, captured.length);
+        assert.equal((await fs.stat(ducked)).size, captured.length);
 
         tv.kill();
         await fs.unlink(capture);
+        alsaConfig = config;
         policy.update({ call: false });
         const chime = createChime({
             ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),

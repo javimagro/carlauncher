@@ -17,7 +17,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
     let policy = { output: false, media: 0, assistant: false, radar: false };
     let sink, previous, idle = 0, failed = false, closed = false, timer;
     let focusAttempts = 0, retryAt = 0, readyAt, failedAt = 0, lastReportAt = -Infinity;
-    let frames = 0, tvRanges = [];
+    let frames = 0, tvRanges = [], lastCue;
     function resetClock() {
         tvRanges = [];
         const tv = peers.get('tv');
@@ -46,12 +46,21 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
     function retire() {
         const old = sink;
         sink = null;
-        readyAt = undefined;
+        readyAt = lastCue = undefined;
         if (old) {
             frames = 0;
             resetClock();
             previous = Promise.resolve(old.close());
         }
+    }
+    function flushOutput() {
+        if (!sink || !frames) return;
+        // The native helper also buffers PCM after the mix queue has emptied.
+        // Reopen the device only after it closes and preserve the media lease.
+        sink.flush();
+        frames = 0;
+        lastCue = undefined;
+        resetClock();
     }
     function outputError(status, reason) {
         if (!/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(status)) return;
@@ -103,7 +112,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                     frames += block / 4;
                     sink.write(frame, frames / 48);
                     const cue = peers.get(foreground);
-                    if (sink && cue) cue.mixed = true;
+                    if (sink && cue) { cue.mixed = true; lastCue = foreground; }
                 }
             }
         }
@@ -115,6 +124,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                 if (Date.now() >= peer.due && (!peer.mixed || !sink || sink.canWrite())) {
                     peer.done = true;
                     const delivered = !isCue(name) || peer.mixed && sink && sink.isReady();
+                    if (delivered && lastCue === name) lastCue = undefined;
                     peer.socket.end(delivered ? 'drained\n' : 'failed\n');
                 }
             }
@@ -131,7 +141,11 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         socket.once('close', () => {
             clearTimeout(timeout);
             sockets.delete(socket);
-            if (peers.get(role) === peer) { peers.delete(role); mix.remove(role); }
+            if (peers.get(role) === peer) {
+                peers.delete(role);
+                mix.remove(role);
+                if (lastCue === role && !peer.done) flushOutput();
+            }
         });
         socket.on('end', () => { if (!peer.drain) socket.destroy(); });
         socket.on('data', bytes => {
@@ -141,7 +155,11 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                 if (!role) { socket.destroy(); return; }
                 clearTimeout(timeout);
                 const replaced = peers.get(role);
-                if (replaced) { mix.remove(role); replaced.socket.destroy(); }
+                if (replaced) {
+                    mix.remove(role);
+                    if (lastCue === role && !replaced.done) flushOutput();
+                    replaced.socket.destroy();
+                }
                 peers.set(role, peer);
                 if ((role === 'tv' || role === 'radio') && failed) {
                     failed = false;
@@ -182,6 +200,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
     function update(value) {
         const wake = policy.output !== value.output || policy.navigation !== value.navigation || policy.assistant !== value.assistant;
         const cutMedia = policy.media > 0 && value.media === 0;
+        const startsNavigation = !policy.navigation && value.navigation;
         policy = value;
         mix.update(value);
         if (wake) {
@@ -189,6 +208,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
             focusAttempts = retryAt = 0;
         }
         if (cutMedia || !policy.output) retire();
+        else if (startsNavigation || lastCue && !policy[lastCue]) flushOutput();
         for (const [name, peer] of peers) {
             if (peer.drain && !peer.done && (!policy.output || isCue(name) && !policy[name])) {
                 peer.done = true;
