@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · búsqueda de vías coincidentes
+
+- El índice numérico reduce la mediana del filtro BMD/Routing de 6,09 a 3,12 ms en Ondara y de 15,08 a 7,28 ms en València con Node 8.16.2. Las polilíneas suplementarias coinciden. El recorte de tramos parciales añadió coste sin diferencia visible en las dos muestras. Se mantiene la medición de cadencia en la MGU como pendiente. [Método y resultados](MAP_RENDERING_QUALITY_TRACKER.md#coste-de-comparar-las-vías-bmd-y-routing).
+
 ## Mapa principal · primer índice en las señales BMW
 
 - La sonda `--signposts` obtiene el primer hueco ocupado y el desplazamiento del valor. En los 124 bloques locales analizados el hueco coincide con un ID de enlace con dos extremos. Se verificaron también los índices `187`, `201` y `390` de Ondara y la conservación del resultado de geometría y niveles. El pseudocódigo separa el getter del descodificador y el cotejo de campos fijos sigue sin resolver el segundo enlace. [Evidencia y comandos](MAP_RENDERING_QUALITY_TRACKER.md#señalización-local-de-los-nudos-de-autopista).

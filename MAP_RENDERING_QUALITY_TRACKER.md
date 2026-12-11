@@ -2711,6 +2711,43 @@ motor agotó su límite de cinco segundos. Esa comprobación pasó en 3,11 s
 al ejecutarla de forma aislada. El módulo instalado también cargó con
 Node 8.16.2.
 
+### Coste de comparar las vías BMD y Routing
+
+El trabajador del mapa principal compara los enlaces detallados de
+Routing con los que ya dibuja BMD. La búsqueda consultaba las nueve
+celdas de 32 m que rodean cada muestra mediante cadenas con sus dos
+coordenadas. El índice usa ahora una clave entera. La separación entre
+columnas supera la extensión de las filas para todas las latitudes
+válidas, por lo que también conserva las celdas que tienen coordenadas
+negativas. La distancia de coincidencia, el paralelismo y el nivel
+estructural conservan los mismos valores.
+
+Se compararon ambas versiones contra las mismas entradas de cartografía
+local con Node 8.16.2. Se alternó el orden de las dos variantes, con
+10 pasadas de calentamiento y 40 medidas por escena. El tiempo es el
+del filtro de vías suplementarias en el PC.
+
+| Escena | Enlaces Routing / BMD | Mediana antes → ahora | p95 antes → ahora |
+| --- | ---: | ---: | ---: |
+| Ondara, AP-7 | 371 / 169 | 6,09 → 3,12 ms | 9,95 → 5,44 ms |
+| València | 2.449 / 246 | 15,08 → 7,28 ms | 19,61 → 10,65 ms |
+
+En Ondara se conservaron las 111 líneas suplementarias y sus 830
+vértices. En València fueron 1.783 líneas y 4.911 vértices. El ensayo
+de recortar extremos de coincidencia parcial había reducido 10 y 2
+vértices respectivamente, con los mismos píxeles y mayor tiempo de
+búsqueda. El candidato conserva las geometrías de entrada y adapta
+solo el índice. La cadencia de la MGU sigue pendiente de medir.
+
+El trabajador produjo paquetes idénticos de vías y cruces en ambas
+reproducciones planas y en la vista inclinada de València. En planta
+coincidieron todos los píxeles en los dos temas. En la vista inclinada,
+las órdenes de dibujo de la capa vial coincidieron al reproducir las
+mismas entradas. Dos sesiones independientes del panel completo
+presentaron diferencias de píxeles pese a recibir las mismas vías.
+Pasaron las 924 pruebas de la suite y la sintaxis y carga del módulo en
+Node 8.16.2.
+
 ### Parques de ocio y huellas hospitalarias
 
 En el miembro `NHE19EI9` de Europe JOY 2026-4 se agruparon los

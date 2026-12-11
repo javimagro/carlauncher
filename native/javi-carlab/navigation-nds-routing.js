@@ -270,6 +270,8 @@ function decodeRoutingRoads(id, topology, auxiliary, nameLayer, levelLayer) {
 // Equirectangular distances are sufficient over the local 2 km routing tiles.
 const metresPerDegree = 111320;
 const cellSize = 32;
+// Across valid latitudes there are fewer than 2^20 rows of 32 m cells.
+const cellStride = 0x100000;
 const duplicateDistance = 2.2;
 const parallelCosineSquared = Math.pow(Math.cos(18 * Math.PI / 180), 2);
 
@@ -290,7 +292,7 @@ function uncoveredRoads(bmd, routing, latitude) {
         }
         return false;
     };
-    const cellKey = (x, y) => x + ':' + y;
+    const cellKey = (x, y) => x * cellStride + y;
     for (const road of bmd) {
         if (road.kind === 'rail' || road.kind === 'watercourse' || road.kind === 'canalLine' ||
             road.kind === 'road' || road.kind === 'ferry') continue;
