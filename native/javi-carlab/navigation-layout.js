@@ -1,6 +1,7 @@
 'use strict';
 
 const { map } = require('./drivehub-state');
+const { poiGroups } = require('./map-style');
 const searchWidth = 420;
 const searchHeight = 52, destinationsTop = 58, destinationRow = 57, destinationsPadding = 10, maneuverHeight = 88;
 const toolbarLeft = map.x + 12, toolbarTop = map.y + 8;
@@ -12,35 +13,32 @@ function panel(state) {
         w: wide ? 744 : assistant ? 558 : state.panel === 'route' ? 380 : state.panel === 'suggestions' ? 440 : 420,
         h: map.h - 38 };
 }
-const settingRow = 40;
-const powerAction = 'minimum-power:';
+const settingRow = 50;
+const powerAction = 'minimum-power:', poiGroupAction = 'poi-group:';
 const minimumPowers = [0, 11, 22, 50, 100, 150, 200];
 const powerRows = [minimumPowers.slice(0, 4), minimumPowers.slice(4)].map(row => row.map(kw => powerAction + kw));
 let settingsHeight = 0;
 const settingsItems = [
-    { title: 'Navegación' },
+    { title: 'Navegación', height: 30 },
     { title: 'Añadir paradas de carga', ids: ['pref:charging'] },
     { title: 'Utilizar peajes', ids: ['pref:tolls'] },
     { title: 'Utilizar autopistas', ids: ['pref:motorways'] },
     { title: 'Tema', ids: ['theme'] },
     { title: 'Mínimo al destino', ids: ['arrival-down', 'arrival-up'] },
-    { title: 'Filtros de cargadores', gap: 20 },
-    { title: 'Potencia mínima', caption: true, height: 30 },
-    ...powerRows.map(ids => ({ ids, power: true, height: 48 })),
-    { title: 'Puntos de interés', gap: 20 },
-    { title: 'Cargadores', ids: ['pref:poi-charger'] },
-    { title: 'Aparcamientos', ids: ['pref:poi-parking'] },
-    { title: 'Gasolineras', ids: ['pref:poi-fuel'] },
-    { title: 'Otros puntos de BMW', ids: ['pref:poi-poi'] },
-    { title: 'Asistente', ids: ['assistant:settings'], gap: 20 }
+    { title: 'Filtros de cargadores', gap: 24, height: 32 },
+    ...powerRows.map(ids => ({ ids, power: true, height: 42 })),
+    { title: 'Asistente', ids: ['assistant:settings'], gap: 24 },
+    { title: 'Puntos de interés', gap: 24, height: 32 },
+    ...poiGroups.map(group => ({ title: group.title, ids: [poiGroupAction + group.id], group }))
 ].map(item => {
-    const top = settingsHeight + (item.gap || 0), height = item.height || settingRow;
+    const gap = item.gap === undefined ? (item.ids ? 9 : 0) : item.gap;
+    const top = settingsHeight + gap, height = item.height || settingRow;
     settingsHeight = top + height;
     return Object.assign(item, { top, height });
 });
 function settingsBounds(state) {
     const { x, y, w, h } = panel(state);
-    return { x: x + 12, y: y + 61, w: w - 24, h: h - 73 };
+    return { x: x + 16, y: y + 64, w: w - 38, h: h - 80 };
 }
 function settingsScroll(state, offset) {
     return Math.max(0, Math.min(settingsHeight - settingsBounds(state).h, offset || 0));
@@ -92,4 +90,4 @@ function visibleResults(state) {
 }
 module.exports = { panel, viewport, keyboardBounds, eta, etaTraffic, toolbar, upperStack, pageSize, listBounds, visibleResults, searchWidth,
     searchHeight, destinationsTop, destinationRow, destinationsPadding, maneuverHeight,
-    settingsItems, settingsBounds, settingsScroll, settingsHeight, minimumPowers, powerAction, powerRows };
+    settingsItems, settingsBounds, settingsScroll, settingsHeight, minimumPowers, powerAction, powerRows, poiGroupAction };

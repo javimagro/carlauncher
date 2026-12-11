@@ -5,8 +5,8 @@ const { Recorder, play } = require('../emulator/split/software-renderer');
 const { Canvas } = require('../native/javi-carlab/vendor/kit_canvas');
 const { drawHome } = require('../native/javi-carlab/drivehub-view');
 const { loadArtwork, parseWeather } = require('../native/javi-carlab/drivehub-data');
-const { createDriveHub, width, height } = require('../native/javi-carlab/drivehub-state');
-const out = path.resolve(height === 572 ? 'dist/weather-preview-tall' : 'dist/weather-preview'); fs.mkdirSync(out, { recursive: true });
+const { createDriveHub, cards, viewport, weatherForecast, width, height } = require('../native/javi-carlab/drivehub-state');
+const out = path.resolve(height === 572 ? 'dist/weather-scroll-preview-tall' : 'dist/weather-scroll-preview'); fs.mkdirSync(out, { recursive: true });
 const days = Array.from({ length: 7 }, (_, i) => '2026-11-' + (13 + i));
 const hours = days.flatMap(day => Array.from({ length: 24 }, (_, i) => day + 'T' + String(i).padStart(2, '0') + ':00'));
 const forecast = parseWeather({ current: { time: hours[13], temperature_2m: 18, apparent_temperature: 17, weather_code: 2, is_day: 1,
@@ -25,15 +25,44 @@ const night = { ...forecast, kind: 'night', cockpitIcon: 'partly_cloudy_night',
 const art = loadArtwork(); let reference, now = 0;
 const panel = createDriveHub(() => {}, () => now);
 panel.selectCard(2); now = 1000;
-for (const status of ['location', 'loading', 'ready', 'night', 'offline', 'rain']) {
+function capture(status, name = status, state = panel.state) {
     const weather = status === 'night' ? night : forecast;
     const data = { weatherStatus: status, weather: ['location', 'loading'].includes(status) ? undefined : weather,
         telemetry: [], diagnostics: true, home: 'ready', energy: [] };
     const cv = new Recorder(width, height), surface = new Canvas(width, height);
-    drawHome(cv, { selected: 2, weatherPage: status === 'rain' ? 'rain' : 'summary', weatherDay: 0, article: 0 }, panel.position(), data, art, 1000);
+    drawHome(cv, state, panel.position(), data, art, now);
     play(cv.words(), surface);
     if (!reference) reference = new Uint8Array(surface.d);
     else for (let y = 0; y < height; y++) assert.deepEqual(surface.d.subarray(y * width * 4, (y * width + 1050) * 4), reference.subarray(y * width * 4, (y * width + 1050) * 4));
-    fs.writeFileSync(path.join(out, status + '.png'), surface.png(6));
+    fs.writeFileSync(path.join(out, name + '.png'), surface.png(6));
+    return surface.d;
 }
-console.log('6 capturas sintéticas: GPS, carga inicial, día, noche, desconexión y lluvia. Mapa y barra sin cambios.');
+
+const initial = capture('ready', 'horas');
+for (const status of ['location', 'loading', 'night', 'offline', 'rain']) {
+    capture(status, status, { ...panel.state, weatherPage: status === 'rain' ? 'rain' : 'summary' });
+}
+
+const left = viewport.x + cards[2].x - panel.position();
+const x = left + weatherForecast.x + 45, y = viewport.y + weatherForecast.y + 45;
+function tapForecast() {
+    panel.touch('down', x, y);
+    panel.touch('up', x, y);
+}
+function verifyOutsideRow(pixels) {
+    const top = (viewport.y + weatherForecast.y) * width * 4;
+    const bottom = top + weatherForecast.h * width * 4;
+    assert.deepEqual(pixels.subarray(0, top), initial.subarray(0, top));
+    assert.deepEqual(pixels.subarray(bottom), initial.subarray(bottom));
+}
+tapForecast();
+now += 60;
+verifyOutsideRow(capture('ready', 'deslizamiento'));
+now += 300;
+const daily = capture('ready', 'dias');
+assert.notDeepEqual(daily, initial);
+verifyOutsideRow(daily);
+tapForecast();
+now += 300;
+assert.deepEqual(capture('ready', 'horas-restauradas'), initial);
+console.log('Capturas de Tiempo con horas, deslizamiento, días y regreso. Se verifican el mapa, el resumen y las horas solares.');

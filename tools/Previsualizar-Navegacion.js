@@ -12,7 +12,9 @@ const { loadArtwork } = require('../native/javi-carlab/drivehub-data');
 const { readPreview } = require('../apps/javi_carlauncher/navegacion-previa');
 const { createNavigation, consume, distance } = require('../native/javi-carlab/navigation-model');
 const scene = require('../native/javi-carlab/navigation-scene');
+const navigationLayout = require('../native/javi-carlab/navigation-layout');
 const { createNavigationUI } = require('../native/javi-carlab/navigation-ui');
+const { createConfig } = require('../native/javi-carlab/assistant-config');
 const { vehicleReadings } = require('../native/javi-carlab/vehicle-readings');
 const output = path.resolve(height === 572 ? 'dist/navigation-preview-tall' : 'dist/navigation-preview');
 if (process.argv.includes('--online')) throw new Error('Navegación BMW no usa mapas online');
@@ -36,6 +38,7 @@ const controls = { request: 1, busy: false, status: 'results', query: 'MADRID', 
     plan: { key: '80:3', charging: true, arrival: 15, metres: 50400, seconds: 2399 } };
 const nav = { state: 'inactive', points: [], destinations: [], segments: [], theme: 'day', controls };
 const ui = createNavigationUI({}, () => {});
+ui.assistant = { state: { config: createConfig().snapshot() } };
 const data = { telemetry, home: 'ready', navigation: nav, navigationUi: ui, energy: [{ label: 'Ahora' }, { label: 'En la parada' }, { label: 'Tras recarga' }, { label: 'En destino' }] };
 const art = loadArtwork();
 async function previewFixture() {
@@ -66,7 +69,9 @@ async function main() {
         ui.update(nav, vehicle, true);
         let reference;
         const energyReferences = new Map();
-        const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
+        const settings = ['ajustes', 'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'ajustes-poi-noche', 'ajustes-poi-final',
+            'asistente', 'asistente-voces-noche', 'asistente-clave', 'guardados', 'aviso', 'brujula'];
+        const scenarios = process.argv.includes('--settings') ? settings : ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
             'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'voz-activa', 'voz-silenciada', 'guiado-noche',
             'guiado-sin-bateria', 'guiado-fluido-prueba', 'guiado-fluido-prueba-noche', 'guiado-trafico-prueba', 'guiado-retencion-prueba', 'guiado-atasco-prueba-noche', 'guiado-corte-prueba-noche',
             'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-retencion', 'radar-bmw-retencion-noche',
@@ -95,9 +100,26 @@ async function main() {
             } else ui.state.focus = -1;
             if (scenario === 'detalle') ui.state.controls.selected = Object.assign({}, controls.selected, { type: 'charger', phone: 'Teléfono de prueba', details: ['Ubicación facilitada por BMW'] });
             if (scenario.indexOf('ruta-') === 0) { ui.state.panel = 'route'; ui.state.routePage = scenario === 'ruta-paradas' ? 'stops' : 'battery'; }
-            const section = { 'ajustes-navegacion': 'route-settings', 'ajustes-cargadores': 'charger-settings', 'ajustes-poi': 'poi-settings' }[scenario];
-            ui.state.settingsOffset = section === 'charger-settings' ? 100 : section === 'poi-settings' ? 600 : 0;
-            if (section) ui.state.panel = 'settings';
+            if (scenario.startsWith('ajustes')) {
+                const title = { 'ajustes-cargadores': 'Filtros de cargadores', 'ajustes-poi': 'Puntos de interés',
+                    'ajustes-poi-noche': 'Puntos de interés', 'ajustes-poi-final': 'Deporte y ocio' }[scenario];
+                const section = title && navigationLayout.settingsItems.find(item => item.title === title);
+                ui.state.panel = 'settings';
+                ui.state.settingsOffset = navigationLayout.settingsScroll(ui.state, section ? section.top : 0);
+                ui.state.preferences['poi-parking-covered'] = scenario !== 'ajustes-poi-noche';
+                if (scenario === 'ajustes-poi-noche') {
+                    ui.state.focus = navigationLayout.poiGroupAction + 'road';
+                }
+            } else ui.state.settingsOffset = 0;
+            if (scenario === 'asistente') { ui.state.panel = 'assistant-settings'; ui.state.focus = 'assistant:voice'; }
+            if (scenario === 'asistente-voces-noche') {
+                ui.state.panel = 'assistant-voices'; ui.state.focus = 'assistant:voice:ash';
+            }
+            if (scenario === 'asistente-clave') {
+                ui.state.panel = 'assistant-edit'; ui.state.assistantEditor = { draft: '', caps: true };
+            }
+            if (scenario === 'guardados') ui.state.focus = 'history:0';
+            if (scenario === 'aviso') data.toast = { message: 'Comprueba los ajustes de navegación y vuelve a intentar la operación.', severity: 'warning', until: 2000 };
             if (scenario.indexOf('voz-') === 0) nav.presentation = { options: { voiceGuidanceEnabled: scenario === 'voz-activa' } };
             if (scenario.startsWith('guiado')) {
                 nav.state = 'active'; nav.points = [point, { latitude: point.latitude + .001, longitude: point.longitude + .001 }];
@@ -190,6 +212,10 @@ async function main() {
                 };
             }
             ui.state.nav = nav; ui.syncCamera(true);
+            if (scenario === 'brujula') {
+                ui.tiles.status = () => ({ ready: true });
+                ui.state.camera.bearing = 45;
+            }
             const cv = new Recorder(width, height), surface = new Canvas(width, height);
             drawHome(cv, { selected: 0, article: 0 }, 0, data, art, 1000); play(cv.words(), surface);
             if (!reference) reference = new Uint8Array(surface.d);

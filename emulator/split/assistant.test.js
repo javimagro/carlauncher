@@ -107,7 +107,10 @@ test('assistant settings keep voice and API controls while voice searches preser
     assert(!ui.state.buttons.some(b => b.id === 'assistant:open-text'));
     const settings = require('../../native/javi-carlab/navigation-layout');
     for (const id of ['settings', 'assistant:settings']) {
-        if (id === 'assistant:settings') ui.state.settingsOffset = settings.settingsScroll(ui.state, 1000);
+        if (id === 'assistant:settings') {
+            const row = settings.settingsItems.find(item => item.ids && item.ids.includes(id));
+            ui.state.settingsOffset = settings.settingsScroll(ui.state, row.top);
+        }
         controls(new Recorder(1960, 520), ui, nav);
         const button = ui.state.buttons.find(b => b.id === id);
         assert(button);
@@ -402,8 +405,11 @@ test('settings are reachable by touch and the knob can select voices without exp
         ui.update(nav, {}, true); ui.activate('settings');
         const layout = require('../../native/javi-carlab/navigation-layout');
         const box = layout.settingsBounds(ui.state), swipeX = box.x + 35;
+        const row = layout.settingsItems.find(item => item.ids && item.ids.includes('assistant:settings'));
+        const startY = box.y + box.h - 18;
+        const endY = startY - layout.settingsScroll(ui.state, row.top - 8) / 2;
         for (let swipe = 0; swipe < 2; swipe++) {
-            ui.touch('down', swipeX, box.y + 280); ui.touch('move', swipeX, box.y + 20); ui.touch('up', swipeX, box.y + 20);
+            ui.touch('down', swipeX, startY); ui.touch('move', swipeX, endY); ui.touch('up', swipeX, endY);
         }
         controls(new Recorder(1960, 520), ui, nav);
         let button = ui.state.buttons.find((b) => b.id === 'assistant:settings'); assert(button && !button.disabled);

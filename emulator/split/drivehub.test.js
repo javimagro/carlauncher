@@ -7,7 +7,8 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
 const { forecast, locality } = require('./weather-fixture');
-const { createDriveHub, width, height, cards, map, home, preconditioningButton, energyBar, viewport, dailyChart } = require('../../native/javi-carlab/drivehub-state');
+const { createDriveHub, width, height, cards, map, home, preconditioningButton, energyBar, viewport, dailyChart,
+    weatherForecast, forecastPosition } = require('../../native/javi-carlab/drivehub-state');
 const { previewChannels, visibleChannels } = require('../../native/javi-carlab/tdtworld-data');
 const { createTdt } = require('../../native/javi-carlab/tdtworld');
 const { fitArea } = require('../../native/javi-carlab/layout');
@@ -139,6 +140,104 @@ test('the rain chart selects a day and article navigation stops at either end', 
     assert.equal(drive.state.article, 1);
     swipe(1150, 190, 1150, 350);
     assert.equal(drive.state.article, 0);
+});
+
+test('the notification centers each line across the full toast', () => {
+    const message = 'Aviso de prueba. Comprueba los ajustes de navegación y vuelve a intentar la operación.';
+    const cv = new Recorder(width, height), lines = [];
+    const text = cv.text.bind(cv);
+    cv.text = (value, x, y, size, color, opts) => {
+        if (message.includes(value) && value.length > 10) lines.push({ value, x, y, align: opts.align });
+        return text(value, x, y, size, color, opts);
+    };
+    drawHome(cv, { selected: 0 }, 0, { toast: { message, severity: 'warning', until: 2000 }, energy: [] }, () => null, 1000);
+    assert(lines.length > 1);
+    assert.equal(lines.map(line => line.value).join(' '), message);
+    for (const line of lines) {
+        assert.equal(line.align, 'center');
+        assert.equal(line.x, Math.round(map.x + map.w / 2));
+    }
+});
+
+test('tapping only the visible forecast slides the days in from above and returns to the hours', () => {
+    let now = 0;
+    const drive = createDriveHub(() => {}, () => now);
+    drive.selectCard(2);
+    now = 300;
+    const scroll = drive.position();
+    const weatherX = viewport.x + cards[2].x - scroll;
+    const x = weatherX + weatherForecast.x + 40, y = viewport.y + weatherForecast.y + 44;
+    const tap = (at, available = true) => {
+        drive.touch('down', at, y, available);
+        drive.touch('up', at, y, available);
+    };
+    const displayed = parseWeather(JSON.parse(forecast()), 'Madrid');
+    let columnText, solar;
+    const rows = () => {
+        columnText = [];
+        solar = new Map();
+        const cv = new Recorder(width, height), labels = {};
+        const text = cv.text.bind(cv);
+        cv.text = (value, x, y, ...style) => {
+            if (value === 'Próximas horas' || value === 'Próximos días') labels[value] = y;
+            if (displayed.hours.some(hour => hour.time === value) || /° · \d+%$/.test(value))
+                columnText.push({ x, align: style[2].align });
+            if (['Salida del sol', displayed.sunrise, 'Puesta de sol', displayed.sunset].includes(value))
+                solar.set(value, { x, y, size: style[0], opts: style[2] });
+            return text(value, x, y, ...style);
+        };
+        drawHome(cv, drive.state, scroll, { weather: displayed, weatherStatus: 'ready', energy: [] }, () => null, now);
+        return labels;
+    };
+
+    const top = viewport.y + weatherForecast.y + 24;
+    assert.deepEqual(rows(), { 'Próximas horas': top });
+    assert.equal(columnText.length, 6);
+    for (let index = 0; index < columnText.length; index += 2)
+        assert.deepEqual(columnText[index], { x: columnText[index + 1].x, align: 'center' });
+    assert.equal(weatherX + cards[2].w - columnText.at(-1).x, 74);
+    for (const [title, hour] of [['Salida del sol', displayed.sunrise], ['Puesta de sol', displayed.sunset]]) {
+        const label = solar.get(title), time = solar.get(hour);
+        assert.equal(time.x, label.x);
+        assert.equal(time.opts.align, 'center');
+        assert.equal(label.opts.align, 'center');
+        assert(time.y > label.y);
+    }
+    const sunset = solar.get('Puesta de sol');
+    const rightEdge = sunset.x + Math.max(...['Puesta de sol', displayed.sunset].map(value => {
+        const { size, opts } = solar.get(value);
+        return new Recorder(width, height).textWidth(value, size, opts);
+    })) / 2;
+    assert.equal(weatherX + cards[2].w - rightEdge, 16);
+    tap(weatherX + 8);
+    tap(x, false);
+    assert.equal(drive.state.weatherForecastDays, false);
+
+    tap(x);
+    assert.equal(drive.animating(), true);
+    assert.equal(forecastPosition(drive.state, now), 0);
+    now += 60;
+    const during = rows();
+    assert.ok(during['Próximos días'] < top);
+    assert.ok(during['Próximas horas'] > top);
+    assert.equal(during['Próximas horas'] - during['Próximos días'], weatherForecast.h);
+    now += 300;
+    assert.equal(drive.animating(), true, 'the final frame is scheduled');
+    assert.equal(drive.animating(), false);
+    assert.deepEqual(rows(), { 'Próximos días': top });
+
+    tap(x);
+    now += 60;
+    const returning = forecastPosition(drive.state, now);
+    assert.ok(returning > 0 && returning < 1);
+    tap(x);
+    assert.equal(forecastPosition(drive.state, now), returning, 'a repeated touch reverses from the current position');
+    now += 300;
+    assert.deepEqual(rows(), { 'Próximos días': top });
+    tap(x);
+    now += 300;
+    assert.deepEqual(rows(), { 'Próximas horas': top });
+    assert.equal(drive.state.weatherPage, 'summary');
 });
 
 test('RSS keeps Spanish text and recovers image metadata from the article', () => {

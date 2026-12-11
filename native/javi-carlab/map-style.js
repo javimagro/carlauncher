@@ -99,37 +99,61 @@ const streetLabels = {
     service: { min: 18.3, shieldMin: 18.8, priority: 38, size: 13, drivingReduction: 1 },
     minorAccess: { min: 18.3, shieldMin: 18.8, priority: 35, size: 13, drivingReduction: 1 }
 };
+const poiGroups = [
+    { id: 'road', title: 'Servicios en carretera', types: ['charger', 'parking', 'parking-covered', 'fuel', 'rest-area', 'motorway-exit'] },
+    { id: 'transport', title: 'Transporte', types: ['airport', 'bus-station', 'metro', 'rail-station', 'ferry'] },
+    { id: 'public-services', title: 'Salud y educación', types: ['hospital', 'education'] },
+    { id: 'shopping', title: 'Compras', types: ['shopping'] },
+    { id: 'sports-leisure', title: 'Deporte y ocio', types: ['sport', 'golf', 'amusement-park', 'water-sport'] },
+    { id: 'coast', title: 'Costa y náutica', types: ['harbor', 'nautical-club', 'beach', 'cove'] },
+    { id: 'heritage', title: 'Cultura y turismo', types: ['viewpoint', 'museum', 'landmark'] },
+    { id: 'other', title: 'Otros puntos de BMW', types: ['poi'] }
+];
+const poiCategories = [].concat(...poiGroups.map(group => group.types));
+function poiGroupState(group, preferences) {
+    const visible = group.types.filter(type => poiVisible(type, preferences)).length;
+    return visible === group.types.length ? 'on' : visible === 0 ? 'off' : 'mixed';
+}
+function poiVisible(category, preferences) {
+    if (!preferences) return true;
+    const value = preferences['poi-' + category];
+    if (typeof value === 'boolean') return value;
+    if (category === 'charger' || category === 'parking' || category === 'fuel') return true;
+    const legacy = category === 'parking-covered' ? 'parking' : 'poi';
+    return preferences['poi-' + legacy] !== false;
+}
+
 const localPoiStyles = {
     11020: { type: 'poi', glyph: 'rest-area', label: 'Área de descanso', min: 14.8, priority: 76 },
     11030: { type: 'parking', glyph: 'parking', label: 'Aparcamiento', min: 16.3, priority: 72 },
-    11040: { type: 'parking', glyph: 'parking', label: 'Aparcamiento cubierto', min: 16.1, priority: 73 },
+    11040: { type: 'parking', filter: 'parking-covered', glyph: 'parking', label: 'Aparcamiento cubierto', min: 16.1, priority: 73 },
     12000: { type: 'fuel', glyph: 'fuel', label: 'Gasolinera', min: 15.1, priority: 79 },
     13000: { type: 'charger', glyph: 'chargers', label: 'Estación de carga', min: 15, priority: 87 },
     14010: { type: 'poi', glyph: 'airport', label: 'Aeropuerto', min: 14.4, priority: 90 },
     14030: { type: 'poi', glyph: 'bus-station', label: 'Estación de autobuses', min: 16.2, priority: 67 },
-    14050: { type: 'poi', glyph: 'rail-station', label: 'Estación de cercanías o metro', min: 15.4, priority: 72 },
+    14050: { type: 'poi', filter: 'metro', glyph: 'rail-station', label: 'Estación de cercanías o metro', min: 15.4, priority: 72 },
     14060: { type: 'poi', glyph: 'ferry', label: 'Terminal de ferris', min: 14.6, priority: 83 },
     14080: { type: 'poi', glyph: 'rail-station', label: 'Estación de ferrocarril', min: 15, priority: 78 },
     15030: { type: 'poi', glyph: 'education', label: 'Universidad', min: 16.4, priority: 65 },
     16020: { type: 'poi', glyph: 'hospital', label: 'Centro sanitario', min: 14.9, priority: 89 },
     17020: { type: 'poi', glyph: 'shopping', label: 'Recinto comercial', min: 15.3, priority: 64 },
-    20020: { type: 'poi', glyph: 'sport', label: 'Campo de golf', min: 16.7, priority: 51 },
+    20020: { type: 'poi', filter: 'golf', glyph: 'sport', label: 'Campo de golf', min: 16.7, priority: 51 },
     20040: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 17.1, priority: 49 },
     20050: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 16.5, priority: 55 },
     20060: { type: 'poi', glyph: 'amusement-park', label: 'Parque de atracciones', min: 15.8, priority: 63 },
     20070: { type: 'poi', glyph: 'water-sport', label: 'Instalación acuática', min: 17.1, priority: 48 },
     21060: { type: 'poi', glyph: 'landmark', label: 'Lugar de interés', min: 16.7, priority: 58 },
-    21070: { type: 'poi', glyph: 'landmark', label: 'Museo o colección', min: 16.3, priority: 62 },
-    21090: { type: 'poi', glyph: 'info', label: 'Lugar de interés', min: 17.1, priority: 48 }
+    21070: { type: 'poi', filter: 'museum', glyph: 'landmark', label: 'Museo o colección', min: 16.3, priority: 62 },
+    21090: { type: 'poi', filter: 'landmark', glyph: 'info', label: 'Lugar de interés', min: 17.1, priority: 48 }
 };
 const scenicPoiStyles = {
     beach: { type: 'poi', glyph: 'beach', label: 'Playa', min: 15.4, priority: 56 },
-    cove: { type: 'poi', glyph: 'beach', label: 'Cala', min: 15.5, priority: 54 },
+    cove: { type: 'poi', filter: 'cove', glyph: 'beach', label: 'Cala', min: 15.5, priority: 54 },
     viewpoint: { type: 'poi', glyph: 'viewpoint', label: 'Mirador', min: 15.5, priority: 59 }
 };
 const maritimePoiStyles = {
     harbor: { type: 'poi', glyph: 'harbor', label: 'Puerto o marina', min: 15.5, priority: 72 },
-    'nautical-club': { type: 'poi', glyph: 'harbor', label: 'Club náutico', min: 16.35, priority: 59 }
+    'nautical-club': { type: 'poi', filter: 'nautical-club', glyph: 'harbor', label: 'Club náutico', min: 16.35, priority: 59 }
 };
 const exitPoi = { type: 'poi', glyph: 'motorway-exit', label: 'Salida de autovía', min: 14.8, priority: 85 };
 const unnamedExitPoi = Object.assign({}, exitPoi, { min: 16.25, priority: 62 });
@@ -138,6 +162,10 @@ function localPoiStyle(point) {
     return (point.category === 21090 && scenicPoiStyles[point.scenic]) ||
         (point.category === 20070 && maritimePoiStyles[point.maritime]) || localPoiStyles[point.category];
 }
+function localPoiFilter(style) {
+    return style.filter || (style.type === 'poi' ? style.glyph : style.type);
+}
+
 const localPoiColors = {
     chargers: ['#136A4A', '#8FDCB7'], fuel: ['#23665E', '#91D6D0'], parking: ['#2F5782', '#A1CAFA'],
     hospital: ['#98374D', '#F6A9B6'], transport: ['#3E527F', '#B4C7F4'],
@@ -258,4 +286,4 @@ function routeStyle(zoom, dark) {
 
 module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, visibleLineKinds,
     withOpacity, day, night,
-    labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiColor, poiMapZoom, mapPoiQueryZoom };
+    labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiFilter, localPoiColor, poiGroups, poiCategories, poiGroupState, poiVisible, poiMapZoom, mapPoiQueryZoom };

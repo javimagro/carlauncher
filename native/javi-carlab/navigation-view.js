@@ -104,6 +104,18 @@ function marker(cv, point, charging, colors) {
         cv.polyline([[x + 1, y - 9], [x - 5, y + 1], [x + 1, y + 1], [x - 1, y + 9], [x + 6, y - 2], [x, y - 2]], 3, colors.charge);
     } else cv.roundRect(x - 6, y - 6, 12, 12, 6, colors.route);
 }
+function compass(cv, bearing, p, night) {
+    const x = map.x + map.w - 37, y = map.y + 35;
+    const angle = -bearing * Math.PI / 180;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const rotate = (dx, dy) => [x + dx * cos - dy * sin, y + dx * sin + dy * cos];
+    const left = rotate(-6, 0), right = rotate(6, 0);
+    cv.circle(x, y, 22, p.line);
+    cv.circle(x, y, 21, p.surface);
+    cv.triangle([rotate(0, 14), left, right], p.secondary);
+    cv.triangle([rotate(0, -14), right, left], night ? '#FF5966' : '#C52B42');
+}
+
 function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
     nav = nav || { state: 'unavailable', points: [], destinations: [], segments: [] };
     if (ui) {
@@ -205,6 +217,8 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
             cv.roundRect(x, y, w, h, 9, p.surface);
             cv.text(label, x + w / 2, y + 23, font, p.text, roadFont);
         }
+        if (s.camera && Number.isFinite(s.camera.bearing) && (waiting === undefined || showingRoute))
+            compass(cv, s.camera.bearing, p, night);
         panels.paintControls(cv, ui, nav, now, trafficBox);
         return;
     }

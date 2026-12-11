@@ -2,7 +2,7 @@
 
 const { weatherPlace } = require('./weather-location');
 
-const { cards, map, energyBar, viewport, dailyChart, height } = require('./drivehub-state.js');
+const { cards, map, energyBar, viewport, dailyChart, weatherForecast, forecastPosition, height } = require('./drivehub-state.js');
 const { layout: tdtLayout, playerOverlay, visibleChannels } = require('./tdtworld.js');
 const { vehicleReadings, journeyReading, staleSample, thermalStatus, tripSummary } = require('./vehicle-readings.js');
 const { bmwBox, bmwRadarBounds, drawBmwRadar } = require('./road-alert-view');
@@ -342,20 +342,25 @@ function conditionIcon(cv, art, x, y, size, icon, kind) {
     cv.image(asset, x - w / 2, y - h / 2, w, h);
 }
 
-function sunTime(cv, x, y, time, rise) {
+function sunTime(cv, right, y, time, rise) {
+    const title = rise ? 'Salida del sol' : 'Puesta de sol', hour = time || '–';
+    const textWidth = Math.max(cv.textWidth(title, 16, centered), cv.textWidth(hour, 26, bold));
+    const labelX = right - textWidth / 2, x = right - textWidth - 28;
     cv.polyline([[x - 9, y + 5], [x - 8, y + 1], [x - 5, y - 2], [x, y - 4],
         [x + 5, y - 2], [x + 8, y + 1], [x + 9, y + 5]], 2.5, '#ffb53d');
     cv.line(x - 16, y + 5, x + 16, y + 5, 2, primary);
     const tip = y - (rise ? 22 : 12), wing = y - (rise ? 16 : 18);
     cv.line(x, y - 22, x, y - 12, 2, primary);
     cv.polyline([[x - 6, wing], [x, tip], [x + 6, wing]], 2, primary);
-    cv.text(rise ? 'Salida del sol' : 'Puesta de sol', x + 28, y - 13, 16, secondary);
-    cv.text(time || '–', x + 28, y + 13, 26, primary, bold);
+    cv.text(title, labelX, y - 13, 16, secondary, centered);
+    cv.text(hour, labelX, y + 13, 26, primary, { align: 'center', font: 'bold' });
 }
 
-function forecastRow(cv, art, left, top, width, title, entries, daily) {
-    cv.line(left, top, left + width, top, 1, [183, 206, 225, 85]);
-    cv.text(title, left, top + 19, 16, secondary, bold);
+function forecastRow(cv, art, left, top, width, entries, daily) {
+    cv.text(daily ? 'Próximos días' : 'Próximas horas', left, top + 24, 16, secondary, bold);
+    const arrowX = left + width - 10, arrowY = top + 19, direction = daily ? -1 : 1;
+    cv.polyline([[arrowX - 6, arrowY - 3 * direction], [arrowX, arrowY + 3 * direction],
+        [arrowX + 6, arrowY - 3 * direction]], 2, secondary);
     if (!entries || !entries.length) {
         cv.text('Pendiente de actualización', left + width / 2, top + 79, 19, secondary, centered);
         return;
@@ -363,16 +368,18 @@ function forecastRow(cv, art, left, top, width, title, entries, daily) {
     const column = width / 3;
     entries.forEach((entry, index) => {
         const at = left + (index + 0.5) * column;
-        if (index) cv.line(at - column / 2, top + 29, at - column / 2, top + 108, 1, [183, 206, 225, 65]);
-        cv.text(daily ? entry.label + ' ' + entry.date : entry.time, at, top + 42, 21, primary, centered);
-        conditionIcon(cv, art, at, top + 75, 56, entry.icon, entry.kind);
-        cv.text(daily ? temperature(entry.high) + ' / ' + temperature(entry.low) :
-            temperature(entry.temp) + ' · ' + number(entry.probability) + '%', at, top + 116, 22, primary, centered);
+        if (index) cv.line(at - column / 2, top + 56, at - column / 2, top + 137, 1, [183, 206, 225, 65]);
+        fit(cv, daily ? entry.label + ' ' + entry.date : entry.time, at, top + 65, 21, column - 8, primary, centered);
+        conditionIcon(cv, art, at, top + 100, 60, entry.icon, entry.kind);
+        const value = daily ? temperature(entry.high) + ' / ' + temperature(entry.low) :
+            temperature(entry.temp) + ' · ' + number(entry.probability) + '%';
+        const size = Math.min(22, 22 * (column - 8) / cv.textWidth(value, 22, centered));
+        cv.text(value, at, top + 150, size, primary, centered);
     });
 }
 
-function weatherSummary(cv, x, y, w, h, data, art) {
-    const inset = 18, left = x + inset, inner = w - 2 * inset;
+function weatherSummary(cv, x, y, w, h, data, art, state, now) {
+    const left = x + 34;
     conditionIcon(cv, art, left + 51, y + 83, 87, data.cockpitIcon, data.kind);
     cv.text(temperature(data.temp), left + 110, y + 106, 52, primary);
     cv.text('Sensación ' + temperature(data.feels), left + 5, y + 132, 16, primary);
@@ -382,12 +389,22 @@ function weatherSummary(cv, x, y, w, h, data, art) {
     cv.text(number(data.probability) + '% · ' + number(data.rain, 1) + ' mm', metrics, y + 85, 19, primary);
     cv.text('Viento', metrics, y + 122, 14, secondary);
     cv.text(number(data.wind) + ' km/h · ' + number(data.direction) + '°', metrics, y + 144, 19, primary);
-    const spacing = (h - 468) / 3;
-    forecastRow(cv, art, left, y + 162 + spacing, inner, 'Próximas horas', data.hours, false);
-    forecastRow(cv, art, left, y + 286 + 2 * spacing, inner, 'Previsión de 3 días', data.days, true);
-    cv.line(left, y + h - 55, left + inner, y + h - 55, 1, [183, 206, 225, 85]);
-    sunTime(cv, left + inner * 0.16, y + h - 25, data.sunrise, true);
-    sunTime(cv, left + inner * 0.65, y + h - 25, data.sunset, false);
+    const solarRight = x + weatherForecast.x + weatherForecast.w;
+    sunTime(cv, solarRight - 174, y + h - 25, data.sunrise, true);
+    sunTime(cv, solarRight, y + h - 25, data.sunset, false);
+
+    const rowLeft = x + weatherForecast.x, top = y + weatherForecast.y;
+    const { w: rowWidth, h: rowHeight } = weatherForecast;
+    const offset = forecastPosition(state, now) * rowHeight;
+    if (offset > 0 && offset < rowHeight) {
+        const clipLeft = Math.max(rowLeft, viewport.x);
+        const clipRight = Math.min(rowLeft + rowWidth, viewport.x + viewport.w);
+        if (clipRight <= clipLeft) return;
+        cv.noclip();
+        cv.clip(clipLeft, top, clipRight - clipLeft, rowHeight);
+    }
+    if (offset > 0) forecastRow(cv, art, rowLeft, top + offset - rowHeight, rowWidth, data.days, true);
+    if (offset < rowHeight) forecastRow(cv, art, rowLeft, top + offset, rowWidth, data.hours, false);
 }
 
 function rainChart(cv, x, y, w, h, series, hourly, selected = -1) {
@@ -739,7 +756,7 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
         cv.roundRect(badgeX, y + 7, badgeWidth, 23, 5, '#263D53');
         cv.text('Sin actualizar', badgeX + badgeWidth / 2, y + 24, 14, '#F1F7FD', { align: 'center' });
     } else fit(cv, title, x + w / 2, y + 25, 19, w - 35, primary, { align: 'center', spacing: 2 });
-    cv.rampRect(x + 8, y + 35, w - 16, 2, 0, ['#17383e', '#239696', '#17383e']);
+    if (card.id !== 'weather') cv.rampRect(x + 8, y + 35, w - 16, 2, 0, ['#17383e', '#239696', '#17383e']);
 
     if (journey) trip(cv, x, y, w, h, journey, data.altitudeHistory);
     if (card.id === 'radio') drawRadio(cv, x, y, w, h, data.radio, now);
@@ -748,7 +765,7 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
             data.weatherStatus === 'location' ? 'Esperando posición del coche…' : 'Cargando el tiempo…',
             'El tiempo no está disponible', data.weatherDetail);
         else if (state.weatherPage === 'rain') weatherRain(cv, x, y, w, h, data.weather, state.weatherDay, art);
-        else weatherSummary(cv, x, y, w, h, data.weather, art);
+        else weatherSummary(cv, x, y, w, h, data.weather, art, state, now);
     }
     if (card.id === 'news') news(cv, x, y, w, h, data, state.article, now);
     if (card.id === 'tdtworld' && data.tdt) tdtworld(cv, x, y, w, h, data.tdt, selected, clipLeft, clipRight, now);
@@ -813,8 +830,8 @@ function energy(cv, readings, art, vehicle, navigation, reserved = 0) {
 function drawToast(cv, { message, severity }) {
     const p = navigationPalettes.night;
     const ink = severity === 'error' ? '#FF717A' : severity === 'warning' ? '#FFD166' : p.accent;
-    const width = 508, size = 22, leading = 29, inset = 32, textOffset = 92;
-    const textWidth = width - textOffset - inset;
+    const width = 508, size = 22, leading = 29, inset = 32, textPadding = 88;
+    const textWidth = width - 2 * textPadding;
     const maxLines = 5;
     const lines = wrap(cv, message, size, () => textWidth, bold).slice(0, maxLines + 1);
     if (lines.length > maxLines) {
@@ -831,8 +848,9 @@ function drawToast(cv, { message, severity }) {
     cv.circle(iconX, iconY, 15, '#000000');
     cv.circle(iconX, iconY - 6, 1.8, ink);
     cv.roundRect(iconX - 1.5, iconY - 1, 3, 10, 1.5, ink);
-    lines.forEach((line, index) => fit(cv, line, x + textOffset, y + 49 + leading * index,
-        size, textWidth, p.text, bold));
+    const textCenter = x + width / 2;
+    lines.forEach((line, index) => fit(cv, line, textCenter, y + 49 + leading * index,
+        size, textWidth, p.text, { align: 'center', font: 'bold' }));
 }
 
 function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentRecords, trace) {

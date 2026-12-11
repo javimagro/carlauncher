@@ -51,27 +51,39 @@ function draw(surface) {
     const { ui, x, y, w, p, text, wrap, button } = surface, s = ui.state, a = ui.assistant.state;
     const busy = a.loading || a.saving, provider = providers[a.config.provider];
     if (s.panel === 'assistant-settings') {
-        text('Proveedor y modelo', x + 20, y + 88, 18, p.secondary);
-        button('assistant:provider', provider.label + ' · ' + provider.model, x + 20, y + 100, w - 40, 48, { disabled: busy });
-        text('API key', x + 20, y + 177, 18, p.secondary);
-        button('assistant:key', a.config.configured[a.config.provider] ? 'Configurada · sustituir' : 'Introducir API key', x + 20, y + 188, w - 164, 48, { disabled: busy });
-        button('assistant:remove', s.confirmKeyRemoval ? 'Confirmar' : 'Borrar', x + w - 132, y + 188, 112, 48, { disabled: busy || !a.config.configured[a.config.provider] });
-        text('Voz del asistente · generada por IA', x + 20, y + 263, 18, p.secondary);
-        button('assistant:voice', a.config.voices[a.config.provider], x + 20, y + 274, w - 208, 48, { disabled: busy });
-        button('assistant:preview', 'Oír voz', x + w - 176, y + 274, 156, 48, { disabled: busy || a.busy || !a.config.configured[a.config.provider] });
+        const configured = a.config.configured[a.config.provider], left = x + 28;
+        text('Proveedor y modelo', left, y + 95, 17, p.secondary);
+        button('assistant:provider', provider.label + ' · ' + provider.model, left - 17, y + 103, w - 39, 50,
+            { option: 'start', disabled: busy });
+        text('Clave API', left, y + 188, 17, p.secondary);
+        button('assistant:key', configured ? 'Sustituir clave' : 'Introducir clave', left - 17, y + 196, w - 176, 50,
+            { option: 'start', next: true, disabled: busy });
+        button('assistant:remove', s.confirmKeyRemoval ? 'Confirmar' : 'Borrar', x + w - 142, y + 196, 114, 50,
+            { option: true, size: 18, disabled: busy || !configured });
+        text('Voz del asistente · generada por IA', left, y + 281, 17, p.secondary);
+        button('assistant:voice', a.config.voices[a.config.provider], left - 17, y + 289, w - 176, 50,
+            { option: 'start', next: true, disabled: busy });
+        button('assistant:preview', 'Oír voz', x + w - 142, y + 289, 114, 50,
+            { option: true, size: 18, disabled: busy || a.busy || !configured });
         const feedback = a.config.error || (a.busy ? 'Preparando la muestra de voz…' : '');
-        if (feedback) wrap(feedback, x + 20, y + 377, w - 40, 18, a.config.error ? p.danger : p.secondary, 2);
+        if (feedback) wrap(feedback, left, y + 375, w - 56, 18, a.config.error ? p.danger : p.secondary, 2);
     } else if (s.panel === 'assistant-voices') {
         const offset = s.assistantVoiceOffset || 0;
-        text(provider.label + ' · elige una voz', x + 20, y + 88, 20, p.secondary);
-        provider.voices.slice(offset, offset + 4).forEach((voice, i) => button('assistant:voice:' + voice, voice,
-            x + 20, y + 108 + i * 58, w - 40, 48, { primary: voice === a.config.voices[a.config.provider], disabled: busy }));
-        button('assistant:voices-up', 'Anterior', x + 20, y + 353, 200, 48, { disabled: !offset });
-        button('assistant:voices-down', 'Siguiente', x + w - 220, y + 353, 200, 48, { disabled: offset + 4 >= provider.voices.length });
+        text(provider.label, x + 28, y + 95, 17, p.secondary);
+        provider.voices.slice(offset, offset + 4).forEach((voice, i) => {
+            const selected = voice === a.config.voices[a.config.provider];
+            button('assistant:voice:' + voice, voice, x + 11, y + 106 + i * 57, w - 39, 48,
+                { option: 'start', primary: selected, disabled: busy });
+            if (selected) text('Seleccionada', x + w - 144, y + 136 + i * 57, 16, p.secondary);
+        });
+        button('assistant:voices-up', 'Anterior', x + 20, y + 354, 150, 48,
+            { option: true, size: 18, disabled: !offset });
+        button('assistant:voices-down', 'Siguiente', x + w - 170, y + 354, 150, 48,
+            { option: true, size: 18, disabled: offset + 4 >= provider.voices.length });
     } else if (s.panel === 'assistant-edit') {
         const edit = s.assistantEditor;
         if (!edit) return;
-        text(edit.error || 'API key · se guarda solo en este dispositivo', x + 20, y + 87, 18, edit.error ? p.danger : p.secondary, w - 40);
+        text(edit.error || 'Se guarda solo en este dispositivo', x + 20, y + 87, 18, edit.error ? p.danger : p.secondary, w - 40);
         text(edit.draft ? '********' : 'Introduce la clave', x + 20, y + 124, 22, p.text, w - 45);
         const rows = edit.numbers ? ['1234567890-_', '@.:/+=!?(),', '[]{}#%&*;'] : ['qwertyuiop', 'asdfghjklñ', 'zxcvbnm'];
         const kw = (w - 40) / Math.max.apply(null, rows.map(row => row.length));
@@ -82,9 +94,9 @@ function draw(surface) {
         const actionWidth = (w - 64) / 4;
         [['assistant:caps', edit.caps ? 'abc' : 'ABC'], ['assistant:numbers', edit.numbers ? 'Letras' : '123'],
             ['assistant:erase', 'Borrar'], ['assistant:clear', 'Vaciar']].forEach(([id, label], index) =>
-            button(id, label, x + 20 + index * (actionWidth + 8), y + 309, actionWidth, 44));
+            button(id, label, x + 20 + index * (actionWidth + 8), y + 309, actionWidth, 44, { option: true }));
         button('assistant:save', edit.saving ? 'Guardando…' : 'Guardar clave', x + 20, y + 365, w - 40, 50,
-            { primary: true, disabled: busy || edit.saving || !validKey(edit.draft, a.config.provider) });
+            { option: true, primary: true, disabled: busy || edit.saving || !validKey(edit.draft, a.config.provider) });
     }
 }
 
