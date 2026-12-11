@@ -116,6 +116,7 @@ module.exports = function createSession(gpu, options) {
         if ((currentCall || voicing || assistantActive) && tdt.nativeSamplePlaying()) tdt.back();
         return options.audioPolicy.update({
             visible: shown && onScreen && confirmedOnScreen,
+            programme: cards[panel.state.selected].id === 'tdtworld' ? 'tv' : 'radio',
             callOverlay: cockpitInCall, call: observed.call === undefined ? null : observed.call,
             navigation: observed.navigation === undefined ? null : observed.navigation,
             projectionSpeech: observed.projectionSpeech === undefined ? null : observed.projectionSpeech,

@@ -14,6 +14,7 @@ function createAudioOrchestrator(base, config, log, launch = fork) {
     const policy = createAudioPolicy(value => {
         restrictions = restrictions ? {
             output: restrictions.output && value.output,
+            programme: restrictions.programme === value.programme ? value.programme : null,
             navigation: restrictions.navigation || value.navigation,
             media: Math.min(restrictions.media, value.media),
             assistant: restrictions.assistant && value.assistant,

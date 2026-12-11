@@ -32,7 +32,7 @@ test('telephone wins over navigation and assistant, radar waits for a verified w
     const updates = [];
     const policy = createAudioPolicy(value => updates.push(value));
     assert.deepEqual(policy.update({ visible: true, navigation: false }), {
-        output: true, navigation: false, media: 1, assistant: true, radar: true
+        output: true, programme: 'radio', navigation: false, media: 1, assistant: true, radar: true
     });
     let mode = policy.update({ navigation: true });
     assert.equal(mode.media, .25);
@@ -81,8 +81,8 @@ test('queued IPC keeps a brief interruption when the active policy has already r
     nextSend.shift()();
     assert.equal(messages.length, 2);
     assert.deepEqual(messages[1], {
-        restrictions: { output: false, navigation: true, media: 0, assistant: false, radar: false },
-        policy: { output: true, navigation: false, media: 1, assistant: true, radar: true }
+        restrictions: { output: false, programme: 'radio', navigation: true, media: 0, assistant: false, radar: false },
+        policy: { output: true, programme: 'radio', navigation: false, media: 1, assistant: true, radar: true }
     });
     nextSend.shift()();
 
@@ -91,6 +91,12 @@ test('queued IPC keeps a brief interruption when the active policy has already r
     nextSend.shift()();
     assert.equal(messages.at(-1).policy.media, 1);
     assert.equal(messages.at(-1).restrictions, undefined, 'an already sent restriction is not repeated');
+
+    mixer.update({ programme: 'tv' });
+    mixer.update({ programme: 'radio' });
+    nextSend.shift()();
+    assert.equal(messages.at(-1).restrictions.programme, null, 'drop old media even when selection returns before send');
+    assert.equal(messages.at(-1).policy.programme, 'radio');
     nextSend.shift()();
 });
 
@@ -102,7 +108,7 @@ test('one compositor attenuates and sums radar with live media, flushes media fo
     mix.push('radar', pcm(8000));
     const radar = mix.render();
     assert.equal(radar.readInt16LE(0), 11700);
-    policy.update({ navigation: true });
+    policy.update({ navigation: true, programme: 'tv' });
     mix.push('radar', pcm(21000));
     mix.push('tv', pcm(12000));
     assert.equal(mix.render().readInt16LE(0), 3900);
@@ -119,14 +125,26 @@ test('one compositor attenuates and sums radar with live media, flushes media fo
     assert.equal(mix.render(), null);
 });
 
-test('bounded live media favors current TV and drops stale PCM from a retiring radio', () => {
-    const mix = createMix();
-    mix.update({ output: true, media: 1, assistant: true, radar: true });
+test('only the selected programme plays while the other decoder is still sending PCM', () => {
+    const mix = createMix(), policy = createAudioPolicy(value => mix.update(value));
+    policy.update({ visible: true, navigation: false, programme: 'radio' });
     for (let i = 0; i < 20; i++) mix.push('radio', pcm(16000));
     assert.equal(mix.size('radio'), 8 * block);
+    assert(mix.render().readInt16LE(block - 2) > 4000);
+
+    policy.update({ programme: 'tv' });
+    mix.push('radio', pcm(16000));
+    assert.equal(mix.render(), null, 'radio stays quiet while the TV buffers');
     mix.push('tv', pcm(1000));
     assert(mix.render().readInt16LE(block - 2) < 1000);
     assert.equal(mix.size('radio'), 0);
+
+    mix.push('tv', pcm(1000));
+    policy.update({ programme: 'radio' });
+    mix.push('tv', pcm(1000));
+    assert.equal(mix.render(), null, 'late TV packets cannot take over from radio');
+    mix.push('radio', pcm(16000));
+    assert(mix.render().readInt16LE(block - 2) > 4000);
     assert(!mix.push('assistant', Buffer.alloc(46 * block)));
 });
 
@@ -173,7 +191,7 @@ test('two IPC PCM producers share one device and a call retires it', async (t) =
     await Promise.all([tvReady, once(radar.stdout, 'data')]);
     let timing = '';
     tv.stdout.on('data', bytes => { timing += bytes.toString(); });
-    policy.update({ visible: true, navigation: false });
+    policy.update({ visible: true, navigation: false, programme: 'tv' });
     tv.stdin.write(pcm(8000));
     radar.stdin.write(pcm(16000));
     await deadline(() => written.length > 0);
@@ -238,7 +256,7 @@ test('navigation and cue cancellation discard queued device audio without releas
         while (!predicate() && Date.now() < limit) await delay(15);
         assert(predicate());
     };
-    policy.update({ visible: true, navigation: false, assistant: true });
+    policy.update({ visible: true, navigation: false, assistant: true, programme: 'tv' });
     cue = createOutlet({ path: address, source: 'assistant' });
     tv = createOutlet({ path: address, source: 'tv' });
     await Promise.all([once(cue.stdout, 'data'), once(tv.stdout, 'data')]);
@@ -390,7 +408,7 @@ test('the packaged Linux output recovers a failed device, handles a call and del
         t.after(async () => { tv.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
         await once(tv.stdout, 'data');
         const policy = createAudioPolicy(value => mixer.update(value));
-        policy.update({ visible: true, navigation: false });
+        policy.update({ visible: true, navigation: false, programme: 'tv' });
         let reports = '';
         tv.stdout.on('data', bytes => { reports += bytes; });
         async function waitForPcm(file) {
@@ -746,7 +764,7 @@ async function launcherAudio(t) {
     const gpu = Object.assign(new EventEmitter(), { place() {}, claim() {}, frame() {}, show() {}, close() {} });
     const policy = createAudioPolicy(() => {}), events = [];
     let receive;
-    const session = createSession(gpu, { config, area: () => ({ scale: 1 }), fixture: { news: [] }, audioPolicy: policy,
+    const session = createSession(gpu, { config, area: () => ({ scale: 1 }), fixture: { news: [], tdtChannels: [] }, audioPolicy: policy,
         assistantAudio: { capture: {}, playback: {} },
         assistantConnect(credentials, emit) { events.push('connected'); receive = emit; return { send() {}, close() { events.push('session closed'); } }; },
         assistantAudioFactory() { return { listen() { events.push('microphone opened'); }, close() { events.push('microphone closed'); } }; }
@@ -762,6 +780,24 @@ async function launcherAudio(t) {
     function confirm() { gpu.emit('state', { onScreen: true }); t.mock.timers.tick(40); }
     return { gpu, session, policy, events, confirm, tapMicrophone, providerReady: () => receive({ type: 'ready' }) };
 }
+
+test('the launcher hands media from radio to TV and back on carousel selection', async t => {
+    const ui = await launcherAudio(t);
+    ui.confirm();
+    const rotate = knob => ui.session.controller({ knob, press: 0, tilt: 0 });
+    assert.equal(ui.policy.snapshot().programme, 'radio');
+    rotate(10);
+    rotate(14);
+    t.mock.timers.tick(100);
+    assert.equal(ui.policy.snapshot().programme, 'tv');
+
+    const { viewport } = require('../../native/javi-carlab/drivehub-state');
+    const y = viewport.y + viewport.h / 2;
+    ui.gpu.emit('touch', 'down', viewport.x + 100, y);
+    ui.gpu.emit('touch', 'up', viewport.x + 200, y);
+    t.mock.timers.tick(100);
+    assert.equal(ui.policy.snapshot().programme, 'radio');
+});
 
 test('the map microphone waits for the renderer to confirm the visible layer', async t => {
     const ui = await launcherAudio(t);

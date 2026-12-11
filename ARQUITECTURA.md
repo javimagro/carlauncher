@@ -193,7 +193,7 @@ La tarjeta muestra las tres próximas horas en una fila con margen lateral. Un t
 
 ### Coordinación de audio
 
-La política de audio de la capa central está en `audio-policy.js`. Las conexiones nativas de voz y el estado agregado de llamada se observan por el OAP. El auxiliar `audio-mixer.js` recibe PCM de Radio, TDT, asistente y radar por un socket privado. Mezcla solo las fuentes autorizadas en cada fase y posee el único foco de medios de la reproducción ordinaria. La ruta de diagnóstico de TDT tiene exclusividad y se cede al primer evento de voz o llamada. [Prioridades, señales y pruebas](AUDIO-MGU21.md)
+La política de audio de la capa central está en `audio-policy.js`. Las conexiones nativas de voz y el estado agregado de llamada se observan por el OAP. El auxiliar `audio-mixer.js` recibe PCM de Radio, TDT, asistente y radar por un socket privado. La selección del carrusel determina qué decodificador de medios puede entregar PCM, también durante el arranque y el cierre. El mezclador posee el único foco de medios de la reproducción ordinaria y aplica las prioridades de voz y radar. La ruta de diagnóstico de TDT tiene exclusividad y se cede al primer evento de voz o llamada. [Prioridades, señales y pruebas](AUDIO-MGU21.md)
 
 ### DriveHub, Radio y TDTWorld
 

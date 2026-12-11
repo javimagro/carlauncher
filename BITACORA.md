@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Cambio de fuente entre radio y TDT
+
+- Con paquetes pendientes de radio y la TDT todavía cargando, el mezclador elegía radio por la disponibilidad de sus muestras. Una regresión con PCM de ambas fuentes reprodujo el cruce al seleccionar la TDT.
+- La selección del carrusel determina la entrada de medios del mezclador. Descarta los paquetes de la fuente saliente aunque siga conectada y vacía el PCM ya enviado si solo contiene medios. Si ya hay un aviso en salida, deja acabar su búfer. La prueba cubre ambos sentidos y la cola IPC conserva el descarte cuando se cambia de tarjeta y se vuelve antes de transmitir la política.
+
 ## 2026-12-11 · Verificación conjunta de audio
 
 - En la revisión `5a2e31e`, las 20 pruebas de Linux pasaron con el mezclador, FFmpeg y el auxiliar ALSA empaquetados. Incluyen llamadas, voz de navegación BMW y Android Auto, radar aplazado, recuperación del mezclador y control del micrófono. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48817668169)

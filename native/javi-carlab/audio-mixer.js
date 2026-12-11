@@ -67,7 +67,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         if (!/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(status)) return;
         const focusError = status.indexOf('audio-focus-') === 0;
         const recoverable = focusError ? ['lost', 'busy', 'read'].includes(reason) : temporaryOutputErrors.has(status);
-        const canRetry = recoverable && policy.media > 0 && (peers.has('radio') || peers.has('tv')) &&
+        const canRetry = recoverable && policy.media > 0 && peers.has(policy.programme) &&
             recoveryAttempts < recoveryBackoff.length;
         failed = !canRetry;
         failedAt = clock();
@@ -164,7 +164,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                     replaced.socket.destroy();
                 }
                 peers.set(role, peer);
-                if ((role === 'tv' || role === 'radio') && failed) {
+                if (role === policy.programme && failed) {
                     failed = false;
                     recoveryAttempts = retryAt = 0;
                 }
@@ -201,7 +201,9 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         });
     });
     function update(value) {
-        const wake = policy.output !== value.output || policy.navigation !== value.navigation || policy.assistant !== value.assistant;
+        const programmeChanged = policy.programme !== value.programme;
+        const wake = programmeChanged || policy.output !== value.output ||
+            policy.navigation !== value.navigation || policy.assistant !== value.assistant;
         const cutMedia = policy.media > 0 && value.media === 0;
         const startsNavigation = !policy.navigation && value.navigation;
         policy = value;
@@ -211,7 +213,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
             recoveryAttempts = retryAt = 0;
         }
         if (cutMedia || !policy.output) retire();
-        else if (startsNavigation || lastCue && !policy[lastCue]) flushOutput();
+        else if (startsNavigation || (lastCue ? !policy[lastCue] : programmeChanged)) flushOutput();
         for (const [name, peer] of peers) {
             const interrupted = isCue(name) ? !policy.output || !policy[name] : peer.drain && !policy.output;
             if (!peer.done && interrupted) {

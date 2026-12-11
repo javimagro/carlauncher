@@ -53,19 +53,17 @@ function createMix() {
     let gain = 0, snapshot = {};
     function allowed(name) {
         if (name === 'radar' || name === 'assistant') return policy.output && policy[name];
-        return policy.output && policy.media > 0;
+        return policy.output && policy.media > 0 && name === policy.programme;
     }
     function render() {
         if (!policy.output) return null;
         const voice = queues.get('assistant'), radar = queues.get('radar');
         const foreground = voice.size() >= frameBytes && allowed('assistant') ? 'assistant' :
             radar.size() >= frameBytes && allowed('radar') ? 'radar' : null;
-        const media = queues.get('tv').size() >= frameBytes ? 'tv' : 'radio';
+        const media = policy.programme;
         const mediaBuffer = buffers.get(media), foregroundBuffer = buffers.get(foreground);
-        const mediaBytes = allowed(media) ? queues.get(media).take(mediaBuffer) : 0;
+        const mediaBytes = media && allowed(media) ? queues.get(media).take(mediaBuffer) : 0;
         const voiceBytes = foreground ? queues.get(foreground).take(foregroundBuffer) : 0;
-        // A retiring source may still produce PCM briefly after a card change.
-        queues.get(media === 'tv' ? 'radio' : 'tv').clear();
         if (!mediaBytes && !voiceBytes) return null;
         const out = Buffer.alloc(block);
         const target = foreground === 'assistant' ? 0 : foreground === 'radar' ? Math.min(policy.media, 0.25) : policy.media;

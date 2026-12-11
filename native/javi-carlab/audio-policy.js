@@ -4,7 +4,8 @@ const sources = ['radio', 'tv', 'assistant', 'radar'];
 
 function createAudioPolicy(publish) {
     const state = { visible: false, callOverlay: false, call: null, navigation: null,
-        assistant: false, projected: false, projectionSpeech: null, guiding: false, nativeSample: false };
+        assistant: false, projected: false, projectionSpeech: null, guiding: false, nativeSample: false,
+        programme: 'radio' };
     let last;
 
     function snapshot() {
@@ -13,6 +14,7 @@ function createAudioPolicy(publish) {
         const foreground = state.visible && !call && !state.nativeSample;
         return {
             output: foreground,
+            programme: state.programme,
             navigation: voice,
             media: foreground && !state.assistant ? (voice ? 0.25 : 1) : 0,
             assistant: foreground && !voice,
