@@ -4,6 +4,7 @@
 
 - Al cerrar el observador, una baja de suscripción sin respuesta podía impedir cerrar el proxy. La conexión OAP siguiente espera esa retirada para volver a recibir estados de llamada y voz.
 - La regresión retiene la respuesta de la baja. Comprueba que se cierra el proxy y que una notificación tardía de fin de llamada de la suscripción retirada queda descartada.
+- En `f6f2a10` pasaron 158 pruebas dirigidas en Windows y 35 en Linux. El observador cargó con Node 8.16.2. Se verificaron los paquetes locales 0.2.86 y el enlace OAP de 22 módulos con donante sintético. Sigue pendiente la reconexión con iDrive real. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48848910648)
 
 ## 2026-12-11 · Cierre del dispositivo PCM antes de ceder la salida
 
