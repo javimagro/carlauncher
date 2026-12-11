@@ -78,6 +78,10 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
     const { groundWorld, near } = projection;
     const left = area.x, right = area.x + area.w, top = area.y, bottom = area.y + area.h;
     const vegetationColors = new Map();
+    function screenCode(point) {
+        return (point[0] < left ? 1 : point[0] > right ? 2 : 0) |
+            (point[1] < top ? 4 : point[1] > bottom ? 8 : 0);
+    }
     function paint(points, color, footprint) {
         if (points.length < 3) return;
         if (points.every(p => p[0] < left) || points.every(p => p[0] > right) ||
@@ -86,13 +90,23 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
         if (!footprint) visible = true;
     }
     function clipStrip(points, firstHidden, color, footprint) {
-        const { ground, vertices, clipGround } = scratch;
+        const { ground, vertices, clipGround, screen } = scratch;
         const behindX = ground[0], behindY = ground[1];
         const triangle = [null, null, null];
-        for (let i = 2; i < firstHidden; i++) {
-            triangle[0] = vertices[i - 2]; triangle[1] = vertices[i - 1]; triangle[2] = vertices[i];
-            paint(triangle, color, footprint);
+        screen.length = 0;
+        function flush() {
+            if (!screen.length) return;
+            cv.triangleStrip(screen, color, area);
+            if (!footprint) visible = true;
+            screen.length = 0;
         }
+        function append(index) {
+            const a = vertices[index - 2], b = vertices[index - 1], c = vertices[index];
+            if (screenCode(a) & screenCode(b) & screenCode(c)) { flush(); return; }
+            if (!screen.length) screen.push(a, b);
+            screen.push(c);
+        }
+        for (let i = 2; i < firstHidden; i++) append(i);
         let a = clipGround[0], b = clipGround[1], c = clipGround[2], outside = 0;
         const start = Math.max(0, firstHidden - 2);
         for (let i = start; i < points.length; i++) {
@@ -107,18 +121,21 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
                 groundWorld(world[0], world[1], c, i > firstHidden ? point : undefined);
             }
             outside = (outside << 1 | (c[1] > near ? 1 : 0)) & 7;
-            if (i >= start + 2 && outside !== 7) {
-                if (outside) {
-                    triangle[0] = a; triangle[1] = b; triangle[2] = c;
-                    paint(projection.clipTriangle(triangle), color, footprint);
-                } else {
-                    triangle[0] = vertices[i - 2]; triangle[1] = vertices[i - 1]; triangle[2] = point;
-                    paint(triangle, color, footprint);
+            if (i >= start + 2) {
+                if (!outside) append(i);
+                else {
+                    // A clipped or hidden face breaks the original strip.
+                    flush();
+                    if (outside !== 7) {
+                        triangle[0] = a; triangle[1] = b; triangle[2] = c;
+                        paint(projection.clipTriangle(triangle), color, footprint);
+                    }
                 }
             }
             const next = a;
             a = b; b = c; c = next;
         }
+        flush();
     }
     function strip(points, color, footprint) {
         if (points.length < 3) return;

@@ -635,9 +635,9 @@ test('reused terrain buffers preserve short strips and triangles crossing the ne
     const longer = [[x, y], [x, y + 100], [x + 60, y], [x + 60, y + 100], [x + 110, y]]
         .map(projection.toWorld);
     const shorter = [[x + 120, y], [x + 120, y + 100], [x + 150, y]].map(projection.toWorld);
-    const crossing = [[x + 210, y], [x + 270, y + 30], [x + 212, y + 92]].map(projection.toWorld)
+    const crossing = [[x + 185, y], [x + 185, y + 110], [x + 215, y], [x + 245, y + 110], [x + 257, y]].map(projection.toWorld)
         .concat([behind(100, projection.near * 1.2), behind(-40, projection.near * 1.4), behind(33, projection.near * 1.5)],
-            [[x + 352, y + 90], [x + 440, y], [x + 450, y + 95]].map(projection.toWorld));
+            [[x + 352, y + 90], [x + 385, y], [x + 420, y + 95], [x + 450, y], [x + 465, y + 95]].map(projection.toWorld));
     const hidden = [[20, 1.2], [40, 1.4], [100, 1.3]].map(([x, depth]) => behind(x, projection.near * depth));
     const meshes = [['urban', longer], ['water', shorter], ['riverSurface', hidden], ['coastalWater', crossing]]
         .map(([kind, vertices]) => {
@@ -661,6 +661,10 @@ test('reused terrain buffers preserve short strips and triangles crossing the ne
         assert.deepEqual(vertices(actual), vertices(expected), mesh.kind);
         assert.equal(vertices(expected).length > 0, mesh.kind !== 'riverSurface');
     }
+    const ink = pack(styles.day.terrain.coastalWater);
+    const batches = Array.from(actual.words()).flatMap((op, i, words) =>
+        op === OP.TRIS && words[i + 4] === ink && words[i + 1] > 2 ? [words[i + 1]] : []);
+    assert.deepEqual(batches, [3, 3], 'the visible runs are batched on each side of the horizon');
 });
 
 test('close BMW views draw native building footprints under the roads in both themes', t => {

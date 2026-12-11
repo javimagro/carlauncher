@@ -4455,3 +4455,33 @@ se midieron en 520 poses por variante, alternando el orden:
 Las mediciones confirman el menor número de operaciones y muestran
 dispersión en la latencia. Falta medir CPU, transferencia y
 presentación en la MGU.
+
+#### Agrupación de triángulos visibles en mallas recortadas
+
+Se reconstruyó el fondo del encuadre de la A-7 con la respuesta BMW de
+17 teselas. Dos cortes verticales ubican el cambio de color a unos 53 y
+68 m del borde de tesela más cercano. En ambos, las mallas de niveles 11 y
+13 pasan de tierra a zona protegida en el mismo sitio. El nivel 9 mantiene
+una zona protegida más general sobre ambos lados. El borde visible es el
+contorno de la superficie de detalle en esta muestra. La captura local
+`diagnostico-corte-a7-fondo.png` conserva ese límite.
+
+Tras entrar en el recorte de perspectiva, el dibujante enviaba los
+triángulos enteramente visibles uno a uno. Ahora graba las rachas
+consecutivas juntas hasta que un triángulo se recorta o sale de pantalla.
+El recorte, descarte, conjunto, color y orden de las caras se conservan.
+La regresión compara los vértices antes y después de tres puntos detrás
+de la cámara y exige dos grupos de tres caras visibles.
+
+| Replay en Node 8.16.2 | Cuadros | Llamadas medidas al grabador, antes → después | Palabras de terreno, antes → después |
+| --- | ---: | ---: | ---: |
+| València 3D, solo mallas que cruzan el plano | 900 | 772 → 450 | 295.744 → 276.336 |
+| A-7 3D, escena completa | 320 | 406 → 329 | 166.783 → 162.079 |
+| València 3D, escena completa | 320 | 18.470 → 18.334 | 24.449.461 → 24.441.745 |
+| València 2D, control | 320 | 810 → 810 | 964.203 → 964.203 |
+
+Las llamadas se instrumentaron cada 30 cuadros. Las palabras se sumaron
+en todos. En los 1.860 cuadros se comparó cada coordenada y color del
+flujo de triángulos en su orden original. La latencia en PC fue variable
+y no acredita una mejora de tiempo total. Falta medir el coste de envío
+y la presentación en la MGU.

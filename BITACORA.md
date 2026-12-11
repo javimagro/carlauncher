@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · límite cartográfico en la A-7 y grupos de dibujo en perspectiva
+
+- El borde de color de la A-7 del replay coincide con la zona protegida que BMW entrega en niveles 11 y 13. Dos cortes medidos quedan a unos 53 y 68 m del borde de tesela más próximo. Se conserva esa geometría.
+- El recorte de perspectiva emitía cada triángulo visible por separado después de encontrar una parte detrás de la cámara. Ahora se graban juntas las rachas de triángulos visibles del mismo strip y se mantiene el recorte de las caras que cruzan el plano. [Cotejo de la A-7, mediciones y controles](MAP_RENDERING_QUALITY_TRACKER.md#agrupación-de-triángulos-visibles-en-mallas-recortadas).
+- Pasaron las 51 pruebas de `navigation-bmw-map.test.js` y la carga del módulo con Node 8.16.2. La suite general pasó 919 de 920. La prueba de guardado de ajustes durante la carga falló en ese pase y pasó al repetirla aislada. Queda medir la presentación en la unidad.
+
 ## Mapa principal · continuidad de bosque mientras llega el detalle
 
 - Un fondo terrestre completo podía tapar el bosque del nivel general antes de que el presupuesto del auxiliar permitiera enviar el bosque de detalle. En el mapa principal se conserva el fondo general durante esa espera si ambas máscaras BMW son rectángulos terrestres completos y el auxiliar identifica la cubierta pendiente y el padre que la contiene. La llegada del detalle retira el respaldo.
