@@ -3978,3 +3978,36 @@ Se inspeccionaron las capturas `cruce-escala-1-antes-dia.png`,
 local de previsualizaciones. Pasaron 903 pruebas de `emulator/split`
 y la comprobación de carga de los dos módulos con Node 8.16.2.
 Queda validar presentación y coste del dibujo en la MGU.
+
+### El trazo de la ruta en el borde del mapa
+
+El descarte espacial y el recorte de segmentos de la ruta usaban el
+rectángulo exacto del panel. El Renderer ya recorta los píxeles al
+dibujar. Al salir el eje de la ruta quedaba dentro parte del contorno,
+pero se descartaba el segmento entero.
+
+Se amplía el rectángulo de descarte con la mitad de la anchura del
+contorno y un píxel lógico de margen para el suavizado. El recorte
+final sigue en los límites del mapa. La anchura, los colores, la
+geometría de origen y el máximo de zoom conservan sus valores. La
+pantalla de carga requiere un segmento con eje dentro del panel,
+como antes.
+
+La regresión proyecta 130 puntos con un giro de 41°. Con el eje a
+2 px del borde, el trazo se ve dentro y los píxeles de fuera conservan
+el fondo. A 12 px se descarta. La prueba cubre 2D y 3D y usa el
+intérprete del simulador que aplica las órdenes de recorte.
+
+Se reprodujeron la salida 10 de la V-30 y la salida 62 de la AP-7
+en Ondara, con cartografía y geometría de enlaces BMW. La sesión de
+guiado se construyó con esos enlaces para el ensayo. En 2D la
+diferencia se limita a los primeros 8 px del panel, con 983 píxeles
+en València y 919 en Ondara. En 3D recuperó respectivamente 46 y
+44 píxeles en esa franja. Se inspeccionaron las capturas locales
+`ruta-borde-v30-2d-antes.png`, `ruta-borde-v30-2d-despues.png` y la
+variante en perspectiva. La carga de los módulos del mapa pasó en
+Node 8.16.2. Queda validar la presentación en la MGU.
+
+La suite secuencial registró 903 de 904 pruebas superadas. La prueba
+del proceso de Android Auto agotó su plazo de arranque y pasó al
+repetirla de forma aislada con sus límites originales.

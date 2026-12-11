@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · ancho de la ruta en el borde del panel
+
+- Al mover o girar el mapa, el trazo de la ruta se descartaba cuando su eje salía del panel. El descarte conserva el margen del contorno y el Renderer recorta los píxeles al panel. La espera de mapa sigue usando la presencia del eje dentro de la vista. [Regresión y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#el-trazo-de-la-ruta-en-el-borde-del-mapa).
+
 ## Mapa principal · pasos elevados al cambiar la escala y el rumbo
 
 - Los pasos elevados confirmados por BMW conservan el orden cuando las vías aún tienen contornos visibles por debajo de zoom 15,5. El cruce usa el mismo recorte de perspectiva que las vías, por lo que su dibujo sigue siendo válido con un extremo fuera del plano visible.

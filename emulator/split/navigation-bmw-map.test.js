@@ -1126,11 +1126,12 @@ test('moving route keeps its constant-width strokes in 2D in both themes', () =>
         const camera = { ...location, bearing: night ? 110 : 20, zoom: 15, perspective: false, viewport: map };
         const projection = cameraProjection(camera);
         const expected = new Recorder(1960, 520), actual = new Recorder(1960, 520);
+        const stroke = styles.routeStyle(camera.zoom, night), apron = stroke.outer / 2 + 1;
+        const clip = { x: map.x - apron, y: map.y - apron, w: map.w + 2 * apron, h: map.h + 2 * apron };
         const segments = route.slice(1).map((point, i) => {
             const line = projection.segment(projection.ground(route[i]), projection.ground(point));
-            return line && clipSegment(line[0], line[1], map);
+            return line && clipSegment(line[0], line[1], clip);
         }).filter(Boolean);
-        const stroke = styles.routeStyle(camera.zoom, night);
         assert.ok(Math.abs(stroke.width - 5.6) < 1e-8);
         for (const [a, b] of segments) expected.line(...a, ...b, stroke.outer, night ? '#143A5C' : '#F5F8FC');
         for (const [a, b] of segments) expected.line(...a, ...b, stroke.width, night ? '#74C0FF' : '#2375CD');
@@ -1185,14 +1186,15 @@ test('long route draws only visible ranges and preserves crossing segments at th
     for (const { route, camera, cull } of scenarios) {
         camera.viewport = box;
         const raw = cameraProjection(camera), segments = [];
+        const stroke = styles.routeStyle(camera.zoom, false), apron = stroke.outer / 2 + 1;
+        const clip = { x: box.x - apron, y: box.y - apron, w: box.w + 2 * apron, h: box.h + 2 * apron };
         for (let i = 1; i < route.length; i++) {
             const line = raw.segment(raw.ground(route[i - 1]), raw.ground(route[i]));
-            const clipped = line && clipSegment(line[0], line[1], box);
+            const clipped = line && clipSegment(line[0], line[1], clip);
             if (clipped) segments.push(clipped);
         }
         assert.ok(segments.length);
         const actual = new Recorder(1960, 520);
-        const stroke = styles.routeStyle(camera.zoom, false);
         let projected = 0;
         const projection = Object.assign({}, raw, { groundWorld(...points) { projected++; return raw.groundWorld(...points); } });
         const pixels = createRouteLayer().draw(actual, route, camera, projection, box, false);
@@ -1201,6 +1203,40 @@ test('long route draws only visible ranges and preserves crossing segments at th
         assert.ok(actual.words().includes(pack(stroke.edge)));
         if (cull) assert.ok(projected < route.length / 2);
         else { assert.equal(raw.groundBounds(box), null); assert.ok(projected >= route.length); }
+    }
+});
+
+test('a BMW route still paints its visible width when its centreline is just outside the map', () => {
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const { createRouteLayer } = require('../../native/javi-carlab/navigation-route-layer');
+    const kit = require.resolve('../../native/javi-carlab/vendor/kit_record');
+    const originalKit = require.cache[kit];
+    const { play: renderClipped } = require('./software-renderer');
+    require.cache[kit] = originalKit; // Keep the existing artwork registry shared by the runtime tests below.
+    const box = { x: 40, y: 30, w: 420, h: 270 }, background = '#D900A0';
+    const backgroundPixel = [217, 0, 160, 255];
+    for (const perspective of [false, true]) {
+        const camera = { ...location, bearing: 41, zoom: 17, perspective, pitch: 65, streetView: perspective, viewport: box };
+        const projection = cameraProjection(camera);
+        const layer = createRouteLayer();
+        const frame = offset => {
+            const route = Array.from({ length: 130 }, (_, i) => {
+                const y = box.y + 35 + i;
+                return { mercator: projection.toWorld([box.x - offset, y]).map(point => point / projection.scale) };
+            });
+            const cv = new Recorder(520, 350), canvas = new Canvas(520, 350);
+            canvas.clear(background);
+            cv.clip(box.x, box.y, box.w, box.h);
+            const routePixels = layer.draw(cv, route, camera, projection, box, false);
+            cv.noclip();
+            renderClipped(cv.words(), canvas);
+            assert.equal(routePixels.hasCentreline, false);
+            return (x, y) => Array.from(canvas.d.subarray((y * canvas.w + x) * 4, (y * canvas.w + x) * 4 + 4));
+        };
+        const nearEdge = frame(2), away = frame(12), y = box.y + 100;
+        assert.notDeepEqual(nearEdge(box.x, y), backgroundPixel, 'the inside of the stroke remains visible');
+        assert.deepEqual(nearEdge(box.x - 1, y), backgroundPixel, 'nothing is drawn outside the map clip');
+        assert.deepEqual(away(box.x, y), backgroundPixel, 'a route outside the stroke margin stays out');
     }
 });
 

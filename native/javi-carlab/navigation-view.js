@@ -177,7 +177,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
         if (ui.setMapOverlays) ui.setMapOverlays(overlays);
         const lostGps = status.ready && !position && s.follow && s.panel === 'none';
         const waiting = ui.mapWaitElapsed(now, status);
-        const showingRoute = routePixels && routePixels.segments.length > 0;
+        const showingRoute = routePixels && routePixels.hasCentreline;
         if (waiting !== undefined && !showingRoute) {
             cv.roundRect(map.x, map.y, map.w, map.h, 10, '#000000');
             drawMapWait(cv, loadingBounds, waiting, status.issue || 'Cargando mapa BMW…');
