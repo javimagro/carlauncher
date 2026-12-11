@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Interrupción en conversación en directo
+
+- Con la radio en marcha, un proceso emite PCM de micrófono sintético y un proveedor simulado anuncia que el usuario vuelve a hablar mientras llega una respuesta a ALSA.
+- La prueba comprueba que OpenAI recibiría la duración del prefijo de audio reproducido, que se descarta el final marcado de la respuesta y que el micrófono sigue enviando muestras. La segunda respuesta llega a ALSA, la radio sigue silenciada durante la escucha y recupera solo el PCM nuevo al cerrar la sesión.
+- En `862473f` pasaron las 31 pruebas del banco Linux con FFmpeg y el auxiliar ALSA empaquetados. En Windows pasaron las 52 disponibles y se omitieron las seis de Linux. Quedan por comprobar el micrófono, el eco y el corte audible en el i4. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48844194231)
+
 ## 2026-12-11 · Transición entre medios y voz en el banco ALSA
 
 - La prueba integrada usa el asistente con proveedor simulado, el FFmpeg empaquetado, el socket y el mezclador, y el auxiliar ALSA con salida a un archivo PCM. Comprueba radio y TDT por separado con muestras identificables.
