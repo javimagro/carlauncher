@@ -1186,6 +1186,46 @@ cerrada con 270 vértices, el lado opuesto ante una obstrucción, el cambio
 al tramo curvo, la conservación del anclaje y la finalización del fundido
 con la cámara quieta. Quedan la lectura y la cadencia en el i4.
 
+### Espacio de lectura en cruces a nivel
+
+Un nombre podía pasar por el centro de una intersección aunque hubiera
+espacio a unos metros por la misma vía. El auxiliar encuentra los vértices
+exactos de las líneas BMW visibles o de precarga. Una unión candidata tiene
+al menos un extremo de línea, tres brazos diferenciados y dos trazados de
+superficie. Se descartan puentes y túneles. La vista también descarta los
+pasos con separación de nivel acreditada por el lector de routing. Una
+mera intersección geométrica donde no hay un vértice común queda fuera.
+La coincidencia geométrica sugiere un cruce en el dibujo. No establece por
+sí sola las maniobras permitidas por BMW.
+
+La preparación del grafo se trasladó fuera del hilo de interfaz al medir
+el coste de preparar la ventana de Dénia. El auxiliar envía hasta 384
+coordenadas en microgrados en la respuesta de nombres. La geometría inicial
+se publica por separado y la caché del navegador acepta los puntos con la
+secuencia y el producto vigentes. La vista relaciona los puntos con los
+nombres de su propia vía. Primero intenta situar el rótulo sin cubrir el
+margen del cruce. Si no queda otra opción legible, conserva la colocación
+habitual en lugar de dejar vacías las calles cortas. Los escudos y los
+nombres de maniobra mantienen su comportamiento.
+
+Ensayo con el lector BMW y el mismo encuadre antes y después del commit
+`6cb7d4a`. Se midieron 240 poses por población con Node 8.16.2 en PC.
+Un rótulo cuenta en el margen si la caja del texto ampliada para lectura
+contiene uno de los puntos candidatos de su vía. Los p95 son de la
+colocación y dibujo de nombres en el PC. Varían entre ejecuciones y no
+incluyen el coste de presentar el fotograma en el i4.
+
+| Escena | Rótulos dentro del margen del cruce | Apariciones totales | Tamaño de los puntos en IPC | p95 de rótulos en PC |
+| --- | ---: | ---: | ---: | ---: |
+| Lorca | 1.036 → 644 | 2.426 → 2.451 | 4.301 bytes | 15,81 → 18,90 ms |
+| Dénia | 751 → 542 | 2.428 → 2.441 | 6.380 bytes | 5,57 → 5,48 ms |
+| València | 590 → 304 | 793 → 783 | 3.098 bytes | 4,03 → 4,82 ms |
+
+Se inspeccionaron los recortes de Calle Lope Gisbert, Calle de San José y
+Calle Milagro. Las regresiones cubren la unión en T, brazos casi paralelos,
+un puente, un cruce a distinto nivel y un rótulo que ocupa todo el espacio
+útil de la calle. Quedan por medir la cadencia y legibilidad en la MGU.
+
 ### Conservación del lado y del tramo del nombre
 
 El replay reprodujo un salto lateral de 26 px al cruzar la orientación vertical. La normal

@@ -5,7 +5,7 @@ const { tileOrigin, tileParents, buildingTerrainKinds, detailedTerrainKinds } = 
 const { amusementParkSurfaces, confirmAmusementParks, maxCells } = require('./navigation-nds-pois');
 const { localPoiStyle, visibleLineKinds } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
-const { levelCrossings } = require('./navigation-road-crossings');
+const { levelCrossings, labelJunctions } = require('./navigation-road-crossings');
 const { maxReliefTiles } = require('./navigation-nds-relief');
 
 const networkOrder = ['highway', 'trunk', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse', 'ferry', 'canalLine'];
@@ -415,7 +415,7 @@ if (require.main === module && typeof process.send === 'function') {
         if (writingNames || !nextNames && !nextRoutingNames) return;
         writingNames = true;
         const { seq, keys, version, roadKeys, waterKeys, poiKeys, centre, routing, owners, numbersOnly, parks,
-            regionalPlaces } = nextNames || nextRoutingNames;
+            regionalPlaces, roadTiles } = nextNames || nextRoutingNames;
         if (routing) nextRoutingNames = undefined; else nextNames = undefined;
         const current = () => process.connected && seq === latest;
         try {
@@ -439,6 +439,7 @@ if (require.main === module && typeof process.send === 'function') {
             if (current() && !nextNames) {
                 const waterNames = read.landmarkNames(waterKeys, version);
                 process.send({ seq, version, mapNames, roadNames, waterNames,
+                    labelJunctions: roadTiles ? labelJunctions(roadTiles, roadKeys, centre) : [],
                     localPois: nearestPois(confirmAmusementParks(localPois, parks), centre) });
             }
         } catch (_) { /* Optional labels never invalidate geometry. */ }
@@ -505,6 +506,7 @@ if (require.main === module && typeof process.send === 'function') {
                 const waterKeys = nearbyWaterNames(tiles, centre);
                 nextNames = { seq: request.seq, keys: request.keys, version: result.version, roadKeys, waterKeys, poiKeys, centre,
                     regionalPlaces: viewRoads && request.regionalPlaces === true,
+                    roadTiles: centre && !request.roadNumbersOnly ? tiles.map(([id, lines]) => [id, lines]) : undefined,
                     parks: amusementParkSurfaces(result.tiles, poiKeys) };
                 sendNames();
             }

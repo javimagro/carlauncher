@@ -5,6 +5,7 @@ const { fork } = require('child_process');
 const { tileOrigin, tileParents, tileCorners, buildingTerrainKinds } = require('./cockpit-nds-tiles');
 const { world } = require('./navigation-map');
 const { joinNamedRoads, endpointKey } = require('./navigation-map-roads');
+const { placeStreetJunctions, maxLabelJunctions } = require('./navigation-road-crossings');
 const { visibleLineKinds } = require('./map-style');
 
 const maxRoadNames = 768;
@@ -126,7 +127,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let modelPending, modelView, attemptedModelView, modelSignature, modelsLimited = false;
     let modelRevision = 0, nextModelAt = 0;
     const roadNames = new Map(), waterNames = new Map(), nameOwners = new Map();
-    let localPois = [], namesOwner, nameRevision = 0;
+    let localPois = [], namesOwner, nameRevision = 0, junctionPoints = new Map();
     let routingOwner, routingNameOwner, routing = [], routingCrossings = [];
     let budgetedRoads = new Set(), roadCoverage = new Map(), nextRoadAt = 0;
     const views = new WeakMap();
@@ -242,6 +243,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             mapNames = [];
             roadNames.clear();
             waterNames.clear();
+            junctionPoints.clear();
             localPois = [];
             routing = [];
             routingCrossings = [];
@@ -310,7 +312,19 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     mapNames = message.mapNames;
                     const streetsChanged = retainNames(roadNames, message.roadNames, maxRoadNames);
                     const waterChanged = retainNames(waterNames, message.waterNames, maxWaterNames);
-                    if (streetsChanged || waterChanged) nameRevision++;
+                    let junctionsChanged = false;
+                    if (Array.isArray(message.labelJunctions) && message.labelJunctions.length <= maxLabelJunctions) {
+                        const next = new Map();
+                        for (const pair of message.labelJunctions) {
+                            if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isInteger) ||
+                                Math.abs(pair[0]) > 90e6 || Math.abs(pair[1]) > 180e6) continue;
+                            const point = { mercator: world({ latitude: pair[0] / 1e6, longitude: pair[1] / 1e6 }, 0) };
+                            next.set(endpointKey(point), point);
+                        }
+                        junctionsChanged = next.size !== junctionPoints.size || Array.from(next.keys()).some(key => !junctionPoints.has(key));
+                        if (junctionsChanged) junctionPoints = next;
+                    }
+                    if (streetsChanged || waterChanged || junctionsChanged) nameRevision++;
                     localPois = Array.isArray(message.localPois) ? message.localPois : [];
                     namesSeq = message.seq;
                     onChange();
@@ -369,6 +383,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     mapNames = [];
                     roadNames.clear();
                     waterNames.clear();
+                    junctionPoints.clear();
                     localPois = [];
                     routing = [];
                     routingCrossings = [];
@@ -603,7 +618,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             if (!cached.terrain) cached.terrain = selectTiles(ids, 'terrain', 9, true).sort((a, b) => a.level - b.level);
             return cached.terrain;
         },
-        namedRoads(ids) {
+        namedRoads(ids, clearJunctions) {
             if (!roadNames.size && !waterNames.size) return [];
             const cached = view(ids);
             if (cached.nameRevision !== nameRevision) {
@@ -625,8 +640,12 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 }
                 if (waterNames.size) named.push(...namedWater(this.watercourses(ids).concat(this.canals(ids)), waterNames));
                 cached.namedRoads = joinNamedRoads(named);
+                cached.namedRoadsWithJunctions = undefined;
             }
-            return cached.namedRoads;
+            if (!clearJunctions || !junctionPoints.size) return cached.namedRoads;
+            if (!cached.namedRoadsWithJunctions)
+                cached.namedRoadsWithJunctions = placeStreetJunctions(cached.namedRoads, junctionPoints, routingCrossings, endpointKey);
+            return cached.namedRoadsWithJunctions;
         },
         mapNames: () => mapNames,
         localPois: () => localPois,

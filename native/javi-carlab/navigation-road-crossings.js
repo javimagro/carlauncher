@@ -1,6 +1,9 @@
 'use strict';
 
 const { world } = require('./navigation-map');
+const { roadOrder } = require('./map-style');
+const streetKinds = new Set(roadOrder.slice(1));
+const armSeparation = Math.cos(25 * Math.PI / 180);
 const maxLevelCrossings = 48;
 const maxLevelSegmentsPerTile = 640;
 const vertexEpsilon = 1e-8;
@@ -260,4 +263,74 @@ function registeredCrossings(roads, hints, surface) {
     return result;
 }
 
-module.exports = { levelCrossings, registeredCrossings };
+const maxLabelJunctions = 384;
+
+function labelJunctions(tiles, requestedNames, centre) {
+    if (!centre || !requestedNames.length) return [];
+    const roads = [], wanted = new Set(requestedNames), vertices = new Map();
+    const meridian = east => east === 180000000 ? -180000000 : east;
+    function find(lat, lon) {
+        const column = vertices.get(meridian(lon));
+        return column && column.get(lat);
+    }
+    for (const [, lines] of tiles) for (const line of lines) {
+        const tail = line[line.length - 1], metadata = Array.isArray(tail) ? tail : empty;
+        if (metadata[2] || !streetKinds.has(line[0])) continue;
+        const last = line.length - (metadata.length ? 3 : 2);
+        roads.push([line, last]);
+        if (!wanted.has(metadata[0])) continue;
+        for (let i = 1; i <= last; i += 2) {
+            const lat = line[i], lon = meridian(line[i + 1]);
+            let column = vertices.get(lon);
+            if (!column) vertices.set(lon, column = new Map());
+            if (!column.has(lat)) column.set(lat, {});
+        }
+    }
+    const candidates = [];
+    for (const [line, last] of roads) for (const i of [1, last]) {
+        const lat = line[i], lon = line[i + 1], group = find(lat, lon);
+        if (!group || group.arms) continue;
+        Object.assign(group, { point: [lat, meridian(lon)], arms: [], road: line });
+        candidates.push(group);
+    }
+    if (!candidates.length) return [];
+    function addArm(group, line, i, next) {
+        if (group.arms.length >= 3) return;
+        const east = (line[next + 1] - line[i + 1] + 540000000) % 360000000 - 180000000;
+        const dx = east * Math.cos(line[i] / 180e6 * Math.PI);
+        const dy = line[next] - line[i], length = Math.hypot(dx, dy);
+        if (length && !group.arms.some(([x, y]) => dx * x + dy * y >= length * armSeparation))
+            group.arms.push([dx / length, dy / length]);
+    }
+    for (const [line, last] of roads) for (let i = 1; i <= last; i += 2) {
+        const group = find(line[i], line[i + 1]);
+        if (!group || !group.arms || group.junction) continue;
+        if (group.road !== line) group.multiple = true;
+        if (i > 1) addArm(group, line, i, i - 2);
+        if (i < last) addArm(group, line, i, i + 2);
+        if (group.multiple && group.arms.length >= 3) group.junction = true;
+    }
+    const [lat, lon] = centre, distance = point => {
+        const dx = (point[1] - lon + 540000000) % 360000000 - 180000000;
+        return dx * dx + (point[0] - lat) ** 2;
+    };
+    return candidates.filter(group => group.junction).map(group => group.point)
+        .sort((a, b) => distance(a) - distance(b)).slice(0, maxLabelJunctions);
+}
+
+function placeStreetJunctions(names, points, crossings, vertexKey) {
+    const index = new Map(points);
+    for (const hit of crossings) index.delete(vertexKey({ mercator: world(hit.upper.points[1], 0) }));
+    if (!index.size) return names;
+    return names.map(road => {
+        if (road.shield || road.structure || !streetKinds.has(road.kind)) return road;
+        const points = new Set();
+        for (const point of road.points) {
+            const junction = index.get(vertexKey(point));
+            if (junction) points.add(junction);
+        }
+        return points.size ? Object.assign({}, road, { junctions: Array.from(points) }) : road;
+    });
+}
+
+module.exports = { levelCrossings, registeredCrossings, labelJunctions, placeStreetJunctions, maxLabelJunctions };

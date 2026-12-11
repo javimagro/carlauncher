@@ -1290,6 +1290,55 @@ test('a street name fades into a distant alternative while its placement cache s
     engine.clear();
 });
 
+test('BMW street labels prefer a clear position beside a shared junction and retain a short street name', t => {
+    const child = new EventEmitter();
+    let request;
+    child.kill = () => {};
+    child.send = value => { request = value; };
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const tile = tileId(13, 0, 0), ids = [tile];
+    const point = (latitude, longitude) => ({ latitude, longitude });
+    const main = { kind: 'local', nameKey: 'member:centro', points: [point(0, -.002), point(0, -.001), point(0, 0),
+        point(0, .001), point(0, .002)] };
+    const branch = { kind: 'local', points: [point(0, 0), point(.001, 0)] };
+    const bridge = { kind: 'collector', structure: 'bridge', points: [point(0, .001), point(.001, .001)] };
+    const parallel = { kind: 'local', points: [point(0, -.001), point(.000008, -.0019)] };
+    loader.update(ids, 0, { viewRoads: true, names: true });
+    const tiles = pack([[tile, { roads: [main, branch, bridge, parallel], terrain: [] }]], ids);
+    const { labelJunctions } = require('../../native/javi-carlab/navigation-road-crossings');
+    const hints = labelJunctions(tiles, ['member:centro'], [0, 0]);
+    assert.deepEqual(hints, [[0, 0]]);
+    child.emit('message', { seq: request.seq, tiles, version: 'v' });
+    assert.equal(loader.status(), 'ready');
+    assert.deepEqual(loader.namedRoads(ids, true), []);
+    child.emit('message', { seq: request.seq - 1, mapNames: [], labelJunctions: [[1000, 1000]], version: 'v' });
+    child.emit('message', { seq: request.seq, mapNames: [], labelJunctions: hints,
+        roadNames: [['member:centro', 'Calle del ensayo']], version: 'v' });
+    const [street] = loader.namedRoads(ids, true);
+    assert.deepEqual(street.junctions, [street.points[2]]);
+    assert.strictEqual(loader.namedRoads(ids, true)[0], street);
+    const box = { x: 0, y: 0, w: 600, h: 440 };
+    const camera = { latitude: 0, longitude: 0, zoom: 17.5, viewport: box };
+    const projection = cameraProjection(camera);
+    const engine = createMapLabels(), cv = new Recorder(600, 440), centres = [];
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) centres.push(x); };
+    engine.draw(cv, [], [], box, projection, camera.zoom, false, [], [], [street]);
+    assert.ok(centres.length === 1 && Math.abs(centres[0] - 300) > 61);
+    engine.clear();
+    centres.length = 0;
+    const narrowed = { ...street, points: [street.points[1], street.points[2], street.points[3]] };
+    const obstacles = [{ x: 0, y: 120, w: 210, h: 200 }, { x: 390, y: 120, w: 210, h: 200 }];
+    engine.draw(cv, [], [], box, projection, camera.zoom, false, obstacles, [], [narrowed]);
+    assert.ok(centres.length === 1 && Math.abs(centres[0] - 300) < 70);
+    child.emit('message', { seq: request.seq, routingRoads: [], version: 'v',
+        crossings: [{ upper: { points: [point(-.001, 0), point(0, 0), point(.001, 0)] },
+            lower: { points: [point(0, -.001), point(0, 0), point(0, .001)] } }] });
+    assert.equal(loader.namedRoads(ids, true)[0].junctions, undefined);
+    engine.clear();
+});
+
 test('a street label stays on the same straight run as the viewport moves', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const camera = { latitude: 40, longitude: -3, zoom: 17, viewport: box };

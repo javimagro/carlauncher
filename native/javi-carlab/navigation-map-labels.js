@@ -136,6 +136,28 @@ function lineCandidates(a, b, labelWidth, retained, side, offsets = [streetLabel
     return positions;
 }
 
+function streetPositionOrder(positions, junctions, width, size) {
+    if (!junctions || !positions.length) return positions.map((_, i) => i);
+    const angle = positions[0][2], cos = Math.cos(angle), sin = Math.sin(angle);
+    const halfWidth = width / 2 + 9, halfHeight = size / 2 + 8;
+    const order = [], middle = positions.length / 2;
+    // Preserve the choice of side. A clear candidate on that side comes
+    // before one over the exact junction, with the original order as fallback.
+    for (const [from, to] of [[0, middle], [middle, positions.length]]) {
+        const near = [];
+        for (let i = from; i < to; i++) {
+            const [x, y] = positions[i];
+            const covers = junctions.some(([jx, jy]) => {
+                const dx = jx - x, dy = jy - y;
+                return Math.abs(dx * cos + dy * sin) < halfWidth && Math.abs(dx * sin - dy * cos) < halfHeight;
+            });
+            (covers ? near : order).push(i);
+        }
+        order.push(...near);
+    }
+    return order;
+}
+
 function lineAlternatives(item, width, clearance) {
     const offsets = [clearance, -clearance, clearance + 6, -(clearance + 6)];
     if (!item.street || item.shield) offsets.splice(1, 0, -streetLabelOffset);
@@ -636,7 +658,7 @@ function createMapLabels() {
                     priority: 115 + Math.min(length / 32, 6), size: 15, shield });
             }
         }
-        const projections = new Map(), waterOwners = new Map();
+        const projections = new Map(), waterOwners = new Map(), junctionPixels = new Map();
         for (const street of streets) {
             const style = streetLabels[street.kind], shield = street.shield;
             if (!style) continue;
@@ -657,6 +679,10 @@ function createMapLabels() {
             const maxDeviation = shield ? 0 : Math.min(size * .45, 6);
             const placement = { maxDeviation, maxRunDeviation: maxDeviation, keepCurves: !shield,
                 anchor: projected && projected.anchor, margin: shield ? 4 : width / 2 + 8 };
+            const junctions = street.junctions && street.junctions.map(point => {
+                if (!junctionPixels.has(point)) junctionPixels.set(point, projection.screen(point));
+                return junctionPixels.get(point);
+            }).filter(Boolean);
             let weakestRun = Infinity;
             for (const { run, length, retained, nearest, curved, anchorShift } of streetSections(street.points, projection, box, minLength, placement)) {
                 const side = projected && projected.side;
@@ -665,6 +691,7 @@ function createMapLabels() {
                 candidates.push({ id: street.id, text: street.text, line: run, street: true, width, shield, size,
                     retained: shield ? retained : nearest, side, opacity,
                     curved, curveFallback: curved && retained === undefined,
+                    junctions: junctions && junctions.length ? junctions : undefined,
                     water: style.water, road: shield ? undefined : street, priority });
                 if (style.water) weakestRun = Math.min(weakestRun, priority);
             }
@@ -725,7 +752,7 @@ function createMapLabels() {
                 positions.push(...lineAlternatives(item, width, clearance));
                 clearance = 0;
             }
-            const order = positions.map((_, i) => i);
+            const order = streetPositionOrder(positions, item.junctions, width, size);
             if (offset > 0 && positions[offset]) order.unshift(order.splice(offset, 1)[0]);
             // A second side bypasses the vehicle, panels and clips. It must not
             // turn an otherwise legible group into two packed rows of names.

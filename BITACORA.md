@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Espacio para los cruces en los nombres de calles · rama local
+
+- El lector de cartografía BMW detecta las uniones de tres o más brazos que comparten un vértice exacto. Los rótulos del mapa principal prefieren dejar espacio en esas uniones y conservan la alternativa anterior cuando el encuadre es estrecho. Se excluyen puentes, túneles, pasos a distinto nivel confirmados y continuaciones casi alineadas.
+- En las tres secuencias de ensayo bajan de 2.377 a 1.490 las apariciones de rótulos dentro del margen de una unión detectada. El cálculo de la red se hace en el auxiliar NDS y la interfaz recibe un máximo de 384 puntos. Pasaron 849 pruebas, la carga con Node 8.16.2 y el contraste de diez interfaces. [Capturas, coste y alcance](MAP_RENDERING_QUALITY_TRACKER.md#espacio-de-lectura-en-cruces-a-nivel).
+
 ## Estado del tráfico del tramo activo · rama local
 
 - El resumen de BMW ahora usa los cinco estados detallados del catálogo. «Tráfico fluido» requiere confirmación explícita y cede ante demoras, cortes o un estado general más severo. Solo se muestra el aviso del tramo activado. Durante un recálculo con el mismo identificador se descartan los avisos hasta que llega el nuevo trazado.

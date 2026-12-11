@@ -24,6 +24,7 @@ const maximumZoom = 19.2;
 const buildingZoom = 16.25;
 const streetNameReadZoom = streetLabels.highway.min - labelZoomBand;
 const roadNumberReadZoom = streetLabels.highway.shieldMin - labelZoomBand;
+const labelJunctionZoom = 15.5;
 const surfaceNameZoom = Math.min(...Object.keys(surfaceLabels).map(kind => surfaceLabels[kind].min)) - labelZoomBand;
 const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
 const terrainMargin = 24;
@@ -359,7 +360,7 @@ function createBmwMap(invalidate, start) {
         streetNames() {
             if (!ready || !active || camera.zoom < roadNumberReadZoom) return [];
             const overlaps = boundsIntersection(projection, window);
-            return source.namedRoads(labelTiles).filter(road => overlaps(road.bounds));
+            return source.namedRoads(labelTiles, camera.zoom >= labelJunctionZoom).filter(road => overlaps(road.bounds));
         },
         status() {
             const available = active && ready;
