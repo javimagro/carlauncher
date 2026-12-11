@@ -43,20 +43,58 @@ function insideFrame(s, points) {
     }
 }
 
-test('the red compass tip points north when the map bearing changes', (t) => {
-    const r = rig(); t.after(() => r.ui.close()); r.ui.tiles.status = () => ({ ready: true });
-    const cv = new Recorder(1960, 520), tips = [];
-    const triangle = cv.triangle.bind(cv);
+test('the compass keeps its base fixed and both tips aligned as the map crosses north', (t) => {
+    const r = rig({ createNavigationMap: () => ({ update() {}, close() {}, draw() {}, status: () => ({ ready: true }) }) });
+    t.after(() => r.ui.close());
+    const cv = new Recorder(1960, 520), tips = [], bases = [], north = [], south = [];
+    const triangle = cv.triangle.bind(cv), card = cv.card.bind(cv);
     cv.triangle = (points, color, ...rest) => {
-        if (color === '#C52B42') tips.push(points[0]);
+        if (color === '#FFAAA0') north.push(points);
+        if (color === '#F8FDFF') south.push(points);
         return triangle(points, color, ...rest);
     };
+    cv.card = (x, y, w, h, radius, stops) => {
+        if (w === 48 && h === 48) bases.push([x, y, radius]);
+        return card(x, y, w, h, radius, stops);
+    };
     const position = { location: origin }, x = map.x + map.w - 37, y = map.y + 35;
-    for (const bearing of [0, 90, 180, 270]) {
+    for (const bearing of [0, 90, 180, 270, 359, 0]) {
         r.ui.state.camera.bearing = bearing;
         drawNavigation(cv, r.nav, position, 1, 2000, r.ui);
+        tips.push(north.at(-1)[0]);
     }
-    assert.deepEqual(tips.map(point => point.map(Math.round)), [[x, y - 14], [x - 14, y], [x, y + 14], [x + 14, y]]);
+    assert.deepEqual(tips.slice(0, 4).map(point => point.map(Math.round)),
+        [[x, y - 18], [x - 18, y], [x, y + 18], [x + 18, y]]);
+    assert(tips[4][0] > x && Math.hypot(tips[4][0] - tips[5][0], tips[4][1] - tips[5][1]) < 0.4);
+    assert.deepEqual(bases, tips.map(() => [x - 24, y - 24, 24]));
+    assert.deepEqual(north[0].slice(1), [[x - 4.25, y - 1], [x + 4.25, y - 1]]);
+    assert.deepEqual(south[0], [[x, y + 18], [x - 4.25, y + 1], [x + 4.25, y + 1]]);
+    for (let i = 0; i < tips.length; i++) {
+        assert(Math.abs(north[i][0][0] + south[i][0][0] - 2 * x) < .001);
+        assert(Math.abs(north[i][0][1] + south[i][0][1] - 2 * y) < .001);
+    }
+
+    const zoom = r.ui.state.camera.zoom;
+    r.ui.touch('down', x, y);
+    r.ui.touch('cancel', x, y);
+    assert.equal(r.ui.state.orientation, 'perspective');
+    r.ui.touch('down', x, y); r.ui.touch('up', x, y);
+    assert.equal(r.ui.state.orientation, 'heading');
+    r.ui.touch('down', x, y); r.ui.touch('up', x, y);
+    assert.equal(r.ui.state.orientation, 'north');
+    assert.equal(r.ui.state.camera.zoom, zoom);
+    r.tap('orientation');
+    assert.equal(r.ui.state.orientation, 'perspective');
+
+    const now = Date.now();
+    for (let step = 0; step < 15; step++) r.ui.update(r.nav, { ...position, heading: 359 }, true, now + step * 100);
+    assert.equal(r.ui.state.camera.bearing, 359);
+    for (let step = 15; step < 30; step++) {
+        r.ui.update(r.nav, { ...position, heading: 0 }, true, now + step * 100);
+        const bearing = r.ui.state.camera.bearing;
+        assert(bearing >= 359 || bearing === 0, 'camera turns across north through the short arc');
+    }
+    assert.equal(r.ui.state.camera.bearing, 0);
 });
 
 test('ETA shows CarLauncher actions and reads arrival time and zero battery from the BMW route', (t) => {
