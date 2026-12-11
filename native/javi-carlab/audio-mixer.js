@@ -99,7 +99,8 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         if (!/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(status)) return;
         const focusError = status.indexOf('audio-focus-') === 0;
         const recoverable = focusError ? ['lost', 'busy', 'read'].includes(reason) : temporaryOutputErrors.has(status);
-        const canRetry = recoverable && policy.media > 0 && peers.has(policy.programme) &&
+        const programme = peers.get(policy.programme);
+        const canRetry = recoverable && programme && !programme.done && !programme.drain &&
             recoveryAttempts < recoveryBackoff.length;
         failed = !canRetry;
         failedAt = clock();

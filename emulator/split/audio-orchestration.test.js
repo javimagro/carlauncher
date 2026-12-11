@@ -1237,6 +1237,62 @@ async function checkMediaRecovery(t, failDevice) {
 test('media resumes after native focus loss without replaying what arrived during backoff', t => checkMediaRecovery(t, false));
 test('media resumes after a stalled PCM helper without closing the producer or replaying old audio', t => checkMediaRecovery(t, true));
 
+test('a recoverable failure during assistant speech keeps the muted radio connected', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-voice-outage-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-voice-outage-' + randomUUID() : path.join(folder, 'a.sock');
+    const devices = [], played = [], failures = [];
+    const mixer = serve(address, { handshake: true }, () => {
+        const device = Object.assign(new EventEmitter(), { exitCode: null,
+            stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+        device.stdin.on('data', frame => played.push(frame.readInt16LE(block - 2)));
+        device.kill = () => {
+            if (device.exitCode === null) { device.exitCode = 0; setImmediate(() => device.emit('close', 0)); }
+        };
+        devices.push(device);
+        setImmediate(() => device.stdout.write('ready\n'));
+        return device;
+    }, status => failures.push(status));
+    let radio, voice;
+    t.after(async () => {
+        if (radio) radio.kill();
+        if (voice) voice.kill();
+        await mixer.close();
+        await fs.rm(folder, { recursive: true, force: true });
+    });
+    await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+    const policy = createAudioPolicy(value => mixer.update(value));
+    policy.update({ visible: true, navigation: false, assistant: true });
+    radio = createOutlet({ path: address, source: 'radio' });
+    voice = createOutlet({ path: address, source: 'assistant' });
+    let voiceStatus = '';
+    voice.stdout.on('data', bytes => { voiceStatus += bytes; });
+    await Promise.all([once(radio.stdout, 'data'), once(voice.stdout, 'data')]);
+    radio.stdin.write(pcm(-14000));
+    voice.stdin.write(pcm(9000));
+    for (let i = 0; i < 80 && !played.length; i++) await delay(15);
+    assert.deepEqual(played, [11700]);
+
+    devices[0].exitCode = 8;
+    devices[0].emit('close', 8);
+    await delay(120);
+    assert(voiceStatus.includes('failed\n'), 'the active voice is cancelled');
+    assert.deepEqual(failures, ['audio-stall']);
+    assert.equal(radio.exitCode, null, 'the muted live stream must remain connected');
+    assert.equal(devices.length, 1);
+
+    policy.update({ assistant: false });
+    radio.stdin.write(pcm(-14000));
+    await delay(160);
+    assert.equal(devices.length, 1, 'recovery observes the backoff');
+    for (let i = 0; i < 100 && played.length < 2; i++) {
+        radio.stdin.write(pcm(8000));
+        await delay(20);
+    }
+    assert.equal(devices.length, 2);
+    assert(played.length >= 2 && played.every(value => value > 0), 'only new radio samples return');
+    assert.equal(radio.exitCode, null);
+});
+
 test('native read-only observer derives calls and selected navigation sources, and ignores late reports', async () => {
     const listed = { amError: 'E_OK', listMainSources: [
         { sourceID: 993, name: 'SpeechNavigationTTSSource' },

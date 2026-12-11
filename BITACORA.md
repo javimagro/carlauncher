@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Recuperación de la radio tras un fallo de la salida de voz
+
+- Si el auxiliar PCM fallaba durante una respuesta del asistente, el mezclador cerraba la voz y también el transporte de la radio silenciada. La detección del directo para reintentar dependía de que su ganancia fuera mayor que cero.
+- El mezclador conserva el productor en directo durante un fallo recuperable, aunque esté silenciado. Cancela la respuesta interrumpida, respeta la pausa de reintento y reabre con muestras nuevas cuando el programa vuelve a estar habilitado. La regresión reproduce la pérdida del socket y comprueba su recuperación sin reconexión del productor.
+
 ## 2026-12-11 · Retirada de la prueba nativa de TDT sin aviso de fin
 
 - Si el puente recibía la retirada de la ruta sin el aviso previo de fin o error, el reproductor podía quedarse activo y seguir bloqueando al mezclador. Una retirada sin confirmar tampoco habilitaba la comprobación de ausencia de ruta mientras el trabajo seguía marcado como activo.
