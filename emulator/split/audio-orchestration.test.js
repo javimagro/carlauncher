@@ -140,7 +140,60 @@ test('two IPC PCM producers share one device and a call retires it', async (t) =
     tv.stdin.write(pcm(10000));
     await deadline(() => written.length > count);
     assert.equal(launched.length, 2);
+
+    policy.update({ assistant: true });
+    await deadline(() => launched[1].exitCode === 0);
+    const assistant = createOutlet({ path: address, source: 'assistant' });
+    t.after(() => assistant.kill());
+    await once(assistant.stdout, 'data');
+    const drained = once(assistant, 'close');
+    assistant.stdin.write(pcm(7000));
+    assistant.stdin.end();
+    const [exit] = await drained;
+    assert.equal(exit, 0);
+    assert.equal(launched.length, 3);
+    assert.equal(written.at(-1).readInt16LE(0), 7000);
 });
+
+test('the mixer sends PCM to the packaged Linux ALSA helper and releases it on a call',
+    { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        const { spawn } = require('node:child_process');
+        const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-alsa-'));
+        const address = path.join(folder, 'a.sock'), capture = path.join(folder, 'pcm.raw');
+        const config = path.join(folder, 'asound.conf');
+        await fs.writeFile(config, 'pcm.verify { type file slave.pcm { type null } file "' + capture + '" format raw }\n');
+        const helper = path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm');
+        let nativeExit;
+        const mixer = serve(address, { command: '/lib64/ld-linux-x86-64.so.2', handshake: true, args: [helper, 'verify'] },
+            (command, args, options) => {
+                const child = spawn(command, args, { ...options, env: { ...options.env, ALSA_CONFIG_PATH: config } });
+                nativeExit = once(child, 'close');
+                return child;
+            });
+        await new Promise((resolve, reject) => {
+            mixer.onError(reject);
+            mixer.start(resolve);
+        });
+        const tv = createOutlet({ path: address, source: 'tv' });
+        t.after(async () => { tv.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+        await once(tv.stdout, 'data');
+        const policy = createAudioPolicy(value => mixer.update(value));
+        policy.update({ visible: true, navigation: false });
+        const until = Date.now() + 2300;
+        let reports = '';
+        tv.stdout.on('data', bytes => { reports += bytes; });
+        while (!reports.includes('pcm ') && Date.now() < until) {
+            tv.stdin.write(pcm(12000));
+            await delay(20);
+        }
+        assert.match(reports, /pcm \d+ 0/);
+        policy.update({ call: true });
+        assert(nativeExit);
+        await nativeExit;
+        const captured = await fs.readFile(capture);
+        assert(captured.length >= block);
+        assert(captured.readInt16LE(2) > 0);
+    });
 
 test('native read-only observer derives calls and selected navigation sources, and ignores late reports', async () => {
     const listed = { amError: 'E_OK', listMainSources: [{ sourceID: 993, name: 'SpeechNavigationTTSSource' }] };

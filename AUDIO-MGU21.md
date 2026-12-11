@@ -8,7 +8,7 @@ Radio IP, TDT en directo, voz del asistente y avisos de radar comparten una sali
 | --- | --- | --- | --- |
 | Llamada entrante, activa, en espera o superposición del teléfono | Silencio. Descarta el PCM pendiente y libera la salida | Cancela el turno de voz y cierra el micrófono | Espera mientras el radar siga vigente |
 | Locución de navegación detectada | 25 % de amplitud, unos −12 dB | Cede el micrófono. La respuesta escrita sigue disponible | Espera al cierre de la ruta de locución |
-| Asistente escuchando, procesando o hablando | Silencio durante el turno | Tiene la salida y el micrófono según la fase | Espera mientras el radar siga vigente |
+| Asistente escuchando, procesando o hablando | Silencio hasta que la salida de voz termina de vaciarse | Tiene la salida y el micrófono según la fase | Espera mientras el radar siga vigente |
 | Aviso de radar en su ventana | 25 % de amplitud durante el aviso | Tiene prioridad si empieza un turno | Se mezcla en la misma salida con margen para evitar saturación |
 | Fin de una interrupción | Recuperación progresiva del nivel con los datos actuales | Disponible para el siguiente turno | Un aviso diferido caduca tras 12 s o al perder relevancia |
 
@@ -28,3 +28,5 @@ node --test --test-concurrency=1 emulator/split/audio-orchestration.test.js emul
 ```
 
 La prueba física debe cubrir una llamada sin abrir la pantalla de teléfono, instrucciones consecutivas, radar durante una instrucción, micrófono del asistente con radio o TV en reproducción y retorno de las tres interrupciones. Comprueba en particular que la ruta de locución se abre y se cierra alrededor de la voz real, la sincronía de TDT y el retorno del volumen. Para revertir, reinstala BMWLauncher y su Motor gráfico de la versión anterior como pareja.
+
+El trabajo de GitHub Actions «Build TDT runtime» tiene un modo PCM que verifica el socket Unix, el mezclador, el auxiliar empaquetado y la escritura de muestras en ALSA con un dispositivo de prueba.

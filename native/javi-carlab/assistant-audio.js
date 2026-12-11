@@ -45,7 +45,7 @@ function createAudio(options, emit, dependencies) {
         timer = setInterval(() => {
             if (finished && !bytes) {
                 function delivered() { stopOutput(); emit({ type: 'audio-status', finished: true, message: 'Respuesta entregada a la salida multimedia' }); }
-                if (options.playback.drain && sink) { clearInterval(timer); sink.drain(delivered); }
+                if ((options.playback.drain || options.playback.mix) && sink) { clearInterval(timer); sink.drain(delivered); }
                 else delivered();
                 return;
             }

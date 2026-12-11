@@ -35,6 +35,8 @@ jobs:
           python3 tools/tdt-runtime/check-pcm.py native/javi-carlab/bin/tdt-pcm
           head -c 192000 /dev/zero | /lib64/ld-linux-x86-64.so.2 native/javi-carlab/bin/tdt-pcm null > "$RUNNER_TEMP/pcm-handshake"
           grep -Fxq ready "$RUNNER_TEMP/pcm-handshake"
+      - name: Check the mixer, Unix socket and packaged helper together
+        run: BMW_TEST_PACKAGED_PCM=1 node --test emulator/split/audio-orchestration.test.js
   runtime:
     needs: pcm
     if: ${{ !inputs.pcm_only }}

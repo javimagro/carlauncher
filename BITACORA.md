@@ -6,6 +6,7 @@
 - La llamada silencia y limpia el PCM. Navegación y radar reducen los medios al 25 %. El radar que espera a una locución caduca tras doce segundos o al pasar el punto. El asistente toma prioridad sobre los medios y cede el micrófono ante una llamada o locución. TDT conserva vídeo y usa informes reales del dispositivo cuando se pueden asociar a su PCM.
 - Se cotejaron los contratos de lectura de ConnectivityAggregator y CommandControl en el catálogo 036.010.004. En Node 8.16.2, FFmpeg mezcló una muestra MP3 y el WAV de radar en una única salida de prueba, comprobó silencio de llamada y reanudó el PCM. El receptor recibió 103.680 bytes. El OAP enlazó 22 módulos con un donante sintético y el paquete del Motor contiene los cinco módulos del mezclador.
 - Pasaron 861 pruebas con `node --test --test-concurrency=1 emulator/split/*.test.js`. Queda cotejar las transiciones con llamadas e instrucciones audibles y comprobar el retorno de volumen y la sincronía de TDT en el i4. [Política, fuentes y reversión](AUDIO-MGU21.md)
+- Una respuesta escrita con voz mantiene el silencio de los medios hasta el drenaje, también después del fin de turno del proveedor. Al entrar en el asistente se retira la salida anterior para descartar el PCM de medios pendiente. Se añadieron pruebas de interrupción, cierre de salida y una captura de PCM a través del auxiliar empaquetado y ALSA en Linux.
 
 ## Ajustes · espacio entre filas y filtros POI del mapa BMW
 

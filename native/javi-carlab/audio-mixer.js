@@ -151,12 +151,12 @@ function serve(socketPath, config, launch = spawn) {
     });
     function update(value) {
         const wake = policy.output !== value.output || policy.navigation !== value.navigation || policy.assistant !== value.assistant;
-        if (policy.media > 0 && value.media === 0) resetClock();
+        const cutMedia = policy.media > 0 && value.media === 0;
         policy = value;
         mix.update(value);
         if (wake) failed = false;
+        if (cutMedia || !policy.output) retire();
         if (!policy.output) {
-            retire();
             for (const peer of peers.values()) if (peer.drain) peer.socket.end();
         }
     }

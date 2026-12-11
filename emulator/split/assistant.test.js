@@ -74,6 +74,42 @@ test('missing wrapping key or corrupted ciphertext never silently overwrites exi
     } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('a written turn keeps media muted until its voice drains or is interrupted', async t => {
+    const config = createConfig();
+    await config.update({ key: fakeKey });
+    const completions = [];
+    let receive, reportAudio;
+    const assistant = createAssistant({ config, assistantAudio: { playback: {} },
+        assistantConnect(credentials, emit) {
+            receive = emit;
+            return { send() {}, close() {} };
+        },
+        assistantAudioFactory(options, emit) {
+            reportAudio = emit;
+            return { pcm() {}, finish() { completions.push('drain'); }, close() { completions.push('close'); } };
+        }
+    }, () => {});
+    t.after(() => assistant.close());
+    await assistant.ready;
+    assistant.setVisible(true);
+    assert(assistant.submit(' lee el tiempo '));
+    receive({ type: 'ready' });
+    receive({ type: 'audio', data: 'AAAA' });
+    receive({ type: 'turn' });
+    assert(assistant.state.busy);
+    assert.deepEqual(completions, ['drain']);
+    reportAudio({ type: 'audio-status', finished: true });
+    assert.equal(assistant.state.busy, false);
+
+    assert(assistant.submit('otra consulta'));
+    receive({ type: 'audio', data: 'AAAA' });
+    receive({ type: 'turn' });
+    assert(assistant.state.busy);
+    assistant.setAudioBlocked(true);
+    assert.equal(assistant.state.busy, false);
+    assert.deepEqual(completions, ['drain', 'close', 'drain', 'close']);
+});
+
 test('tool allowlist rejects arbitrary actions and matching preserves ambiguous station names', () => {
     assert(validArguments('set_radio_station', { station: 'Onda Cero' }));
     assert(!validArguments('shell', { command: 'x' }));
