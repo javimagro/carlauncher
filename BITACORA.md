@@ -4,6 +4,7 @@
 
 - Al acabar la intervención del usuario, la sesión volvía a aceptar la salida aunque todavía llegaran mensajes de la respuesta interrumpida. El WebSocket local reproduce el audio anterior antes y después del inicio de la respuesta nueva.
 - La sesión registra el identificador de la respuesta activa y lo retira al detectar otra intervención. Audio, transcripción, herramientas y confirmaciones con otro identificador quedan descartados. El micrófono mantiene el envío y el truncado conserva el identificador del elemento de audio. [Protocolo de OpenAI Realtime](https://developers.openai.com/api/reference/resources/realtime#responsecreatedevent)
+- En `0f395f7` pasaron 165 pruebas dirigidas en Windows y 39 en el banco PCM de Linux. Ambos módulos cargaron en Node 8.16.2. Se verificaron los paquetes locales 0.2.86 y el enlace OAP con donante sintético. Sigue pendiente el ensayo audible en el i4. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48859592050)
 
 ## 2026-12-11 · Cierre tardío de una respuesta interrumpida en Gemini Live
 
