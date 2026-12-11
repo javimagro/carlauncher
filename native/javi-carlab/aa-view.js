@@ -69,18 +69,18 @@ function drawMenu(cv, ui, fraction = ui && ui.state.menu ? 1 : 0) {
     menuActions.forEach((action, index) => {
         const box = layout[action], selected = action === ui.state.source;
         const cy = box.y + box.h / 2;
-        cv.roundRect(box.x, box.y, box.w, box.h, 8, selected ? p.selected : p.ground);
-        if (action === 'close') {
-            icon(cv, 'close', box.x + box.w / 2, cy, p.text, p.ground, 0.8);
+        const close = action === 'close', radius = close ? box.w / 2 : 8;
+        cv.roundRect(box.x, box.y, box.w, box.h, radius, selected ? p.selected : close ? p.control : p.ground);
+        if (close) {
+            icon(cv, 'close', box.x + box.w / 2, cy, p.text, p.control, .72);
         } else {
-            const available = action !== 'aa' || ui.state.hasAA;
-            cv.text(modeLabels[action], box.x + 16, cy + 9, 25, available ? p.text : p.secondary);
+            cv.text(modeLabels[action], box.x + 16, cy + 9, 25, p.text);
             if (selected) {
                 const x = box.x + box.w - 30;
                 cv.polyline([[x - 7, cy], [x - 2, cy + 5], [x + 8, cy - 5]], 2.5, p.primaryText);
             }
         }
-        if (index === ui.state.menuIndex) cv.strokeRoundRect(box.x - 2, box.y - 2, box.w + 4, box.h + 4, 9, 2, p.accent);
+        if (index === ui.state.menuIndex) cv.strokeRoundRect(box.x - 2, box.y - 2, box.w + 4, box.h + 4, close ? radius + 2 : 9, 2, p.accent);
     });
     if (fraction < 1) { target.alpha(1); target.noclip(); }
 }

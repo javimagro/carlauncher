@@ -263,8 +263,9 @@ function createRadioUI(options, invalidate) {
         });
         levels.forEach((value, i) => { levels[i] = value + (targets[i] - value) * .46; }); invalidate();
     }
-    function open() {
-        if (state.mode === 'list') return;
+    function open(afterToast) {
+        if (closed || state.mode === 'list') return;
+        if (afterToast !== true && options.deferPanelOpening && options.deferPanelOpening(() => open(true))) return;
         const current = state.frame.current;
         const index = current ? rows().findIndex((s) => s.memoryKey === current.memoryKey) : -1;
         state.index = index < 0 ? 0 : index;

@@ -7,7 +7,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
 const { forecast, locality } = require('./weather-fixture');
-const { createDriveHub, width, height, cards, map, home, energyBar, viewport, dailyChart } = require('../../native/javi-carlab/drivehub-state');
+const { createDriveHub, width, height, cards, map, home, preconditioningButton, energyBar, viewport, dailyChart } = require('../../native/javi-carlab/drivehub-state');
 const { previewChannels, visibleChannels } = require('../../native/javi-carlab/tdtworld-data');
 const { createTdt } = require('../../native/javi-carlab/tdtworld');
 const { fitArea } = require('../../native/javi-carlab/layout');
@@ -190,11 +190,11 @@ test('the app uses the full default panoramic content area on iDrive 8', () => {
     const fitted = fitArea(area, width, 520);
     assert.deepEqual({ x: fitted.x, y: fitted.y, w: fitted.w, h: fitted.h }, area);
     assert.equal(map.w, 954 + 84);
-    assert.equal(energyBar.x, viewport.x);
-    assert.equal(energyBar.w, viewport.w);
+    assert.equal(energyBar.x, map.x);
+    assert.equal(energyBar.w, map.w);
     assert.equal(energyBar.h, 44);
-    assert.equal(energyBar.y - (viewport.y + viewport.h), 4);
-    assert.equal(map.y + map.h, energyBar.y + energyBar.h);
+    assert.equal(energyBar.y - (map.y + map.h), 4);
+    assert.equal(energyBar.y + energyBar.h, viewport.y + viewport.h);
 });
 
 test('FrontCCU frames from the OAP preserve rotation and all four deflections', () => {
@@ -314,6 +314,11 @@ test('Back crosses the FrontCCU transport and returns from the TDT player to the
     assert.ok(labels.has('Reproductor no disponible en este equipo'), 'starts in the TV player');
     assert.ok(!labels.has('TDTWORLD') && !labels.has('Canales'));
     assert.ok(!labels.has('Volver'));
+    gpu.emit('touch', 'down', preconditioningButton.x + 10, preconditioningButton.y + 10);
+    gpu.emit('touch', 'up', preconditioningButton.x + 10, preconditioningButton.y + 10);
+    labels = new Set();
+    t.mock.timers.tick(40);
+    assert.ok([...labels].some(label => label.includes('Esperando el estado')));
     session.controller({ knob: 20, press: 0, tilt: 10 });
     const receive = backInput(consume(session.controller));
     receive({ frontOperationButton7: 1 });

@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createProbe, report, services, tripSummary, polyline } = require('../../apps/javi_carlauncher/navegacion-bmw');
 const { consume, createNavigation, decodePolyline, routeGeometry, validate } = require('../../native/javi-carlab/navigation-model');
-const { drawNavigation, projection, actionAt, toggle, controls } = require('../../native/javi-carlab/navigation-view');
+const { drawNavigation, projection, controls } = require('../../native/javi-carlab/navigation-view');
 const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
 const { EventEmitter, once } = require('node:events');
 const net = require('node:net');
@@ -391,10 +391,7 @@ test('the route view contains no invented roads, identifies missing cartography 
     assert.ok(labels.includes('Vista de ruta · cartografía pendiente'));
     assert.ok(labels.includes('Mínimo al destino: 10%'));
     assert(!labels.includes('Datos'));
-    assert.equal(actionAt(toggle.x + 10, toggle.y + 10, false, model.snapshot(1000)), null);
-    assert.equal(actionAt(toggle.x + 10, toggle.y + 10, true, model.snapshot(1000)), 'toggle');
-    assert.equal(actionAt(controls[0].x + 10, controls[0].y + 10, true, model.snapshot(1000)), null);
-    assert.equal(actionAt(1100, 300, false, model.snapshot(1000)), null);
+    assert.ok(controls.every(box => box.x >= 0 && box.x + box.w <= 1050));
     const dateline = projection([{ latitude: 0, longitude: 179.9 }, { latitude: 0, longitude: -179.9 }], 1);
     assert.ok(dateline.points.every((p) => p.every(Number.isFinite)));
 });
@@ -410,7 +407,8 @@ test('map controls use completed taps, preserve DriveHub input and cancel a gest
     try {
         session.show(true); gpu.emit('ready', {}, { touch: true });
         const initial = gpu.frames[0];
-        const x = toggle.x + 5, y = toggle.y + 5;
+        const { map } = require('../../native/javi-carlab/drivehub-state');
+        const x = map.x + map.w - 181, y = map.y + 15;
         gpu.emit('touch', 'down', x, y); gpu.emit('state', { onScreen: false });
         gpu.emit('state', { onScreen: true }); gpu.emit('touch', 'up', x, y);
         t.mock.timers.tick(33);

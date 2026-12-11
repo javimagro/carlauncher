@@ -1205,7 +1205,7 @@ test('following speed changes only secondary detail at a fixed scale and manual 
     ui.state.camera.zoom = 16.72;
     const box = viewport(ui.state), projection = cameraProjection(ui.state.camera);
     const point = (x, y) => geo(...projection.toWorld([box.x + x, box.y + y]), ui.state.camera.zoom);
-    for (const [id, kind, y, shield] of [['Calle cercana', 'local', 151, false], ['AP-7', 'highway', 375, true]])
+    for (const [id, kind, y, shield] of [['Calle cercana', 'local', 151, false], ['AP-7', 'highway', Math.round(box.h * .91), true]])
         streets.push({ id, text: id, kind, shield, points: [point(570, y), point(870, y)] });
     places.push({ id: 'parking', name: 'Aparcamiento', category: 11040, ...point(595, 225) },
         { id: 'charge', name: 'Cargador', category: 13000, ...point(760, 225) },

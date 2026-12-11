@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## Barra inferior bajo el mapa · revisión local de 0.2.85
+
+- «Mueve la barra a la derecha y ajusta el mapa del cuadro» (659b9fa) seguía definiendo la posición publicada. El cambio posterior a la izquierda estaba en la copia de diseño. Se recupera en el panel central la barra con batería, autonomía, Inicio, precalentamiento y ajustes. Las tarjetas derechas vuelven a ocupar toda su altura.
+- Se recuperaron el selector con cierre circular, la espera animada al seleccionar AA sin adaptador, el fundido del aviso antes de abrir un panel y el desplazamiento de Datos del coche con letra mayor y acceso por Ajustes.
+- Con la barra en el panel izquierdo, la altura útil del mapa es 468 o 520 px. El tamaño de los botones de guiado se limita al espacio disponible sobre la llegada. En la variante baja, la burbuja de retención se aparta del radar y de la flecha del coche cuando coinciden los avisos. Los rótulos usan la misma posición.
+- Verificación con Node 8.16.2, pruebas de ambos perfiles y captura del simulador con la barra debajo del mapa. La captura usa el simulador sin conexión al coche. Queda comprobar en el i4 el tamaño de la proyección y la disposición que negocia Android Auto.
+
 ## Tiempo · iconos del cuadro y continuidad del pronóstico
 
 - Al cruzar de municipio aparecía «Anterior» delante de la localidad. A los veinte minutos el motor dejaba de mostrar el último pronóstico. El arranque requería una posición GPS cercana para restaurarlo.

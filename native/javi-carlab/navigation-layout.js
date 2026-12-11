@@ -57,14 +57,22 @@ function eta() {
     const h = 150;
     return { x: toolbarLeft + 3.6, y: map.y + map.h - 16 - h, w: 334, h };
 }
-function etaTraffic() {
-    const card = eta();
-    return { x: card.x + card.w - 121, y: card.y - 99, w: 228, h: 122 };
+function etaTraffic(radar, vehicle) {
+    const card = eta(), box = { x: card.x + card.w - 121, y: card.y - 99, w: 228, h: 122 };
+    const overlaps = other => other && other.x < box.x + box.w + 6 && other.x + other.w + 6 > box.x &&
+        other.y < box.y + box.h + 12 && other.y + other.h > box.y;
+    if (overlaps(radar)) {
+        box.x = radar.x + radar.w + 12;
+        if (overlaps(vehicle)) box.x = Math.min(map.x + map.w - box.w - 12, vehicle.x + vehicle.w + 12);
+    }
+    return box;
 }
 function toolbar(guiding) {
-    const compact = guiding && toolbarTop + 5 * 62 + 60 + 8 > eta().y;
-    return { x: toolbarLeft + (compact ? 3 : 0), y: toolbarTop, size: compact ? 54 : 60,
-        step: compact ? 55 : 62, inset: compact ? .6 : 3.6 };
+    const buttons = 6, room = eta().y - toolbarTop - 8;
+    const compact = guiding && buttons * 62 - 2 > room;
+    const step = compact ? Math.min(55, Math.floor(room / buttons)) : 62;
+    return { x: toolbarLeft + (compact ? 3 : 0), y: toolbarTop, size: step - (compact ? 1 : 2),
+        step, inset: compact ? .6 : 3.6 };
 }
 function upperStack(state, nav) {
     const { x, y } = panel(state), count = nav.state !== 'active' ? (state.quickDestinations || []).length : 0;
