@@ -677,7 +677,12 @@ async function verifyAssistantHandoff(t, programme) {
     clearInterval(liveMedia);
     assert.match(assistant.state.audio, /entregada a la salida multimedia/);
     const speech = await recorded(1);
-    assert(hasSamples(speech, value => value > 8000), 'FFmpeg voice reaches ALSA');
+    assert(speech.length >= 24 * block, 'ALSA receives the half-second response');
+    // Mono-to-stereo conversion can attenuate each channel.
+    const left = speech.readInt16LE(10 * block);
+    const right = speech.readInt16LE(10 * block + 2);
+    assert(left > 4000 && right > 4000, 'FFmpeg voice reaches both ALSA channels at ' + left + ' and ' + right);
+    assert(Math.abs(left - right) <= 1, 'mono voice is present in both channels');
     assert(!hasSamples(speech, value => value < -12000), 'the live programme is quiet throughout the response');
 
     await waitFor(async () => {
