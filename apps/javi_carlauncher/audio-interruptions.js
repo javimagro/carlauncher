@@ -98,9 +98,21 @@ function observeInterruptions(builders, emit) {
         return discover.then(() => proxy.getListMainConnections({})).then(result => ok(result) ? result.listConnections : null);
     }
 
+    function start(create) {
+        let retry;
+        function attempt() {
+            if (closed) return;
+            create().catch(() => {
+                if (!closed) retry = setTimeout(attempt, 2000);
+            });
+        }
+        cleanup.push(() => clearTimeout(retry));
+        attempt();
+    }
+
     const heartbeat = setInterval(publish, 750);
-    safe(() => watch(telephony, 'aggregatedCallState', 'call', proxy => proxy.aggregatedCallState.getValue(), callState));
-    safe(() => watch(command, 'listOfMainConnections', 'navigation', navigation, list => navigationState(list, navIds)));
+    start(() => watch(telephony, 'aggregatedCallState', 'call', proxy => proxy.aggregatedCallState.getValue(), callState));
+    start(() => watch(command, 'listOfMainConnections', 'navigation', navigation, list => navigationState(list, navIds)));
     return {
         close() {
             if (closed) return Promise.resolve();

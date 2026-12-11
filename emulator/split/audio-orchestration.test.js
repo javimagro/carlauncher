@@ -107,14 +107,19 @@ test('two IPC PCM producers share one device and a call retires it', async (t) =
         }
         assert(predicate());
     };
+    const tv = createOutlet({ path: address, source: 'tv' });
+    const tvReady = once(tv.stdout, 'data');
+    let radar;
+    t.after(async () => { tv.kill(); if (radar) radar.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    // The automatic radio/TV session may start while the service forks its
+    // audio worker. A transient missing socket must not kill the programme.
+    await delay(120);
     await new Promise((resolve, reject) => {
         mixer.onError(reject);
         mixer.start(resolve);
     });
-    const tv = createOutlet({ path: address, source: 'tv' });
-    const radar = createOutlet({ path: address, source: 'radar' });
-    t.after(async () => { tv.kill(); radar.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
-    await Promise.all([once(tv.stdout, 'data'), once(radar.stdout, 'data')]);
+    radar = createOutlet({ path: address, source: 'radar' });
+    await Promise.all([tvReady, once(radar.stdout, 'data')]);
     let timing = '';
     tv.stdout.on('data', bytes => { timing += bytes.toString(); });
     policy.update({ visible: true, navigation: false });
@@ -212,4 +217,23 @@ test('native navigation interrupts an active assistant microphone and prevents a
     assert(assistant.toggleVoice());
     event({ type: 'ready' });
     assert.equal(started, 2);
+});
+
+test('a late native reporter retries availability and stop cancels the subscription retry', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 10000 });
+    let calls = 0;
+    const valid = { async getValue() { return 0; }, async subscribe() { return 1; }, async unsubscribe() {} };
+    const observer = observeInterruptions({ async buildAndInitTypedProxy(name) {
+        if (!name.endsWith('.ConnectivityAggregator')) throw new Error('test no navigation source');
+        if (++calls === 1) throw new Error('temporarily unavailable');
+        return { aggregatedCallState: valid, shutdown() {} };
+    } }, () => {});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls, 1);
+    t.mock.timers.tick(2000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls, 2);
+    await observer.close();
+    t.mock.timers.tick(5000);
+    assert.equal(calls, 2);
 });

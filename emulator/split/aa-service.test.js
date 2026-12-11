@@ -10,7 +10,8 @@ const homeContext = require('../../native/javi-carlab/home-context');
 
 async function exerciseService(homeResult) {
     const menu = 'ok 1 11 0 0 0', launcher = 'ok 200 1000 0 0 0', aa = 'ok 1 50 0 0 0';
-    const commands = [], exits = [], timers = new Map();
+    const commands = [], exits = [], timers = new Map(), audioRoles = [], audioObservations = [];
+    let closeMixer = 0, receiveAudio;
     const frame = { id: 7 }, leases = new Map(), controllerEvents = [], passiveSamples = [];
     let context = menu, adapter, terminate, playerChanged, receive, disconnected, setAAList, dismissLayer, expireLayer;
     let recovering = false, deferContext, resumeContext, setCamera, expireCamera, renderer;
@@ -26,6 +27,17 @@ async function exerciseService(homeResult) {
     const modules = {
         path,
         './tdt-trace': { createTrace: () => noop },
+        './audio-orchestrator': { createAudioOrchestrator(base, config) {
+            assert.equal(base, '/run/javi-carlab');
+            return {
+                outlet(source, playback) {
+                    assert.equal(playback.command, config.command);
+                    audioRoles.push(source);
+                    return playback;
+                },
+                close() { closeMixer++; }
+            };
+        } },
         './tdt-bmw-bridge': { createBridge: () => ({ stop: noop }) },
         './controller-lease.js': Object.assign({}, controllerLease, {
             createLease(file) {
@@ -90,11 +102,13 @@ async function exerciseService(homeResult) {
                 }, setHome: noop, setController: noop,
                 controller: event => controllerEvents.push(event),
                 trackController: event => passiveSamples.push(event),
+                audioInterruptions: value => audioObservations.push(value),
                 close() { options.onCaptureScreen(false); return options.aa.close(); }
             };
         },
         './controller-input.js': { listen(file, fn, warn, consume, closed) {
             if (file.endsWith('/controller.sock')) { receive = fn; disconnected = closed; }
+            if (file.endsWith('/audio.sock')) receiveAudio = fn;
             return { close: noop, setOwner: noop };
         } },
         './hmi.js': () => async command => {
@@ -119,6 +133,10 @@ async function exerciseService(homeResult) {
         setInterval: (fn, ms) => { if (ms === 200) heartbeat = fn; }, clearInterval: noop
     }, { filename: file });
     await turn();
+    assert.deepEqual(audioRoles, ['radio', 'assistant', 'radar', 'tv']);
+    const signal = { state: 'interruptions', call: true, navigation: false };
+    receiveAudio(signal);
+    assert.deepEqual(audioObservations, [signal]);
     context = launcher;
     await tick(); await tick(); await tick();
     assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50']);
@@ -283,6 +301,7 @@ async function exerciseService(homeResult) {
         ['open 1 50', 'open 200 1000', 'open 1 50', 'open 200 1000', 'open 1 50',
             'open 1 50', 'open 200 1000']);
     assert.deepEqual(exits, [0]);
+    assert.equal(closeMixer, 1);
     assert.equal(timers.size, 0);
 }
 
