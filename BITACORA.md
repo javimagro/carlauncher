@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · espacio de los avisos y selección de puntos
+
+- Los rótulos tenían en cuenta el radar y la retención, pero se seguían colocando iconos con toque activo debajo de esos avisos. El mapa comparte ahora los límites de los avisos, sus sombras y los controles entre rótulos, iconos y toque.
+- Al integrar `main` se conservaron los filtros de puntos. Biblioteca y centro cultural tienen su propio interruptor. Una coincidencia inequívoca hereda el filtro de su categoría y una ficha distinta conserva su identidad aunque comparta coordenadas. [Regresión y capturas](MAP_RENDERING_QUALITY_TRACKER.md#espacio-de-los-avisos-sobre-el-mapa).
+
 ## Mapa principal · ficha BMW y continuidad del icono
 
 - La respuesta de puntos próximos de BMW podía sustituir un punto NDS por un icono genérico, desplazarlo o suprimir un lugar distinto por cercanía. Solo se combinan coincidencias únicas de nombre, tipo y posición. El punto conserva su dibujo y abre la ficha BMW si dispone de ella.

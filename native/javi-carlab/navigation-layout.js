@@ -59,6 +59,17 @@ function etaTraffic() {
     const card = eta();
     return { x: card.x + card.w - 121, y: card.y - 99, w: 228, h: 122 };
 }
+function etaTrafficBounds() {
+    const badge = etaTraffic();
+    return { x: badge.x - 6, y: badge.y, w: badge.w + 12, h: badge.h + 12 };
+}
+function recenter(state, nav) {
+    const view = viewport(state), right = view.x + view.w;
+    const guiding = nav.state === 'active', arrival = eta();
+    const left = guiding ? arrival.x + arrival.w : view.x;
+    const x = guiding && state.follow && nav.currentRoad ? right - 140 : (left + right) / 2 - 70;
+    return { x, y: map.y + map.h - 62, w: 140, h: 44 };
+}
 function toolbar(guiding) {
     const compact = guiding && toolbarTop + 5 * 62 + 60 + 8 > eta().y;
     return { x: toolbarLeft + (compact ? 3 : 0), y: toolbarTop, size: compact ? 54 : 60,
@@ -70,6 +81,18 @@ function upperStack(state, nav) {
         count ? destinationsTop + count * destinationRow + destinationsPadding : searchHeight;
     return { x, y, w: searchWidth, h };
 }
+function mapOverlays(state, nav = state.nav || {}) {
+    const overlays = [];
+    if (state.panel === 'none') {
+        overlays.push(upperStack(state, nav));
+        if (nav.state === 'active') {
+            overlays.push(eta());
+            if (nav.traffic) overlays.push(etaTrafficBounds());
+        }
+    }
+    if (state.keyboard) overlays.push(keyboardBounds());
+    return overlays;
+}
 function pageSize(state) { return state.panel === 'route' ? 3 : state.panel === 'search' && state.searchKind === 'chargers' ? 2 : 4; }
 function listBounds(state) {
     const b = panel(state);
@@ -80,6 +103,6 @@ function visibleResults(state) {
     const offset = Math.max(0, Math.min(state.offset, Math.max(0, list.length - pageSize(state))));
     return list.slice(offset, offset + pageSize(state)).map((item, i) => Object.assign({ number: offset + i + 1 }, item));
 }
-module.exports = { panel, viewport, keyboardBounds, eta, etaTraffic, toolbar, upperStack, pageSize, listBounds, visibleResults, searchWidth,
+module.exports = { panel, viewport, keyboardBounds, eta, etaTraffic, etaTrafficBounds, recenter, mapOverlays, toolbar, upperStack, pageSize, listBounds, visibleResults, searchWidth,
     searchHeight, destinationsTop, destinationRow, destinationsPadding, maneuverHeight,
     settingsItems, settingsBounds, settingsScroll, settingsHeight, minimumPowers, powerAction, powerRows };

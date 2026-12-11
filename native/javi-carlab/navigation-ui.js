@@ -54,7 +54,7 @@ function createNavigationUI(options, invalidate) {
     let closeWrite, finishClose;
     const savedPreferences = {};
     let presentRequest = 0, cameraSignature = '', cameraRoute, manualPanelCamera = false;
-    let zoomMotion, centerMotion, mapWaitSince;
+    let zoomMotion, centerMotion, mapWaitSince, drawnOverlays;
     let pictureKey, pictureOwner, pictureIndex = 0;
     const drawerMotion = panelMotion(280), retiredPictures = new Set();
     let viewHeading = 0, manualHeading = 0, viewPitch = streetPitch, viewAt, movingView = false, autoScale = true, acceptedSpeed;
@@ -606,8 +606,13 @@ function createNavigationUI(options, invalidate) {
         }
     }
     function actionAt(x, y) {
-        const b = state.buttons.concat(tiles.status().ready || state.panel === 'route' ? scene.hits(state, tiles.localPois && tiles.localPois()) : []).find((button) => !button.disabled && contains(button, x, y));
-        return b && b.id;
+        const button = state.buttons.find(item => !item.disabled && contains(item, x, y));
+        if (button) return button.id;
+        if (!tiles.status().ready && state.panel !== 'route') return;
+        const overlays = drawnOverlays && drawnOverlays.panel === state.panel && drawnOverlays.keyboard === state.keyboard ?
+            drawnOverlays.bounds : undefined;
+        const point = scene.hits(state, tiles.localPois && tiles.localPois(), overlays).find(item => contains(item, x, y));
+        return point && point.id;
     }
     function controller(event) {
         if (state.panel === 'none' || event.knob === 65535 || event.press === 15 && event.tilt === 15) return;
@@ -655,6 +660,7 @@ function createNavigationUI(options, invalidate) {
     const mapLabels = require('./navigation-map-labels').createMapLabels();
     const api = {
         state, tiles, routeLayer, mapLabels, activate, controller, syncCamera, setGuidanceSetting,
+        setMapOverlays(bounds) { drawnOverlays = { bounds, panel: state.panel, keyboard: state.keyboard }; },
         commandReceipt(receipt) {
             if (receipt.status === 'accepted') {
                 if (receipt.request === pending && receipt.request !== acceptedRequest) {
@@ -725,6 +731,7 @@ function createNavigationUI(options, invalidate) {
             }
             if (!visible || !nav.points.length && !nav.preview) routeLayer.clear();
             if (!visible) {
+                drawnOverlays = undefined;
                 mapLabels.clear(); zoomMotion = centerMotion = mapWaitSince = acceptedSpeed = undefined;
                 drawerMotion.reset(); prunePictures(); positionMotion.reset(); deadReckoning.reset(); state.drivingDetailReduction = 0;
             }
@@ -892,6 +899,7 @@ function createNavigationUI(options, invalidate) {
             releaseDetail(); releasePoint(); clearPicture();
             routeLayer.clear(); mapLabels.clear();
             zoomMotion = centerMotion = mapWaitSince = undefined;
+            drawnOverlays = undefined;
             movingView = false; viewAt = acceptedSpeed = undefined; state.drivingDetailReduction = 0;
             positionMotion.reset(); manualPanelCamera = false;
             gesture = null; knob = undefined; press = false; tilt = undefined; state.assistantEditor = null;

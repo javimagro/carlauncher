@@ -32,9 +32,9 @@ function currentRoadLabel(cv, road, car, markerScale, traffic) {
         label = label.replace(/…$/, '').slice(0, -1) + '…';
     const width = Math.min(limit, Math.ceil(cv.textWidth(label, font, roadFont)) + pad * 2);
     if (traffic) {
-        const badge = layout.etaTraffic(), shadowBottom = badge.y + badge.h + 12;
-        if (top < shadowBottom && top + height > badge.y && x - width / 2 < badge.x + badge.w + 6 &&
-            x + width / 2 > badge.x - 6) top = Math.min(bottom, shadowBottom + 6);
+        const badge = layout.etaTrafficBounds(), shadowBottom = badge.y + badge.h;
+        if (top < shadowBottom && top + height > badge.y && x - width / 2 < badge.x + badge.w &&
+            x + width / 2 > badge.x) top = Math.min(bottom, shadowBottom + 6);
     }
     return { x: x - width / 2, y: top, w: width, h: height, label, font };
 }
@@ -116,14 +116,19 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
         const overview = s.panel === 'route' && route.length > 0;
         const guiding = nav.state === 'active' && s.panel === 'none';
         const position = s.mapLocation || vehicle.location;
+        const overlays = layout.mapOverlays(s, nav);
+        if (radarBox) overlays.push(radarBox);
+        if (s.panel === 'none' && status.ready && ui.canRecenter()) overlays.push(layout.recenter(s, nav));
         let routePixels, currentRoad;
         if (s.camera && (status.ready || s.panel === 'route' || guiding && route.length)) {
             const box = layout.viewport(s);
             const view = mapDrawing.cameraProjection(s.camera);
             const car = s.panel === 'none' && position && view.screen(s.visualLocation || position);
             const markerScale = navigationMarkerScale(s.orientation), radius = 32 * markerScale;
-            if (guiding && s.follow && nav.currentRoad && car)
+            if (guiding && s.follow && nav.currentRoad && car) {
                 currentRoad = currentRoadLabel(cv, nav.currentRoad, car, markerScale, nav.traffic);
+                if (currentRoad) overlays.push(currentRoad);
+            }
             if (route.length && !(s.panel === 'search' && !s.keyboard) && s.panel !== 'detail') {
                 const routeClip = guiding ? map : box;
                 cv.clip(routeClip.x, routeClip.y, routeClip.w, routeClip.h);
@@ -131,28 +136,14 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                 cv.noclip();
             }
             cv.clip(box.x, box.y, box.w, box.h);
-            const markers = scene.placedMarkers(s, view.screen, ui.tiles.localPois && ui.tiles.localPois());
+            const markers = scene.placedMarkers(s, view.screen, ui.tiles.localPois && ui.tiles.localPois(), overlays);
             if (status.ready && ui.mapLabels) {
                 const obstacles = markers.map(({ marker, x, y, lifted }) => {
                     const top = lifted ? 54 : marker.glyph === 'motorway-exit' ? scene.motorwayExitHeight : 24;
                     return { x: x - 24, y: y - top, w: 48, h: lifted ? 62 : top + 24 };
                 });
-                if (s.panel === 'none') {
-                    const eta = layout.eta();
-                    obstacles.push(layout.upperStack(s, nav));
-                    if (guiding) {
-                        obstacles.push(eta);
-                        if (nav.traffic) {
-                            const badge = layout.etaTraffic();
-                            obstacles.push({ x: badge.x - 6, y: badge.y, w: badge.w + 12, h: badge.h + 12 });
-                        }
-                        if (currentRoad) obstacles.push(currentRoad);
-                    }
-                    if (ui.canRecenter()) obstacles.push({ x: box.x + box.w / 2 - 100, y: box.y + box.h - 30, w: 200, h: 82 });
-                    if (car) obstacles.push({ x: car[0] - radius, y: car[1] - radius, w: radius * 2, h: radius * 2 });
-                }
-                if (s.keyboard) obstacles.push(layout.keyboardBounds());
-                if (radarBox) obstacles.push(radarBox);
+                obstacles.push(...overlays);
+                if (car) obstacles.push({ x: car[0] - radius, y: car[1] - radius, w: radius * 2, h: radius * 2 });
                 const following = guiding && s.follow;
                 const streets = ui.tiles.streetNames ? ui.tiles.streetNames() : [];
                 const roads = following ? ui.mapLabels.guidance(route, vehicle.location, nav, streets) : [];
@@ -171,6 +162,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                     markerScale, s.positionEstimated);
             cv.noclip();
         }
+        if (ui.setMapOverlays) ui.setMapOverlays(overlays);
         const lostGps = status.ready && !position && s.follow && s.panel === 'none';
         const waiting = ui.mapWaitElapsed(now, status);
         const showingRoute = routePixels && routePixels.segments.length > 0;

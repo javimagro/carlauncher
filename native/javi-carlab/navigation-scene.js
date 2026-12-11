@@ -2,7 +2,7 @@
 
 const layout = require('./navigation-layout');
 const { navigationMarkerScale } = require('./navigation-vehicle-marker');
-const { fit, project } = require('./navigation-map');
+const { fit, cameraProjection } = require('./navigation-map');
 const { localPoiStyle, localPoiFilter, poiVisible, mapPoiQueryZoom } = require('./map-style');
 const { distance } = require('./navigation-model');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
@@ -189,16 +189,13 @@ function localMarker(result, style = localPoiStyle(result)) {
     return Object.assign({ kind: poiKinds[style.type], glyph: style.glyph, categoryLabel: style.label,
         priority: style.priority, ambient: true, action: 'local-poi:' + result.id }, result);
 }
-function placedMarkers(s, screen, localPois) {
+function markerTop(marker, lifted) {
+    return lifted ? 52 : marker.glyph === 'motorway-exit' ? motorwayExitHeight : 22;
+}
+function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
     const box = layout.viewport(s), placed = [], raised = [];
     const vehicle = s.panel === 'none' && s.visualLocation ? screen(s.visualLocation) : null;
     const markerScale = navigationMarkerScale(s.orientation);
-    const panel = layout.panel(s), eta = layout.eta();
-    const ambientObstacles = s.nav && s.nav.state === 'active' ? [eta] : [];
-    if (!s.nav || s.nav.state !== 'active' || !s.nav.instruction) {
-        ambientObstacles.push({ x: panel.x, y: panel.y, w: layout.searchWidth,
-            h: 52 + (s.quickDestinations || []).length * 51 });
-    } else ambientObstacles.push({ x: panel.x, y: panel.y, w: layout.searchWidth, h: 88 });
     let ambient = 0;
     const perGlyph = new Map();
     const numberedExits = new Set();
@@ -212,12 +209,14 @@ function placedMarkers(s, screen, localPois) {
         let x = anchorX;
         const exit = marker.glyph === 'motorway-exit';
         const lifted = !exit && s.camera.perspective && (marker.ambient || ['charge', 'parking'].includes(marker.kind)) && y >= box.y + 52;
+        const top = markerTop(marker, lifted);
+        const covered = x => overlays.some(o => x + 22 > o.x && x - 22 < o.x + o.w &&
+            y + 22 > o.y && y - top < o.y + o.h);
         const glyphCount = perGlyph.get(marker.glyph) || 0;
         if (marker.ambient) {
             if (ambient >= 12 || marker.category && glyphCount >= 3 || y < box.y + 54) continue;
             if (exit && marker.exitNumber && numberedExits.has(marker.name)) continue;
-            const clear = x => inside(x) && !ambientObstacles.some(o => x + 20 > o.x && x - 20 < o.x + o.w &&
-                y + 20 > o.y && y - (lifted ? 48 : exit ? motorwayExitHeight : 20) < o.y + o.h) &&
+            const clear = x => inside(x) && !covered(x) &&
                 !(vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale) &&
                 !placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54);
             if (!clear(x)) {
@@ -226,7 +225,7 @@ function placedMarkers(s, screen, localPois) {
                 if (offset === undefined) continue;
                 x += offset;
             }
-        }
+        } else if (covered(x)) continue;
         if (lifted && raised.some(p => Math.abs(x - p[0]) < 40 && Math.abs(y - p[1]) < 42)) continue;
         if (marker.ambient) ambient++;
         if (marker.category) perGlyph.set(marker.glyph, glyphCount + 1);
@@ -238,12 +237,12 @@ function placedMarkers(s, screen, localPois) {
     }
     return placed;
 }
-function hits(s, localPois) {
+function hits(s, localPois, overlays) {
     if (!s.camera) return [];
-    return placedMarkers(s, marker => project(marker, s.camera), localPois)
+    return placedMarkers(s, cameraProjection(s.camera).screen, localPois, overlays)
         .filter(p => p.marker.action && (p.marker.opacity === undefined || p.marker.opacity >= .35))
         .map(({ marker, x, y, lifted }) => {
-            const top = lifted ? 52 : marker.glyph === 'motorway-exit' ? motorwayExitHeight : 22;
+            const top = markerTop(marker, lifted);
             return { id: s.panel === 'route' ? 'marker:' + marker.action : marker.action, x: x - 22, y: y - top, w: 44, h: top + 22 };
         });
 }

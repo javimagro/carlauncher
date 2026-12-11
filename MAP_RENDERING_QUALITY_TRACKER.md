@@ -3864,3 +3864,42 @@ La ficha en el simulador verifica el envío de la orden con el ID
 correcto. Pasaron 892 pruebas y la verificación de sintaxis y carga
 de los dos módulos instalados con Node 8.16.2. Queda observar nombres
 y coordenadas entregados por el servicio del i4 en uso real.
+
+### Espacio de los avisos sobre el mapa
+
+La rama se sincronizó con `main` en `ce25725`. Los filtros nuevos
+reutilizan la coincidencia entre NDS y OAP por nombre, familia y posición.
+La ficha genérica de un punto identificado respeta el interruptor de su
+categoría. Los identificadores OAP distinguen fichas diferentes aunque
+sus coordenadas publicadas coincidan.
+
+Antes la vista de rótulos reservaba las sombras del radar y de la
+retención, pero el cálculo de iconos y de toque usaba solo la tarjeta
+de llegada y una estimación del bloque de búsqueda o de maniobra.
+Con ambos avisos visibles, la regresión encontró dos cargadores
+colocados detrás de ellos. El navegador usa el mismo conjunto de
+rectángulos para colocar los rótulos y los iconos y para resolver el
+toque. Incluye la posición del botón Centrar que dibuja el panel y el
+rótulo de la calle actual. Los límites de la tarjeta y los círculos
+flotantes del radar se reservan durante su animación.
+
+La prueba verifica que tocar sobre cualquiera de los dos avisos no
+abra una ficha, que el punto libre siga seleccionable y que el
+cargador vuelva a responder al retirar el radar. Se ejecutó en los
+perfiles de 1960 × 520 y 1960 × 572 del simulador.
+
+Con el lector y la cartografía BMW de Ondara, la captura de referencia
+dejaba recortados el icono del cargador y el del auditorio. El cambio
+reserva ese espacio y mantiene el icono del auditorio 52 px a la
+derecha de su ancla. Se recupera el cargador al retirar el radar.
+Los tres iconos originales reaparecen en sus posiciones al retirar
+ambos avisos. Se inspeccionaron las capturas `avisos-poi-antes-activo-dia.png`,
+`avisos-poi-despues-activo-dia.png` y la variante nocturna del directorio
+local de previsualizaciones. Los avisos y la maniobra eran datos de
+ensayo. Queda comprobar la composición y el toque en el i4.
+
+La suite secuencial de `emulator/split` superó 896 de 897 pruebas.
+El arranque del proceso de la prueba de pantalla alta agotó su plazo
+en esa pasada. La misma prueba pasó al ejecutarla sola con las
+opciones originales, en 3,94 s. Los seis módulos comprobados cargan
+con Node 8.16.2.

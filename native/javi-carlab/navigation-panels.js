@@ -482,12 +482,8 @@ function controls(cv, ui, nav, now = Date.now(), part) {
             if (nav.state !== 'active') destinationRows(s.quickDestinations, searchWidth);
         }
         if (ready && ui.canRecenter()) {
-            const view = layout.viewport(s);
-            const left = nav.state === 'active' ? layout.eta().x + layout.eta().w : view.x;
-            const followingRoad = nav.state === 'active' && s.follow && nav.currentRoad;
-            const cx = followingRoad ? view.x + view.w - 70 : (left + view.x + view.w) / 2;
-            const bottom = map.y + map.h - 18;
-            button('center', 'Centrar', cx - 70, bottom - 44, 140, 44, { size: 19 });
+            const box = layout.recenter(s, nav);
+            button('center', 'Centrar', box.x, box.y, box.w, box.h, { size: 19 });
         }
         if (nav.state === 'active') {
             const turn = nav.instruction;

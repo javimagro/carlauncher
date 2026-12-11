@@ -1252,6 +1252,45 @@ test('a long street name stays visible under the car beside the floating traffic
     assert(street[1] - 23 > badge.y + badge.h + 12);
 });
 
+test('BMW alerts reserve their visible space for marker drawing and touch until the radar is gone', t => {
+    const navLayout = require('../../native/javi-carlab/navigation-layout');
+    const { bmwBox, bmwRadarBounds } = require('../../native/javi-carlab/road-alert-view');
+    const places = [];
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }), localPois: () => places }) }, () => {});
+    t.after(() => ui.close());
+    ui.state.orientation = 'heading';
+    const vehicle = { location, speed: 0 };
+    const active = { ...nav, state: 'active', instruction: { kind: 'turn', metres: 250 },
+        traffic: { status: 'heavy', detail: 'queue', delaySeconds: 420 } };
+    ui.update(active, vehicle, true, 1000);
+    const alertBox = bmwBox(ui, active), badge = navLayout.etaTraffic();
+    const radar = [alertBox.x + 169, alertBox.y + 64];
+    const traffic = [badge.x + 135, badge.y + 49];
+    const free = [map.x + 816, map.y + 226];
+    const projection = cameraProjection(ui.state.camera);
+    for (const [id, point] of [['radar', radar], ['traffic', traffic], ['free', free]]) {
+        places.push({ ...geo(...projection.toWorld(point), ui.state.camera.zoom),
+            name: 'Cargador ' + id, category: 13000, id });
+    }
+    let drawn;
+    ui.mapLabels.drawFrame = (_, args) => { drawn = args.markers.map(point => point.marker.id); };
+    const frame = bounds => drawNavigation(new Recorder(1960, 572), active, vehicle, 1, 1000, ui, bounds);
+    const click = ([x, y]) => { ui.touch('down', x, y); ui.touch('up', x, y); };
+    frame(bmwRadarBounds(alertBox));
+    assert.deepEqual(drawn, ['free']);
+    click(radar);
+    click(traffic);
+    assert.equal(ui.state.panel, 'none');
+    click(free);
+    assert.equal(ui.state.pointCard.point.id, 'free');
+    ui.activate('point-back');
+    frame();
+    assert.deepEqual(drawn, ['radar', 'free']);
+    click(radar);
+    assert.equal(ui.state.pointCard.point.id, 'radar');
+});
+
 test('the main map uses BMW heading at rest, tracks without GNSS in gray and blends into the returning fix', t => {
     const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
         status: () => ({ ready: true }) }) }, () => {});
