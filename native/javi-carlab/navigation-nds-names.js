@@ -122,11 +122,22 @@ function createMapNameSource(run) {
     async function read(keys, files, version, current = () => true, regionalPlaces = false) {
         if (product !== version) { members.clear(); product = version; }
         const wanted = new Map();
+        let overview = false;
         for (const id of keys) {
-            const { level, x, y } = tileOrigin(id), factor = Math.pow(2, level - 9);
-            const parent = tileId(9, Math.floor(x / factor), Math.floor(y / factor));
-            if (!wanted.has(parent)) wanted.set(parent, []);
-            wanted.get(parent).push({ unit: 180 / Math.pow(2, level), x, y });
+            const { level, x, y } = tileOrigin(id);
+            const sectorScale = Math.pow(2, 9 - level);
+            const firstX = Math.floor(x * sectorScale), firstY = Math.floor(y * sectorScale);
+            // The name index is at level 9, including names within a level 7 tile.
+            const span = level === 7 ? 4 : 1;
+            overview = overview || level === 7;
+            const area = { unit: sectorDegrees * sectorScale, x, y };
+            for (let dy = 0; dy < span; dy++) {
+                for (let dx = 0; dx < span; dx++) {
+                    const sector = tileId(9, firstX + dx, firstY + dy);
+                    if (!wanted.has(sector)) wanted.set(sector, []);
+                    wanted.get(sector).push(area);
+                }
+            }
         }
         const names = new Map();
         for (const file of Array.from(files).slice(0, maxRegions)) {
@@ -145,7 +156,10 @@ function createMapNameSource(run) {
             if (!entry.sectors) continue;
             const parents = new Set();
             for (const sector of wanted.keys()) {
-                if (entry.sectors.has(sector)) for (const key of tileParents(sector, 3)) parents.add(key);
+                if (!entry.sectors.has(sector)) continue;
+                // Level 9 ranks only become visible past the regional overview.
+                const rank = overview ? tileParents(sector, 7)[1] : sector;
+                for (const key of tileParents(rank, 3)) parents.add(key);
             }
             const ranks = await rankedPlaces(run, file, parents, entry.ranks, current);
             if (product !== version || !current()) return [];

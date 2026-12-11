@@ -128,18 +128,23 @@ test('regional municipalities use the coarsest BMW reference and its optional po
         header.writeUInt32LE(blob.length, 4);
         return Buffer.concat([header, blob]);
     }
-    const key = tileId(9, 0, 0), city = tileId(3, 0, 0), town = tileId(7, 0, 0);
+    const key = tileId(9, 0, 0), city = tileId(3, 0, 0), town = tileId(7, 0, 0), county = tileId(5, 0, 0);
     const names = (cityName, id) => namedPoint(.08, .08, cityName, { type: 9, id, parent: 10 });
     const calls = [];
-    let active = true, replace = false, damaged = false;
+    let active = true, replace = false, damaged = false, overview = false;
     const source = createMapNameSource(async ([method, file, ...ids]) => {
         calls.push([method, file]);
         if (replace) active = false;
         if (method === 'map-names') return file === 'other.NDS' ? names('Otra ciudad', 64) :
-            Buffer.concat([names('Ciudad', 64), names('Villa', 65), names('Sin nivel', 66)]);
+            Buffer.concat([names('Ciudad', 64), names('Villa', 65), names('Sin nivel', 66),
+                namedPoint(.82, .88, 'Cabecera de comarca', { type: 9, id: 67, parent: 10 })]);
         assert.ok(ids.includes(String(city)));
         assert.ok(ids.includes(String(town)));
         if (file === 'other.NDS') return tile(city, 64, 8);
+        if (overview) {
+            assert.deepEqual(new Set(ids), new Set([city, county, town].map(String)));
+            return Buffer.concat([tile(city, 64), tile(town, 65), tile(county, 67)]);
+        }
         return Buffer.concat([tile(city, 64, 9, 0, [0x80, 0x60, 0x40]), tile(town, 65, 9, 0, [0x80, 0x60, damaged ? 1 : 0]),
             tile(key, 66, 9, 1)]);
     });
@@ -175,6 +180,24 @@ test('regional municipalities use the coarsest BMW reference and its optional po
     const slot = { x: 255, y: 157, w: 90, h: 46 };
     createMapLabels().draw(cv, neighbours, [], slot, { screen: () => [300, 180] }, 11.15, false, []);
     assert.deepEqual(drawn, [['Ciudad', 23]], 'the larger municipality has priority when both share one label slot');
+
+    replace = false;
+    active = overview = true;
+    const regional = await source([town, key], ['first.NDS'], 'overview', () => active, true);
+    assert.deepEqual(regional.map(f => [f.name, f.placeLevel]), [['Ciudad', 3], ['Villa', 7], ['Cabecera de comarca', 5]]);
+    const overviewScreen = { screen: f => [90 + regional.indexOf(f) * 170, 110] };
+    const panorama = createMapLabels();
+    drawn.length = 0;
+    panorama.draw(cv, regional, [], box, overviewScreen, 7, false, []);
+    assert.deepEqual(drawn, [['Ciudad', 25]]);
+    drawn.length = 0;
+    panorama.draw(cv, regional, [], box, overviewScreen, 8.5, false, []);
+    assert.deepEqual(drawn, [['Ciudad', 25], ['Cabecera de comarca', 23]]);
+    const populousCounty = { ...regional[2], populationClass: 4 };
+    drawn.length = 0;
+    createMapLabels().draw(cv, [regional[0], populousCounty], [], box,
+        { screen: f => f === populousCounty ? [430, 110] : [90, 110] }, 7, false, []);
+    assert.deepEqual(drawn, [['Ciudad', 25], ['Cabecera de comarca', 23]]);
 });
 
 test('a water line resolves its BMW landmark by member and ID even outside the name viewport', async () => {

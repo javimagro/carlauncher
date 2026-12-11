@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · nombres de ciudades en la vista de itinerario
+
+- La lectura regional recorre los dieciséis sectores de nombres de cada tesela de nivel 7 y adapta el zoom de los nombres según el nivel y la población de BMW. Con la cartografía E19, se revisaron las capturas de València–Murcia y Dénia–Palma en ambos temas. El lector Linux del cambio anterior verificó en QEMU el índice y la tesela BMW de nivel 7. [Escenas y controles](MAP_RENDERING_QUALITY_TRACKER.md#nombres-regionales-a-escala-de-itinerario).
+
 ## Mapa principal · fondo cartográfico en itinerarios largos
 
 - El encuadre de Madrid–Dénia y València–Murcia llega a zoom 7, por debajo del antiguo mínimo de lectura. El navegador principal carga ahora red viaria y terreno BMD de nivel 7, con detalle de nivel 9 en zonas donde falta cobertura. Se usan superficies de agua de BMW y un fondo neutro donde la muestra carece de una máscara completa.

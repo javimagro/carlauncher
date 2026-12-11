@@ -2555,8 +2555,29 @@ con NDK 28.2.13676358 y avisos como errores. Se verificaron el
 intérprete `/lib/ld-linux-x86-64.so.2` y los símbolos hasta GLIBC 2.14.
 Fuente SHA-256 `8ab2e37cb860f8258feb33b5b9a976a1798f1629791b1238d411eefd44b6fbb5`.
 Lector SHA-256 `5c7c32f053bd2e070e8c75c867ad07e96f2cfc928b08b8c69d8ecb94bc6126a1`.
+El ELF se ejecutó en Linux x86-64 bajo QEMU. Leyó la entrada de índice
+`7 / 8411125` del catálogo de ensayo y devolvió los 16.166 bytes del
+BMD de esa tesela, conservados en un contenedor local ZV-zstd reducido.
 En el i4 queda comprobar el catálogo activo y la continuidad al pasar
 de vista completa a seguimiento en un itinerario largo.
+
+#### Nombres regionales a escala de itinerario
+
+La lectura de nombres asocia cada municipio a un sector de nivel 9.
+Al pasarle una tesela de nivel 7, antes tomaba solo su sector suroeste.
+La consulta cubre ahora sus dieciséis sectores y pide solo rangos BMW
+de nivel 7 o más generales en el encuadre regional. Las ciudades de
+nivel 3 y las de nivel 5 de las dos clases de población más altas son
+legibles desde zoom 7. El resto de nivel 5 entra al acercarse a 8,5.
+Los rótulos pasan por la misma selección y rechazo de colisiones.
+
+La regresión cubre un municipio fuera del sector suroeste y la selección
+por clase de población. Con el miembro BMW E19, el mismo encuadre de
+València–Murcia a zoom 7 mostró València, Alicante, Murcia y Lorca
+en ambos temas. En el encuadre Dénia–Palma a zoom 8 se dibujó Palma.
+Las comparaciones mantienen la misma red viaria y no incluyen un
+guiado real. Falta observar la composición con los marcadores de un
+itinerario en la MGU.
 
 ### Accesos de menor jerarquía
 

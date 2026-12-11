@@ -69,14 +69,15 @@ const night = {
     label: { ink: '#DFEBF2', muted: '#BED0DC', water: '#91CBE1', halo: '#22323F', route: '#A9D3FF', shieldInk: '#FFFFFF' }
 };
 const labelZoomBand = .18;
+const overviewCityZoom = 7 - labelZoomBand;
 const placeLabels = {
     municipality: { min: 11.6, max: 16.4, priority: 94, size: 21 },
     settlement: { min: 14.1, max: Infinity, priority: 83, size: 17 },
     landmark: { min: 14.5, max: Infinity, priority: 68, size: 15, drivingReduction: .55 }
 };
 const regionalPlaceLabels = {
-    3: { min: 9.8, max: 16.4, priority: 112, size: 25 },
-    5: { min: 10.3, max: 16.4, priority: 105, size: 23 },
+    3: { min: overviewCityZoom, max: 16.4, priority: 112, size: 25 },
+    5: { min: 8.5, max: 16.4, priority: 105, size: 23 },
     7: { min: 10.9, max: 16.4, priority: 99, size: 21 },
     9: { min: 11.35, max: 16.4, priority: 96, size: 21 }
 };
@@ -84,8 +85,11 @@ const populationSizes = [17, 18, 19, 21, 23, 25];
 const regionalPopulationLabels = {};
 for (const level of Object.keys(regionalPlaceLabels)) {
     const base = regionalPlaceLabels[level];
-    regionalPopulationLabels[level] = populationSizes.map((size, population) =>
-        Object.assign({}, base, { size, priority: base.priority + (population - 2) * 2 }));
+    regionalPopulationLabels[level] = populationSizes.map((size, population) => Object.assign({}, base, {
+        min: level === '5' && population >= 4 ? overviewCityZoom : base.min,
+        size,
+        priority: base.priority + (population - 2) * 2
+    }));
 }
 function placeLabelStyle(kind, level, populationClass) {
     const ranked = kind === 'municipality' && regionalPlaceLabels[level];
