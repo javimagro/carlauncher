@@ -441,6 +441,47 @@ test('visible main-map terrain and its ancestor take precedence over prefetched 
     ], 'a large woodland class cannot exclude the complete coastline or smaller visible classes');
 });
 
+test('verified ground frees transmission space for whole terrain classes when there is cache room', () => {
+    const ancestor = tileId(11, 40, 350), target = tileId(13, 160, 1400);
+    const mesh = (kind, count) => ({ kind, points: Array(count).fill(malta) });
+    const tiles = [[ancestor, { roads: [], terrain: [mesh('land', 9000), mesh('woodland', 18000)] }],
+        [target, { roads: [], terrain: [mesh('land', 12000), mesh('water', 1000), mesh('protected', 1000)] }]];
+    const known = { entries: [[ancestor, ['land']], [target, ['land', 'water', 'protected']]] };
+    const names = records => records.map(([, , terrain]) => terrain.map(p => p[0]));
+    assert.deepEqual(names(pack(tiles, [target], [target], 14, known)), [[], []], 'a full cache uses the original selection budget');
+    const fresh = pack(tiles, [target], [target], 14, { ...known, spareVertices: 36000 });
+    assert.deepEqual(names(fresh), [['woodland'], []]);
+    assert.deepEqual(fresh.map(row => row[5]), [['land'], ['land', 'water', 'protected']]);
+    assert.equal((fresh[0][2][0].length - 1) / 2, 18000);
+});
+
+test('the main map advertises only verified terrain and retries an omission it cannot satisfy', t => {
+    const child = new EventEmitter(), requests = [];
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const key = tileId(13, 160, 1400), ids = [key];
+    const land = ['land', 35900000, 14460000, 35901000, 14461000, 35902000, 14462000];
+    const update = (now, names) => loader.update(ids, now, { viewRoads: true, names });
+    const reply = (tile, incomplete) => child.emit('message', { tiles: [tile], seq: requests.at(-1).seq, version: 'v1', incomplete });
+    update(0, false);
+    reply([key, [], [land]], true);
+    update(5000, true);
+    assert.equal(requests[1].knownTerrain, undefined, 'an incomplete read must not suppress a complete class');
+    reply([key, [], [land]]);
+    const previous = loader.terrain(ids)[0].terrain;
+    update(66000, true);
+    assert.deepEqual(requests[2].knownTerrain.entries, [[key, ['land']]]);
+    reply([key, [], [], false, null, ['land', 'water']]);
+    assert.equal(loader.terrain(ids)[0].terrain, previous);
+    update(70999, true);
+    assert.equal(requests.length, 3);
+    update(71000, true);
+    assert.equal(requests.length, 4);
+    assert.deepEqual(requests[3].knownTerrain.entries, [[key, ['land']]]);
+});
+
 test('main terrain recovers classes omitted by the worker budget and keeps them through later wide views', t => {
     const child = new EventEmitter(), requests = [];
     child.send = request => requests.push(request);

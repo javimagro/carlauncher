@@ -3352,6 +3352,39 @@ continuidad del zoom en la MGU.
 Queda contrastar en el i4 el tiempo hasta el primer rótulo y su
 estabilidad al cambiar de escala.
 
+#### Reutilización de clases de terreno completas
+
+La respuesta BMD de renovación aún serializaba todo el terreno de la ventana aunque
+el mapa principal ya hubiera confirmado sus clases. El cliente comunica las clases
+completas por tesela y producto NDS. El auxiliar confirma las que conserva y evita
+volver a serializar sus vértices. Ante una confirmación que el cliente no puede
+satisfacer, conserva el terreno visible y pide de nuevo la cobertura. Nunca anuncia
+como completa una clase recibida en una lectura incompleta.
+
+Con espacio para otro paquete de terreno en la caché, el presupuesto de 36.000
+vértices se aplica a las clases aún necesarias. Cerca del límite de caché se mantiene
+el orden y presupuesto de selección anteriores y se omiten del envío las clases
+confirmadas. En la panorámica de Palma a zoom 12,35, una renovación con espacio
+recuperó 35.820 vértices sin reenviar las superficies conocidas. La comparativa local
+`reutilizacion-terreno-palma.png` muestra más bosque y detalle costero en el mismo
+encuadre. Cambian 10.472 píxeles en el programa de capturas con la cobertura de
+triángulos del Renderer. El nuevo paquete mide 658.881 bytes y el anterior 663.716.
+
+Si se reutiliza el terreno y no se amplía la cobertura, las órdenes de dibujo
+coinciden palabra a palabra en las 450 renovaciones medidas. En las tres escenas se
+midieron 150 renovaciones por variante con Node 8.16.2. El tiempo de PC incluye analizar
+el JSON, aplicar el mensaje y grabar el cuadro con cámara fija.
+
+| Escena | Respuesta BMD, bytes antes → después | Renovación en PC, p50 antes → después | p95 antes → después |
+| --- | ---: | ---: | ---: |
+| València | 565.118 → 3.664 | 10,253 → 0,787 ms | 29,905 → 3,202 ms |
+| Lorca | 70.141 → 2.550 | 1,069 → 0,442 ms | 1,712 → 0,702 ms |
+| Palma | 663.716 → 6.631 | 7,095 → 0,671 ms | 14,061 → 1,421 ms |
+
+El lector BMW devolvió el terreno íntegro al indicar una caché de otro producto.
+Queda verificar la ocupación de caché durante un trayecto y la cadencia del Renderer
+en la unidad.
+
 ### Plazas y superficie del río Segura
 
 Se inventariaron los tres tipos del grupo de superficies BMD

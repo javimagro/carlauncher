@@ -11,6 +11,7 @@ const { visibleLineKinds } = require('./map-style');
 const maxRoadNames = 768;
 const maxWaterNames = 96;
 const maxNameOwners = 144;
+const maxCachedVertices = 114000;
 
 function retainNames(cache, entries, capacity) {
     if (!Array.isArray(entries)) return false;
@@ -172,7 +173,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             if (tile) { tiles.delete(key); tiles.set(key, tile); }
         }
         let trimmed = false;
-        while (tiles.size > 112 || cachedVertices > 114000) {
+        while (tiles.size > 112 || cachedVertices > maxCachedVertices) {
             const key = tiles.keys().next().value;
             cachedVertices -= tiles.get(key).vertices;
             tiles.delete(key);
@@ -428,9 +429,13 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         geometryChanged = true;
                     } else loadedUntil = completed.now + 5000;
                 }
-                for (const [id, lines, meshes, roadSlice, roadSignature] of message.tiles) {
-                    if ((useful && !useful.has(id)) || (!lines.length && !meshes.length && !roadSignature)) continue;
+                for (const [id, lines, meshes, roadSlice, roadSignature, retainedTerrain] of message.tiles) {
+                    if (useful && !useful.has(id)) continue;
                     const old = tiles.get(id);
+                    if (Array.isArray(retainedTerrain) && retainedTerrain.some(kind =>
+                        !old || !old.verifiedTerrainKinds || !old.verifiedTerrainKinds.has(kind)))
+                        loadedUntil = Math.min(loadedUntil, completed.now + 5000);
+                    if (!lines.length && !meshes.length && !roadSignature) continue;
                     // A partial reply can omit either group. Keep geometry
                     // already decoded for the same map product.
                     const complete = !message.incomplete && !stale;
@@ -489,9 +494,17 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (details.viewRoads) {
             message.viewRoads = true;
             if (routingRevision !== undefined) message.knownRouting = routingRevision;
-            const knownRoads = currentKeys.filter(key => tiles.get(key) && tiles.get(key).roadSignature)
-                .map(key => [key, tiles.get(key).roadSignature]);
+            const knownRoads = [], knownTerrain = [];
+            for (const key of currentKeys) {
+                const tile = tiles.get(key);
+                if (!tile) continue;
+                if (tile.roadSignature) knownRoads.push([key, tile.roadSignature]);
+                if (tile.verifiedTerrainKinds && tile.verifiedTerrainKinds.size)
+                    knownTerrain.push([key, [...tile.verifiedTerrainKinds]]);
+            }
             if (knownRoads.length) message.knownRoads = { version, entries: knownRoads };
+            if (knownTerrain.length) message.knownTerrain = { version, entries: knownTerrain,
+                spareVertices: Math.max(0, maxCachedVertices - cachedVertices) };
         }
         if (details.viewPriority) {
             message.viewPriority = details.viewPriority;

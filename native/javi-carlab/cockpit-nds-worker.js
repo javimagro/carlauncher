@@ -12,6 +12,7 @@ const { maxReliefTiles } = require('./navigation-nds-relief');
 
 const networkOrder = ['highway', 'trunk', 'arterial', 'collector', 'linked', 'local', 'service', 'minorAccess', 'rail', 'road', 'watercourse', 'ferry', 'canalLine'];
 const roadBudget = 40000;
+const terrainBudget = 36000;
 const displayRoadOrder = ['highway', 'trunk', 'arterial', 'ferry', 'canalLine', 'watercourse', 'rail',
     'collector', 'linked', 'local', 'service', 'road', 'minorAccess'];
 const groundMask = new Set(['land', 'sea', 'water', 'coastalWater']);
@@ -48,9 +49,14 @@ function coordinates(feature) {
     return values;
 }
 
+function terrainCoordinates(meshes, retained) {
+    return (retained ? meshes.filter(mesh => !retained.has(mesh.kind)) : meshes).map(coordinates);
+}
+
 function writeTerrain(tiles, budget, windowed, priority) {
     const optional = [];
-    for (const { record, terrain } of tiles) {
+    for (const tile of tiles) {
+        const { record, terrain, retained } = tile;
         const base = priority ? terrain.filter(mesh => groundMask.has(mesh.kind)) :
             windowed ? terrain.filter(mesh => !buildingTerrainKinds.includes(mesh.kind) &&
             !detailedTerrainKinds.has(mesh.kind)) : terrain;
@@ -58,11 +64,11 @@ function writeTerrain(tiles, budget, windowed, priority) {
         const count = base.reduce((sum, strip) => sum + strip.points.length, 0);
         if (count > budget) continue;
         budget -= count;
-        record[2] = base.map(coordinates);
-        if (base.length !== terrain.length) optional.push({ record, terrain });
+        record[2] = terrainCoordinates(base, retained);
+        if (base.length !== terrain.length) optional.push(tile);
     }
     if (priority) optional.sort((a, b) => priority.get(a.record[0]) - priority.get(b.record[0]));
-    for (const { record, terrain } of optional) {
+    for (const { record, terrain, retained } of optional) {
         const groups = new Map();
         for (const mesh of terrain) {
             if (priority ? groundMask.has(mesh.kind) || buildingTerrainKinds.includes(mesh.kind) :
@@ -75,15 +81,15 @@ function writeTerrain(tiles, budget, windowed, priority) {
             const count = detail.reduce((sum, strip) => sum + strip.points.length, 0);
             if (count > budget) continue;
             budget -= count;
-            record[2] = record[2].concat(detail.map(coordinates));
+            record[2] = record[2].concat(terrainCoordinates(detail, retained));
         }
     }
-    for (const kind of buildingTerrainKinds) for (const { record, terrain } of optional) {
+    for (const kind of buildingTerrainKinds) for (const { record, terrain, retained } of optional) {
         const buildings = terrain.filter(mesh => mesh.kind === kind);
         const count = buildings.reduce((sum, strip) => sum + strip.points.length, 0);
         if (!count || count > budget) continue;
         budget -= count;
-        record[2] = record[2].concat(buildings.map(coordinates));
+        record[2] = record[2].concat(terrainCoordinates(buildings, retained));
     }
     return budget;
 }
@@ -187,22 +193,37 @@ function packRoads(tiles, requested, window, priority, zoom) {
     return { linesByTile, sliced };
 }
 
-function pack(tiles, viewKeys, viewPriority, zoom) {
+function pack(tiles, viewKeys, viewPriority, zoom, knownTerrain) {
     const terrainOrder = tiles.map(([id, tile], index) => ({ id, tile, index, level: tileOrigin(id).level }))
         .sort((a, b) => a.level - b.level || a.index - b.index);
     const requested = viewKeys && new Set(viewKeys), window = viewKeys && viewBounds(viewKeys);
     const priority = viewportRanks(requested, viewPriority);
     const { linesByTile, sliced } = packRoads(tiles, requested, window, priority, zoom);
+    const entries = viewKeys && knownTerrain && knownTerrain.entries;
+    const cached = new Map(Array.isArray(entries) && entries.length <= 112 ? entries.filter(entry =>
+        Array.isArray(entry) && Number.isInteger(entry[0]) && Array.isArray(entry[1]) && entry[1].length <= 64) : []);
+    const fillMissing = cached.size && knownTerrain.spareVertices >= terrainBudget;
     const records = terrainOrder.map(({ id, tile: { terrain } }) => {
         const record = [id, linesByTile.get(id) || [], []];
         if (sliced.has(id)) record.push(true);
+        const knownKinds = cached.get(id);
+        if (knownKinds) {
+            const retained = new Set(terrain.map(mesh => mesh.kind).filter(kind => knownKinds.includes(kind)));
+            if (retained.size) {
+                record[5] = [...retained];
+                // Keep the original bounds on selection when the client's
+                // decoded cache has no room for another terrain packet.
+                return fillMissing ? { record, terrain: terrain.filter(mesh => !retained.has(mesh.kind)) } :
+                    { record, terrain, retained };
+            }
+        }
         return { record, terrain };
     });
     if (priority) {
         const visible = records.filter(({ record }) => priority.has(record[0]));
         const border = records.filter(({ record }) => !priority.has(record[0]));
-        writeTerrain(border, writeTerrain(visible, 36000, true, priority), true);
-    } else writeTerrain(records, 36000, !!window);
+        writeTerrain(border, writeTerrain(visible, terrainBudget, true, priority), true);
+    } else writeTerrain(records, terrainBudget, !!window);
     return records.map(({ record }) => record);
 }
 
@@ -210,10 +231,14 @@ function roadPayload(tiles, known) {
     const signatures = new Map(Array.isArray(known) && known.length <= 112 ? known.filter(entry =>
         Array.isArray(entry) && Number.isInteger(entry[0]) && typeof entry[1] === 'string') : []);
     return tiles.map(record => {
-        const [id, lines, terrain, sliced] = record;
+        const [id, lines] = record;
         if (!lines.length) return record;
         const signature = createHash('sha256').update(JSON.stringify(lines)).digest('hex');
-        return [id, signatures.get(id) === signature ? [] : lines, terrain, !!sliced, signature];
+        const response = record.slice();
+        if (signatures.get(id) === signature) response[1] = [];
+        response[3] = !!response[3];
+        response[4] = signature;
+        return response;
     });
 }
 
@@ -507,7 +532,8 @@ if (require.main === module && typeof process.send === 'function') {
                 const detail = regionalFallback(request.keys, result);
                 if (detail.length) result = await read(regional.concat(detail), layers);
             } else result = await read(request.keys, layers);
-            const tiles = pack(result.tiles, viewRoads ? request.keys : undefined, request.viewPriority, request.viewZoom);
+            const terrain = request.knownTerrain && request.knownTerrain.version === result.version ? request.knownTerrain : undefined;
+            const tiles = pack(result.tiles, viewRoads ? request.keys : undefined, request.viewPriority, request.viewZoom, terrain);
             const centre = request.names === true && viewRoads ? nameCentre(request) : undefined;
             const knownRoads = request.knownRoads && request.knownRoads.version === result.version ? request.knownRoads.entries : undefined;
             if (process.connected) process.send(Object.assign({ seq: request.seq,

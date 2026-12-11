@@ -248,6 +248,12 @@ incompleta y permite reintentar sin perder lo que ya se puede dibujar.
 [Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-terreno-durante-el-zoom).
 [Prioridad en la primera lectura](MAP_RENDERING_QUALITY_TRACKER.md#terreno-visible-en-la-primera-lectura).
 
+El auxiliar confirma las clases de terreno que el mapa principal
+ya recibió completas para el mismo producto NDS. Si cabe otro paquete
+de terreno en la caché, el presupuesto se dedica a clases nuevas,
+con prioridad para las teselas del panel.
+[Renovación y pruebas](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-clases-de-terreno-completas).
+
 Al renovar una ventana del mapa principal, el auxiliar omite las vías
 BMD que el cliente ya tiene con la misma firma y el mismo producto NDS.
 También puede confirmar la selección vigente del callejero Routing.

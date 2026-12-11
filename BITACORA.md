@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Reutilización del terreno al renovar el mapa · rama local
+
+- El auxiliar confirma las clases completas del mismo producto NDS que ya están en caché. Si hay margen para otro paquete, puede recuperar clases que el presupuesto inicial dejó pendientes. En Palma se recuperaron 35.820 vértices y se ve más bosque con el mismo encuadre.
+- En 450 renovaciones sin cobertura nueva, las órdenes coincidieron palabra a palabra. La respuesta BMD pasó de 663.716 a 6.631 bytes en Palma. Pasaron 862 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Queda medir el uso de caché y la presentación en la unidad. [Comparativa y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-clases-de-terreno-completas).
+
 ## Renovación de teselas sin repetir el dibujo · rama local
 
 - El auxiliar confirma las vías BMD ya recibidas del mismo producto y la selección Routing que sigue en caché. Los nombres se actualizan por separado. El dibujo se reutiliza cuando no cambia la geometría. Una confirmación desconocida conserva las vías visibles y provoca un reintento.
