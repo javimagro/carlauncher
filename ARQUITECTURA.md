@@ -428,6 +428,9 @@ El paso de rotación del bitmap depende del ancho del texto. La
 rotación previa se reutiliza mientras su error en los extremos
 quede dentro del margen de lectura. La rasterización limita el
 muestreo a la franja de cada fila que puede contener el texto.
+Los bitmaps rotados guardan el área ocupada por tinta y halo con
+un borde transparente. Conservan el anclaje en la cuadrícula
+original y el modo de filtrado del renderer.
 [Verificación](MAP_RENDERING_QUALITY_TRACKER.md#orientación-de-los-nombres-largos).
 
 La cámara central guarda su orientación en las preferencias de BMWLauncher y aplica zoom por velocidad durante el seguimiento. La vista reutiliza la velocidad validada del seguimiento para elevar gradualmente el umbral de visibilidad de nombres secundarios y POI de fondo entre 65 y 110 km/h. El umbral usa el zoom como unidad de visibilidad y conserva el encuadre, la selección de teselas y los marcadores de navegación. La transparencia de los POI se comparte con su rótulo y con las áreas táctiles. La exploración manual utiliza el detalle habitual de su escala. [Mediciones](MAP_RENDERING_QUALITY_TRACKER.md#densidad-según-la-velocidad-de-seguimiento). El cuadro mantiene una interpolación independiente. Una lectura regional incompleta publica la geometría válida sin dar la tesela por completa. Una lectura posterior puede completar sus calles y terreno dentro del mismo producto NDS.

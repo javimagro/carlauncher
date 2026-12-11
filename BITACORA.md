@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · tamaño de los rótulos rotados
+
+- El renderer recibe texturas RGBA rectangulares. Los nombres rotados transparentaban parte de esos rectángulos. El mapa recorta el área vacía y conserva el origen de muestreo, el halo y el tipo de filtrado.
+- En las tres reproducciones de giro se redujo entre un 13,4 % y un 21,7 % el volumen de texturas generadas. Coincidieron los rótulos elegidos y las capturas del simulador de mar abierto. Queda medir la cadencia en la MGU. [Mediciones y contrato del renderer](MAP_RENDERING_QUALITY_TRACKER.md#tamaño-de-las-texturas-al-girar).
+- La suite pasó 922 de 923 pruebas y la restauración de Datos pasó al repetirla aislada. Sintaxis, carga y preparaciones de IMAGE comprobadas con Node 8.16.2.
+
 ## Mapa principal · orientación de nombres largos
 
 - El ángulo fijo de rasterización podía separar los extremos de algunos nombres de su vía. La posición usa la perpendicular del trazado y la rotación se ajusta al ancho del texto. El muestreo se limita a las filas y columnas que contienen el rectángulo de la etiqueta.

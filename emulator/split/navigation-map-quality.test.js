@@ -1159,6 +1159,15 @@ test('current-road labels are confined to the BMW route before the next maneuver
     }, 17, true, []);
     assert.equal(imageById.size, start + 1);
     assert.equal(cv.images.size, 1);
+    const image = imageById.get([...cv.images][0]);
+    const width = cv.textWidth(parts[0].text, 15);
+    const [x, y, rotation] = lineCandidates([80, 300], [425, 120], width)[0];
+    const untrimmed = rectangle(0, 0, Math.ceil((width + 6) * 2), 44, rotation);
+    const priorBytes = (Math.ceil(untrimmed.ex * 2) + 2) * (Math.ceil(untrimmed.ey * 2) + 2) * 4;
+    assert.ok(image.data.length < priorBytes, 'the renderer receives a smaller RGBA rectangle');
+    const [offset] = cv.imageAt;
+    assert.ok(Math.abs(cv.f[offset + 1] + image.anchorX - x) < .001);
+    assert.ok(Math.abs(cv.f[offset + 2] + image.anchorY - y) < .001);
     engine.clear();
     assert.equal(imageById.size, start);
 });

@@ -1376,6 +1376,42 @@ tocaba el trazo en la vista marítima queda más paralelo y
 legible, de día y de noche. Falta medir la transferencia y
 la cadencia real en la MGU.
 
+#### Tamaño de las texturas al girar
+
+El cliente de Renderer 0.6.32 envía una imagen nueva como un rectángulo
+RGBA premultiplicado y reutiliza su identificador mientras siga en
+caché. En una muestra de 35 rótulos generados con el código de dibujo,
+el camino PNG comprimía 7.758.144 bytes a 517.220. La mediana de
+preparar cada envío subía de 0,99 a 4,75 ms en Node 8.16.2. Se conserva
+el envío RGBA y se reduce su rectángulo.
+[Contrato IMAGE y X_PNG](https://github.com/robertnisipeanu/mgu-store/blob/4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d/native/mgu-render/PROTOCOL.md#where-the-dialects-differ).
+
+El bitmap base guarda los límites de los píxeles con alfa, incluido
+el halo. La variante rotada proyecta esos límites, mantiene un borde
+transparente y conserva el origen de la cuadrícula de muestreo. Así
+puede enviar menos píxeles sin mover el anclaje visible. Se mantiene la
+dimensión original si el recorte cambiaría el uso de mipmaps.
+[Selección de filtro del renderer](https://github.com/robertnisipeanu/mgu-store/blob/4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d/native/mgu-render/src/gfx.c#L493-L504).
+
+En 35 combinaciones de nombre y orientación, los bitmaps recortados
+se reconstruyeron byte a byte en su rectángulo original. El total pasó
+de 7.758.144 a 7.017.448 bytes. El cliente de Renderer 0.6.32
+preparó 35 mensajes IMAGE por variante. La suma de sus cargas pasó
+de 7.758.564 a 7.017.868 bytes antes de enviar por el socket.
+Con nombres reales de las travesías de Dénia, las composiciones
+en el simulador coinciden píxel a píxel de día y de noche. Las reproducciones de 240 poses conservaron los mismos
+rótulos, posiciones e identificadores generados. La referencia fue
+dc53704 y ambas variantes usaron Node 8.16.2.
+
+| Escena | RGBA de texturas generadas, antes → después | Reducción | Mediana de generación de rótulos en PC |
+| --- | ---: | ---: | ---: |
+| Lorca | 1.856.232 → 1.514.496 bytes | 18,4 % | 1,18 → 1,10 ms |
+| Dénia | 13.582.052 → 11.763.504 bytes | 13,4 % | 1,97 → 1,99 ms |
+| València | 1.208.036 → 945.824 bytes | 21,7 % | 1,23 → 1,19 ms |
+
+El p95 varió entre pasadas en el PC. Queda medir la transferencia y
+la cadencia real de la MGU en una secuencia común de giros.
+
 ### Nombres sobre curvas suaves
 
 El rótulo desaparecía cuando los fragmentos ligeramente curvos quedaban por debajo de la longitud

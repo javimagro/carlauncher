@@ -497,37 +497,78 @@ function haloText(cv, text, x, y, size, ink, halo) {
 function labelBitmap(text, width, size, ink, halo) {
     const factor = 2;
     const canvas = new Canvas(Math.ceil((width + 6) * factor), Math.ceil((size + 7) * factor));
-    haloText(canvas, text, canvas.w / 2, canvas.h / 2, size * factor, ink, halo);
-    return { w: canvas.w, h: canvas.h, glyphs: new Uint32Array(canvas.d.buffer, canvas.d.byteOffset, canvas.w * canvas.h) };
+    const { w, h, d } = canvas;
+    haloText(canvas, text, w / 2, h / 2, size * factor, ink, halo);
+    const glyphs = new Uint32Array(d.buffer, d.byteOffset, w * h);
+    let left = w, top = h, right = 0, bottom = 0;
+    for (let row = 0; row < h; row++) {
+        const start = row * w, end = start + w;
+        let first = start, last = end - 1;
+        while (first < end && !(glyphs[first] >>> 24)) first++;
+        if (first === end) continue;
+        while (!(glyphs[last] >>> 24)) last--;
+        left = Math.min(left, first - start);
+        right = Math.max(right, last + 1 - start);
+        top = Math.min(top, row);
+        bottom = row + 1;
+    }
+    const inkBounds = right > left ? { left, top, right, bottom } : undefined;
+    return { w, h, glyphs, inkBounds };
+}
+
+function mipmappedSize(w, h) {
+    return (w & (w - 1)) === 0 && (h & (h - 1)) === 0;
 }
 
 function rotatedLabel(source, angle) {
     const { ex, ey, cos, sin } = rectangle(0, 0, source.w, source.h, angle);
-    const w = Math.ceil(2 * ex) + 2, h = Math.ceil(2 * ey) + 2;
+    const fullWidth = Math.ceil(2 * ex) + 2, fullHeight = Math.ceil(2 * ey) + 2;
+    const halfWidth = source.w / 2, halfHeight = source.h / 2;
+    let x0 = 0, y0 = 0, x1 = fullWidth, y1 = fullHeight;
+    if (source.inkBounds && !mipmappedSize(fullWidth, fullHeight)) {
+        const { left, top, right, bottom } = source.inkBounds;
+        const x = (left + right) / 2 - halfWidth, y = (top + bottom) / 2 - halfHeight;
+        const rotated = rectangle(fullWidth / 2 + x * cos - y * sin,
+            fullHeight / 2 + x * sin + y * cos, right - left, bottom - top, angle);
+        // Keep a transparent border and an even offset for downsampling.
+        x0 = Math.max(0, 2 * Math.floor((rotated.x - rotated.ex - 2) / 2));
+        y0 = Math.max(0, 2 * Math.floor((rotated.y - rotated.ey - 2) / 2));
+        x1 = Math.min(fullWidth, 2 * Math.ceil((rotated.x + rotated.ex + 2) / 2));
+        y1 = Math.min(fullHeight, 2 * Math.ceil((rotated.y + rotated.ey + 2) / 2));
+        // The renderer enables mipmaps only for power-of-two textures.
+        if (mipmappedSize(x1 - x0, y1 - y0)) {
+            x0 = y0 = 0;
+            x1 = fullWidth;
+            y1 = fullHeight;
+        }
+    }
+    const w = x1 - x0, h = y1 - y0;
     const data = Buffer.alloc(w * h * 4);
     const pixels = new Uint32Array(data.buffer, data.byteOffset, w * h);
-    const glyphs = source.glyphs, centreX = (w - 1) / 2;
-    const halfWidth = source.w / 2, halfHeight = source.h / 2;
+    const glyphs = source.glyphs, centreX = (fullWidth - 1) / 2 - x0;
     const invCos = cos > 1e-8 ? 1 / cos : 0, invSin = Math.abs(sin) > 1e-8 ? 1 / sin : 0;
     for (let y = 0; y < h; y++) {
-        const dy = y + .5 - h / 2;
+        const dy = y0 + y + .5 - fullHeight / 2;
         // Intersect this scan line with the rotated text rectangle before
         // sampling. Keep the final bounds check at fractional edges.
-        const left = invCos ? (-halfWidth - dy * sin) * invCos : -w;
-        const right = invCos ? (halfWidth - dy * sin) * invCos : w;
-        const first = invSin ? (dy * cos - halfHeight) * invSin : -w;
-        const last = invSin ? (dy * cos + halfHeight) * invSin : w;
+        const left = invCos ? (-halfWidth - dy * sin) * invCos : -fullWidth;
+        const right = invCos ? (halfWidth - dy * sin) * invCos : fullWidth;
+        const first = invSin ? (dy * cos - halfHeight) * invSin : -fullWidth;
+        const last = invSin ? (dy * cos + halfHeight) * invSin : fullWidth;
         const start = Math.max(0, Math.floor(centreX + Math.max(left, Math.min(first, last))));
         const end = Math.min(w, Math.ceil(centreX + Math.min(right, Math.max(first, last))) + 1);
         for (let x = start; x < end; x++) {
-            const dx = x + .5 - w / 2;
+            const dx = x - centreX;
             const sx = Math.floor(halfWidth + dx * cos + dy * sin);
             const sy = Math.floor(halfHeight - dx * sin + dy * cos);
             if (sx < 0 || sx >= source.w || sy < 0 || sy >= source.h) continue;
             pixels[y * w + x] = glyphs[sy * source.w + sx];
         }
     }
-    return makeImage(w, h, data);
+    const image = makeImage(w, h, data);
+    image.anchorX = (fullWidth / 2 - x0) / 2;
+    image.anchorY = (fullHeight / 2 - y0) / 2;
+    return image;
 }
 
 function closerThan(x, y, point, square) {
@@ -956,7 +997,7 @@ function createMapLabels() {
                     image = rotatedLabel(bitmap, rotation);
                 }
                 images.set(key, image);
-                cv.image(image, x - image.w / 4, y - image.h / 4, image.w / 2, image.h / 2, 0);
+                cv.image(image, x - image.anchorX, y - image.anchorY, image.w / 2, image.h / 2, 0);
             } else haloText(cv, text, x, y, size, ink, labels.halo);
             if (opacity < 1) cv.alpha(1);
         }
