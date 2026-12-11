@@ -297,7 +297,7 @@ function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
     const terrainScratch = { ground: [0, 0], vertices: [], screen: [], clipGround: [[0, 0], [0, 0], [0, 0]] };
     let vegetation = createVegetation();
-    let groundRecording, roadRecording, groundReady, recordedReduction;
+    let groundRecording, roadRecording, groundReady, recordedReduction, ferryPixels;
     let rawModels, acceptedModels, recordedBuildings, recordedFade, referenceModelCamera, setModelAlpha, setReplacementAlpha;
     let buildings = [], modelView = 0, presentation = createModelPresentation();
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
@@ -315,7 +315,7 @@ function createBmwMap(invalidate, start) {
         active = ready = hasDrawnMap = regional = false;
         windowKey = tileKey = renderKey = tiles = viewPriority = priorityKey = window = projection = undefined;
         nextReadAt = 0;
-        groundRecording = roadRecording = groundReady = recordedReduction = undefined;
+        groundRecording = roadRecording = groundReady = recordedReduction = ferryPixels = undefined;
         rawModels = acceptedModels = recordedBuildings = recordedFade = referenceModelCamera = setModelAlpha = setReplacementAlpha = undefined;
         buildings = [];
         presentation = createModelPresentation();
@@ -454,8 +454,14 @@ function createBmwMap(invalidate, start) {
                         source.canals(tiles), channels, 'canalLine');
                     const tracks = railwayStyle(zoom, colors);
                     const railways = tracks && drawMapDashedLines(groundRecording, area, boundedProjection, source.railways(tiles), tracks);
-                    const ferries = drawMapDashedLines(groundRecording, area, boundedProjection, source.ferries(tiles), ferryStyle(zoom, colors));
-                    groundReady = terrain || ferries || !!railways || !!watercourses || !!canals;
+                    ferryPixels = undefined;
+                    drawMapDashedLines(groundRecording, area, boundedProjection, source.ferries(tiles), ferryStyle(zoom, colors),
+                        (x0, y0, x1, y1, width) => {
+                            if (!ferryPixels) ferryPixels = { segments: [], segmentPadding: [] };
+                            ferryPixels.segments.push([[x0, y0], [x1, y1]]);
+                            ferryPixels.segmentPadding.push(width / 2);
+                        });
+                    groundReady = terrain || !!ferryPixels || !!railways || !!watercourses || !!canals;
                     renderKey = key;
                 }
                 if (roadRecording) roadRecording.reset();
@@ -502,6 +508,7 @@ function createBmwMap(invalidate, start) {
             }
             return surfaceNames;
         },
+        ferryPixels: () => ferryPixels,
         localPois: () => active && ready && camera.zoom >= poiMapZoom ? source.localPois() : [],
         streetNames() {
             if (!ready || !active || camera.zoom < roadNumberReadZoom) return [];

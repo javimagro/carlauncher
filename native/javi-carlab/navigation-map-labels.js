@@ -76,8 +76,8 @@ function occupation(obstacles) {
     return { add, occupied, crowded, fixed };
 }
 
-function routeOccupation(routePixels) {
-    const index = occupation([]), { segments, segmentPadding } = routePixels;
+function strokeOccupation({ segments, segmentPadding, padding: basePadding }) {
+    const index = occupation([]);
     let start, ux, uy, extent, padding;
     function addRun() {
         index.add(rectangle(start[0] + ux * extent / 2, start[1] + uy * extent / 2,
@@ -85,7 +85,7 @@ function routeOccupation(routePixels) {
     }
     for (let i = 0; i < segments.length; i++) {
         const [a, b] = segments[i];
-        const radius = (segmentPadding ? segmentPadding[i] : routePixels.padding) + 1;
+        const radius = (segmentPadding ? segmentPadding[i] : basePadding) + 1;
         const dx = b[0] - a[0], dy = b[1] - a[1];
         if (start) {
             const ax = a[0] - start[0], ay = a[1] - start[1], along = dx * ux + dy * uy;
@@ -556,9 +556,9 @@ function createMapLabels() {
     let previous = new Map(), routeKey, previousRoute, previousStreets, parts = [];
     let placePreferences = new Map();
     const images = new Map(), bitmaps = new Map();
-    let cached, indexedRoute, routeStroke, streetMetrics = new WeakMap(), fadingUntil;
+    let cached, indexedRoute, routeStroke, indexedFerries, ferryStroke, streetMetrics = new WeakMap(), fadingUntil;
     function clear() {
-        cached = indexedRoute = routeStroke = undefined;
+        cached = indexedRoute = routeStroke = indexedFerries = ferryStroke = undefined;
         fadingUntil = undefined;
         streetMetrics = new WeakMap();
         previous.clear();
@@ -608,15 +608,18 @@ function createMapLabels() {
         return Math.min(1, (zoom - (min - labelZoomBand)) / fadeWidth,
             (max + labelZoomBand - zoom) / fadeWidth);
     }
-    function drawFrame(cv, { features, roads, box, projection, camera, dark, obstacles, markers, streets, routePixels, detailReduction = 0, now }) {
+    function drawFrame(cv, { features, roads, box, projection, camera, dark, obstacles, markers, streets,
+        routePixels, ferryPixels, detailReduction = 0, now }) {
         const key = cameraKey(camera, box) + ',' + cv.textScale;
         const pois = markers.filter(item => item.marker.ambient);
-        if (!cached || cached.key !== key || cached.routePixels !== routePixels || cached.detailReduction !== detailReduction ||
+        if (!cached || cached.key !== key || cached.routePixels !== routePixels || cached.ferryPixels !== ferryPixels ||
+            cached.detailReduction !== detailReduction ||
             !sameItems(features, cached.features) || !sameItems(roads, cached.roads) ||
             !sameItems(streets, cached.streets) || !sameItems(obstacles, cached.obstacles, sameObstacle) ||
             !sameItems(pois, cached.pois, samePoi)) {
-            const positions = place(cv, features, roads, box, projection, camera.zoom, obstacles, pois, streets, routePixels, detailReduction, now);
-            cached = { key, routePixels, features, roads, streets, obstacles, pois, positions, detailReduction };
+            const positions = place(cv, features, roads, box, projection, camera.zoom, obstacles, pois, streets,
+                routePixels, ferryPixels, detailReduction, now);
+            cached = { key, routePixels, ferryPixels, features, roads, streets, obstacles, pois, positions, detailReduction };
         }
         paint(cv, cached.positions, dark, now);
     }
@@ -624,11 +627,15 @@ function createMapLabels() {
         cached = undefined;
         paint(cv, place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels), dark);
     }
-    function place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels, detailReduction = 0, now) {
+    function place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels, ferryPixels, detailReduction = 0, now) {
         const candidates = [], placements = [], landmarks = [];
         if (routePixels !== indexedRoute) {
             indexedRoute = routePixels;
-            routeStroke = routePixels && routePixels.segments.length ? routeOccupation(routePixels) : undefined;
+            routeStroke = routePixels && routePixels.segments.length ? strokeOccupation(routePixels) : undefined;
+        }
+        if (ferryPixels !== indexedFerries) {
+            indexedFerries = ferryPixels;
+            ferryStroke = ferryPixels && strokeOccupation(ferryPixels);
         }
         const shieldDistance = 320 - 70 * Math.max(0, Math.min(1, (zoom - 14) / 2));
         const pad = 7, right = box.x + box.w, bottom = box.y + box.h;
@@ -852,6 +859,9 @@ function createMapLabels() {
                 const shape = rectangle(x, y, width + (shield ? 22 : 14), size + 8, rotation);
                 if (!inside(x, y, pad) || x - shape.ex < box.x + pad || x + shape.ex > right - pad ||
                     y - shape.ey < box.y + pad || y + shape.ey > bottom - pad) continue;
+                // Keep point and surface labels away from the ferry across
+                // dash gaps. Line labels already follow their own feature.
+                if (!item.line && ferryStroke && ferryStroke.occupied(shape)) continue;
                 if (routeStroke) {
                     const ink = item.surface ? shape : rectangle(x, y, width + (shield ? 14 : 6), shield ? 20 : size + 7, rotation);
                     if (routeStroke.occupied(ink)) continue;

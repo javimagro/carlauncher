@@ -191,8 +191,9 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                 const following = guiding && s.follow;
                 const streets = ui.tiles.streetNames ? ui.tiles.streetNames() : [];
                 const roads = following ? ui.mapLabels.guidance(route, position, nav, streets) : [];
+                const ferryPixels = ui.tiles.ferryPixels && ui.tiles.ferryPixels();
                 ui.mapLabels.drawFrame(cv, { features: ui.tiles.names ? ui.tiles.names() : [], roads, box, projection: view,
-                    camera: s.camera, dark: night, obstacles, markers, streets, routePixels, detailReduction: reduction, now });
+                    camera: s.camera, dark: night, obstacles, markers, streets, routePixels, ferryPixels, detailReduction: reduction, now });
             }
             for (const placement of markers) {
                 const opacity = placement.marker.opacity;

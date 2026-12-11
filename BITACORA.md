@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · rótulos junto a las travesías marítimas
+
+- En Dénia las líneas de ferri podían cruzar el nombre. La colocación de rótulos reutiliza los segmentos visibles ya preparados para el dibujo y busca un hueco alrededor. La regresión confirma la causa y comprueba que la etiqueta sigue en el mismo sitio con la cámara quieta. [Reproducción y alcance](MAP_RENDERING_QUALITY_TRACKER.md#separación-entre-rótulos-y-líneas-de-ferri).
+- Pasaron 922 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js` y la carga de los cuatro módulos en Node 8.16.2. Comparaciones diurnas y nocturnas en Dénia, mar abierto y Lorca. Queda la comprobación en la MGU.
+
 ## Mapa principal · jerarquía de localidades con datos BMW
 
 - Las localidades que comparten nivel regional tenían el mismo tamaño. El navegador usa la clase de población BMW para distinguirlas y decidir cuál tiene preferencia si compiten por espacio. Mantiene el criterio por nivel cuando la clase no está acreditada.

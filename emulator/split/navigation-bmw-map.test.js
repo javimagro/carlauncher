@@ -124,6 +124,50 @@ test('the main map redraws when a new set of tiles is selected after the camera 
     assert.notEqual(paint(), early, 'the cached detail can redraw without another reply or another change of camera');
 });
 
+test('the main map fits a coastal locality around the visible BMW ferry stroke', t => {
+    const child = worker(), vehicle = { location };
+    const ui = createNavigationUI({ createNavigationMap: invalidate => createBmwMap(invalidate, () => child) }, () => {});
+    t.after(() => ui.close());
+    ui.update(nav, vehicle, true, 1000);
+    const pose = { ...location, zoom: 12, viewport: map }, projection = cameraProjection(pose);
+    ui.state.camera = pose;
+    const lineY = map.y + 180;
+    const point = x => geo(...projection.toWorld([map.x + x, lineY - (x - 760) * .1]), pose.zoom);
+    const encoded = x => {
+        const { latitude, longitude } = point(x);
+        return [Math.round(latitude * 1e6), Math.round(longitude * 1e6)];
+    };
+    const request = child.requests[0];
+    const label = { ...point(760), id: 8, region: 'map', kind: 'municipality', placeLevel: 7, name: 'Puerto' };
+    const visible = ['ferry', ...encoded(640), ...encoded(map.w + 130)];
+    const offscreen = ['ferry', ...encoded(map.w + 150), ...encoded(map.w + 250)];
+    child.emit('message', { seq: request.seq, version: 'test',
+        tiles: [[request.keys[0], [visible, offscreen], []]] });
+    ui.tiles.update(pose, true, 1200);
+    ui.tiles.names = () => [label];
+    ui.tiles.streetNames = () => [{ id: 'map:ferry', kind: 'ferry', text: 'Travesía a la isla',
+        points: [point(640), point(map.w + 130)] }];
+    const cv = new Recorder(1960, 560), labels = [], crossings = [];
+    cv.text = (text, x, baseline, size, color) => {
+        if (text === label.name && color === styles.day.label.ink) labels.push([x, baseline - size * .29]);
+        if (text === 'Travesía a la isla' && color === styles.day.label.muted) crossings.push(x);
+    };
+    const frame = now => {
+        labels.length = crossings.length = 0;
+        drawNavigation(cv.reset(), nav, vehicle, 1, now, ui);
+        assert.equal(labels.length, 1);
+        assert.equal(crossings.length, 1, 'keep the name of the ferry alongside its own line');
+        return labels[0];
+    };
+    const labelCenter = frame(1300);
+    assert.ok(Math.abs(labelCenter[1] - lineY) >= 20, 'use an alternative beside the ferry instead of crossing it');
+    assert.deepEqual(frame(1350), labelCenter, 'do not move a legible label on a stationary frame');
+    const pixels = ui.tiles.ferryPixels();
+    assert.equal(pixels.segments.length, 1, 'keep only the segment with visible ink');
+    assert.ok(pixels.segments[0][1][0] <= map.x + map.w, 'the collision geometry uses the rendering clip');
+    assert.equal(ui.tiles.ferryPixels(), pixels, 'a stationary frame reuses the visible footprint');
+});
+
 test('the terrain request prioritises cells intersecting the tilted viewport across the date line', t => {
     const child = worker(), engine = createBmwMap(() => {}, () => child);
     t.after(() => engine.close());

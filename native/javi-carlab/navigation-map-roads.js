@@ -476,7 +476,7 @@ function drawMapWatercourses(cv, area, projection, lines, style, kind = 'waterco
     return drawMapStrokes(cv, area, projection, { [kind]: lines }, { [kind]: style }, [kind]);
 }
 
-function drawMapDashedLines(cv, area, projection, tracks, style) {
+function drawMapDashedLines(cv, area, projection, tracks, style, onVisible) {
     const { screen, overlaps, ground, groundInto, groundWorld, near, segment, strokeScale } = projection;
     const shared = groundWorld && groundInto;
     const project = shared ? (point, ground, screen) => {
@@ -517,6 +517,7 @@ function drawMapDashedLines(cv, area, projection, tracks, style) {
                 offset = (priorPhase + Math.hypot(sx - a[0], sy - a[1])) % period;
             }
             const width = style.width * (strokeScale ? strokeScale((sy + ey) / 2) : 1);
+            if (onVisible) onVisible(sx, sy, ex, ey, width);
             if (width < solidBelow) cv.line(sx, sy, ex, ey, width, style.ink);
             else {
                 const span = Math.hypot(ex - sx, ey - sy), nx = dx / length, ny = dy / length;

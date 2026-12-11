@@ -303,6 +303,38 @@ En Dénia fueron 7,35 → 7,81 ms y 9,84 → 12,22 ms, respectivamente.
 Las medidas son del PC. Se verificaron 826 pruebas y las diez
 interfaces, y queda medir la presentación real en la MGU.
 
+### Separación entre rótulos y líneas de ferri
+
+En el replay de Dénia a zoom 11,26, el nombre se cruzaba con los trazos
+BMW que parten del puerto. La capa de líneas terminaba antes de que
+la colocación de rótulos evaluara colisiones. El mapa principal
+reutiliza los segmentos ya proyectados y recortados al grabar el
+fondo, con su grosor. El índice espacial que ya protege el trazado
+del guiado reserva el eje del ferri incluso en los huecos del guion.
+Los rótulos de punto y superficie prueban sus posiciones alternativas.
+La primera comparación cerca del puerto mostró que una reserva común
+también ocultaba los nombres de las propias travesías. Los rótulos
+lineales conservan ahora su regla de colocación. Un cuadro estable
+reutiliza la huella y una vista sin tramos visibles no construye su
+índice.
+
+Con la cartografía JOY 2026-4 E19 y base 0016861, el rótulo de Dénia
+sale del cruce de trazos tanto de día como de noche. Ondara y Pego
+conservan su posición. Los nombres Dénia-Palma y Dénia-Sant Antoni
+de Portmany se siguen leyendo en mar abierto, con los mismos píxeles
+en ambos temas. En el control de Lorca, con cero segmentos de ferri,
+los cuadros también coinciden píxel a píxel. La regresión reproduce la
+superposición en la vista del mapa principal y comprueba el anclaje
+alternativo, la estabilidad en un cuadro posterior, la exclusión de
+una línea fuera de cámara y la conservación del nombre de la travesía.
+
+En la pasada final con Node 8.16.2, 160 cuadros medidos por variante
+y vista, el tiempo mediano de generar órdenes en Dénia pasó de 10,31
+a 10,20 ms y su p95 de 18,41 a 20,19 ms. La muestra contenía 73
+segmentos visibles. En Lorca las medianas fueron 5,88 y 6,62 ms
+y los p95, 12,59 y 12,92 ms. Son medidas del simulador en PC.
+Queda medir el coste y verificar la presentación en la MGU.
+
 ## Puertos, marinas y clubes náuticos
 
 Se compararon las mallas BMD de niveles 9, 11, 13 y 15 de `NHE19EI9.NDS`

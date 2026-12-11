@@ -335,6 +335,12 @@ conserva el recorte cercano y el ajuste al cruzar el antimeridiano.
 Los ferrocarriles y ferris reutilizan las dos posiciones del vértice
 compartido por cada par de tramos y conservan la fase de su trazo al
 recortar contra el panel.
+Los rótulos de punto y superficie del mapa principal comparten el
+recorte de los ferris. La grabación de fondo conserva el eje y el
+grosor de los tramos visibles. La colocación usa la misma cuadrícula
+de ocupación que protege el trazado y reserva espacio entre guiones
+para que una variación de fase no desplace un nombre. Los rótulos que
+siguen una línea conservan sus posiciones candidatas.
 Los rellenos de las vías con contorno usan un búfer numérico del
 grabador del mapa, reutilizado entre capas y cuadros. Su longitud
 activa controla qué segmentos se escriben en el cuadro vigente.
