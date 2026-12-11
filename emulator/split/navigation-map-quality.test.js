@@ -906,6 +906,67 @@ test('named surfaces use their BMW mesh and place the full label inside availabl
     engine.clear();
 });
 
+test('regional water and protected names use their BMW surfaces and a reservoir has one label', () => {
+    const { matchSurfaceNames } = require('../../native/javi-carlab/navigation-surface-labels');
+    const box = { x: 0, y: 0, w: 800, h: 250 };
+    const camera = { latitude: 40.1, longitude: -.16, zoom: 13.2, viewport: box };
+    const projection = cameraProjection(camera);
+    const ground = point => projection.toWorld(point).map(value => value / projection.scale);
+    const area = (kind, left, right) => ({ kind, points: [[left, 22], [right, 22], [left, 222], [right, 222]]
+        .map(point => ({ mercator: ground(point) })) });
+    const tiles = [{ level: 11, terrain: [
+        area('water', 10, 290), area('protected', 310, 550), area('woodland', 565, 780)
+    ] }];
+    const named = (id, name, x) => ({ id, nameKey: 'NHE19:' + id, name, ...geo(...ground([x, 110]), 0) });
+    const reservoir = named(101, 'Embalse de Maria Cristina', 100);
+    const alias = named(102, 'embassament de Maria Cristina', 100);
+    const otherReservoir = named(103, reservoir.name, 220);
+    const wetland = named(104, 's’Albufera', 68);
+    const dryName = named(105, "pantà d'Elx", 605);
+    const range = named(106, 'Sierra de Irta', 428);
+    const forest = named(107, 'Sierra de prueba', 652);
+    const place = { ...named(108, range.name, 420), kind: 'settlement' };
+    for (const pair of [[reservoir, alias], [alias, reservoir]]) {
+        const prepared = matchSurfaceNames(pair.concat(otherReservoir, wetland, dryName, range, forest, place), tiles);
+        assert.deepEqual(prepared.map(feature => feature.id), [101, 103, 104, 105, 106, 107, 108]);
+        assert.equal(prepared[0].surface.kind, 'water');
+        assert.equal(prepared[1].surface.kind, 'water', 'same title at a different anchor remains eligible');
+        assert.equal(prepared[2].surface.kind, 'water');
+        assert.equal(prepared[3], dryName);
+        assert.equal(prepared[4].surface.kind, 'protected');
+        assert.equal(prepared[5], forest, 'woodland cannot confer protected status on a generic name');
+        assert.equal(prepared[6], place);
+        const engine = createMapLabels(), cv = new Recorder(800, 250), drawn = new Map();
+        cv.text = (text,x,y,size,color) => { if (color !== day.label.halo) drawn.set(text, x); };
+        engine.draw(cv, [prepared[0], prepared[4]], [], box, projection, camera.zoom, false, []);
+        assert.ok(drawn.get(reservoir.name) > 10 && drawn.get(reservoir.name) < 290);
+        assert.ok(drawn.get(range.name) > 310 && drawn.get(range.name) < 550);
+        engine.clear();
+    }
+});
+
+test('a narrow BMW reservoir keeps its name close to a verified visible anchor', () => {
+    const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
+    const box = { x: 0, y: 0, w: 360, h: 250 };
+    const camera = { latitude: 40.1, longitude: -.16, zoom: 13.2, viewport: box };
+    const projection = cameraProjection(camera);
+    const ground = point => projection.toWorld(point).map(value => value / projection.scale);
+    const points = [[165, 25], [194, 25], [165, 215], [194, 215]].map(point => ({ mercator: ground(point) }));
+    const feature = { name: 'Embassament del Sitjar', ...geo(...ground([180, 110]), 0) };
+    const [label] = matchSurfaceNames([feature], [{ level: 11, terrain: [{ kind: 'water', points }] }]);
+    const anchor = projection.screen(feature);
+    assert.ok(surfacePositions(label.surface, anchor, projection, box, 150, 25).next().done);
+    const cv = new Recorder(360, 250), drawn = [], engine = createMapLabels();
+    cv.text = (text,x,y,size,color) => { if (text === feature.name && color === day.label.water) drawn.push([x, y]); };
+    engine.draw(cv, [label], [], box, projection, camera.zoom, false, []);
+    assert.equal(drawn.length, 1);
+    assert.ok(Math.hypot(drawn[0][0] - anchor[0], drawn[0][1] - anchor[1]) < 25);
+    drawn.length = 0;
+    engine.draw(cv, [label], [], box, projection, camera.zoom, false, [{ x: 100, y: 70, w: 160, h: 85 }]);
+    assert.equal(drawn.length, 0, 'a label cannot leave the shoreline neighbourhood to get around an overlay');
+    engine.clear();
+});
+
 test('a surface name uses the BMW ground that remains visible when its anchor and vertices cross the near plane', () => {
     const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
     const { world } = require('../../native/javi-carlab/navigation-map');

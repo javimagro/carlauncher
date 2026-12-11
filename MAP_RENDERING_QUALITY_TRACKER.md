@@ -4011,3 +4011,41 @@ Node 8.16.2. Queda validar la presentación en la MGU.
 La suite secuencial registró 903 de 904 pruebas superadas. La prueba
 del proceso de Android Auto agotó su plazo de arranque y pasó al
 repetirla de forma aislada con sus límites originales.
+
+### Nombres de embalses y sierras
+
+Se cruzaron nombres genéricos BMD de tipo 14 y mallas reales en
+`NHE19EI9.NDS`. La prueba usa el lector nativo y el recorrido
+`cockpit-nds-worker` → `createBmwMap` → `createMapLabels` de la pantalla
+principal. Las comparativas parten de `ac1d9fd` y usan los mismos datos,
+encuadre y tema.
+
+| Nombre BMW | ID BMD | Coincidencia local | Dibujo comparado |
+|---|---:|---|---|
+| Embassament del Sitjar | 457351 | Agua en niveles 9, 11 y 13 | Aparece a zoom 13,35 junto al anclaje hidrológico |
+| Embalse de Maria Cristina / embassament de Maria Cristina | 162117 / 162118 | Misma coordenada y misma malla en niveles 9, 11 y 13 | Aparece a 13,85. A 15,25 pasa de dos rótulos a uno |
+| embassament de Guadalest | 161650 | Agua en niveles 11 y 13 | Aparece a 14,15 con el nombre local |
+| Sierra de Irta | 536544 | Área protegida en niveles 9 y 11 | Aparece a 13,3 dentro de la malla |
+
+Las mallas de Gorg Blau y s’Albufera se comprobaron directamente en el
+miembro BMD a niveles 11 y 13. El replay de s’Albufera carece de cobertura
+de mapa en esa copia regional. Tibi y el pantà d’Elx conservan los
+rótulos genéricos porque sus anclajes caían fuera de una superficie de
+agua en los niveles comprobados. La clasificación de una sierra exige
+una malla protegida.
+
+El motor prueba primero el rectángulo completo dentro de la malla. En
+Sitjar a 13,35 se comprobaron rectángulos de 110 × 43, 95 × 35 y 60 × 25
+px que no cabían. Un depósito con anclaje confirmado puede conservar su
+rótulo en el punto BMW o a un máximo de 22 px de él, sujeto a recorte y
+colisiones. La deduplicación exige coordenadas idénticas, el mismo
+título tras retirar el genérico y la misma superficie conectada. La
+referencia BMD ordena las variantes de forma determinista.
+
+Las capturas locales `nombres-regionales-*-dia.png` y
+`nombres-regionales-*-noche.png` muestran las dos versiones. El registro
+de terreno y vías coincide en número de palabras en las diez
+comparaciones. En el encuadre detallado de Maria Cristina se pasan de
+37.296 a 36.236 palabras totales al suprimir el rótulo duplicado. Son
+medidas de las órdenes del simulador, con la presentación y la cadencia
+del renderer pendientes en el i4.

@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · nombres de embalses y sierras
+
+- Los rótulos locales «embassament», «pantà» y «s’Albufera» se asocian a una superficie de agua BMW si esta contiene el punto del nombre. «Sierra» y «Serra» se asocian a áreas protegidas cuando la malla lo confirma. Los nombres de poblaciones conservan su categoría.
+- Un embalse estrecho puede mostrar su nombre oficial sobre el punto BMW o en su entorno inmediato si el rectángulo no cabe dentro del agua. El color identifica el agua y el rótulo cede ante la ruta y los controles. Se agrupan las variantes de nombre que comparten título, coordenadas y malla.
+- El replay de día y noche muestra Sitjar, Guadalest, Maria Cristina y Sierra de Irta. Al acercarse a Maria Cristina queda un solo nombre. La cobertura de la albufera de Menorca solo se pudo cotejar directamente en el miembro BMD. [Evidencia y límites](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-embalses-y-sierras).
+- Pasaron 911 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Los módulos de rótulos cargaron con Node 8.16.2. Queda comprobar la presentación en la MGU.
+
 ## Mapa principal · aviso de tráfico anclado al ETA
 
 - Con la barra bajo el mapa, la regla que esquivaba el radar podía llevar el aviso de tráfico junto al coche. La burbuja mide 158 × 81 px y se solapa con la esquina superior derecha del ETA. Su posición depende del panel de llegada. El mapa reserva también el espacio de la sombra al distribuir rótulos, iconos y toque.
