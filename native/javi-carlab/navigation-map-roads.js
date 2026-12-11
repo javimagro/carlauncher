@@ -7,6 +7,9 @@ const { Recorder, pack } = require('./vendor/kit_record');
 
 const roadsByKind = new WeakMap();
 const arrowAnchors = new WeakMap();
+// Reuse fills during camera motion, for the lifetime of the map recorder.
+// Flat tunnel caps still need double precision before recording.
+const pendingFills = new WeakMap();
 const directionOrder = ['trunk', 'arterial', 'collector', 'linked', 'local', 'service'];
 const continuationCosine = -.93;
 const bridgeCasingScale = 1.18;
@@ -171,22 +174,33 @@ function drawFlatCapStroke(cv, a, b, width, color, caps) {
 }
 
 function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1, casingScale = 1, caps) {
-    const { overlaps, groundInto, displayInto, near, segment, strokeScale } = projection;
+    const { overlaps, groundWorld, groundInto, displayInto, near, segment, strokeScale } = projection;
     const right = area.x + area.w, bottom = area.y + area.h, behind = 16;
     function outcode(point) {
         const x = point[0], y = point[1];
         return (x < area.x ? 1 : x > right ? 2 : 0) | (y < area.y ? 4 : y > bottom ? 8 : 0);
     }
-    function vertex(point, ground, screen) {
+    const vertex = groundWorld ? (point, ground, screen) => {
+        const world = point.mercator;
+        groundWorld(world[0], world[1], ground, screen);
+        return ground[1] > near ? behind : outcode(screen);
+    } : (point, ground, screen) => {
         groundInto(point, ground);
         return ground[1] > near ? behind : outcode(displayInto(ground, screen));
-    }
+    };
     // Both endpoints are carried into the next segment without allocating new
     // arrays or repeating the perspective divide for their shared vertex.
     let previousGround = [0, 0], nextGround = [0, 0], previousScreen = [0, 0], nextScreen = [0, 0];
-    const deferred = order.some(kind => styles[kind] && styles[kind].casing) ? [] : null;
-    const deferredCaps = caps && deferred && [];
     const recording = cv instanceof Recorder;
+    let deferred, used = 0;
+    if (order.some(kind => styles[kind] && styles[kind].casing)) {
+        deferred = recording ? pendingFills.get(cv) : [];
+        if (!deferred) {
+            deferred = new Float64Array(6 * 256);
+            pendingFills.set(cv, deferred);
+        }
+    }
+    const deferredCaps = caps && deferred && [];
     let visibleRoads = false;
     for (const kind of order) {
         const style = styles[kind], lines = groups[kind];
@@ -224,8 +238,16 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1
                             else cv.line(a[0], a[1], b[0], b[1], width + 2 * edge, casing);
                         }
                         if (deferred) {
-                            if (cut) deferredCaps.push(deferred.length, cut);
-                            deferred.push(a[0], a[1], b[0], b[1], width, ink);
+                            if (recording && used === deferred.length) {
+                                const next = new Float64Array(used * 2);
+                                next.set(deferred);
+                                deferred = next;
+                                pendingFills.set(cv, deferred);
+                            }
+                            if (cut) deferredCaps.push(used, cut);
+                            deferred[used++] = a[0]; deferred[used++] = a[1];
+                            deferred[used++] = b[0]; deferred[used++] = b[1];
+                            deferred[used++] = width; deferred[used++] = ink;
                         } else if (cut) drawFlatCapStroke(cv, a, b, width, ink, cut);
                         else cv.line(a[0], a[1], b[0], b[1], width, ink);
                         visibleRoads = true;
@@ -240,7 +262,7 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1
     }
     // At the same level, draw the whole outline before any fills.
     let capIndex = 0;
-    if (deferred) for (let i = 0; i < deferred.length; i += 6) {
+    for (let i = 0; i < used; i += 6) {
         const cut = deferredCaps && deferredCaps[capIndex] === i && deferredCaps[capIndex + 1];
         if (cut) {
             drawFlatCapStroke(cv, [deferred[i], deferred[i + 1]], [deferred[i + 2], deferred[i + 3]],

@@ -67,6 +67,7 @@ function orderedTerrain(terrain) {
 
 function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch) {
     let visible = false;
+    const { groundWorld, near } = projection;
     const left = area.x, right = area.x + area.w, top = area.y, bottom = area.y + area.h;
     const vegetationColors = new Map();
     function paint(points, color, footprint) {
@@ -89,10 +90,9 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
         let outside = 15;
         for (let i = 0; i < points.length; i++) {
             const world = points[i].mercator;
-            projection.groundWorld(world[0], world[1], ground);
-            if (!(ground[1] <= projection.near)) return clipStrip(points, color, footprint);
             const point = vertices[i] || (vertices[i] = [0, 0]);
-            projection.displayInto(ground, point);
+            groundWorld(world[0], world[1], ground, point);
+            if (!(ground[1] <= near)) return clipStrip(points, color, footprint);
             outside &= (point[0] < left ? 1 : point[0] > right ? 2 : 0) |
                 (point[1] < top ? 4 : point[1] > bottom ? 8 : 0);
             screen[i] = point;
@@ -139,10 +139,10 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
                 const vertex = points[i];
                 if (vertex.frame !== frame) {
                     vertex.frame = frame;
-                    projection.groundWorld(vertex.mercator[0], vertex.mercator[1], ground);
-                    if (ground[1] > projection.near) vertex.outside = behind;
+                    const point = vertex.projected;
+                    groundWorld(vertex.mercator[0], vertex.mercator[1], ground, point);
+                    if (ground[1] > near) vertex.outside = behind;
                     else {
-                        const point = projection.displayInto(ground, vertex.projected);
                         const x = point[0], y = point[1];
                         vertex.outside = (x < left ? 1 : x > right ? 2 : 0) | (y < top ? 4 : y > bottom ? 8 : 0);
                     }

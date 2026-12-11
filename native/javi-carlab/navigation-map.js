@@ -56,7 +56,7 @@ function cameraKey(camera, box) {
 function cameraProjection(camera) {
     const box = camera.viewport || map;
     const zoom = camera.zoom, scale = Math.pow(2, zoom), size = 256 * scale;
-    const [cx, cy] = world(camera, zoom), wrap = size * 1.5, halfSize = size / 2;
+    const [cx, cy] = world(camera, zoom), wrap = size * 1.5, halfSize = size / 2, twoWorlds = size * 2;
     const pitch = camera.perspective ? (camera.pitch === undefined ? 66 : camera.pitch) : 0;
     const boxX = box.x + box.w / 2, boxY = box.y + box.h / 2;
     const blend = camera.streetView ? pitch / streetPitch : 0;
@@ -72,10 +72,15 @@ function cameraProjection(camera) {
     const near = depth ? 0.9 / depth : Infinity;
     const heading = (camera.bearing || 0) * Math.PI / 180;
     const cos = Math.cos(heading), sin = Math.sin(heading);
-    function groundWorld(px, py, result = [0, 0]) {
-        const dx = (px * scale - cx + wrap) % size - halfSize, dy = py * scale - cy;
+    function groundWorld(px, py, result = [0, 0], screen) {
+        const wrapped = px * scale - cx + wrap;
+        // Nearby geometry needs one exact subtraction. Keep the general
+        // remainder for positions that cross an edge of the wrapped world.
+        const dx = (wrapped >= size && wrapped < twoWorlds ? wrapped - size : wrapped % size) - halfSize;
+        const dy = py * scale - cy;
         result[0] = dx * cos + dy * sin;
         result[1] = dy * cos - dx * sin;
+        if (screen && !(result[1] > near)) displayInto(result, screen);
         return result;
     }
     function groundInto(point, result) {

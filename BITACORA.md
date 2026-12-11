@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Coste del dibujo en panorámicas densas · rama local
+
+- El perfil de V8 identifica la proyección de terreno y vías entre las fases de mayor coste. El navegador usa una operación para las coordenadas de suelo y pantalla y reutiliza el búfer que conserva los rellenos hasta que termina de grabar los bordes.
+- En PC con Node 8.16.2, la mediana de València pasa de 16,58 a 14,30 ms y la de l’Albufera de 13,03 a 10,06 ms. Las órdenes coinciden palabra a palabra en los 2.340 cuadros comparados. Pasaron 841 pruebas y el contraste de las diez interfaces. Queda medir el rendimiento en la MGU. [Perfil y comparación](MAP_RENDERING_QUALITY_TRACKER.md#coste-del-dibujo-en-panorámicas-densas).
+
 ## Red vial al girar el mapa dentro de la misma ventana · rama local
 
 - Un giro podía mantener la lista de teselas solicitadas y mostrar una zona que había quedado fuera del presupuesto de líneas. El mapa principal completa las teselas recortadas que entran en la proyección o ganan detalle, con una lectura limitada a cuatro teselas. El terreno y los nombres siguen sirviendo la vista actual.

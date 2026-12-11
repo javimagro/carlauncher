@@ -2653,6 +2653,43 @@ lecturas, el cambio de producto y el descarte al mover la cámara.
 Pasaron 832 pruebas, la carga con Node 8.16.2 y el contraste de
 las diez interfaces.
 
+### Coste del dibujo en panorámicas densas
+
+El perfil de V8 de Node 8.16.2 toma 5.578 muestras al generar
+órdenes del mapa principal con las teselas BMW ya leídas. El dibujo
+del terreno ocupa el 12,3 % de las muestras y el de las vías el 11,5 %.
+La conversión al suelo y a pantalla y la escritura de los rellenos
+aplazados aparecen también entre las operaciones más repetidas.
+
+La proyección prepara suelo y pantalla en la misma llamada para el
+terreno y las vías. Los vértices con longitud cercana al centro
+requieren una resta exacta en vez del cálculo general del resto.
+El grabador reutiliza los rellenos aplazados en un búfer de doble
+precisión. Se mantienen los recortes, el orden de bordes y rellenos
+y los remates planos en las bocas de túnel. Las regresiones cubren
+el antimeridiano, vértices detrás de la cámara, la ampliación del
+búfer y su reutilización con menos segmentos en el fotograma siguiente.
+
+Comparación contra `efedabd` con Node 8.16.2 en Windows y 180 muestras
+medidas por escena y versión, alternando el orden de cada pareja.
+Las teselas y las poses son las mismas. Los tiempos se refieren a
+generación de órdenes, con la lectura de teselas fuera de esta fase.
+
+| Escena | Mediana antes → después (ms) | p95 antes → después (ms) |
+| --- | ---: | ---: |
+| Palma | 11,52 → 10,07 | 19,49 → 17,70 |
+| l’Albufera | 13,03 → 10,06 | 26,00 → 22,38 |
+| València | 16,58 → 14,30 | 30,83 → 27,87 |
+| Ondara 2D | 2,61 → 2,09 | 4,47 → 4,13 |
+
+La repetición de València da 15,33 → 12,20 ms de mediana y
+29,83 → 23,13 ms en p95. La de l’Albufera da 22,89 → 19,93 ms
+y 41,91 → 31,60 ms. En ambas series, las órdenes coinciden palabra
+a palabra en 2.340 cuadros, incluidos giros, inclinación, cambios de
+tema y una escena hasta el zoom máximo 19,2. Pasaron 841 pruebas,
+la carga con Node 8.16.2 y el contraste de las diez interfaces.
+Queda medir CPU, transferencia y presentación en la MGU.
+
 ### Red vial al girar dentro de la misma ventana
 
 El conjunto de teselas solicitadas puede conservarse al girar

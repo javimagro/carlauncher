@@ -6,7 +6,7 @@ const { decodeNames, createMapNameSource, roadText, roadNumberText } = require('
 const { createMapLabels, currentRoadParts, lineCandidates, streetSections, rectangle, crosses } = require('../../native/javi-carlab/navigation-map-labels');
 const { roadStyles, railwayStyle, ferryStyle, watercourseStyle, day, night } = require('../../native/javi-carlab/map-style');
 const { drawMapRoads, drawMapDashedLines, drawMapWatercourses } = require('../../native/javi-carlab/navigation-map-roads');
-const { cameraProjection, clipSegment, geo } = require('../../native/javi-carlab/navigation-map');
+const { cameraProjection, clipSegment, geo, world } = require('../../native/javi-carlab/navigation-map');
 const { maximumZoom } = require('../../native/javi-carlab/navigation-bmw-map');
 const { Recorder, imageById } = require('../../native/javi-carlab/vendor/kit_record');
 const { roadReferences } = require('../../native/javi-carlab/navigation-nds-road-references');
@@ -371,15 +371,49 @@ test('road projection reuses shared vertices and preserves both perspective and 
         expected.push([a[0], a[1], b[0], b[1], style.width * projection.strokeScale((a[1] + b[1]) / 2), style.ink]);
     }
     let projected = 0;
-    const copy = Object.assign({ overlaps: () => true }, projection, { displayInto(point, target) {
+    const copy = Object.assign({ overlaps: () => true }, projection, { groundWorld(x, y, ground, target) {
         projected++;
-        return projection.displayInto(point, target);
+        return projection.groundWorld(x, y, ground, target);
     } });
     assert.equal(drawMapRoads({ line: (...args) => calls.push(args) }, area, copy,
         [{ kind: 'local', points }], { local: style }), true);
-    assert.equal(projected, 5);
+    assert.equal(projected, points.length);
     assert.equal(calls.length, 4);
     assert.deepEqual(calls, expected);
+});
+
+test('road recordings reuse fill storage without carrying strokes across frames or layers', () => {
+    const area = { x: 0, y: 0, w: 1050, h: 500 };
+    const camera = { latitude: 0, longitude: 0, zoom: 17.5, perspective: true, viewport: area };
+    const projection = Object.assign({ overlaps: () => true }, cameraProjection(camera));
+    const screenPoint = (x, y) => ({ mercator: projection.toWorld([x, y]).map(value => value / projection.scale) });
+    const street = (kind, structure, length) => ({ kind, structure, points: Array.from({ length }, (_, i) =>
+        screenPoint(80 + i * 2, 80 + i * .8)) });
+    const roads = [street('highway', 'tunnel', 300), street('local', undefined, 310), street('arterial', 'bridge', 2)];
+    const recorder = new Recorder(1050, 500);
+    for (const [features, colors] of [[roads, day], [roads.slice(2), night], [roads.slice(0, 1), day]]) {
+        const styles = roadStyles(camera.zoom, colors), expected = new Recorder(1050, 500);
+        const direct = { line: (...args) => expected.line(...args), quad: (...args) => expected.quad(...args) };
+        assert.ok(drawMapRoads(direct, area, projection, features, styles));
+        assert.ok(drawMapRoads(recorder.reset(), area, projection, features, styles));
+        assert.deepEqual(recorder.words(), expected.words());
+    }
+});
+
+test('the fused ground projection preserves wrapping and leaves points behind the camera unpainted', () => {
+    const camera = { latitude: 4, longitude: 179.99, zoom: 13.41, perspective: true, bearing: 0 };
+    const view = cameraProjection(camera);
+    const [cx, cy] = world(camera, camera.zoom), size = 256 * view.scale, y = cy / view.scale;
+    const buffer = [0, 0], screen = [0, 0];
+    for (const x of [-512, 0, .05, 127.8, 255.99, 256, 512, 768]) {
+        const before = (x * view.scale - cx + size * 1.5) % size - size / 2;
+        assert.deepEqual(view.groundWorld(x, y, buffer, screen), [before, y * view.scale - cy]);
+        assert.deepEqual(screen, view.display(buffer));
+    }
+    const last = screen.slice();
+    view.groundWorld(255.99, y + (view.near + 1) / view.scale, buffer, screen);
+    assert.ok(buffer[1] > view.near);
+    assert.deepEqual(screen, last);
 });
 
 test('Railway geometry and minor access lines leave the ancestor street network visible', t => {

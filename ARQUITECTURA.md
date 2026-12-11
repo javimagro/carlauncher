@@ -274,6 +274,14 @@ los triángulos recortados con el cálculo habitual. Los búferes se
 liberan al cerrar el mapa.
 [Medición](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-coordenadas-del-terreno).
 
+El mapa principal encadena el cálculo de las coordenadas del suelo y
+de la pantalla en la misma operación para sus vértices. La proyección
+conserva el recorte cercano y el ajuste al cruzar el antimeridiano.
+Los rellenos de las vías con contorno usan un búfer numérico del
+grabador del mapa, reutilizado entre capas y cuadros. Su longitud
+activa controla qué segmentos se escriben en el cuadro vigente.
+[Perfil y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#coste-del-dibujo-en-panorámicas-densas).
+
 El trabajador del mapa principal resuelve los nombres de población por
 miembro NDS. Combina los municipios con las referencias exactas de
 puntos BMD de niveles 3, 5, 7 y 9. El nivel más general disponible
