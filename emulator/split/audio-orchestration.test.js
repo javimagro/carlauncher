@@ -339,6 +339,53 @@ async function verifyCueDrain(t, source) {
 test('the mixer waits for ALSA to play the end of a gong before confirming delivery', t => verifyCueDrain(t, 'radar'));
 test('the mixer waits for ALSA to play the end of assistant speech before confirming delivery', t => verifyCueDrain(t, 'assistant'));
 
+test('the mixer retains queued speech in order during transient PCM backpressure', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-pressure-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-pressure-' + randomUUID() : path.join(folder, 'a.sock');
+    const samples = [], failures = [];
+    let device, writtenFrames = 0;
+    const mixer = serve(address, { handshake: true }, () => {
+        device = Object.assign(new EventEmitter(), { exitCode: null, stdin: new EventEmitter(),
+            stdout: new PassThrough(), stderr: new PassThrough() });
+        device.stdin.write = frame => {
+            samples.push(frame.readInt16LE(0));
+            writtenFrames += frame.length / 4;
+            setImmediate(() => device.stdout.write('pcm ' + writtenFrames + ' 0\n'));
+            // write(false) has accepted the current block and wants a drain
+            // before the next write.
+            return samples.length > 1;
+        };
+        device.kill = () => { device.exitCode = 0; setImmediate(() => device.emit('close', 0)); };
+        setImmediate(() => device.stdout.write('ready\n'));
+        return device;
+    }, status => failures.push(status));
+    let outlet;
+    t.after(async () => {
+        if (outlet) outlet.kill();
+        await mixer.close();
+        await fs.rm(folder, { recursive: true, force: true });
+    });
+    await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+    createAudioPolicy(value => mixer.update(value)).update({ visible: true, assistant: true });
+    outlet = createOutlet({ path: address, source: 'assistant' });
+    let replies = '';
+    outlet.stdout.on('data', data => { replies += data.toString(); });
+    await once(outlet.stdout, 'data');
+    const levels = [2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000];
+    outlet.stdin.write(Buffer.concat(levels.map(pcm)));
+    outlet.stdin.end();
+    for (let i = 0; i < 80 && !samples.length; i++) await delay(15);
+    assert.deepEqual(samples, [2600]);
+    // Exceeds the 100 ms FIFO between the mixer and the native helper.
+    await delay(240);
+    assert.deepEqual(failures, [], 'a short block must not fail the current turn');
+    assert(!replies.includes('drained\n'));
+    device.stdin.emit('drain');
+    for (let i = 0; i < 80 && !replies.includes('drained\n'); i++) await delay(15);
+    assert(replies.includes('drained\n'));
+    assert.deepEqual(samples.filter(Boolean), levels.map(level => Math.round(level * 1.3)));
+});
+
 test('navigation and cue cancellation discard queued device audio without releasing focus', async t => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-duck-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-duck-' + randomUUID() : path.join(folder, 'a.sock');

@@ -131,7 +131,8 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
             }
             // Open and drain only through the single native PCM owner.
             if (sink && !sink.isReady()) clockInput.emit('data', Buffer.alloc(0));
-            if (sink && sink.isReady()) {
+            // Keep PCM in the source queues while the device pipe drains.
+            if (sink && sink.isReady() && sink.canWrite()) {
                 if (readyAt === undefined) readyAt = clock();
                 if (recoveryAttempts && clock() - readyAt >= 5000) recoveryAttempts = 0;
                 const frame = mix.render();

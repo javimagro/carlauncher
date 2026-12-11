@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Pausa breve en la salida PCM
+
+- Con la tubería del auxiliar ALSA bloqueada durante 240 ms, el mezclador seguía sacando muestras de su cola. Al llenarse el búfer adicional de 100 ms, retiraba la salida con `audio-pipe` y perdía el final de la voz.
+- El mezclador espera a que vuelva a aceptar escrituras y conserva las muestras en las colas acotadas por fuente. Se mantiene la retirada del auxiliar si el bloqueo agota el plazo.
+- La regresión reproduce `audio-pipe` antes del cambio. Después verifica la entrega en orden de los ocho bloques y la confirmación del final una vez que avanza el reloj PCM.
+
 ## 2026-12-11 · Interrupción en conversación en directo
 
 - Con la radio en marcha, un proceso emite PCM de micrófono sintético y un proveedor simulado anuncia que el usuario vuelve a hablar mientras llega una respuesta a ALSA.
