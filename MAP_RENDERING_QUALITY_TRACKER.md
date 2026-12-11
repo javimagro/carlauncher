@@ -1178,6 +1178,50 @@ Queda medir la presentación en la MGU. Las bocas cuya transición
 carece de una continuación verificable conservan el trazo
 atenuado original.
 
+#### Uniformidad del trazo subterráneo
+
+En la A-7 de Lorca se siguieron las órdenes de relleno y contorno
+hasta dos uniones dentro de un túnel BMW. Cada segmento se dibujaba
+con alfa 145 de 255. En noche, el centro del tramo era RGB
+103/127/144 y el solapamiento de remates pasaba a 125/151/170.
+El sombreado circular coincidía con los vértices compartidos.
+
+El mapa calcula una paleta subterránea por tema y clase de carretera
+a partir del tono atenuado sobre el fondo base. El trazo a plena
+visibilidad mantiene ese tono al solaparse con el siguiente.
+El fundido de entrada de las vías menores por zoom se conserva.
+Las marcas verificadas de boca y las otras calzadas se pintan en
+sus capas habituales. El auxiliar mantiene los mismos umbrales de
+selección y no necesita cargar la paleta de dibujo.
+
+La regresión compara píxeles de una curva y del extremo que comparten
+dos fragmentos. También comprueba que la calzada superior tape el
+túnel y que el borde plano conserve el tono al otro lado de una boca.
+
+En los dos puntos reales de Lorca, el color nocturno quedó en
+RGB 104/128/145 tanto en el vértice como en los dos lados.
+En día los tres puntos coinciden en RGB 175/191/200. Se inspeccionaron
+también el encuadre en perspectiva de la A-7 y un paso inferior en
+València. El control de Orriols coincide píxel a píxel en ambos temas.
+No cambió el número mediano de palabras de órdenes en los cinco
+encuadres. Se grabaron 120 cuadros por variante, con Node 8.16.2
+y las mismas teselas y cámara. Las comparativas locales son
+`remates-tunel-*.png`.
+
+| Encuadre | Mediana antes → después (ms) | p95 antes → después (ms) |
+| --- | ---: | ---: |
+| Lorca | 11,30 → 11,11 | 27,80 → 19,55 |
+| Lorca 2D | 4,79 → 4,34 | 12,23 → 12,20 |
+| A-7 | 1,57 → 1,51 | 10,83 → 5,32 |
+| Paso inferior de València | 1,35 → 1,31 | 4,15 → 4,06 |
+| Orriols | 0,66 → 0,69 | 3,27 → 4,05 |
+
+Son tiempos de grabación del PC. Queda comprobar la apariencia del
+trazo y la cadencia con el Renderer de la unidad.
+Pasaron 869 pruebas por grupos. La prueba de AA que bloquea la
+interfaz entró en reintento en la primera tanda y pasó al repetir
+las cinco pruebas de esa batería por separado.
+
 ### Retención de los nombres al mover la cámara
 
 La colocación anterior recordaba el índice de una posición. Al cambiar el recorte, dos tramos de

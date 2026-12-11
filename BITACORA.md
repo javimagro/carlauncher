@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Uniones de los túneles en el mapa principal · rama local
+
+- Los remates translúcidos se acumulaban y marcaban los vértices del túnel. A plena visibilidad, el relleno subterráneo usa un tono atenuado uniforme. Las bocas y los cruces a distinto nivel conservan su orden.
+- En dos uniones de la A-7 en Lorca, los píxeles del centro igualaron el tono del tramo en los dos temas. Orriols coincide píxel a píxel y los cinco encuadres conservan el número de órdenes. Pasaron 869 pruebas, Node 8.16.2 y el cotejo de diez interfaces. Queda la presentación en la unidad. [Comparativas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#uniformidad-del-trazo-subterráneo).
+
 ## Grosor de las vías y contornos en el horizonte · rama local
 
 - En el mapa principal, calles, enlaces y colectoras se estrechan más al alejarse dentro de la perspectiva. Las carreteras principales mantienen su grosor. Los contornos ganan ancho y opacidad de forma gradual cuando la proyección permite distinguirlos.

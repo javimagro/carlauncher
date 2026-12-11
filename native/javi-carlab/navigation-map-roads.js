@@ -194,7 +194,7 @@ function casingInk(ink, fade) {
     return withOpacity(ink, fade);
 }
 
-function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1, casingScale = 1, caps) {
+function drawMapStrokes(cv, area, projection, groups, styles, order, underground = false, casingScale = 1, caps) {
     const { overlaps, groundWorld, groundInto, displayInto, near, segment, strokeScale } = projection;
     const outcode = viewportOutcode(area), behind = 16;
     const vertex = groundWorld ? (point, ground, screen) => {
@@ -222,8 +222,7 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1
     for (const kind of order) {
         const style = styles[kind], lines = groups[kind];
         if (!style || !lines) continue;
-        const fill = withOpacity(style.ink, opacity);
-        const outline = style.casing && withOpacity(style.casing, opacity);
+        const { ink: fill, casing: outline } = underground && style.tunnel || style;
         // A whole class shares the same colours. Keep the command buffer's
         // packed format so individual segments never parse or round them again.
         const ink = recording ? pack(fill) : fill;
@@ -438,12 +437,12 @@ function drawRoadDirections(cv, area, projection, roads, styles, ink) {
 
 function drawMapRoads(cv, area, projection, roads, styles, crossings, directionInk) {
     const { groups: [below, surface, above], directed, bridges, mouths, caps } = groupedRoads(roads);
-    const tunnel = below && drawMapStrokes(cv, area, projection, below, styles, roadOrder, .57);
+    const tunnel = below && drawMapStrokes(cv, area, projection, below, styles, roadOrder, true);
     if (tunnel) drawTunnelMouths(cv, area, projection, mouths, styles);
-    const ground = surface && drawMapStrokes(cv, area, projection, surface, styles, roadOrder, 1, 1, caps);
+    const ground = surface && drawMapStrokes(cv, area, projection, surface, styles, roadOrder, false, 1, caps);
     if (ground && directionInk) drawRoadDirections(cv, area, projection, directed, styles, directionInk);
     if (ground && crossings && crossings.length) drawLevelCrossings(cv, area, projection, roads, styles, crossings, surface);
-    const bridge = above && drawMapStrokes(cv, area, projection, above, styles, roadOrder, 1, bridgeCasingScale);
+    const bridge = above && drawMapStrokes(cv, area, projection, above, styles, roadOrder, false, bridgeCasingScale);
     if (bridge) {
         for (const { point, next, kind } of bridges) {
             const style = styles[kind];

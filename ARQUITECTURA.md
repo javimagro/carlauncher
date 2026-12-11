@@ -332,6 +332,12 @@ Los cruces a distinto nivel, los remates de puentes y las bocas de
 túnel usan la misma medida proyectada que el tramo de su carretera.
 [Comparativa](MAP_RENDERING_QUALITY_TRACKER.md#grosor-y-contornos-en-el-horizonte).
 
+Los túneles usan tonos atenuados de la paleta principal. El tono se
+calcula una vez por tema con el fondo base, de modo que solapar los
+remates de trazos a plena visibilidad no cambie su interior. Las
+calzadas de superficie y elevadas siguen dibujándose por encima.
+[Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#uniformidad-del-trazo-subterráneo).
+
 El trabajador del mapa principal resuelve los nombres de población por
 miembro NDS. Combina los municipios con las referencias exactas de
 puntos BMD de niveles 3, 5, 7 y 9. El nivel más general disponible

@@ -320,9 +320,31 @@ test('BMW bridge and tunnel records preserve relative paint order through the ce
     assert.equal(drawMapRoads(cv, area, projection, roads.slice(0, 3), styles), true);
     const highway = styles.highway, arterial = styles.arterial;
     assert.deepEqual(calls.map(call => call[5]), [
-        [130, 152, 167, 145], [174, 191, 204, 145], arterial.casing, arterial.ink, highway.casing, highway.ink
+        highway.tunnel.casing, highway.tunnel.ink, arterial.casing, arterial.ink, highway.casing, highway.ink
     ]);
     assert.ok(calls[4][4] > calls[0][4]);
+});
+
+test('BMW tunnel joins keep a uniform fill across bends and adjacent fragments', () => {
+    const { Canvas, rgba } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const copy = ([x, y], target) => { target[0] = x; target[1] = y; return target; };
+    const area = { x: 0, y: 0, w: 140, h: 120 };
+    const projection = { groundInto: (point, target) => copy(point.mercator, target),
+        displayInto: copy, near: Infinity, strokeScale: () => 1, overlaps: () => true };
+    const road = (points, structure) => ({ kind: 'highway', structure, points: points.map(mercator => ({ mercator })) });
+    const roads = [road([[15, 55], [43, 55], [68, 61]], 'tunnel'), road([[68, 61], [120, 61]], 'tunnel'),
+        road([[95, 14], [95, 100]])];
+    for (const profile of [day, night]) {
+        const styles = roadStyles(17.5, profile), canvas = new Canvas(area.w, area.h);
+        canvas.clear(profile.terrain.land);
+        drawMapRoads(canvas, area, projection, roads, styles);
+        const pixel = (x, y) => Array.from(canvas.d.subarray((y * canvas.w + x) * 4, (y * canvas.w + x) * 4 + 4));
+        const fill = pixel(30, 55);
+        assert.deepEqual(pixel(43, 55), fill, 'a vertex cannot add opacity');
+        assert.deepEqual(pixel(68, 61), fill, 'joining two fragments cannot add opacity');
+        assert.deepEqual(pixel(95, 61), rgba(styles.highway.ink), 'the road above remains in front');
+        assert.notDeepEqual(fill, rgba(styles.highway.ink), 'the tunnel remains distinct from the road above it');
+    }
 });
 
 test('only BMW one-way streets draw a correctly oriented arrow at close map scales', t => {
@@ -425,14 +447,18 @@ test('marks only verified tunnel mouths and keeps their side walls below the sur
     const narrow = roadStyles(11, day);
     assert.ok(!draw([tunnel, surface], narrow).some(call => Array.isArray(call) && call[4] <= 1.7));
 
-    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
-    const alpha = road => {
+    const { Canvas, rgba } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const colorBeyondMouth = road => {
         const canvas = new Canvas(area.w, area.h);
+        canvas.clear(day.terrain.land);
         drawMapRoads(canvas, area, projection, [tunnel, road], styles);
-        return canvas.d[(62 * canvas.w + 51) * 4 + 3];
+        const start = (62 * canvas.w + 51) * 4;
+        return Array.from(canvas.d.subarray(start, start + 4));
     };
-    assert.equal(alpha({ ...surface, numberKey: 'member:7' }), 255, 'the round surface cap spills into the tunnel');
-    assert.ok(alpha(surface) < 255, 'the verified mouth leaves the tunnel tone unchanged past the endpoint');
+    assert.deepEqual(colorBeyondMouth({ ...surface, numberKey: 'member:7' }), rgba(styles.highway.ink),
+        'the round surface cap spills into the tunnel');
+    assert.deepEqual(colorBeyondMouth(surface), rgba(styles.highway.tunnel.ink),
+        'the verified mouth leaves the tunnel tone unchanged past the endpoint');
 });
 
 test('road projection reuses shared vertices and preserves both perspective and viewport clipping', () => {

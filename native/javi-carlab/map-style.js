@@ -171,16 +171,43 @@ function withOpacity(color, opacity) {
     return [value >>> 16, value >>> 8 & 255, value & 255, Math.round(255 * opacity)];
 }
 
+const tunnelPalettes = new WeakMap();
+function tunnelColors(profile) {
+    let colors = tunnelPalettes.get(profile);
+    if (colors) return colors;
+    colors = Object.create(null);
+    const { mix } = require('./vendor/kit_canvas');
+    const ground = profile.terrain.land, strength = .57;
+    // Match the tone of a single underground stroke on the base terrain.
+    // Its paint remains uniform where consecutive round joins overlap.
+    for (const kind of roadOrder) {
+        const [ink, casing] = profile.road[kind];
+        const bare = mix(ground, ink, strength);
+        const border = casing && mix(ground, casing, strength);
+        colors[kind] = { ink: border ? mix(border, ink, strength) : bare, bare, casing: border };
+    }
+    tunnelPalettes.set(profile, colors);
+    return colors;
+}
+
+function roadOpacity(rule, zoom) {
+    return rule.fade ? unit((zoom - rule.min) / rule.fade) : +(zoom >= rule.min);
+}
+
 function roadStyles(zoom, profile) {
     const styles = Object.create(null);
+    const underground = tunnelColors(profile);
     for (const kind of roadOrder) {
         const rule = roads[kind], colors = profile.road[kind];
-        const opacity = rule.fade ? unit((zoom - rule.min) / rule.fade) : +(zoom >= rule.min);
+        const opacity = roadOpacity(rule, zoom);
         if (!opacity) continue;
         const width = mainWidth(rule.width, zoom);
         const edge = colors[1] && Math.min(rule.edge, Math.max(0, (width - 1.3) * .27));
+        const tunnel = underground[kind];
         styles[kind] = { ink: withOpacity(colors[0], opacity), width, minScale: rule.minScale,
-            casing: edge ? withOpacity(colors[1], opacity) : undefined, edge: edge || 0 };
+            casing: edge ? withOpacity(colors[1], opacity) : undefined, edge: edge || 0,
+            tunnel: { ink: withOpacity(edge ? tunnel.ink : tunnel.bare, opacity),
+                casing: edge ? withOpacity(tunnel.casing, opacity) : undefined } };
     }
     return styles;
 }
@@ -216,7 +243,7 @@ function canalStyle(zoom, profile) {
 }
 
 function visibleLineKinds(zoom) {
-    const kinds = Object.keys(roadStyles(zoom, day));
+    const kinds = roadOrder.filter(kind => roadOpacity(roads[kind], zoom));
     kinds.push('ferry');
     if (canalStyle(zoom, day)) kinds.push('canalLine');
     if (watercourseStyle(zoom, day)) kinds.push('watercourse');
