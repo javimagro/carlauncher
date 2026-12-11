@@ -823,6 +823,20 @@ test('a partly visible park uses a verified interior instead of losing its label
     assert.ok(positions.every(([x, y]) => x >= 230 && x < 340 && y >= 58 && y < 267));
 });
 
+test('surface rows preserve flat boundaries and leave a gap between disconnected strips', () => {
+    const { surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
+    const points = [[20, 80], [180, 80], [20, 120], [180, 120], null,
+        [260, 120], [420, 120], [260, 80], [420, 80], null,
+        [20, 100], [240, 100], [420, 100]].map(p => p && { mercator: p });
+    const projection = { screen: point => point.mercator };
+    const box = { x: 0, y: 0, w: 440, h: 220 };
+    const positions = surfacePositions({ kind: 'water', points }, [220, 100], projection, box, 100, 40);
+    const left = ([x]) => x >= 70 && x <= 130, right = ([x]) => x >= 310 && x <= 370;
+    assert.ok(positions.some(left));
+    assert.ok(positions.some(right));
+    assert.ok(positions.every(position => position[1] === 100 && (left(position) || right(position))));
+});
+
 test('labels avoid protected UI, keep alternate placements and use the short upright angle', () => {
     const renderer = new Recorder(600, 400), engine = createMapLabels();
     const seen = [];

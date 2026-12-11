@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Coste de los rótulos de parques y agua · rama local
+
+- El navegador principal agrupa las filas que comprueba al buscar espacio para el texto. En 1.840 poses de cuatro escenas BMW, los nombres conservan su posición. En Sierra Espuña, el p95 local de la colocación de la superficie pasa de 1,710 a 0,814 ms. Pasaron 852 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Falta medir la presentación en la unidad. [Comparación en Node 8.16.2](MAP_RENDERING_QUALITY_TRACKER.md#coste-de-comprobar-el-espacio-de-los-rótulos).
+
 ## Nombres de parques y agua parcialmente visibles · rama local
 
 - El mapa principal conserva el rótulo asociado a una superficie BMW cuando queda espacio para el texto aunque su anclaje esté fuera del panel. Usa el mismo recorte de perspectiva que el terreno y mantiene el rótulo en su sitio mientras siga cabiendo.

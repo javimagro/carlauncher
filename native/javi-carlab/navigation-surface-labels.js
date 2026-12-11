@@ -99,30 +99,45 @@ function matchSurfaceNames(features, tiles) {
     });
 }
 
-function spansAt(points, y) {
-    const ranges = [];
-    for (let i = 2; i < points.length; i++) {
-        const a = points[i - 2], b = points[i - 1], c = points[i];
-        if (!a || !b || !c || y < Math.min(a[1], b[1], c[1]) || y > Math.max(a[1], b[1], c[1])) continue;
-        if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) < 1e-6) continue;
-        const vertices = [a, b, c];
-        let left = Infinity, right = -Infinity;
-        for (let j = 0; j < 3; j++) {
-            const p = vertices[j], q = vertices[(j + 1) % 3];
-            if (y < Math.min(p[1], q[1]) || y > Math.max(p[1], q[1])) continue;
-            const x = p[1] === q[1] ? q[0] : p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]);
-            left = Math.min(left, x); right = Math.max(right, x);
-        }
-        if (left < right) ranges.push([left, right]);
-    }
+function mergeSpans(ranges) {
     ranges.sort((a, b) => a[0] - b[0]);
-    const merged = [];
+    let length = 0;
     for (const range of ranges) {
-        const last = merged[merged.length - 1];
+        const last = ranges[length - 1];
         if (last && last[1] + .01 >= range[0]) last[1] = Math.max(last[1], range[1]);
-        else merged.push(range);
+        else ranges[length++] = range;
     }
-    return merged;
+    ranges.length = length;
+}
+
+function edgeX(p, q, y) {
+    return p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]);
+}
+
+function surfaceSpans(points, centres, halfHeight) {
+    const scans = new Map();
+    for (const y of centres) for (const offset of [-halfHeight, 0, halfHeight]) scans.set(y + offset, []);
+    const rows = [...scans.keys()].sort((a, b) => a - b);
+    for (let i = 2; i < points.length; i++) {
+        let a = points[i - 2], b = points[i - 1], c = points[i];
+        if (!a || !b || !c) continue;
+        if (a[1] > b[1]) { const p = a; a = b; b = p; }
+        if (b[1] > c[1]) { const p = b; b = c; c = p; }
+        if (a[1] > b[1]) { const p = a; a = b; b = p; }
+        if (c[1] < rows[0] || a[1] > rows[rows.length - 1]) continue;
+        if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) < 1e-6) continue;
+        for (const y of rows) {
+            if (y < a[1]) continue;
+            if (y > c[1]) break;
+            const x = edgeX(a, c, y);
+            // At a flat bottom the lower edge has zero height. Use the other
+            // edge to recover the second endpoint of that scan line.
+            const other = y < b[1] || b[1] === c[1] ? edgeX(a, b, y) : edgeX(b, c, y);
+            if (x !== other) scans.get(y).push(x < other ? [x, other] : [other, x]);
+        }
+    }
+    for (const ranges of scans.values()) mergeSpans(ranges);
+    return scans;
 }
 
 function intersect(first, second) {
@@ -173,32 +188,38 @@ function surfacePositions(surface, anchor, projection, box, width, height, retai
         anchor && anchor[1] >= top && anchor[1] <= bottom ? anchor[1] : (top + bottom) / 2] : anchor;
     const preferred = retained && retained[0] >= left && retained[0] <= right && retained[1] >= top && retained[1] <= bottom ?
         retained : reference;
-    function tryRow(choice, local) {
-        const y = Math.max(minY, Math.min(maxY, choice));
-        if (rows.has(y)) return;
-        rows.add(y);
+    function tryRows(choices) {
+        const centres = [];
+        for (const [choice, local] of choices) {
+            const y = Math.max(minY, Math.min(maxY, choice));
+            if (rows.has(y)) continue;
+            rows.add(y);
+            centres.push([y, local]);
+        }
+        if (!centres.length) return;
         // Intersect the spans at the top, centre and bottom. This avoids
         // choosing a centroid or placing the text across a concave gap.
-        const start = spansAt(points, y - halfHeight);
-        if (!start.length) return;
-        const middle = intersect(start, spansAt(points, y));
-        if (!middle.length) return;
-        const inside = intersect(middle, spansAt(points, y + halfHeight));
-        for (const [left, right] of inside) {
-            const from = Math.max(left, minX) + halfWidth, to = Math.min(right, maxX) - halfWidth;
-            if (from > to) continue;
-            const xs = new Set([Math.max(from, Math.min(to, preferred[0])), (from + to) / 2, from, to]);
-            for (const x of xs) {
-                const positions = local && Math.abs(x - reference[0]) > 145 ? distant : result;
-                positions.push([x, y, 0]);
+        const spans = surfaceSpans(points, centres.map(([y]) => y), halfHeight);
+        for (const [y, local] of centres) {
+            const middle = intersect(spans.get(y - halfHeight), spans.get(y));
+            const inside = intersect(middle, spans.get(y + halfHeight));
+            for (const [left, right] of inside) {
+                const from = Math.max(left, minX) + halfWidth, to = Math.min(right, maxX) - halfWidth;
+                if (from > to) continue;
+                const xs = new Set([Math.max(from, Math.min(to, preferred[0])), (from + to) / 2, from, to]);
+                for (const x of xs) {
+                    const positions = local && Math.abs(x - reference[0]) > 145 ? distant : result;
+                    positions.push([x, y, 0]);
+                }
             }
         }
     }
-    if (preferred !== reference) tryRow(preferred[1], false);
-    for (const dy of [0, -22, 22, -44, 44, -70, 70]) tryRow(reference[1] + dy, !outside);
+    const choices = [0, -22, 22, -44, 44, -70, 70].map(dy => [reference[1] + dy, !outside]);
+    if (preferred !== reference) choices.unshift([preferred[1], false]);
+    tryRows(choices);
     if (!result.length) {
         result.push(...distant);
-        for (const portion of [.14, .28, .5, .72, .86]) tryRow(top + portion * (bottom - top), false);
+        tryRows([.14, .28, .5, .72, .86].map(portion => [top + portion * (bottom - top), false]));
     }
     function distance([x, y]) {
         const dx = x - preferred[0], dy = y - preferred[1];

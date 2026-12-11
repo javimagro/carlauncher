@@ -1416,6 +1416,32 @@ l’Albufera, dentro del agua. Se mantiene la cartografía BMW y el cambio se li
 principal. Está validado en la reproducción local. Queda comprobar la estabilidad al
 entrar y salir del área visible en la MGU con la cámara y el transporte reales.
 
+#### Coste de comprobar el espacio de los rótulos
+
+La referencia `93733b0` recorría la tira completa por cada fila candidata y volvía a
+comprobar el área y los límites verticales de cada triángulo. Ahora agrupa las
+filas de cada búsqueda, visita cada triángulo una vez por grupo y une los intervalos
+por fila. Se conservan las comprobaciones en el centro y ambos bordes del texto y la
+segunda búsqueda cuando el encuadre ofrece alternativas alejadas. Una regresión
+comprueba las aristas horizontales y el hueco entre dos tiras.
+
+Mismas escenas NDS con una instantánea fija de las teselas, nombres y calles. En cada
+escena se compararon 460 poses alternando el orden, con 60 de calentamiento. En las
+1.840 poses coinciden los candidatos ordenados y los nombres emitidos como texto en la
+misma posición con tolerancia de 0,0000001 px. El nombre de cada superficie se conserva en las
+460 poses. Los tiempos se midieron en Windows con Node 8.16.2.
+
+| Escena | Colocación de la superficie p50 / p95 antes → después | Cálculo de todos los rótulos p50 / p95 antes → después |
+| --- | ---: | ---: |
+| l’Albufera | 0,804 / 2,092 → 0,618 / 1,524 ms | 1,570 / 6,276 → 1,275 / 4,700 ms |
+| Mar Menor | 0,640 / 1,100 → 0,487 / 0,939 ms | 1,928 / 2,960 → 1,578 / 2,617 ms |
+| Parque de Orriols | 0,088 / 0,132 → 0,097 / 0,144 ms | 1,397 / 2,644 → 1,357 / 2,552 ms |
+| Sierra Espuña | 0,616 / 1,710 → 0,453 / 0,814 ms | 1,885 / 4,103 → 1,690 / 4,093 ms |
+
+La malla pequeña de Orriols añade 0,012 ms en el p95 de esta etapa. La prueba local
+mide cálculo y emisión de rótulos. El transporte y la presentación en la MGU requieren
+medición propia.
+
 ### Recorte del terreno antes de enviarlo al Renderer
 
 El recorte anterior filtraba cada tira por sus límites completos. Una malla grande podía asomar en
