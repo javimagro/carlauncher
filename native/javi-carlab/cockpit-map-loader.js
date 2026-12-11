@@ -674,29 +674,26 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         return Array.from(selection.values());
     }
 
-    function cachedRegionalRoads(ids) {
+    function hasLines(tile, field) {
+        return tile && tile[field] && tile[field].length && (field !== 'roads' || tile.hasRoadNetwork);
+    }
+
+    function cachedRegionalLines(ids, field) {
         const regions = new Map();
         for (const id of ids) {
             const ancestry = tileParents(id), parent = ancestry.pop(), tile = tiles.get(parent);
-            if (!tile || !tile.hasRoadNetwork || regions.get(parent) === false) continue;
-            // Hold the real regional network while none of this window's detailed
-            // cells in the region can replace it. A region uses one level at a time.
-            regions.set(parent, !ancestry.some(key => {
-                const detail = tiles.get(key);
-                return detail && detail.hasRoadNetwork;
-            }));
+            if (!hasLines(tile, field) || regions.get(parent) === false) continue;
+            // Hold this layer while none of the detailed cells in the region can replace it.
+            regions.set(parent, !ancestry.some(key => hasLines(tiles.get(key), field)));
         }
         return Array.from(regions).filter(([, fallback]) => fallback).map(([id]) => id);
     }
 
     function selectLines(ids, field, minimumLevel, includeAncestors = false) {
         let regional = ids.filter(id => tileOrigin(id).level === 9);
-        if (!regional.length && details.viewRoads && field === 'roads') regional = cachedRegionalRoads(ids);
+        if (!regional.length && details.viewRoads && minimumLevel > 9) regional = cachedRegionalLines(ids, field);
         if (!regional.length) return selectTiles(ids, field, minimumLevel, includeAncestors);
-        const covered = new Set(regional.filter(id => {
-            const tile = tiles.get(id);
-            return tile && tile[field] && tile[field].length && (field !== 'roads' || tile.hasRoadNetwork);
-        }));
+        const covered = new Set(regional.filter(id => hasLines(tiles.get(id), field)));
         const detail = ids.filter(id => {
             const parents = tileParents(id, 9);
             return parents.length > 1 && !covered.has(parents[parents.length - 1]);

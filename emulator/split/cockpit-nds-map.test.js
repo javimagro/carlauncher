@@ -680,6 +680,37 @@ test('only the main map retains a missing region without doubling a region that 
     assert.deepEqual(replay(false), [values[2]]);
 });
 
+test('an auxiliary line keeps its own regional fallback until the detailed line arrives', t => {
+    const peer = new EventEmitter(), requests = [];
+    peer.send = request => requests.push(request);
+    peer.kill = () => {};
+    const loader = createMapLoader({ start: () => peer });
+    t.after(() => loader.close());
+    const coarse = tileId(9, 41, 102), detail = tileId(11, 164, 408);
+    const preferences = { viewRoads: true };
+    const feature = (kind, suffix) => [kind, 35900000, 14500000, 35901000, 14501000, [kind + suffix]];
+    const send = (tile, lines, incomplete = false) => peer.emit('message', {
+        seq: requests.at(-1).seq, version: 'test', tiles: [[tile, lines, []]], incomplete
+    });
+
+    loader.update([coarse], 1000, preferences);
+    send(coarse, ['ferry', 'watercourse', 'rail'].map(kind => feature(kind, '-regional')));
+    assert.equal(loader.ferries([coarse])[0].nameKey, 'ferry-regional');
+    const window = [detail];
+    loader.update(window, 1300, preferences);
+    send(detail, [feature('highway', '-detail'), feature('rail', '-detail')], true);
+    assert.deepEqual(loader.ferries(window).map(line => line.nameKey), ['ferry-regional']);
+    assert.deepEqual(loader.watercourses(window).map(line => line.nameKey), ['watercourse-regional']);
+    assert.deepEqual(loader.railways(window).map(line => line.nameKey), ['rail-detail']);
+    assert.ok(loader.roads(window).some(line => line.nameKey === 'highway-detail'));
+
+    loader.update(window, 6600, preferences);
+    send(detail, ['highway', 'rail', 'ferry', 'watercourse'].map(kind => feature(kind, '-detail')));
+    assert.deepEqual(loader.ferries(window).map(line => line.nameKey), ['ferry-detail']);
+    assert.deepEqual(loader.watercourses(window).map(line => line.nameKey), ['watercourse-detail']);
+    assert.deepEqual(loader.railways(window).map(line => line.nameKey), ['rail-detail']);
+});
+
 test('detailed terrain can coexist with roads from a coarser tile', t => {
     const worker = new EventEmitter();
     let request;

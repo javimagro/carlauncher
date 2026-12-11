@@ -4,6 +4,7 @@
 
 - La AP-7 desaparecía al superar el umbral regional mientras el lector aún preparaba el detalle. El mapa principal conserva las vías regionales en caché hasta que la misma región puede seleccionar una red de detalle. El búfer de dibujo se actualiza al cambiar la cobertura aunque la cámara ya se haya detenido.
 - La repetición con cartografía BMW de Ondara mantiene 36 trazos de autovía durante la espera y ante un error temporal. Después, el dibujo detallado coincide con 0.2.85 de día y de noche. Las regresiones cubren la sustitución por región y la selección tardía desde caché. Pasaron 882 pruebas de `emulator/split`, la comprobación de carga con Node 8.16.2 y el cotejo de las diez interfaces MGU21. Queda la comprobación en el i4. [Método y medidas](MAP_RENDERING_QUALITY_TRACKER.md#red-vial-de-la-vista-regional).
+- La misma transición ocultaba ferris y cauces hasta que llegaba su propia geometría detallada. Cada clase conserva sus líneas BMW regionales por separado. La repetición usa teselas de Dénia y Ondara de día y de noche. Pasaron 77 pruebas de mapa, la carga con Node 8.16.2 y el cotejo de las diez interfaces. En la suite general pasaron 880 de 883. Dos casos de logotipos y uno de arranque del motor agotaron sus plazos en Windows y pasaron al repetir con márgenes locales ampliados, sin editar las pruebas del repositorio.
 
 ## 0.2.85 · avisos de retención y radar en el mapa principal
 

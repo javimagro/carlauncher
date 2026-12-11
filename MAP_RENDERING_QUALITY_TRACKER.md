@@ -3203,6 +3203,38 @@ píxeles. A 19,2 se distinguen dos rellenos de 21 píxeles cada uno.
 Estas cifras corresponden al rasterizador del simulador y a ese
 tramo. Queda verificar la transición con el renderer de la MGU.
 
+Las líneas auxiliares del mapa principal tenían la misma transición
+pendiente. El cargador conserva por separado los ferris, los cauces y
+el ferrocarril de nivel regional mientras la selección de detalle de
+esa región no contenga líneas de su clase. Una respuesta con calles
+y ferrocarril puede actualizar esas capas y seguir mostrando los
+ferris y cauces de la caché. Los canales ya seleccionaban el nivel
+regional y conservan ese criterio.
+
+En la repetición de 10,8 a 12,2, el lector BMW proporcionó teselas de
+Dénia y Ondara. En la espera y después del error de lectura inyectado,
+el candidato dibujó 184 trazos del estilo de ferri frente a Dénia y 74
+del estilo de cauce en Ondara. En las mismas fases, la referencia
+dibujó cero en ambas escenas. Al entregar una tesela de detalle,
+los dos dibujos pasan a 19 trazos de ferri y 308 de cauce,
+respectivamente, con el mismo resultado de día y de noche. Las
+capturas de esta repetición ilustran la espera y la sustitución de una
+tesela, y no representan la cobertura completa. La regresión incluye
+una respuesta de detalle parcial y comprueba la selección de cada
+capa sin duplicarla. Pendiente comprobar la presentación en la MGU.
+
+Al ampliar la muestra de Dénia a toda la ventana solicitada, la
+cartografía local devolvió 11 entradas de detalle, incluidas teselas
+padre, y quedó una clave pendiente. La espera siguió dando 184 trazos
+de ferri. Con el detalle recibido, ambos dibujos emitieron 129 y
+coincidieron píxel a píxel en ambos temas.
+
+En Ondara se resolvieron las 18 claves detalladas solicitadas.
+En la espera, el candidato dibujó 131 trazos de cauce. Con el detalle,
+las dos variantes dibujaron 966 y coincidieron píxel a píxel en ambos
+temas. Las medidas cuentan órdenes, sin atribuirles tiempos de GPU
+ni de presentación en la unidad.
+
 ### Localidades en la vista regional
 
 En Europe JOY 2026-4 E19, los bloques BMD de atributo `0x96` con
