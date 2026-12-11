@@ -37,6 +37,8 @@ function deliver(child) {
                 ['commercialArea', 40409900, -3700760, 40409900, -3700560, 40410100, -3700760],
                 ['education', 40409900, -3700755, 40409900, -3700540, 40410100, -3700755],
                 ['healthcare', 40409900, -3700750, 40409900, -3700520, 40410100, -3700750],
+                ['square', 40409900, -3700748, 40409900, -3700518, 40410100, -3700748],
+                ['gardenSquare', 40409900, -3700746, 40409900, -3700516, 40410100, -3700746],
                 ['cemetery', 40409900, -3700740, 40409900, -3700510, 40410100, -3700740],
                 ['animalPark', 40409900, -3700730, 40409900, -3700500, 40410100, -3700730],
                 ['amusementPark', 40409900, -3700725, 40409900, -3700495, 40410100, -3700725],
@@ -47,6 +49,7 @@ function deliver(child) {
                 ['woodland', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800],
                 ['park', 40410050, -3700400, 40410050, -3700200, 40410200, -3700400],
                 ['water', 40410000, -3700000, 40410000, -3699000, 40410500, -3700000],
+                ['riverSurface', 40410005, -3700000, 40410005, -3699000, 40410070, -3700000],
                 ['canal', 40410010, -3700000, 40410010, -3699000, 40410050, -3700000],
                 ['protected', 40409900, -3700800, 40409900, -3700500, 40410100, -3700800]]]] });
 }
@@ -329,8 +332,8 @@ test('BMW panel loads local roads by GPS, keeps day/night geometry and returns t
     assert.ok(night.includes(pack('#536A80')));
     for (const [words, { terrain }] of [[day, styles.day], [night, styles.night]]) {
         const layers = ['land', 'protected', 'urban', 'industrialCommercial', 'commercialArea',
-            'education', 'healthcare', 'woodland', 'park', 'cemetery', 'animalPark', 'amusementPark',
-            'airfield', 'parkingArea', 'runway', 'beach', 'water', 'canal'];
+            'education', 'healthcare', 'square', 'woodland', 'park', 'gardenSquare', 'cemetery', 'animalPark', 'amusementPark',
+            'airfield', 'parkingArea', 'runway', 'beach', 'water', 'riverSurface', 'canal'];
         const order = layers.map(kind => words.indexOf(pack(terrain[kind])));
         assert.ok(order.every((index, i) => index >= 0 && (!i || index > order[i - 1])));
     }

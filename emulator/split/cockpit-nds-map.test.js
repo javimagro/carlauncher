@@ -289,7 +289,7 @@ test('an obsolete tile is rejected before its coordinates are accessed; its shar
 
 test('BMD terrain distinguishes urban parks, woodland and water and preserves strip breaks', () => {
     const types = [0x9f, 0x34, 0x97, 0x84, 0x51, 0x82, 0x4a, 0x4b, 0x52, 0x59, 0x95, 0x99,
-        0x06, 0x38, 0x40, 0x53, 0x54, 0x56, 0x61, 0x88, 0xb1, 0xb3,
+        0x06, 0x38, 0x3a, 0x3b, 0x40, 0x53, 0x54, 0x56, 0x61, 0x88, 0x96, 0xb1, 0xb3,
         0x01, 0x03, 0x04, 0x05, 0x11, 0x1a, 0xb2, 0xb5, 0xb6, 0xc0];
     const fields = [[types.length, 8]];
     for (const type of types) {
@@ -308,8 +308,9 @@ test('BMD terrain distinguishes urban parks, woodland and water and preserves st
     assert.deepEqual(decodeTerrain(blob, id, true).slice(decoded.length).map(mesh => [mesh.kind, mesh.points.length]),
         mainLayers.flatMap(kind => [[kind, 3], [kind, 3]]));
     assert.deepEqual(decodeTerrain(blob, id, true, true).slice(decoded.length).map(mesh => [mesh.kind, mesh.points.length]),
-        mainLayers.concat('commercialArea', 'industrialCommercial', 'parkingArea', 'cemetery', 'recreation', 'amusementPark',
-            'animalPark', 'beach', 'education', 'healthcare').flatMap(kind => [[kind, 3], [kind, 3]]));
+        mainLayers.concat('commercialArea', 'industrialCommercial', 'square', 'gardenSquare', 'parkingArea', 'cemetery',
+            'recreation', 'amusementPark', 'animalPark', 'beach', 'riverSurface', 'education', 'healthcare')
+            .flatMap(kind => [[kind, 3], [kind, 3]]));
     assert(decoded[1].points[0].longitude > decoded[0].points[2].longitude);
     assert(decoded[1].points[0].latitude > decoded[0].points[2].latitude);
     const downtown = tileId(15, 2632, 6532);

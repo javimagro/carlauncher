@@ -41,6 +41,8 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD 0x53 y 0x61 | Cementerios y parques de fauna, respectivamente | Dos verdes apagados |
 | BMD 0xb1 y 0xb3 | Campus universitarios y recintos hospitalarios, respectivamente | Gris violáceo y gris rosado |
 | BMD 0x95 y 0x99 | Canales con superficie y agua litoral, respectivamente | Azules separados del azul de mar de fondo |
+| BMD superficie 0x96 | Seis mallas de la desembocadura y la dársena de Guardamar en niveles 7, 9, 11 y 13 | Lámina de agua bajo calles y conducciones |
+| BMD superficies 0x3a y 0x3b | Espacios pavimentados de Llano del Beal y Balsapintada, y plaza ajardinada del Río Duero | Relleno urbano cálido y verde suave, respectivamente |
 | BMD 0x88 | Arenales costeros cotejados con playas y dunas | Arena clara de día y pardo apagado de noche |
 | BMD grupo 0x20, tipo 1, clase 0–1 | Red de mayor jerarquía, con ejes de autopista observados | Autopista/autovía, color y ancho principales |
 | BMD grupo 0x20, tipo 1, bits 0x10 y 0x20 del atributo de 17 bits | Marcas de estructura contrastadas con pasos elevados y subterráneos | Contorno elevado sobre las calles de superficie y paso inferior atenuado |
@@ -2614,3 +2616,42 @@ Pasaron 832 pruebas, la carga con Node 8.16.2 y el contraste de
 las diez interfaces.
 Queda contrastar en el i4 el tiempo hasta el primer rótulo y su
 estabilidad al cambiar de escala.
+
+### Plazas y superficie del río Segura
+
+Se inventariaron los tres tipos del grupo de superficies BMD
+`0x40` en la copia E19 de Europe JOY 2026-4. Se proyectó el
+contorno de cada malla sobre la ortofoto PNOA. Las dos mallas
+`0x3a` dibujan un espacio pavimentado junto a la calle Isaac
+Peral de Llano del Beal y la plaza del Camionero de Balsapintada.
+La malla `0x3b` sigue la plaza del Río Duero, un recinto con
+arbolado en Benimaclet. La cobertura de estas plazas en la
+muestra corresponde al nivel 13. El parque existente, la plaza
+ajardinada y el espacio pavimentado tienen rellenos distintos.
+[Ortofotos del IGN](https://pnoa.ign.es/web/portal/pnoa-imagen/ortofotos-pnoa-maxima-actualidad).
+[Plaza del Río Duero](https://www.valenciaparcsdebarri.es/es/parques/plaza-rio-duero/).
+[CartoCiudad](https://www.cartociudad.es/).
+
+Las seis mallas `0x96` corresponden al mismo tramo del Segura.
+Su polígono sigue el cauce y la dársena junto a su desembocadura,
+con detalle creciente en niveles 7, 9, 11 y 13. El fondo del
+mapa principal dibuja su superficie bajo las líneas del mapa.
+`0xac` identifica recintos insulares en la muestra y coincide
+con la máscara de tierra en el 99,63 % o más del área según
+el nivel. Se conserva la máscara de tierra existente.
+[Plano público de Guardamar](https://guardamarturismo.com/wp-content/uploads/2022/09/PEDI-2022-2026-taman%CC%83o-reducido.pdf#page=26).
+
+El trabajador central añade estas mallas después de completar el
+terreno base. La plaza ajardinada usa el fundido por superficie
+proyectada de los jardines. Las calles pasan por encima y se
+mantiene la posición del rótulo de la plaza. La comparación
+usa `b9faeb7`, el lector de producción y Node 8.16.2. En 160
+fotogramas medidos por muestra, el p95 de generación de órdenes
+pasó de 7,75 a 7,39 ms en Benimaclet, de 13,11 a 17,04 ms
+en Balsapintada y de 3,15 a 3,90 ms en Guardamar. Orriols
+coincide píxel a píxel en ambos temas. Un segundo encuadre
+de Guardamar a zoom 14,95 dio 6,13 a 6,91 ms. Son tiempos
+de PC, sin transferencia ni presentación en el i4.
+Se verificaron los tres tipos y su orden de pintado en las
+regresiones del mapa. Pasaron 832 pruebas y el contraste de
+las diez interfaces.

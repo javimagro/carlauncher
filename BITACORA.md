@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Plazas y lámina fluvial en el mapa principal · rama local
+
+- Los recintos pavimentados, la plaza ajardinada del Río Duero y el agua de la desembocadura del Segura se confundían con el terreno de fondo. El mapa principal dibuja las tres superficies a partir de sus mallas BMD.
+- Se cotejaron los contornos con la ortofoto y se reprodujeron tres vistas de día y noche con el lector BMW. Orriols coincide píxel a píxel. Queda la presentación en la MGU. [Datos y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#plazas-y-superficie-del-río-segura).
+
 ## Localidades por escala en el mapa principal · rama local
 
 - La vista regional quedaba sin poblaciones antes de cargar los nombres urbanos. El auxiliar cruza los municipios con las referencias BMD de niveles 3, 5, 7 y 9. El mapa aplica esa prioridad y conserva el tratamiento local de los núcleos.

@@ -2,11 +2,11 @@
 
 // Semantic categories emitted by the BMW BMD decoder, in paint order.
 const terrainOrder = ['sea', 'land', 'protected', 'urban', 'industrialCommercial', 'commercialArea', 'education', 'healthcare',
-    'woodland', 'park', 'cemetery', 'animalPark', 'recreation', 'amusementPark',
-    'airfield', 'parkingArea', 'runway', 'beach', 'water', 'canal', 'coastalWater'];
+    'square', 'woodland', 'park', 'gardenSquare', 'cemetery', 'animalPark', 'recreation', 'amusementPark',
+    'airfield', 'parkingArea', 'runway', 'beach', 'water', 'riverSurface', 'canal', 'coastalWater'];
 const roadOrder = ['minorAccess', 'service', 'road', 'local', 'linked', 'collector', 'arterial', 'trunk', 'highway'];
 // Projected square pixels for invisible and fully opaque vegetation.
-const vegetationFade = { park: [12, 120], woodland: [8, 80] };
+const vegetationFade = { park: [12, 120], gardenSquare: [12, 120], woodland: [8, 80] };
 const stops = [10, 12, 14, 16, 18, 19.2];
 
 // Logical pixels at the vehicle plane. The central perspective compresses
@@ -25,10 +25,11 @@ const roads = {
 const day = {
     terrain: { land: '#F0F1E9', urban: '#E8EBE9', industrialCommercial: '#DEE1E7', commercialArea: '#EEE8DA',
         education: '#E8E2ED', healthcare: '#ECDDE1', protected: '#D8E9CC', woodland: '#B3D8B9',
+        square: '#DDD9CF', gardenSquare: '#CEE4D1',
         cemetery: '#D6E4D7', animalPark: '#CBE1D6',
         park: '#C4E4C9', recreation: '#BBDDCB', amusementPark: '#D5E3BF',
         airfield: '#DFE3E8', parkingArea: '#CDD5DA', runway: '#BAC5CE',
-        beach: '#F2E5C9', sea: '#A0D4E8', water: '#A8D9EE', canal: '#9CCFE3', coastalWater: '#95CDE4',
+        beach: '#F2E5C9', sea: '#A0D4E8', water: '#A8D9EE', riverSurface: '#9DD2E7', canal: '#9CCFE3', coastalWater: '#95CDE4',
         buildingFootprint: '#CFD6D8', commercialFootprint: '#DED7C8', healthcareFootprint: '#D9C6CC',
         terminalFootprint: '#C8D1DA', landmarkFootprint: '#CBC7CB' },
     distance: [238, 245, 248, 28],
@@ -46,10 +47,11 @@ const day = {
 const night = {
     terrain: { land: '#1E2A2F', urban: '#273542', industrialCommercial: '#343A49', commercialArea: '#3E3A34',
         education: '#393748', healthcare: '#44363D', protected: '#283D36', woodland: '#214638',
+        square: '#343D46', gardenSquare: '#2D483F',
         cemetery: '#34463F', animalPark: '#384F47',
         park: '#2A5341', recreation: '#31554C', amusementPark: '#3B503C',
         airfield: '#303B47', parkingArea: '#2D3B46', runway: '#465768',
-        beach: '#484239', sea: '#173F56', water: '#163B51', canal: '#214B5F', coastalWater: '#1B4860',
+        beach: '#484239', sea: '#173F56', water: '#163B51', riverSurface: '#1B465C', canal: '#214B5F', coastalWater: '#1B4860',
         buildingFootprint: '#364656', commercialFootprint: '#44423B', healthcareFootprint: '#51424C',
         terminalFootprint: '#435361', landmarkFootprint: '#4B4B58' },
     distance: [32, 49, 66, 34],
