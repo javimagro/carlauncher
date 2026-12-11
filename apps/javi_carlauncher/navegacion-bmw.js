@@ -10,7 +10,8 @@ const { createDisplays } = require('./navegacion-pantallas.js');
 const { createEnergy } = require('./navegacion-energia.js');
 const prefix = 'de.bmw.infotainment.navigation.';
 const services = {
-    guidance: { name: prefix + 'guiding.Guidance', attributes: ['guidanceState', 'currentRoute', 'allDestinationsInfo', 'conclusiveDart', 'currentRoad'] },
+    guidance: { name: prefix + 'guiding.Guidance', attributes: ['guidanceState', 'currentRoute', 'allDestinationsInfo', 'conclusiveDart', 'currentRoad'],
+        broadcasts: ['activeRouteChanged'] },
     routing: { name: prefix + 'routing.Routing', methods: ['exportActiveRoute'], broadcasts: ['routeExported'] },
     trips: { name: prefix + 'routing2.Routing2', attributes: ['currentTrips', 'eRoutesOn'],
         methods: ['requestRouteInfoUpdate', 'stopRouteInfoUpdate'], broadcasts: ['routeInfoUpdate'] },
@@ -129,11 +130,25 @@ function createProbe(builders, options) {
         const r = records[name];
         return r && now() >= r.at && now() - r.at <= 15000 ? r.value : undefined;
     }
+    function activeRouteChanged(event) {
+        if (stopped || !active(fresh('guidanceState')) || !routeKey(fresh('currentRoute')) || !event ||
+            ![1, 2, 3, 'DESTINATION_CHANGED', 'DEVIATION', 'DETOUR'].includes(event.routeChangeCause)) return;
+        // BMW may recalculate without changing the route handle. The export
+        // event has no request ID, so drain an outstanding export before
+        // requesting a second copy for the same handle.
+        if (request) request.obsolete = true;
+        exported = null;
+        routeStatus = 'waiting';
+        lastAttempt = -Infinity;
+        energy.invalidateTraffic();
+    }
     function exportedRoute(event) {
         if (!event || stopped || !request || now() - request.at > 15000 || !active(fresh('guidanceState')) ||
             routeKey(event.routeIdentifier) !== request.key || request.key !== routeKey(fresh('currentRoute'))) return;
         if (event.referencingMethod !== 3 && event.referencingMethod !== 'POLYLINE') return;
+        const obsolete = request.obsolete;
         request = null;
+        if (obsolete) return;
         const encoded = event.exportSuccess === true && polyline(event.encodedRoute);
         if (!encoded) { routeStatus = 'format'; return; }
         exported = { encoded, key: routeKey(event.routeIdentifier), at: now() };
@@ -175,6 +190,12 @@ function createProbe(builders, options) {
                 if (key === 'trips') await energy.attach(proxy);
                 if (stopped) return dispose(proxy);
                 descriptor.attributes.forEach((name) => watch(proxy, name));
+                if (key === 'guidance' && proxy.activeRouteChanged) safe(async () => {
+                    const event = proxy.activeRouteChanged;
+                    const id = await event.subscribe(activeRouteChanged);
+                    if (stopped) await safe(() => event.unsubscribe(id));
+                    else subscriptions.push([event, id]);
+                });
             }
             proxies.push(proxy); connection.ready = true;
         } catch (_) {

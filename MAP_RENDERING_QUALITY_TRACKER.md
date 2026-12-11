@@ -2174,6 +2174,41 @@ exportada y al menos una incidencia con longitud positiva. Se debe comparar su
 anclaje BMW con los dos extremos visibles y repetir después de sustituir la ruta.
 Queda por demostrar la correspondencia cuando la exportación simplifica el trazado.
 
+### Recálculo con el mismo identificador de ruta
+
+El catálogo MGU21 de SHA-256
+`a892d3143d75477fe573718beec33e837f7ac6a64a900dbb122ce20660ab2f61`
+declara `Guidance.activeRouteChanged` en el evento `0x8022`, grupo
+34. Entrega `routeChangeCause`, con `DESTINATION_CHANGED`, `DEVIATION`
+y `DETOUR` en los valores 1, 2 y 3. El ELF original de `NavController`,
+SHA-256 `f504557e86b7dbe49527008cf23ca4e7e834afb0027f2689cc22515299f7f400`,
+usa el símbolo `GuidanceStubDefault::fireActiveRouteChangedEvent`
+en las relocaciones `0x3fda090` y `0x3fdaca8`. El catálogo confirma
+la estructura y el ELF la referencia al emisor. El ensayo no mide
+cuándo entrega el evento la unidad tras recalcular.
+
+Antes se dependía del identificador y de la renovación periódica.
+Con un cambio de ruta reproducido que mantiene sesión y handle,
+el mapa conservaba los 11 vértices del trazado anterior. El observador
+recibe ahora la notificación de solo lectura y retira inmediatamente
+la línea y el resumen de tráfico anteriores. El mapa base, la llegada
+y el guiado siguen disponibles. Si había una exportación para esa
+ruta, el observador descarta su respuesta antes de emitir la próxima.
+Si no llega, el plazo existente de 15 s permite volver a solicitarla.
+El evento de exportación carece de identificador de petición. Una
+entrega antigua que supere ese plazo y coincida con otra lectura del
+mismo handle sigue siendo indistinguible por el protocolo.
+
+En la V-30 se reprodujo el cambio con geometría BMW y notificaciones
+de ensayo. En día y noche se retiró la línea anterior y se mantuvo el
+tiempo de llegada. El trazado reapareció con los 11 vértices al llegar
+la nueva exportación. La regresión automatizada cubre también un
+aviso desconocido, la respuesta antigua y la falta de respuesta.
+Pasaron 842 pruebas. Queda verificar el orden y la latencia en una
+desviación real. Para anclar el tráfico al trazado siguen haciendo
+falta los extremos de una incidencia de la misma ruta y el cotejo
+de sus distancias con los puntos BMW.
+
 ### Continuidad del guiado ante avisos de otra ruta
 
 Se reprodujo que un `traffic.key` de otra ruta, un detalle desconocido

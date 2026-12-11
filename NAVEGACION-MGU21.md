@@ -4,6 +4,14 @@
 
 El lector de teselas mantiene separadas la geometría, los nombres y los puntos de interés. La lectura de nombres y fichas usa la misma revisión de cartografía que el dibujo y se descarta al cambiar de ventana. Cuando Routing2 entrega tráfico para el tramo activo, se muestra en la tarjeta de llegada. Las pruebas, el formato y los límites están en el [seguimiento del mapa](MAP_RENDERING_QUALITY_TRACKER.md).
 
+El observador del mapa central escucha `Guidance.activeRouteChanged`
+para renovar el trazado aunque siga vigente el mismo identificador
+de ruta. El observador retira el trazado y la incidencia anterior,
+conserva los datos de llegada y usa `exportActiveRoute` para obtener
+la geometría nueva. Si una exportación anterior sigue en curso,
+espera su resultado o su vencimiento antes de pedir otra para esa
+misma ruta. [Contrato y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#recálculo-con-el-mismo-identificador-de-ruta).
+
 El resumen `TRAFFIC_STATUS` incluye un estado detallado opcional. La tarjeta del
 navegador principal distingue retención de atasco cuando BMW comunica esos valores.
 Para poder situar las incidencias sobre la ruta hacen falta los intervalos de otra

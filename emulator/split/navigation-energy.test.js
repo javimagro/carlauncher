@@ -85,6 +85,9 @@ test('BMW traffic follows the next active segment and separate deliveries preser
     emit(6, trafficRow({ onrouteStatus: 'YELLOW', delay: { timebase: 'MINUTES', duration: 7 } }));
     assert.deepEqual(probe.traffic(), { key: '3:2', status: 'slow', delaySeconds: 420 });
     assert.equal(probe.snapshot(route, trip([6, 8]), true).destinationSoc, 26);
+    probe.invalidateTraffic();
+    assert.equal(probe.traffic(), undefined);
+    assert.equal(probe.snapshot(route, trip([6, 8]), true).destinationSoc, 26);
     emit(6, trafficRow({ onrouteStatus: 'RED', trafficSituationValidation: { trafficSituation: 'QUEUING_TRAFFIC' } }));
     assert.deepEqual(probe.traffic(), { key: '3:2', status: 'heavy', delaySeconds: undefined, detail: 'queue' });
     emit(6, trafficRow({ trafficSituationValidation: { trafficSituation: 5 } }));

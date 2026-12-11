@@ -100,6 +100,12 @@ assert.strictEqual(member(ns + 'GuidingTypes.DestinationManeuver', 'chargingInfo
 assert.deepStrictEqual(types[ns + 'NavigationDataTypes.ChargingStationAvailability'].items, { AVAILABLE: 3, SCARCE: 2, UNAVAILABLE: 1, UNKNOWN: 0 });
 const rendered = catalog.interfaces[displayServices.rendered.name], gt = ns + 'GuidingTypes.';
 const guidance = catalog.interfaces[services.guidance.name];
+const routeChanged = guidance.events.activeRouteChanged;
+assert.strictEqual(routeChanged.eventId, 32802);
+assert.deepStrictEqual(routeChanged.eventgroups, [34]);
+assert.strictEqual(routeChanged.selective, false);
+assert.deepStrictEqual(routeChanged.outputs, [{ name: 'routeChangeCause', dataRef: gt + 'RouteChangeCause' }]);
+assert.deepStrictEqual(types[gt + 'RouteChangeCause'].items, { DESTINATION_CHANGED: 1, DEVIATION: 2, DETOUR: 3 });
 assert.strictEqual(guidance.fields.conclusiveDart.dataRef, gt + 'ConclusiveDart');
 assert.strictEqual(member(gt + 'ConclusiveDart', 'maneuver'), gt + 'GuidanceEventUnion');
 assert.strictEqual(member(gt + 'GuidanceEventUnion', 'branch'), gt + 'Branch');

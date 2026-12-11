@@ -132,6 +132,7 @@ function createEnergy(options) {
             return record && record.value && age >= 0 && age <= 30000 ?
                 Object.assign({ key: key(owner.route) }, record.value) : undefined;
         },
+        invalidateTraffic() { trafficRecords.clear(); },
         async close() {
             closed = true; wanted = null; records.clear(); trafficRecords.clear();
             if (proxy && subscription !== undefined) await safe(() => proxy.routeInfoUpdate.unsubscribe(subscription));

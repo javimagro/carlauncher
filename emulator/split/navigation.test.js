@@ -166,6 +166,10 @@ function rig(state, create = true) {
             async subscribe(fn) { callbacks[name] = fn; return name; },
             async unsubscribe(id) { removed.push(id); }
         }; });
+        if (key === 'guidance') {
+            p.activeRouteChanged = { async subscribe(fn) { callbacks.activeRouteChanged = fn; return 'activeRouteChanged'; },
+                async unsubscribe(id) { removed.push(id); } };
+        }
         if (key === 'routing') {
             p.routeExported = { async subscribe(fn) { callbacks.exported = fn; return 42; }, async unsubscribe(id) { removed.push(id); } };
             p.exportActiveRoute = async (args) => { calls.push(args); return { ExportRouteError: 'NO_ERROR' }; };
@@ -182,6 +186,53 @@ function rig(state, create = true) {
     return { probe, builders, callbacks, timers, calls, disposed, removed, values, proxies,
         advance(n) { time += n; }, async tick(ms) { timers.filter((t) => !t.cancelled && t.ms === ms).forEach((t) => t.fn()); await flush(); } };
 }
+
+test('BMW recalculation with the same route handle drains the previous export before requesting its replacement', async t => {
+    const r = rig('ACTIVE');
+    t.after(() => r.probe.stop());
+    await flush();
+    r.callbacks.allDestinationsInfo(r.values.allDestinationsInfo);
+    await r.tick(1000);
+    const event = { exportSuccess: true, referencingMethod: 'POLYLINE', encodedRoute: encoded,
+        routeIdentifier: r.values.currentRoute };
+    r.callbacks.exported(event);
+    assert.equal(r.probe.snapshot().route.encoded, encoded);
+
+    // BMW may signal a change between the method's acceptance and its export event.
+    r.advance(1000);
+    r.callbacks.activeRouteChanged({ routeChangeCause: 'DETOUR' });
+    assert.equal(r.probe.snapshot().route, null);
+    assert.equal(r.probe.snapshot().destinations[0].metres, 12345);
+    await r.tick(1000);
+    assert.equal(r.calls.length, 2);
+
+    r.callbacks.activeRouteChanged({ routeChangeCause: 2 });
+    await r.tick(1000);
+    assert.equal(r.calls.length, 2);
+    r.callbacks.exported(event);
+    assert.equal(r.probe.snapshot().route, null);
+    await r.tick(1000);
+    assert.equal(r.calls.length, 3);
+
+    const refreshed = encoded.slice(0, 10) + '??' + encoded.slice(10);
+    r.callbacks.exported({ ...event, encodedRoute: refreshed });
+    assert.equal(r.probe.snapshot().route.encoded, refreshed);
+    r.callbacks.activeRouteChanged({ routeChangeCause: 'UNKNOWN' });
+    assert.equal(r.probe.snapshot().route.encoded, refreshed);
+
+    r.callbacks.activeRouteChanged({ routeChangeCause: 1 });
+    await r.tick(1000);
+    assert.equal(r.calls.length, 4);
+    r.callbacks.activeRouteChanged({ routeChangeCause: 'DEVIATION' });
+    r.advance(15001);
+    await r.tick(5000);
+    await r.tick(1000);
+    assert.equal(r.calls.length, 5, 'a lost old export cannot block the next read indefinitely');
+    r.probe.stop();
+    await flush();
+    assert.ok(r.removed.includes('activeRouteChanged'));
+});
+
 test('active BMW guidance keeps publishing while hidden and drops commands from closed controls', { timeout: 5000 }, async t => {
     const r = rig('ACTIVE', false);
     const server = net.createServer();
@@ -228,7 +279,7 @@ test('BMW adapter exports only the active route, filters other sessions and rele
     assert.deepEqual(r.probe.snapshot().destinations, []);
     r.callbacks.exported(event); assert.equal(r.probe.snapshot().route, null);
     r.probe.stop(); await flush();
-    assert.equal(r.disposed.length, 5); assert.equal(r.removed.length, 10);
+    assert.equal(r.disposed.length, 5); assert.equal(r.removed.length, 11);
     assert.equal(r.timers.every((t) => t.cancelled), true);
     await r.tick(1000); assert.equal(r.calls.length, 1);
 });

@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Recálculo con el mismo identificador de ruta · rama local
+
+- El mapa podía mantener el itinerario anterior hasta la siguiente exportación cuando BMW recalculaba con el mismo handle. El puente escucha `Guidance.activeRouteChanged`, retira el trazado y el aviso de tráfico previos y solicita el nuevo. La exportación que ya estaba en curso se descarta o vence antes de volver a pedir la geometría de ese handle.
+- En la V-30, un replay con geometría BMW y notificaciones de ensayo mantuvo el mapa base y la llegada durante la renovación. Pasaron 842 pruebas, la carga con Node 8.16.2 y el contraste del catálogo. Quedan la secuencia del i4 y la ubicación del tráfico sobre la ruta. [Contrato y comparación](MAP_RENDERING_QUALITY_TRACKER.md#recálculo-con-el-mismo-identificador-de-ruta).
+
 ## Coste del dibujo en panorámicas densas · rama local
 
 - El perfil de V8 identifica la proyección de terreno y vías entre las fases de mayor coste. El navegador usa una operación para las coordenadas de suelo y pantalla y reutiliza el búfer que conserva los rellenos hasta que termina de grabar los bordes.
