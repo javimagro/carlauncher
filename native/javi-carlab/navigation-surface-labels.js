@@ -136,46 +136,69 @@ function intersect(first, second) {
     return result;
 }
 
+function projectSurface(points, projection) {
+    const screen = points.map(point => point && projection.screen(point));
+    if (!screen.some((point, index) => !point && points[index])) return screen;
+    const ground = [];
+    for (let i = 2; i < points.length; i++) {
+        if (!points[i - 2] || !points[i - 1] || !points[i]) continue;
+        const visible = Number(!!screen[i - 2]) + Number(!!screen[i - 1]) + Number(!!screen[i]);
+        if (!visible || visible === 3) continue;
+        // Complete triangles remain in their original strips. Add only the
+        // visible part of triangles clipped by the same plane as the terrain.
+        const triangle = [i - 2, i - 1, i].map(j => ground[j] || (ground[j] = projection.ground(points[j])));
+        const clipped = projection.clipTriangle(triangle);
+        if (clipped.length >= 3) screen.push(null, ...clipped);
+    }
+    return screen;
+}
+
 function surfacePositions(surface, anchor, projection, box, width, height, retained) {
     const pad = 7, halfWidth = width / 2, halfHeight = height / 2;
     const minY = box.y + pad + halfHeight, maxY = box.y + box.h - pad - halfHeight;
     const minX = box.x + pad, maxX = box.x + box.w - pad;
-    const result = [], rows = new Set();
+    const result = [], distant = [], rows = new Set();
     if (minY > maxY || minX + width > maxX) return result;
-    const points = surface.points.map(point => point && projection.screen(point));
-    let reference = anchor;
-    if (surface.kind !== 'green' && (anchor[1] < minY || anchor[1] > maxY || anchor[0] < minX || anchor[0] > maxX)) {
-        const visible = points.filter(Boolean);
-        if (!visible.length) return result;
-        const xs = visible.map(p => p[0]), ys = visible.map(p => p[1]);
-        const left = Math.max(minX, Math.min(...xs)), right = Math.min(maxX, Math.max(...xs));
-        const top = Math.max(minY, Math.min(...ys)), bottom = Math.min(maxY, Math.max(...ys));
-        if (left + width > right || top > bottom) return result;
-        reference = [anchor[0] < left || anchor[0] > right ? (left + right) / 2 : anchor[0],
-            anchor[1] < top || anchor[1] > bottom ? (top + bottom) / 2 : anchor[1]];
+    const points = projectSurface(surface.points, projection);
+    const outside = !anchor || anchor[1] < minY || anchor[1] > maxY || anchor[0] < minX || anchor[0] > maxX;
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (const point of points) if (point) {
+        left = Math.min(left, point[0]); right = Math.max(right, point[0]);
+        top = Math.min(top, point[1]); bottom = Math.max(bottom, point[1]);
     }
-    if (reference[1] < minY - 75 || reference[1] > maxY + 75 || reference[0] < minX - 145 || reference[0] > maxX + 145) return result;
-    const preferred = retained && Math.abs(retained[0] - reference[0]) <= 145 &&
-        Math.abs(retained[1] - reference[1]) <= 75 ? retained : reference;
-    const choices = [0, -22, 22, -44, 44, -70, 70].map(dy => reference[1] + dy);
-    if (preferred !== reference) choices.unshift(preferred[1]);
-    for (const choice of choices) {
+    left = Math.max(minX, left); right = Math.min(maxX, right);
+    top = Math.max(minY, top); bottom = Math.min(maxY, bottom);
+    if (left + width > right || top > bottom) return result;
+    const reference = outside ? [anchor && anchor[0] >= left && anchor[0] <= right ? anchor[0] : (left + right) / 2,
+        anchor && anchor[1] >= top && anchor[1] <= bottom ? anchor[1] : (top + bottom) / 2] : anchor;
+    const preferred = retained && retained[0] >= left && retained[0] <= right && retained[1] >= top && retained[1] <= bottom ?
+        retained : reference;
+    function tryRow(choice, local) {
         const y = Math.max(minY, Math.min(maxY, choice));
-        if (rows.has(y) || Math.abs(y - reference[1]) > 75) continue;
+        if (rows.has(y)) return;
         rows.add(y);
         // Intersect the spans at the top, centre and bottom. This avoids
         // choosing a centroid or placing the text across a concave gap.
         const start = spansAt(points, y - halfHeight);
-        if (!start.length) continue;
+        if (!start.length) return;
         const middle = intersect(start, spansAt(points, y));
-        if (!middle.length) continue;
+        if (!middle.length) return;
         const inside = intersect(middle, spansAt(points, y + halfHeight));
         for (const [left, right] of inside) {
             const from = Math.max(left, minX) + halfWidth, to = Math.min(right, maxX) - halfWidth;
             if (from > to) continue;
             const xs = new Set([Math.max(from, Math.min(to, preferred[0])), (from + to) / 2, from, to]);
-            for (const x of xs) if (Math.abs(x - reference[0]) <= 145) result.push([x, y, 0]);
+            for (const x of xs) {
+                const positions = local && Math.abs(x - reference[0]) > 145 ? distant : result;
+                positions.push([x, y, 0]);
+            }
         }
+    }
+    if (preferred !== reference) tryRow(preferred[1], false);
+    for (const dy of [0, -22, 22, -44, 44, -70, 70]) tryRow(reference[1] + dy, !outside);
+    if (!result.length) {
+        result.push(...distant);
+        for (const portion of [.14, .28, .5, .72, .86]) tryRow(top + portion * (bottom - top), false);
     }
     function distance([x, y]) {
         const dx = x - preferred[0], dy = y - preferred[1];

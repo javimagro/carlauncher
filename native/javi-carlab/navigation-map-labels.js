@@ -608,8 +608,8 @@ function createMapLabels() {
             const opacity = labelOpacity(id, zoom, minimum, style.max);
             if (!opacity) continue;
             const p = projection.screen(feature);
-            if (!p || !feature.surface && !inside(p[0], p[1], 0)) continue;
-            const distance = Math.hypot(p[0] - box.x - box.w / 2, p[1] - box.y - box.h / 2);
+            if (!feature.surface && (!p || !inside(p[0], p[1], 0))) continue;
+            const distance = p ? Math.hypot(p[0] - box.x - box.w / 2, p[1] - box.y - box.h / 2) : box.h / 2;
             const candidate = { id, text: feature.name, p, opacity, priority: style.priority - distance / 90,
                 size: style.size, kind: feature.kind, surface: feature.surface, parent: feature.kind === 'settlement' ? feature.region + ':' + feature.parent : undefined };
             if (!feature.kind || feature.kind === 'landmark') candidate.site = nearbySite(feature);

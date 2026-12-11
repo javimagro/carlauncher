@@ -786,6 +786,43 @@ test('named surfaces use their BMW mesh and place the full label inside availabl
     engine.clear();
 });
 
+test('a surface name uses the BMW ground that remains visible when its anchor and vertices cross the near plane', () => {
+    const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
+    const { world } = require('../../native/javi-carlab/navigation-map');
+    const box = { x: 0, y: 0, w: 360, h: 250 };
+    const camera = { latitude: 39.49, longitude: -.36, zoom: 15.1, pitch: 66, perspective: true, viewport: box };
+    const projection = cameraProjection(camera), centre = world(camera, camera.zoom);
+    const vertex = (dx, dy) => ({ mercator: [(centre[0] + dx) / projection.scale, (centre[1] + dy) / projection.scale] });
+    const tile = { level: 11, terrain: [{ kind: 'coastalWater', points: [vertex(-800, -500), vertex(800, -500),
+        vertex(-950, projection.near + 200), vertex(950, projection.near + 200)] }] };
+    const feature = { name: 'Mar del ensayo', ...geo(...vertex(0, projection.near + 60).mercator, 0) };
+    const [estuary] = matchSurfaceNames([feature], [tile]);
+    assert.ok(estuary.surface);
+    assert.equal(projection.screen(estuary), null);
+    assert.ok(tile.terrain[0].points.some(point => projection.screen(point) === null));
+    assert.ok(surfacePositions(estuary.surface, null, projection, box, 104, 22).length > 0);
+    const engine = createMapLabels(), cv = new Recorder(360, 250), drawn = [];
+    cv.text = (text,x,y,size,color) => { if (text === feature.name && color !== day.label.halo) drawn.push([x, y]); };
+    cv.textWidth = () => 90;
+    engine.draw(cv, [estuary], [], box, projection, camera.zoom, false, []);
+    assert.ok(drawn.length === 1 && drawn[0][0] >= 52 && drawn[0][0] <= 308 && drawn[0][1] > 15);
+    engine.clear();
+});
+
+test('a partly visible park uses a verified interior instead of losing its label beyond the viewport', () => {
+    const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
+    const box = { x: 0, y: 0, w: 400, h: 280 };
+    const camera = { latitude: 39.49, longitude: -.36, zoom: 16.3, viewport: box };
+    const projection = cameraProjection(camera), ground = p => projection.toWorld(p).map(value => value / projection.scale);
+    const park = { kind: 'park', points: [[170, 45], [480, 45], [170, 560], [480, 560]].map(p => ({ mercator: ground(p) })) };
+    const [feature] = matchSurfaceNames([{ name: 'Parc de prova', ...geo(...ground([330, 490]), 0) }],
+        [{ level: 13, terrain: [park] }]);
+    assert.ok(feature.surface && projection.screen(feature)[1] > 400);
+    const positions = surfacePositions(feature.surface, projection.screen(feature), projection, box, 120, 26);
+    assert.ok(positions.length > 0);
+    assert.ok(positions.every(([x, y]) => x >= 230 && x < 340 && y >= 58 && y < 267));
+});
+
 test('labels avoid protected UI, keep alternate placements and use the short upright angle', () => {
     const renderer = new Recorder(600, 400), engine = createMapLabels();
     const seen = [];

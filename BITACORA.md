@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Nombres de parques y agua parcialmente visibles · rama local
+
+- El mapa principal conserva el rótulo asociado a una superficie BMW cuando queda espacio para el texto aunque su anclaje esté fuera del panel. Usa el mismo recorte de perspectiva que el terreno y mantiene el rótulo en su sitio mientras siga cabiendo.
+- En cuatro reproducciones con cartografía real de BMW, el nombre se recuperó en los 100 cuadros de cada secuencia. Pasaron 851 pruebas, la carga de los módulos con Node 8.16.2 y el cotejo de diez interfaces. El coste en la MGU y las transiciones con movimiento real quedan pendientes. [Reproducciones, capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-de-superficies-al-salir-el-anclaje-del-panel).
+
 ## Espacio para los cruces en los nombres de calles · rama local
 
 - El lector de cartografía BMW detecta las uniones de tres o más brazos que comparten un vértice exacto. Los rótulos del mapa principal prefieren dejar espacio en esas uniones y conservan la alternativa anterior cuando el encuadre es estrecho. Se excluyen puentes, túneles, pasos a distinto nivel confirmados y continuaciones casi alineadas.

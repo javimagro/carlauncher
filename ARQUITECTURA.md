@@ -274,6 +274,12 @@ los triángulos recortados con el cálculo habitual. Los búferes se
 liberan al cerrar el mapa.
 [Medición](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-coordenadas-del-terreno).
 
+Los rótulos del mapa principal asociados a una superficie BMW usan el
+mismo recorte de perspectiva que el terreno. Conservan la ubicación
+anterior si sigue siendo válida y pueden buscar otro espacio en la
+parte visible aunque el anclaje geográfico salga del panel.
+[Evidencia](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-de-superficies-al-salir-el-anclaje-del-panel).
+
 El mapa principal encadena el cálculo de las coordenadas del suelo y
 de la pantalla en la misma operación para sus vértices. La proyección
 conserva el recorte cercano y el ajuste al cruzar el antimeridiano.

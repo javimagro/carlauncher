@@ -1385,6 +1385,37 @@ del agua visible. Los casos con entrantes, uniones de tesela, trazado superpuest
 cubiertos se probaron con fixtures. Queda validar la colocación y el coste en la MGU, y ampliar
 la comprobación a nombres de superficie sin un tipo reconocible en su texto.
 
+### Rótulos de superficies al salir el anclaje del panel
+
+El terreno seguía dibujándose cuando un triángulo cruzaba el plano cercano de la cámara.
+En ese mismo fotograma, el mapa descartaba el triángulo al buscar sitio para el rótulo y
+también descartaba la etiqueta entera si su anclaje quedaba detrás del plano. Los parques
+tenían además una búsqueda limitada a las inmediaciones del anclaje.
+
+El rótulo usa ahora el recorte de los triángulos del terreno y busca espacio en el área
+visible del mismo conjunto de mallas BMW. Conserva su posición anterior mientras haya
+espacio. Las comprobaciones de bordes, obstáculos y otros rótulos siguen vigentes. Dos
+regresiones reproducen una malla costera atravesada por el plano cercano y el anclaje de
+un parque que se desplaza fuera del panel.
+
+Reproducción con cartografía BMW del lector NDS local en Node 8.16.2. Se mantuvo la misma
+ventana de geometría y nombres durante 100 poses por sitio, alternando la referencia
+`a260fe1` y el cambio en cada pose. La tabla mide solo el cálculo y la emisión de rótulos
+en PC. Hay dispersión en la cola y sigue pendiente medir el coste total en la MGU.
+
+| Escena | Zoom | Fotogramas con el nombre antes → después | p50 antes → después | p95 antes → después |
+| --- | ---: | ---: | ---: | ---: |
+| l’Albufera | 15,4 | 0 → 100 | 0,88 → 2,16 ms | 24,79 → 40,32 ms |
+| Mar Menor | 14,5 | 0 → 100 | 1,92 → 3,55 ms | 31,64 → 27,49 ms |
+| Parque de Orriols | 18,9 | 0 → 100 | 2,56 → 2,81 ms | 4,98 → 5,18 ms |
+| Sierra Espuña | 14,5 | 0 → 100 | 1,37 → 2,35 ms | 4,79 → 50,84 ms |
+
+Las comparativas locales `superficies-perspectiva-*.png` superponen ambos resultados con
+el mismo encuadre. En Orriols se lee el nombre dentro del extremo visible del parque; en
+l’Albufera, dentro del agua. Se mantiene la cartografía BMW y el cambio se limita al mapa
+principal. Está validado en la reproducción local. Queda comprobar la estabilidad al
+entrar y salir del área visible en la MGU con la cámara y el transporte reales.
+
 ### Recorte del terreno antes de enviarlo al Renderer
 
 El recorte anterior filtraba cada tira por sus límites completos. Una malla grande podía asomar en
