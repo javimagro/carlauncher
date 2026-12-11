@@ -33,6 +33,8 @@ La TV conserva el vídeo mientras el mezclador descarta su PCM durante el silenc
 
 ## Comprobar y revertir
 
+La pasada completa de `993d0c4` en Windows registró 929 pruebas superadas y nueve omitidas de Linux. Una prueba de arranque de Android Auto agotó su plazo. Pasó al ejecutarla desde la misma carpeta temporal con la base y con la rama. El resultado completo permanece en la bitácora.
+
 Instala la app BMWLauncher y su Motor de la misma revisión para disponer de la confirmación de retirada de la prueba nativa.
 
 ```powershell

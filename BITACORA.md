@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Verificación general de la rama de audio
+
+- En `993d0c4`, `node --test --test-timeout=30000 --test-concurrency=1 emulator/split/*.test.js` ejecutó 939 pruebas en Windows. Pasaron 929, se omitieron nueve de Linux y falló `aa-tdt-lease.test.js` al esperar el arranque de Android Auto antes de comprobar la renovación de su conexión. El fallo se repitió al aislar esa prueba en el directorio de trabajo.
+- La misma prueba aislada pasó tanto en la base `c7b8b6f` como en `993d0c4` desde la misma carpeta temporal. En ambas ejecuciones hubo cuatro renovaciones y diez fotogramas sintéticos durante el bloqueo de la interfaz. El fallo de la pasada completa queda registrado.
+- La revisión de producción `0f395f7` pasó las 39 pruebas del banco PCM de Linux. Quedan la ruta SmartX por altavoces y una entrada PCM utilizable en el i4. La unidad examinada carece de `arecord`. [Banco de audio Linux](https://github.com/javimagro/carlauncher/actions/runs/48859592050)
+
 ## 2026-12-11 · Audio y transcripción atrasados en OpenAI Realtime
 
 - Al acabar la intervención del usuario, la sesión volvía a aceptar la salida aunque todavía llegaran mensajes de la respuesta interrumpida. El WebSocket local reproduce el audio anterior antes y después del inicio de la respuesta nueva.
