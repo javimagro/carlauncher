@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Proyección de ferrocarriles y ferris · rama local
+
+- El mapa principal conserva el vértice compartido al pasar de un tramo al siguiente. Mantiene el recorte de perspectiva y la fase de las líneas discontinuas cuando salen del panel. En 2.960 poses de cuatro escenas BMW y en 780 cuadros del mapa completo coinciden todas las órdenes con la referencia.
+- El p95 de esta capa en PC baja entre el 16 % y el 23 %. El resultado del mapa completo varía según la escena. Pasaron 858 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Quedan por medir el arranque y la presentación en la unidad. [Perfil y comparación](MAP_RENDERING_QUALITY_TRACKER.md#proyección-de-ferrocarriles-y-ferris).
+
 ## Medición de cuadros del mapa central · rama local
 
 - La traza opcional mide por separado el mapa, el cuadro completo de BMWLauncher y la llamada al cliente. El informe local también lee la traza nativa del Renderer 0.6.32 sin sustituir el binario. Distingue cuadros repetidos, recepciones sin dibujo y callbacks del compositor.

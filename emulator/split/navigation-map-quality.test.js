@@ -488,6 +488,32 @@ test('Railway geometry and minor access lines leave the ancestor street network 
     assert.equal(calls.length, 4);
 });
 
+test('dashed map lines project shared vertices once and preserve phase across clipping and the antimeridian', () => {
+    const area = { x: 0, y: 0, w: 420, h: 270 };
+    const camera = { latitude: 0, longitude: 179.999, zoom: 14.5, perspective: true, pitch: 63, viewport: area };
+    const projection = cameraProjection(camera), center = world(camera, camera.zoom);
+    const point = ([dx, dy]) => {
+        const geoPoint = geo(center[0] + dx, center[1] + dy, camera.zoom);
+        if (geoPoint.longitude > 180) geoPoint.longitude -= 360;
+        return geoPoint;
+    };
+    const track = { points: [[-920, -440], [-610, -370], [-155, -410], [20, -365],
+        [50, projection.near + 200], [90, projection.near + 140], [120, -450], [320, -405]].map(point) };
+    assert.ok(track.points.some(p => p.longitude < 0));
+    let vertices = 0, nearClips = 0;
+    const fast = { ...projection, overlaps: () => true,
+        groundInto(point, ground, screen) { vertices++; return projection.groundInto(point, ground, screen); },
+        segment(a, b) { nearClips++; return projection.segment(a, b); } };
+    const reference = { ground: projection.ground, segment: projection.segment, overlaps: () => true,
+        strokeScale: projection.strokeScale };
+    const first = new Recorder(420, 270), second = new Recorder(420, 270), style = ferryStyle(14.5, day);
+    assert.equal(drawMapDashedLines(first, area, fast, [track], style), true);
+    assert.equal(drawMapDashedLines(second, area, reference, [track], style), true);
+    assert.equal(vertices, track.points.length);
+    assert.equal(nearClips, 3);
+    assert.deepEqual(first.words(), second.words());
+});
+
 test('BMW ferries retain their geometry and names independently of the terrestrial road network', t => {
     const fields = [[1, 8], [0x41c0, 17], [1, 8], [1, 8], [3, 16]];
     for (const attr of [null, 0x61c0, 0x6180]) {

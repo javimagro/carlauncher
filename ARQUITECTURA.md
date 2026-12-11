@@ -292,6 +292,9 @@ unión de los triángulos antes de colocar el texto.
 El mapa principal encadena el cálculo de las coordenadas del suelo y
 de la pantalla en la misma operación para sus vértices. La proyección
 conserva el recorte cercano y el ajuste al cruzar el antimeridiano.
+Los ferrocarriles y ferris reutilizan las dos posiciones del vértice
+compartido por cada par de tramos y conservan la fase de su trazo al
+recortar contra el panel.
 Los rellenos de las vías con contorno usan un búfer numérico del
 grabador del mapa, reutilizado entre capas y cuadros. Su longitud
 activa controla qué segmentos se escriben en el cuadro vigente.

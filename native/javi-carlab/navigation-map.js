@@ -83,9 +83,9 @@ function cameraProjection(camera) {
         if (screen && !(result[1] > near)) displayInto(result, screen);
         return result;
     }
-    function groundInto(point, result) {
+    function groundInto(point, result, screen) {
         const position = point.mercator || world(point, 0);
-        return groundWorld(position[0], position[1], result);
+        return groundWorld(position[0], position[1], result, screen);
     }
     function ground(point) {
         return groundInto(point);

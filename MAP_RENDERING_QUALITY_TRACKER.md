@@ -3113,6 +3113,36 @@ del terreno ocupa el 12,3 % de las muestras y el de las vías el 11,5 %.
 La conversión al suelo y a pantalla y la escritura de los rellenos
 aplazados aparecen también entre las operaciones más repetidas.
 
+#### Proyección de ferrocarriles y ferris
+
+El replay de arranque del mapa central en Node 8.16.2 produjo 8.771 muestras de V8.
+El dibujo de vías y sus proyecciones seguían entre las tareas con más muestras. Las
+líneas discontinuas proyectaban los dos extremos por tramo incluso cuando el anterior
+ya se había calculado. El mapa principal conserva el vértice de unión en coordenadas
+de suelo y pantalla. Usa el recorte de perspectiva si un extremo cruza el plano
+cercano. Prueba los bordes antes de recortar en pantalla y mantiene la fase de los
+guiones aunque una parte de la línea quede fuera del panel.
+
+Comparación con `5d77223` en Windows y Node 8.16.2. Se usaron líneas NDS de la misma
+ventana, 100 poses de calentamiento y 640 medidas por escena. En cada pareja se alternó
+el orden y se compararon todas las órdenes en las 740 poses. Las cuatro escenas
+coincidieron palabra a palabra en ambos temas.
+
+| Escena | Capa de tren y ferri p50 antes → después | Capa de tren y ferri p95 antes → después |
+| --- | ---: | ---: |
+| València 3D | 0,9222 → 0,7660 ms | 1,3670 → 1,0853 ms |
+| València 2D | 0,4720 → 0,3778 ms | 0,6465 → 0,5350 ms |
+| Cartagena | 0,2837 → 0,2323 ms | 0,4826 → 0,4073 ms |
+| Dénia, ferri | 0,1256 → 0,0960 ms | 0,2119 → 0,1627 ms |
+
+En el grabador del mapa completo, las 780 parejas de órdenes también fueron iguales.
+En 180 poses medidas por escena, el p95 de generación del mapa completo pasó de
+17,691 a 16,422 ms en València 3D, de 17,391 a 17,633 ms en Cartagena y de 4,073 a
+4,184 ms en Dénia. La reducción medida corresponde a la capa de líneas discontinuas.
+La latencia del compositor y los máximos durante la carga en MGU siguen pendientes.
+
+#### Proyección y relleno de carreteras
+
 La proyección prepara suelo y pantalla en la misma llamada para el
 terreno y las vías. Los vértices con longitud cercana al centro
 requieren una resta exacta en vez del cálculo general del resto.

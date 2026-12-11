@@ -173,13 +173,17 @@ function drawFlatCapStroke(cv, a, b, width, color, caps) {
     }
 }
 
-function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1, casingScale = 1, caps) {
-    const { overlaps, groundWorld, groundInto, displayInto, near, segment, strokeScale } = projection;
-    const right = area.x + area.w, bottom = area.y + area.h, behind = 16;
-    function outcode(point) {
+function viewportOutcode(area) {
+    const right = area.x + area.w, bottom = area.y + area.h;
+    return point => {
         const x = point[0], y = point[1];
         return (x < area.x ? 1 : x > right ? 2 : 0) | (y < area.y ? 4 : y > bottom ? 8 : 0);
-    }
+    };
+}
+
+function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1, casingScale = 1, caps) {
+    const { overlaps, groundWorld, groundInto, displayInto, near, segment, strokeScale } = projection;
+    const outcode = viewportOutcode(area), behind = 16;
     const vertex = groundWorld ? (point, ground, screen) => {
         const world = point.mercator;
         groundWorld(world[0], world[1], ground, screen);
@@ -441,37 +445,55 @@ function drawMapWatercourses(cv, area, projection, lines, style, kind = 'waterco
 }
 
 function drawMapDashedLines(cv, area, projection, tracks, style) {
-    const { screen, overlaps, ground, segment, strokeScale } = projection, project = ground || screen;
+    const { screen, overlaps, ground, groundInto, groundWorld, near, segment, strokeScale } = projection;
+    const shared = groundWorld && groundInto;
+    const project = shared ? (point, ground, screen) => {
+        groundInto(point, ground, screen);
+        return ground[1] > near ? null : screen;
+    } : ground || screen;
+    const outcode = viewportOutcode(area);
     const { dash = 8, gap = 4, solidBelow = 1 } = style;
     const period = dash + gap;
+    let previousGround = [0, 0], nextGround = [0, 0], previousScreen = [0, 0], nextScreen = [0, 0];
     let visibleTracks = false;
     for (const track of tracks) {
         if (track.points.length < 2 || !overlaps(track.bounds)) continue;
-        let previous = project(track.points[0]), phase = 0;
+        let previous = project(track.points[0], previousGround, previousScreen), phase = 0;
         for (let i = 1; i < track.points.length; i++) {
-            const next = project(track.points[i]);
-            const line = segment ? segment(previous, next) : [previous, next];
-            previous = next;
-            if (!line) continue;
-            const [a, b] = line, length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-            if (length < .01) continue;
-            const clipped = clipSegment(a, b, area);
-            if (clipped) {
-                const [start, end] = clipped, dx = (b[0] - a[0]) / length, dy = (b[1] - a[1]) / length;
-                const width = style.width * (strokeScale ? strokeScale((start[1] + end[1]) / 2) : 1);
-                if (width < solidBelow) cv.line(start[0], start[1], end[0], end[1], width, style.ink);
-                else {
-                    const span = Math.hypot(end[0] - start[0], end[1] - start[1]);
-                    const offset = (phase + Math.hypot(start[0] - a[0], start[1] - a[1])) % period;
-                    for (let i = -offset; i < span; i += period) {
-                        const from = Math.max(i, 0), to = Math.min(i + dash, span);
-                        if (to > from) cv.line(start[0] + dx * from, start[1] + dy * from,
-                            start[0] + dx * to, start[1] + dy * to, width, style.ink);
-                    }
-                }
-                visibleTracks = true;
+            const next = project(track.points[i], nextGround, nextScreen);
+            let a = previous, b = next;
+            if (shared ? !a || !b : !!segment) {
+                const line = segment(shared ? previousGround : a, shared ? nextGround : b);
+                a = line && line[0]; b = line && line[1];
             }
+            const oldGround = previousGround, oldScreen = previousScreen;
+            previousGround = nextGround; previousScreen = nextScreen;
+            nextGround = oldGround; nextScreen = oldScreen;
+            previous = next;
+            if (!a || !b) continue;
+            const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+            if (length < .01) continue;
+            const priorPhase = phase;
             phase = (phase + length) % period;
+            const first = outcode(a), last = outcode(b);
+            if (first & last) continue;
+            let sx = a[0], sy = a[1], ex = sx + dx, ey = sy + dy, offset = priorPhase;
+            if (first | last) {
+                const clipped = clipSegment(a, b, area);
+                if (!clipped) continue;
+                [[sx, sy], [ex, ey]] = clipped;
+                offset = (priorPhase + Math.hypot(sx - a[0], sy - a[1])) % period;
+            }
+            const width = style.width * (strokeScale ? strokeScale((sy + ey) / 2) : 1);
+            if (width < solidBelow) cv.line(sx, sy, ex, ey, width, style.ink);
+            else {
+                const span = Math.hypot(ex - sx, ey - sy), nx = dx / length, ny = dy / length;
+                for (let i = -offset; i < span; i += period) {
+                    const from = Math.max(i, 0), to = Math.min(i + dash, span);
+                    if (to > from) cv.line(sx + nx * from, sy + ny * from, sx + nx * to, sy + ny * to, width, style.ink);
+                }
+            }
+            visibleTracks = true;
         }
     }
     return visibleTracks;
