@@ -7,7 +7,10 @@ function action(ui, id, show, invalidate) {
     const name = id.slice(10), a = assistant.state;
     if (name !== 'remove') s.confirmKeyRemoval = false;
     if (name === 'settings') show('assistant-settings');
-    else if (name === 'provider') assistant.configure({ provider: a.config.provider === 'openai' ? 'gemini' : 'openai' });
+    else if (name.indexOf('provider:') === 0) {
+        const provider = name.slice('provider:'.length);
+        if (providers[provider] && provider !== a.config.provider) assistant.configure({ provider });
+    }
     else if (name === 'voice') { s.assistantVoiceOffset = 0; show('assistant-voices'); }
     else if (name.indexOf('voice:') === 0) { assistant.configure({ voice: name.slice(6) }); s.stack.pop(); s.panel = 'assistant-settings'; s.focus = -1; }
     else if (name === 'voices-up') s.assistantVoiceOffset = Math.max(0, (s.assistantVoiceOffset || 0) - 4);
@@ -48,13 +51,14 @@ function action(ui, id, show, invalidate) {
     return true;
 }
 function draw(surface) {
-    const { ui, x, y, w, p, text, wrap, button } = surface, s = ui.state, a = ui.assistant.state;
+    const { ui, x, y, w, p, text, wrap, button, tabs, keyboardSurface, cv } = surface, s = ui.state, a = ui.assistant.state;
     const busy = a.loading || a.saving, provider = providers[a.config.provider];
     if (s.panel === 'assistant-settings') {
-        text('Proveedor y modelo', x + 20, y + 88, 18, p.secondary);
-        button('assistant:provider', provider.label + ' · ' + provider.model, x + 20, y + 100, w - 40, 48, { disabled: busy });
-        text('API key', x + 20, y + 177, 18, p.secondary);
-        button('assistant:key', a.config.configured[a.config.provider] ? 'Configurada · sustituir' : 'Introducir API key', x + 20, y + 188, w - 164, 48, { disabled: busy });
+        tabs(['openai', 'gemini'].map(id => ['assistant:provider:' + id, providers[id].label, id === a.config.provider, busy]),
+            x + 20, y + 68, w - 40);
+        text(provider.model, x + 20, y + 144, 18, p.secondary, w - 40);
+        text('Clave API', x + 20, y + 177, 18, p.secondary);
+        button('assistant:key', a.config.configured[a.config.provider] ? 'Configurada · sustituir' : 'Introducir clave', x + 20, y + 188, w - 164, 48, { disabled: busy });
         button('assistant:remove', s.confirmKeyRemoval ? 'Confirmar' : 'Borrar', x + w - 132, y + 188, 112, 48, { disabled: busy || !a.config.configured[a.config.provider] });
         text('Voz del asistente · generada por IA', x + 20, y + 263, 18, p.secondary);
         button('assistant:voice', a.config.voices[a.config.provider], x + 20, y + 274, w - 208, 48, { disabled: busy });
@@ -71,20 +75,19 @@ function draw(surface) {
     } else if (s.panel === 'assistant-edit') {
         const edit = s.assistantEditor;
         if (!edit) return;
-        text(edit.error || 'API key · se guarda solo en este dispositivo', x + 20, y + 87, 18, edit.error ? p.danger : p.secondary, w - 40);
-        text(edit.draft ? '********' : 'Introduce la clave', x + 20, y + 124, 22, p.text, w - 45);
-        const rows = edit.numbers ? ['1234567890-_', '@.:/+=!?(),', '[]{}#%&*;'] : ['qwertyuiop', 'asdfghjklñ', 'zxcvbnm'];
-        const kw = (w - 40) / Math.max.apply(null, rows.map(row => row.length));
-        rows.forEach((row, i) => {
-            const letters = (edit.caps ? row.toUpperCase() : row).split('');
-            letters.forEach((letter, j) => button('assistant:char:' + letter, letter, x + 20 + j * kw, y + 147 + i * 53, kw - 5, 46));
-        });
-        const actionWidth = (w - 64) / 4;
-        [['assistant:caps', edit.caps ? 'abc' : 'ABC'], ['assistant:numbers', edit.numbers ? 'Letras' : '123'],
-            ['assistant:erase', 'Borrar'], ['assistant:clear', 'Vaciar']].forEach(([id, label], index) =>
-            button(id, label, x + 20 + index * (actionWidth + 8), y + 309, actionWidth, 44));
-        button('assistant:save', edit.saving ? 'Guardando…' : 'Guardar clave', x + 20, y + 365, w - 40, 50,
+        text(provider.label, x + 20, y + 86, 18, p.secondary, w - 40);
+        cv.roundRect(x + 20, y + 96, w - 199, 48, 10, p.ground);
+        cv.strokeRoundRect(x + 20, y + 96, w - 199, 48, 10, 1, p.line);
+        if (edit.draft) {
+            for (let i = 0; i < 8; i++) cv.circle(x + 38 + i * 12, y + 120, 3.2, p.text);
+        } else text('Introduce la clave', x + 34, y + 128, 22, p.secondary, w - 220);
+        button('assistant:save', edit.saving ? 'Guardando…' : 'Guardar', x + w - 168, y + 96, 148, 48,
             { primary: true, disabled: busy || edit.saving || !validKey(edit.draft, a.config.provider) });
+        text(edit.error || 'Se guarda en este dispositivo.', x + 20, y + 170, 17, edit.error ? p.danger : p.secondary, w - 40);
+        const rows = edit.numbers ? ['1234567890-_', '@.:/+=!?(),', '[]{}#%&*;'] : ['qwertyuiop', 'asdfghjklñ', 'zxcvbnm'];
+        const actions = [['assistant:caps', edit.caps ? 'abc' : 'ABC', 1], ['assistant:numbers', edit.numbers ? 'Letras' : '123', 1],
+            ['assistant:clear', 'Vaciar', 1], ['assistant:erase', 'Borrar', 1]];
+        keyboardSurface(edit.caps ? rows.map(row => row.toUpperCase()) : rows, actions, 'assistant:char:', edit.saving);
     }
 }
 

@@ -62,15 +62,15 @@ test('one compositor attenuates and sums radar with live media, flushes media fo
     mix.push('radio', pcm(12000));
     mix.push('radar', pcm(8000));
     const radar = mix.render();
-    assert.equal(radar.readInt16LE(0), 9000);
+    assert.equal(radar.readInt16LE(0), 11700);
     policy.update({ navigation: true });
     mix.push('radar', pcm(21000));
     mix.push('tv', pcm(12000));
-    assert.equal(mix.render().readInt16LE(0), 3000);
+    assert.equal(mix.render().readInt16LE(0), 3900);
     mix.push('tv', pcm(12000));
     policy.update({ assistant: true, navigation: false });
     mix.push('assistant', pcm(9000));
-    assert.equal(mix.render().readInt16LE(0), 9000);
+    assert.equal(mix.render().readInt16LE(0), 11700);
     mix.push('assistant', pcm(9000));
     policy.update({ callOverlay: true });
     assert.equal(mix.render(), null);
@@ -139,7 +139,7 @@ test('two IPC PCM producers share one device and a call retires it', async (t) =
     radar.stdin.write(pcm(16000));
     await deadline(() => written.length > 0);
     assert.equal(launched.length, 1);
-    assert.equal(written[0].readInt16LE(0), 12000);
+    assert.equal(written[0].readInt16LE(0), 15600);
     await deadline(() => timing.includes('pcm 960 0\n'));
     policy.update({ call: true });
     await deadline(() => launched[0].exitCode === 0);
@@ -164,7 +164,21 @@ test('two IPC PCM producers share one device and a call retires it', async (t) =
     const [exit] = await drained;
     assert.equal(exit, 0);
     assert.equal(launched.length, 3);
-    assert.equal(written.at(-1).readInt16LE(0), 7000);
+    assert.equal(written.at(-1).readInt16LE(0), 9100);
+});
+
+test('default gain increases moderate samples and leaves headroom for peaks', () => {
+    const mix = createMix();
+    mix.update({ output: true, media: 0, assistant: true, radar: true });
+    const signal = pcm(10000);
+    signal.writeInt16LE(28000, 0);
+    signal.writeInt16LE(-28000, 2);
+    mix.push('assistant', signal);
+    const rendered = mix.render();
+    const peak = rendered.readInt16LE(0);
+    assert(peak > 28000 && peak < 32767);
+    assert.equal(rendered.readInt16LE(2), -peak);
+    assert.equal(rendered.readInt16LE(4), 13000);
 });
 
 test('the mixer sends PCM to the packaged Linux ALSA helper and releases it on a call',

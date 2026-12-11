@@ -59,6 +59,7 @@ function createNavigationUI(options, invalidate) {
     const drawerMotion = panelMotion(280), retiredPictures = new Set();
     let viewHeading = 0, manualHeading = 0, viewPitch = streetPitch, viewAt, movingView = false, autoScale = true, acceptedSpeed;
     let displayRequest, acceptedRequest;
+    let voiceChange;
     let destinationHistory = [], usageRequest, plannedDestination, suggestionRequest = 0;
     let quickAt, quickOrigin, quickHistory, quickFavorites;
     let mapPoiAttempt, mapPoiOrigin;
@@ -317,6 +318,7 @@ function createNavigationUI(options, invalidate) {
         if (requestId === pending) { pending = 0; state.pending = false; }
         if (requestId === presentRequest) presentRequest = 0;
         if (displayRequest === requestId) displayRequest = undefined;
+        if (voiceChange && voiceChange.request === requestId) clearVoiceChange();
         if (usageRequest && usageRequest.request === requestId) usageRequest = undefined;
         if (suggestionRequest === requestId) suggestionRequest = 0;
         notify(reason, 'warning');
@@ -370,6 +372,24 @@ function createNavigationUI(options, invalidate) {
     function guidanceSetting(setting) {
         const presentation = state.nav && state.nav.presentation;
         return presentation && presentation.options[setting];
+    }
+    function clearVoiceChange() {
+        voiceChange = undefined;
+        state.voiceGuidance = undefined;
+    }
+    function toggleGuidanceVoice() {
+        const setting = 'voiceGuidanceEnabled', current = guidanceSetting(setting);
+        if (!on || voiceChange || typeof current !== 'boolean' || pending || state.controls && state.controls.busy) return;
+        const change = voiceChange = { enabled: !current };
+        state.voiceGuidance = change.enabled;
+        invalidate();
+        if (options.renderNavigationChange) options.renderNavigationChange();
+        setImmediate(() => {
+            if (voiceChange !== change || closed) return;
+            if (on) change.request = send('guidance-setting', { setting, enabled: change.enabled });
+            if (!change.request) clearVoiceChange();
+            invalidate();
+        });
     }
     function setGuidanceSetting(setting, enabled) {
         if (setting !== 'voiceGuidanceEnabled' && !displayPanel.settings.some(s => s[0] === setting)) return { status: 'unavailable' };
@@ -434,8 +454,7 @@ function createNavigationUI(options, invalidate) {
         }
         if (id === 'back' || id === 'close' || id === 'center') releaseDetail();
         if (id === 'audio') {
-            const enabled = guidanceSetting('voiceGuidanceEnabled');
-            if (typeof enabled === 'boolean') setGuidanceSetting('voiceGuidanceEnabled', !enabled);
+            toggleGuidanceVoice();
             return;
         }
         if ((id === 'assistant' || id === 'search-voice') && api.assistant) {
@@ -748,6 +767,7 @@ function createNavigationUI(options, invalidate) {
             if (c && (!pending || c.request >= pending)) {
                 if (displayRequest !== undefined && c.request >= displayRequest && !c.busy) {
                     if (c.request === displayRequest && c.error) notify(displayPanel.settingError(c.error), 'warning');
+                    if (voiceChange && voiceChange.request === displayRequest) clearVoiceChange();
                     displayRequest = undefined;
                 }
                 if (pending && c.request >= pending) pending = 0;
@@ -887,6 +907,7 @@ function createNavigationUI(options, invalidate) {
             return true;
         },
         reset(exiting) {
+            clearVoiceChange();
             drawerMotion.reset(); prunePictures();
             releaseDetail(); releasePoint(); clearPicture();
             routeLayer.clear(); mapLabels.clear();

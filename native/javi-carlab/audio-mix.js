@@ -4,6 +4,9 @@ const { sources } = require('./audio-policy');
 
 const frameBytes = 4;
 const block = 3840; // 20 ms of PCM16LE stereo at 48 kHz.
+const outputGain = 1.30;
+const peak = 32767, knee = 24576;
+const peakSlope = (peak - knee) / (peak * outputGain - knee);
 const limit = { radio: 8 * block, tv: 8 * block, assistant: 45 * block, radar: 12 * block };
 
 function createQueue(name) {
@@ -75,7 +78,13 @@ function createMix() {
             gain += step;
             const sample = (i < mediaBytes ? mediaBuffer.readInt16LE(i) * gain : 0) +
                 (i < voiceBytes ? foregroundBuffer.readInt16LE(i) * foregroundGain : 0);
-            out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(sample))), i);
+            const boosted = sample * outputGain;
+            const magnitude = Math.abs(boosted);
+            // Preserve gain through ordinary levels and compress the highest
+            // peaks into PCM headroom without changing the mix proportions.
+            const limited = magnitude > knee ?
+                Math.sign(boosted) * Math.min(peak, knee + (magnitude - knee) * peakSlope) : boosted;
+            out.writeInt16LE(Math.round(limited), i);
         }
         snapshot = { media, mediaFrames: mediaBytes / frameBytes, foreground, target };
         return out;

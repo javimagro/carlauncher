@@ -4,14 +4,15 @@ const { map } = require('./drivehub-state');
 const { poiFilters } = require('./map-style');
 const searchWidth = 420;
 const searchHeight = 52, destinationsTop = 58, destinationRow = 57, destinationsPadding = 10, maneuverHeight = 88;
-const toolbarLeft = map.x + 12, toolbarTop = map.y + 8;
+const toolbarLeft = map.x + 12, toolbarTop = map.y + 8, toolbarInset = 5.1;
 // Carlinkit panel proportions, adapted to the 1038 x 468 logical map surface.
 // Drawing, touch and camera padding share these bounds.
 function panel(state) {
     const wide = state.keyboard || state.panel === 'detail', assistant = state.panel.indexOf('assistant') === 0;
-    return { x: map.x + 78, y: map.y + 10,
+    const y = map.y + 10;
+    return { x: map.x + 78, y,
         w: wide ? 744 : assistant ? 558 : state.panel === 'route' ? 380 : state.panel === 'suggestions' ? 440 : 420,
-        h: map.h - 38 };
+        h: state.panel === 'assistant-edit' ? keyboardBounds().y - y - 12 : map.h - 38 };
 }
 const settingRow = 50;
 const powerAction = 'minimum-power:';
@@ -53,7 +54,7 @@ function keyboardBounds() {
 }
 function eta() {
     const h = 150;
-    return { x: toolbarLeft + 3.6, y: map.y + map.h - 16 - h, w: 334, h };
+    return { x: toolbarLeft + toolbarInset, y: map.y + map.h - 16 - h, w: 334, h };
 }
 function etaTraffic() {
     const card = eta();
@@ -61,8 +62,9 @@ function etaTraffic() {
 }
 function toolbar(guiding) {
     const compact = guiding && toolbarTop + 5 * 62 + 60 + 8 > eta().y;
-    return { x: toolbarLeft + (compact ? 3 : 0), y: toolbarTop, size: compact ? 54 : 60,
-        step: compact ? 55 : 62, inset: compact ? .6 : 3.6 };
+    const align = compact ? 3 : 0;
+    return { x: toolbarLeft + align, y: toolbarTop, size: compact ? 54 : 60,
+        step: compact ? 55 : 62, inset: toolbarInset - align };
 }
 function upperStack(state, nav) {
     const { x, y } = panel(state), count = nav.state !== 'active' ? (state.quickDestinations || []).length : 0;

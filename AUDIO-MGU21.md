@@ -2,6 +2,8 @@
 
 Radio IP, TDT en directo, voz del asistente y avisos de radar comparten una salida multimedia. El motor decide las prioridades y un auxiliar mezcla PCM estéreo de 48 kHz en bloques de 20 ms. Los decodificadores y el asistente envían PCM por un socket Unix privado del servicio. El auxiliar posee la salida ALSA y el foco temporal de medios. Los canales de llamada, navegación y alertas originales pertenecen a iDrive.
 
+La salida mezclada gana por defecto un 30 % de amplitud, unos 2,3 dB en niveles normales. La zona alta se comprime para conservar margen PCM. Se mantiene la proporción entre las fuentes durante la atenuación; el volumen de la locución nativa depende del ajuste propio de iDrive.
+
 ## Prioridades
 
 | Situación | Radio y TDT | Voz del asistente | Radar |

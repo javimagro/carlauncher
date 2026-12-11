@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Volumen, casita y controles de navegación
+
+- Radio IP, TDT, radar y asistente ganan un 30 % de amplitud en el mezclador, con compresión de los picos. Las voces originales de navegación dependen de su volumen propio en iDrive.
+- La casita desde Android Auto, Herramientas o un subpanel de navegación vuelve al mapa con las tarjetas y guarda esa vista. En el mapa principal conserva la salida a iDrive al mantener pulsado 650 ms. El icono de voz cambia al tocarlo antes de cursar la orden. Recupera el estado confirmado si falla el envío o BMW la rechaza.
+- El radio de los accesos redondos baja 1,5 px y la escala de los glifos pasa de 0,84 a 0,79. Favoritos y Recientes usan pestañas y filas de destino. El editor de la clave conserva el enmascarado y reutiliza el teclado inferior de búsqueda. El proveedor activo se distingue en dos pestañas vinculadas a la configuración de OpenAI o Gemini.
+
 ## 2026-12-11 · Coordinación de audio de BMWLauncher
 
 - Radio IP, TDT, radar y asistente abrían salidas de medios independientes. El radar quedaba en silencio durante la TV para evitar la competencia por el foco. La política central distingue llamada, ruta de voz nativa, turno del asistente y radar vigente. Los cuatro productores usan un mezclador con una salida PCM y foco multimedia propios.

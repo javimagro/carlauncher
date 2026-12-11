@@ -49,7 +49,11 @@ module.exports = function createSession(gpu, options) {
     let screenChosen = false;
     let screenWrite = Promise.resolve();
     const navigation = createNavigation();
-    const navigationUi = createNavigationUI(options, () => { dirty = true; });
+    const navigationUi = createNavigationUI(Object.assign({}, options, {
+        renderNavigationChange() {
+            if (shown && onScreen && confirmedOnScreen && !waitingForNativeReturn) frame(Date.now());
+        }
+    }), () => { dirty = true; });
     const preconditioning = createPreconditioningUI(options.preconditioningCommand, () => { dirty = true; }, notify);
     const aa = createAAUI(options.aa, () => { dirty = true; }, notify, mode => screenSelected(mode, true),
         options.diagnostics ? 'diagnostics' : undefined, options.onAAList);
@@ -129,6 +133,13 @@ module.exports = function createSession(gpu, options) {
 
     function setScreen(mode, save) {
         if (aa.select(mode)) screenSelected(mode, save);
+    }
+
+    function goHome(held) {
+        if (screenPending || aa.state.source !== 'bmw' || aa.state.menu || navigationUi.state.panel !== 'none') {
+            navigationUi.activate('close');
+            setScreen('bmw', true);
+        } else if (held) options.onExit();
     }
 
     function screenSelected(mode, save) {
@@ -255,20 +266,22 @@ module.exports = function createSession(gpu, options) {
     });
     gpu.on('touch', (phase, x, y) => {
         if (!shown || !onScreen || waitingForNativeReturn) return;
-        if (aa.state.menu && aa.touch(phase, x, y)) return;
+        const homeTouch = options.onExit && contains(home, x, y);
+        if (aa.state.menu && !homeTouch && (!mapGesture || mapGesture.action !== 'home') && aa.touch(phase, x, y)) return;
         const bmwControls = aa.state.source !== 'aa';
         const rawAction = bmwControls && actionAt(x, y, data.diagnostics, data.navigation);
         const action = contains(preconditioningButton, x, y) ? 'precondition' :
-            options.onExit && contains(home, x, y) ? 'home' : rawAction === 'toggle' ? rawAction : null;
-        if (phase === 'down') mapGesture = action ? { action, valid: true } : null;
+            homeTouch ? 'home' : rawAction === 'toggle' ? rawAction : null;
+        if (phase === 'down') mapGesture = action ? { action, valid: true, at: Date.now() } : null;
         if (mapGesture) {
             if (action !== mapGesture.action) mapGesture.valid = false;
             if (phase === 'up' || phase === 'cancel') {
                 const chosen = phase === 'up' && mapGesture.valid && mapGesture.action;
+                const held = chosen === 'home' && Date.now() - mapGesture.at >= 650;
                 mapGesture = null;
                 if (chosen === 'toggle') setScreen(data.diagnostics ? lastMap : 'diagnostics', true);
                 else if (chosen === 'precondition') preconditioning.toggle(Date.now());
-                else if (chosen === 'home') options.onExit();
+                else if (chosen === 'home') goHome(held);
                 if (chosen) dirty = true;
             }
             return;

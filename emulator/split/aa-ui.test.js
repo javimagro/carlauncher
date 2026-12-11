@@ -381,7 +381,16 @@ test('session routes AA settings to Datos/home without hidden BMW hotspots and r
     assert.equal(exits, 0, 'old BMW controls must have no invisible hotspots over AA');
     touch(layout.settings); touch(layout.diagnostics); await delay(60); assert.deepEqual(f.calls.filter(x => x[0] === 'visible').at(-1), ['visible', false]);
     touch(toggle); await delay(60); assert.deepEqual(f.calls.filter(x => x[0] === 'visible').at(-1), ['visible', true]);
-    touch(home); assert.equal(exits, 1);
+    touch(layout.settings); touch(home);
+    assert.equal(exits, 0);
+    assert.deepEqual(f.calls.filter(x => x[0] === 'visible').at(-1), ['visible', false]);
+    touch(layout.settings); touch(layout.diagnostics); touch(home);
+    assert.equal(exits, 0, 'home leaves Datos and restores the map');
+    touch(home); assert.equal(exits, 0, 'a tap on the main map keeps the launcher open');
+    gpu.emit('touch', 'down', home.x + 5, home.y + 5);
+    await delay(675);
+    gpu.emit('touch', 'up', home.x + 5, home.y + 5);
+    assert.equal(exits, 1, 'holding home retains the native exit from the main map');
     gpu.emit('state', { onScreen: false }); assert.deepEqual(f.calls.filter(x => x[0] === 'visible').at(-1), ['visible', false]);
 });
 

@@ -174,10 +174,10 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
         const lostGps = status.ready && !position && s.follow && s.panel === 'none';
         const waiting = ui.mapWaitElapsed(now, status);
         const showingRoute = routePixels && routePixels.segments.length > 0;
-        if (waiting !== undefined && !showingRoute) {
+        if (waiting !== undefined && !showingRoute && s.panel !== 'assistant-edit') {
             cv.roundRect(map.x, map.y, map.w, map.h, 10, '#000000');
             drawMapWait(cv, loadingBounds, waiting, status.issue || 'Cargando mapa BMW…');
-        } else if ((!s.camera || !status.ready || lostGps) && !s.keyboard && s.panel !== 'detail') {
+        } else if ((!s.camera || !status.ready || lostGps) && !s.keyboard && s.panel !== 'detail' && s.panel !== 'assistant-edit') {
             const v = layout.viewport(s), right = v.x + v.w;
             const eta = nav.state === 'active' && s.panel === 'none' ? layout.eta() : null;
             const left = eta ? Math.max(v.x, eta.x + eta.w + 18) : v.x;

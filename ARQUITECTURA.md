@@ -32,7 +32,7 @@ La sesión visual invalida las imágenes obsoletas al perder su consumidor. El c
 
 ## Recursos, foco y datos de mapa desde 0.2.64
 
-La entrada OAP solo ejecuta acciones con permiso escrito, contexto reciente y toque confirmado. En espera, las muestras sincronizan los contadores de las vistas. El retorno mediante la casita retira la captura antes de solicitar el cambio al HMI. Se conserva el vencimiento nativo de 700 ms.
+La entrada OAP solo ejecuta acciones con permiso escrito, contexto reciente y toque confirmado. En espera, las muestras sincronizan los contadores de las vistas. Un toque en la casita lleva al mapa BMW con tarjetas. En esa pantalla, mantener la casita pulsada 650 ms solicita el retorno a iDrive y retira la captura antes del cambio al HMI. Se conserva el vencimiento nativo de 700 ms.
 
 La central y el cockpit comparten el modelo de marcador y usan la flecha naranja como estilo predeterminado. Ambos respetan una selección guardada. Cada estilo tiene una capa reutilizable por iluminación en orientación frontal. El cargador NDS descarta ventanas obsoletas antes de proyectarlas y conserva padres que cubren la nueva vista. Las sesiones de detalle de POI tienen propietario y plazo propios. El guiado original tiene un ciclo de vida independiente.
 
