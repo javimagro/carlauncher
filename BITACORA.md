@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Continuidad del guiado ante avisos de otra ruta · rama local
+
+- Un aviso de tráfico opcional incompatible hacía rechazar el mensaje entero. El socket cerraba la conexión de guiado aunque el trazado y la hora de llegada fueran válidos. El receptor descarta ahora el aviso y conserva esos datos.
+- El navegador principal comprueba también que la geometría pertenece a la ruta activa. Tras un recálculo espera el trazado nuevo y reconstruye su identidad aunque las coordenadas coincidan.
+- El catálogo de la MGU distingue los avisos textuales de los intervalos de flujo. Para validar el anclaje de los intervalos al mapa queda pendiente una captura de guiado que incluya las referencias geográficas de la ruta activa. [Evidencia y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-guiado-ante-avisos-de-otra-ruta).
+
 ## Grosor de la ruta en el navegador principal 3D · rama local
 
 - En perspectiva, el callejero BMW estrechaba las calzadas con la distancia y la ruta conservaba una anchura fija. El itinerario sigue ahora la profundidad de la cámara, con un contorno continuo. La anchura cerca del vehículo conserva su valor de referencia.

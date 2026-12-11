@@ -109,7 +109,17 @@ function validControls(c) {
         (c.plan.seconds === undefined || Number.isFinite(c.plan.seconds) && c.plan.seconds >= 0 && c.plan.seconds < 604800);
 }
 
-function validate(frame) {
+function validTraffic(frame) {
+    const traffic = frame.traffic;
+    if (traffic === undefined) return true;
+    if (!traffic || frame.state !== 'active' || !frame.routeKey || traffic.key !== frame.routeKey ||
+        !['blocked', 'heavy', 'slow', 'delay'].includes(traffic.status) ||
+        traffic.detail !== undefined && (traffic.status !== 'heavy' || !['queue', 'jam'].includes(traffic.detail))) return false;
+    return traffic.status !== 'delay' && traffic.delaySeconds === undefined ||
+        Number.isInteger(traffic.delaySeconds) && traffic.delaySeconds > 0 && traffic.delaySeconds <= 86400;
+}
+
+function validFrame(frame) {
     if (!frame || frame.version !== 1 || !Number.isFinite(frame.at) || !validControls(frame.controls) || !displays.validate(frame.presentation) ||
         !['active', 'inactive', 'calculating', 'unavailable'].includes(frame.state) ||
         !['day', 'night', 'auto'].includes(frame.theme) ||
@@ -119,12 +129,6 @@ function validate(frame) {
     if (frame.currentRoad !== undefined && (typeof frame.currentRoad !== 'string' || frame.currentRoad.length > 140)) return false;
     if (frame.routeKey !== undefined && (frame.state !== 'active' || typeof frame.routeKey !== 'string' ||
         frame.routeKey.length > 32 || !/^\d+:\d+$/.test(frame.routeKey))) return false;
-    const traffic = frame.traffic;
-    if (traffic !== undefined && (!traffic || frame.state !== 'active' || !frame.routeKey || traffic.key !== frame.routeKey ||
-        !['blocked', 'heavy', 'slow', 'delay'].includes(traffic.status) ||
-        traffic.detail !== undefined && (traffic.status !== 'heavy' || !['queue', 'jam'].includes(traffic.detail)) ||
-        (traffic.status === 'delay' || traffic.delaySeconds !== undefined) &&
-            (!Number.isInteger(traffic.delaySeconds) || traffic.delaySeconds <= 0 || traffic.delaySeconds > 86400))) return false;
     if (frame.energy != null && (frame.energy.source !== 'bmw' ||
         ['destinationSoc', 'stopSoc', 'chargedSoc'].some((k) => frame.energy[k] !== null &&
             (!Number.isInteger(frame.energy[k]) || frame.energy[k] < 0 || frame.energy[k] > 100)))) return false;
@@ -157,6 +161,7 @@ function validate(frame) {
         typeof frame.route.encoded === 'string' && frame.route.encoded.length <= 65536 && /^[?-~]+$/.test(frame.route.encoded) &&
         typeof frame.route.key === 'string' && /^\d+:\d+$/.test(frame.route.key) && Number.isFinite(frame.route.at));
 }
+function validate(frame) { return validFrame(frame) && validTraffic(frame); }
 function commandReceipt(frame) {
     const r = frame && frame.receipt;
     return r && Number.isSafeInteger(r.request) && r.request > 0 &&
@@ -174,20 +179,27 @@ function consume(receive) {
             let frame;
             try { frame = JSON.parse(line); } catch (_) { return false; }
             const receipt = commandReceipt(frame);
-            if (!receipt && !validate(frame)) return false;
+            if (!receipt) {
+                if (!validFrame(frame)) return false;
+                // Traffic is optional. Its rejection must not disconnect guidance.
+                if (!validTraffic(frame)) delete frame.traffic;
+            }
             receive(frame);
         }
         return true;
     };
 }
 function createNavigation() {
-    let data, receivedAt, geometry = [], encoded, endpointKey, geometryError;
+    let data, receivedAt, geometry = [], encoded, geometryKey, endpointKey, geometryError;
     let itinerary, itineraryKey, itineraryAt, preview, previewEncoded, previewKey;
     const fresh = now => data && now >= receivedAt && now - receivedAt <= 5000 && now >= data.at && now - data.at <= 5000;
     return {
         theme(now) { return fresh(now) ? data.theme : 'auto'; },
         receive(frame, now) {
-            data = frame; receivedAt = now;
+            const route = frame && frame.route;
+            const staleRoute = route && frame.routeKey && route.key !== frame.routeKey;
+            data = staleRoute ? Object.assign({}, frame, { route: null, routeStatus: 'waiting' }) : frame;
+            receivedAt = now;
             const candidate = frame && frame.controls && frame.controls.status === 'preview' && frame.controls.plan;
             const proposed = candidate && candidate.geometry;
             if (!proposed) { preview = previewEncoded = previewKey = undefined; }
@@ -212,12 +224,16 @@ function createNavigation() {
                     itineraryAt = now;
                 }
             }
-            if (!frame || !frame.route) { geometry = []; encoded = null; endpointKey = null; geometryError = null; return; }
+            if (!route || staleRoute) {
+                geometry = [];
+                encoded = geometryKey = endpointKey = geometryError = null;
+                return;
+            }
             const final = frame.destinations.find((d) => d.final);
             const point = final && final.position;
             const end = point && point.latitude + ':' + point.longitude;
-            if (encoded === frame.route.encoded && endpointKey === end) return;
-            encoded = frame.route.encoded; endpointKey = end;
+            if (geometryKey === route.key && encoded === route.encoded && endpointKey === end) return;
+            geometryKey = route.key; encoded = route.encoded; endpointKey = end;
             try { geometry = routeGeometry(encoded, point); geometryError = null; }
             catch (err) { geometry = []; geometryError = err.message; }
         },

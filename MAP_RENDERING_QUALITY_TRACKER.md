@@ -342,6 +342,7 @@ comprobar.
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
 | Tráfico real y alternativa | Resumen validado en simulador y catálogo, pendiente en el i4 | La tarjeta distingue retención y atasco cuando `Routing2` los comunica para el tramo activo. La asociación de los intervalos al trazado y las geometrías alternativas siguen pendientes. |
+| Continuidad del guiado con avisos incompatibles | Reproducida y corregida en PC | Se descarta el aviso de otra ruta, se conserva la llegada vigente y se espera la geometría correcta al recalcular. Pendiente observación en la MGU. |
 | Rendimiento central y ciclo gráfico | Verificado en PC, pendiente en MGU | Las vías reutilizan sus vértices proyectados y conservan el recorte. El tiempo de GPU, IPC y presentación sigue por medir en el i4. |
 | Cockpit | Fuera de alcance | Hashes del renderer, geometría, fondo y marcador comparados con la referencia local. |
 | Comparación contra Google Maps y BMW a la misma escala | Pendiente físico | Requiere secuencia reproducible en la unidad. Las capturas del PC usan teselas BMW de la zona indicada y no acreditan el fotograma presentado en MGU. |
@@ -2069,6 +2070,60 @@ La validación de la capa precisa una entrega BMW del mismo guiado con geometrí
 exportada y al menos una incidencia con longitud positiva. Se debe comparar su
 anclaje BMW con los dos extremos visibles y repetir después de sustituir la ruta.
 Queda por demostrar la correspondencia cuando la exportación simplifica el trazado.
+
+### Continuidad del guiado ante avisos de otra ruta
+
+Se reprodujo que un `traffic.key` de otra ruta, un detalle desconocido
+o una duración inválida hacían que `consume` devolviera `false`.
+`controller-input.listen` cierra la conexión cuando el lector devuelve
+ese resultado. En el lector del navegador, un aviso opcional se valida
+de forma independiente. La llegada, el recorrido y la siguiente maniobra
+pueden actualizarse aunque se descarte el aviso. La validación estricta
+del mensaje completo sigue disponible para las pruebas del contrato.
+
+La identidad de la geometría se coteja con la ruta activa antes de
+presentarla. Un trazado retrasado queda fuera del mapa hasta que se recibe
+el de la ruta vigente. El modelo reconstruye el recorrido al cambiar el
+identificador, aunque coincidan sus vértices. Se preserva la lectura de
+los informes anteriores que solo identificaban la ruta en el propio
+trazado.
+
+El catálogo privado MGU21 cotejado tiene SHA-256
+`a892d3143d75477fe573718beec33e837f7ac6a64a900dbb122ce20660ab2f61`.
+`TrafficInformation2.trafficMessage` entrega `TrafficMessageDetails`;
+sus nombres, longitud y demora carecen de extremos WGS84.
+`GuidanceEventList.queryContent` (método 4) puede entregar
+`TrafficFlowItem.distanceToDestination`, `length` y `unreliable`, junto
+con las distancias del vehículo al destino final y al siguiente.
+La salida carece de `RouteIdentifier`. `TrafficWidget` aporta distancias
+de los extremos respecto al horizonte y severidad, también sin
+identificador de ruta.
+Los eventos de tráfico y los de flujo tienen estructuras distintas.
+
+Se localizaron dos referencias para una futura comprobación en
+`MapControl.getMapElementInfo` (20) y `getMapElementInfoWithOffset` (48).
+Ambos aceptan posición de pantalla y `pressed`. En una vista original
+que ya esté activa, el resultado `MapElementActiveRoute` identifica un
+punto de la polilínea con coordenada WGS84, ruta, tramo y distancias al
+destino. El resultado `MapElementTrafficStack` contiene identificadores
+de incidencias, demora y longitud, sin coordenadas de sus extremos. El
+resultado para una alternativa solo contiene su identificador.
+Dos anclajes geográficos de la ruta activa, un flujo de longitud positiva
+y el trazado exportado de la misma sesión permitirán cotejar sentido,
+escala y tramo. Se necesita repetir la observación tras el recálculo.
+La geometría de alternativas y la capa de intervalos siguen pendientes
+de esa evidencia.
+
+Con la geometría NDS de la salida 10 de la V-30 y mensajes de ensayo, el
+aviso ajeno pasaba de dejar 0 vértices visibles en `e9d1a68` a conservar
+los 11 del itinerario y actualizar la llegada a 245 s. En el ensayo de
+recálculo, el aviso de ruta activa se conservó mientras se descartaban
+los 11 vértices del trazado anterior. Los 11 reaparecieron al llegar el
+trazado con el identificador correcto. Se inspeccionaron las capturas
+diurnas y nocturnas del simulador con Node 8.16.2. Pasaron 819 pruebas,
+la carga del modelo en Node 8.16.2 y la verificación de las diez
+interfaces declaradas de navegación. Queda por observar el
+comportamiento en la MGU.
 
 ### Salidas de autovía y autopista
 

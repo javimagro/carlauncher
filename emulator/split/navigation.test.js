@@ -38,6 +38,60 @@ test('navigation transport preserves split UTF-8 and rejects invalid or oversize
         const f = frame(); mutate(f); assert.equal(validate(f), false);
     }
 });
+test('a stale traffic report leaves the navigator connected and keeps the current route', () => {
+    const model = createNavigation();
+    const read = consume(f => model.receive(f, f.at));
+    const active = { ...frame(), routeKey: '1:2', traffic: { key: '1:2', status: 'heavy', delaySeconds: 240 } };
+    const publish = packet => read(Buffer.from(JSON.stringify(packet) + '\n'));
+    assert.equal(publish(active), true);
+    assert.equal(model.snapshot(1000).traffic.status, 'heavy');
+    const currentPoints = model.snapshot(1000).points;
+
+    const badTraffic = [
+        { ...active.traffic, key: '1:1' },
+        { ...active.traffic, delaySeconds: -1 },
+        { ...active.traffic, detail: 'unrecognised' }
+    ];
+    badTraffic.forEach((traffic, index) => {
+        const at = 2000 + index * 1000;
+        const packet = { ...active, at, traffic, destinations: [{ ...active.destinations[0], seconds: at }] };
+        assert.equal(validate(packet), false);
+        assert.equal(publish(packet), true);
+        const current = model.snapshot(at);
+        assert.equal(current.traffic, undefined);
+        assert.equal(current.destinations[0].seconds, at);
+        assert.strictEqual(current.points, currentPoints);
+    });
+    assert.equal(publish({ ...active, at: 4500 }), true);
+    assert.equal(model.snapshot(4500).traffic.status, 'heavy');
+    assert.equal(publish({ ...active, at: 4900, state: 'unknown' }), false);
+});
+
+test('a replacement route never paints the old route shape or reuses its geometry identity', () => {
+    const model = createNavigation();
+    const read = consume(f => model.receive(f, f.at));
+    const publish = packet => read(Buffer.from(JSON.stringify(packet) + '\n'));
+    const original = { ...frame(), routeKey: '1:2' };
+    assert.equal(publish(original), true);
+    const oldPoints = model.snapshot(1000).points;
+    assert.equal(oldPoints.length, 3);
+
+    const updated = { ...original, at: 2000, routeKey: '1:3' };
+    assert.equal(publish(updated), true);
+    const waiting = model.snapshot(2000);
+    assert.equal(waiting.routeKey, '1:3');
+    assert.equal(waiting.traffic, undefined);
+    assert.equal(waiting.routeStatus === 'ready', false);
+    assert.equal(waiting.points.length, 0);
+
+    const current = { ...updated, at: 3000, route: { ...original.route, at: 3000, key: '1:3' } };
+    assert.equal(publish(current), true);
+    assert.deepEqual(model.snapshot(3000).points, oldPoints);
+    assert.notStrictEqual(model.snapshot(3000).points, oldPoints);
+    assert.equal(publish({ ...current, at: 4000, routeKey: '1:4', route: { ...current.route, at: 4000, key: '1:4' } }), true);
+    assert.notStrictEqual(model.snapshot(4000).points, model.snapshot(3000).points);
+});
+
 test('navigation removes stale data and never presents endpoint-mismatched or inactive geometry', () => {
     const model = createNavigation();
     model.receive(frame(), 1000);
