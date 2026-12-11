@@ -22,9 +22,12 @@ const playAudio = require('../../native/javi-carlab/tdt-audio');
 const { callState, navigationSources, navigationState, observeInterruptions } =
     require('../../apps/javi_carlauncher/audio-interruptions');
 
-function pcm(value) {
+function pcm(left, right = left) {
     const bytes = Buffer.alloc(block);
-    for (let at = 0; at < block; at += 2) bytes.writeInt16LE(value, at);
+    for (let at = 0; at < block; at += 4) {
+        bytes.writeInt16LE(left, at);
+        bytes.writeInt16LE(right, at + 2);
+    }
     return bytes;
 }
 
@@ -641,12 +644,10 @@ test('the packaged Linux output recovers a failed device, handles a call and del
         assert(maximum > 100, 'actual radar PCM reached ALSA');
     });
 
-async function packagedAssistant(t, programme) {
+async function packagedCapture(t, prefix) {
     const { spawn } = require('node:child_process');
     const { writeFileSync } = require('node:fs');
-    const { createAssistant } = require('../../native/javi-carlab/assistant');
-    const { createConfig } = require('../../native/javi-carlab/assistant-config');
-    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-assistant-alsa-'));
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
     const address = path.join(folder, 'a.sock'), captures = [];
     const helper = path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm');
     const mixer = serve(address, { command: '/lib64/ld-linux-x86-64.so.2', handshake: true, args: [helper, 'verify'] },
@@ -658,11 +659,7 @@ async function packagedAssistant(t, programme) {
             captures.push(file);
             return spawn(command, args, { ...options, env: { ...options.env, ALSA_CONFIG_PATH: config } });
         });
-    let media, assistant, liveMedia;
     t.after(async () => {
-        clearInterval(liveMedia);
-        if (assistant) assistant.close();
-        if (media) media.kill();
         await mixer.close();
         await fs.rm(folder, { recursive: true, force: true });
     });
@@ -682,16 +679,30 @@ async function packagedAssistant(t, programme) {
             return Buffer.alloc(0);
         }
     }
-    function hasSamples(bytes, check) {
-        for (let at = 0; at + 1 < bytes.length; at += 2) {
-            if (check(bytes.readInt16LE(at))) return true;
-        }
-        return false;
-    }
     await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
     const policy = createAudioPolicy(value => mixer.update(value));
+    return { address, captures, policy, waitFor, recorded };
+}
+
+function hasSamples(bytes, check) {
+    for (let at = 0; at + 1 < bytes.length; at += 2) {
+        if (check(bytes.readInt16LE(at))) return true;
+    }
+    return false;
+}
+
+async function packagedAssistant(t, programme) {
+    const { createAssistant } = require('../../native/javi-carlab/assistant');
+    const { createConfig } = require('../../native/javi-carlab/assistant-config');
+    const { address, captures, policy, waitFor, recorded } = await packagedCapture(t, 'bmw-assistant-alsa-');
     policy.update({ visible: true, navigation: false, programme });
-    media = createOutlet({ path: address, source: programme });
+    const media = createOutlet({ path: address, source: programme });
+    let assistant, liveMedia;
+    t.after(() => {
+        clearInterval(liveMedia);
+        if (assistant) assistant.close();
+        media.kill();
+    });
     await once(media.stdout, 'data');
     await waitFor(async () => {
         media.stdin.write(pcm(-8000));
@@ -807,6 +818,53 @@ test('packaged live audio cuts interrupted speech, keeps the microphone active a
         assert.equal(assistant.toggleVoice(), false);
         await verifyFreshMedia();
         assert(!(await anySpeechCapture(value => value > 10000)), 'the interrupted answer never plays its marked tail');
+    });
+
+test('the packaged radar keeps playing and ducks the selected programme across a radio to TV change',
+    { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        const { address, captures, policy, waitFor, recorded } = await packagedCapture(t, 'bmw-radar-switch-');
+        policy.update({ visible: true, navigation: false, programme: 'radio' });
+        const radio = createOutlet({ path: address, source: 'radio' });
+        const tv = createOutlet({ path: address, source: 'tv' });
+        const chime = createChime({
+            ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
+            playback: { handshake: true, mix: { path: address, source: 'radar' } }
+        });
+        let feed;
+        t.after(() => { clearInterval(feed); chime.stop(); radio.kill(); tv.kill(); });
+        await Promise.all([once(radio.stdout, 'data'), once(tv.stdout, 'data')]);
+
+        // Opposite channels identify each programme independently of the mono bell.
+        // Left minus right measures media; left plus right measures the bell.
+        const radioPcm = pcm(12000, -12000), tvPcm = pcm(-8000, 8000);
+        feed = setInterval(() => { radio.stdin.write(radioPcm); tv.stdin.write(tvPcm); }, 16);
+        async function findFrame(check) {
+            const bytes = await recorded(0);
+            for (let at = 0; at + 3 < bytes.length; at += 4) {
+                const left = bytes.readInt16LE(at), right = bytes.readInt16LE(at + 2);
+                if (check(left - right, Math.abs(left + right))) return at;
+            }
+            return -1;
+        }
+        await waitFor(async () => (await findFrame((media, gong) => media === 31200 && gong < 3)) >= 0,
+            'the radio reaches its normal volume');
+        let outcome;
+        assert(chime.play(false, result => { outcome = result; }));
+        await waitFor(async () => (await findFrame((media, gong) => Math.abs(media - 7800) <= 2 && gong > 100)) >= 0,
+            'the real bell plays with the radio at 25 percent');
+
+        policy.update({ programme: 'tv' });
+        const duckedTv = (media, gong) => Math.abs(media + 5200) <= 2 && gong > 100;
+        await waitFor(async () => (await findFrame(duckedTv)) >= 0, 'the same bell plays over TV at 25 percent');
+        await waitFor(() => outcome, 'the mixer confirms the end of the bell after changing programmes');
+        assert.equal(outcome, 'delivered');
+        await waitFor(async () => (await findFrame((media, gong) => media === -20800 && gong < 3)) >= 0,
+            'TV reaches its normal volume once the bell ends');
+
+        assert.equal(captures.length, 1, 'the switch preserves the ALSA device across the bell');
+        const fromTv = await findFrame(duckedTv), bytes = await recorded(0);
+        for (let at = fromTv; at + 3 < bytes.length; at += 4)
+            assert(bytes.readInt16LE(at) - bytes.readInt16LE(at + 2) < 3, 'late radio stays out once TV starts');
     });
 
 test('native navigation defers the packaged radar cue and a passed camera stays quiet',
