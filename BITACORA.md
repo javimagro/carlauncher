@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Audio y transcripción atrasados en OpenAI Realtime
+
+- Al acabar la intervención del usuario, la sesión volvía a aceptar la salida aunque todavía llegaran mensajes de la respuesta interrumpida. El WebSocket local reproduce el audio anterior antes y después del inicio de la respuesta nueva.
+- La sesión registra el identificador de la respuesta activa y lo retira al detectar otra intervención. Audio, transcripción, herramientas y confirmaciones con otro identificador quedan descartados. El micrófono mantiene el envío y el truncado conserva el identificador del elemento de audio. [Protocolo de OpenAI Realtime](https://developers.openai.com/api/reference/resources/realtime#responsecreatedevent)
+
 ## 2026-12-11 · Cierre tardío de una respuesta interrumpida en Gemini Live
 
 - La señal de interrupción podía devolver la sesión a escucha antes de llegar el cierre del turno cancelado. Su audio y su cierre podían entrar como parte de la nueva respuesta, incluso si ya había terminado la intervención siguiente.

@@ -602,8 +602,10 @@ for (const provider of ['openai', 'gemini']) {
         const send = value => peer.send(JSON.stringify(value));
         const speech = (started) => send(openai ? { type: 'input_audio_buffer.speech_' + (started ? 'started' : 'stopped') }
             : { voiceActivity: { type: started ? 'ACTIVITY_START' : 'ACTIVITY_END' } });
-        const audio = () => send(openai ? { type: 'response.output_audio.delta', item_id: 'a1', content_index: 0, delta: pcm }
-            : { serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: pcm } }] } } });
+        const response = id => { if (openai) send({ type: 'response.created', response: { id } }); };
+        const audio = (id, data = pcm) => send(openai ? { type: 'response.output_audio.delta', response_id: id,
+            item_id: 'a1', content_index: 0, delta: data }
+            : { serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data } }] } } });
         try {
             await until(() => sent.length === 1);
             if (openai) assert.equal(sent[0].session.audio.input.turn_detection.interrupt_response, true);
@@ -612,23 +614,33 @@ for (const provider of ['openai', 'gemini']) {
             await until(() => received.length === 1);
             assert(session.beginAudio());
             session.audio(bytes);
-            speech(true); speech(false); audio();
+            speech(true); speech(false); response('r1'); audio('r1');
             await until(() => received.some(e => e.type === 'audio'));
             session.audio(bytes);
             await until(() => sent.length === 3);
             sent.slice(1).forEach(message => assert.equal(openai ? message.audio : message.realtimeInput.audio.data, pcm));
 
             speech(true);
-            send(openai ? { type: 'response.done', response: { status: 'cancelled' } }
-                : { serverContent: { interrupted: true, turnComplete: true } });
-            audio(); // Old output still in flight at the moment of interruption.
+            if (!openai) send({ serverContent: { interrupted: true, turnComplete: true } });
+            const stale = Buffer.alloc(480, 2).toString('base64');
+            audio('r1', stale);
             speech(false);
-            audio();
+            if (openai) {
+                audio('r1', stale);
+                send({ type: 'response.done', response: { status: 'cancelled', id: 'r1' } });
+            }
+            response('r2');
+            if (openai) {
+                audio('r1', stale);
+                send({ type: 'response.output_audio_transcript.delta', response_id: 'r1', delta: 'cancelled' });
+            }
+            audio('r2');
             send(openai ? { type: 'response.done', response: { status: 'completed', id: 'r2' } }
                 : { serverContent: { turnComplete: true } });
             await until(() => received.some(e => e.type === 'turn'));
             assert.deepEqual(received.map(event => event.type),
                 ['ready', 'speech-start', 'speech-end', 'audio', 'speech-start', 'speech-end', 'audio', 'turn']);
+            assert.deepEqual(received.filter(event => event.type === 'audio').map(event => event.data), [pcm, pcm]);
             if (openai) {
                 session.truncate('a1', 0, 10);
                 await until(() => sent.length === 4);

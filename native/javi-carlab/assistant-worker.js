@@ -12,7 +12,8 @@ function start(config, emit, dependencies) {
     const socket = new WS(connect.url, { headers: connect.headers, lookup: dependencies.lookup,
         handshakeTimeout: 12000, maxPayload: 256 * 1024, perMessageDeflate: false, followRedirects: false });
     let ended = false, ready = false, phase = 'idle', responseEnded = false, hadTools = false, count = 0, idle, timeout;
-    let lastResponseId, discardingGeminiTurn = false;
+    const openaiLive = config.live && config.provider === 'openai';
+    let lastResponseId, openaiResponseId = null, discardingGeminiTurn = false;
     const pending = new Map(), seen = new Set();
     function close() {
         if (ended) return; ended = true; clearTimeout(idle); clearTimeout(timeout); pending.clear();
@@ -61,6 +62,11 @@ function start(config, emit, dependencies) {
         touch();
         for (const event of protocol.events(config.provider, message)) {
             if (ended) break;
+            if (event.type === 'response-start') {
+                if (openaiLive && phase === 'waiting') openaiResponseId = event.responseId;
+                continue;
+            }
+            if (openaiLive && typeof event.responseId === 'string' && event.responseId !== openaiResponseId) continue;
             if (event.type === 'error') { fail(event.code); break; }
             if (event.type === 'ready') {
                 if (!ready) { ready = true; clearTimeout(timeout); emit(event); }
@@ -69,6 +75,7 @@ function start(config, emit, dependencies) {
             if (phase === 'idle') continue;
             if (config.live) {
                 if (event.type === 'speech-start') {
+                    if (openaiLive) openaiResponseId = null;
                     if (phase !== 'recording') interrupt(event);
                     continue;
                 }
@@ -97,9 +104,10 @@ function start(config, emit, dependencies) {
                 if (!validArguments(event.name, event.args)) result(event.id, { status: 'error', message: 'Herramienta o argumentos no válidos' });
                 else emit(event);
             } else if (event.type === 'turn') {
-                if (typeof event.id === 'string') {
-                    if (lastResponseId === event.id) continue;
-                    lastResponseId = event.id;
+                if (typeof event.responseId === 'string') {
+                    if (lastResponseId === event.responseId) continue;
+                    lastResponseId = event.responseId;
+                    if (openaiLive) openaiResponseId = null;
                 }
                 responseEnded = true; complete();
             } else if (event.type === 'cancel') {
