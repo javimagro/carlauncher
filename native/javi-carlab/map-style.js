@@ -84,6 +84,7 @@ const regionalPlaceLabels = {
 const surfaceLabels = {
     water: { min: 12.4, max: Infinity, priority: 68, size: 17 },
     protected: { min: 12.8, max: Infinity, priority: 66, size: 16 },
+    industrial: { min: 13.65, max: Infinity, priority: 64, size: 15, drivingReduction: .55 },
     green: placeLabels.landmark
 };
 const streetLabels = {
@@ -106,7 +107,7 @@ const poiGroups = [
     { id: 'shopping', title: 'Compras', types: ['shopping'] },
     { id: 'sports-leisure', title: 'Deporte y ocio', types: ['sport', 'golf', 'amusement-park', 'water-sport'] },
     { id: 'coast', title: 'Costa y náutica', types: ['harbor', 'nautical-club', 'beach', 'cove'] },
-    { id: 'heritage', title: 'Cultura y turismo', types: ['viewpoint', 'museum', 'landmark'] },
+    { id: 'heritage', title: 'Cultura y turismo', types: ['viewpoint', 'museum', 'landmark', 'library', 'culture'] },
     { id: 'other', title: 'Otros puntos de BMW', types: ['poi'] }
 ];
 const poiCategories = [].concat(...poiGroups.map(group => group.types));
@@ -135,6 +136,7 @@ const localPoiStyles = {
     14060: { type: 'poi', glyph: 'ferry', label: 'Terminal de ferris', min: 14.6, priority: 83 },
     14080: { type: 'poi', glyph: 'rail-station', label: 'Estación de ferrocarril', min: 15, priority: 78 },
     15030: { type: 'poi', glyph: 'education', label: 'Universidad', min: 16.4, priority: 65 },
+    15060: { type: 'poi', glyph: 'library', label: 'Biblioteca', min: 16.5, priority: 57 },
     16020: { type: 'poi', glyph: 'hospital', label: 'Centro sanitario', min: 14.9, priority: 89 },
     17020: { type: 'poi', glyph: 'shopping', label: 'Recinto comercial', min: 15.3, priority: 64 },
     20020: { type: 'poi', filter: 'golf', glyph: 'sport', label: 'Campo de golf', min: 16.7, priority: 51 },
@@ -142,8 +144,10 @@ const localPoiStyles = {
     20050: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 16.5, priority: 55 },
     20060: { type: 'poi', glyph: 'amusement-park', label: 'Parque de atracciones', min: 15.8, priority: 63 },
     20070: { type: 'poi', glyph: 'water-sport', label: 'Instalación acuática', min: 17.1, priority: 48 },
+    21010: { type: 'poi', filter: 'museum', glyph: 'landmark', label: 'Museo o sala de exposiciones', min: 16.3, priority: 65 },
     21060: { type: 'poi', glyph: 'landmark', label: 'Lugar de interés', min: 16.7, priority: 58 },
     21070: { type: 'poi', filter: 'museum', glyph: 'landmark', label: 'Museo o colección', min: 16.3, priority: 62 },
+    21080: { type: 'poi', glyph: 'culture', label: 'Centro cultural', min: 16.2, priority: 63 },
     21090: { type: 'poi', filter: 'landmark', glyph: 'info', label: 'Lugar de interés', min: 17.1, priority: 48 }
 };
 const scenicPoiStyles = {
@@ -170,6 +174,7 @@ const localPoiColors = {
     chargers: ['#136A4A', '#8FDCB7'], fuel: ['#23665E', '#91D6D0'], parking: ['#2F5782', '#A1CAFA'],
     hospital: ['#98374D', '#F6A9B6'], transport: ['#3E527F', '#B4C7F4'],
     landmark: ['#695438', '#E4C698'], sport: ['#3D6447', '#ABD1AE'], shopping: ['#765333', '#E5C199'],
+    library: ['#315D70', '#A3CAD5'], culture: ['#784C72', '#D5B0CC'],
     beach: ['#216775', '#9CDCE7'], viewpoint: ['#684C80', '#D6BCEB'],
     harbor: ['#285F83', '#91CDEF'], 'water-sport': ['#216775', '#9CDCE7'],
     'amusement-park': ['#465B35', '#C6D9A7'], 'motorway-exit': ['#275487', '#9DC9F2'], common: ['#42576C', '#B9CCDB']
@@ -178,7 +183,8 @@ function localPoiColor(glyph, dark) {
     const group = /^(rail-station|bus-station|airport|ferry)$/.test(glyph) ? 'transport' : glyph;
     return (localPoiColors[group] || localPoiColors.common)[dark ? 1 : 0];
 }
-const poiMapZoom = localPoiStyles[14010].min, mapPoiQueryZoom = 15.5;
+const poiZoomFade = .35;
+const poiMapZoom = localPoiStyles[14010].min - poiZoomFade, mapPoiQueryZoom = 15.5;
 const roadShieldColors = { european: '#287453', national: '#9D4246', motorway: '#2F5782', regional: '#445F64' };
 const route = { day: { ink: '#2375CD', edge: '#F5F8FC' }, night: { ink: '#74C0FF', edge: '#143A5C' } };
 const unit = value => Math.max(0, Math.min(1, value));
@@ -286,4 +292,5 @@ function routeStyle(zoom, dark) {
 
 module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, visibleLineKinds,
     withOpacity, day, night,
-    labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiFilter, localPoiColor, poiGroups, poiCategories, poiGroupState, poiVisible, poiMapZoom, mapPoiQueryZoom };
+    labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiFilter, localPoiColor,
+    poiGroups, poiCategories, poiGroupState, poiVisible, poiZoomFade, poiMapZoom, mapPoiQueryZoom };

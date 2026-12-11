@@ -11,7 +11,8 @@ const { amusementParkName } = require('./navigation-nds-pois');
 const { routeCoordinates } = require('./navigation-route-layer');
 
 const cell = 64;
-const pointOffsets = [[0, 0], [0, -21], [0, 21], [-22, 0], [22, 0], [0, -66], [0, 62]];
+const nearbyPointOffsets = [[0, 0], [0, -21], [0, 21], [-22, 0], [22, 0]];
+const pointOffsets = nearbyPointOffsets.concat([[0, -66], [0, 62]]);
 const angleStep = Math.PI / 12;
 const streetLabelOffset = 13;
 const relocationDistance = 25, relocationDuration = 160, finalFrameGrace = 100;
@@ -503,6 +504,15 @@ function harborName(name) {
         .replace(/\b(?:de|del)\s+|\bd['’]/g, '').replace(/\bnautico\b/g, 'nautic').replace(/[\s.'’()-]/g, '');
 }
 
+function* namedSurfacePositions(item, projection, box, width, retained) {
+    const { surface, p, size } = item;
+    yield* surfacePositions(surface, p, projection, box, width + 14, size + 8, retained);
+    if (!surface.reservoir || !p || p[0] < box.x || p[0] > box.x + box.w || p[1] < box.y || p[1] > box.y + box.h) return;
+    // Narrow reservoirs can still be named around their verified water anchor.
+    // Use only the immediate point offsets and keep normal collision checking.
+    for (const [dx, dy] of nearbyPointOffsets) yield [p[0] + dx, p[1] + dy, 0];
+}
+
 function createMapLabels() {
     let previous = new Map(), routeKey, previousRoute, previousStreets, parts = [];
     let placePreferences = new Map();
@@ -613,7 +623,8 @@ function createMapLabels() {
             if (!feature.surface && (!p || !inside(p[0], p[1], 0))) continue;
             const distance = p ? Math.hypot(p[0] - box.x - box.w / 2, p[1] - box.y - box.h / 2) : box.h / 2;
             const candidate = { id, text: feature.name, p, opacity, priority: style.priority - distance / 90,
-                size: style.size, kind: feature.kind, surface: feature.surface, parent: feature.kind === 'settlement' ? feature.region + ':' + feature.parent : undefined };
+                size: style.size, kind: feature.kind, surface: feature.surface, water: feature.surface && feature.surface.kind === 'water',
+                parent: feature.kind === 'settlement' ? feature.region + ':' + feature.parent : undefined };
             if (!feature.kind || feature.kind === 'landmark') candidate.site = nearbySite(feature);
             if (feature.kind) placeNames.add(feature.name);
             if (feature.kind === 'municipality') municipalities.set(id, candidate);
@@ -756,7 +767,7 @@ function createMapLabels() {
             const retained = item.surface && old && old.label && projection.screen({ mercator: old.label });
             let clearance = item.line && routeStroke ?
                 Math.max(streetLabelOffset + 6, routePixels.padding + (size + 7) / 2 + 3) : 0;
-            const surface = item.surface && surfacePositions(item.surface, item.p, projection, box, width + 14, size + 8, retained);
+            const surface = item.surface && namedSurfacePositions(item, projection, box, width, retained);
             const positions = surface ? [] : item.street && shield ? shieldCandidates(item.line, width, item.retained) :
                 item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side,
                     item.street ? streetLabelOffsets : undefined) :

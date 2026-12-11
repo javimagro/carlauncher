@@ -3,7 +3,7 @@
 const path = require('path');
 const { fork } = require('child_process');
 const { tileOrigin, tileParents, tileCorners, buildingTerrainKinds, terrainPacketBudget } = require('./cockpit-nds-tiles');
-const { world } = require('./navigation-map');
+const { world, clipSegment } = require('./navigation-map');
 const { joinNamedRoads, endpointKey } = require('./navigation-map-roads');
 const { placeStreetJunctions, maxLabelJunctions } = require('./navigation-road-crossings');
 const { visibleLineKinds } = require('./map-style');
@@ -63,6 +63,11 @@ function unpack(line, includeBounds, shared) {
         if (last[4] === -1 || last[4] === 1) feature.oneWay = last[4];
     }
     return feature;
+}
+
+function visibleRoad({ kind }) {
+    return kind !== 'road' && kind !== 'rail' && kind !== 'watercourse' &&
+        kind !== 'canalLine' && kind !== 'minorAccess' && kind !== 'ferry';
 }
 
 function unpackTerrain(meshes, includeBounds) {
@@ -134,6 +139,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let routingOwner, routingNameOwner, routingRevision, routing = [], routingCrossings = [];
     let budgetedRoads = new Set(), roadCoverage = new Map(), nextRoadAt = 0;
     let terrainFill, terrainFilledKey;
+    let missingLineTiles = new Set();
     const views = new WeakMap();
 
     function storeTile(id, old, roads, terrain, verifiedTerrainKinds, flags) {
@@ -163,9 +169,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             watercourses: sameRoads ? old.watercourses : viewRoads && roads.filter(road => road.kind === 'watercourse'),
             canals: sameRoads ? old.canals : viewRoads && roads.filter(road => road.kind === 'canalLine'),
             ferries: sameRoads ? old.ferries : viewRoads && roads.filter(road => road.kind === 'ferry'),
-            hasRoadNetwork: sameRoads ? old.hasRoadNetwork : roads.some(road => road.kind !== 'road' &&
-                road.kind !== 'rail' && road.kind !== 'watercourse' && road.kind !== 'canalLine' &&
-                road.kind !== 'minorAccess' && road.kind !== 'ferry'),
+            hasRoadNetwork: sameRoads ? old.hasRoadNetwork : roads.some(visibleRoad),
             roadSlice: sameRoads ? old.roadSlice && !networkComplete : !!roadSlice,
             completeRoads: networkComplete,
             roadSignature: sameRoads ? old.roadSignature : roadSignature,
@@ -307,6 +311,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             version = undefined;
             loaded = '';
             terrainFilledKey = undefined;
+            missingLineTiles.clear();
             budgetedRoads.clear();
             roadCoverage.clear();
             nextRoadAt = 0;
@@ -389,7 +394,18 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         if (junctionsChanged) junctionPoints = next;
                     }
                     if (streetsChanged || waterChanged || junctionsChanged) nameRevision++;
-                    localPois = Array.isArray(message.localPois) ? message.localPois : [];
+                    let points = Array.isArray(message.localPois) ? message.localPois : [];
+                    const incomplete = message.incompletePoiKeys, poiKeys = details.poiKeys;
+                    const unread = poiKeys && Array.isArray(incomplete) && incomplete.length <= poiKeys.length ?
+                        new Set(incomplete.filter(key => poiKeys.includes(key))) : undefined;
+                    if (unread && unread.size) {
+                        loadedUntil = Math.min(loadedUntil, namesOwner.now + 5000);
+                        const { poiCell, nearestPois } = require('./navigation-nds-pois');
+                        const received = new Set(points.map(point => point.id));
+                        const retained = localPois.filter(point => !received.has(point.id) && unread.has(poiCell(point)));
+                        if (retained.length) points = nearestPois(points.concat(retained), details.roadNameCentre);
+                    }
+                    localPois = points;
                     namesSeq = message.seq;
                     onChange();
                 }
@@ -442,6 +458,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 loadedUntil = completed.now + (message.incomplete || message.reliefIncomplete ? 5000 : 60000);
                 let geometryChanged = message.version !== version;
                 if (geometryChanged) {
+                    missingLineTiles.clear();
                     terrainFilledKey = undefined;
                     tiles.clear();
                     cachedVertices = 0;
@@ -474,6 +491,14 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         geometryChanged = true;
                     } else loadedUntil = completed.now + 5000;
                 }
+                const incompleteLines = completed.viewRoads && Array.isArray(message.incompleteLineTiles) &&
+                    new Set(message.incompleteLineTiles);
+                if (!stale && completed.viewRoads) {
+                    const next = incompleteLines || new Set();
+                    if (next.size !== missingLineTiles.size || Array.from(next).some(id => !missingLineTiles.has(id)))
+                        geometryChanged = true;
+                    missingLineTiles = next;
+                }
                 const incompleteTerrain = completed.viewRoads && message.incomplete && Array.isArray(message.incompleteTiles) &&
                     new Set(message.incompleteTiles);
                 for (const [id, lines, meshes, roadSlice, roadSignature, retainedTerrain] of message.tiles) {
@@ -496,7 +521,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         if (!meshes.length) continue;
                     }
                     const signature = lines.length || samePacket ? roadSignature : undefined;
-                    const completeRoads = completed.viewRoads && complete && (lines.length > 0 || samePacket) && !roadSlice;
+                    const linesComplete = complete || !stale && incompleteLines && !incompleteLines.has(id);
+                    const completeRoads = completed.viewRoads && linesComplete && (lines.length > 0 || samePacket) && !roadSlice;
                     const keepRoads = old && (completed.viewRoads && (!lines.length || samePacket) || old.roads.length &&
                         (old.completeRoads || !lines.length || !(replace || windowChanged || completeRoads)));
                     const roads = keepRoads ? old.roads : lines.map(line => unpack(line, true));
@@ -674,13 +700,49 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         return Array.from(selection.values());
     }
 
+    function hasLines(tile, field) {
+        return tile && tile[field] && tile[field].length && (field !== 'roads' || tile.hasRoadNetwork);
+    }
+
+    function missingPart(ancestry, tile, field) {
+        for (const id of ancestry) {
+            const detail = tiles.get(id);
+            if (detail && detail.completeRoads) return false;
+            if (!missingLineTiles.has(id)) continue;
+            const corners = tileCorners(id);
+            const [x, y] = world(corners[0], 0), [right, bottom] = world(corners[3], 0);
+            const box = { x, y, w: right - x, h: bottom - y };
+            for (const line of tile[field]) {
+                if (field === 'roads' && !visibleRoad(line)) continue;
+                const [left, top, maxX, maxY] = line.bounds;
+                if (left > right || maxX < x || top > bottom || maxY < y) continue;
+                for (let i = 1; i < line.points.length; i++) {
+                    if (clipSegment(line.points[i - 1].mercator, line.points[i].mercator, box)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    function cachedRegionalLines(ids, field) {
+        const regions = new Map(), held = new Set();
+        for (const id of ids) {
+            const ancestry = tileParents(id), parent = ancestry.pop(), tile = tiles.get(parent);
+            if (held.has(parent) || !hasLines(tile, field)) continue;
+            if (missingLineTiles.size && missingPart(ancestry, tile, field)) held.add(parent);
+            if (regions.get(parent) !== false)
+                regions.set(parent, !ancestry.some(key => hasLines(tiles.get(key), field)));
+        }
+        // Keep one continuous representation per layer and region until the
+        // geometry through the unconfirmed part is available.
+        return Array.from(regions).filter(([id, fallback]) => fallback || held.has(id)).map(([id]) => id);
+    }
+
     function selectLines(ids, field, minimumLevel, includeAncestors = false) {
-        const regional = ids.filter(id => tileOrigin(id).level === 9);
+        let regional = ids.filter(id => tileOrigin(id).level === 9);
+        if (!regional.length && details.viewRoads && minimumLevel > 9) regional = cachedRegionalLines(ids, field);
         if (!regional.length) return selectTiles(ids, field, minimumLevel, includeAncestors);
-        const covered = new Set(regional.filter(id => {
-            const tile = tiles.get(id);
-            return tile && tile[field] && tile[field].length && (field !== 'roads' || tile.hasRoadNetwork);
-        }));
+        const covered = new Set(regional.filter(id => hasLines(tiles.get(id), field)));
         const detail = ids.filter(id => {
             const parents = tileParents(id, 9);
             return parents.length > 1 && !covered.has(parents[parents.length - 1]);
@@ -716,7 +778,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         },
         ferries(ids) {
             const cached = view(ids);
-            if (!cached.ferries) cached.ferries = [].concat(...selectLines(ids, 'ferries', 11, false).map(tile => tile.ferries));
+            if (!cached.ferries) {
+                const pieces = [].concat(...selectLines(ids, 'ferries', 11, false).map(tile => tile.ferries));
+                // Share the dash phase only across unambiguous endpoints of the same BMW reference.
+                cached.ferries = joinNamedRoads(pieces, ferry => ferry.nameKey);
+            }
             return cached.ferries;
         },
         watercourses(ids) {

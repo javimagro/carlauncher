@@ -6,7 +6,7 @@ const { cards, map, energyBar, viewport, dailyChart, weatherForecast, forecastPo
 const { layout: tdtLayout, playerOverlay, visibleChannels } = require('./tdtworld.js');
 const { vehicleReadings, journeyReading, staleSample, thermalStatus, tripSummary } = require('./vehicle-readings.js');
 const { bmwBox, bmwRadarBounds, drawBmwRadar } = require('./road-alert-view');
-const { drawNavigation, drawToggle } = require('./navigation-view.js');
+const { drawNavigation } = require('./navigation-view.js');
 const { palettes: navigationPalettes } = require('./navigation-panels');
 const { drawPreconditioning } = require('./preconditioning-ui');
 const { drawRadio } = require('./radio-view.js');
@@ -173,18 +173,27 @@ function diagnosticError(record) {
     return 'Error de ' + (phases[record.phase] || 'lectura');
 }
 
+const diagnosticFirstRow = 72, diagnosticRow = 63, diagnosticCount = Math.ceil(diagnosticRows.length / 2);
+const diagnosticPage = Math.floor((map.h - diagnosticFirstRow - 13) / diagnosticRow);
+const diagnosticMaxOffset = Math.max(0, diagnosticCount - diagnosticPage);
+function clampDiagnosticOffset(offset) {
+    return Math.max(0, Math.min(diagnosticMaxOffset, offset || 0));
+}
 function diagnostics(cv, records, vehicle, now, system) {
-    const margin = 23;
-    const gap = 4;
-    const firstRow = 69;
-    const rowCount = Math.ceil(diagnosticRows.length / 2);
-    const rowHeight = Math.floor((map.h - firstRow - 12 + gap) / rowCount) - gap;
+    const margin = 23, rowHeight = diagnosticRow - 5;
     const column = (map.w - 2 * margin - 10) / 2;
+    const offset = clampDiagnosticOffset(system.diagnosticOffset);
     cv.text('LECTURAS DEL COCHE', map.x + 24, map.y + 31, 22, primary, bold);
     cv.text('Valores del coche para comparar con el cuadro', map.x + 24, map.y + 55, 14, secondary);
-    diagnosticRows.forEach(([label, signal, ...keys], index) => {
+    if (diagnosticMaxOffset) {
+        const track = diagnosticPage * diagnosticRow - 5, scrollX = map.x + map.w - 13;
+        const thumb = track * diagnosticPage / diagnosticCount;
+        cv.roundRect(scrollX, map.y + diagnosticFirstRow, 4, track, 2, '#253748');
+        cv.roundRect(scrollX, map.y + diagnosticFirstRow + offset * (track - thumb) / diagnosticMaxOffset, 4, thumb, 2, '#6BABE8');
+    }
+    diagnosticRows.slice(offset * 2, (offset + diagnosticPage) * 2).forEach(([label, signal, ...keys], index) => {
         const x = map.x + margin + index % 2 * (column + 10);
-        const y = map.y + firstRow + Math.floor(index / 2) * (rowHeight + gap);
+        const y = map.y + diagnosticFirstRow + Math.floor(index / 2) * diagnosticRow;
         const record = records && records.get(signal);
         const fields = record && record.fields;
         const stale = record && record.status === 'sample' && staleSample(record, now);
@@ -214,13 +223,13 @@ function diagnostics(cv, records, vehicle, now, system) {
             color = amber;
         }
         cv.roundRect(x, y, column, rowHeight, 5, '#192734');
-        cv.text(title, x + 10, y + 10, 10, secondary);
+        fit(cv, title, x + 12, y + 21, 17, column - 84, secondary);
         if (fields && record.status === 'sample' && Number.isFinite(record.sampledAt)) {
             const seconds = Math.max(0, Math.floor((now - record.sampledAt) / 1000));
             const age = seconds < 60 ? seconds + ' s' : Math.floor(seconds / 60) + ' min';
-            cv.text(age, x + column - 10, y + 10, 10, secondary, right);
+            cv.text(age, x + column - 12, y + 21, 13, secondary, right);
         }
-        fit(cv, value, x + 10, y + rowHeight - 2, 14, column - 20, color);
+        fit(cv, value, x + 12, y + 47, 21, column - 24, color);
     });
 }
 
@@ -859,7 +868,7 @@ function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentReco
     const radar = data.radarMotion ? data.radarMotion.update(data.roadAlert, now, blocked) :
         !blocked && data.roadAlert && { alert: data.roadAlert, fraction: 1 };
     const alert = radar && radar.alert;
-    if (data.diagnostics) { diagnostics(cv, records, vehicle, now, data); drawToggle(cv); }
+    if (data.diagnostics) diagnostics(cv, records, vehicle, now, data);
     else if (aaVisible) drawAA(cv, data.aaUi, night, now, aaLayout.content, alert, radar ? radar.fraction : 0);
     else {
         const start = trace && trace.now();
@@ -876,8 +885,17 @@ function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentReco
     if (data.aaUi || data.preconditioning) drawPreconditioning(cv, data.preconditioning, now);
     drawSettings(cv, data.aaUi);
     drawMenu(cv, data.aaUi, menuFraction);
-    if (data.toast && now < data.toast.until) drawToast(cv, data.toast);
+    if (data.toast && now < data.toast.until) {
+        const { fadeAt, until } = data.toast;
+        if (fadeAt === undefined) drawToast(cv, data.toast);
+        else {
+            const t = Math.max(0, (now - fadeAt) / (until - fadeAt));
+            cv.alpha(1 - t * t * (3 - 2 * t));
+            drawToast(cv, data.toast);
+            cv.alpha(1);
+        }
+    }
     return vehicle;
 }
 
-module.exports = { drawHome, energyPanels };
+module.exports = { clampDiagnosticOffset, diagnosticFirstRow, diagnosticRow, drawHome, energyPanels };

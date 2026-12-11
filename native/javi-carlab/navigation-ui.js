@@ -10,7 +10,7 @@ const { panels: panelMotion } = require('./panel-motion');
 const { dropImage } = require('./vendor/kit_record');
 const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
-const { mapPoiQueryZoom, poiGroups, poiCategories, poiGroupState, poiVisible } = require('./map-style');
+const { mapPoiQueryZoom, poiZoomFade, poiGroups, poiCategories, poiGroupState, poiVisible } = require('./map-style');
 const { loadHistory, remember, suggest } = require('./navigation-suggestions');
 const { distance } = require('./navigation-model');
 const assistantPanel = require('./assistant-panel');
@@ -53,7 +53,7 @@ function createNavigationUI(options, invalidate) {
     let closeWrite, finishClose;
     const savedPreferences = {};
     let presentRequest = 0, cameraSignature = '', cameraRoute, manualPanelCamera = false;
-    let zoomMotion, centerMotion, mapWaitSince;
+    let zoomMotion, centerMotion, mapWaitSince, drawnOverlays;
     let pictureKey, pictureOwner, pictureIndex = 0;
     const drawerMotion = panelMotion(280), retiredPictures = new Set();
     let viewHeading = 0, manualHeading = 0, viewPitch = streetPitch, viewAt, movingView = false, autoScale = true, acceptedSpeed;
@@ -65,7 +65,8 @@ function createNavigationUI(options, invalidate) {
     function refreshMapPois(nav, now) {
         const location = state.location, confirmed = nav.controls && nav.controls.mapPois;
         const types = Object.keys(scene.poiTypes).filter(type => state.preferences['poi-' + type]);
-        const visible = course && on && types.length && state.panel === 'none' && state.camera && state.camera.zoom >= mapPoiQueryZoom && tiles.status().ready;
+        const zoom = state.camera && state.camera.zoom;
+        const visible = course && on && types.length && state.panel === 'none' && zoom > mapPoiQueryZoom - poiZoomFade && tiles.status().ready;
         if (!visible || !location || !options.navigationCommand) {
             state.mapPois = undefined;
             if (mapPoiAttempt !== undefined) options.navigationCommand({ action: 'stop-map-pois' });
@@ -74,7 +75,7 @@ function createNavigationUI(options, invalidate) {
         }
         state.mapPois = confirmed && now >= confirmed.at && now - confirmed.at < 240000 && distance(location, confirmed.origin) < 1800 ? confirmed.items : undefined;
         const elapsed = mapPoiAttempt === undefined ? Infinity : now - mapPoiAttempt;
-        if (!nav.controls || pending || nav.controls.busy || elapsed < 0 || elapsed < 12000 ||
+        if (zoom < mapPoiQueryZoom || !nav.controls || pending || nav.controls.busy || elapsed < 0 || elapsed < 12000 ||
             elapsed < 60000 && mapPoiOrigin && distance(location, mapPoiOrigin) < 450) return;
         mapPoiAttempt = now;
         if (options.navigationCommand({ action: 'map-pois', origin: location, types })) mapPoiOrigin = location;
@@ -450,6 +451,7 @@ function createNavigationUI(options, invalidate) {
         if (state.panel === 'none' && id.indexOf('local-poi:') === 0 && tiles.localPois) {
             const point = scene.markers(state, tiles.localPois()).find(marker => marker.action === id);
             if (!point) return;
+            if (point.mapPoiId) { send('select-map-poi', { id: point.mapPoiId }); return; }
             show('map-place');
             state.pointCard = { point, page: 0 };
             state.focus = 'point-back';
@@ -636,8 +638,13 @@ function createNavigationUI(options, invalidate) {
         }
     }
     function actionAt(x, y) {
-        const b = state.buttons.concat(tiles.status().ready || state.panel === 'route' ? scene.hits(state, tiles.localPois && tiles.localPois()) : []).find((button) => !button.disabled && contains(button, x, y));
-        return b && b.id;
+        const button = state.buttons.find(item => !item.disabled && contains(item, x, y));
+        if (button) return button.id;
+        if (!tiles.status().ready && state.panel !== 'route') return;
+        const overlays = drawnOverlays && drawnOverlays.panel === state.panel && drawnOverlays.keyboard === state.keyboard ?
+            drawnOverlays.bounds : undefined;
+        const point = scene.hits(state, tiles.localPois && tiles.localPois(), overlays).find(item => contains(item, x, y));
+        return point && point.id;
     }
     function controller(event) {
         if (state.panel === 'none' || event.knob === 65535 || event.press === 15 && event.tilt === 15) return;
@@ -685,6 +692,7 @@ function createNavigationUI(options, invalidate) {
     const mapLabels = require('./navigation-map-labels').createMapLabels();
     const api = {
         state, tiles, routeLayer, mapLabels, activate, controller, syncCamera, setGuidanceSetting,
+        setMapOverlays(bounds) { drawnOverlays = { bounds, panel: state.panel, keyboard: state.keyboard }; },
         commandReceipt(receipt) {
             if (receipt.status === 'accepted') {
                 if (receipt.request === pending && receipt.request !== acceptedRequest) {
@@ -717,7 +725,7 @@ function createNavigationUI(options, invalidate) {
                 bearing: state.orientation === 'north' ? 0 : state.bearing || 0 }), now);
         },
         animating: (now = Date.now()) => !!zoomMotion || !!centerMotion || movingView || positionMotion.moving() || estimatedMotion ||
-            drawerMotion.moving() || mapLabels.moving(now),
+            drawerMotion.moving() || mapLabels.moving(now) || !!(tiles.animating && tiles.animating(now)),
         canRecenter: () => !!state.mapLocation && (!state.follow || !autoScale),
         mapWaitElapsed(now, status = tiles.status()) {
             if (!course || !on || closed || state.panel !== 'none' || status.ready || (state.camera && !status.loading)) {
@@ -755,6 +763,7 @@ function createNavigationUI(options, invalidate) {
             }
             if (!visible || !nav.points.length && !nav.preview) routeLayer.clear();
             if (!visible) {
+                drawnOverlays = undefined;
                 mapLabels.clear(); zoomMotion = centerMotion = mapWaitSince = acceptedSpeed = undefined;
                 drawerMotion.reset(); prunePictures(); positionMotion.reset(); deadReckoning.reset(); state.drivingDetailReduction = 0;
             }
@@ -924,6 +933,7 @@ function createNavigationUI(options, invalidate) {
             releaseDetail(); releasePoint(); clearPicture();
             routeLayer.clear(); mapLabels.clear();
             zoomMotion = centerMotion = mapWaitSince = undefined;
+            drawnOverlays = undefined;
             movingView = false; viewAt = acceptedSpeed = undefined; state.drivingDetailReduction = 0;
             positionMotion.reset(); manualPanelCamera = false;
             gesture = null; knob = undefined; press = false; tilt = undefined; state.assistantEditor = null;

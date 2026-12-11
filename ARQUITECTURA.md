@@ -2,6 +2,12 @@
 
 ## POI del mapa principal
 
+El lector dedica doce registros por tesela a la categoría BMW 21010 de
+museos y salas de exposiciones. Presenta esa categoría en el filtro
+de museos. Antes de ordenar por distancia, el trabajador reúne las
+referencias de catálogo con el mismo título cuando hay un único
+recinto de exposición de ese nombre a 70 metros o menos.
+
 Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
 
 Para parques de ocio, la categoría de POI 20060 se lee con un cupo propio.
@@ -12,7 +18,12 @@ de parque y aparcamiento. [Cotejo local](MAP_RENDERING_QUALITY_TRACKER.md#nombre
 
 El motor solicita puntos de interés por el puente local solo cuando el mapa de calle está visible y preparado. El puente usa sesiones propias de búsqueda, reutiliza la lectura de categorías y cancela la consulta al cerrar el mapa o comenzar una orden explícita. Los marcadores y sus áreas táctiles comparten la misma proyección. Tocar un punto pide su ficha BMW y conserva sus datos de navegación.
 
-En Ajustes, la sección Puntos de interés reúne las categorías del mapa BMW en ocho grupos. Un cambio de grupo guarda todas sus categorías en una sola operación. Si los ajustes restaurados combinan categorías visibles y ocultas dentro de un grupo, su interruptor muestra un estado parcial hasta que se pulse o deslice. Cada categoría conserva su icono, etiqueta, área táctil y reglas de escala en el mapa principal. Las respuestas de la MGU sin categoría específica quedan bajo «Otros puntos de BMW». Si coinciden con un POI local desactivado, tampoco se dibuja el duplicado.
+En el mapa principal, una coincidencia única entre un punto NDS y un resultado
+de proximidad BMW conserva el identificador de dibujo y de toque del punto NDS.
+El identificador OAP se utiliza al abrir la ficha. La selección directa de
+un resultado de búsqueda mantiene su prioridad.
+
+En Ajustes, la sección Puntos de interés reúne las categorías del mapa BMW en ocho grupos. Un cambio de grupo guarda todas sus categorías en una sola operación. Si los ajustes restaurados combinan categorías visibles y ocultas dentro de un grupo, su interruptor muestra un estado parcial hasta que se pulse o deslice. Cada categoría conserva su icono, etiqueta, área táctil y reglas de escala en el mapa principal. Las respuestas de la MGU sin categoría específica quedan bajo «Otros puntos de BMW». Si se identifica una coincidencia única con un POI local desactivado, tampoco se dibuja el duplicado.
 
 ## Capa del cuadro y órdenes de navegación desde 0.2.77
 
@@ -44,7 +55,7 @@ Lee este documento antes de modificar BMWLauncher. Las decisiones vigentes se ma
 
 ## Producto y plataforma
 
-BMWLauncher es una sola app OAP de iDrive 8. La izquierda aloja el mapa o la proyección. La derecha sitúa las tarjetas de DriveHub sobre la franja de energía, previsión de ruta y controles. `drivehub-state.js` comparte las áreas de dibujo e interacción. Las vistas comparten foco y estado de navegación. Los proyectos Android de Carlinkit y DriveHub sirven como referencia de comportamiento, diseño y modelos de datos.
+BMWLauncher es una sola app OAP de iDrive 8. La izquierda aloja el mapa, la proyección o los datos del coche, con la franja de energía y controles debajo. Las tarjetas de DriveHub ocupan la altura disponible en la derecha. `drivehub-state.js` comparte las áreas de dibujo e interacción. Las vistas comparten foco y estado de navegación. Los proyectos Android de Carlinkit y DriveHub sirven como referencia de comportamiento, diseño y modelos de datos.
 
 La versión 0.2.0 usa Node.js 8 para el código que se ejecuta en la MGU, un acceso OAP con RHMI y un servicio de interfaz que manda órdenes de dibujo a `mgu-render`. El renderizador ejecuta esas órdenes con EGL y OpenGL ES y coloca la capa en Winston. El modo `layer` es el punto de partida de ID8. La documentación de `embed` describe el entorno de HmiMain3D y su disponibilidad no está establecida para nuestra ID8. La pantalla virtual de Android es una API de Android. [Empaquetado OAP](https://github.com/cauliflowermossgrape/idrive7-apps) · [Renderizador y compatibilidad ID8](https://github.com/robertnisipeanu/mgu-store/tree/main/native/mgu-render) · [VirtualDisplay de Android](https://developer.android.com/reference/android/hardware/display/VirtualDisplay)
 

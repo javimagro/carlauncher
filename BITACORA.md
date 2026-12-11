@@ -4,6 +4,7 @@
 
 - El asistente calculaba el tramo reproducido a partir del PCM enviado al mezclador. En la regresión llegaban 120 ms de PCM al dispositivo de prueba, que solo confirmaba 30 ms de avance. El resto podía quedar indebidamente en el historial de OpenAI.
 - El mezclador asocia las muestras de voz a la posición del dispositivo y descuenta el retardo ALSA. Al interrumpir, el asistente comunica 30 ms y cierra su salida para descartar el búfer. La prueba recorre el asistente, el socket y el mezclador con un dispositivo ALSA simulado. Falta cotejar la latencia perceptible y el eco en el i4.
+- En `a1ab5ea` pasaron 884 pruebas en Windows y se omitieron las tres reservadas a Linux, que se ejecutaron con el auxiliar ALSA empaquetado. Node 8.16.2 cargó los tres módulos modificados y se cotejaron seis ficheros del paquete Motor. [Pruebas de Linux](https://github.com/javimagro/carlauncher/actions/runs/48826615102)
 
 ## 2026-12-11 · Cambio de fuente entre radio y TDT
 
@@ -95,9 +96,106 @@
 - Android Auto conservaba el cartel y silenciaba el radar durante toda la proyección. SmartX de 036.010.004 identifica `AndroidAutoGuidance` y `AndroidAutoVoice` como fuentes distintas de `AndroidAutoMedia`. El observador resuelve las fuentes anunciadas y publica su actividad. Los dos modos de navegación prueban el aviso diferido y su cancelación al pasar el radar. Queda comprobar en el i4 la relación entre el estado de esas conexiones y la voz audible.
 - El gong sale con foco temporal de medios al PCM `plug:smartx:MediaSink_AudioOut_Front_CF_48_COMBINED_STEREO_MULTICHANNEL`. En Windows la suite dio 862 pruebas correctas, tres fallos y una prueba reservada para Linux. El guardado de vista, el cierre del decodificador y el arranque desde el manifiesto pasaron al repetirlos por separado. También pasó el arranque hasta el renderer con el paquete final. [Prueba del mezclador en Linux](https://github.com/javimagro/carlauncher/actions/runs/48789394699)
 
+## Mapa principal · mallas compartidas tras un giro
+
+- Al llegar una selección nueva, el mapa redecodificaba todos sus paquetes de edificios. Los paquetes idénticos a los de la última selección válida conservan ahora su malla preparada. Los paquetes reutilizados cuentan para los mismos límites de vértices y caras.
+- Si dos respuestas traen la misma secuencia de mallas y la cámara sigue quieta, se conserva también la grabación. Una respuesta malformada mantiene la selección válida. La comparación con el lector BMW real en València reprodujo las mismas órdenes en los dos temas y modos. [Replays y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-mallas-al-renovar-la-vista).
+- Pasaron las 56 pruebas de `emulator/split/navigation-bmw-map.test.js` y `emulator/split/navigation-nds-mesh.test.js`. Los módulos de lectura y dibujo pasaron sintaxis y carga con Node 8.16.2.
+
+## Mapa principal · transición de edificios con altura BMW
+
+- En València, al pasar de zoom 16,2 a 16,25 aparecían de golpe 2.177 caras opacas en perspectiva y 382 en planta. Las plantas BMD del terreno ya tenían un fundido. Las mallas con altura usan ahora la misma franja de zoom y su primera carga entra en 240 ms.
+- Las mallas se mantienen disponibles al oscilar cerca del umbral. Con la cámara quieta solo cambia la palabra de opacidad de los modelos en el fotograma preparado. La carretera, el resto del mapa y sus controles recuperan el valor normal de opacidad. [Comparación con mallas BMW](MAP_RENDERING_QUALITY_TRACKER.md#transición-de-los-edificios-con-altura).
+- Sintaxis y carga comprobadas con Node 8.16.2. La suite del simulador dio 910/913. Agotaron su espera la prueba de sesión en el perfil alto y dos de logotipos de radio. Las tres reprodujeron el mismo fallo al repetirlas con los módulos de `9b0b9bd` cargados en su lugar. La regresión del fundido pasó en la suite y en la repetición aislada.
+
+## Mapa principal · nombres de polígonos y parques empresariales
+
+- Los nombres industriales del catálogo BMW entran a escala de barrio cuando su anclaje cae sobre una superficie industrial/comercial BMW. Se mantiene la posición original y se cede espacio a la ruta y los controles. Un parque empresarial sin la malla correspondiente no cuenta como jardín.
+- Cabezo Beaza, Son Oms y Marratxí se dibujaron en los 151 fotogramas de cada replay con cartografía real. Se mantuvo la búsqueda de posición fuera del dibujo por fotograma. [Resultados y coste del etiquetado](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-polígonos-y-parques-empresariales).
+- Pasaron 913 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Los módulos de estilos y superficies pasaron sintaxis y carga con Node 8.16.2. Queda medir el coste en el i4.
+
+## Mapa principal · recorte del terreno en perspectiva
+
+- Cuando un vértice cruzaba el plano cercano de la cámara, la malla se volvía a proyectar entera y todos sus triángulos pasaban por el recortador. El mapa reutiliza la proyección anterior al cruce y recorta los triángulos que atraviesan el plano. Los triángulos visibles conservan su orden.
+- En 3.100 comparaciones con cartografía BMW y Node 8.16.2, las órdenes de terreno coincidieron palabra a palabra. Una repetición de València 3D registró 2.855 → 901 llamadas al recortador. Los p95 completos variaron entre mediciones. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#el-recorte-del-terreno-en-perspectiva).
+- Pasaron 912 pruebas en el PC y la comprobación de sintaxis y carga con Node 8.16.2. Queda medir el coste y la presentación en la MGU.
+
+## Mapa principal · museos y salas de exposiciones de BMW
+
+- La categoría 21010 del miembro NDS incluye museos y salas de exposiciones que quedaban fuera de la lectura. Tiene un cupo propio de doce puntos por tesela y conserva los nombres y coordenadas BMW. Se presenta con el icono y el filtro de museos de «Cultura y turismo».
+- En cinco teselas de València, Alicante, Murcia y Palma aparecieron 25 registros de esta categoría, ocho con identificadores que la lectura anterior omitía. Los 595 registros anteriores conservaron sus bytes y orden. [Datos, comprobaciones y capturas](MAP_RENDERING_QUALITY_TRACKER.md#museos-y-salas-de-exposiciones).
+- Pasaron 912 pruebas en el PC con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Los módulos de puntos cargaron con Node 8.16.2. El binario x86-64 pasó la comprobación de las cinco teselas en Linux bajo QEMU. Queda la validación en el i4.
+
+## Mapa principal · nombres de embalses y sierras
+
+- Los rótulos locales «embassament», «pantà» y «s’Albufera» se asocian a una superficie de agua BMW si esta contiene el punto del nombre. «Sierra» y «Serra» se asocian a áreas protegidas cuando la malla lo confirma. Los nombres de poblaciones conservan su categoría.
+- Un embalse estrecho puede mostrar su nombre oficial sobre el punto BMW o en su entorno inmediato si el rectángulo no cabe dentro del agua. El color identifica el agua y el rótulo cede ante la ruta y los controles. Se agrupan las variantes de nombre que comparten título, coordenadas y malla.
+- El replay de día y noche muestra Sitjar, Guadalest, Maria Cristina y Sierra de Irta. Al acercarse a Maria Cristina queda un solo nombre. La cobertura de la albufera de Menorca solo se pudo cotejar directamente en el miembro BMD. [Evidencia y límites](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-embalses-y-sierras).
+- Pasaron 911 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. Los módulos de rótulos cargaron con Node 8.16.2. Queda comprobar la presentación en la MGU.
+
+## Mapa principal · aviso de tráfico anclado al ETA
+
+- Con la barra bajo el mapa, la regla que esquivaba el radar podía llevar el aviso de tráfico junto al coche. La burbuja mide 158 × 81 px y se solapa con la esquina superior derecha del ETA. Su posición depende del panel de llegada. El mapa reserva también el espacio de la sombra al distribuir rótulos, iconos y toque.
+- En las capturas del simulador, el radar conserva su posición y quedan visibles la duración, la hora y la batería. La prueba registra la posición del aviso con y sin radar y comprueba su espacio en los dos perfiles y con retrasos de 7 min y 2 h y 15 min. Los tres módulos modificados cargan con Node 8.16.2. Queda la revisión en el i4.
+
+## Mapa principal · ancho de la ruta en el borde del panel
+
+- Al mover o girar el mapa, el trazo de la ruta se descartaba cuando su eje salía del panel. El descarte conserva el margen del contorno y el Renderer recorta los píxeles al panel. La espera de mapa sigue usando la presencia del eje dentro de la vista. [Regresión y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#el-trazo-de-la-ruta-en-el-borde-del-mapa).
+
+## Mapa principal · pasos elevados al cambiar la escala y el rumbo
+
+- Los pasos elevados confirmados por BMW conservan el orden cuando las vías aún tienen contornos visibles por debajo de zoom 15,5. El cruce usa el mismo recorte de perspectiva que las vías, por lo que su dibujo sigue siendo válido con un extremo fuera del plano visible.
+- En el replay con cartografía BMW el cambio quedó junto a los cruces en nueve ventanas a zoom 15,35. Las 30 comparaciones cercanas de día y noche conservaron las mismas órdenes. [Evidencia y capturas](MAP_RENDERING_QUALITY_TRACKER.md#el-orden-de-los-pasos-elevados-al-alejar-y-girar).
+
+## Mapa principal · transición de los puntos de interés con el zoom
+
+- Los iconos de fondo y sus rótulos aparecen progresivamente antes de alcanzar su escala habitual. Los puntos secundarios conservan la reducción de detalle en marcha. El mapa anticipa la lectura NDS y mantiene los resultados BMW ya recibidos durante la salida del intervalo.
+- Una ficha genérica de BMW conserva el icono y la escala de su punto equivalente en NDS. Los marcadores casi transparentes ceden el toque al mapa. [Reproducción y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#transición-de-los-iconos-al-cambiar-de-escala).
+
+## Mapa principal · espacio de los avisos y selección de puntos
+
+- Los rótulos tenían en cuenta el radar y la retención, pero se seguían colocando iconos con toque activo debajo de esos avisos. El mapa comparte ahora los límites de los avisos, sus sombras y los controles entre rótulos, iconos y toque.
+- Al integrar `main` se conservaron los filtros de puntos. Biblioteca y centro cultural tienen su propio interruptor. Una coincidencia inequívoca hereda el filtro de su categoría y una ficha distinta conserva su identidad aunque comparta coordenadas. [Regresión y capturas](MAP_RENDERING_QUALITY_TRACKER.md#espacio-de-los-avisos-sobre-el-mapa).
+
+## Mapa principal · ficha BMW y continuidad del icono
+
+- La respuesta de puntos próximos de BMW podía sustituir un punto NDS por un icono genérico, desplazarlo o suprimir un lugar distinto por cercanía. Solo se combinan coincidencias únicas de nombre, tipo y posición. El punto conserva su dibujo y abre la ficha BMW si dispone de ella.
+- La pulsación sigue siendo válida si la ficha se resuelve antes de levantar el dedo. [Capturas, medidas y límites](MAP_RENDERING_QUALITY_TRACKER.md#el-icono-local-cuando-llega-la-ficha-bmw).
+
+## Mapa principal · continuidad de puntos de interés
+
+- La caché actualiza la antigüedad de las teselas usadas para que la entrada de vecinas no expulse una tesela incluida en la petición.
+- El lector distingue una consulta fallida de una tesela vacía. La vista conserva los puntos de las teselas pendientes del mismo producto y los vuelve a pedir a los cinco segundos.
+- En la repetición con cartografía BMW de Ondara, el cargador y dos puntos culturales quedaron visibles durante un fallo inyectado. [Prueba y capturas](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-de-puntos-de-interés-con-una-lectura-incompleta).
+
+## Mapa principal · bibliotecas y centros culturales
+
+- Se incorporaron los puntos BMW 15060 y 21080 con iconos y fichas distintos. Una consulta separada mantiene la densidad anterior de los servicios y deja al trabajador ordenar por distancia incluso en las teselas más densas de València.
+- El icono de la biblioteca de El Verger busca un lugar junto a su punto cuando coincide con el de un cargador. Se validaron encuadres de Ondara, El Verger y Dénia, y la selección por toque.
+- Queda medir el dibujo y la estabilidad en la MGU. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#bibliotecas-y-centros-culturales).
+
+## Continuidad de la red vial al acercar el mapa principal · rama local
+
+- La AP-7 desaparecía al superar el umbral regional mientras el lector aún preparaba el detalle. El mapa principal conserva las vías regionales en caché hasta que la misma región puede seleccionar una red de detalle. El búfer de dibujo se actualiza al cambiar la cobertura aunque la cámara ya se haya detenido.
+- La repetición con cartografía BMW de Ondara mantiene 36 trazos de autovía durante la espera y ante un error temporal. Después, el dibujo detallado coincide con 0.2.85 de día y de noche. Las regresiones cubren la sustitución por región y la selección tardía desde caché. Pasaron 882 pruebas de `emulator/split`, la comprobación de carga con Node 8.16.2 y el cotejo de las diez interfaces MGU21. Queda la comprobación en el i4. [Método y medidas](MAP_RENDERING_QUALITY_TRACKER.md#red-vial-de-la-vista-regional).
+- La misma transición ocultaba ferris y cauces hasta que llegaba su propia geometría detallada. Cada clase conserva sus líneas BMW regionales por separado. La repetición usa teselas de Dénia y Ondara de día y de noche. Pasaron 77 pruebas de mapa, la carga con Node 8.16.2 y el cotejo de las diez interfaces. En la suite general pasaron 880 de 883. Dos casos de logotipos y uno de arranque del motor agotaron sus plazos en Windows y pasaron al repetir con márgenes locales ampliados, sin editar las pruebas del repositorio.
+- Si falta un miembro de líneas en una ventana parcial, el mapa principal conserva el trazado regional que lo atraviesa y mantiene el detalle de las capas independientes. Los bloques de líneas ilegibles quedan pendientes de reintento. En Dénia, al reponer la tesela que faltaba, ambos dibujos detallados coinciden píxel a píxel. Pendiente presentación en la MGU.
+- El ferri comparte el punteado entre piezas de la misma referencia BMW con un extremo exacto y no ambiguo. En cuatro travesías de Dénia se conservan todos los segmentos. El guion más largo pasa de 11,54 a 6 px lógicos. El ensayo local separa ese defecto de las lecturas agrupadas que agotaron su plazo.
+- El mapa principal conserva las teselas completas si una lectura nativa se interrumpe a mitad de un paquete. La repetición de Dénia reintenta ocho de doce claves y conserva cuatro registros verificados. El resultado completo coincide en los dos temas.
+
+## Barra inferior bajo el mapa · revisión local de 0.2.85
+
+- «Mueve la barra a la derecha y ajusta el mapa del cuadro» (659b9fa) seguía definiendo la posición publicada. El cambio posterior a la izquierda estaba en la copia de diseño. Se recupera en el panel central la barra con batería, autonomía, Inicio, precalentamiento y ajustes. Las tarjetas derechas vuelven a ocupar toda su altura.
+- Se recuperaron el selector con cierre circular, la espera animada al seleccionar AA sin adaptador, el fundido del aviso antes de abrir un panel y el desplazamiento de Datos del coche con letra mayor y acceso por Ajustes.
+- Con la barra en el panel izquierdo, la altura útil del mapa es 468 o 520 px. El tamaño de los botones de guiado se limita al espacio disponible sobre la llegada. En la variante baja, la burbuja de retención se aparta del radar y de la flecha del coche cuando coinciden los avisos. Los rótulos usan la misma posición.
+- Integración local sobre `36677e9` con los cambios recientes de Tiempo, Ajustes y brújula. Pasaron 890 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 emulator/split/*.test.js`. Los diez módulos modificados cargaron con Node 8.16.2. Se revisaron las capturas a 1960 × 520 y 1960 × 572, incluido guiado con radar y retención simultáneos. Queda comprobar en el i4 el tamaño de la proyección y la disposición que negocia Android Auto.
+- En la rama de mapa principal el aviso desplazado usa el mismo rectángulo para dibujo, rótulos y toque. La regresión comprueba la región oculta y su liberación al retirar el radar en ambos perfiles. Pasaron 908 de 909 pruebas en la suite integrada. El arranque del motor agotó cinco segundos en Windows y pasó en 2,98 s al repetirlo aislado.
+- El servidor de simulación envía el estado de visibilidad al mostrar u ocultar la capa de BMWLauncher. Antes dibujaba la pantalla sin confirmar la capa y Ajustes ignoraba el toque. En el navegador se abrió el selector desde la barra izquierda, se seleccionó AA sin teléfono y se volvió a Datos del coche.
+
 ## Tarjeta de llegada del mapa principal
 
 - Durante el guiado, la tarjeta ETA presenta el tiempo en verde a 31 px y las columnas Llegada, Distancia y Batería en peso normal. Conserva los 334 × 150 píxeles lógicos y las zonas táctiles de Finalizar, Añadir parada e Información. Los iconos de las tres acciones se centran entre el separador horizontal y el borde inferior. La batería usa la previsión BMW del destino y muestra un guion cuando falta ese dato.
+- En la integración local, el aviso sigue superpuesto a la esquina superior derecha del ETA. El tiempo disponible respeta el margen horizontal de la sombra. Se comprobó el radar junto con la retención de día y de noche a 1960 × 520 y 1960 × 572, con datos sintéticos. Pasaron 83 pruebas de mapa, paneles y radar, y las tres comprobaciones específicas de ETA y radar a la altura ampliada.
 - La regresión comprueba la hora al cruzar medianoche, el orden y la alineación de las columnas, la distancia máxima admitida (50000 km), la batería al 0 % y al 100 %, los datos ausentes y las tres acciones. El aviso de tráfico conserva su espacio.
 - `node --test --test-concurrency=1 emulator/split/*.test.js`: 885 pruebas correctas. Comprobadas la sintaxis y la carga del módulo en Node 8.16.2. El empaquetador de MGU Store generó el artefacto local del motor y se cotejó el módulo empaquetado con el fichero fuente.
 - `node tools/Previsualizar-Navegacion.js --eta` genera capturas en ambos temas con datos sintéticos. Se revisaron las salidas de 1960 × 520 y, con `JAVI_DRIVEHUB_TALL=1`, de 1960 × 572. Con el mismo guiado, la diferencia píxel a píxel queda dentro de la tarjeta y su sombra. Las capturas de entrega se escalaron al encuadre central de 2880 × 960. Pendiente comprobar la presentación y el toque en el i4.
@@ -111,7 +209,7 @@
 ## Ajustes, destinos, Tiempo y brújula
 
 - Ajustes, Asistente y Destinos guardados dibujan las opciones sobre la superficie de la tarjeta y señalan el foco con un punto. Las funciones de proveedor, clave y voz conservan sus propios controles.
-- Los 26 filtros individuales ocupan ocho filas por tema. El interruptor de cada grupo aplica la misma visibilidad a todos sus tipos BMW y conserva sus marcadores individuales. Los valores antiguos distintos dentro de un grupo se muestran como estado parcial.
+- Las categorías de puntos de interés se reúnen en ocho filas. El interruptor de cada grupo aplica la misma visibilidad a todos sus tipos BMW y conserva sus marcadores individuales. Los valores antiguos distintos dentro de un grupo se muestran como estado parcial. Bibliotecas y centros culturales quedan dentro de «Cultura y turismo».
 - La salida y la puesta del sol se alinean con el borde derecho de la previsión. Cada hora se centra bajo su título. Las temperaturas y la probabilidad de lluvia se sitúan siete píxeles lógicos más abajo en las previsiones de horas y días. Los avisos ajustan las líneas con un margen simétrico y centran cada una dentro del recuadro.
 - La brújula de la central toma la orientación de la cámara y usa una punta roja para el norte. Las regresiones cubren los cuatro rumbos cardinales, el foco y el gesto de los grupos de POI, y la alineación de las horas y los avisos. Pendiente comprobar la lectura y el mando en el i4.
 

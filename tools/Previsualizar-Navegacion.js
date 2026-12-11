@@ -70,7 +70,8 @@ async function main() {
         let reference;
         const energyReferences = new Map();
         const compass = ['brujula-dia', 'brujula-noche', 'brujula-noche-giro'];
-        const eta = ['guiado', 'guiado-eta', 'guiado-eta-noche', 'guiado-eta-distancia', 'guiado-eta-sin-datos', 'radar-bmw-retencion'];
+        const eta = ['guiado', 'guiado-eta', 'guiado-eta-noche', 'guiado-eta-distancia', 'guiado-eta-sin-datos',
+            'radar-bmw-retencion', 'radar-bmw-retencion-noche'];
         const settings = ['ajustes', 'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'ajustes-poi-noche', 'ajustes-poi-final',
             'asistente', 'asistente-voces-noche', 'asistente-clave', 'guardados', 'aviso', ...compass];
         const scenarios = process.argv.includes('--eta') ? eta : process.argv.includes('--compass') ? compass : process.argv.includes('--settings') ? settings : ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',

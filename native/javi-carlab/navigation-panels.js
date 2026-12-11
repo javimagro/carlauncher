@@ -50,21 +50,22 @@ function trafficBadge(cv, traffic) {
         shape(spread, offset, () => shadow);
     }
     shape(0, 0, t => mix('#223C58', '#101E34', t));
-    const cx = x + 43, cy = y + (delay ? 49 : 61);
+    const cx = x + 30, cy = y + (delay ? 36 : 41);
     if (traffic.status === 'free') {
-        cv.polyline([[cx - 13, cy], [cx - 4, cy + 9], [cx + 16, cy - 12]], 4, '#A6DFC0');
+        cv.polyline([[cx - 9, cy], [cx - 3, cy + 6], [cx + 11, cy - 8]], 3, '#A6DFC0');
     } else {
-        cv.triangle([[cx, cy - 19], [cx - 21, cy + 17], [cx + 21, cy + 17]], amber);
-        cv.line(cx, cy - 6, cx, cy + 3, 3.2, '#1A2C44');
-        cv.circle(cx, cy + 9, 2, '#1A2C44');
+        cv.triangle([[cx, cy - 14], [cx - 15, cy + 12], [cx + 15, cy + 12]], amber);
+        cv.line(cx, cy - 5, cx, cy + 2, 2.5, '#1A2C44');
+        cv.circle(cx, cy + 6, 1.5, '#1A2C44');
     }
-    const left = x + 82, title = y + (delay ? 34 : 51), bold = { font: 'bold' };
-    cv.text(label[0], left, title, 22, '#F5F8FF', bold);
-    cv.text(label[1], left, title + 22, 21, '#F5F8FF');
+    const left = x + 55, title = y + (delay ? 23 : 36), bold = { font: 'bold' };
+    cv.text(label[0], left, title, 16, '#F5F8FF', bold);
+    cv.text(label[1], left, title + 16, 15, '#F5F8FF');
     if (delay) {
-        const width = w - 99;
-        const size = Math.min(33, 33 * width / cv.textWidth(delay, 33, bold));
-        cv.text(delay, left, y + 97, size, amber, bold);
+        const width = w - 38;
+        const size = Math.min(24, 24 * width / cv.textWidth(delay, 24, bold));
+        const delayX = Math.min(left, x + w - 18 - cv.textWidth(delay, size, bold));
+        cv.text(delay, delayX, y + 66, size, amber, bold);
     }
 }
 function searchMessage(data, busy, chargers, parking) {
@@ -488,8 +489,10 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         const final = (nav.destinations || []).find((d) => d.final);
         const seconds = final && final.seconds, metres = final && final.metres;
         const soc = nav.energy && nav.energy.source === 'bmw' ? nav.energy.destinationSoc : null;
-        text(duration(seconds), left, top + 34, 31, green, right - left);
-        trafficBadge(cv, nav.traffic);
+        const remaining = duration(seconds);
+        const remainingWidth = (nav.traffic ? layout.etaTrafficBounds().x - 12 : right) - left;
+        const remainingSize = Math.min(31, 31 * remainingWidth / cv.textWidth(remaining, 31));
+        text(remaining, left, top + 34, remainingSize, green);
         const arrival = Number.isFinite(seconds) ? new Date((nav.at || now) + seconds * 1000) : null;
         const clock = arrival ? ('0' + arrival.getHours()).slice(-2) + ':' + ('0' + arrival.getMinutes()).slice(-2) : '—:—';
         const hasSoc = Number.isFinite(soc);
@@ -526,6 +529,7 @@ function controls(cv, ui, nav, now = Date.now(), part) {
             if (!disabled && s.focus === id) cv.roundRect(xx, actionCenterY - 18, ww, 36, 9, p.selected);
             icon(cv, glyph, xx + ww / 2, actionCenterY, disabled ? p.secondary : i ? p.text : p.danger, p.card, 38 / 36);
         });
+        trafficBadge(cv, nav.traffic);
     }
     // Separate circles, in reference order; unavailable BMW features stay disabled.
     const ready = ui.tiles.status().ready;
@@ -538,7 +542,7 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         const { x: toolbarX, y: toolbarY, size: buttonSize, step, inset } = layout.toolbar(nav.state === 'active');
         toolbar.forEach((a, i) =>
             button(a[0], '', toolbarX, toolbarY + i * step, buttonSize, buttonSize,
-                { circle: true, circleInset: inset, icon: a[1], scale: .79,
+                { circle: true, circleInset: inset, icon: a[1], scale: .79 * Math.min(1, buttonSize / 54),
                 disabled: a[0] === 'audio' && (typeof voice !== 'boolean' || busy || typeof s.voiceGuidance === 'boolean') ||
                     a[0] === 'assistant' && !ui.assistant }));
     }
@@ -557,12 +561,8 @@ function controls(cv, ui, nav, now = Date.now(), part) {
             if (nav.state !== 'active') destinationRows(s.quickDestinations, searchWidth);
         }
         if (ready && ui.canRecenter()) {
-            const view = layout.viewport(s);
-            const left = nav.state === 'active' ? layout.eta().x + layout.eta().w : view.x;
-            const followingRoad = nav.state === 'active' && s.follow && nav.currentRoad;
-            const cx = followingRoad ? view.x + view.w - 70 : (left + view.x + view.w) / 2;
-            const bottom = map.y + map.h - 18;
-            button('center', 'Centrar', cx - 70, bottom - 44, 140, 44, { size: 19 });
+            const box = layout.recenter(s, nav);
+            button('center', 'Centrar', box.x, box.y, box.w, box.h, { size: 19 });
         }
         if (nav.state === 'active') {
             const turn = nav.instruction;

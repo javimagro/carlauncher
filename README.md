@@ -1,12 +1,10 @@
 # BMWLauncher para iDrive 8
 
-## 0.2.86 · Tarjeta de llegada del mapa BMW
+## 0.2.86 · Mapa BMW, Radio IP y audio
 
-En la fuente `javimagro/carlauncher` de **MGU Store**, abre **Tags → Comprobar ahora** y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.86**. Durante el guiado, la tarjeta ETA muestra el tiempo restante y tres columnas con hora de llegada, distancia y batería prevista. Esta versión incorpora también la brújula facetada, los ajustes de destinos y puntos de interés y la previsión de Tiempo. Para revertir, instala la app y el motor 0.2.85. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.86).
+En la fuente `javimagro/carlauncher` de **MGU Store**, abre **Tags → Comprobar ahora** y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.86**. Incluye la tarjeta ETA con tres columnas, la brújula facetada, nuevos rótulos y transiciones del mapa, ajustes de destinos y puntos de interés y la previsión de Tiempo. Para revertir, instala la app y el motor 0.2.85. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.86).
 
-## Radio IP de DriveHub
-
-La tarjeta Radio integra emisoras por Internet con favoritos, filtros, logos y guía de programación. Usa el catálogo de DriveHub. [Uso, configuración y validación](RADIO-MGU21.md).
+La tarjeta Radio usa el catálogo IP de DriveHub con favoritos, filtros, logos y guía. Radio, TDT, radar y asistente comparten un mezclador que coordina el foco, las llamadas y las locuciones. [Radio](RADIO-MGU21.md) · [Audio y comprobaciones en el i4](AUDIO-MGU21.md).
 
 ## 0.2.85 · Retenciones, radares y continuidad del mapa BMW
 

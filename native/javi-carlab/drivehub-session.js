@@ -2,9 +2,9 @@
 
 const fs = require('fs');
 const { Recorder } = require('./vendor/kit_record.js');
-const { createDriveHub, width, height, viewport, cards, home, preconditioningButton, contains } = require('./drivehub-state.js');
+const { createDriveHub, width, height, viewport, cards, map, home, preconditioningButton, contains } = require('./drivehub-state.js');
 const { createData, loadArtwork } = require('./drivehub-data.js');
-const { drawHome } = require('./drivehub-view.js');
+const { drawHome, clampDiagnosticOffset, diagnosticFirstRow, diagnosticRow } = require('./drivehub-view.js');
 const { createTdt, waitingForVideo } = require('./tdtworld.js');
 const { createPlayer } = require('./tdt-player.js');
 const { createIsolatedPlayer } = require('./tdt-process.js');
@@ -15,7 +15,6 @@ const { createPhotoLoader } = require('./photo-loader.js');
 const { createRadioUI } = require('./radio-ui.js');
 const { createNavigation, commandReceipt } = require('./navigation-model.js');
 const { createNavigationRenderTrace } = require('./navigation-render-trace');
-const { actionAt } = require('./navigation-view.js');
 const { createNavigationUI } = require('./navigation-ui');
 const { vehicleReadings, comfortReadings, createVehicleDisplay } = require('./vehicle-readings');
 const { createTripHistory } = require('./trip-history');
@@ -43,21 +42,21 @@ module.exports = function createSession(gpu, options) {
     let waitingForNativeReturn = false;
     let touchAvailable = false;
     let confirmedOnScreen = false;
-    let mapGesture;
+    let mapGesture, pendingPanel, nextToast;
     let closing;
     let screenPending = !!options.screenFile;
     let screenChosen = false;
     let screenWrite = Promise.resolve();
     const navigation = createNavigation();
     const navigationUi = createNavigationUI(Object.assign({}, options, {
+        deferPanelOpening,
         renderNavigationChange() {
             if (shown && onScreen && confirmedOnScreen && !waitingForNativeReturn) frame(Date.now());
         }
     }), () => { dirty = true; });
     const preconditioning = createPreconditioningUI(options.preconditioningCommand, () => { dirty = true; }, notify);
-    const aa = createAAUI(options.aa, () => { dirty = true; }, notify, mode => screenSelected(mode, true),
-        options.diagnostics ? 'diagnostics' : undefined, options.onAAList);
-    let lastMap = aa.state.source === 'diagnostics' ? 'bmw' : aa.state.source;
+    const aa = createAAUI(options.aa, () => { dirty = true; }, mode => screenSelected(mode, true),
+        options.diagnostics ? 'diagnostics' : undefined, options.onAAList, deferPanelOpening);
     let lastFrame = 0;
     let lastArticle;
     let cockpit;
@@ -69,8 +68,8 @@ module.exports = function createSession(gpu, options) {
     let cockpitFocusSent = false;
     let cockpitInCall = false;
     const player = options.tdtPlayback && (options.tdtPlayback.preview ? createPlayer : createIsolatedPlayer)(gpu, options.tdtPlayback);
-    const tdt = createTdt(Object.assign({}, options, { tdtPlayer: player }), () => { dirty = true; });
-    const radio = createRadioUI(options, () => { dirty = true; });
+    const tdt = createTdt(Object.assign({}, options, { tdtPlayer: player, deferPanelOpening: deferCardPanel }), () => { dirty = true; });
+    const radio = createRadioUI(Object.assign({}, options, { deferPanelOpening: deferCardPanel }), () => { dirty = true; });
     const panel = createDriveHub(() => { dirty = true; }, Date.now, tdt, radio);
     const provider = createData(options, (field) => {
         if (field === 'news') {
@@ -139,6 +138,7 @@ module.exports = function createSession(gpu, options) {
     }
 
     function goHome(held) {
+        pendingPanel = nextToast = undefined;
         if (screenPending || aa.state.source !== 'bmw' || aa.state.menu || navigationUi.state.panel !== 'none') {
             navigationUi.activate('close');
             setScreen('bmw', true);
@@ -149,7 +149,7 @@ module.exports = function createSession(gpu, options) {
         if (renderTrace && mode !== 'bmw') renderTrace.flush();
         data.diagnostics = mode === 'diagnostics';
         if (mode !== 'bmw') assistant.setVisible(false);
-        if (!data.diagnostics) lastMap = mode;
+        if (data.diagnostics) data.diagnosticOffset = 0;
         dirty = true;
         if (!save || !options.screenFile) return;
         screenChosen = true;
@@ -167,8 +167,26 @@ module.exports = function createSession(gpu, options) {
 
     function notify(message, severity = 'info', now = Date.now()) {
         if (!shown || !onScreen || !message) return;
+        if (pendingPanel) { nextToast = { message, severity }; return; }
         data.toast = { message, severity, until: now + 4000 };
         dirty = true;
+    }
+
+    function deferPanelOpening(open) {
+        const toast = data.toast, now = Date.now();
+        if (!toast || now >= toast.until && !pendingPanel) return false;
+        if (toast.fadeAt === undefined) {
+            toast.fadeAt = now;
+            toast.until = Math.min(toast.until, now + 160);
+        }
+        pendingPanel = open;
+        dirty = true;
+        return true;
+    }
+
+    function deferCardPanel(open) {
+        const selected = panel.state.selected;
+        return deferPanelOpening(() => { if (panel.state.selected === selected) open(); });
     }
 
     function reportScreen(reason) {
@@ -278,19 +296,28 @@ module.exports = function createSession(gpu, options) {
         if (!shown || !onScreen || waitingForNativeReturn) return;
         const homeTouch = options.onExit && contains(home, x, y);
         if (aa.state.menu && !homeTouch && (!mapGesture || mapGesture.action !== 'home') && aa.touch(phase, x, y)) return;
-        const bmwControls = aa.state.source !== 'aa';
-        const rawAction = bmwControls && actionAt(x, y, data.diagnostics, data.navigation);
-        const action = contains(preconditioningButton, x, y) ? 'precondition' :
-            homeTouch ? 'home' : rawAction === 'toggle' ? rawAction : null;
-        if (phase === 'down') mapGesture = action ? { action, valid: true, at: Date.now() } : null;
+        const action = contains(preconditioningButton, x, y) ? 'precondition' : homeTouch ? 'home' : null;
+        if (phase === 'down') {
+            mapGesture = action ? { action, valid: true, at: Date.now() } : null;
+            if (!action && data.diagnostics && contains(map, x, y) && y >= map.y + diagnosticFirstRow)
+                mapGesture = { action: 'diagnostic-scroll', startY: y, offset: data.diagnosticOffset || 0 };
+        }
+        if (mapGesture && mapGesture.action === 'diagnostic-scroll') {
+            if (phase === 'move' || phase === 'up') {
+                const delta = Math.round((mapGesture.startY - y) / diagnosticRow);
+                data.diagnosticOffset = clampDiagnosticOffset(mapGesture.offset + delta);
+                dirty = true;
+            }
+            if (phase === 'up' || phase === 'cancel') mapGesture = null;
+            return;
+        }
         if (mapGesture) {
             if (action !== mapGesture.action) mapGesture.valid = false;
             if (phase === 'up' || phase === 'cancel') {
                 const chosen = phase === 'up' && mapGesture.valid && mapGesture.action;
                 const held = chosen === 'home' && Date.now() - mapGesture.at >= 650;
                 mapGesture = null;
-                if (chosen === 'toggle') setScreen(data.diagnostics ? lastMap : 'diagnostics', true);
-                else if (chosen === 'precondition') preconditioning.toggle(Date.now());
+                if (chosen === 'precondition') preconditioning.toggle(Date.now());
                 else if (chosen === 'home') goHome(held);
                 if (chosen) dirty = true;
             }
@@ -302,8 +329,13 @@ module.exports = function createSession(gpu, options) {
     });
     function controller(event) {
         if (event.back) {
+            const tdtSelected = cards[panel.state.selected].id === 'tdtworld';
+            if (pendingPanel) {
+                pendingPanel = nextToast = undefined;
+                if (!tdtSelected || tdt.state.mode !== 'player') return;
+            }
             if (aa.state.menu && aa.state.source !== 'aa') aa.dismiss();
-            else if (cards[panel.state.selected].id === 'tdtworld') tdt.back();
+            else if (tdtSelected) tdt.back();
             return;
         }
         if (aa.controller(event)) {
@@ -327,7 +359,7 @@ module.exports = function createSession(gpu, options) {
             cockpitFocusUntil = 0;
             if (!cockpitInCall) releaseCockpitFocus();
         }
-        data.toast = undefined;
+        data.toast = pendingPanel = nextToast = undefined;
         data.roadAlert = null;
         roadAlerts.suspend();
         data.radarMotion.reset(); data.menuMotion.reset();
@@ -439,7 +471,13 @@ module.exports = function createSession(gpu, options) {
     const timer = setInterval(() => {
         if (!shown || !area || !onScreen || waitingForNativeReturn) return;
         const now = Date.now();
-        if (data.toast && now >= data.toast.until) { data.toast = undefined; dirty = true; }
+        if (data.toast && now >= data.toast.until) {
+            const open = pendingPanel, following = nextToast;
+            data.toast = pendingPanel = nextToast = undefined;
+            if (open) open();
+            if (following && !data.toast) notify(following.message, following.severity, now);
+            dirty = true;
+        }
         if (options.audioPolicy && nativeAudio && now - nativeAudioAt > 2500) { nativeAudio = null; updateAudio(now); }
         const radioCard = cards[1], radioX = viewport.x + radioCard.x - panel.position();
         const tdtSelected = cards[panel.state.selected].id === 'tdtworld';
@@ -454,7 +492,9 @@ module.exports = function createSession(gpu, options) {
         const bmwLoading = confirmedOnScreen && !data.diagnostics && aa.state.source === 'bmw' &&
             navigationUi.mapWaitElapsed(now) !== undefined;
         const mapMoving = (navigationUi.animating(now) || data.menuMotion.moving() || data.radarMotion.moving()) && now - lastFrame >= 32;
-        if (dirty || panel.animating() || mapMoving || now - lastFrame >= (voiceIndicator ? 50 : aaLoading || bmwLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
+        const toastMoving = data.toast && data.toast.fadeAt !== undefined;
+        const frameInterval = voiceIndicator ? 50 : aaLoading || bmwLoading ? 66 : newsLoading ? 240 : 900;
+        if (dirty || panel.animating() || mapMoving || toastMoving || now - lastFrame >= frameInterval) frame(now);
         photos.prune();
     }, 33);
 

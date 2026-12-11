@@ -22,6 +22,8 @@ const regionalZoom = 11.4;
 const regionalZoomMargin = .18;
 const maximumZoom = 19.2;
 const buildingZoom = 16.25;
+const buildingFadeSpan = .55;
+const modelFadeMs = 240;
 const streetNameReadZoom = streetLabels.highway.min - labelZoomBand;
 const roadNumberReadZoom = streetLabels.highway.shieldMin - labelZoomBand;
 const labelJunctionZoom = 15.5;
@@ -29,6 +31,11 @@ const surfaceNameZoom = Math.min(...Object.keys(surfaceLabels).map(kind => surfa
 const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
 const terrainMargin = 24;
 const terrainInOrder = new WeakMap();
+
+function smoothFade(progress) {
+    const t = Math.max(0, Math.min(1, progress));
+    return t * t * (3 - 2 * t);
+}
 
 function visibleTileKeys(keys, projection) {
     const left = area.x - terrainMargin, right = area.x + area.w + terrainMargin;
@@ -78,11 +85,39 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
         cv.triangleStrip(points, color, area);
         if (!footprint) visible = true;
     }
-    function clipStrip(points, color, footprint) {
-        const ground = points.map(projection.ground);
-        if (!ground.some(p => p[1] <= projection.near)) return;
-        for (let i = 2; i < ground.length; i++) {
-            paint(projection.clipTriangle([ground[i - 2], ground[i - 1], ground[i]]), color, footprint);
+    function clipStrip(points, firstHidden, color, footprint) {
+        const { ground, vertices, clipGround } = scratch;
+        const behindX = ground[0], behindY = ground[1];
+        const triangle = [null, null, null];
+        for (let i = 2; i < firstHidden; i++) {
+            triangle[0] = vertices[i - 2]; triangle[1] = vertices[i - 1]; triangle[2] = vertices[i];
+            paint(triangle, color, footprint);
+        }
+        let a = clipGround[0], b = clipGround[1], c = clipGround[2], outside = 0;
+        const start = Math.max(0, firstHidden - 2);
+        for (let i = start; i < points.length; i++) {
+            const point = vertices[i] || (vertices[i] = [0, 0]);
+            if (i === firstHidden) {
+                c[0] = behindX;
+                c[1] = behindY;
+            } else {
+                const world = points[i].mercator;
+                // Only the two vertices before the boundary need their ground
+                // coordinates recovered. Their screen coordinates are intact.
+                groundWorld(world[0], world[1], c, i > firstHidden ? point : undefined);
+            }
+            outside = (outside << 1 | (c[1] > near ? 1 : 0)) & 7;
+            if (i >= start + 2 && outside !== 7) {
+                if (outside) {
+                    triangle[0] = a; triangle[1] = b; triangle[2] = c;
+                    paint(projection.clipTriangle(triangle), color, footprint);
+                } else {
+                    triangle[0] = vertices[i - 2]; triangle[1] = vertices[i - 1]; triangle[2] = point;
+                    paint(triangle, color, footprint);
+                }
+            }
+            const next = a;
+            a = b; b = c; c = next;
         }
     }
     function strip(points, color, footprint) {
@@ -93,7 +128,7 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
             const world = points[i].mercator;
             const point = vertices[i] || (vertices[i] = [0, 0]);
             groundWorld(world[0], world[1], ground, point);
-            if (!(ground[1] <= near)) return clipStrip(points, color, footprint);
+            if (!(ground[1] <= near)) return clipStrip(points, i, color, footprint);
             outside &= (point[0] < left ? 1 : point[0] > right ? 2 : 0) |
                 (point[1] < top ? 4 : point[1] > bottom ? 8 : 0);
             screen[i] = point;
@@ -126,7 +161,7 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
         }
     }
     if (zoom <= buildingZoom) return visible;
-    const screen = [], ground = [0, 0], opacity = Math.min(1, (zoom - buildingZoom) / .55);
+    const screen = [], ground = [0, 0], opacity = Math.min(1, (zoom - buildingZoom) / buildingFadeSpan);
     // The projected coordinates can only be reused within this camera frame.
     const frame = {};
     const behind = 16;
@@ -197,10 +232,11 @@ function newModelView(previous, camera) {
 
 function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
-    const terrainScratch = { ground: [0, 0], vertices: [], screen: [] };
+    const terrainScratch = { ground: [0, 0], vertices: [], screen: [], clipGround: [[0, 0], [0, 0], [0, 0]] };
     let vegetation = createVegetation();
     let recording;
-    let rawModels, referenceModelCamera, buildings = [], modelView = 0;
+    let rawModels, acceptedModels, recordedBuildings, referenceModelCamera, modelFadeSince, setModelAlpha;
+    let buildings = [], modelView = 0;
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
     let camera, projection, window, level, windowKey, tileKey, tiles, viewPriority, priorityKey, renderKey, nextReadAt = 0, active = false;
     let ready = false, hasDrawnMap = false, regional = false;
@@ -217,7 +253,7 @@ function createBmwMap(invalidate, start) {
         windowKey = tileKey = renderKey = tiles = viewPriority = priorityKey = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
-        rawModels = referenceModelCamera = undefined;
+        rawModels = acceptedModels = recordedBuildings = referenceModelCamera = modelFadeSince = setModelAlpha = undefined;
         buildings = [];
         rawNames = namesTerrain = surfaceNames = labelTiles = labelCoverage = undefined;
     }
@@ -261,7 +297,9 @@ function createBmwMap(invalidate, start) {
             priorityKey = nextPriority;
         }
         nextReadAt = now + 250;
-        const detailed = active && hasDrawnMap, models = detailed && camera.zoom >= buildingZoom;
+        const detailed = active && hasDrawnMap;
+        const modelThreshold = referenceModelCamera ? buildingZoom - buildingFadeSpan / 2 : buildingZoom;
+        const models = detailed && camera.zoom >= modelThreshold;
         const modelCamera = models ? Object.assign({}, camera) : undefined;
         if (!modelCamera) referenceModelCamera = undefined;
         else if (newModelView(referenceModelCamera, modelCamera)) {
@@ -284,6 +322,11 @@ function createBmwMap(invalidate, start) {
             models, modelCamera, modelView: models ? modelView : undefined,
             relief: detailed && camera.perspective ? reliefKeys(tiles, zoom) : undefined });
     }
+    function recordModels(palette, roofOnly) {
+        const setAlpha = recording.animatableAlpha();
+        if (drawMapMeshes(recording, area, projection, buildings, 0, palette, roofOnly)) setModelAlpha = setAlpha;
+        recording.alpha(1);
+    }
     return {
         update(next, visible, now = Date.now(), widestZoom, showPois = true) {
             const shown = !!(visible && next && next.zoom >= minimumZoom);
@@ -295,11 +338,31 @@ function createBmwMap(invalidate, start) {
         prefetch(next, now) {
             if (!active && next.zoom >= minimumZoom) prepare(next, now);
         },
-        draw(cv, night) {
+        animating(now) {
+            return active && ready && !!setModelAlpha && modelFadeSince !== undefined &&
+                now - modelFadeSince < modelFadeMs;
+        },
+        draw(cv, night, now = Date.now()) {
             if (!active) return;
-            const key = windowKey + ':' + source.revision() + ':' + source.modelRevision() + ':' + night;
-            if (key !== renderKey) {
-                const colors = night ? dark : day, zoom = camera.zoom;
+            const zoom = camera.zoom;
+            if (zoom >= buildingZoom) {
+                const models = source.models();
+                if (models !== rawModels) {
+                    const prepared = unpackModelMeshes(models, acceptedModels, buildings);
+                    if (prepared) {
+                        acceptedModels = models;
+                        if (!buildings.length && prepared.length) modelFadeSince = now;
+                        if (!prepared.length) modelFadeSince = undefined;
+                        if (buildings.length !== prepared.length || prepared.some((mesh, i) => mesh !== buildings[i]))
+                            buildings = prepared;
+                    }
+                    rawModels = models;
+                }
+            }
+            const key = windowKey + ':' + labelCoverage + ':' + source.revision() + ':' + night;
+            if (key !== renderKey || buildings !== recordedBuildings) {
+                const colors = night ? dark : day, showModels = buildings.length && zoom > buildingZoom;
+                setModelAlpha = undefined;
                 if (recording) recording.reset(); else recording = new Recorder(map.x + map.w, map.y + map.h);
                 recording.clip(area.x, area.y, area.w, area.h);
                 recording.fillRect(area.x, area.y, area.w, area.h, colors.terrain.land);
@@ -307,15 +370,7 @@ function createBmwMap(invalidate, start) {
                 const groundTiles = source.terrain(tiles);
                 const terrain = drawMapTerrain(recording, boundedProjection, groundTiles, vegetation(groundTiles), colors.terrain, zoom, terrainScratch);
                 if (camera.perspective) drawMapRelief(recording, area, projection, source.relief(), colors.relief);
-                if (zoom >= buildingZoom) {
-                    const models = source.models();
-                    if (models !== rawModels) {
-                        const prepared = unpackModelMeshes(models);
-                        if (prepared) buildings = prepared;
-                        rawModels = models;
-                    }
-                    if (!camera.perspective) drawMapMeshes(recording, area, projection, buildings, 0, colors.buildings, true);
-                }
+                if (showModels && !camera.perspective) recordModels(colors.buildings, true);
                 const streamStyle = watercourseStyle(zoom, colors);
                 const watercourses = streamStyle &&
                     drawMapWatercourses(recording, area, boundedProjection, source.watercourses(tiles), streamStyle);
@@ -326,13 +381,12 @@ function createBmwMap(invalidate, start) {
                 const railways = tracks && drawMapDashedLines(recording, area, boundedProjection, source.railways(tiles), tracks);
                 const ferries = drawMapDashedLines(recording, area, boundedProjection, source.ferries(tiles), ferryStyle(zoom, colors));
                 const styles = roadStyles(zoom, colors);
-                const crossings = zoom >= 15.5 ? source.crossings() : undefined;
+                const crossings = source.crossings();
                 const directionInk = roadDirectionStyle(zoom, colors);
                 const roads = drawMapRoads(recording, area, boundedProjection, source.roads(tiles), styles, crossings, directionInk) ||
                     drawMapRoads(recording, area, boundedProjection, source.roads(tiles, true), styles, crossings, directionInk);
                 ready = terrain || roads || ferries || !!railways || !!watercourses || !!canals;
-                if (ready && camera.perspective && zoom >= buildingZoom)
-                    drawMapMeshes(recording, area, projection, buildings, 0, colors.buildings);
+                if (ready && showModels && camera.perspective) recordModels(colors.buildings, false);
                 if (ready && camera.perspective) {
                     // The far ground gets a soft atmospheric tint. The route,
                     // vehicle and controls are drawn afterwards at full contrast.
@@ -342,8 +396,11 @@ function createBmwMap(invalidate, start) {
                 }
                 recording.noclip();
                 renderKey = key;
+                recordedBuildings = buildings;
             }
             if (ready) {
+                if (setModelAlpha) setModelAlpha(smoothFade((zoom - buildingZoom) / buildingFadeSpan) *
+                    smoothFade((now - modelFadeSince) / modelFadeMs));
                 hasDrawnMap = true;
                 cv.append(recording);
                 source.terrainDrawn();

@@ -906,6 +906,95 @@ test('named surfaces use their BMW mesh and place the full label inside availabl
     engine.clear();
 });
 
+test('regional water and protected names use their BMW surfaces and a reservoir has one label', () => {
+    const { matchSurfaceNames } = require('../../native/javi-carlab/navigation-surface-labels');
+    const box = { x: 0, y: 0, w: 800, h: 250 };
+    const camera = { latitude: 40.1, longitude: -.16, zoom: 13.2, viewport: box };
+    const projection = cameraProjection(camera);
+    const ground = point => projection.toWorld(point).map(value => value / projection.scale);
+    const area = (kind, left, right) => ({ kind, points: [[left, 22], [right, 22], [left, 222], [right, 222]]
+        .map(point => ({ mercator: ground(point) })) });
+    const tiles = [{ level: 11, terrain: [
+        area('water', 10, 290), area('protected', 310, 550), area('woodland', 565, 780)
+    ] }];
+    const named = (id, name, x) => ({ id, nameKey: 'NHE19:' + id, name, ...geo(...ground([x, 110]), 0) });
+    const reservoir = named(101, 'Embalse de Maria Cristina', 100);
+    const alias = named(102, 'embassament de Maria Cristina', 100);
+    const otherReservoir = named(103, reservoir.name, 220);
+    const wetland = named(104, 's’Albufera', 68);
+    const dryName = named(105, "pantà d'Elx", 605);
+    const range = named(106, 'Sierra de Irta', 428);
+    const forest = named(107, 'Sierra de prueba', 652);
+    const place = { ...named(108, range.name, 420), kind: 'settlement' };
+    for (const pair of [[reservoir, alias], [alias, reservoir]]) {
+        const prepared = matchSurfaceNames(pair.concat(otherReservoir, wetland, dryName, range, forest, place), tiles);
+        assert.deepEqual(prepared.map(feature => feature.id), [101, 103, 104, 105, 106, 107, 108]);
+        assert.equal(prepared[0].surface.kind, 'water');
+        assert.equal(prepared[1].surface.kind, 'water', 'same title at a different anchor remains eligible');
+        assert.equal(prepared[2].surface.kind, 'water');
+        assert.equal(prepared[3], dryName);
+        assert.equal(prepared[4].surface.kind, 'protected');
+        assert.equal(prepared[5], forest, 'woodland cannot confer protected status on a generic name');
+        assert.equal(prepared[6], place);
+        const engine = createMapLabels(), cv = new Recorder(800, 250), drawn = new Map();
+        cv.text = (text,x,y,size,color) => { if (color !== day.label.halo) drawn.set(text, x); };
+        engine.draw(cv, [prepared[0], prepared[4]], [], box, projection, camera.zoom, false, []);
+        assert.ok(drawn.get(reservoir.name) > 10 && drawn.get(reservoir.name) < 290);
+        assert.ok(drawn.get(range.name) > 310 && drawn.get(range.name) < 550);
+        engine.clear();
+    }
+});
+
+test('industrial names enter at district scale only with their BMW industrial mesh', () => {
+    const { matchSurfaceNames } = require('../../native/javi-carlab/navigation-surface-labels');
+    const box = { x: 0, y: 0, w: 680, h: 240 };
+    const camera = { latitude: 39.5, longitude: -.4, zoom: 14.1, viewport: box };
+    const projection = cameraProjection(camera);
+    const ground = point => projection.toWorld(point).map(value => value / projection.scale);
+    const mesh = (kind, left, right) => ({ kind, points: [[left, 24], [right, 24], [left, 200], [right, 200]]
+        .map(point => ({ mercator: ground(point) })) });
+    const named = (name, x) => ({ name, ...geo(...ground([x, 108]), 0) });
+    const zones = [named('P. I. Fase Norte', 100), named('Polígon Industrial de prova', 440),
+        named('Parque Empresarial sin recinto', 595), named('Parque de prueba', 615)];
+    const features = matchSurfaceNames(zones, [{ level: 11, terrain: [
+        mesh('industrialCommercial', 20, 240), mesh('industrialCommercial', 325, 557), mesh('park', 568, 667)
+    ] }]);
+    assert.deepEqual(features.map(point => point.surface && point.surface.kind), ['industrial', 'industrial', undefined, 'green']);
+    const cv = new Recorder(680, 240), engine = createMapLabels(), labels = new Map();
+    cv.text = (text, x, y, size, color) => { if (color !== day.label.halo) labels.set(text, x); };
+    engine.draw(cv, features, [], box, projection, camera.zoom, false, []);
+    assert(labels.get(zones[0].name) > 20 && labels.get(zones[0].name) < 240);
+    assert(labels.get(zones[1].name) > 325 && labels.get(zones[1].name) < 557);
+    assert(!labels.has(zones[2].name));
+    labels.clear();
+    engine.draw(cv, features, [], box, projection, camera.zoom, false, [{ x: 65, y: 80, w: 70, h: 60 }]);
+    assert(!labels.has(zones[0].name), 'the native industrial anchor does not move onto an adjacent parcel');
+    assert(labels.has(zones[1].name));
+    engine.clear();
+});
+
+test('a narrow BMW reservoir keeps its name close to a verified visible anchor', () => {
+    const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
+    const box = { x: 0, y: 0, w: 360, h: 250 };
+    const camera = { latitude: 40.1, longitude: -.16, zoom: 13.2, viewport: box };
+    const projection = cameraProjection(camera);
+    const ground = point => projection.toWorld(point).map(value => value / projection.scale);
+    const points = [[165, 25], [194, 25], [165, 215], [194, 215]].map(point => ({ mercator: ground(point) }));
+    const feature = { name: 'Embassament del Sitjar', ...geo(...ground([180, 110]), 0) };
+    const [label] = matchSurfaceNames([feature], [{ level: 11, terrain: [{ kind: 'water', points }] }]);
+    const anchor = projection.screen(feature);
+    assert.ok(surfacePositions(label.surface, anchor, projection, box, 150, 25).next().done);
+    const cv = new Recorder(360, 250), drawn = [], engine = createMapLabels();
+    cv.text = (text,x,y,size,color) => { if (text === feature.name && color === day.label.water) drawn.push([x, y]); };
+    engine.draw(cv, [label], [], box, projection, camera.zoom, false, []);
+    assert.equal(drawn.length, 1);
+    assert.ok(Math.hypot(drawn[0][0] - anchor[0], drawn[0][1] - anchor[1]) < 25);
+    drawn.length = 0;
+    engine.draw(cv, [label], [], box, projection, camera.zoom, false, [{ x: 100, y: 70, w: 160, h: 85 }]);
+    assert.equal(drawn.length, 0, 'a label cannot leave the shoreline neighbourhood to get around an overlay');
+    engine.clear();
+});
+
 test('a surface name uses the BMW ground that remains visible when its anchor and vertices cross the near plane', () => {
     const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
     const { world } = require('../../native/javi-carlab/navigation-map');
@@ -1855,7 +1944,7 @@ test('commercial places merge nearby aliases without removing a separate place w
         record(81, 'Centre Comercial La Galería Jorge Juan', .004), record(90, 'Aparcamiento', .00003, 11030)
     ]);
     const read = createLocalPoiSource(async () => payload);
-    const points = await read(new Map([['sample.NDS', [key]]]), 'v1');
+    const { points } = await read(new Map([['sample.NDS', [key]]]), 'v1');
     assert.deepEqual(points.filter(point => point.category === 17020).map(point => point.id),
         ['sample.NDS:32:poi', 'sample.NDS:81:poi']);
     const scene = { panel: 'none', camera: { zoom: 16.8 } };
@@ -1863,6 +1952,45 @@ test('commercial places merge nearby aliases without removing a separate place w
     assert.equal(markers(scene, points).filter(point => point.kind === 'parking').length, 1);
     assert.ok(!markers({ ...scene, preferences: { 'poi-poi': false } }, points).some(point => point.glyph === 'shopping'));
     assert.ok(!markers({ ...scene, camera: { zoom: 14.8 } }, points).some(point => point.glyph === 'shopping'));
+});
+
+test('local POIs from a reused cell survive a full cache while the next cells are loaded', async () => {
+    const { createLocalPoiSource } = require('../../native/javi-carlab/navigation-nds-pois');
+    const requests = [];
+    let failed = false;
+    const read = createLocalPoiSource(async ([, , ...coordinates]) => {
+        requests.push(coordinates);
+        if (failed) throw Error('NDS read failed');
+        return Buffer.concat(coordinates.map(coordinate => {
+            const x = Number(coordinate.split(':')[0]), name = Buffer.from('Biblioteca ' + x);
+            const record = Buffer.alloc(20 + name.length);
+            record.writeUInt32LE(x + 1, 0);
+            record.writeUInt32LE(12 + name.length, 4);
+            record.writeUInt32LE(15060, 8);
+            record.writeInt32LE((x << 18) + 32, 12);
+            record.writeInt32LE(32, 16);
+            name.copy(record, 20);
+            return record;
+        }));
+    });
+    const readCells = xs => read(new Map([['sample.NDS', xs.map(x => tileId(13, x, 0))]]), 'v1');
+    for (let block = 0; block < 4; block++)
+        await readCells(Array.from({ length: 12 }, (_, i) => block * 12 + i));
+    const visible = await readCells([0, 48, 49]);
+    assert.deepEqual(requests.at(-1), ['48:0', '49:0']);
+    assert.deepEqual(visible.points.map(point => point.name), ['Biblioteca 0', 'Biblioteca 48', 'Biblioteca 49']);
+    await readCells([0, 49]);
+    assert.equal(requests.length, 5);
+
+    failed = true;
+    const partial = await readCells([0, 50]);
+    assert.deepEqual(partial.points.map(point => point.name), ['Biblioteca 0']);
+    assert.deepEqual(partial.incomplete, [tileId(13, 50, 0)]);
+    failed = false;
+    const retry = await readCells([0, 50]);
+    assert.deepEqual(requests.at(-1), ['50:0']);
+    assert.deepEqual(retry.points.map(point => point.name), ['Biblioteca 0', 'Biblioteca 50']);
+    assert.deepEqual(retry.incomplete, []);
 });
 
 test('named sites keep their ground position when their icon must clear a charger', () => {
@@ -1922,6 +2050,97 @@ test('BMW scenic POIs distinguish names of beaches, coves and viewpoints within 
         entries.slice(0, 3).map(([name]) => name));
     assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
 });
+test('BMW culture, library and museum points use the existing categories and filters', () => {
+    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');
+    const entries = [['Biblioteca Municipal', 15060], ["Auditori d'Ondara", 21080], ['Centre del Carme', 21010], ['Juzgado', 15050]];
+    const payload = Buffer.concat(entries.map(([name, category], index) => {
+        const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
+        record.writeUInt32LE(index + 1, 0);
+        record.writeUInt32LE(12 + bytes.length, 4);
+        record.writeUInt32LE(category, 8);
+        bytes.copy(record, 20);
+        return record;
+    }));
+    const key = tileId(13, 0, 0), places = decodePois(payload, [key], 'civic.NDS').get(key);
+    const scene = { panel: 'none', camera: { zoom: 17 } };
+    assert.deepEqual(markers(scene, places).map(point => [point.glyph, point.categoryLabel]), [
+        ['library', 'Biblioteca'], ['culture', 'Centro cultural'], ['landmark', 'Museo o sala de exposiciones']
+    ]);
+    assert.deepEqual(markers({ ...scene, camera: { zoom: 16.14 } }, places).map(point => point.glyph), ['culture', 'landmark']);
+    const approaching = markers({ ...scene, camera: { zoom: 16.3 } }, places);
+    assert.equal(approaching.length, 3);
+    assert.ok(approaching[0].opacity > 0 && approaching[0].opacity < approaching[1].opacity);
+    assert.deepEqual(markers({ ...scene, camera: { zoom: 15.6 } }, places), []);
+    assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
+    assert.deepEqual(markers({ ...scene, preferences: { 'poi-museum': false } }, places).map(point => point.glyph), ['library', 'culture']);
+    const charger = { id: 'charge', name: 'Cargador', category: 13000, latitude: .0001, longitude: .0001 };
+    const screen = point => ({ 13000: [383, 312], 15060: [422, 268], 21080: [750, 240], 21010: [930, 285] })[point.category];
+    const visible = placedMarkers(scene, screen, [charger].concat(places));
+    assert.deepEqual(visible.map(point => point.marker.glyph), ['chargers', 'library', 'culture', 'landmark']);
+    assert.equal(visible[0].x, 383);
+    assert.equal(visible[1].anchorX, 422);
+    assert.ok(visible[1].x - visible[0].x >= 43);
+});
+
+test('BMW exhibition sites replace only unambiguous nearby catalogue records with the same title', () => {
+    const { nearestPois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const place = (id, name, category, longitude) => ({ id, name, category, latitude: 39, longitude });
+    const museum = place('museum', 'Palacio del Marqués de Dos Aguas', 21010, -.37);
+    const records = [
+        place('landmark', 'Palacio del Marqués de Dos Aguas', 21060, -.37025),
+        place('heritage', 'Palacio del Marques de Dos Aguas', 21090, -.37035),
+        place('distant', museum.name, 21070, -.371),
+        place('neighbor', 'Colección de cerámica', 21070, -.37007)
+    ];
+    const centre = [39000000, -370000];
+    assert.deepEqual(nearestPois(records.concat(museum), centre).map(point => point.id).sort(), ['distant', 'museum', 'neighbor']);
+    const second = place('second', museum.name, 21010, -.3706);
+    assert.ok(nearestPois(records.concat(museum, second), centre).some(point => point.id === 'landmark'));
+});
+
+test('nearby BMW places require a unique same-name match before sharing an icon and detail', () => {
+    const { markers } = require('../../native/javi-carlab/navigation-scene');
+    const local = { id: 'library', category: 15060, name: 'Biblioteca Municipal', latitude: 38, longitude: 0 };
+    const neighbor = { type: 'poi', id: '1:25', name: 'Ayuntamiento', latitude: 38, longitude: .00007 };
+    const distant = { ...neighbor, id: '1:26', name: local.name, longitude: .001 };
+    const state = { panel: 'none', camera: { zoom: 17 }, mapPois: [neighbor, distant] };
+    assert.deepEqual(markers(state, [local]).map(point => point.action), [
+        'map-poi:1:25', 'map-poi:1:26', 'local-poi:library'
+    ]);
+    const alias = { ...neighbor, name: local.name };
+    const ambiguous = { ...local, id: 'library-2', longitude: .00012 };
+    assert.deepEqual(markers({ ...state, mapPois: [alias] }, [local, ambiguous]).map(point => point.action), [
+        'map-poi:1:25', 'local-poi:library', 'local-poi:library-2'
+    ]);
+    const secondAlias = { ...alias, id: '1:27', longitude: -.00007 };
+    assert.deepEqual(markers({ ...state, mapPois: [alias, secondAlias] }, [local]).map(point => point.action), [
+        'map-poi:1:25', 'map-poi:1:27', 'local-poi:library'
+    ]);
+    const result = { ...alias, positionState: 'ready' };
+    assert.deepEqual(markers({ ...state, mapPois: [alias], controls: { results: [result] } }, [local])
+        .map(point => point.action), ['result:1:25']);
+});
+
+test('BMW points retain their icon and detail during the two-way zoom fade', () => {
+    const { markers, hits } = require('../../native/javi-carlab/navigation-scene');
+    const { cameraProjection, geo } = require('../../native/javi-carlab/navigation-map');
+    const { viewport } = require('../../native/javi-carlab/navigation-layout');
+    const state = { panel: 'none' };
+    const camera = { latitude: 38, longitude: 0, zoom: 16.3, perspective: false, viewport: viewport(state) };
+    const point = geo(...cameraProjection(camera).toWorld([745, 285]), camera.zoom);
+    const local = { ...point, id: 'library', category: 15060, name: 'Biblioteca Municipal' };
+    const alias = { ...point, id: '1:25', type: 'poi', name: local.name };
+    const scene = zoom => ({ ...state, camera: { ...camera, zoom }, mapPois: [alias] });
+    for (const zoom of [16.2, 16.36, 16.5, 16.36, 16.2]) {
+        const [marker] = markers(scene(zoom), [local]);
+        assert.deepEqual([marker.id, marker.mapPoiId, marker.glyph], [local.id, alias.id, 'library']);
+        assert.ok(Math.abs(marker.opacity - (1 + (zoom - 16.5) / .35)) < 1e-8);
+        assert.equal(hits(scene(zoom), [local]).some(hit => hit.id === 'local-poi:library'), zoom >= 16.36);
+    }
+    assert.deepEqual(markers(scene(16.1), [local]), [], 'a generic alias cannot bypass the library scale');
+});
+
 test('BMW maritime names separate ports and nautical clubs from ferries and aquatic facilities', () => {
     const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');
@@ -2161,6 +2380,50 @@ test('BMW orders an exact grade-separated crossing without reordering adjacent j
     assert.deepEqual(paint(joined, sameClass), paint(joined), 'two directions of one displayed road cannot become a grade crossing');
     assert.deepEqual(levelCrossings(new Map([[629101683, [lower, { ...upper, levelPoints: [[1, 0]] }]]])), []);
 });
+test('BMW orders visible flyovers when either road has a vertex behind the perspective cut', () => {
+    const { levelCrossings } = require('../../native/javi-carlab/navigation-road-crossings');
+    const { drawMapRoads } = require('../../native/javi-carlab/navigation-map-roads');
+    const { world, cameraProjection, streetPitch } = require('../../native/javi-carlab/navigation-map');
+    const { roadStyles, day } = require('../../native/javi-carlab/map-style');
+    const box = { x: 0, y: 0, w: 960, h: 496 };
+    const middle = { longitude: -.408, latitude: 39.5 };
+    const east = x => ({ ...middle, longitude: middle.longitude + x / 86100 });
+    const north = y => ({ ...middle, latitude: middle.latitude + y / 111320 });
+    const upper = { kind: 'collector', points: [east(-520), middle, east(520)], levelPoints: [[1, 8]] };
+    const lower = { kind: 'arterial', points: [north(-520), middle, north(520)], levelPoints: [[1, 0]] };
+    const hints = levelCrossings(new Map([[629101683, [lower, upper]]]));
+    assert.equal(hints.length, 1);
+    const roads = [upper, lower].map(road => ({ kind: road.kind,
+        points: [road.points[0], road.points[2]].map(p => ({ mercator: world(p, 0) })) }));
+    for (const road of roads) {
+        const [a, b] = road.points.map(point => point.mercator);
+        road.bounds = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+    }
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    for (const [bearing, clippedRoad] of [[0, 1], [90, 0]]) {
+        const projection = { ...cameraProjection({ ...middle, zoom: 19.2, perspective: true, pitch: streetPitch,
+            streetView: true, viewport: box, bearing }), overlaps: () => true };
+        assert.ok(roads[clippedRoad].points.some(point => !projection.screen(point)), 'the far endpoint is actually clipped');
+        const styles = roadStyles(19.2, day);
+        const draw = marks => {
+            const lines = [];
+            drawMapRoads({ line: (...args) => lines.push(args) }, box, projection, roads, styles, marks);
+            return lines;
+        };
+        const base = draw();
+        const ordered = draw(hints);
+        assert.deepEqual(ordered.slice(0, base.length), base);
+        assert.ok(ordered.length > base.length, 'the visible crossing retains its upper casing at heading ' + bearing);
+        assert.equal(ordered.at(-1)[5], styles.collector.ink);
+        const canvas = new Canvas(box.w, box.h);
+        drawMapRoads(canvas, box, projection, roads, styles, hints);
+        const [x, y] = projection.screen(middle).map(Math.round);
+        const offset = (y * canvas.w + x) * 4;
+        const upperInk = styles.collector.ink.slice(1).match(/../g).map(value => parseInt(value, 16)).concat(255);
+        assert.deepEqual(Array.from(canvas.d.subarray(offset, offset + 4)), upperInk);
+    }
+});
+
 test('BMW orders crossings inside recorded intervals and rejects an unverified or conflicting level', () => {
     const { levelCrossings } = require('../../native/javi-carlab/navigation-road-crossings');
     const p = (longitude, latitude) => ({ longitude, latitude });
@@ -2190,7 +2453,8 @@ test('each mapped BMW POI group has its own switch and hidden POIs cannot return
     const { poiCategories, localPoiStyle, localPoiFilter } = require('../../native/javi-carlab/map-style');
     const { markers } = require('../../native/javi-carlab/navigation-scene');
     const codes = [11020, 11030, 11040, 12000, 13000, 14010, 14030, 14050, 14060, 14080,
-        15030, 16020, 17020, 20020, 20040, 20050, 20060, 20070, 21060, 21070, 21090, { category: 219, exitNumber: '12' },
+        15030, 15060, 16020, 17020, 20020, 20040, 20050, 20060, 20070, 21010, 21060, 21070, 21080, 21090,
+        { category: 219, exitNumber: '12' },
         ...['beach', 'cove', 'viewpoint'].map(scenic => ({ category: 21090, scenic })),
         ...['harbor', 'nautical-club'].map(maritime => ({ category: 20070, maritime }))];
     const candidates = codes.map((code, index) => ({
@@ -2205,9 +2469,13 @@ test('each mapped BMW POI group has its own switch and hidden POIs cannot return
         const filtered = markers({ ...state, preferences: { ...defaults, ['poi-' + key]: false } }, candidates);
         assert.deepEqual(filtered.map(point => point.id), candidates.filter((point, index) => keys[index] !== key).map(point => point.id));
     }
-    const hospital = candidates.find(point => point.category === 16020), university = candidates.find(point => point.category === 15030);
-    const overlays = [{ ...hospital, id: 'bmw-hospital', type: 'poi' },
-        { ...university, id: 'bmw-university', type: 'poi' }];
-    assert.deepEqual(markers({ ...state, preferences: { 'poi-hospital': false, 'poi-poi': true }, mapPois: overlays },
-        [hospital, university]).map(point => point.id), ['bmw-university']);
+    const hospital = { ...candidates.find(point => point.category === 16020), name: 'Clínica del Mar' };
+    const university = candidates.find(point => point.category === 15030);
+    const overlay = ({ latitude, longitude, name }, id) => ({ id, latitude, longitude, name, type: 'poi' });
+    const overlays = [overlay({ ...hospital, name: 'Clinica del Mar' }, 'bmw-hospital'),
+        overlay(university, 'bmw-university'), overlay({ ...hospital, name: 'Biblioteca vecina' }, 'bmw-library')];
+    const filtered = markers({ ...state, preferences: { 'poi-hospital': false, 'poi-poi': true }, mapPois: overlays },
+        [hospital, university]);
+    assert.deepEqual(filtered.map(point => [point.id, point.mapPoiId]),
+        [['bmw-library', undefined], [university.id, 'bmw-university']]);
 });
