@@ -1,0 +1,885 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+const { randomUUID } = require('node:crypto');
+const { EventEmitter, once } = require('node:events');
+const { PassThrough } = require('node:stream');
+const { setTimeout: delay } = require('node:timers/promises');
+const { createAudioPolicy } = require('../../native/javi-carlab/audio-policy');
+const { createAudioOrchestrator } = require('../../native/javi-carlab/audio-orchestrator');
+const { createMix, block } = require('../../native/javi-carlab/audio-mix');
+const createOutlet = require('../../native/javi-carlab/audio-outlet');
+const { serve } = require('../../native/javi-carlab/audio-mixer');
+const { createChime } = require('../../native/javi-carlab/road-alert-sound');
+const { createRoadAlerts } = require('../../native/javi-carlab/road-alerts');
+const { indexRegion, detect } = require('../../native/javi-carlab/road-alert-detector');
+const playAudio = require('../../native/javi-carlab/tdt-audio');
+const { callState, navigationSources, navigationState, observeInterruptions } =
+    require('../../apps/javi_carlauncher/audio-interruptions');
+
+function pcm(value) {
+    const bytes = Buffer.alloc(block);
+    for (let at = 0; at < block; at += 2) bytes.writeInt16LE(value, at);
+    return bytes;
+}
+
+test('telephone wins over navigation and assistant, radar waits for a verified window', () => {
+    const updates = [];
+    const policy = createAudioPolicy(value => updates.push(value));
+    assert.deepEqual(policy.update({ visible: true, navigation: false }), {
+        output: true, programme: 'radio', navigation: false, media: 1, assistant: true, radar: true
+    });
+    let mode = policy.update({ navigation: true });
+    assert.equal(mode.media, .25);
+    assert(!mode.radar && !mode.assistant);
+    mode = policy.update({ assistant: true, call: true });
+    assert(!mode.output && mode.media === 0);
+    mode = policy.update({ navigation: false, call: false });
+    assert(mode.output && mode.assistant && !mode.radar && mode.media === 0);
+    mode = policy.update({ assistant: false, navigation: null, guiding: true });
+    assert.equal(mode.media, 1);
+    assert(!mode.radar);
+    const count = updates.length;
+    policy.update({ guiding: true });
+    assert.equal(updates.length, count);
+});
+
+test('projection keeps radar quiet only while its speech route is active or unknown', () => {
+    const policy = createAudioPolicy(() => {});
+    assert.equal(policy.update({ visible: true, navigation: false, projected: true }).radar, false);
+    assert.equal(policy.update({ projectionSpeech: false }).radar, true);
+    const guidance = policy.update({ projectionSpeech: true });
+    assert.equal(guidance.media, .25);
+    assert.equal(guidance.radar, false);
+    assert.equal(guidance.assistant, false);
+    assert.equal(policy.update({ projectionSpeech: false }).radar, true);
+    assert.equal(policy.update({ projectionSpeech: null }).radar, false);
+});
+
+test('queued IPC keeps a brief interruption when the active policy has already recovered', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-audio-policy-'));
+    const messages = [], nextSend = [];
+    const child = Object.assign(new EventEmitter(), { connected: true, pid: 1,
+        send(message, done) { if (message.policy) { messages.push(message); nextSend.push(done); } else done(); },
+        disconnect() { this.connected = false; setImmediate(() => this.emit('exit', 0)); },
+        kill() { this.disconnect(); }
+    });
+    const mixer = createAudioOrchestrator(folder, {}, { warn() {} }, () => child);
+    t.after(async () => { await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    mixer.update({ visible: true, navigation: false });
+    child.emit('message', { path: mixer.outlet('radio', {}).mix.path });
+    assert.equal(messages.length, 1);
+    mixer.update({ call: true });
+    mixer.update({ call: false, navigation: true });
+    mixer.update({ navigation: false });
+    assert.equal(messages.length, 1, 'there is only one policy write in flight');
+    nextSend.shift()();
+    assert.equal(messages.length, 2);
+    assert.deepEqual(messages[1], {
+        restrictions: { output: false, programme: 'radio', navigation: true, media: 0, assistant: false, radar: false },
+        policy: { output: true, programme: 'radio', navigation: false, media: 1, assistant: true, radar: true }
+    });
+    nextSend.shift()();
+
+    mixer.update({ navigation: true });
+    mixer.update({ navigation: false });
+    nextSend.shift()();
+    assert.equal(messages.at(-1).policy.media, 1);
+    assert.equal(messages.at(-1).restrictions, undefined, 'an already sent restriction is not repeated');
+
+    mixer.update({ programme: 'tv' });
+    mixer.update({ programme: 'radio' });
+    nextSend.shift()();
+    assert.equal(messages.at(-1).restrictions.programme, null, 'drop old media even when selection returns before send');
+    assert.equal(messages.at(-1).policy.programme, 'radio');
+    nextSend.shift()();
+});
+
+test('one compositor attenuates and sums radar with live media, flushes media for voice and calls', () => {
+    const mix = createMix(), policy = createAudioPolicy(value => mix.update(value));
+    policy.update({ visible: true, navigation: false });
+    for (let i = 0; i < 18; i++) { mix.push('radio', pcm(12000)); mix.render(); }
+    mix.push('radio', pcm(12000));
+    mix.push('radar', pcm(8000));
+    const radar = mix.render();
+    assert.equal(radar.readInt16LE(0), 11700);
+    policy.update({ navigation: true, programme: 'tv' });
+    mix.push('radar', pcm(21000));
+    mix.push('tv', pcm(12000));
+    assert.equal(mix.render().readInt16LE(0), 3900);
+    mix.push('tv', pcm(12000));
+    policy.update({ assistant: true, navigation: false });
+    mix.push('assistant', pcm(9000));
+    assert.equal(mix.render().readInt16LE(0), 11700);
+    mix.push('assistant', pcm(9000));
+    policy.update({ callOverlay: true });
+    assert.equal(mix.render(), null);
+    assert.equal(mix.size('assistant'), 0);
+    assert.equal(mix.size('tv'), 0);
+    policy.update({ callOverlay: false, assistant: false });
+    assert.equal(mix.render(), null);
+});
+
+test('only the selected programme plays while the other decoder is still sending PCM', () => {
+    const mix = createMix(), policy = createAudioPolicy(value => mix.update(value));
+    policy.update({ visible: true, navigation: false, programme: 'radio' });
+    for (let i = 0; i < 20; i++) mix.push('radio', pcm(16000));
+    assert.equal(mix.size('radio'), 8 * block);
+    assert(mix.render().readInt16LE(block - 2) > 4000);
+
+    policy.update({ programme: 'tv' });
+    mix.push('radio', pcm(16000));
+    assert.equal(mix.render(), null, 'radio stays quiet while the TV buffers');
+    mix.push('tv', pcm(1000));
+    assert(mix.render().readInt16LE(block - 2) < 1000);
+    assert.equal(mix.size('radio'), 0);
+
+    mix.push('tv', pcm(1000));
+    policy.update({ programme: 'radio' });
+    mix.push('tv', pcm(1000));
+    assert.equal(mix.render(), null, 'late TV packets cannot take over from radio');
+    mix.push('radio', pcm(16000));
+    assert(mix.render().readInt16LE(block - 2) > 4000);
+    assert(!mix.push('assistant', Buffer.alloc(46 * block)));
+});
+
+test('two IPC PCM producers share one device and a call retires it', async (t) => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'audio-mixer-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-mix-' + randomUUID() : path.join(folder, 'a.sock');
+    const written = [], launched = [];
+    function stubOutput() {
+        const device = Object.assign(new EventEmitter(), { exitCode: null, stdin: new PassThrough(),
+            stdout: new PassThrough(), stderr: new PassThrough() });
+        let frames = 0;
+        device.stdin.on('data', frame => {
+            written.push(Buffer.from(frame));
+            frames += frame.length / 4;
+            const report = frames;
+            setImmediate(() => device.stdout.write('pcm ' + report + ' 0\n'));
+        });
+        device.kill = () => { if (device.exitCode === null) { device.exitCode = 0; setImmediate(() => device.emit('close', 0)); } };
+        launched.push(device);
+        setImmediate(() => device.stdout.write('ready\n'));
+        return device;
+    }
+    const mixer = serve(address, { handshake: true }, stubOutput);
+    const policy = createAudioPolicy(value => mixer.update(value));
+    const deadline = async predicate => {
+        for (let i = 0; i < 100; i++) {
+            if (predicate()) return;
+            await delay(20);
+        }
+        assert(predicate());
+    };
+    const tv = createOutlet({ path: address, source: 'tv' });
+    const tvReady = once(tv.stdout, 'data');
+    let radar;
+    t.after(async () => { tv.kill(); if (radar) radar.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    // The automatic radio/TV session may start while the service forks its
+    // audio worker. A transient missing socket must not kill the programme.
+    await delay(120);
+    await new Promise((resolve, reject) => {
+        mixer.onError(reject);
+        mixer.start(resolve);
+    });
+    radar = createOutlet({ path: address, source: 'radar' });
+    await Promise.all([tvReady, once(radar.stdout, 'data')]);
+    let timing = '';
+    tv.stdout.on('data', bytes => { timing += bytes.toString(); });
+    policy.update({ visible: true, navigation: false, programme: 'tv' });
+    tv.stdin.write(pcm(8000));
+    radar.stdin.write(pcm(16000));
+    await deadline(() => written.length > 0);
+    assert.equal(launched.length, 1);
+    assert.equal(written[0].readInt16LE(0), 15600);
+    await deadline(() => timing.includes('pcm 960 0\n'));
+    let radarReply = '';
+    radar.stdout.on('data', bytes => { radarReply += bytes.toString(); });
+    policy.update({ call: true });
+    await deadline(() => launched[0].exitCode === 0);
+    await deadline(() => timing.includes('reset\n') && radarReply.includes('failed\n'));
+    const count = written.length;
+    tv.stdin.write(pcm(10000));
+    await delay(70);
+    assert.equal(written.length, count);
+    policy.update({ call: false });
+    tv.stdin.write(pcm(10000));
+    await deadline(() => written.length > count);
+    assert.equal(launched.length, 2);
+
+    policy.update({ assistant: true });
+    await deadline(() => launched[1].exitCode === 0);
+    const assistant = createOutlet({ path: address, source: 'assistant' });
+    t.after(() => assistant.kill());
+    await once(assistant.stdout, 'data');
+    const drained = once(assistant, 'close');
+    assistant.stdin.write(pcm(7000));
+    assistant.stdin.end();
+    const [exit] = await drained;
+    assert.equal(exit, 0);
+    assert.equal(launched.length, 3);
+    assert.equal(written.at(-1).readInt16LE(0), 9100);
+});
+
+test('navigation and cue cancellation discard queued device audio without releasing focus', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-duck-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-duck-' + randomUUID() : path.join(folder, 'a.sock');
+    const devices = [], samples = [];
+    let focusStarts = 0, focusCloses = 0;
+    const mixer = serve(address, { handshake: true, bmwFocus: true, createFocus: () => ({
+        start() { focusStarts++; return Promise.resolve(); },
+        close() { focusCloses++; return Promise.resolve(); }
+    }) }, () => {
+        const device = Object.assign(new EventEmitter(), { exitCode: null, stdin: new PassThrough(),
+            stdout: new PassThrough(), stderr: new PassThrough(), stopping: false });
+        device.stdin.on('data', frame => samples.push(frame.readInt16LE(block - 2)));
+        device.kill = () => {
+            if (device.stopping) return;
+            device.stopping = true;
+            setTimeout(() => { device.exitCode = 0; device.emit('close', 0); }, 80);
+        };
+        devices.push(device);
+        setImmediate(() => device.stdout.write('ready\n'));
+        return device;
+    });
+    let tv, cue, radar;
+    t.after(async () => { if (tv) tv.kill(); if (cue) cue.kill(); if (radar) radar.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+    const policy = createAudioPolicy(value => mixer.update(value));
+    const deadline = async predicate => {
+        const limit = Date.now() + 2000;
+        while (!predicate() && Date.now() < limit) await delay(15);
+        assert(predicate());
+    };
+    policy.update({ visible: true, navigation: false, assistant: true, programme: 'tv' });
+    cue = createOutlet({ path: address, source: 'assistant' });
+    tv = createOutlet({ path: address, source: 'tv' });
+    await Promise.all([once(cue.stdout, 'data'), once(tv.stdout, 'data')]);
+    cue.stdin.write(pcm(9000));
+    await deadline(() => samples.includes(11700));
+    policy.update({ navigation: true, assistant: false });
+    assert(devices[0].stopping, 'the device may still hold samples of the interrupted voice');
+    tv.stdin.write(pcm(12000));
+    await delay(30);
+    assert.equal(devices.length, 1, 'a replacement must wait until the old device closes');
+    await deadline(() => devices.length === 2 && samples.length > 1);
+    assert.equal(devices[0].exitCode, 0);
+    assert(samples.at(-1) > 0 && samples.at(-1) <= 3900);
+    assert.equal(focusStarts, 1);
+    assert.equal(focusCloses, 0);
+
+    policy.update({ navigation: false });
+    radar = createOutlet({ path: address, source: 'radar' });
+    await once(radar.stdout, 'data');
+    radar.stdin.write(pcm(8000));
+    await deadline(() => samples.includes(10400));
+    radar.kill();
+    await deadline(() => devices[1].stopping);
+    const count = samples.length;
+    tv.stdin.write(pcm(12000));
+    await deadline(() => devices.length === 3 && samples.length > count);
+    assert.equal(devices[1].exitCode, 0);
+    assert.equal(focusStarts, 1);
+    assert.equal(focusCloses, 0);
+});
+
+test('a live outlet reconnects after its mixer socket disappears', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-outlet-restart-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-outlet-' + randomUUID() : path.join(folder, 'a.sock');
+    const written = [], statuses = [];
+    let mixer;
+    async function listen() {
+        mixer = serve(address, { handshake: true }, () => {
+            const device = Object.assign(new EventEmitter(), { exitCode: null, stdin: new PassThrough(),
+                stdout: new PassThrough(), stderr: new PassThrough() });
+            device.stdin.on('data', frame => written.push(frame.readInt16LE(block - 2)));
+            device.kill = () => { device.exitCode = 0; device.emit('close', 0); };
+            setImmediate(() => device.stdout.write('ready\n'));
+            return device;
+        });
+        await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+        createAudioPolicy(value => mixer.update(value)).update({ visible: true, navigation: false });
+    }
+    const input = new PassThrough();
+    const audio = playAudio(input, status => statuses.push(status), null,
+        { mix: { path: address, source: 'radio' }, handshake: true, maxRetries: 0 },
+        () => assert.fail('radio should use the mixer'), { warn() {} });
+    t.after(async () => { audio.close(); if (mixer) await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    async function waitForOutput(value) {
+        const deadline = Date.now() + 3000;
+        while (!written.some(value) && Date.now() < deadline) { input.write(pcm(9000)); await delay(25); }
+        assert(written.some(value), statuses.join(', '));
+    }
+    await listen();
+    await waitForOutput(sample => sample > 0);
+    const before = written.length;
+    await mixer.close();
+    await delay(60);
+    input.write(pcm(-32000));
+    await listen();
+    await waitForOutput((sample, index) => index >= before && sample > 0);
+    assert.equal(statuses.filter(status => status === 'audio-ready').length, 2);
+    assert(written.slice(before).every(sample => sample >= 0));
+});
+
+test('default gain increases moderate samples and leaves headroom for peaks', () => {
+    const mix = createMix();
+    mix.update({ output: true, media: 0, assistant: true, radar: true });
+    const signal = pcm(10000);
+    signal.writeInt16LE(28000, 0);
+    signal.writeInt16LE(-28000, 2);
+    mix.push('assistant', signal);
+    const rendered = mix.render();
+    const peak = rendered.readInt16LE(0);
+    assert(peak > 28000 && peak < 32767);
+    assert.equal(rendered.readInt16LE(2), -peak);
+    assert.equal(rendered.readInt16LE(4), 13000);
+});
+
+test('a closed mixer socket cannot confirm the delivery of a cue', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-drain-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-drain-' + randomUUID() : path.join(folder, 'a.sock');
+    const server = net.createServer({ allowHalfOpen: true }, socket => {
+        let bytesReceived = 0;
+        socket.on('data', bytes => {
+            bytesReceived += bytes.length;
+            if (bytesReceived === 1 + 4 + block + 4) socket.end();
+        });
+        socket.write('ready\n');
+    });
+    server.listen(address);
+    await once(server, 'listening');
+    const input = new EventEmitter();
+    let audio;
+    t.after(async () => {
+        if (audio) audio.close();
+        await new Promise(resolve => server.close(resolve));
+        await fs.rm(folder, { recursive: true, force: true });
+    });
+    const result = await new Promise(resolve => {
+        audio = playAudio(input, status => {
+            if (status === 'audio-ready') {
+                audio.write(pcm(9000));
+                audio.drain(() => resolve('delivered'));
+            } else if (status === 'audio-unavailable') resolve('unavailable');
+        }, { push() {} }, { handshake: true, maxRetries: 0, mix: { path: address, source: 'radar' } },
+        () => assert.fail('the outlet uses the mixer'), { warn() {} });
+        input.emit('data', Buffer.alloc(0));
+    });
+    assert.equal(result, 'unavailable');
+});
+
+test('the packaged Linux output recovers a failed device, handles a call and delivers the real gong',
+    { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        const { spawn } = require('node:child_process');
+        const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-alsa-'));
+        const address = path.join(folder, 'a.sock'), capture = path.join(folder, 'pcm.raw');
+        const config = path.join(folder, 'asound.conf');
+        const ducked = path.join(folder, 'ducked.raw'), duckedConfig = path.join(folder, 'ducked.conf');
+        const fileDevice = output => 'pcm.verify { type file slave.pcm { type null } file "' + output + '" format raw }\n';
+        const recovered = path.join(folder, 'recovered.raw'), recoveryConfig = path.join(folder, 'recovered.conf');
+        await Promise.all([fs.writeFile(config, fileDevice(capture)), fs.writeFile(duckedConfig, fileDevice(ducked)),
+            fs.writeFile(recoveryConfig, fileDevice(recovered))]);
+        let alsaConfig = config, focusStarts = 0;
+        const helper = path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm');
+        let nativeDevice, nativeExit, busy = false;
+        const failures = [];
+        const mixer = serve(address, { command: '/lib64/ld-linux-x86-64.so.2', handshake: true, args: [helper, 'verify'],
+            bmwFocus: true, createFocus: () => ({
+                start: () => { focusStarts++; return busy ? Promise.reject(new Error('busy')) : Promise.resolve(); },
+                close: () => Promise.resolve()
+            }) },
+            (command, args, options) => {
+                const child = spawn(command, args, { ...options, env: { ...options.env, ALSA_CONFIG_PATH: alsaConfig } });
+                nativeDevice = child;
+                nativeExit = once(child, 'close');
+                return child;
+            }, status => failures.push(status));
+        await new Promise((resolve, reject) => {
+            mixer.onError(reject);
+            mixer.start(resolve);
+        });
+        const tv = createOutlet({ path: address, source: 'tv' });
+        t.after(async () => { tv.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+        await once(tv.stdout, 'data');
+        const policy = createAudioPolicy(value => mixer.update(value));
+        policy.update({ visible: true, navigation: false, programme: 'tv' });
+        let reports = '';
+        tv.stdout.on('data', bytes => { reports += bytes; });
+        async function waitForPcm(file) {
+            const until = Date.now() + 2300;
+            while (Date.now() < until) {
+                tv.stdin.write(pcm(12000));
+                await delay(20);
+                const info = await fs.stat(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+                if (info && info.size >= block && reports.includes('pcm ')) return;
+            }
+            assert.fail('ALSA file plugin did not write a complete PCM block');
+        }
+        await waitForPcm(capture);
+        assert.match(reports, /pcm \d+ 0/);
+
+        const unduckedExit = nativeExit;
+        alsaConfig = duckedConfig; reports = '';
+        policy.update({ navigation: true });
+        await unduckedExit;
+        await waitForPcm(ducked);
+        assert.equal(focusStarts, 1, 'a locution reopens ALSA without a new focus request');
+        const attenuated = await fs.readFile(ducked);
+        assert(attenuated.readInt16LE(block - 2) > 0);
+        for (let at = 0; at + 1 < attenuated.length; at += 2)
+            assert(Math.abs(attenuated.readInt16LE(at)) <= 3900, 'media samples stay at or below 25% of normal amplitude');
+
+        const interrupted = nativeExit;
+        alsaConfig = recoveryConfig; reports = '';
+        policy.update({ navigation: false });
+        assert(nativeDevice.kill('SIGKILL'));
+        await interrupted;
+        await waitForPcm(recovered);
+        assert.equal(focusStarts, 2);
+        assert.equal(tv.exitCode, null, 'TDT continues through replacement of the native helper');
+        assert.deepEqual(failures, ['audio-unavailable']);
+
+        policy.update({ call: true });
+        await nativeExit;
+        const captured = await fs.readFile(recovered);
+        assert(captured.readInt16LE(block - 2) > 0);
+        tv.stdin.write(pcm(26000));
+        await delay(100);
+        assert.equal((await fs.stat(recovered)).size, captured.length);
+
+        tv.kill();
+        await fs.unlink(capture);
+        alsaConfig = config;
+        policy.update({ call: false });
+        const chime = createChime({
+            ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
+            playback: { handshake: true, mix: { path: address, source: 'radar' } }
+        });
+        t.after(() => chime.stop());
+        function gong() {
+            return new Promise(resolve => assert(chime.play(false, resolve)));
+        }
+        busy = true;
+        const attempts = focusStarts;
+        assert.equal(await gong(), 'output');
+        assert.equal(focusStarts, attempts + 1);
+        await assert.rejects(fs.stat(capture), { code: 'ENOENT' });
+        busy = false;
+        await delay(1050);
+        assert.equal(await gong(), 'delivered');
+        const waveform = await fs.readFile(capture);
+        assert(waveform.length > block * 8);
+        let maximum = 0;
+        for (let at = 0; at + 1 < waveform.length; at += 2)
+            maximum = Math.max(maximum, Math.abs(waveform.readInt16LE(at)));
+        assert(maximum > 100, 'actual radar PCM reached ALSA');
+    });
+
+test('native navigation defers the packaged radar cue and a passed camera stays quiet',
+    { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        const { spawn } = require('node:child_process');
+        const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-radar-deferred-'));
+        const capture = path.join(folder, 'radar.raw'), address = path.join(folder, 'out.sock');
+        const config = path.join(folder, 'alsa.conf');
+        await fs.writeFile(config, 'pcm.verify { type file slave.pcm { type null } file "' + capture + '" format raw }\n');
+        const mixer = serve(address, { command: '/lib64/ld-linux-x86-64.so.2', handshake: true,
+            args: [path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm'), 'verify'] },
+            (command, args, options) => spawn(command, args, { ...options, env: { ...options.env, ALSA_CONFIG_PATH: config } }));
+        t.after(async () => { await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+        await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+
+        const policy = createAudioPolicy(value => mixer.update(value));
+        policy.update({ visible: true, guiding: true });
+        const bmw = { sourceID: 993, connectionState: 'CS_CONNECTED' };
+        const aa = { sourceID: 271, connectionState: 'CS_CONNECTED' };
+        let routes = [bmw], subscribe, observations;
+        const observer = observeInterruptions({ async buildAndInitTypedProxy(name) {
+            if (name.endsWith('.ConnectivityAggregator')) return { aggregatedCallState: { async getValue() { return 'DISCONNECTED'; } } };
+            return {
+                listOfMainConnections: { async subscribe(callback) { subscribe = callback; } },
+                async getListMainSources() {
+                    return { amError: 0, listMainSources: [
+                        { sourceID: bmw.sourceID, name: 'SpeechNavigationTTSSource' },
+                        { sourceID: aa.sourceID, name: 'AndroidAutoGuidance' }
+                    ] };
+                },
+                async getListMainConnections() { return { amError: 0, listConnections: routes }; }
+            };
+        } }, report => { observations = report; policy.update(report); });
+        t.after(() => observer.close());
+        async function waitFor(predicate) {
+            const deadline = Date.now() + 5500;
+            while (!predicate() && Date.now() < deadline) await delay(20);
+            assert(predicate());
+        }
+        await waitFor(() => subscribe && observations && observations.navigation === true);
+        const updateRoutes = value => { routes = value; subscribe(value); };
+
+        const xy = east => ({ longitude: east / 111195, latitude: 0 });
+        const region = indexRegion([[1, 10, 1, 2, 0, 0, 0, xy(600).longitude, 1]],
+            [['test:camera', 'fixed_speed_camera', 0, xy(240).longitude, 50, [[10, 'enforcement', 90]]]]);
+        const realChime = createChime({
+            ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
+            playback: { handshake: true, mix: { path: address, source: 'radar' } }
+        });
+        let time, attempts = 0, outcome;
+        const alerts = createRoadAlerts({ now: () => time, start() {
+            const tracker = new EventEmitter();
+            tracker.send = message => tracker.emit('message', {
+                seq: message.seq, alert: detect(region, message.position, message.heading)
+            });
+            tracker.kill = () => {};
+            return tracker;
+        }, chime: { stop: realChime.stop, play(warning, done) {
+            attempts++;
+            return realChime.play(warning, result => { outcome = result; done(result); });
+        } } }, () => {});
+        t.after(() => alerts.suspend());
+        function approach(mode, at, east) {
+            time = at;
+            return alerts.update(mode, { location: xy(east), speed: 40 }, at, at, null, !policy.snapshot().radar, at);
+        }
+
+        approach('bmw', 1000, 0);
+        approach('bmw', 2000, 15);
+        assert.equal(approach('bmw', 3700, 34).id, 'test:camera');
+        approach('bmw', 6400, 63);
+        approach('bmw', 9000, 90);
+        assert.equal(attempts, 0, 'the confirmed camera remains visible during the BMW instruction');
+        await assert.rejects(fs.stat(capture), { code: 'ENOENT' });
+        updateRoutes([]);
+        approach('bmw', 9100, 91);
+        await waitFor(() => outcome);
+        assert.equal(outcome, 'delivered');
+        const waveform = await fs.readFile(capture);
+        assert(waveform.length > block * 8 && waveform.some(byte => byte !== 0));
+
+        policy.update({ projected: true, guiding: false });
+        updateRoutes([aa]);
+        approach('aa', 30000, 190);
+        approach('aa', 31000, 205);
+        assert.equal(approach('aa', 32700, 224).id, 'test:camera');
+        assert.equal(approach('aa', 35300, 253), null);
+        updateRoutes([]);
+        assert.equal(approach('aa', 35400, 254), null);
+        assert.equal(attempts, 1, 'releasing AA speech must not play the cue of a passed camera');
+    });
+
+test('replacing the mixer process keeps live audio connected and applies an intervening call',
+    { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        const { fork } = require('node:child_process');
+        const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-restart-'));
+        const captures = [path.join(folder, 'before.raw'), path.join(folder, 'after.raw')];
+        const configs = captures.map((file, i) => path.join(folder, 'alsa-' + i + '.conf'));
+        await Promise.all(configs.map((file, i) => fs.writeFile(file,
+            'pcm.verify { type file slave.pcm { type null } file "' + captures[i] + '" format raw }\n')));
+        const workers = [], statuses = [];
+        const output = {
+            command: '/lib64/ld-linux-x86-64.so.2',
+            args: [path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm'), 'verify'],
+            handshake: true
+        };
+        const mix = createAudioOrchestrator(folder, output, { warn() {} }, (file, args, options) => {
+            const worker = fork(file, args, { ...options, env: { ...process.env, ALSA_CONFIG_PATH: configs[workers.length] } });
+            workers.push(worker);
+            return worker;
+        });
+        const input = new PassThrough();
+        const playback = mix.outlet('radio', output);
+        const live = playAudio(input, status => statuses.push(status), null, { ...playback, maxRetries: 0 },
+            () => assert.fail('radio should keep using the mixer'), { warn() {} });
+        t.after(async () => { live.close(); await mix.close(); await fs.rm(folder, { recursive: true, force: true }); });
+        async function waitFor(test, value) {
+            const until = Date.now() + 3500;
+            while (!(await test()) && Date.now() < until) { input.write(pcm(value)); await delay(20); }
+            assert(await test(), statuses.join(', '));
+        }
+        async function captured(file) {
+            const info = await fs.stat(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+            return !!info && info.size >= block;
+        }
+        mix.update({ visible: true, navigation: false });
+        await waitFor(() => captured(captures[0]), 9000);
+
+        mix.update({ call: true });
+        assert(workers[0].kill('SIGKILL'));
+        await waitFor(() => statuses.filter(status => status === 'audio-ready').length === 2, -32000);
+        assert.equal(workers.length, 2);
+        input.write(pcm(-32000));
+        await delay(100);
+        await assert.rejects(fs.stat(captures[1]), { code: 'ENOENT' });
+
+        mix.update({ call: false });
+        await waitFor(() => captured(captures[1]), 8000);
+        const restored = await fs.readFile(captures[1]);
+        assert(restored.readInt16LE(block - 2) > 0);
+        for (let at = 0; at + 1 < restored.length; at += 2) assert(restored.readInt16LE(at) >= 0);
+        assert(!statuses.includes('audio-unavailable'));
+        live.close();
+        await mix.close();
+        await assert.rejects(fs.stat(path.dirname(playback.mix.path)), { code: 'ENOENT' });
+    });
+
+async function checkMediaRecovery(t, failDevice) {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-focus-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-focus-' + randomUUID() : path.join(folder, 'a.sock');
+    let attempts = 0, lost, stall, launches = 0;
+    const written = [], reports = [];
+    const mixer = serve(address, { bmwFocus: true, handshake: true, createFocus(notify) {
+        return {
+            start() { attempts++; lost = notify; return Promise.resolve(); },
+            close() { return Promise.resolve(); }
+        };
+    } }, () => {
+        launches++;
+        const peer = Object.assign(new EventEmitter(), { exitCode: null,
+            stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+        peer.kill = () => { peer.exitCode = 0; };
+        stall = () => { peer.exitCode = 8; peer.emit('close', 8); };
+        peer.stdin.on('data', frame => written.push(frame.readInt16LE(block - 2)));
+        setImmediate(() => peer.stdout.write('ready\n'));
+        return peer;
+    }, status => reports.push(status));
+    await new Promise((resolve, reject) => {
+        mixer.onError(reject);
+        mixer.start(resolve);
+    });
+    const radio = createOutlet({ path: address, source: 'radio' });
+    t.after(async () => { radio.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    await once(radio.stdout, 'data');
+    const policy = createAudioPolicy(value => mixer.update(value));
+    policy.update({ visible: true, navigation: false });
+    radio.stdin.write(pcm(9000));
+    const initialDeadline = Date.now() + 1500;
+    while (!written.length && Date.now() < initialDeadline) await delay(20);
+    assert(written[0] > 0);
+
+    if (failDevice) stall();
+    else lost('lost');
+    radio.stdin.write(pcm(-32000));
+    await delay(200);
+    assert.equal(launches, 1);
+    assert.equal(attempts, 1);
+    assert.equal(written.length, 1);
+    assert.deepEqual(reports, [failDevice ? 'audio-stall' : 'audio-focus-lost']);
+    assert.equal(radio.exitCode, null, 'the outage must not close the live producer');
+    const recoveryDeadline = Date.now() + 2500;
+    while (written.length === 1 && Date.now() < recoveryDeadline) {
+        radio.stdin.write(pcm(8000));
+        await delay(20);
+    }
+    assert.equal(attempts, 2);
+    assert.equal(launches, 2);
+    assert(written[1] > 0);
+    assert.equal(radio.exitCode, null, 'radio producer kept its socket and decoder');
+}
+
+test('media resumes after native focus loss without replaying what arrived during backoff', t => checkMediaRecovery(t, false));
+test('media resumes after a stalled PCM helper without closing the producer or replaying old audio', t => checkMediaRecovery(t, true));
+
+test('native read-only observer derives calls and selected navigation sources, and ignores late reports', async () => {
+    const listed = { amError: 'E_OK', listMainSources: [
+        { sourceID: 993, name: 'SpeechNavigationTTSSource' },
+        { sourceID: 271, name: 'AndroidAutoGuidance' },
+        { sourceID: 273, name: 'AndroidAutoMedia' },
+        { sourceID: 274, name: 'AndroidAutoVoice' },
+        { sourceID: 1046, name: 'OAPGenericMedia' }
+    ] };
+    const ids = navigationSources(listed);
+    assert.equal(callState('INCOMING'), true);
+    assert.equal(callState('DISCONNECTED'), false);
+    assert.equal(callState(99), null);
+    assert.equal(navigationState([{ sourceID: 993, connectionState: 'CS_CONNECTED' }], ids), true);
+    assert.equal(navigationState([{ sourceID: 993, connectionState: 4 }], ids), false);
+    assert.equal(navigationState([{ sourceID: 130, connectionState: 2 }], ids), false);
+    assert.equal(navigationState([], null), null);
+
+    const messages = [], subscriptions = {}, unsubscribed = [];
+    let cancelled = 0;
+    function attribute(name, value) {
+        return {
+            async getValue() { return value; },
+            async subscribe(handler) { subscriptions[name] = handler; return name; },
+            async unsubscribe(id) { unsubscribed.push(id); }
+        };
+    }
+    const monitor = observeInterruptions({ async buildAndInitTypedProxy(name) {
+        if (name.endsWith('.ConnectivityAggregator')) {
+            return { aggregatedCallState: attribute('call', 'DISCONNECTED'), shutdown() { cancelled++; } };
+        }
+        assert(name.endsWith('.CommandControl'));
+        return {
+            listOfMainConnections: attribute('nav', []),
+            async getListMainSources() { return listed; },
+            async getListMainConnections() { return { amError: 0, listConnections: [] }; },
+            shutdown() { cancelled++; }
+        };
+    } }, message => messages.push(message));
+    try {
+        await delay(0);
+        subscriptions.nav([{ sourceID: 993, connectionState: 2 }]);
+        subscriptions.call('ACTIVE');
+        const { sampleRouteAt, ...first } = messages.at(-1);
+        assert(Number.isFinite(sampleRouteAt));
+        assert.deepEqual(first, { state: 'interruptions', call: true, navigation: true, projectionSpeech: false, sampleRoute: false });
+        subscriptions.call('DISCONNECTED');
+        const media = { sourceID: 273, connectionState: 2 };
+        subscriptions.nav([media]);
+        const { sampleRouteAt: mediaAt, ...next } = messages.at(-1);
+        assert(mediaAt >= sampleRouteAt);
+        assert.deepEqual(next, { state: 'interruptions', call: false, navigation: false, projectionSpeech: false, sampleRoute: false });
+        subscriptions.nav([media, { sourceID: 1046, connectionState: 'CS_DISCONNECTING' }]);
+        assert.equal(messages.at(-1).sampleRoute, true);
+        subscriptions.nav([media]);
+        assert.equal(messages.at(-1).sampleRoute, false);
+        subscriptions.nav([media, { sourceID: 271, connectionState: 1 }]);
+        assert.equal(messages.at(-1).projectionSpeech, true);
+        subscriptions.nav([media, { sourceID: 271, connectionState: 4 }]);
+        assert.equal(messages.at(-1).projectionSpeech, false);
+        subscriptions.nav([media, { sourceID: 274, connectionState: 2 }]);
+        assert.equal(messages.at(-1).projectionSpeech, true);
+        subscriptions.nav([media, { sourceID: 274, connectionState: 'CS_UNKNOWN' }]);
+        assert.equal(messages.at(-1).projectionSpeech, null);
+    } finally { await monitor.close(); }
+    assert.equal(cancelled, 2);
+    assert.deepEqual(unsubscribed.sort(), ['call', 'nav']);
+    const last = messages.length;
+    subscriptions.call('DIALING');
+    assert.equal(messages.length, last);
+});
+
+async function launcherAudio(t) {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+    const createSession = require('../../native/javi-carlab/drivehub-session');
+    const { createConfig } = require('../../native/javi-carlab/assistant-config');
+    const { toolbar } = require('../../native/javi-carlab/navigation-layout');
+    const config = createConfig();
+    await config.update({ key: 'test_audio_session_only_never_sent' });
+    const gpu = Object.assign(new EventEmitter(), { place() {}, claim() {}, frame() {}, show() {}, close() {} });
+    const policy = createAudioPolicy(() => {}), events = [];
+    let receive;
+    const session = createSession(gpu, { config, area: () => ({ scale: 1 }), fixture: { news: [], tdtChannels: [] }, audioPolicy: policy,
+        assistantAudio: { capture: {}, playback: {} },
+        assistantConnect(credentials, emit) { events.push('connected'); receive = emit; return { send() {}, close() { events.push('session closed'); } }; },
+        assistantAudioFactory() { return { listen() { events.push('microphone opened'); }, close() { events.push('microphone closed'); } }; }
+    });
+    t.after(() => session.close());
+    await Promise.resolve();
+    gpu.emit('ready', {}, { touch: true });
+    session.show(true);
+    function tapMicrophone() {
+        const { x, y, size, step } = toolbar(false);
+        for (const phase of ['down', 'up']) gpu.emit('touch', phase, x + size / 2, y + 5 * step + size / 2);
+    }
+    function confirm() { gpu.emit('state', { onScreen: true }); t.mock.timers.tick(40); }
+    return { gpu, session, policy, events, confirm, tapMicrophone, providerReady: () => receive({ type: 'ready' }) };
+}
+
+test('the launcher hands media from radio to TV and back on carousel selection', async t => {
+    const ui = await launcherAudio(t);
+    ui.confirm();
+    const rotate = knob => ui.session.controller({ knob, press: 0, tilt: 0 });
+    assert.equal(ui.policy.snapshot().programme, 'radio');
+    rotate(10);
+    rotate(14);
+    t.mock.timers.tick(100);
+    assert.equal(ui.policy.snapshot().programme, 'tv');
+
+    const { viewport } = require('../../native/javi-carlab/drivehub-state');
+    const y = viewport.y + viewport.h / 2;
+    ui.gpu.emit('touch', 'down', viewport.x + 100, y);
+    ui.gpu.emit('touch', 'up', viewport.x + 200, y);
+    t.mock.timers.tick(100);
+    assert.equal(ui.policy.snapshot().programme, 'radio');
+});
+
+test('the map microphone waits for the renderer to confirm the visible layer', async t => {
+    const ui = await launcherAudio(t);
+    ui.tapMicrophone();
+    assert.deepEqual(ui.events, []);
+    ui.confirm();
+    ui.tapMicrophone();
+    assert.deepEqual(ui.events, ['connected']);
+});
+
+test('launcher visibility, native calls and navigation govern audio and the microphone', async t => {
+    const ui = await launcherAudio(t);
+    ui.confirm();
+    assert.equal(ui.policy.snapshot().media, 1);
+    ui.tapMicrophone(); ui.providerReady();
+    assert.equal(ui.policy.snapshot().media, 0);
+    assert.deepEqual(ui.events.slice(-1), ['microphone opened']);
+
+    ui.session.audioInterruptions({ call: true, navigation: false, projectionSpeech: false });
+    assert.equal(ui.policy.snapshot().output, false);
+    assert.deepEqual(ui.events.slice(-2), ['session closed', 'microphone closed']);
+    ui.session.audioInterruptions({ call: false, navigation: true, projectionSpeech: false });
+    assert.equal(ui.policy.snapshot().media, 0.25);
+    assert.equal(ui.policy.snapshot().radar, false);
+    ui.session.audioInterruptions({ call: false, navigation: false, projectionSpeech: false });
+    ui.tapMicrophone(); ui.providerReady();
+
+    ui.gpu.emit('closed');
+    assert.equal(ui.policy.snapshot().output, false, 'CLOSED silences the output before querying the layer again');
+    assert.deepEqual(ui.events.slice(-2), ['session closed', 'microphone closed']);
+    ui.confirm();
+    assert.equal(ui.policy.snapshot().media, 1);
+    assert.deepEqual(ui.events.slice(-1), ['microphone closed']);
+});
+
+test('native navigation interrupts an active assistant microphone and prevents another capture', async t => {
+    const { createAssistant } = require('../../native/javi-carlab/assistant');
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'audio-assistant-'));
+    let event, started = 0, closed = 0;
+    const assistant = createAssistant({
+        assistantDirectory: folder,
+        assistantAudio: { capture: {}, playback: {} },
+        assistantConnect(credentials, emit) {
+            event = emit;
+            return { close() {}, send() {} };
+        },
+        assistantAudioFactory() {
+            return { listen() { started++; }, close() { closed++; } };
+        }
+    }, () => {}, () => {});
+    t.after(async () => { assistant.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    await assistant.ready;
+    assistant.setVisible(true);
+    await assistant.configure({ provider: 'openai', key: 'local_fixture_provider_key' });
+    assert(assistant.toggleVoice());
+    event({ type: 'ready' });
+    assert.equal(started, 1);
+    assistant.setAudioBlocked(true);
+    assert.equal(closed, 1);
+    assert.equal(assistant.toggleVoice(), false);
+    assert.equal(started, 1);
+    assistant.setAudioBlocked(false);
+    assert(assistant.toggleVoice());
+    event({ type: 'ready' });
+    assert.equal(started, 2);
+});
+
+test('a late native reporter retries availability and stop cancels the subscription retry', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 10000 });
+    let calls = 0;
+    const valid = { async getValue() { return 0; }, async subscribe() { return 1; }, async unsubscribe() {} };
+    const observer = observeInterruptions({ async buildAndInitTypedProxy(name) {
+        if (!name.endsWith('.ConnectivityAggregator')) throw new Error('test no navigation source');
+        if (++calls === 1) throw new Error('temporarily unavailable');
+        return { aggregatedCallState: valid, shutdown() {} };
+    } }, () => {});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls, 1);
+    t.mock.timers.tick(2000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls, 2);
+    await observer.close();
+    t.mock.timers.tick(5000);
+    assert.equal(calls, 2);
+});

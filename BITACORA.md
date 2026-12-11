@@ -1,5 +1,93 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Cambio de fuente entre radio y TDT
+
+- Con paquetes pendientes de radio y la TDT todavía cargando, el mezclador elegía radio por la disponibilidad de sus muestras. Una regresión con PCM de ambas fuentes reprodujo el cruce al seleccionar la TDT.
+- La selección del carrusel determina la entrada de medios del mezclador. Descarta los paquetes de la fuente saliente aunque siga conectada y vacía el PCM ya enviado si solo contiene medios. Si ya hay un aviso en salida, deja acabar su búfer. La prueba cubre ambos sentidos y la cola IPC conserva el descarte cuando se cambia de tarjeta y se vuelve antes de transmitir la política.
+
+## 2026-12-11 · Verificación conjunta de audio
+
+- En la revisión `5a2e31e`, las 20 pruebas de Linux pasaron con el mezclador, FFmpeg y el auxiliar ALSA empaquetados. Incluyen llamadas, voz de navegación BMW y Android Auto, radar aplazado, recuperación del mezclador y control del micrófono. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48817668169)
+- En Windows, `node --test --test-timeout=30000 --test-concurrency=1 emulator/split/*.test.js` dio 881 aprobadas, tres omitidas y un fallo por el límite interno de cinco segundos del subproceso que carga el Motor antes de conectarse al renderer. La repetición de ese caso con un margen de 25 segundos pasó y midió 2,9 segundos de carga de módulos y 4,7 segundos para el subproceso en esa pasada.
+- Se cotejaron los paquetes OAP y Motor 0.2.85 con los ficheros de la revisión. Node 8.16.2 cargó los módulos de audio y comprobó el código enlazado con donante sintético. Las pruebas por altavoces y con el micrófono del i4 siguen pendientes. [Escenarios y criterios](AUDIO-MGU21.md#comprobar-y-revertir)
+
+## 2026-12-11 · Audio al perder la capa del renderer
+
+- El micrófono podía abrir la conexión durante el inicio de la capa, antes de confirmar que estaba visible. Al recibir `CLOSED`, el temporizador dejaba de dibujar mientras se consultaba el contexto y el audio podía seguir habilitado hasta 850 ms.
+- La pérdida de confirmación silencia el mezclador y cierra la captura en el propio evento. La voz solo se habilita con la capa confirmada y requiere otra pulsación cuando vuelve. La espera del contexto sigue disponible para recobrar la superficie.
+- Los ensayos recorren el botón real del micrófono, la confirmación del renderer, una llamada sin superposición, la atenuación por voz nativa, `CLOSED` y la vuelta a la capa. Queda verificar la transición con el renderer y el audio del i4.
+
+## 2026-12-11 · Aplazamiento del radar hasta la salida ALSA
+
+- La prueba integrada emite estados de voz BMW y Android Auto por el observador, usa un tramo y un radar sintéticos y comprueba la salida con el WAV incluido, FFmpeg y el auxiliar ALSA empaquetados.
+- Con la locución BMW activa, el detector entrega el estado del aviso visual sin abrir la salida. Al terminar la locución, el radar que sigue delante entrega PCM. Si se pasa el radar antes de que termine la voz de Android Auto, no se envía el aviso atrasado.
+- Pasaron las comprobaciones dirigidas de audio y radar en Windows y el [ensayo de Linux](https://github.com/javimagro/carlauncher/actions/runs/48814982488). Queda verificar la relación entre las señales de locución y el sonido por los altavoces del i4.
+
+## 2026-12-11 · Interrupciones breves con IPC ocupado
+
+- Una orden breve de llamada o navegación podía desaparecer si el IPC seguía enviando el estado anterior y se recuperaba la prioridad normal antes de terminar el envío. El mezclador tampoco cancelaba un aviso ya abierto hasta recibir más datos o una solicitud de vaciado.
+- Con un solo envío en curso, el servicio conserva las restricciones pendientes y el estado más reciente. El mezclador aplica primero las restricciones para cortar los búferes y cerrar los avisos o respuestas interrumpidos.
+- Los ensayos retienen la confirmación de IPC mientras el estado vuelve a la normalidad y comprueban que se conserva el corte. También se comprueba que la llamada cierra el socket de un radar activo aunque todavía no haya solicitado vaciado.
+
+## 2026-12-11 · Reemplazo del proceso mezclador
+
+- El servicio iniciaba el mezclador una sola vez. Si terminaba, Radio cerraba su salida y permanecería sin audio aunque reapareciera el socket. La regresión reproduce la desconexión terminal después de simular un nuevo servidor.
+- El servicio repone el proceso con reintentos acotados, retira primero el socket anterior y vuelve a aplicar la política actual. Las conexiones de Radio y TDT reintentan el transporte y descartan las muestras recibidas durante la espera. Los avisos y la voz del asistente interrumpidos no se reproducen de nuevo desde el punto de corte.
+- En Linux se termina el proceso del mezclador con una llamada ya activa. El sustituto mantiene el silencio hasta el fin de la llamada, recupera el directo con muestras nuevas y retira su socket al cerrar el servicio. Node 8.16.2 y Node moderno pueden emitir `exit` sin `close` tras desconectar IPC con las demás salidas ignoradas. El servicio espera `exit` para confirmar la retirada. [Ejecución en Linux](https://github.com/javimagro/carlauncher/actions/runs/48812800242).
+
+## 2026-12-11 · Recuperación de la salida PCM de Radio y TDT
+
+- Al atascarse el auxiliar PCM con código 8, el mezclador cerraba la conexión de Radio y TDT. Se reprodujo el cierre con un fallo simulado y muestras identificables enviadas durante la espera.
+- Los fallos recuperables de escritura o del proceso de salida conservan los productores y reutilizan los reintentos de foco. El mezclador descarta muestras antiguas y retira avisos y respuestas de voz interrumpidos. La nueva salida vuelve a pedir foco cuando la política lo permite.
+- Las pruebas comprueban que Radio conserva la conexión, que el audio enviado durante la espera se descarta y que TDT vuelve a escribir PCM tras terminar el auxiliar ALSA de prueba. Queda verificar la recuperación audible en SmartX.
+
+## 2026-12-11 · Retirada confirmada de la prueba de audio BMW
+
+- Al salir de «Prueba BMW · 30 s», la tarjeta dejaba de considerarla activa al cursar el cierre. La salida común podía reanudarse mientras BMW todavía tenía conectada la ruta de prueba.
+- El OAP confirma que ha desaparecido su conexión antes de liberar la exclusividad. Si el puente se pierde o la confirmación falla, solo una observación posterior permite liberar la ruta. El asistente espera antes de abrir el micrófono o enviar texto. Se cancela esa espera al ocultar, interrumpir o cambiar de sesión.
+- La regresión retrasa la retirada de la ruta después de aceptar la orden. Comprueba que se mantiene la exclusividad, que se descartan confirmaciones de otro trabajo y que el asistente no abre el micrófono durante la retirada. Queda validar la retirada real en iDrive.
+
+## 2026-12-11 · Vaciado de la salida al interrumpir voz y avisos
+
+- La cola del mezclador se vaciaba al cambiar la prioridad, pero quedaba PCM de la respuesta en el auxiliar ALSA. La regresión reproduce que el auxiliar sigue abierto cuando empieza una locución mientras suena el asistente.
+- El mezclador descarta esa salida al iniciar la locución y al cerrar el productor del aviso o de la respuesta interrumpida. Espera al cierre del dispositivo antes de seguir y mantiene el foco de medios para continuar con TV y Radio al nivel de la política vigente.
+- La prueba retarda el cierre del dispositivo simulado y mide las muestras. Comprueba que ninguna apertura se adelanta al cierre, que la TV continúa atenuada al 25 % durante la locución y que el foco se adquiere una sola vez. Pendiente comprobar la transición audible y la latencia en SmartX del i4.
+
+## 2026-12-11 · Conversación continua del asistente
+
+- El capturador cortaba a los 30 segundos y se cerraba durante cada respuesta. El WebSocket y el micrófono ahora permanecen abiertos al hablar o escuchar la respuesta. El detector de voz del proveedor separa los turnos. Diez segundos de silencio en escucha cierran la sesión hasta la próxima pulsación.
+- Si el usuario empieza a hablar durante una respuesta, el auxiliar vacía el PCM y conserva el micrófono. Se invalidan las acciones pendientes del turno interrumpido. Con OpenAI Realtime se trunca la parte pendiente en el historial usando el PCM entregado a la salida como estimación de reproducción.
+- Se comprobaron 36 segundos de voz simulada, el cierre a los diez segundos, la reactivación por pulsación y los mensajes WebSocket de ambos proveedores con servidores locales. Queda validar el micrófono, la cancelación de eco y la interrupción audible en el i4.
+
+## 2026-12-11 · Confirmación y recuperación del gong de radar
+
+- El detector daba por reproducido el aviso cuando pidió abrir el reproductor. Una pérdida de foco con el radar como única fuente también podía dejar posteriores avisos en silencio hasta otro cambio del sistema.
+- El gong confirma el vaciado del mezclador. Si la salida falla, el detector permite un reintento acotado mientras el radar sigue delante. El mezclador puede volver a solicitar el foco en el siguiente aviso. El registro acota los mensajes de fallo de foco y del dispositivo.
+
+- El FFmpeg distribuido habilitaba PCM como formato de salida, pero carecía del lector de PCM crudo de 16 bits que usan el radar y la voz del asistente. Se recompiló el binario completo con ese lector y se mantuvo el de Ogg de la radio IP. El mezclador confirma el último bloque solo tras vaciar los datos y mantener abierta la salida. Un cierre sin confirmación se trata como fallo.
+- La [compilación Linux](https://github.com/javimagro/carlauncher/actions/runs/48799829045) convirtió el WAV real del radar mediante FFmpeg y escribió PCM no nulo en un dispositivo ALSA de prueba tras recuperar el foco. También pasaron los escenarios de TDT, radio Ogg y composición de Android Auto. Node 8.16.2 reprodujo y confirmó el gong con un dispositivo simulado.
+- Queda pendiente comprobar el gong por los altavoces del i4 y su prioridad frente a llamada, navegación, radio, TDT y asistente.
+
+## 2026-12-11 · Volumen, casita y controles de navegación
+
+- Radio IP, TDT, radar y asistente ganan un 30 % de amplitud en el mezclador, con compresión de los picos. Las voces originales de navegación dependen de su volumen propio en iDrive.
+- La casita desde Android Auto, Herramientas o un subpanel de navegación vuelve al mapa con las tarjetas y guarda esa vista. En el mapa principal conserva la salida a iDrive al mantener pulsado 650 ms. El icono de voz cambia al tocarlo antes de cursar la orden. Recupera el estado confirmado si falla el envío o BMW la rechaza.
+- El radio de los accesos redondos baja 1,5 px y la escala de los glifos pasa de 0,84 a 0,79. Favoritos y Recientes usan pestañas y filas de destino. El editor de la clave conserva el enmascarado y reutiliza el teclado inferior de búsqueda. El proveedor activo se distingue en dos pestañas vinculadas a la configuración de OpenAI o Gemini.
+- La potencia de carga seleccionada lleva un contorno propio. Se retira el mensaje fijo del editor de clave y se conservan los errores de validación.
+- Gemini cambia a `gemini-4-live` siguiendo la migración oficial. Se mantiene la configuración guardada y el modo de conversación predeterminado, con pruebas simuladas de texto, voz y herramientas. [Modelo y migración](https://aistudio.google.com/docs/models/gemini-4-live#migrating)
+- Verificación final del commit `1817932`. Pasaron 868 pruebas con `node --test --test-timeout=30000 --test-concurrency=1 emulator/split/*.test.js`. La prueba reservada para Linux pasó con el auxiliar ALSA empaquetado. Se revisaron capturas diurnas y nocturnas a 1960 × 520 y 1960 × 572, la carga de los módulos en Node 8.16.2 y el paquete del Motor. Pendientes la prueba por altavoces del i4 y el acceso de la clave real de Gemini. [Prueba ALSA](https://github.com/javimagro/carlauncher/actions/runs/48796523518)
+
+## 2026-12-11 · Coordinación de audio de BMWLauncher
+
+- Radio IP, TDT, radar y asistente abrían salidas de medios independientes. El radar quedaba en silencio durante la TV para evitar la competencia por el foco. La política central distingue llamada, ruta de voz nativa, turno del asistente y radar vigente. Los cuatro productores usan un mezclador con una salida PCM y foco multimedia propios.
+- La llamada silencia y limpia el PCM. Navegación y radar reducen los medios al 25 %. El radar que espera a una locución caduca tras doce segundos o al pasar el punto. El asistente toma prioridad sobre los medios y cede el micrófono ante una llamada o locución. TDT conserva vídeo y usa informes reales del dispositivo cuando se pueden asociar a su PCM.
+- Se cotejaron los contratos de lectura de ConnectivityAggregator y CommandControl en el catálogo 036.010.004. En Node 8.16.2, FFmpeg mezcló una muestra MP3 y el WAV de radar en una única salida de prueba, comprobó silencio de llamada y reanudó el PCM. El receptor recibió 103.680 bytes. El OAP enlazó 22 módulos con un donante sintético y el paquete del Motor contiene los cinco módulos del mezclador.
+- Pasaron 861 pruebas con `node --test --test-concurrency=1 emulator/split/*.test.js`. Queda cotejar las transiciones con llamadas e instrucciones audibles y comprobar el retorno de volumen y la sincronía de TDT en el i4. [Política, fuentes y reversión](AUDIO-MGU21.md)
+- Una respuesta escrita con voz mantiene el silencio de los medios hasta el drenaje, también después del fin de turno del proveedor. Al entrar en el asistente se retira la salida anterior para descartar el PCM de medios pendiente. Pasaron 862 pruebas en Windows y se reservó la prueba ALSA para Linux. En Linux se capturaron muestras PCM escritas por el auxiliar empaquetado y se verificó que la escritura se detiene durante una llamada. [Ejecución en Linux](https://github.com/javimagro/carlauncher/actions/runs/48787032065)
+- Al retirar iDrive el foco de medios sin otro cambio de política, el mezclador se quedaba en silencio aunque el decodificador siguiera activo. La regresión reproduce la falta de una segunda adquisición. Las pérdidas recuperables permiten hasta tres reintentos, descartan el PCM recibido en la espera y conservan la conexión con el productor. El modo de llamada y la locución siguen impidiendo adquirir la salida.
+- Android Auto conservaba el cartel y silenciaba el radar durante toda la proyección. SmartX de 036.010.004 identifica `AndroidAutoGuidance` y `AndroidAutoVoice` como fuentes distintas de `AndroidAutoMedia`. El observador resuelve las fuentes anunciadas y publica su actividad. Los dos modos de navegación prueban el aviso diferido y su cancelación al pasar el radar. Queda comprobar en el i4 la relación entre el estado de esas conexiones y la voz audible.
+- El gong sale con foco temporal de medios al PCM `plug:smartx:MediaSink_AudioOut_Front_CF_48_COMBINED_STEREO_MULTICHANNEL`. En Windows la suite dio 862 pruebas correctas, tres fallos y una prueba reservada para Linux. El guardado de vista, el cierre del decodificador y el arranque desde el manifiesto pasaron al repetirlos por separado. También pasó el arranque hasta el renderer con el paquete final. [Prueba del mezclador en Linux](https://github.com/javimagro/carlauncher/actions/runs/48789394699)
+
 ## Tarjeta de llegada del mapa principal
 
 - Durante el guiado, la tarjeta ETA presenta el tiempo en verde a 31 px y las columnas Llegada, Distancia y Batería en peso normal. Conserva los 334 × 150 píxeles lógicos y las zonas táctiles de Finalizar, Añadir parada e Información. Los iconos de las tres acciones se centran entre el separador horizontal y el borde inferior. La batería usa la previsión BMW del destino y muestra un guion cuando falta ese dato.
@@ -33,6 +121,14 @@
 - La tarjeta presentaba las horas y los días a la vez. Ahora arranca con las horas y alterna al tocar la fila. Los días entran desde arriba y el segundo toque recupera las horas. El detalle de precipitación sigue accesible con el gesto vertical.
 - Las tres columnas se acercan entre sí y quedan alineadas al lado derecho de la tarjeta. Se retiran los separadores horizontales y se aumenta el espacio entre el título de la previsión y los datos. La salida y la puesta de sol se agrupan a la izquierda en la línea inferior. La prueba de captura comprueba que el deslizamiento solo altera la franja de previsión.
 - En la pasada general pasaron 877 de 882 pruebas. La de cierre de Android Auto pasó al repetirla. Las cuatro comprobaciones de pantalla, Radio y arranque pasaron con plazos ampliados solo para la repetición. La versión final superó las pruebas de toque y lluvia, las capturas a 1960 × 520 y 1960 × 572 y la carga con Node 8.16.2. Pendiente comprobar el toque y el dibujo en el i4.
+
+## 2026-12-11 · Radio IP de DriveHub
+
+- La tarjeta Radio pasa del sintonizador del coche al catálogo IP de DriveHub Android 39688a2. Incluye 486 emisoras tras deduplicar, 485 logos, filtros, favoritos, pausa, emisora anterior y siguiente y guía OndaChannels. La última emisora, los filtros y los favoritos se guardan en su propio archivo. [Uso, ciclo de vida y reversión](RADIO-MGU21.md).
+- Reproducción por FFmpeg y el destino multimedia de TDT, con alternativas y cierre al perder la capa central. En Windows, FFmpeg entregó PCM a un receptor de prueba con MP3, HLS/AAC y Onda Cero en directo. La prueba descubrió que el cierre por IPC podía omitir la notificación close. El controlador espera la salida del proceso y una regresión verifica dos reproducciones consecutivas.
+- Node 8.16.2 comprobó sintaxis y carga. El enlace OAP con un donante sintético resolvió 21 módulos. El simulador generó 24 capturas en ambos formatos y temas, con el mapa y la barra verificados píxel a píxel dentro de cada tema. El proveedor XMLTV devolvió 51 canales del catálogo con programación reciente o próxima.
+- Tras incorporar main, la suite en serie dio 847/851 por cuatro tiempos de espera en Android Auto y el formato alto. La repetición de los dos archivos en la rama dio 11/11. Uno de los tiempos de espera de Android Auto se reprodujo al ejecutar esos archivos en main.
+- FFmpeg n9.0.2 estático para Linux x86-64 incorpora Ogg. Se verificaron Ogg/Opus a PCM, decodificación con recorte de AA, ELF, pila de 8 MiB y ausencia de dependencias dinámicas. Queda la prueba de altavoces, avisos y foco multimedia en el i4. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48777039449).
 
 ## Tiempo · iconos del cuadro y continuidad del pronóstico
 

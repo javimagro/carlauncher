@@ -1,0 +1,275 @@
+'use strict';
+
+const fs = require('fs');
+const net = require('net');
+const path = require('path');
+const { EventEmitter } = require('events');
+const { spawn } = require('child_process');
+const playAudio = require('./tdt-audio');
+const { sources } = require('./audio-policy');
+const { createMix, block } = require('./audio-mix');
+const recoveryBackoff = [1000, 2500, 5000];
+const temporaryOutputErrors = new Set(['audio-unavailable', 'audio-pipe', 'audio-stall', 'audio-write', 'audio-timeout']);
+const isCue = name => name === 'assistant' || name === 'radar';
+
+function serve(socketPath, config, launch = spawn, report = () => {}) {
+    const peers = new Map(), sockets = new Set(), mix = createMix();
+    let clockInput;
+    let policy = { output: false, media: 0, assistant: false, radar: false };
+    let sink, previous, idle = 0, failed = false, closed = false, timer;
+    let recoveryAttempts = 0, retryAt = 0, readyAt, failedAt = 0, lastReportAt = -Infinity;
+    let frames = 0, tvRanges = [], lastCue;
+    function resetClock() {
+        tvRanges = [];
+        const tv = peers.get('tv');
+        if (tv) {
+            tv.reported = 0;
+            if (!tv.socket.bufferSize) tv.socket.write('reset\n');
+        }
+    }
+    function clock() {
+        const value = process.hrtime();
+        return value[0] * 1000 + value[1] / 1e6;
+    }
+    function tvClock() {
+        const device = sink && sink.stats();
+        if (!device || device.lastDeviceFrames === null || !policy.media) return;
+        const played = device.lastDeviceFrames - device.lastDeviceDelayFrames;
+        while (tvRanges.length && tvRanges[0].end < played) tvRanges.shift();
+        const range = tvRanges[0];
+        const tv = peers.get('tv');
+        if (!range || !tv || range.tv !== tv || played < range.start) return;
+        const submitted = range.origin + played - range.start;
+        if (submitted <= tv.reported || tv.socket.bufferSize) return;
+        tv.reported = submitted;
+        tv.socket.write('pcm ' + submitted + ' 0\n');
+    }
+    function retire() {
+        const old = sink;
+        sink = null;
+        readyAt = lastCue = undefined;
+        if (old) {
+            frames = 0;
+            resetClock();
+            previous = Promise.resolve(old.close());
+        }
+    }
+    function flushOutput() {
+        if (!sink || !frames) return;
+        // The native helper also buffers PCM after the mix queue has emptied.
+        // Reopen the device only after it closes and preserve the media lease.
+        sink.flush();
+        frames = 0;
+        lastCue = undefined;
+        resetClock();
+    }
+    function outputError(status, reason) {
+        if (!/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(status)) return;
+        const focusError = status.indexOf('audio-focus-') === 0;
+        const recoverable = focusError ? ['lost', 'busy', 'read'].includes(reason) : temporaryOutputErrors.has(status);
+        const canRetry = recoverable && policy.media > 0 && peers.has(policy.programme) &&
+            recoveryAttempts < recoveryBackoff.length;
+        failed = !canRetry;
+        failedAt = clock();
+        if (canRetry) retryAt = failedAt + recoveryBackoff[recoveryAttempts++];
+        if (failedAt - lastReportAt >= 15000) {
+            lastReportAt = failedAt;
+            report(status);
+        }
+        for (const name of sources) mix.remove(name);
+        retire();
+        for (const [name, peer] of peers) {
+            if (peer.socket.destroyed || peer.done) continue;
+            if (canRetry && !isCue(name)) continue;
+            peer.done = true;
+            peer.socket.end(focusError && !isCue(name) ? 'focus-lost\n' : 'failed\n');
+        }
+    }
+    function pump() {
+        if (!policy.output || failed || clock() < retryAt) return;
+        const hasPCM = sources.some(name => mix.size(name) >= 4);
+        if (!hasPCM && ++idle > 25) retire();
+        if (hasPCM) {
+            idle = 0;
+            if (!sink) {
+                if (policy.navigation) return;
+                clockInput = new EventEmitter();
+                sink = playAudio(clockInput, outputError, { push() {} },
+                    Object.assign({}, config, { maxRetries: 0 }), launch, { warn() {} }, clock, previous);
+            }
+            // Open and drain only through the single native PCM owner.
+            if (sink && !sink.isReady()) clockInput.emit('data', Buffer.alloc(0));
+            if (sink && sink.isReady()) {
+                if (readyAt === undefined) readyAt = clock();
+                if (recoveryAttempts && clock() - readyAt >= 5000) recoveryAttempts = 0;
+                const frame = mix.render();
+                if (frame) {
+                    const { media, mediaFrames, foreground } = mix.snapshot();
+                    const tv = peers.get('tv');
+                    if (media === 'tv' && tv && mediaFrames) {
+                        const origin = tv.frames - mix.size('tv') / 4 - mediaFrames;
+                        tvRanges.push({ tv, start: frames, end: frames + mediaFrames, origin });
+                        if (tvRanges.length > 50) tvRanges.shift();
+                    }
+                    frames += block / 4;
+                    sink.write(frame, frames / 48);
+                    const cue = peers.get(foreground);
+                    if (sink && cue) { cue.mixed = true; lastCue = foreground; }
+                }
+            }
+        }
+        tvClock();
+        // Drain acknowledgements are delayed briefly past the last mix block.
+        for (const [name, peer] of peers) {
+            if (peer.drain && !peer.done && mix.size(name) < 4) {
+                if (!peer.due) peer.due = Date.now() + 180;
+                if (Date.now() >= peer.due && (!peer.mixed || !sink || sink.canWrite())) {
+                    peer.done = true;
+                    const delivered = !isCue(name) || peer.mixed && sink && sink.isReady();
+                    if (delivered && lastCue === name) lastCue = undefined;
+                    peer.socket.end(delivered ? 'drained\n' : 'failed\n');
+                }
+            }
+        }
+    }
+
+    const server = net.createServer({ allowHalfOpen: true }, socket => {
+        if (sockets.size >= sources.length + 2) { socket.destroy(); return; }
+        sockets.add(socket);
+        let role, pending = Buffer.alloc(0), retiring = false;
+        const peer = { socket, drain: false, due: 0, frames: 0, reported: 0 };
+        const timeout = setTimeout(() => { if (!role) socket.destroy(); }, 1200);
+        socket.on('error', () => {});
+        socket.once('close', () => {
+            clearTimeout(timeout);
+            sockets.delete(socket);
+            if (peers.get(role) === peer) {
+                peers.delete(role);
+                mix.remove(role);
+                if (lastCue === role && !peer.done) flushOutput();
+            }
+        });
+        socket.on('end', () => { if (!peer.drain) socket.destroy(); });
+        socket.on('data', bytes => {
+            if (peer.done) return;
+            if (retiring || (role && peers.get(role) !== peer)) { socket.destroy(); return; }
+            if (!role) {
+                role = sources[bytes[0]];
+                if (!role) { socket.destroy(); return; }
+                clearTimeout(timeout);
+                const replaced = peers.get(role);
+                if (replaced) {
+                    mix.remove(role);
+                    if (lastCue === role && !replaced.done) flushOutput();
+                    replaced.socket.destroy();
+                }
+                peers.set(role, peer);
+                if (role === policy.programme && failed) {
+                    failed = false;
+                    recoveryAttempts = retryAt = 0;
+                }
+                socket.write('ready\n');
+                bytes = bytes.slice(1);
+            }
+            const frames = pending.length ? Buffer.concat([pending, bytes]) : bytes;
+            let at = 0;
+            while (frames.length - at >= 4) {
+                const length = frames.readUInt32LE(at);
+                if (length === 0) {
+                    retiring = peer.drain = true;
+                    if (frames.length - at !== 4) socket.destroy();
+                    return;
+                }
+                if (length > 65536 || length % 4) { socket.destroy(); return; }
+                if (frames.length - at - 4 < length) break;
+                if (isCue(role)) {
+                    if (!policy.output || !policy[role] || clock() < retryAt ||
+                        (failed && clock() - failedAt < 1000)) {
+                        peer.done = true;
+                        socket.end('failed\n'); return;
+                    }
+                    // A later cue can request the now-free source even if
+                    // no live programme or policy transition reset the sink.
+                    failed = false;
+                }
+                peer.frames += length / 4;
+                if (!failed && clock() >= retryAt &&
+                    !mix.push(role, frames.slice(at + 4, at + 4 + length))) { socket.destroy(); return; }
+                at += 4 + length;
+            }
+            pending = Buffer.from(frames.slice(at));
+        });
+    });
+    function update(value) {
+        const programmeChanged = policy.programme !== value.programme;
+        const wake = programmeChanged || policy.output !== value.output ||
+            policy.navigation !== value.navigation || policy.assistant !== value.assistant;
+        const cutMedia = policy.media > 0 && value.media === 0;
+        const startsNavigation = !policy.navigation && value.navigation;
+        policy = value;
+        mix.update(value);
+        if (wake) {
+            failed = false;
+            recoveryAttempts = retryAt = 0;
+        }
+        if (cutMedia || !policy.output) retire();
+        else if (startsNavigation || (lastCue ? !policy[lastCue] : programmeChanged)) flushOutput();
+        for (const [name, peer] of peers) {
+            const interrupted = isCue(name) ? !policy.output || !policy[name] : peer.drain && !policy.output;
+            if (!peer.done && interrupted) {
+                peer.done = true;
+                peer.socket.end('failed\n');
+            }
+        }
+    }
+    return {
+        start(ready) {
+            server.listen(socketPath, () => {
+                if (process.platform !== 'win32') fs.chmodSync(socketPath, 0o600);
+                timer = setInterval(pump, block / 192);
+                ready();
+            });
+        },
+        onError(error) { server.on('error', error); },
+        update,
+        close() {
+            if (closed) return previous;
+            closed = true;
+            clearInterval(timer);
+            for (const socket of sockets) socket.destroy();
+            server.close();
+            retire();
+            return previous;
+        }
+    };
+}
+
+if (require.main === module) {
+    const directory = process.argv[2];
+    const address = path.join(directory, 'audio.sock');
+    let mixer, ending = false;
+    function close() {
+        if (ending) return;
+        ending = true;
+        Promise.resolve(mixer && mixer.close()).then(() => {
+            if (process.connected) process.disconnect();
+        });
+    }
+    process.on('message', message => {
+        if (ending) return;
+        if (message.config && !mixer) {
+            mixer = serve(address, message.config, spawn, status => {
+                if (process.connected) process.send({ status }, () => {});
+            });
+            mixer.onError(close);
+            mixer.start(() => { if (process.connected) process.send({ path: address }, () => {}); });
+        } else if (mixer && message.policy) {
+            if (message.restrictions) mixer.update(message.restrictions);
+            mixer.update(message.policy);
+        } else if (message.stop) close();
+    });
+    process.once('disconnect', close);
+    process.once('SIGTERM', close);
+}
+
+module.exports = { serve };

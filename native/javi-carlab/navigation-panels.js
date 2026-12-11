@@ -240,15 +240,7 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         cv.line(caret, y + 13, caret, y + 39, 2, p.accent);
         cv.noclip();
 
-        const keys = layout.keyboardBounds(), gap = 8, margin = 12, keyHeight = 48;
-        raised(keys.x, keys.y, keys.w, keys.h, 12, p.surface);
         const rows = s.keyboardNumbers ? ['1234567890', '-/.,:;()@&', 'ÁÉÍÓÚÜÑ?!'] : ['QWERTYUIOP', 'ASDFGHJKLÑ', 'ZXCVBNM'];
-        const width = (keys.w - 2 * margin - 9 * gap) / 10;
-        rows.forEach((letters, row) => {
-            const start = keys.x + (keys.w - letters.length * (width + gap) + gap) / 2;
-            letters.split('').forEach((key, col) => button('key:' + key, key, start + col * (width + gap),
-                keys.y + margin + row * (keyHeight + gap), width, keyHeight));
-        });
         const actions = [
             ['numbers', s.keyboardNumbers ? 'ABC' : '123', 2],
             ['clear', 'Vaciar', 2],
@@ -258,11 +250,51 @@ function controls(cv, ui, nav, now = Date.now(), part) {
             ['erase', 'Borrar', 2],
             ['keyboard-done', 'Listo', 2, { primary: true, disabled: busy || !s.query.trim() }]
         ];
-        const unit = (keys.w - 2 * margin - (actions.length - 1) * gap) / 16;
+        keyboardSurface(rows, actions, 'key:');
+    }
+    function keyboardSurface(rows, actions, prefix, disabled) {
+        const keys = layout.keyboardBounds(), gap = 8, margin = 12, keyHeight = 48;
+        raised(keys.x, keys.y, keys.w, keys.h, 12, p.surface);
+        const columns = Math.max.apply(null, rows.map(row => row.length));
+        const width = (keys.w - 2 * margin - (columns - 1) * gap) / columns;
+        rows.forEach((letters, row) => {
+            const start = keys.x + (keys.w - letters.length * (width + gap) + gap) / 2;
+            letters.split('').forEach((key, col) => button(prefix + key, key, start + col * (width + gap),
+                keys.y + margin + row * (keyHeight + gap), width, keyHeight, { disabled }));
+        });
+        const units = actions.reduce((total, action) => total + action[2], 0);
+        const unit = (keys.w - 2 * margin - (actions.length - 1) * gap) / units;
         let left = keys.x + margin;
         for (const [id, label, units, opts] of actions) {
-            button(id, label, left, keys.y + keys.h - margin - keyHeight, units * unit, keyHeight, opts);
+            button(id, label, left, keys.y + keys.h - margin - keyHeight, units * unit, keyHeight,
+                Object.assign({ disabled }, opts));
             left += units * unit + gap;
+        }
+    }
+    function tabs(items, xx, yy, ww) {
+        cv.roundRect(xx, yy, ww, 48, 12, p.ground);
+        const width = (ww - 10) / items.length;
+        items.forEach(([id, label, selected, disabled], i) => button(id, label, xx + 4 + i * (width + 2), yy + 4, width, 40,
+            { primary: selected, flat: !selected, size: 19, disabled }));
+    }
+    function savedDestinations() {
+        const favorites = s.savedTab === 'favorites', entries = favorites ? s.favorites : s.recent;
+        const left = x + 12, full = w - 24, rowWidth = entries.length > 4 ? full - 8 : full;
+        tabs([['saved-recent', 'Recientes', !favorites], ['saved-favorites', 'Favoritos', favorites]], left, y + 67, full);
+        paging(entries.length, 4);
+        const glyph = favorites ? 'save-destination' : 'search';
+        entries.slice(s.offset, s.offset + 4).forEach((entry, i) => {
+            const id = (favorites ? 'favorite:' : 'history:') + (s.offset + i), yy = y + 129 + i * 59;
+            button(id, '', left, yy, rowWidth, 51, { card: true });
+            cv.roundRect(left + 9, yy + 8, 35, 35, 9, p.ground);
+            icon(cv, glyph, left + 26.5, yy + 25.5, p.primaryText, p.ground, .68);
+            text(favorites ? entry.name : entry, left + 55, yy + 32, 21, p.text, rowWidth - 94, true);
+            icon(cv, 'next', left + rowWidth - 19, yy + 25.5, p.secondary, p.card, .75);
+        });
+        if (!entries.length) {
+            icon(cv, glyph, left + 20, y + 153, p.secondary, p.surface, .95);
+            wrap(favorites ? 'Guarda un destino desde su ficha.' : 'Aquí aparecerán tus búsquedas recientes.',
+                left + 50, y + 160, full - 68, 20, p.secondary);
         }
     }
     function detail() {
@@ -374,9 +406,11 @@ function controls(cv, ui, nav, now = Date.now(), part) {
     function powerOptions(ids, left, top, width, prefix = '') {
         const gap = 8, keyWidth = (width - 3 * gap) / 4;
         ids.forEach((id, i) => {
-            const kw = Number(id.slice(layout.powerAction.length));
-            button(id, kw ? prefix + kw + ' kW' : 'Todos', left + i * (keyWidth + gap), top, keyWidth, 40,
-                { primary: kw === s.preferences.minPower, option: !!prefix, size: prefix ? 16 : 17 });
+            const kw = Number(id.slice(layout.powerAction.length)), xx = left + i * (keyWidth + gap);
+            const selected = kw === s.preferences.minPower;
+            button(id, kw ? prefix + kw + ' kW' : 'Todos', xx, top, keyWidth, 40,
+                { primary: selected, option: !!prefix, size: prefix ? 16 : 17 });
+            if (selected) cv.strokeRoundRect(xx + 2, top + 2, keyWidth - 4, 36, 8, 2, p.primaryText);
         });
     }
     function settings() {
@@ -495,7 +529,7 @@ function controls(cv, ui, nav, now = Date.now(), part) {
     }
     // Separate circles, in reference order; unavailable BMW features stay disabled.
     const ready = ui.tiles.status().ready;
-    const voice = nav.presentation && nav.presentation.options.voiceGuidanceEnabled;
+    const voice = typeof s.voiceGuidance === 'boolean' ? s.voiceGuidance : nav.presentation && nav.presentation.options.voiceGuidanceEnabled;
     const showSearch = searchVisible(s, nav);
     if (part !== 'panel') {
         const orientationIcon = { perspective: 'camera-triangle', heading: 'center', north: 'camera-north' }[s.orientation];
@@ -504,8 +538,9 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         const { x: toolbarX, y: toolbarY, size: buttonSize, step, inset } = layout.toolbar(nav.state === 'active');
         toolbar.forEach((a, i) =>
             button(a[0], '', toolbarX, toolbarY + i * step, buttonSize, buttonSize,
-                { circle: true, circleInset: inset, icon: a[1], scale: .84,
-                disabled: a[0] === 'audio' && (typeof voice !== 'boolean' || busy) || a[0] === 'assistant' && !ui.assistant }));
+                { circle: true, circleInset: inset, icon: a[1], scale: .79,
+                disabled: a[0] === 'audio' && (typeof voice !== 'boolean' || busy || typeof s.voiceGuidance === 'boolean') ||
+                    a[0] === 'assistant' && !ui.assistant }));
     }
     if (part === 'toolbar') return p;
     if (s.panel === 'none') {
@@ -574,17 +609,10 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         else if (s.panel === 'detail') detail();
         else if (s.panel === 'route') route();
         else if (s.panel === 'settings') settings();
-        else if (s.panel.indexOf('assistant') === 0 && ui.assistant) assistantPanel.draw({ ui, x, y, w, p, text, wrap, button });
-        else if (s.panel === 'recent') {
-            const favorites = s.savedTab === 'favorites', entries = favorites ? s.favorites : s.recent;
-            button('saved-recent', 'Recientes', x + 12, y + 68, 192, 46, { option: true, primary: !favorites });
-            button('saved-favorites', 'Favoritos', x + 212, y + 68, 196, 46, { option: true, primary: favorites });
-            paging(entries.length, 4);
-            entries.slice(s.offset, s.offset + 4).forEach((entry, i) =>
-                button((favorites ? 'favorite:' : 'history:') + (s.offset + i), favorites ? entry.name : entry,
-                    x + 12, y + 126 + i * 58, w - 32, 50, { option: 'start', next: true }));
-            if (!entries.length) wrap(favorites ? 'Guarda un destino desde su ficha.' : 'Aquí aparecerán tus búsquedas recientes.', x + 24, y + 170, w - 48, 21, p.secondary);
-        } else if (s.panel === 'stop') {
+        else if (s.panel.indexOf('assistant') === 0 && ui.assistant)
+            assistantPanel.draw({ ui, x, y, w, p, text, wrap, button, tabs, keyboardSurface, cv });
+        else if (s.panel === 'recent') savedDestinations();
+        else if (s.panel === 'stop') {
             wrap('¿Finalizar el guiado de BMW Maps?', x + 24, y + 132, w - 48, 25, p.text);
             button('confirm-stop', 'Finalizar ruta', x + 24, y + 232, w - 48, 54, { primary: true, disabled: busy });
             button('back', 'Continuar', x + 24, y + 298, w - 48, 54);

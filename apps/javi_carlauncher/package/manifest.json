@@ -369,44 +369,6 @@
         "statusDayNightChangeOver": "rs"
       }
     },
-    "de.bmw.infotainment.tuner.fmamdab.tunerfmamdab.TunerFmAmDab": {
-      "instances": [
-        "1"
-      ],
-      "attributes": {
-        "currentStationFmDab": "rs",
-        "epgReferenceTime": "rs"
-      },
-      "methods": [
-        "getStationListMetaData",
-        "selectStation",
-        "triggerStationListBroadcast"
-      ],
-      "broadcasts": [
-        "dataStationList"
-      ]
-    },
-    "de.bmw.infotainment.entertainment.mediasource.MediaSource": {
-      "instances": [
-        "1"
-      ],
-      "attributes": {
-        "sources": "rs",
-        "activeSourceId": "rs"
-      },
-      "methods": [
-        "selectSource"
-      ]
-    },
-    "de.bmw.infotainment.tuner.fmamdab.tunerfmamdab.TunerFmAmDabMetadata": {
-      "instances": [
-        "1"
-      ],
-      "attributes": {},
-      "methods": [
-        "getStationListMetaData"
-      ]
-    },
     "de.bmw.infotainment.navigation.guiding.GuidanceRenderedContent": {
       "instances": [
         "Main_Instance"
@@ -436,7 +398,18 @@
         "sendButtonEvent"
       ]
     },
+    "de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "aggregatedCallState": "rs"
+      }
+    },
     "org.genivi.am.commandinterface.CommandControl": {
+      "attributes": {
+        "listOfMainConnections": "rs"
+      },
       "instances": [
         "1"
       ],

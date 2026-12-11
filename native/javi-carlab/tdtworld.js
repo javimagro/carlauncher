@@ -492,6 +492,8 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     if (fixture) { readCountry(); countryLoaded = true; }
     return {
         state, selected, program, playerStart, overlayVisible, back,
+        nativeSamplePlaying: () => state.mode === 'player' && prefs.audioMode === 'bmw-sample' &&
+            !['idle', 'unavailable', 'error', 'native-ended', 'no-source'].includes(state.playback),
         prepareChannels(alive) {
             if (closed || !alive()) return Promise.resolve('cancelled');
             if (!countryLoaded) { readCountry(); countryLoaded = true; }

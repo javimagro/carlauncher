@@ -6,6 +6,7 @@ const path = require('node:path');
 const { indexRegion, detect, routeSections } = require('../../native/javi-carlab/road-alert-detector');
 const { openCatalog } = require('../../native/javi-carlab/road-alert-catalog');
 const { createRoadAlerts } = require('../../native/javi-carlab/road-alerts');
+const { createAudioPolicy } = require('../../native/javi-carlab/audio-policy');
 
 const xy = (x, y = 0) => ({ longitude: x / 111195, latitude: y / 111195 });
 const seg = (id, way, n, m, a, b, one = 0) => [id, way, n, m, a.latitude, a.longitude, b.latitude, b.longitude, one];
@@ -126,7 +127,7 @@ test('BMW and AA require distinct recent GPS fixes, suppress stale speed and rel
         peer.send = msg => { peer.last = msg; };
         peer.kill = () => { peer.killed = true; };
         peers.push(peer); return peer;
-    }, chime: { play: warning => { cues.push(warning); return true; }, stop() {} } }, () => {});
+    }, chime: { play: (warning, done) => { cues.push(warning); done('delivered'); return true; }, stop() {} } }, () => {});
     t.after(() => manager.suspend());
     const hit = { id: 'one', kind: 'fixed_speed_camera', limit: 50, metres: 250 };
     const update = (mode, x, fix = now, speedAt = now) => manager.update(mode, { location: xy(x), speed: 60 }, fix, speedAt, null, false, now);
@@ -160,7 +161,7 @@ test('the same camera rings on a new approach and stays quiet after a short GPS 
         peer.send = msg => { peer.seq = msg.seq; };
         peer.kill = () => {};
         return peer;
-    }, chime: { play() { gongs++; return true; }, stop() {} } }, () => {});
+    }, chime: { play(_, done) { gongs++; done('delivered'); return true; }, stop() {} } }, () => {});
     t.after(() => manager.suspend());
     const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 300 };
     const update = (at, x) => {
@@ -205,4 +206,88 @@ test('radar scrolls down on entry and scrolls up when the live alert goes away',
     assert.equal(y(motion.update(null, 415)), entering);
     assert.equal(motion.update(null, 530), null);
     assert.equal(motion.moving(), false);
+});
+
+function verifyDeferredGong(mode, t) {
+    let now, peer, played = 0;
+    const policy = createAudioPolicy(() => {});
+    policy.update({ visible: true, navigation: false, projected: mode === 'aa' });
+    const manager = createRoadAlerts({ now: () => now, start() {
+        peer = new EventEmitter();
+        peer.send = message => { peer.seq = message.seq; };
+        peer.kill = () => {};
+        return peer;
+    }, chime: { play(_, done) { played++; done('delivered'); return true; }, stop() {} } }, () => {});
+    t.after(() => manager.suspend());
+    const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 240 };
+    const update = (at, x, speaking) => {
+        now = at;
+        const audio = policy.update(mode === 'aa' ? { projectionSpeech: speaking } : { navigation: speaking });
+        return manager.update(mode, { location: xy(x), speed: 40 }, at, at, null, !audio.radar, at);
+    };
+    function observe(at, x, value, quiet) {
+        update(at, x, quiet);
+        peer.emit('message', { seq: peer.seq, alert: value });
+        return update(at, x, quiet);
+    }
+
+    update(1000, 0, true);
+    observe(2000, 15, hit, true);
+    assert.equal(observe(3700, 34, hit, true).id, 'camera');
+    observe(6400, 63, hit, true);
+    assert.equal(played, 0);
+    assert.equal(observe(9000, 90, hit, false).id, 'camera');
+    assert.equal(played, 1, 'plays once even after the original window if still approaching');
+    update(9000, 90, false);
+    assert.equal(played, 1);
+
+    manager.suspend();
+    hit.id = 'later';
+    update(20000, 0, true);
+    observe(21000, 15, hit, true);
+    observe(22700, 34, hit, true);
+    assert.equal(observe(24000, 50, null, true), null);
+    assert.equal(update(24500, 56, false), null);
+    assert.equal(played, 1, 'a deferred alert is cancelled once the camera is no longer relevant');
+}
+
+for (const mode of ['bmw', 'aa']) {
+    test(mode + ' radar defers its gong through navigation and drops it when the camera is passed',
+        t => verifyDeferredGong(mode, t));
+}
+
+test('a failed gong retries once while the same radar is ahead and stops after delivery', t => {
+    let now, peer;
+    const attempts = [], failures = [];
+    const manager = createRoadAlerts({ now: () => now, start() {
+        peer = new EventEmitter();
+        peer.send = message => { peer.seq = message.seq; };
+        peer.kill = () => {};
+        return peer;
+    }, soundError: reason => failures.push(reason), chime: {
+        play(_, done) { attempts.push(done); return true; },
+        stop() {}
+    } }, () => {});
+    t.after(() => manager.suspend());
+    const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 240 };
+    function update(at, east, report) {
+        now = at;
+        const tick = () => manager.update('bmw', { location: xy(east), speed: 40 }, at, at, null, false, at);
+        tick();
+        if (report) peer.emit('message', { seq: peer.seq, alert: hit });
+        return tick();
+    }
+    update(1000, 0, false);
+    update(2000, 15, true);
+    update(3700, 34, true);
+    assert.equal(attempts.length, 1);
+    attempts[0]('output');
+    update(4200, 40, true);
+    assert.equal(attempts.length, 1);
+    update(4900, 48, true);
+    assert.equal(attempts.length, 2);
+    attempts[1]('delivered');
+    update(5500, 55, true);
+    assert.equal(attempts.length, 2);
+    assert.deepEqual(failures, ['output']);
 });

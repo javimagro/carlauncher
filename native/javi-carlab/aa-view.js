@@ -48,7 +48,7 @@ function drawSettings(cv, ui) {
 function drawHomeButton(cv, status) {
     if (!status) return;
     const p = palettes.night, { x, y, w, h } = home, cx = x + w / 2, cy = y + h / 2;
-    const ink = status === 'ready' ? p.text : p.secondary;
+    const ink = status === 'pending' ? p.secondary : p.text;
     cv.roundRect(x, y, w, h, 8, p.control);
     cv.polyline([[cx - 12, cy], [cx, cy - 10], [cx + 12, cy]], 2.5, ink);
     cv.strokeRoundRect(cx - 7, cy - 1, 14, 12, 2, 2, ink);

@@ -5,7 +5,7 @@ const { spawn, fork } = require('child_process');
 const playAudio = require('./tdt-audio');
 function createAudio(options, emit, dependencies) {
     const launch = dependencies && dependencies.spawn || spawn;
-    let converter, sink, capture, timer, stopped = false, failed = false, finishing = false, finished = false, bytes = 0, inputQueued = 0, chunks = [], captureBytes = 0, captureTimer;
+    let converter, sink, capture, timer, stopped = false, failed = false, finishing = false, finished = false, bytes = 0, inputQueued = 0, chunks = [], captureBytes = 0, sent = 0, drainId;
     let captureTail = Buffer.alloc(0);
     function terminate(peer) {
         if (!peer) return;
@@ -15,13 +15,15 @@ function createAudio(options, emit, dependencies) {
     }
     function stopOutput() {
         clearInterval(timer); timer = null; chunks = []; bytes = 0;
-        if (sink) sink.close(); sink = null;
-        const old = converter; converter = null; terminate(old);
+        const output = sink; sink = null;
+        const old = converter; converter = null;
+        if (output) output.close();
+        terminate(old);
     }
     function outputError() { if (failed) return; failed = true; stopOutput(); emit({ type: 'audio-status', failed: true, message: 'No hay salida de voz disponible; la respuesta sigue en pantalla' }); }
     function output() {
         if (converter || stopped || failed || !options.playback) return;
-        finishing = finished = false;
+        finishing = finished = false; sent = 0;
         converter = launch(options.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-probesize', '32', '-analyzeduration', '0',
             '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', 'pipe:0', '-ar', '48000', '-ac', '2', '-f', 's16le', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
         const process = converter;
@@ -44,8 +46,12 @@ function createAudio(options, emit, dependencies) {
         if (failed || stopped) { sink.close(); sink = null; return; }
         timer = setInterval(() => {
             if (finished && !bytes) {
-                function delivered() { stopOutput(); emit({ type: 'audio-status', finished: true, message: 'Respuesta entregada a la salida multimedia' }); }
-                if (options.playback.drain && sink) { clearInterval(timer); sink.drain(delivered); }
+                const drainingSink = sink;
+                function delivered() {
+                    if (sink !== drainingSink) return;
+                    stopOutput(); emit({ type: 'audio-status', finished: true, id: drainId, message: 'Respuesta entregada a la salida multimedia' });
+                }
+                if ((options.playback.drain || options.playback.mix) && sink) { clearInterval(timer); sink.drain(delivered); }
                 else delivered();
                 return;
             }
@@ -58,16 +64,21 @@ function createAudio(options, emit, dependencies) {
                 head.copy(buffer, offset, 0, length); offset += length; remaining -= length; bytes -= length;
                 if (length === head.length) chunks.shift(); else chunks[0] = head.slice(length);
             }
-            if (buffer.length) sink.write(buffer);
+            if (buffer.length) { sink.write(buffer); sent += buffer.length; }
         }, 20);
     }
     function finishCapture() {
-        clearTimeout(captureTimer);
         const old = capture; capture = null; terminate(old);
         emit({ type: 'capture-end', samples: captureBytes / 2 }); captureBytes = 0;
     }
     return {
-        finish() { if (converter && !finishing) { finishing = true; converter.stdin.end(); } },
+        finish(id) { if (converter && !finishing) { drainId = id; finishing = true; converter.stdin.end(); } },
+        interrupt(id) {
+            // Pacing at 48 kHz stereo PCM16 gives 192 bytes per millisecond.
+            const playedMs = sink ? Math.floor(sent / 192) : 0;
+            stopOutput();
+            emit({ type: 'audio-interrupted', id, playedMs });
+        },
         pcm(data) {
             if (stopped || failed || !options.playback || typeof data !== 'string' || data.length > 192000) return;
             output();
@@ -78,7 +89,7 @@ function createAudio(options, emit, dependencies) {
         },
         listen() {
             if (stopped) return;
-            if (capture) { finishCapture(); return; }
+            if (capture) return;
             if (!options.capture) { emit({ type: 'audio-status', message: 'Micrófono de la MGU pendiente de validar' }); return; }
             stopOutput(); captureBytes = 0; captureTail = Buffer.alloc(0);
             capture = launch(options.capture.command, options.capture.args, { stdio: ['ignore', 'pipe', 'ignore'] });
@@ -102,9 +113,8 @@ function createAudio(options, emit, dependencies) {
                     emit({ type: 'capture', data: part.toString('base64'), speaking: samples > 0 && square / samples > 90000 });
                 }
             });
-            captureTimer = setTimeout(finishCapture, 30000);
         },
-        close() { stopped = true; clearTimeout(captureTimer); const old = capture; capture = null; terminate(old); stopOutput(); }
+        close() { stopped = true; const old = capture; capture = null; terminate(old); stopOutput(); }
     };
 }
 function isolatedAudio(options, emit) {
@@ -127,7 +137,8 @@ function isolatedAudio(options, emit) {
         worker.send(m, () => { queued--; });
     }
     send({ op: 'start', options });
-    return { close, finish() { send({ op: 'finish' }); }, pcm(data) { send({ op: 'pcm', data }); }, listen() { send({ op: 'listen' }); } };
+    return { close, finish(id) { send({ op: 'finish', id }); }, interrupt(id) { send({ op: 'interrupt', id }); },
+        pcm(data) { send({ op: 'pcm', data }); }, listen() { send({ op: 'listen' }); } };
 }
 if (require.main === module) {
     let audio, queued = 0, ending = false;
@@ -148,7 +159,8 @@ if (require.main === module) {
         if (m.op === 'start' && !audio) audio = createAudio(m.options, emit);
         else if (audio && m.op === 'pcm') audio.pcm(m.data);
         else if (audio && m.op === 'listen') audio.listen();
-        else if (audio && m.op === 'finish') audio.finish();
+        else if (audio && m.op === 'finish') audio.finish(m.id);
+        else if (audio && m.op === 'interrupt') audio.interrupt(m.id);
     });
     process.on('disconnect', shutdown);
     process.on('SIGTERM', shutdown);

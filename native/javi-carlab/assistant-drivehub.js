@@ -9,7 +9,7 @@ function createCommands(context) {
         if (name === 'set_radio_station') return radio.playNamed(args.station, alive);
         if (name === 'list_radio_stations') return { status: 'ok', stations: radio.allStations().slice(0, 120).map((s) => s.name) };
         if (name === 'set_radio_category') {
-            radio.state.filters = args.category === 'all' ? [] : [args.category]; radio.state.index = radio.state.top = 0;
+            radio.setFilters(args.category === 'all' ? [] : [args.category]);
             radio.open(); panel.selectCard(1); return { status: 'shown', category: args.category };
         }
         if (name === 'set_radio_favorite') {
