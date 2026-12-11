@@ -1144,6 +1144,48 @@ también mostró más cambios de posición de más de 25 px, de 3 a 8 en Lorca, 
 Dénia y de 1 a 5 en València con más rótulos visibles. Quedan la lectura y la cadencia con
 una secuencia presentada por el renderer del i4.
 
+### Alternativas en curvas y reubicación de nombres
+
+La selección de nombres de fondo terminaba al encontrar un tramo recto de
+longitud suficiente. Si el coche, un panel o el borde de la vista bloqueaba
+todos sus anclajes, todavía podía quedar espacio al otro lado de la vía o
+en una curva suave distinta. Ahora se comprueban esas alternativas. El lado
+opuesto se usa si hay una obstrucción física, sin duplicar la fila de
+rótulos en cruces densos. Si un tramo recto tiene espacio y la colisión es
+entre nombres, se conserva la prioridad de las calles próximas. El tramo
+curvo ya usado se conserva mientras su anclaje siga siendo válido.
+
+La selección comprueba la desviación máxima de los vértices respecto
+al eje del rótulo. Así se descarta la recta imaginaria que corta
+una curva cerrada aunque cada arista por separado sea pequeña. Los candidatos
+de curva moderada se comprueban a lo largo del trazado y comparten el
+límite, la orientación y la ocupación de los tramos rectos. Cuando deja de
+caber un rótulo, se prueba primero la posición legible más próxima a su
+anclaje anterior. Si la nueva posición se separa más de 25 px del anclaje
+reproyectado, el texto vuelve a aparecer en 160 ms mediante el reloj de
+cuadro. Durante el fundido se reutiliza la colocación si la cámara sigue
+quieta. Los escudos y las instrucciones de navegación conservan su pintado.
+
+Comparación con `23eb6d9`, cámara y cartografía BMW idénticas, 240 poses
+alternadas a intervalos simulados de 33 ms y tiempo de ejecución medido en
+PC con Node 8.16.2. El escenario incluye las reservas de buscador y vehículo.
+Un salto cuenta cuando el mismo ID se desplaza más de 25 px entre dos
+cuadros consecutivos y su opacidad es de al menos el 65 % en los dos. La
+ubicación puede cambiar igualmente. La reaparición se ve gradual y el
+rótulo ocupa su nueva caja desde que se elige.
+
+| Escena | Apariciones | Saltos visibles | p95 de generación de rótulos en PC |
+| --- | ---: | ---: | ---: |
+| Lorca | 2.272 → 2.426 | 6 → 0 | 4,35 → 4,17 ms |
+| Dénia | 2.134 → 2.428 | 4 → 0 | 2,61 → 3,19 ms |
+| València | 720 → 793 | 1 → 0 | 1,35 → 1,96 ms |
+
+Se inspeccionaron los recortes de Calle Santiago, Calle del Pintor
+Salvador Llorens y Calle Avellanas. Las regresiones comprueban una curva
+cerrada con 270 vértices, el lado opuesto ante una obstrucción, el cambio
+al tramo curvo, la conservación del anclaje y la finalización del fundido
+con la cámara quieta. Quedan la lectura y la cadencia en el i4.
+
 ### Conservación del lado y del tramo del nombre
 
 El replay reprodujo un salto lateral de 26 px al cruzar la orientación vertical. La normal

@@ -133,7 +133,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, placeAlert) {
                 const streets = ui.tiles.streetNames ? ui.tiles.streetNames() : [];
                 const roads = following ? ui.mapLabels.guidance(route, vehicle.location, nav, streets) : [];
                 ui.mapLabels.drawFrame(cv, { features: ui.tiles.names ? ui.tiles.names() : [], roads, box, projection: view,
-                    camera: s.camera, dark: night, obstacles, markers, streets, routePixels, detailReduction: scene.detailReduction(s) });
+                    camera: s.camera, dark: night, obstacles, markers, streets, routePixels, detailReduction: scene.detailReduction(s), now });
             }
             for (const placement of markers) {
                 const opacity = placement.marker.opacity;

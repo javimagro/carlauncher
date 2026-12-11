@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Rótulos de calles con alternativas y cambio gradual de posición · rama local
+
+- Un tramo recto cubierto por un panel o por el coche podía impedir que se probara el lado opuesto o un tramo curvo legible. Se añaden esas alternativas con el espacio habitual en calles densas. La desviación máxima respecto al eje impide que una sucesión de aristas cortas justifique un rótulo por el interior de un giro cerrado.
+- Con el lector BMW y Node 8.16.2 el mapa recupera rótulos en Lorca, Dénia y València. Los cambios de posición de más de 25 px aplican un fundido de 160 ms y dejan de verse como saltos entre dos cuadros con el texto claramente visible en esas secuencias. Pasaron 847 pruebas y el contraste de diez interfaces. [Capturas, tiempos y alcance](MAP_RENDERING_QUALITY_TRACKER.md#alternativas-en-curvas-y-reubicación-de-nombres).
+
 ## Densidad cartográfica durante el seguimiento · rama local
 
 - El autozoom reducía la escala al ganar velocidad. A escala equivalente, el mapa conservaba los mismos rótulos y POI secundarios. Se aplica una transición gradual a esos elementos con la velocidad validada. Las indicaciones de guiado, las salidas, los escudos y los servicios principales mantienen sus reglas. Explorar el mapa a mano recupera toda la información de la escala actual.

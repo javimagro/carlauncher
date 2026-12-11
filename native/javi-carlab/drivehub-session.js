@@ -393,7 +393,7 @@ module.exports = function createSession(gpu, options) {
         const aaLoading = confirmedOnScreen && (aa.recoveryAnimationActive() || connectionAnimationActive(aa.connectionElapsed(now)));
         const bmwLoading = confirmedOnScreen && !data.diagnostics && aa.state.source === 'bmw' &&
             navigationUi.mapWaitElapsed(now) !== undefined;
-        const mapMoving = (navigationUi.animating() || data.menuMotion.moving() || data.radarMotion.moving()) && now - lastFrame >= 32;
+        const mapMoving = (navigationUi.animating(now) || data.menuMotion.moving() || data.radarMotion.moving()) && now - lastFrame >= 32;
         if (dirty || panel.animating() || mapMoving || now - lastFrame >= (voiceIndicator ? 50 : aaLoading || bmwLoading ? 66 : newsLoading ? 240 : 900)) frame(now);
         photos.prune();
     }, 33);

@@ -669,7 +669,8 @@ function createNavigationUI(options, invalidate) {
                 viewport: layout.viewport({ panel: 'none' }), pitch, perspective: pitch > 0, streetView: true,
                 bearing: state.orientation === 'north' ? 0 : state.bearing || 0 }), now);
         },
-        animating: () => !!zoomMotion || !!centerMotion || movingView || positionMotion.moving() || drawerMotion.moving(),
+        animating: (now = Date.now()) => !!zoomMotion || !!centerMotion || movingView || positionMotion.moving() ||
+            drawerMotion.moving() || mapLabels.moving(now),
         canRecenter: () => !!state.location && (!state.follow || !autoScale),
         mapWaitElapsed(now, status = tiles.status()) {
             if (!course || !on || closed || state.panel !== 'none' || status.ready || (state.camera && !status.loading)) {

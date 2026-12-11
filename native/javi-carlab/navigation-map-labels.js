@@ -14,7 +14,8 @@ const cell = 64;
 const pointOffsets = [[0, 0], [0, -21], [0, 21], [-22, 0], [22, 0], [0, -66], [0, 62]];
 const angleStep = Math.PI / 12;
 const streetLabelOffset = 13;
-const waterLabelOffsets = [streetLabelOffset, -streetLabelOffset];
+const relocationDistance = 25, relocationDuration = 160, finalFrameGrace = 100;
+const streetLabelOffsets = [streetLabelOffset, -streetLabelOffset];
 const worldCircumference = 40075017;
 const centre = { align: 'center' };
 
@@ -50,7 +51,8 @@ function occupation(obstacles) {
         if (!index.has(key)) index.set(key, []);
         index.get(key).push(box);
     });
-    for (const { x, y, w, h } of obstacles) add(rectangle(x + w / 2, y + h / 2, w, h));
+    const fixed = obstacles.map(({ x, y, w, h }) => rectangle(x + w / 2, y + h / 2, w, h));
+    fixed.forEach(add);
     function occupied(box) {
         return visit(box, key => {
             const entries = index.get(key);
@@ -70,7 +72,7 @@ function occupation(obstacles) {
             return false;
         });
     }
-    return { add, occupied, crowded };
+    return { add, occupied, crowded, fixed };
 }
 
 function routeOccupation(routePixels) {
@@ -136,7 +138,7 @@ function lineCandidates(a, b, labelWidth, retained, side, offsets = [streetLabel
 
 function lineAlternatives(item, width, clearance) {
     const offsets = [clearance, -clearance, clearance + 6, -(clearance + 6)];
-    if (!item.water) offsets.splice(1, 0, -streetLabelOffset);
+    if (!item.street || item.shield) offsets.splice(1, 0, -streetLabelOffset);
     if (item.street && item.shield) offsets.unshift(streetLabelOffset);
     return lineCandidates(item.line[0], item.line[1], width + (item.shield ? 14 : 0), item.retained, item.side, offsets);
 }
@@ -148,24 +150,32 @@ function shieldCandidates([a, b], width, retained) {
     return fractions.map(t => [a[0] + dx * t, a[1] + dy * t, 0]);
 }
 
-function retainedStreetPosition([a, b], length, point, margin) {
+function retainedStreetPosition([a, b], length, point, margin, maxOffset = 3) {
     if (!point) return undefined;
     const dx = b[0] - a[0], dy = b[1] - a[1], px = point[0] - a[0], py = point[1] - a[1];
     const along = (px * dx + py * dy) / length;
-    if (length < 2 * margin || Math.abs(px * dy - py * dx) > length * 3) return undefined;
+    if (length < 2 * margin || Math.abs(px * dy - py * dx) > length * maxOffset) return undefined;
     // A small clip change can slide the label along the road instead of picking its centre again.
     const closest = Math.max(margin, Math.min(length - margin, along));
     return Math.abs(closest - along) <= 12 ? closest / length : undefined;
 }
 
-function addStreetSection(sections, run, length, anchor, margin) {
-    const retained = retainedStreetPosition(run, length, anchor, margin);
-    sections.push({ run, length, retained });
-    sections.sort((a, b) => Number(b.retained !== undefined) - Number(a.retained !== undefined) || b.length - a.length);
+function addStreetSection(sections, run, length, anchor, margin, curveDeviation = 0) {
+    const retained = retainedStreetPosition(run, length, anchor, margin, curveDeviation || 3);
+    const [a, b] = run, dx = b[0] - a[0], dy = b[1] - a[1];
+    let nearest, anchorShift = Infinity;
+    if (anchor) {
+        const x = anchor[0] - a[0], y = anchor[1] - a[1];
+        nearest = Math.max(margin / length, Math.min(1 - margin / length, (x * dx + y * dy) / (length * length)));
+        anchorShift = Math.hypot(x - dx * nearest, y - dy * nearest);
+    }
+    sections.push({ run, length, retained, nearest, anchorShift, curved: curveDeviation > 0 });
+    sections.sort((a, b) => Number(b.retained !== undefined) - Number(a.retained !== undefined) ||
+        a.anchorShift - b.anchorShift || b.length - a.length);
     if (sections.length > 2) sections.pop();
 }
 
-function gentleSections(segments, minLength, maxDeviation, anchor, margin) {
+function gentleSections(segments, minLength, maxDeviation, anchor, margin, straight) {
     const longest = [], maxSegmentCount = 12, maxTangent = Math.tan(Math.PI / 9);
     let path = [];
     for (const segment of segments) {
@@ -186,13 +196,20 @@ function gentleSections(segments, minLength, maxDeviation, anchor, margin) {
         });
         if (!fits) { path.shift(); continue; }
 
-        addStreetSection(longest, [start, to], length, anchor, margin);
-        path = [to];
+        // A straight run already offers these positions and is tried first.
+        if (!straight.some(section => retainedStreetPosition(section.run, section.length, start, 0) !== undefined &&
+            retainedStreetPosition(section.run, section.length, to, 0) !== undefined))
+            addStreetSection(longest, [start, to], length, anchor, margin, maxDeviation);
+        // While following an existing label, also check overlapping spans so
+        // that clipping one vertex does not force the next arbitrary centre.
+        if (anchor) path.shift();
+        else path = [to];
     }
     return longest;
 }
 
-function streetSections(points, projection, box, minLength, { maxDeviation = 0, maxRunDeviation, anchor, margin } = {}) {
+function streetSections(points, projection, box, minLength,
+    { maxDeviation = 0, maxRunDeviation, anchor, margin, keepCurves = false } = {}) {
     const longest = [], segments = maxDeviation ? [] : null, vertices = maxRunDeviation ? [] : null;
     function save(run) {
         const length = Math.hypot(run[1][0] - run[0][0], run[1][1] - run[0][1]);
@@ -210,7 +227,7 @@ function streetSections(points, projection, box, minLength, { maxDeviation = 0, 
         return !vertices || vertices.every(([px, py]) =>
             Math.abs(ux * (py - start[1]) - uy * (px - start[0])) <= maxRunDeviation * total);
     }
-    let from = projection.ground(points[0]), run;
+    let from = projection.ground(points[0]), run, straightCoversPath = true;
     for (let i = 1; i < points.length; i++) {
         const to = projection.ground(points[i]), segment = projection.segment(from, to);
         const next = segment && clipSegment(segment[0], segment[1], box);
@@ -221,7 +238,7 @@ function streetSections(points, projection, box, minLength, { maxDeviation = 0, 
             if (vertices) vertices.push(next[1]);
             continue;
         }
-        if (run) save(run);
+        if (run) { save(run); straightCoversPath = false; }
         run = next && (segments ? next.slice() : next);
         if (vertices) {
             vertices.length = 0;
@@ -229,9 +246,10 @@ function streetSections(points, projection, box, minLength, { maxDeviation = 0, 
         }
     }
     if (run) save(run);
-    if (!segments || longest.length && (!anchor || longest[0].retained !== undefined)) return longest;
-    const curves = gentleSections(segments, minLength, maxDeviation, anchor, margin);
-    if (!longest.length) return curves;
+    if (!segments || !keepCurves && longest.length && (!anchor || longest[0].retained !== undefined)) return longest;
+    if (longest.length === 1 && straightCoversPath) return longest;
+    const curves = gentleSections(segments, minLength, maxDeviation, anchor, margin, longest);
+    if (keepCurves || !longest.length) return longest.concat(curves);
     // Keep an eligible curved placement even if a straight alternative has just entered the view.
     if (curves.length && curves[0].retained !== undefined) return [curves[0]].concat(longest);
     return longest;
@@ -466,9 +484,10 @@ function harborName(name) {
 function createMapLabels() {
     let previous = new Map(), routeKey, previousRoute, previousStreets, parts = [];
     const images = new Map(), bitmaps = new Map();
-    let cached, indexedRoute, routeStroke, streetMetrics = new WeakMap();
+    let cached, indexedRoute, routeStroke, streetMetrics = new WeakMap(), fadingUntil;
     function clear() {
         cached = indexedRoute = routeStroke = undefined;
+        fadingUntil = undefined;
         streetMetrics = new WeakMap();
         previous.clear();
         images.forEach(dropImage);
@@ -516,23 +535,23 @@ function createMapLabels() {
         return Math.min(1, (zoom - (min - labelZoomBand)) / fadeWidth,
             (max + labelZoomBand - zoom) / fadeWidth);
     }
-    function drawFrame(cv, { features, roads, box, projection, camera, dark, obstacles, markers, streets, routePixels, detailReduction = 0 }) {
+    function drawFrame(cv, { features, roads, box, projection, camera, dark, obstacles, markers, streets, routePixels, detailReduction = 0, now }) {
         const key = cameraKey(camera, box) + ',' + cv.textScale;
         const pois = markers.filter(item => item.marker.ambient);
         if (!cached || cached.key !== key || cached.routePixels !== routePixels || cached.detailReduction !== detailReduction ||
             !sameItems(features, cached.features) || !sameItems(roads, cached.roads) ||
             !sameItems(streets, cached.streets) || !sameItems(obstacles, cached.obstacles, sameObstacle) ||
             !sameItems(pois, cached.pois, samePoi)) {
-            const positions = place(cv, features, roads, box, projection, camera.zoom, obstacles, pois, streets, routePixels, detailReduction);
+            const positions = place(cv, features, roads, box, projection, camera.zoom, obstacles, pois, streets, routePixels, detailReduction, now);
             cached = { key, routePixels, features, roads, streets, obstacles, pois, positions, detailReduction };
         }
-        paint(cv, cached.positions, dark);
+        paint(cv, cached.positions, dark, now);
     }
     function draw(cv, features, roads, box, projection, zoom, dark, obstacles, pois = [], streets = [], routePixels) {
         cached = undefined;
         paint(cv, place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels), dark);
     }
-    function place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels, detailReduction = 0) {
+    function place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels, detailReduction = 0, now) {
         const candidates = [], placements = [], landmarks = [];
         if (routePixels !== indexedRoute) {
             indexedRoute = routePixels;
@@ -635,13 +654,17 @@ function createMapLabels() {
                 projections.set(street.id, projected);
             }
             const minLength = shield ? 12 : width + 18;
-            const placement = { maxDeviation: shield ? 0 : Math.min(size * .45, 6),
+            const maxDeviation = shield ? 0 : Math.min(size * .45, 6);
+            const placement = { maxDeviation, maxRunDeviation: maxDeviation, keepCurves: !shield,
                 anchor: projected && projected.anchor, margin: shield ? 4 : width / 2 + 8 };
             let weakestRun = Infinity;
-            for (const { run, length, retained } of streetSections(street.points, projection, box, minLength, placement)) {
-                const side = retained === undefined ? undefined : projected.side;
-                const priority = style.priority + (shield ? 11 : 0) + Math.min(length / 55, 4) + (retained === undefined ? 0 : 5);
-                candidates.push({ id: street.id, text: street.text, line: run, street: true, width, shield, size, retained, side, opacity,
+            for (const { run, length, retained, nearest, curved, anchorShift } of streetSections(street.points, projection, box, minLength, placement)) {
+                const side = projected && projected.side;
+                const priority = style.priority + (shield ? 11 : 0) + Math.min(length / 55, 4) +
+                    (retained !== undefined ? 5 - anchorShift / 5 : curved ? -5 : 0) - (nearest === undefined ? 0 : Math.min(anchorShift / 60, 3));
+                candidates.push({ id: street.id, text: street.text, line: run, street: true, width, shield, size,
+                    retained: shield ? retained : nearest, side, opacity,
+                    curved, curveFallback: curved && retained === undefined,
                     water: style.water, road: shield ? undefined : street, priority });
                 if (style.water) weakestRun = Math.min(weakestRun, priority);
             }
@@ -665,14 +688,14 @@ function createMapLabels() {
         candidates.sort((a, b) => b.priority + stableBonus(b.id) - a.priority - stableBonus(a.id) ||
             (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         const layout = occupation(obstacles), roadSpace = occupation([]), placed = new Map(), repeat = new Map();
-        const placedSites = new Set(), guidedStreetLabels = new Map();
+        const placedSites = new Set(), guidedStreetLabels = new Map(), straightSpace = new Set();
         for (const item of candidates) {
             if (item.hidden || !item.kind && !item.line && !item.poi && placeNames.has(item.text)) continue;
             if (item.site && placedSites.has(item.site)) continue;
             const { id, text, size, shield, road } = item;
             const guidedStreet = road && guidedStreetLabels.get(road.id);
             const canRepeat = item.street && shield;
-            if (placed.has(id) && !canRepeat) continue;
+            if (placed.has(id) && !canRepeat || item.curveFallback && straightSpace.has(id)) continue;
             const width = item.width || cv.textWidth(text, size);
             if (!width || width > (item.surface ? 280 : 225)) continue;
             const minDistance = canRepeat ? shieldDistance : Math.max(150, width + 60);
@@ -690,7 +713,7 @@ function createMapLabels() {
             const positions = item.surface ? surfacePositions(item.surface, item.p, projection, box, width + 14, size + 8, retained) :
                 item.street && shield ? shieldCandidates(item.line, width, item.retained) :
                 item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side,
-                    item.water ? waterLabelOffsets : undefined) :
+                    item.street ? streetLabelOffsets : undefined) :
                     pointOffsets.map(([dx, dy]) => [item.p[0] + dx, item.p[1] + dy, 0]);
             if (item.labelPin) {
                 const [x, y] = item.labelPin, lateral = width / 2 + 40;
@@ -704,6 +727,11 @@ function createMapLabels() {
             }
             const order = positions.map((_, i) => i);
             if (offset > 0 && positions[offset]) order.unshift(order.splice(offset, 1)[0]);
+            // A second side bypasses the vehicle, panels and clips. It must not
+            // turn an otherwise legible group into two packed rows of names.
+            const twoSides = item.street && !shield && !item.water;
+            const middle = positions.length / 2, initialCount = positions.length;
+            let preferredSideHasSpace = false;
             for (let cursor = 0; cursor < order.length || clearance; cursor++) {
                 if (cursor === order.length) {
                     const alternatives = lineAlternatives(item, width, clearance);
@@ -715,17 +743,27 @@ function createMapLabels() {
                     clearance = 0;
                 }
                 const i = order[cursor];
+                if (twoSides && preferredSideHasSpace && i >= middle && i < initialCount) continue;
+                const preferred = twoSides && i < middle;
                 const [x, y, angle, lateral = 0] = positions[i], rotation = shield ? 0 : angle;
                 if (guidedStreet && closerThan(x, y, guidedStreet, 280 * 280)) continue;
                 if (repeats && repeats.some(p => closerThan(x, y, p, distanceSquare) &&
                     (!road || !p.road || sameNamedRoad(road, p.road)))) continue;
                 const shape = rectangle(x, y, width + (shield ? 22 : 14), size + 8, rotation);
                 if (!inside(x, y, pad) || x - shape.ex < box.x + pad || x + shape.ex > right - pad ||
-                    y - shape.ey < box.y + pad || y + shape.ey > bottom - pad || layout.occupied(shape)) continue;
+                    y - shape.ey < box.y + pad || y + shape.ey > bottom - pad) continue;
                 if (routeStroke) {
                     const ink = item.surface ? shape : rectangle(x, y, width + (shield ? 14 : 6), shield ? 20 : size + 7, rotation);
                     if (routeStroke.occupied(ink)) continue;
                 }
+                const occupied = layout.occupied(shape);
+                const straight = item.street && !item.curved && !shield;
+                if ((preferred && !preferredSideHasSpace || straight && !straightSpace.has(id)) &&
+                    (!occupied || !layout.fixed.some(other => crosses(shape, other)))) {
+                    if (preferred) preferredSideHasSpace = true;
+                    if (straight) straightSpace.add(id);
+                }
+                if (occupied) continue;
                 // Reserve reading space around a road label without imposing a limit across the panel.
                 const spacing = item.line && rectangle(x, y, Math.max(shield ? 76 : 126, 2 * shape.a + 14),
                     Math.max(shield ? 46 : 68, 2 * shape.b + 14), rotation);
@@ -734,6 +772,7 @@ function createMapLabels() {
                 repeats.push({ x, y, road });
                 layout.add(shape);
                 if (spacing) roadSpace.add(spacing);
+                let fadeAt;
                 if (!placed.has(id)) {
                     let anchor, label;
                     if (item.street && projection.toWorld) {
@@ -741,9 +780,14 @@ function createMapLabels() {
                             .map(value => value / projection.scale);
                     }
                     if ((lateral || item.surface) && projection.toWorld) label = projection.toWorld([x, y]).map(value => value / projection.scale);
-                    placed.set(id, { offset: i, anchor, label });
+                    if (item.street && !shield && old && old.label && Number.isFinite(now)) {
+                        const prior = projection.screen({ mercator: old.label });
+                        const relocated = !prior || Math.hypot(x - prior[0], y - prior[1]) > relocationDistance;
+                        fadeAt = relocated ? now : old.fadeAt;
+                    }
+                    placed.set(id, { offset: i, anchor, label, fadeAt });
                 }
-                placements.push({ item, x, y, width, rotation });
+                placements.push({ item, x, y, width, rotation, fadeAt });
                 if (item.nameIds) for (const nameId of item.nameIds) guidedStreetLabels.set(nameId, { x, y });
                 if (item.site) placedSites.add(item.site);
                 break;
@@ -752,13 +796,18 @@ function createMapLabels() {
         previous = placed;
         return placements;
     }
-    function paint(cv, placements, dark) {
+    function paint(cv, placements, dark, now) {
+        fadingUntil = undefined;
         const labels = (dark ? night : day).label;
-        for (const { item, x, y, width, rotation } of placements) {
+        for (const { item, x, y, width, rotation, fadeAt } of placements) {
             const { text, size, shield } = item;
             const ink = item.water ? labels.water : item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
-            const translucent = item.opacity < 1;
-            if (translucent) cv.alpha(item.opacity);
+            const elapsed = now - fadeAt;
+            const progress = elapsed >= 0 && elapsed < relocationDuration ? elapsed / relocationDuration : 1;
+            if (progress < 1) fadingUntil = Math.max(fadingUntil || 0, fadeAt + relocationDuration + finalFrameGrace);
+            if (!progress) continue;
+            const opacity = item.opacity * progress * progress * (3 - 2 * progress);
+            if (opacity < 1) cv.alpha(opacity);
             if (shield) {
                 const hue = /^E-/.test(text) ? roadShieldColors.european : /^N-/.test(text) ? roadShieldColors.national :
                     /^(?:A|AP)-/.test(text) ? roadShieldColors.motorway : roadShieldColors.regional;
@@ -780,7 +829,7 @@ function createMapLabels() {
                 images.set(key, image);
                 cv.image(image, x - image.w / 4, y - image.h / 4, image.w / 2, image.h / 2, 0);
             } else haloText(cv, text, x, y, size, ink, labels.halo);
-            if (translucent) cv.alpha(1);
+            if (opacity < 1) cv.alpha(1);
         }
         // Keep every bitmap used by this frame while trimming the idle cache.
         for (const [key, image] of images) {
@@ -790,7 +839,8 @@ function createMapLabels() {
             images.delete(key);
         }
     }
-    return { draw, drawFrame, clear, guidance };
+    return { draw, drawFrame, clear, guidance,
+        moving: now => now <= fadingUntil && now >= fadingUntil - relocationDuration - finalFrameGrace };
 }
 
 module.exports = { createMapLabels, currentRoadParts, lineCandidates, streetSections, rectangle, crosses };

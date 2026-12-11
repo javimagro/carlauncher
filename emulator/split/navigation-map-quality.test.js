@@ -1209,6 +1209,10 @@ test('street labels join aligned short pieces, respect road class and never cros
     engine.draw(cv, [], [], box, projection, 17, false, [], [], streets);
     assert.deepEqual(labels.map(label => label.text), ['Ronda del ensayo']);
     assert.ok(labels[0].x < 230 && labels[0].y < 120);
+    labels.length = 0;
+    engine.draw(cv, [], [], box, projection, 17, false, [{ x: 0, y: 80, w: 230, h: 36 }], [], streets);
+    assert.deepEqual(labels.map(label => label.text), ['Ronda del ensayo']);
+    assert.ok(labels[0].y > 120, 'keep the name on the same road even when the first side is covered');
     engine.clear();
 });
 
@@ -1229,6 +1233,60 @@ test('a street name fits a gentle bend and stays off a sharp turn', () => {
     labels.length = 0;
     draw(sharp);
     assert.deepEqual(labels, []);
+    engine.clear();
+});
+
+test('a blocked straight street label can use a readable curve without taking a shortcut across a tight turn', () => {
+    const box = { x: 0, y: 0, w: 600, h: 440 };
+    const projection = { ground: p => p, segment: (a, b) => [a, b], toWorld: p => p, scale: 1, screen: p => p.mercator };
+    const street = { id: 'm:bend-fallback', kind: 'local', text: 'Avenida del Mirador' };
+    const gentle = [[79, 160], [125, 156], [171, 154], [217, 156], [263, 160], [263, 440]];
+    const engine = createMapLabels(), cv = new Recorder(600, 440), centres = [];
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) centres.push([x, y]); };
+    cv.image = (image, x, y, w, h) => centres.push([x + w / 2, y + h / 2]);
+    const draw = (points, obstacles = []) => {
+        centres.length = 0;
+        engine.draw(cv, [], [], box, projection, 17.5, false, obstacles, [], [{ ...street, points }]);
+        return centres.slice();
+    };
+    const [straight] = draw(gentle);
+    assert.ok(straight && straight[1] > 230);
+    const [fallback] = draw(gentle, [{ x: 230, y: 175, w: 80, h: 265 }]);
+    assert.ok(fallback && fallback[0] > 145 && fallback[0] < 200 && fallback[1] < 161);
+    assert.deepEqual(draw(gentle), [fallback]);
+    engine.clear();
+
+    const dense = Array.from({ length: 270 }, (_, i) => [280 + 110 * Math.cos(i * .007), 230 + 110 * Math.sin(i * .007)]);
+    assert.equal(draw(dense).length, 0, 'many tiny edges cannot justify a label across the inside of a tight turn');
+    engine.clear();
+});
+
+test('a street name fades into a distant alternative while its placement cache stays valid', () => {
+    const box = { x: 0, y: 0, w: 600, h: 440 };
+    const camera = { latitude: 40, longitude: -3, zoom: 17.5, viewport: box };
+    const projection = cameraProjection(camera);
+    const points = [[-20, 100], [262, 100], [262, 328], [564, 328]].map(point => geo(...projection.toWorld(point), camera.zoom));
+    const engine = createMapLabels(), cv = new Recorder(600, 440), drawn = [];
+    cv.textWidth = text => text.length * 7;
+    let alpha = 1;
+    cv.alpha = value => { alpha = value; };
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) drawn.push({ x, y, alpha }); };
+    const scene = { features: [], roads: [], box, projection, camera, markers: [], dark: false,
+        streets: [{ id: 'm:relocation', kind: 'local', text: 'Ronda del ensayo', points }] };
+    engine.drawFrame(cv, { ...scene, obstacles: [], now: 1000 });
+    assert.ok(drawn.length === 1 && drawn[0].y > 270 && drawn[0].alpha === 1);
+    const obstacles = [{ x: 225, y: 134, w: 375, h: 306 }];
+    drawn.length = 0;
+    engine.drawFrame(cv, { ...scene, obstacles, now: 1033 });
+    assert.deepEqual(drawn, []);
+    assert.ok(engine.moving(1033));
+    assert.equal(engine.moving(2000), false);
+    engine.drawFrame(cv, { ...scene, obstacles, now: 1113 });
+    assert.ok(drawn.length === 1 && drawn[0].y < 145 && drawn[0].alpha > 0 && drawn[0].alpha < 1, JSON.stringify(drawn));
+    engine.drawFrame(cv, { ...scene, obstacles, now: 1233 });
+    assert.equal(drawn[1].alpha, 1);
+    assert.equal(engine.moving(1233), false);
     engine.clear();
 });
 
