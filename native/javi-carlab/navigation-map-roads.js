@@ -3,6 +3,7 @@
 const { clipSegment } = require('./navigation-map');
 const { roadOrder, withOpacity } = require('./map-style');
 const { registeredCrossings } = require('./navigation-road-crossings');
+const { Recorder, pack } = require('./vendor/kit_record');
 
 const roadsByKind = new WeakMap();
 const arrowAnchors = new WeakMap();
@@ -172,7 +173,10 @@ function drawFlatCapStroke(cv, a, b, width, color, caps) {
 function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1, casingScale = 1, caps) {
     const { overlaps, groundInto, displayInto, near, segment, strokeScale } = projection;
     const right = area.x + area.w, bottom = area.y + area.h, behind = 16;
-    const outcode = ([x, y]) => (x < area.x ? 1 : x > right ? 2 : 0) | (y < area.y ? 4 : y > bottom ? 8 : 0);
+    function outcode(point) {
+        const x = point[0], y = point[1];
+        return (x < area.x ? 1 : x > right ? 2 : 0) | (y < area.y ? 4 : y > bottom ? 8 : 0);
+    }
     function vertex(point, ground, screen) {
         groundInto(point, ground);
         return ground[1] > near ? behind : outcode(displayInto(ground, screen));
@@ -182,28 +186,34 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1
     let previousGround = [0, 0], nextGround = [0, 0], previousScreen = [0, 0], nextScreen = [0, 0];
     const deferred = order.some(kind => styles[kind] && styles[kind].casing) ? [] : null;
     const deferredCaps = caps && deferred && [];
+    const recording = cv instanceof Recorder;
     let visibleRoads = false;
     for (const kind of order) {
         const style = styles[kind], lines = groups[kind];
         if (!style || !lines) continue;
-        const ink = withOpacity(style.ink, opacity);
-        const casing = style.casing && withOpacity(style.casing, opacity);
+        const fill = withOpacity(style.ink, opacity);
+        const outline = style.casing && withOpacity(style.casing, opacity);
+        // A whole class shares the same colours. Keep the command buffer's
+        // packed format so individual segments never parse or round them again.
+        const ink = recording ? pack(fill) : fill;
+        const casing = recording && outline ? pack(outline) : outline;
         const casingWidth = Math.min(2, style.edge * casingScale);
         for (const road of lines) {
             if (road.points.length < 2 || !overlaps(road.bounds)) continue;
-            const flat = caps && !Array.isArray(ink) && caps.get(road);
+            const flat = caps && !Array.isArray(fill) && caps.get(road);
             let previousCode = vertex(road.points[0], previousGround, previousScreen);
             for (let i = 1; i < road.points.length; i++) {
                 const nextCode = vertex(road.points[i], nextGround, nextScreen);
                 if (!(previousCode & nextCode)) {
                     let a = previousScreen, b = nextScreen, needsClip = previousCode | nextCode;
                     if (needsClip & behind) {
-                        [a, b] = segment(previousGround, nextGround);
+                        const nearClip = segment(previousGround, nextGround);
+                        a = nearClip[0]; b = nearClip[1];
                         needsClip = outcode(a) | outcode(b);
                     }
                     const clipped = needsClip && clipSegment(a, b, area);
                     if (!needsClip || clipped) {
-                        if (clipped) [a, b] = clipped;
+                        if (clipped) { a = clipped[0]; b = clipped[1]; }
                         const scale = strokeScale((a[1] + b[1]) / 2);
                         const width = style.width * scale;
                         const edge = casingWidth * scale;

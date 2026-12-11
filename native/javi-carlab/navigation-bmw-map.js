@@ -29,7 +29,7 @@ const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
 const terrainMargin = 24;
 const terrainInOrder = new WeakMap();
 
-function visibleTerrainKeys(keys, projection) {
+function visibleTileKeys(keys, projection) {
     const left = area.x - terrainMargin, right = area.x + area.w + terrainMargin;
     const top = area.y - terrainMargin, bottom = area.y + area.h + terrainMargin;
     const cx = area.x + area.w / 2, cy = area.y + area.h * .65;
@@ -173,7 +173,7 @@ function boundsIntersection(projection, box) {
     const cx = (box.left + box.right) / (2 * scale), top = box.top / scale, bottom = box.bottom / scale;
     return bounds => {
         if (!bounds) return true;
-        const [west, north, east, south] = bounds;
+        const west = bounds[0], north = bounds[1], east = bounds[2], south = bounds[3];
         if (south < top || north > bottom) return false;
         const width = east - west;
         if (width > 128) return true;
@@ -201,7 +201,7 @@ function createBmwMap(invalidate, start) {
     let recording;
     let rawModels, referenceModelCamera, buildings = [], modelView = 0;
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
-    let camera, projection, window, level, windowKey, tileKey, tiles, terrainPriority, renderKey, nextReadAt = 0, active = false;
+    let camera, projection, window, level, windowKey, tileKey, tiles, viewPriority, renderKey, nextReadAt = 0, active = false;
     let ready = false, regional = false;
     function signature(c) {
         const [x, y] = world(c, c.zoom);
@@ -213,7 +213,7 @@ function createBmwMap(invalidate, start) {
         terrainScratch.vertices.length = terrainScratch.screen.length = 0;
         vegetation = createVegetation();
         active = ready = regional = false;
-        windowKey = tileKey = renderKey = tiles = terrainPriority = window = projection = undefined;
+        windowKey = tileKey = renderKey = tiles = viewPriority = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
         rawModels = referenceModelCamera = undefined;
@@ -252,7 +252,7 @@ function createBmwMap(invalidate, start) {
                 }
                 tiles = nextTiles;
             }
-            terrainPriority = visibleTerrainKeys(nextTiles, projection);
+            viewPriority = visibleTileKeys(nextTiles, projection);
             tileKey = nextTileKey;
         }
         nextReadAt = now + 250;
@@ -273,7 +273,7 @@ function createBmwMap(invalidate, start) {
             return ids;
         }, []) : undefined;
         source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed,
-            terrainPriority,
+            viewPriority, viewZoom: camera.zoom,
             regionalPlaces: detailed && camera.zoom < placeLabels.municipality.min - labelZoomBand,
             roadNameCentre, poiKeys, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetNameReadZoom,
             models, modelCamera, modelView: models ? modelView : undefined,

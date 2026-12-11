@@ -74,7 +74,8 @@ test('the terrain request prioritises cells intersecting the tilted viewport acr
     t.after(() => engine.close());
     const pose = { latitude: 38, longitude: 179.99, zoom: 12.35, viewport: map, bearing: 25, pitch: 58, perspective: true };
     engine.update(pose, true, 1000);
-    const request = child.requests[0], priority = request.terrainPriority;
+    const request = child.requests[0], priority = request.viewPriority;
+    assert.equal(request.viewZoom, pose.zoom);
     assert.ok(priority.length > 0 && priority.length < request.keys.length);
     assert.ok(priority.every(key => request.keys.includes(key)));
     const nearDateLine = priority.map(tileOrigin).map(tile => tile.x);

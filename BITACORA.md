@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Continuidad de la red vial en panorámica · rama local
+
+- El límite de 40.000 vértices se agotaba en las primeras teselas, en parte con calles locales que quedaban ocultas a esa escala. El lector central reserva espacio para las vías visibles y conserva los tramos completos y sus clases.
+- Palma recupera 1.040 tramos principales de la ventana prioritaria frente a 316. l’Albufera recupera la red principal y conserva las travesías. Con la misma red dibujada, reutilizar los colores preparados y simplificar la proyección reduce el coste en PC. Pasaron 838 pruebas y la verificación con Node 8.16.2. Queda medir la presentación en la MGU. [Capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-las-vías-visibles-en-panorámica).
+
 ## Costa y terreno visible en la primera lectura · rama local
 
 - En panorámicas densas, la precarga y las clases de fondo podían ocupar el espacio de la costa y el aeropuerto. El lector central prioriza la máscara de tierra y agua en la proyección visible y asigna el resto por clase y proximidad.

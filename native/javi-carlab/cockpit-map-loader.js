@@ -347,7 +347,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         }
         if (details.landCover) message.landCover = true;
         if (details.viewRoads) message.viewRoads = true;
-        if (details.terrainPriority) message.terrainPriority = details.terrainPriority;
+        if (details.viewPriority) {
+            message.viewPriority = details.viewPriority;
+            message.viewZoom = details.viewZoom;
+        }
         if (details.names) message.names = true;
         if (details.regionalPlaces) message.regionalPlaces = true;
         if (details.roadNameCentre) message.roadNameCentre = details.roadNameCentre;

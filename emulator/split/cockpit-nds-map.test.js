@@ -339,6 +339,32 @@ test('optional central terrain leaves room for complete baseline tiles', () => {
     }
 });
 
+test('a dense main-map packet reserves complete routes at the current scale across the visible tiles', () => {
+    const near = containing(malta, 11), { x, y } = tileOrigin(near);
+    const next = tileId(11, x, y + 1), border = tileId(11, x, y - 1);
+    const line = (kind, count) => ({ kind, points: Array(count).fill(malta) });
+    const filler = Array.from({ length: 205 }, () => line('local', 200));
+    const tiles = [[near, { roads: filler, terrain: [] }],
+        [next, { roads: [line('trunk', 19), line('highway', 32), line('ferry', 9)], terrain: [] }],
+        [border, { roads: [line('arterial', 21)], terrain: [] }]];
+    const keys = [near, next, border];
+    assert.equal(pack(tiles, keys).find(row => row[0] === next)[1].length, 0);
+    const packet = pack(tiles, keys, [near, next], 12.35);
+    const sent = packet.find(row => row[0] === next)[1];
+    assert.deepEqual(sent.map(row => [row[0], (row.length - 1) / 2]), [['trunk', 19], ['highway', 32], ['ferry', 9]]);
+    assert.equal(packet.find(row => row[0] === border)[1][0][0], 'arterial');
+    assert.equal(packet.find(row => row[0] === near)[3], true, 'the remaining streets are a partial tile');
+    const points = packet.reduce((n, [, roads]) => n + roads.reduce((sum, road) => sum + (road.length - 1) / 2, 0), 0);
+    assert.ok(points <= 40000);
+    const collectorRoads = filler.map(road => ({ ...road, kind: 'collector' })).concat(line('collector', 149));
+    const collectors = [[near, { roads: collectorRoads, terrain: [] }], ...tiles.slice(1)];
+    const coast = pack(collectors, keys, [near, next], 12.35);
+    assert.ok(coast.find(row => row[0] === next)[1].some(road => road[0] === 'ferry'),
+        'visible ferry links fit before dense secondary roads');
+    const small = tiles.slice(1);
+    assert.deepEqual(pack(small, keys, [near, next], 12.35), pack(small, keys));
+});
+
 test('visible main-map terrain and its ancestor take precedence over prefetched tiles', () => {
     const target = tileId(13, 160, 1400), ancestor = tileId(11, 40, 350);
     const far = tileId(11, 40, 351), border = tileId(11, 41, 350);

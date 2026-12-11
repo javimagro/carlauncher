@@ -248,6 +248,15 @@ incompleta y permite reintentar sin perder lo que ya se puede dibujar.
 [Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-terreno-durante-el-zoom).
 [Prioridad en la primera lectura](MAP_RENDERING_QUALITY_TRACKER.md#terreno-visible-en-la-primera-lectura).
 
+Si una vista central supera los 40.000 vértices de líneas, el
+auxiliar reserva espacio para las vías principales de las teselas
+visibles y sus padres. Después incluye las líneas de ferri, hidrografía
+y ferrocarril que se dibujan a esa escala, y continúa con el callejero
+visible y la precarga. Usa los estilos vigentes para determinar las
+clases visibles. Cada tramo se envía entero y la respuesta marca las
+teselas recortadas por presupuesto.
+[Comparativa](MAP_RENDERING_QUALITY_TRACKER.md#prioridad-de-las-vías-visibles-en-panorámica).
+
 La proyección del terreno del navegador principal reutiliza un
 par de coordenadas intermedias y un búfer de pantalla por instancia.
 La propia tira permite descartar el conjunto al caer completamente

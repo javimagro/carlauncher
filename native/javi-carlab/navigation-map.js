@@ -56,7 +56,7 @@ function cameraKey(camera, box) {
 function cameraProjection(camera) {
     const box = camera.viewport || map;
     const zoom = camera.zoom, scale = Math.pow(2, zoom), size = 256 * scale;
-    const [cx, cy] = world(camera, zoom);
+    const [cx, cy] = world(camera, zoom), wrap = size * 1.5, halfSize = size / 2;
     const pitch = camera.perspective ? (camera.pitch === undefined ? 66 : camera.pitch) : 0;
     const boxX = box.x + box.w / 2, boxY = box.y + box.h / 2;
     const blend = camera.streetView ? pitch / streetPitch : 0;
@@ -73,19 +73,20 @@ function cameraProjection(camera) {
     const heading = (camera.bearing || 0) * Math.PI / 180;
     const cos = Math.cos(heading), sin = Math.sin(heading);
     function groundWorld(px, py, result = [0, 0]) {
-        const dx = (px * scale - cx + size * 1.5) % size - size / 2, dy = py * scale - cy;
+        const dx = (px * scale - cx + wrap) % size - halfSize, dy = py * scale - cy;
         result[0] = dx * cos + dy * sin;
         result[1] = dy * cos - dx * sin;
         return result;
     }
     function groundInto(point, result) {
-        const [px, py] = point.mercator || world(point, 0);
-        return groundWorld(px, py, result);
+        const position = point.mercator || world(point, 0);
+        return groundWorld(position[0], position[1], result);
     }
     function ground(point) {
         return groundInto(point);
     }
-    function displayInto([across, down], result) {
+    function displayInto(point, result) {
+        const across = point[0], down = point[1];
         const weight = 1 - down * depth;
         result[0] = x + across / weight;
         result[1] = y + down * vertical / weight;

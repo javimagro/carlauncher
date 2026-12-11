@@ -2653,6 +2653,44 @@ lecturas, el cambio de producto y el descarte al mover la cámara.
 Pasaron 832 pruebas, la carga con Node 8.16.2 y el contraste de
 las diez interfaces.
 
+### Prioridad de las vías visibles en panorámica
+
+El auxiliar agotaba el límite de 40.000 vértices en las primeras
+teselas solicitadas. En Palma, las calles locales ocupaban parte del
+mensaje a zoom 12,35, donde aún no se dibujan. Faltaban carreteras
+principales en otras teselas del panel.
+
+La primera selección usa la prioridad de las teselas de la cámara
+del mapa principal y el zoom de la vista. En cada tesela se conserva
+el tramo íntegro. Las autopistas, troncales y arterias pasan primero
+en las teselas visibles. Les siguen ferris, cauces y ferrocarril
+cuando su estilo los muestra. Después entran las otras clases y
+el margen de precarga. Las teselas recortadas conservan su marca de
+lectura parcial. La prueba fuerza saturación y comprueba la reserva
+de la red principal y la travesía, así como la respuesta bajo el límite.
+
+Con el lector BMW y el mismo encuadre que `5432603`, la primera
+respuesta entrega 1.040 de 1.040 tramos principales de las teselas
+prioritarias en Palma, frente a 316. En l’Albufera pasan de 1.174 a
+2.552 y en Benimaclet de 595 a 2.382. Son tramos del paquete, antes
+del recorte final en pantalla. El límite se mantiene y ambos temas
+de Ondara cercana coinciden píxel a píxel.
+
+El coste adicional se concentra en la fase de dibujo de vías. En
+una segunda comparación con la misma red recuperada, el grabador
+prepara el color una vez por clase y las funciones de proyección
+leen las coordenadas sin crear iteradores en cada vértice. En 160
+fotogramas medidos de Palma con Node 8.16.2 en PC, la mediana de la
+fase de vías pasa de 29,42 a 19,09 ms y el p95 de generación del
+fotograma completo pasa de 89,77 a 75,49 ms. Las órdenes de los
+fotogramas de control de día y noche coinciden palabra a palabra.
+En la comparación final contra `5432603`, con distinta cobertura,
+Palma pasa de 26,50 a 41,66 ms en p95 de generación del fotograma
+completo. Estos tiempos incluyen la red adicional y corresponden a
+una serie separada en el PC.
+Pasaron 838 pruebas y el contraste de las diez interfaces. Queda
+medir la frecuencia de presentación y el rendimiento en la MGU.
+
 ### Terreno visible en la primera lectura
 
 En Palma, la primera panorámica podía agotar el presupuesto de
