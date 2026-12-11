@@ -5,6 +5,7 @@
 - Al colgar, la radio podía pedir foco. Si empezaba una locución antes de la respuesta de iDrive, la concesión tardía todavía abría PCM durante el guiado.
 - El mezclador retira la salida que sigue en apertura al empezar la locución y espera a que termine antes de pedir el foco de nuevo. Una salida ya activa conserva su concesión y aplica la atenuación.
 - La regresión retrasa la concesión de medios hasta después de empezar la locución. Reproduce la apertura prematura y comprueba la cancelación, el radar aplazado y la recuperación posterior.
+- En `cb97e49` pasaron 160 pruebas dirigidas en Windows y 37 en Linux. El mezclador cargó con Node 8.16.2. Se verificaron los paquetes locales 0.2.86 y el enlace OAP con donante sintético. Sigue pendiente el arbitraje de foco real en el i4. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48851116822)
 
 ## 2026-12-11 · Relevo del micrófono entre conversaciones
 
