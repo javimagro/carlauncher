@@ -2570,6 +2570,52 @@ por identificar la clave de su proveedor y comprobar si este producto
 presenta esos valores. La prueba sobre el miembro `NHE19EI9` mantiene las
 categorías que ya están acreditadas. [Organización NDS de atributos](https://nds-association.org/nds-map-attributes-and-conditions/).
 
+### Forma de vía en Routing y en BMD
+
+En `libnav_ndslib.so` de la extracción MGU21 del 13/11/2026, SHA-256
+`37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce`, la
+llamada en `0x192eb0` extrae `(atributos >> 9) & 15`, llama a `0x27050a`
+y entrega el resultado a la comparación de atributo `0x1f4f82` con selector
+`1`. El desensamblado de la tabla de saltos `0x4f1890` confirma esta
+conversión de las entradas codificadas, en orden de 0 a 13.
+
+| Entrada Routing | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Salida | 0 | 1 | 2 | 6 | 7 | 8 | 3 | Sin escritura | 4 | 10 | 5 | 9 | 11 | 12 |
+
+El enum de dibujo de `NavigationBasic` contiene `eRAMP=2`. Aún falta una
+correspondencia demostrada entre ese enum y la consulta de Routing. En
+ocho ventanas del BTN comparadas con E19 JOY 2026-4, usando el 80 % de
+coincidencia a menos de 5 m y descartando coincidencias con otras formas,
+91 de 125 tramos de glorieta tienen código Routing `2`. Los 152 ramales
+coincidentes reparten el código entre `0` (59), `5` (79) y otros (14).
+En 18.726 tramos ordinarios aparecen también `0` (12.628) y `5` (4.629).
+Los 77 tramos de vía de servicio se reparten entre `0` (50), `1` (1) y
+`5` (26). Por separado, las 612 líneas principales BMD de nivel 11
+cotejadas en 56 ventanas llevan los cuatro bits a cero. La comparación
+con los tipos del BTN sirve de control fuera de la aplicación.
+[Especificación de la red de transporte del IGN](https://www.ign.es/resources/IGR/Transporte/20160316_Espec_RT_V0.5.pdf#page=103).
+
+Se cruzaron 1.151 POI BMW de categoría `219` con una única relación
+`poiLinkAccessTable` de E19 y 1.738 teselas decodificadas. La sonda unió
+los extremos locales a su coordenada original y exigió un extremo del
+enlace asociado a 2,5 m o menos del punto. Contó solo enlaces locales de
+sentido único. En 907 nudos vio dos entradas y una salida, en 126 una
+entrada y una salida y en 54 solo una salida. Otros 61 carecían de enlace
+principal local con sentido único y dos nudos tenían otra topología.
+Solo un caso tenía una entrada y dos salidas, y le faltaba una referencia
+de carretera que identificase la continuidad. La sonda devolvió cero
+ramales de salida confirmados con esos requisitos.
+
+En Ondara, el punto de la salida 62 de la AP-7 está asociado al enlace
+487. Los enlaces 4 y 204 llegan al extremo inicial de 487 según el
+sentido de Routing. El nudo y las tres geometrías coinciden exactamente.
+La categoría del punto acredita el acceso, y para distinguir el papel
+de cada enlace hacen falta el sentido y la continuidad. Queda cruzar el
+grafo con los extremos del enlace que comunica `Guidance.conclusiveDart`
+en guiado y con la línea BMD correspondiente. Se mantiene la jerarquía
+actual hasta verificar ese cruce.
+
 ### Conservación de calles al renovar la cobertura
 
 El trabajador del mapa principal puede recortar las vías de una tesela para

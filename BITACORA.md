@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · forma de vía y nudos de autopista
+
+- El desensamblado de `libnav_ndslib.so` identifica la conversión del campo de forma de vía de Routing. El código que predomina en las glorietas y los dos que predominan en los ramales se solapan con otros tipos de tramo. Las 612 líneas principales BMD cotejadas llevan ese campo a cero.
+- La sonda sobre 1.151 puntos BMW de salida con enlace único no encontró una asociación inequívoca a un ramal de salida. En 907 nudos los enlaces de sentido único describen una unión de dos vías en una. El punto de Ondara 62 identifica la calzada que continúa tras la unión. Se conserva el dibujo actual mientras se verifica la relación con guiado y BMD. [Binario, muestra y criterios](MAP_RENDERING_QUALITY_TRACKER.md#forma-de-vía-en-routing-y-en-bmd).
+
 ## Mapa principal · tamaño de los rótulos rotados
 
 - El renderer recibe texturas RGBA rectangulares. Los nombres rotados transparentaban parte de esos rectángulos. El mapa recorta el área vacía y conserva el origen de muestreo, el halo y el tipo de filtrado.
