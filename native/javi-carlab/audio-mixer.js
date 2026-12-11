@@ -266,7 +266,8 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
             failed = false;
             recoveryAttempts = retryAt = 0;
         }
-        if (cutMedia || !policy.output) retire();
+        const interruptedOpen = startsNavigation && sink && !sink.isReady();
+        if (cutMedia || !policy.output || interruptedOpen) retire();
         else if (startsNavigation || (lastCue ? !policy[lastCue] : programmeChanged)) flushOutput();
         for (const [name, peer] of peers) {
             const interrupted = isCue(name) ? !policy.output || !policy[name] : peer.drain && !policy.output;

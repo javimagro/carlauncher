@@ -451,6 +451,56 @@ test('navigation and cue cancellation discard queued device audio without releas
     assert.equal(focusCloses, 0);
 });
 
+test('navigation cancels a pending media focus acquisition after a call', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-focus-nav-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-focus-nav-' + randomUUID() : path.join(folder, 'a.sock');
+    let radio, firstFocusReady, acquisitions = 0, releases = 0, opened = 0;
+    const played = [];
+    const mixer = serve(address, { handshake: true, bmwFocus: true, createFocus: () => ({
+        start() {
+            if (++acquisitions > 1) return Promise.resolve();
+            return new Promise(resolve => { firstFocusReady = resolve; });
+        },
+        close() { releases++; return Promise.resolve(); }
+    }) }, () => {
+        opened++;
+        const device = Object.assign(new EventEmitter(), { exitCode: null, stdin: new PassThrough(),
+            stdout: new PassThrough(), stderr: new PassThrough() });
+        device.stdin.on('data', frame => played.push(frame.readInt16LE(block - 2)));
+        device.kill = () => { device.exitCode = 0; setImmediate(() => device.emit('close', 0)); };
+        setImmediate(() => device.stdout.write('ready\n'));
+        return device;
+    });
+    t.after(async () => {
+        if (radio) radio.kill();
+        await mixer.close();
+        await fs.rm(folder, { recursive: true, force: true });
+    });
+    await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+    const policy = createAudioPolicy(value => mixer.update(value));
+    policy.update({ visible: true, call: true, navigation: false });
+    radio = createOutlet({ path: address, source: 'radio' });
+    await once(radio.stdout, 'data');
+    policy.update({ call: false });
+    radio.stdin.write(pcm(8000));
+    for (let i = 0; i < 80 && !firstFocusReady; i++) await delay(15);
+    assert.equal(acquisitions, 1);
+
+    policy.update({ navigation: true });
+    firstFocusReady();
+    await delay(120);
+    assert.equal(opened, 0, 'a late lease must not open PCM during the new locution');
+    assert(releases >= 1);
+    assert.equal(acquisitions, 1);
+    assert.equal(policy.snapshot().radar, false);
+
+    policy.update({ navigation: false });
+    for (let i = 0; i < 80 && !played.length; i++) await delay(15);
+    assert.equal(acquisitions, 2);
+    assert.equal(opened, 1);
+    assert(played[0] > 0);
+});
+
 test('taking the audio output for the assistant waits for the former ALSA process to close', async t => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-handoff-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-handoff-' + randomUUID() : path.join(folder, 'a.sock');

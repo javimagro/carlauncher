@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Locución durante la recuperación de medios
+
+- Al colgar, la radio podía pedir foco. Si empezaba una locución antes de la respuesta de iDrive, la concesión tardía todavía abría PCM durante el guiado.
+- El mezclador retira la salida que sigue en apertura al empezar la locución y espera a que termine antes de pedir el foco de nuevo. Una salida ya activa conserva su concesión y aplica la atenuación.
+- La regresión retrasa la concesión de medios hasta después de empezar la locución. Reproduce la apertura prematura y comprueba la cancelación, el radar aplazado y la recuperación posterior.
+
 ## 2026-12-11 · Relevo del micrófono entre conversaciones
 
 - Al cerrar y reabrir una conversación, la nueva podía cursar la orden de escucha antes de que terminase el proceso de audio anterior. Un dispositivo de captura exclusivo puede rechazar esa segunda apertura.
