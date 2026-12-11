@@ -16,6 +16,8 @@ const { createMix, block } = require('../../native/javi-carlab/audio-mix');
 const createOutlet = require('../../native/javi-carlab/audio-outlet');
 const { serve } = require('../../native/javi-carlab/audio-mixer');
 const { createChime } = require('../../native/javi-carlab/road-alert-sound');
+const { createRoadAlerts } = require('../../native/javi-carlab/road-alerts');
+const { indexRegion, detect } = require('../../native/javi-carlab/road-alert-detector');
 const playAudio = require('../../native/javi-carlab/tdt-audio');
 const { callState, navigationSources, navigationState, observeInterruptions } =
     require('../../apps/javi_carlauncher/audio-interruptions');
@@ -459,6 +461,96 @@ test('the packaged Linux output recovers a failed device, handles a call and del
         for (let at = 0; at + 1 < waveform.length; at += 2)
             maximum = Math.max(maximum, Math.abs(waveform.readInt16LE(at)));
         assert(maximum > 100, 'actual radar PCM reached ALSA');
+    });
+
+test('native navigation defers the packaged radar cue and a passed camera stays quiet',
+    { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        const { spawn } = require('node:child_process');
+        const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-radar-deferred-'));
+        const capture = path.join(folder, 'radar.raw'), address = path.join(folder, 'out.sock');
+        const config = path.join(folder, 'alsa.conf');
+        await fs.writeFile(config, 'pcm.verify { type file slave.pcm { type null } file "' + capture + '" format raw }\n');
+        const mixer = serve(address, { command: '/lib64/ld-linux-x86-64.so.2', handshake: true,
+            args: [path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm'), 'verify'] },
+            (command, args, options) => spawn(command, args, { ...options, env: { ...options.env, ALSA_CONFIG_PATH: config } }));
+        t.after(async () => { await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+        await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+
+        const policy = createAudioPolicy(value => mixer.update(value));
+        policy.update({ visible: true, guiding: true });
+        const bmw = { sourceID: 993, connectionState: 'CS_CONNECTED' };
+        const aa = { sourceID: 271, connectionState: 'CS_CONNECTED' };
+        let routes = [bmw], subscribe, observations;
+        const observer = observeInterruptions({ async buildAndInitTypedProxy(name) {
+            if (name.endsWith('.ConnectivityAggregator')) return { aggregatedCallState: { async getValue() { return 'DISCONNECTED'; } } };
+            return {
+                listOfMainConnections: { async subscribe(callback) { subscribe = callback; } },
+                async getListMainSources() {
+                    return { amError: 0, listMainSources: [
+                        { sourceID: bmw.sourceID, name: 'SpeechNavigationTTSSource' },
+                        { sourceID: aa.sourceID, name: 'AndroidAutoGuidance' }
+                    ] };
+                },
+                async getListMainConnections() { return { amError: 0, listConnections: routes }; }
+            };
+        } }, report => { observations = report; policy.update(report); });
+        t.after(() => observer.close());
+        async function waitFor(predicate) {
+            const deadline = Date.now() + 5500;
+            while (!predicate() && Date.now() < deadline) await delay(20);
+            assert(predicate());
+        }
+        await waitFor(() => subscribe && observations && observations.navigation === true);
+        const updateRoutes = value => { routes = value; subscribe(value); };
+
+        const xy = east => ({ longitude: east / 111195, latitude: 0 });
+        const region = indexRegion([[1, 10, 1, 2, 0, 0, 0, xy(600).longitude, 1]],
+            [['test:camera', 'fixed_speed_camera', 0, xy(240).longitude, 50, [[10, 'enforcement', 90]]]]);
+        const realChime = createChime({
+            ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
+            playback: { handshake: true, mix: { path: address, source: 'radar' } }
+        });
+        let time, attempts = 0, outcome;
+        const alerts = createRoadAlerts({ now: () => time, start() {
+            const tracker = new EventEmitter();
+            tracker.send = message => tracker.emit('message', {
+                seq: message.seq, alert: detect(region, message.position, message.heading)
+            });
+            tracker.kill = () => {};
+            return tracker;
+        }, chime: { stop: realChime.stop, play(warning, done) {
+            attempts++;
+            return realChime.play(warning, result => { outcome = result; done(result); });
+        } } }, () => {});
+        t.after(() => alerts.suspend());
+        function approach(mode, at, east) {
+            time = at;
+            return alerts.update(mode, { location: xy(east), speed: 40 }, at, at, null, !policy.snapshot().radar, at);
+        }
+
+        approach('bmw', 1000, 0);
+        approach('bmw', 2000, 15);
+        assert.equal(approach('bmw', 3700, 34).id, 'test:camera');
+        approach('bmw', 6400, 63);
+        approach('bmw', 9000, 90);
+        assert.equal(attempts, 0, 'the confirmed camera remains visible during the BMW instruction');
+        await assert.rejects(fs.stat(capture), { code: 'ENOENT' });
+        updateRoutes([]);
+        approach('bmw', 9100, 91);
+        await waitFor(() => outcome);
+        assert.equal(outcome, 'delivered');
+        const waveform = await fs.readFile(capture);
+        assert(waveform.length > block * 8 && waveform.some(byte => byte !== 0));
+
+        policy.update({ projected: true, guiding: false });
+        updateRoutes([aa]);
+        approach('aa', 30000, 190);
+        approach('aa', 31000, 205);
+        assert.equal(approach('aa', 32700, 224).id, 'test:camera');
+        assert.equal(approach('aa', 35300, 253), null);
+        updateRoutes([]);
+        assert.equal(approach('aa', 35400, 254), null);
+        assert.equal(attempts, 1, 'releasing AA speech must not play the cue of a passed camera');
     });
 
 test('replacing the mixer process keeps live audio connected and applies an intervening call',
