@@ -145,10 +145,20 @@ module.exports = function createSession(gpu, options) {
         } else if (held) options.onExit();
     }
 
+    function suspendRoadAlerts() {
+        roadAlerts.suspend();
+        data.roadAlert = null;
+        data.radarMotion.reset();
+    }
+
     function screenSelected(mode, save) {
         if (renderTrace && mode !== 'bmw') renderTrace.flush();
         data.diagnostics = mode === 'diagnostics';
-        if (mode !== 'bmw') assistant.setVisible(false);
+        if (mode !== 'bmw') {
+            suspendRoadAlerts();
+            assistant.setVisible(false);
+        }
+        updateAudio(Date.now());
         if (data.diagnostics) data.diagnosticOffset = 0;
         dirty = true;
         if (!save || !options.screenFile) return;
@@ -360,9 +370,8 @@ module.exports = function createSession(gpu, options) {
             if (!cockpitInCall) releaseCockpitFocus();
         }
         data.toast = pendingPanel = nextToast = undefined;
-        data.roadAlert = null;
-        roadAlerts.suspend();
-        data.radarMotion.reset(); data.menuMotion.reset();
+        suspendRoadAlerts();
+        data.menuMotion.reset();
         confirmedOnScreen = false;
         hideAudio();
         provider.suspend(cockpit && cockpit.visible());
@@ -415,9 +424,8 @@ module.exports = function createSession(gpu, options) {
         }, 850);
         onScreen = confirmedOnScreen = false;
         hideAudio();
-        roadAlerts.suspend();
-        data.radarMotion.reset(); data.menuMotion.reset();
-        data.roadAlert = null;
+        suspendRoadAlerts();
+        data.menuMotion.reset();
         mapGesture = null;
         aa.update(false, data.diagnostics, true);
         panel.resetInput();

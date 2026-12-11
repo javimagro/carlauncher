@@ -49,16 +49,17 @@ test('telephone wins over navigation and assistant, radar waits for a verified w
     assert.equal(updates.length, count);
 });
 
-test('projection keeps radar quiet only while its speech route is active or unknown', () => {
+test('Android Auto blocks radar regardless of the speech route', () => {
     const policy = createAudioPolicy(() => {});
     assert.equal(policy.update({ visible: true, navigation: false, projected: true }).radar, false);
-    assert.equal(policy.update({ projectionSpeech: false }).radar, true);
+    assert.equal(policy.update({ projectionSpeech: false }).radar, false);
     const guidance = policy.update({ projectionSpeech: true });
     assert.equal(guidance.media, .25);
     assert.equal(guidance.radar, false);
     assert.equal(guidance.assistant, false);
-    assert.equal(policy.update({ projectionSpeech: false }).radar, true);
+    assert.equal(policy.update({ projectionSpeech: false }).radar, false);
     assert.equal(policy.update({ projectionSpeech: null }).radar, false);
+    assert.equal(policy.update({ projected: false }).radar, true);
 });
 
 test('queued IPC keeps a brief interruption when the active policy has already recovered', async t => {
@@ -564,7 +565,7 @@ test('native navigation defers the packaged radar cue and a passed camera stays 
         updateRoutes([aa]);
         approach('aa', 30000, 190);
         approach('aa', 31000, 205);
-        assert.equal(approach('aa', 32700, 224).id, 'test:camera');
+        assert.equal(approach('aa', 32700, 224), null);
         assert.equal(approach('aa', 35300, 253), null);
         updateRoutes([]);
         assert.equal(approach('aa', 35400, 254), null);
@@ -797,6 +798,24 @@ test('the launcher hands media from radio to TV and back on carousel selection',
     ui.gpu.emit('touch', 'up', viewport.x + 200, y);
     t.mock.timers.tick(100);
     assert.equal(ui.policy.snapshot().programme, 'radio');
+});
+
+test('selecting Android Auto silences queued radar before drawing the next frame', async t => {
+    const { layout } = require('../../native/javi-carlab/aa-view');
+    const ui = await launcherAudio(t);
+    ui.confirm();
+    ui.session.audioInterruptions({ navigation: false, projectionSpeech: false });
+    assert.equal(ui.policy.snapshot().radar, true);
+    const tap = box => {
+        for (const phase of ['down', 'up']) ui.gpu.emit('touch', phase, box.x + box.w / 2, box.y + box.h / 2);
+    };
+    tap(layout.settings);
+    tap(layout.aa);
+    assert.equal(ui.policy.snapshot().radar, false);
+    assert.equal(ui.policy.snapshot().media, 1);
+    tap(layout.settings);
+    tap(layout.bmw);
+    assert.equal(ui.policy.snapshot().radar, true);
 });
 
 test('the map microphone waits for the renderer to confirm the visible layer', async t => {

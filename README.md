@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.88 · Android Auto y avisos de radar
+
+En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.88**, y **Formato de Android Auto para BMWLauncher** a **1.0.9**. Reinicia iDrive con el coche estacionado para cargar el formato. Android Auto se ajusta al hueco sobre la barra inferior y el toque se calcula desde la imagen visible. Los radares de BMWLauncher se avisan solo en el mapa BMW. Para volver atrás, instala la app y el motor 0.2.87 y el formato 1.0.8, y reinicia iDrive. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.88).
+
 ## 0.2.87 · Fichas de lugares y recarga
 
 En la fuente `javimagro/carlauncher` de **MGU Store**, abre **Tags → Comprobar ahora** y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.87**. Las fichas del mapa y de navegación siguen el diseño de Carlinkit. La búsqueda de cargadores puede filtrar por potencia contrastada con OpenStreetMap. Para volver a la versión anterior, instala la app y el motor 0.2.86. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.87).

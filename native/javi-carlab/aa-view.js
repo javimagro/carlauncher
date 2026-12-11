@@ -4,7 +4,6 @@ const { map, home, settingsButton, energyBar } = require('./drivehub-state');
 const { palettes } = require('./navigation-panels');
 const { icon } = require('./navigation-icons');
 const { fitGeometry } = require('./aa-frame');
-const { projectionLayout, drawSlidingSign } = require('./road-alert-view');
 const { offset } = require('./panel-motion');
 const { drawPanelWait, connectionAnimationActive } = require('./panel-wait');
 const menu = { x: map.x + (map.w - 448) / 2, y: map.y + (map.h - 266) / 2, w: 448, h: 266 };
@@ -84,16 +83,10 @@ function drawMenu(cv, ui, fraction = ui && ui.state.menu ? 1 : 0) {
     });
     if (fraction < 1) { target.alpha(1); target.noclip(); }
 }
-function drawAA(cv, ui, night, now = Date.now(), box = layout.content, alert, fraction = 1) {
+function drawAA(cv, ui, night, now = Date.now(), box = layout.content) {
     const status = ui.status();
     const frame = ui.frame(), recovery = showsRecovery(status);
-    let picture = frame && fitGeometry(box, frame.geometry);
-    const placed = alert && !ui.state.menu && status.state === 'playing' && !recovery && picture &&
-        projectionLayout(box, picture);
-    const inset = placed ? (placed.content.y - box.y) * fraction : 0;
-    const content = inset ? Object.assign({}, box, { y: box.y + inset, h: box.h - inset }) : box;
-    if (ui.setContentRect) ui.setContentRect(content);
-    if (inset) picture = fitGeometry(content, frame.geometry);
+    const picture = frame && fitGeometry(box, frame.geometry);
     const p = palettes[night || !picture ? 'night' : 'day'];
     const paused = status.state === 'error', waiting = showsConnectionWait(status, picture);
     cv.roundRect(box.x, box.y, box.w, box.h, 10, waiting || paused || !picture ? '#000000' : p.ground);
@@ -111,7 +104,6 @@ function drawAA(cv, ui, night, now = Date.now(), box = layout.content, alert, fr
         if (frame.image) cv.image(frame.image, picture.x, picture.y, picture.w, picture.h);
         else cv.video(frame.id, picture.x, picture.y, picture.w, picture.h);
     }
-    if (placed && placed.sign) drawSlidingSign(cv, alert, placed.sign, night, fraction);
     if (recovery) drawRecovery(cv, box, picture, now);
 }
 
