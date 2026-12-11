@@ -202,6 +202,56 @@ test('the mixer sends PCM to the packaged Linux ALSA helper and releases it on a
         assert.equal((await fs.stat(capture)).size, captured.length);
     });
 
+test('media resumes after native focus loss without replaying what arrived during backoff', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-focus-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-focus-' + randomUUID() : path.join(folder, 'a.sock');
+    let attempts = 0, lost, launches = 0;
+    const written = [];
+    const mixer = serve(address, { bmwFocus: true, handshake: true, createFocus(notify) {
+        return {
+            start() { attempts++; lost = notify; return Promise.resolve(); },
+            close() { return Promise.resolve(); }
+        };
+    } }, () => {
+        launches++;
+        const peer = Object.assign(new EventEmitter(), { exitCode: null,
+            stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+        peer.kill = () => { peer.exitCode = 0; };
+        peer.stdin.on('data', frame => written.push(frame.readInt16LE(block - 2)));
+        setImmediate(() => peer.stdout.write('ready\n'));
+        return peer;
+    });
+    await new Promise((resolve, reject) => {
+        mixer.onError(reject);
+        mixer.start(resolve);
+    });
+    const radio = createOutlet({ path: address, source: 'radio' });
+    t.after(async () => { radio.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    await once(radio.stdout, 'data');
+    const policy = createAudioPolicy(value => mixer.update(value));
+    policy.update({ visible: true, navigation: false });
+    radio.stdin.write(pcm(9000));
+    const initialDeadline = Date.now() + 1500;
+    while (!written.length && Date.now() < initialDeadline) await delay(20);
+    assert(written[0] > 0);
+
+    lost('lost');
+    radio.stdin.write(pcm(-32000));
+    await delay(200);
+    assert.equal(launches, 1);
+    assert.equal(attempts, 1);
+    assert.equal(written.length, 1);
+    const recoveryDeadline = Date.now() + 2500;
+    while (written.length === 1 && Date.now() < recoveryDeadline) {
+        radio.stdin.write(pcm(8000));
+        await delay(20);
+    }
+    assert.equal(attempts, 2);
+    assert.equal(launches, 2);
+    assert(written[1] > 0);
+    assert.equal(radio.exitCode, null, 'radio producer kept its socket and decoder');
+});
+
 test('native read-only observer derives calls and selected navigation sources, and ignores late reports', async () => {
     const listed = { amError: 'E_OK', listMainSources: [{ sourceID: 993, name: 'SpeechNavigationTTSSource' }] };
     const ids = navigationSources(listed);

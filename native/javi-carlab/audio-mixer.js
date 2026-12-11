@@ -8,12 +8,14 @@ const { spawn } = require('child_process');
 const playAudio = require('./tdt-audio');
 const { sources } = require('./audio-policy');
 const { createMix, block } = require('./audio-mix');
+const focusBackoff = [1000, 2500, 5000];
 
 function serve(socketPath, config, launch = spawn) {
     const peers = new Map(), sockets = new Set(), mix = createMix();
     let clockInput;
     let policy = { output: false, media: 0, assistant: false, radar: false };
     let sink, previous, idle = 0, failed = false, closed = false, timer;
+    let focusAttempts = 0, retryAt = 0, readyAt;
     let frames = 0, tvRanges = [];
     function resetClock() {
         tvRanges = [];
@@ -43,14 +45,31 @@ function serve(socketPath, config, launch = spawn) {
     function retire() {
         const old = sink;
         sink = null;
+        readyAt = undefined;
         if (old) {
             frames = 0;
             resetClock();
             previous = Promise.resolve(old.close());
         }
     }
+    function outputError(status, reason) {
+        if (!/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(status)) return;
+        const focusError = status.indexOf('audio-focus-') === 0;
+        const canRetry = focusError && ['lost', 'busy', 'read'].includes(reason) &&
+            policy.media > 0 && (peers.has('radio') || peers.has('tv')) && focusAttempts < focusBackoff.length;
+        failed = !canRetry;
+        if (canRetry) retryAt = clock() + focusBackoff[focusAttempts++];
+        for (const name of sources) mix.remove(name);
+        retire();
+        for (const [name, peer] of peers) {
+            if (peer.socket.destroyed) continue;
+            if (focusError && (name === 'radio' || name === 'tv')) {
+                if (!canRetry) peer.socket.end('focus-lost\n');
+            } else peer.socket.end('failed\n');
+        }
+    }
     function pump() {
-        if (!policy.output || failed) return;
+        if (!policy.output || failed || clock() < retryAt) return;
         const hasPCM = sources.some(name => mix.size(name) >= 4);
         if (!hasPCM && ++idle > 25) retire();
         if (hasPCM) {
@@ -58,29 +77,14 @@ function serve(socketPath, config, launch = spawn) {
             if (!sink) {
                 if (policy.navigation) return;
                 clockInput = new EventEmitter();
-                sink = playAudio(clockInput, (status) => {
-                    if (/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(status)) {
-                        failed = true;
-                        for (const name of sources) mix.remove(name);
-                        retire();
-                        // BMW can legitimately withdraw focus for an external
-                        // source. Keep outlets and let the next verified policy
-                        // transition decide when media can claim focus again.
-                        if (status.indexOf('audio-focus-') !== 0) {
-                            for (const peer of peers.values()) {
-                                if (!peer.socket.destroyed) peer.socket.end('failed\n');
-                            }
-                        } else {
-                            for (const [name, peer] of peers) {
-                                if (name === 'assistant' || name === 'radar') peer.socket.end('failed\n');
-                            }
-                        }
-                    }
-                }, { push() {} }, Object.assign({}, config, { maxRetries: 0 }), launch, { warn() {} }, clock, previous);
+                sink = playAudio(clockInput, outputError, { push() {} },
+                    Object.assign({}, config, { maxRetries: 0 }), launch, { warn() {} }, clock, previous);
             }
             // Open and drain only through the single native PCM owner.
             if (sink && !sink.isReady()) clockInput.emit('data', Buffer.alloc(0));
             if (sink && sink.isReady()) {
+                if (readyAt === undefined) readyAt = clock();
+                if (focusAttempts && clock() - readyAt >= 5000) focusAttempts = 0;
                 const frame = mix.render();
                 if (frame) {
                     const { media, mediaFrames } = mix.snapshot();
@@ -127,7 +131,10 @@ function serve(socketPath, config, launch = spawn) {
                 const replaced = peers.get(role);
                 if (replaced) { mix.remove(role); replaced.socket.destroy(); }
                 peers.set(role, peer);
-                if (role === 'tv' || role === 'radio') failed = false;
+                if ((role === 'tv' || role === 'radio') && failed) {
+                    failed = false;
+                    focusAttempts = retryAt = 0;
+                }
                 socket.write('ready\n');
                 bytes = bytes.slice(1);
             }
@@ -143,7 +150,8 @@ function serve(socketPath, config, launch = spawn) {
                 if (length > 65536 || length % 4) { socket.destroy(); return; }
                 if (frames.length - at - 4 < length) break;
                 peer.frames += length / 4;
-                if (!failed && !mix.push(role, frames.slice(at + 4, at + 4 + length))) { socket.destroy(); return; }
+                if (!failed && clock() >= retryAt &&
+                    !mix.push(role, frames.slice(at + 4, at + 4 + length))) { socket.destroy(); return; }
                 at += 4 + length;
             }
             pending = Buffer.from(frames.slice(at));
@@ -154,7 +162,10 @@ function serve(socketPath, config, launch = spawn) {
         const cutMedia = policy.media > 0 && value.media === 0;
         policy = value;
         mix.update(value);
-        if (wake) failed = false;
+        if (wake) {
+            failed = false;
+            focusAttempts = retryAt = 0;
+        }
         if (cutMedia || !policy.output) retire();
         if (!policy.output) {
             for (const peer of peers.values()) if (peer.drain) peer.socket.end();

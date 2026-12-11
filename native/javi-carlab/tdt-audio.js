@@ -64,7 +64,7 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
                 stats.focus = ['lost', 'read', 'busy', 'lease'].includes(reason) ? reason : 'error';
                 clearTimeout(retry); retry = null; release();
                 if (focus) focus.close();
-                changed(reason === 'lost' ? 'audio-focus-lost' : reason === 'read' ? 'audio-focus-read' : 'audio-focus-error');
+                changed(reason === 'lost' ? 'audio-focus-lost' : reason === 'read' ? 'audio-focus-read' : 'audio-focus-error', reason);
             };
             const acquire = () => {
                 if (stopped) return;
@@ -136,6 +136,8 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
                     changed('audio-ready');
                 } else if (audio.mix && line === 'failed') {
                     failure('unavailable');
+                } else if (audio.mix && line === 'focus-lost') {
+                    failure('focus-lost');
                 } else if (audio.mix && line === 'reset') {
                     deviceReport = undefined;
                     stats.lastDeviceFrames = stats.lastDeviceDelayFrames = null;
