@@ -25,7 +25,7 @@ python tools/Preparar-RadioDriveHub.py D:/Usuarios/javie/StudioProjects/DriveHub
 ## Verificación y reversión
 
 ```powershell
-node --test --test-concurrency=2 emulator/split/*.test.js
+node --test --test-concurrency=1 emulator/split/*.test.js
 node tools/Previsualizar-Radio.js
 $env:JAVI_DRIVEHUB_TALL='1'
 node tools/Previsualizar-Radio.js
