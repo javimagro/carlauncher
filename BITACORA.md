@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · recorte del terreno en perspectiva
+
+- Cuando un vértice cruzaba el plano cercano de la cámara, la malla se volvía a proyectar entera y todos sus triángulos pasaban por el recortador. El mapa reutiliza la proyección anterior al cruce y recorta los triángulos que atraviesan el plano. Los triángulos visibles conservan su orden.
+- En 3.100 comparaciones con cartografía BMW y Node 8.16.2, las órdenes de terreno coincidieron palabra a palabra. Una repetición de València 3D registró 2.855 → 901 llamadas al recortador. Los p95 completos variaron entre mediciones. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#el-recorte-del-terreno-en-perspectiva).
+- Pasaron 912 pruebas en el PC y la comprobación de sintaxis y carga con Node 8.16.2. Queda medir el coste y la presentación en la MGU.
+
 ## Mapa principal · museos y salas de exposiciones de BMW
 
 - La categoría 21010 del miembro NDS incluye museos y salas de exposiciones que quedaban fuera de la lectura. Tiene un cupo propio de doce puntos por tesela y conserva los nombres y coordenadas BMW. Se presenta con el icono y el filtro de museos de «Cultura y turismo».

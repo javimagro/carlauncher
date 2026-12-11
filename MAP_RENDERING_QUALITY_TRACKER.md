@@ -4099,3 +4099,37 @@ impide atribuir una mejora global de rendimiento. Las capturas
 locales se llaman `exposiciones-*-antes.png`,
 `exposiciones-*-despues.png` y `exposiciones-*-ficha.png`.
 Queda comprobar la presentación y la cadencia en el i4.
+
+### El recorte del terreno en perspectiva
+
+El mapa principal proyectaba una malla hasta encontrar un vértice
+tras el plano cercano. En ese caso volvía a calcular sus vértices
+desde el principio y aplicaba el recorte de perspectiva a cada
+triángulo. Ahora conserva la proyección de los vértices anteriores,
+recupera las dos coordenadas de suelo que alimentan el primer cruce
+y reutiliza tres posiciones de suelo durante el resto de la malla.
+Los triángulos enteramente visibles conservan sus coordenadas y su
+orden, y se recortan por el plano cercano los que lo cruzan.
+
+Se comparó con `e3b470a` en Windows y Node 8.16.2, alimentando ambas
+versiones con la misma respuesta del lector BMW. Coincidieron todas
+las palabras de 3.100 registros de terreno, con 620 poses por escena,
+en Palma 3D, Sierra Espuña 3D, Mar Menor 3D y València en 2D y 3D.
+Se incluyeron cambios de rumbo, inclinación, zoom y tema. La
+regresión reproduce una malla con triángulos visibles antes y
+después de una secuencia tras el plano y coteja las coordenadas del
+grabador con el recortador original.
+
+En una repetición de València 3D, en 21 poses instrumentadas,
+las proyecciones pasaron de 202.151 a 201.401 y las llamadas a
+`clipTriangle` de 2.855 a 901. Los tiempos de generación de órdenes
+se midieron en 520 poses por variante, alternando el orden:
+
+| Pasada de València 3D | Mediana antes → después | p95 antes → después |
+|---|---:|---:|
+| Serie de cinco escenas | 7,404 → 7,174 ms | 32,425 → 24,106 ms |
+| Repetición de una escena | 3,339 → 3,291 ms | 6,836 → 7,612 ms |
+
+Las mediciones confirman el menor número de operaciones y muestran
+dispersión en la latencia. Falta medir CPU, transferencia y
+presentación en la MGU.

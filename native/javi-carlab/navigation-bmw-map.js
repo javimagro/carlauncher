@@ -78,11 +78,39 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
         cv.triangleStrip(points, color, area);
         if (!footprint) visible = true;
     }
-    function clipStrip(points, color, footprint) {
-        const ground = points.map(projection.ground);
-        if (!ground.some(p => p[1] <= projection.near)) return;
-        for (let i = 2; i < ground.length; i++) {
-            paint(projection.clipTriangle([ground[i - 2], ground[i - 1], ground[i]]), color, footprint);
+    function clipStrip(points, firstHidden, color, footprint) {
+        const { ground, vertices, clipGround } = scratch;
+        const behindX = ground[0], behindY = ground[1];
+        const triangle = [null, null, null];
+        for (let i = 2; i < firstHidden; i++) {
+            triangle[0] = vertices[i - 2]; triangle[1] = vertices[i - 1]; triangle[2] = vertices[i];
+            paint(triangle, color, footprint);
+        }
+        let a = clipGround[0], b = clipGround[1], c = clipGround[2], outside = 0;
+        const start = Math.max(0, firstHidden - 2);
+        for (let i = start; i < points.length; i++) {
+            const point = vertices[i] || (vertices[i] = [0, 0]);
+            if (i === firstHidden) {
+                c[0] = behindX;
+                c[1] = behindY;
+            } else {
+                const world = points[i].mercator;
+                // Only the two vertices before the boundary need their ground
+                // coordinates recovered. Their screen coordinates are intact.
+                groundWorld(world[0], world[1], c, i > firstHidden ? point : undefined);
+            }
+            outside = (outside << 1 | (c[1] > near ? 1 : 0)) & 7;
+            if (i >= start + 2 && outside !== 7) {
+                if (outside) {
+                    triangle[0] = a; triangle[1] = b; triangle[2] = c;
+                    paint(projection.clipTriangle(triangle), color, footprint);
+                } else {
+                    triangle[0] = vertices[i - 2]; triangle[1] = vertices[i - 1]; triangle[2] = point;
+                    paint(triangle, color, footprint);
+                }
+            }
+            const next = a;
+            a = b; b = c; c = next;
         }
     }
     function strip(points, color, footprint) {
@@ -93,7 +121,7 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
             const world = points[i].mercator;
             const point = vertices[i] || (vertices[i] = [0, 0]);
             groundWorld(world[0], world[1], ground, point);
-            if (!(ground[1] <= near)) return clipStrip(points, color, footprint);
+            if (!(ground[1] <= near)) return clipStrip(points, i, color, footprint);
             outside &= (point[0] < left ? 1 : point[0] > right ? 2 : 0) |
                 (point[1] < top ? 4 : point[1] > bottom ? 8 : 0);
             screen[i] = point;
@@ -197,7 +225,7 @@ function newModelView(previous, camera) {
 
 function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
-    const terrainScratch = { ground: [0, 0], vertices: [], screen: [] };
+    const terrainScratch = { ground: [0, 0], vertices: [], screen: [], clipGround: [[0, 0], [0, 0], [0, 0]] };
     let vegetation = createVegetation();
     let recording;
     let rawModels, referenceModelCamera, buildings = [], modelView = 0;

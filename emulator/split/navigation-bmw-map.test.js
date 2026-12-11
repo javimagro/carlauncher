@@ -600,8 +600,9 @@ test('reused terrain buffers preserve short strips and triangles crossing the ne
     const longer = [[x, y], [x, y + 100], [x + 60, y], [x + 60, y + 100], [x + 110, y]]
         .map(projection.toWorld);
     const shorter = [[x + 120, y], [x + 120, y + 100], [x + 150, y]].map(projection.toWorld);
-    const crossing = [[x + 210, y], [x + 270, y + 30]].map(projection.toWorld)
-        .concat([behind(100, projection.near * 1.2)]);
+    const crossing = [[x + 210, y], [x + 270, y + 30], [x + 212, y + 92]].map(projection.toWorld)
+        .concat([behind(100, projection.near * 1.2), behind(-40, projection.near * 1.4), behind(33, projection.near * 1.5)],
+            [[x + 352, y + 90], [x + 440, y], [x + 450, y + 95]].map(projection.toWorld));
     const hidden = [[20, 1.2], [40, 1.4], [100, 1.3]].map(([x, depth]) => behind(x, projection.near * depth));
     const meshes = [['urban', longer], ['water', shorter], ['riverSurface', hidden], ['coastalWater', crossing]]
         .map(([kind, vertices]) => {
@@ -617,8 +618,9 @@ test('reused terrain buffers preserve short strips and triangles crossing the ne
     for (const mesh of meshes.slice(1)) {
         const color = styles.day.terrain[mesh.kind];
         const ground = mesh.coordinates.map(([lat, lon]) => projection.ground({ latitude: lat / 1e6, longitude: lon / 1e6 }));
-        const screen = ground.every(p => p[1] <= projection.near) ? ground.map(projection.display) : projection.clipTriangle(ground);
-        expected.reset().triangleStrip(screen, color, area);
+        expected.reset();
+        if (ground.every(p => p[1] <= projection.near)) expected.triangleStrip(ground.map(projection.display), color, area);
+        else for (let i = 2; i < ground.length; i++) expected.triangleStrip(projection.clipTriangle(ground.slice(i - 2, i + 1)), color, area);
         const vertices = cv => Array.from(cv.words()).flatMap((word, i) =>
             word === pack(color) ? [[cv.f[i - 2], cv.f[i - 1]]] : []);
         assert.deepEqual(vertices(actual), vertices(expected), mesh.kind);
