@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Confirmación de posición antes del gong de radar
+
+- Si terminaba una locución con una posición nueva pendiente del detector, el gong podía salir en el mismo fotograma usando la detección anterior. El detector podía confirmar después que el radar ya quedaba atrás.
+- El sonido espera a que la detección corresponda a la última posición. La regresión reproduce la carrera con navegación BMW y Android Auto, comprueba el gong si el radar sigue delante y verifica su cancelación si ya se ha pasado.
+
 ## 2026-12-11 · Recuperación de la radio tras un fallo de la salida de voz
 
 - Si el auxiliar PCM fallaba durante una respuesta del asistente, el mezclador cerraba la voz y también el transporte de la radio silenciada. La detección del directo para reintentar dependía de que su ganancia fuera mayor que cero.

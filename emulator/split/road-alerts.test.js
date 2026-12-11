@@ -240,6 +240,8 @@ function verifyDeferredGong(mode, t) {
     assert.equal(observe(3700, 34, hit, true).id, 'camera');
     observe(6400, 63, hit, true);
     assert.equal(played, 0);
+    assert.equal(update(9000, 90, false).id, 'camera');
+    assert.equal(played, 0, 'the gong waits for the detector to confirm the new fix');
     assert.equal(observe(9000, 90, hit, false).id, 'camera');
     assert.equal(played, 1, 'plays once even after the original window if still approaching');
     update(9000, 90, false);
@@ -250,7 +252,9 @@ function verifyDeferredGong(mode, t) {
     update(20000, 0, true);
     observe(21000, 15, hit, true);
     observe(22700, 34, hit, true);
-    assert.equal(observe(24000, 50, null, true), null);
+    assert.equal(update(24000, 50, false).id, 'later');
+    assert.equal(played, 1, 'speech can finish before the detector says the camera has been passed');
+    assert.equal(observe(24000, 50, null, false), null);
     assert.equal(update(24500, 56, false), null);
     assert.equal(played, 1, 'a deferred alert is cancelled once the camera is no longer relevant');
 }

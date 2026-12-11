@@ -99,7 +99,9 @@ function createRoadAlerts(options, changed) {
         overspeed = speeding;
         if (quiet) deferCue(now, false);
         const recent = now - since < 5500 || (deferred !== undefined && now < deferred);
-        if (!quiet && !cue && cueErrors < 2 && now >= repeat && (speeding || warned !== alarm.id && recent)) {
+        // The last confirmed radar can stay visible while the detector checks a new fix.
+        if (confirmedAt === fixAt && !quiet && !cue && cueErrors < 2 && now >= repeat &&
+            (speeding || warned !== alarm.id && recent)) {
             const attempt = cue = { id: alarm.id };
             const started = sound.play(speeding, outcome => {
                 if (cue !== attempt) return;

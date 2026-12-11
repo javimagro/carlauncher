@@ -1082,12 +1082,14 @@ test('native navigation defers the packaged radar cue and a passed camera stays 
             ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
             playback: { handshake: true, mix: { path: address, source: 'radar' } }
         });
-        let attempts = 0, outcome;
+        let attempts = 0, outcome, delayFix = false, finishFix;
         alerts = createRoadAlerts({ now: () => time, start() {
             const tracker = new EventEmitter();
-            tracker.send = message => tracker.emit('message', {
-                seq: message.seq, alert: detect(region, message.position, message.heading)
-            });
+            tracker.send = message => {
+                const report = { seq: message.seq, alert: detect(region, message.position, message.heading) };
+                if (delayFix) finishFix = () => tracker.emit('message', report);
+                else tracker.emit('message', report);
+            };
             tracker.kill = () => {};
             return tracker;
         }, chime: { stop: realChime.stop, play(warning, done) {
@@ -1119,10 +1121,14 @@ test('native navigation defers the packaged radar cue and a passed camera stays 
         approach('aa', 30000, 190);
         approach('aa', 31000, 205);
         assert.equal(approach('aa', 32700, 224).id, 'test:camera');
-        assert.equal(approach('aa', 35300, 253), null);
+        delayFix = true;
         updateRoutes([]);
-        assert.equal(approach('aa', 35400, 254), null);
-        assert.equal(attempts, 1, 'releasing AA speech must not play the cue of a passed camera');
+        assert.equal(approach('aa', 35300, 253).id, 'test:camera');
+        assert.equal(attempts, 1, 'AA speech can end while the detector is still checking the new fix');
+        finishFix();
+        delayFix = false;
+        assert.equal(approach('aa', 35300, 253), null);
+        assert.equal(attempts, 1, 'the completed check prevents the gong for a passed camera');
     });
 
 test('replacing the mixer process keeps live audio connected and applies an intervening call',
