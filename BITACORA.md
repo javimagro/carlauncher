@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · primer índice en las señales BMW
+
+- La sonda `--signposts` obtiene el primer hueco ocupado y el desplazamiento del valor. En los 124 bloques locales analizados el hueco coincide con un ID de enlace con dos extremos. Se verificaron también los índices `187`, `201` y `390` de Ondara y la conservación del resultado de geometría y niveles. El pseudocódigo separa el getter del descodificador y el cotejo de campos fijos sigue sin resolver el segundo enlace. [Evidencia y comandos](MAP_RENDERING_QUALITY_TRACKER.md#señalización-local-de-los-nudos-de-autopista).
+
 ## Mapa principal · señalización BMW de los nudos de autopista
 
 - El cotejo de 100 nudos con referencia suficiente obtuvo 2 ramales, 22 vías ordinarias y 76 casos ambiguos. Una restricción adicional de jerarquía y ángulo perdió ambos ramales. Para buscar el enlace real, `Inspect-NdsRouting.py --signposts` identifica el atributo `0x44` que verifica el navegador BMW. En tres teselas conserva los resultados de geometría y niveles y enumera diez bloques de señalización. Queda identificar el enlace asociado a cada señal. [Censo, direcciones y alcance](MAP_RENDERING_QUALITY_TRACKER.md#señalización-local-de-los-nudos-de-autopista).

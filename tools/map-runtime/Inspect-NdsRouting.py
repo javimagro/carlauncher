@@ -201,19 +201,29 @@ def guidance_blocks(blob):
         yield types, target, start, blob[start:end]
 
 
-def summarize_signpost_blocks(blob):
+def summarize_signpost_blocks(blob, link_ids):
     blocks = []
     if not blob:
         return blocks
+    local_ids = set(link_ids)
+    local_span = link_ids[-1] + 1 if link_ids else 0
     # CStandardAttributeValue::getSignpost checks eSIGNPOST (0x44).
     for types, target, offset, block in guidance_blocks(blob):
         if not types or types[0] != 0x44:
             continue
         reader = Reader(block)
         mode = reader.read(2)
-        blocks.append({"types": [hex(value) for value in types], "target": target,
-                       "offset": offset, "bytes": len(block), "mode": mode,
-                       "sparse_slots": reader.var15() if mode == 2 else None})
+        slots = reader.var15() if mode == 2 else None
+        summary = {"types": [hex(value) for value in types], "target": target,
+                   "offset": offset, "bytes": len(block), "mode": mode, "sparse_slots": slots}
+        if target == 1 and slots == local_span:
+            # Later slots cannot be located until we can consume a value.
+            for slot in range(slots):
+                if reader.read(1):
+                    summary["first_entry"] = {"slot": slot, "value_bit_offset": 8 * offset + reader.position,
+                                              "matches_local_id": slot in local_ids}
+                    break
+        blocks.append(summary)
     return blocks
 
 
@@ -372,7 +382,7 @@ def inspect_tile(db, tile, geometry=False, road_levels=False, signposts=False):
                 counts["road_levels"] = summarize_road_levels(row[2] if row else None, link_ids, shapes, endpoints)
         if signposts:
             counts["local_link_id_span"] = link_ids[-1] + 1 if link_ids else 0
-            counts["signpost_blocks"] = summarize_signpost_blocks(row[2] if row else None)
+            counts["signpost_blocks"] = summarize_signpost_blocks(row[2] if row else None, link_ids)
     return counts, tile_nodes(tile, nodes)
 
 

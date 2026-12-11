@@ -2659,6 +2659,24 @@ topología. La verificación en tres teselas conservó el resultado de
 python tools/map-runtime/Inspect-NdsRouting.py RUTA_NHE19_SQLITE 539535400 539535401 629101684 --signposts
 ```
 
+En el modo disperso de destino `1`, la sonda recorre las marcas de
+presencia hasta el primer valor y guarda su desplazamiento en bits
+dentro de la capa. Comprueba el hueco contra los IDs originales de
+Routing. En 124 bloques de 44 teselas, el hueco coincidió con un enlace
+local con dos extremos. En la primera tesela de Ondara aparecen los
+IDs `187`, `201` y `390`. Los bloques de destino `3` se conservan en
+el inventario con su propia extensión.
+
+El desensamblado y el pseudocódigo de Ghidra del mismo ELF muestran que
+los getters estándar y premium entregan un puntero a un objeto ya
+construido. Las direcciones `0x235dd4` y `0x229e9e` acreditan el tipo
+del objeto. El lector de la carga útil está en una fase anterior.
+Entre los primeros valores de los 124 bloques, una misma posición fija
+no identificó de forma consistente el enlace conectado al nudo.
+Esa prueba deja pendiente la lectura del contenido de cada valor y el
+paso a los huecos siguientes. El índice observado identifica el hueco
+de la señal. El sentido y el segundo enlace siguen por comprobar.
+
 ### Conservación de calles al renovar la cobertura
 
 El trabajador del mapa principal puede recortar las vías de una tesela para
