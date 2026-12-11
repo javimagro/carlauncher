@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Cierre del dispositivo PCM antes de ceder la salida
+
+- Al ceder la salida de Radio al asistente, el mezclador devolvía el foco y podía arrancar otro auxiliar mientras el anterior aún cerraba su dispositivo ALSA.
+- La regresión devuelve enseguida el foco del dispositivo simulado y retrasa el cierre del proceso PCM. Antes del cambio se llegaban a iniciar dos auxiliares. Ahora el mezclador espera ambas confirmaciones y la voz llega al nuevo dispositivo una vez cerrado el anterior.
+
 ## 2026-12-11 · Gong en curso al pasar de Radio a TDT
 
 - El banco Linux alimenta los sockets de Radio y TDT a la vez con señales estéreo distintas y reproduce el WAV de radar empaquetado. La resta de canales identifica el programa y la suma permite seguir el gong en la captura ALSA.

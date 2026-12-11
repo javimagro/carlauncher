@@ -20,7 +20,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
     const peers = new Map(), sockets = new Set(), mix = createMix();
     let clockInput;
     let policy = { output: false, media: 0, assistant: false, radar: false };
-    let sink, previous, idle = 0, failed = false, closed = false, timer;
+    let sink, previous, device, deviceClosed, idle = 0, failed = false, closed = false, timer;
     let recoveryAttempts = 0, retryAt = 0, readyAt, failedAt = 0, lastReportAt = -Infinity;
     let frames = 0, playbackRanges = [], lastCue;
     function resetClock() {
@@ -63,6 +63,15 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
             peer.socket.write('pcm ' + peer.played + ' 0\n');
         }
     }
+    function openDevice(command, args, options) {
+        const child = launch(command, args, options);
+        device = child;
+        deviceClosed = new Promise(resolve => child.once('close', () => {
+            if (device === child) device = null;
+            resolve();
+        }));
+        return child;
+    }
     function retire() {
         const old = sink;
         sink = null;
@@ -70,7 +79,11 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         if (old) {
             frames = 0;
             resetClock();
-            previous = Promise.resolve(old.close());
+            const focusReleased = old.close();
+            // The focus lease can end before the helper closes its PCM handle.
+            const pcmReleased = device && device.exitCode === null && device.signalCode == null ? deviceClosed : undefined;
+            const released = previous = Promise.all([focusReleased, pcmReleased]);
+            released.then(() => { if (previous === released) previous = null; });
         }
     }
     function flushOutput() {
@@ -124,10 +137,10 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         if (hasPCM) {
             idle = 0;
             if (!sink) {
-                if (policy.navigation) return;
+                if (policy.navigation || previous) return;
                 clockInput = new EventEmitter();
                 sink = playAudio(clockInput, outputError, { push() {} },
-                    Object.assign({}, config, { maxRetries: 0 }), launch, { warn() {} }, clock, previous);
+                    Object.assign({}, config, { maxRetries: 0 }), openDevice, { warn() {} }, clock);
             }
             // Open and drain only through the single native PCM owner.
             if (sink && !sink.isReady()) clockInput.emit('data', Buffer.alloc(0));

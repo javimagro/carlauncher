@@ -451,6 +451,67 @@ test('navigation and cue cancellation discard queued device audio without releas
     assert.equal(focusCloses, 0);
 });
 
+test('taking the audio output for the assistant waits for the former ALSA process to close', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-handoff-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-handoff-' + randomUUID() : path.join(folder, 'a.sock');
+    const devices = [], played = [];
+    let focusOwners = 0, focusReleases = 0;
+    const mixer = serve(address, { handshake: true, bmwFocus: true, createFocus: () => ({
+        start() { focusOwners++; return Promise.resolve(); },
+        close() { focusReleases++; return Promise.resolve(); }
+    }) }, () => {
+        const device = Object.assign(new EventEmitter(), { exitCode: null, stdin: new PassThrough(),
+            stdout: new PassThrough(), stderr: new PassThrough(), stopping: false });
+        device.stdin.on('data', frame => played.push(frame.readInt16LE(block - 2)));
+        device.finish = () => {
+            if (device.exitCode !== null) return;
+            device.exitCode = 0;
+            device.emit('close', 0);
+        };
+        device.kill = () => {
+            device.stopping = true;
+            if (devices[0] !== device) setImmediate(device.finish);
+        };
+        devices.push(device);
+        setImmediate(() => device.stdout.write('ready\n'));
+        return device;
+    });
+    let radio, voice;
+    t.after(async () => {
+        if (devices[0]) devices[0].finish();
+        if (radio) radio.kill();
+        if (voice) voice.kill();
+        await mixer.close();
+        await fs.rm(folder, { recursive: true, force: true });
+    });
+    async function waitFor(check) {
+        const until = Date.now() + 2000;
+        while (!check() && Date.now() < until) await delay(15);
+        assert(check());
+    }
+    await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+    const policy = createAudioPolicy(value => mixer.update(value));
+    policy.update({ visible: true, navigation: false });
+    radio = createOutlet({ path: address, source: 'radio' });
+    voice = createOutlet({ path: address, source: 'assistant' });
+    await Promise.all([once(radio.stdout, 'data'), once(voice.stdout, 'data')]);
+    radio.stdin.write(pcm(-9000));
+    await waitFor(() => played.length === 1);
+
+    policy.update({ assistant: true });
+    voice.stdin.write(pcm(9000));
+    assert(devices[0].stopping);
+    assert.equal(focusReleases, 1, 'focus release has already returned before the PCM process closes');
+    await delay(120);
+    assert.equal(devices.length, 1, 'the replacement must wait even after the focus release');
+    assert.equal(focusOwners, 1);
+
+    devices[0].finish();
+    await waitFor(() => played.includes(11700));
+    assert.equal(devices.length, 2);
+    assert.equal(focusOwners, 2);
+});
+
 test('a live outlet reconnects after its mixer socket disappears', async t => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-outlet-restart-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-outlet-' + randomUUID() : path.join(folder, 'a.sock');
