@@ -12,6 +12,8 @@ const recoveryBackoff = [1000, 2500, 5000];
 const temporaryOutputErrors = new Set(['audio-unavailable', 'audio-pipe', 'audio-stall', 'audio-write', 'audio-timeout']);
 const isCue = name => name === 'assistant' || name === 'radar';
 const clockSources = ['tv', 'assistant'];
+const silentBlock = Buffer.alloc(block);
+const radarDrainTimeout = 1200;
 
 function serve(socketPath, config, launch = spawn, report = () => {}) {
     const peers = new Map(), sockets = new Set(), mix = createMix();
@@ -22,6 +24,11 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
     let frames = 0, playbackRanges = [], lastCue;
     function resetClock() {
         playbackRanges = [];
+        const radar = peers.get('radar');
+        if (radar && radar.deviceEnd) {
+            radar.deviceEnd = 0;
+            if (!radar.confirmed) radar.incomplete = true;
+        }
         const tv = peers.get('tv');
         if (tv) {
             tv.played = tv.reported = 0;
@@ -40,6 +47,8 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         const device = sink && sink.stats();
         if (!device || device.lastDeviceFrames === null) return;
         const played = device.lastDeviceFrames - device.lastDeviceDelayFrames;
+        const radar = peers.get('radar');
+        if (radar && radar.deviceEnd && played >= radar.deviceEnd) radar.confirmed = true;
         while (playbackRanges.length && playbackRanges[0].end <= played) updateProgress(playbackRanges.shift(), played);
         const range = playbackRanges[0];
         if (range && played > range.start) updateProgress(range, played);
@@ -94,7 +103,18 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
     function pump() {
         if (!policy.output || failed || clock() < retryAt) return;
         const hasPCM = sources.some(name => mix.size(name) >= 4);
-        if (!hasPCM && ++idle > 25) retire();
+        playbackClock();
+        const radar = peers.get('radar');
+        const awaitingRadar = radar && radar.drain && !radar.done && radar.deviceEnd && !radar.confirmed && !radar.incomplete;
+        if (!hasPCM) {
+            if (awaitingRadar && sink && sink.isReady()) {
+                // The native helper reports its playback position after writes.
+                if (sink.canWrite()) {
+                    frames += block / 4;
+                    sink.write(silentBlock, frames / 48);
+                }
+            } else if (++idle > 25) retire();
+        }
         if (hasPCM) {
             idle = 0;
             if (!sink) {
@@ -119,6 +139,10 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                         playbackRanges.push({ peer, start: frames, end: frames + clockFrames, origin });
                         if (playbackRanges.length > 50) playbackRanges.shift();
                     }
+                    if (foreground === 'radar' && radar) {
+                        radar.deviceEnd = frames + voiceFrames;
+                        radar.confirmed = false;
+                    }
                     frames += block / 4;
                     sink.write(frame, frames / 48);
                     const cue = peers.get(foreground);
@@ -126,18 +150,23 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                 }
             }
         }
-        playbackClock();
-        // Drain acknowledgements are delayed briefly past the last mix block.
+        const now = clock();
         for (const [name, peer] of peers) {
-            if (peer.drain && !peer.done && mix.size(name) < 4) {
-                if (!peer.due) peer.due = Date.now() + 180;
-                if (Date.now() >= peer.due && (!peer.mixed || !sink || sink.canWrite())) {
-                    peer.done = true;
-                    const delivered = !isCue(name) || peer.mixed && sink && sink.isReady();
-                    if (delivered && lastCue === name) lastCue = undefined;
-                    peer.socket.end(delivered ? 'drained\n' : 'failed\n');
-                }
+            if (!peer.drain || peer.done || mix.size(name) >= 4) continue;
+            const gong = name === 'radar';
+            if (!peer.due) peer.due = now + (gong ? radarDrainTimeout : 180);
+            if (gong) {
+                if (!peer.confirmed && !peer.incomplete && now < peer.due) continue;
+            } else if (now < peer.due || (peer.mixed && sink && !sink.canWrite())) continue;
+
+            const delivered = gong ? peer.confirmed && !peer.incomplete :
+                !isCue(name) || peer.mixed && sink && sink.isReady();
+            peer.done = true;
+            if (lastCue === name) {
+                if (delivered) lastCue = undefined;
+                else flushOutput();
             }
+            peer.socket.end(delivered ? 'drained\n' : 'failed\n');
         }
     }
 

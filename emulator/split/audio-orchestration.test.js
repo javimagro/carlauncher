@@ -269,6 +269,53 @@ test('interrupting the assistant reports only speech played by the shared output
     await discarded;
 });
 
+test('the mixer waits for ALSA to play the end of a gong before confirming delivery', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-gong-clock-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-gong-' + randomUUID() : path.join(folder, 'a.sock');
+    let frames = 0, device, replies = '';
+    const mixer = serve(address, { handshake: true }, () => {
+        device = Object.assign(new EventEmitter(), { exitCode: null,
+            stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+        device.stdin.on('data', frame => {
+            frames += frame.length / 4;
+            if (frames === 960) setImmediate(() => device.stdout.write('pcm 960 960\n'));
+        });
+        device.kill = () => { if (device.exitCode === null) { device.exitCode = 0; setImmediate(() => device.emit('close', 0)); } };
+        setImmediate(() => device.stdout.write('ready\n'));
+        return device;
+    });
+    let radar;
+    t.after(async () => { if (radar) radar.kill(); await mixer.close(); await fs.rm(folder, { recursive: true, force: true }); });
+    await new Promise((resolve, reject) => {
+        mixer.onError(reject);
+        mixer.start(resolve);
+    });
+    createAudioPolicy(value => mixer.update(value)).update({ visible: true, navigation: false });
+    radar = createOutlet({ path: address, source: 'radar' });
+    radar.stdout.on('data', data => { replies += data.toString(); });
+    await once(radar.stdout, 'data');
+    radar.stdin.write(pcm(8000));
+    radar.stdin.end();
+    for (let i = 0; i < 80 && !frames; i++) await delay(20);
+    assert(frames >= 960);
+    await delay(280);
+    assert.equal(replies.includes('drained\n'), false, 'ALSA still reports the gong queued');
+    assert(frames > 960, 'silence advances the playback clock after the last gong frame');
+    device.stdout.write('pcm ' + frames + ' 0\n');
+    for (let i = 0; i < 30 && !replies.includes('drained\n'); i++) await delay(20);
+    assert(replies.includes('drained\n'));
+
+    replies = '';
+    radar = createOutlet({ path: address, source: 'radar' });
+    radar.stdout.on('data', data => { replies += data.toString(); });
+    await once(radar.stdout, 'data');
+    radar.stdin.write(pcm(9000));
+    radar.stdin.end();
+    for (let i = 0; i < 100 && !replies.includes('failed\n'); i++) await delay(20);
+    assert(replies.includes('failed\n'), 'a missing confirmation has a bounded timeout');
+    assert.equal(replies.includes('drained\n'), false);
+});
+
 test('navigation and cue cancellation discard queued device audio without releasing focus', async t => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-duck-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-duck-' + randomUUID() : path.join(folder, 'a.sock');

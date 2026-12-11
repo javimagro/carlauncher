@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Confirmación de entrega del gong por ALSA
+
+- El mezclador confirmaba el gong tras una espera fija de 180 ms aunque el dispositivo siguiera informando que todas las muestras estaban en cola.
+- La entrega se confirma cuando la posición informada por ALSA alcanza el final del gong. Si no hay otro audio, se envían bloques de silencio para que el auxiliar actualice la posición. La espera se limita a 1,2 s y el detector conserva su reintento acotado si la salida no puede confirmar.
+- La regresión retiene el gong en el dispositivo de prueba, confirma su reproducción al avanzar el reloj y verifica el fallo acotado si el informe no llega. El ensayo por altavoces sigue pendiente.
+
 ## 2026-12-11 · Pérdida del estado de una locución
 
 - Tras 2,5 s sin informes, el nivel de los medios volvía al 100 % aunque la última lectura indicara una ruta de voz activa.
