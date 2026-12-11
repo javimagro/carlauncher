@@ -2277,6 +2277,50 @@ test('BMW exhibition sites replace only unambiguous nearby catalogue records wit
     assert.ok(nearestPois(records.concat(museum, second), centre).some(point => point.id === 'landmark'));
 });
 
+test('BMW activity areas have their own markers and share the title with the corresponding surface', () => {
+    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');
+    const entries = ['P. I. Fuente del Jarro', 'Parc Empresarial Tàctica', 'Depuradora Beta', 'Fábrica de Ejemplo'];
+    const payload = Buffer.concat(entries.map((name, index) => {
+        const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
+        record.writeUInt32LE(index + 1, 0); record.writeUInt32LE(12 + bytes.length, 4);
+        record.writeUInt32LE(15020, 8);
+        record.writeInt32LE((index + 1) * 1024, 12);
+        bytes.copy(record, 20);
+        return record;
+    }));
+    const key = tileId(13, 0, 0), places = decodePois(payload, [key], 'activity.NDS').get(key);
+    const state = { panel: 'none', camera: { zoom: 17 } };
+    const visible = markers(state, places);
+    assert.deepEqual(visible.map(point => [point.name, point.glyph, point.categoryLabel]), [
+        [entries[0], 'industry', 'Polígono industrial'], [entries[1], 'industry', 'Parque empresarial']
+    ]);
+    assert.deepEqual(markers({ ...state, camera: { zoom: 15.7 } }, places), []);
+    assert.deepEqual(markers({ ...state, preferences: { 'poi-poi': false } }, places), []);
+    const fuel = { id: 'fuel', name: 'Gasolinera', category: 12000, latitude: 0, longitude: 0 };
+    const nearby = placedMarkers(state, point => point.category === 12000 ? [435, 238] : [466, 248],
+        [fuel, places[0]], []);
+    assert.deepEqual(nearby.map(point => [point.marker.glyph, point.x, point.anchorX]),
+        [['fuel', 435, undefined], ['industry', 498, 466]]);
+
+    const cv = new Recorder(800, 360), seen = new Set(), labels = createMapLabels();
+    cv.text = name => seen.add(name);
+    cv.textWidth = text => text.length * 7;
+    const [factory] = visible;
+    const area = { name: 'Polígono Industrial Fuente del Jarro', longitude: factory.longitude, latitude: factory.latitude,
+        surface: { kind: 'industrial' }, screen: [610, 190] };
+    const positions = { screen: point => point.screen };
+    const box = { x: 0, y: 0, w: 800, h: 360 };
+    const pins = [{ marker: factory, x: 160, y: 150 }];
+    labels.draw(cv, [area], [], box, positions, 17, false, [], pins);
+    assert.deepEqual([...seen], [area.name]);
+    seen.clear();
+    const farArea = { ...area, longitude: area.longitude + .004 };
+    labels.draw(cv, [farArea], [], box, positions, 17, false, [], pins);
+    assert.deepEqual([...seen].sort(), [entries[0], area.name].sort(), 'keep the names of separated areas');
+    labels.clear();
+});
+
 test('nearby BMW places require a unique same-name match before sharing an icon and detail', () => {
     const { markers } = require('../../native/javi-carlab/navigation-scene');
     const local = { id: 'library', category: 15060, name: 'Biblioteca Municipal', latitude: 38, longitude: 0 };

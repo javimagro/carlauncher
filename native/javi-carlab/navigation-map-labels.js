@@ -7,7 +7,7 @@ const { distance } = require('./navigation-model');
 const { world, clipSegment, cameraKey } = require('./navigation-map');
 const { endpointKey } = require('./navigation-map-roads');
 const { surfacePositions } = require('./navigation-surface-labels');
-const { amusementParkName } = require('./navigation-nds-pois');
+const { amusementParkName, activityAreaName } = require('./navigation-nds-pois');
 const { routeProgress, between, routeSection, metresToJunction, metresToRoundaboutExit } = require('./navigation-route-position');
 
 const cell = 64;
@@ -603,17 +603,27 @@ function createMapLabels() {
         const inside = (x, y, margin) => x >= box.x + margin && x <= right - margin &&
             y >= box.y + margin && y <= bottom - margin;
         const municipalities = new Map(), placeNames = new Set();
-        const parks = [], harbors = [];
+        const parks = [], harbors = [], activities = [];
         for (const { marker } of pois) {
             if ((marker.glyph === 'amusement-park' || marker.glyph === 'park') && marker.name)
                 parks.push({ id: marker.id, name: amusementParkName(marker.name), marker });
             if (marker.glyph === 'harbor' && marker.name)
                 harbors.push({ id: marker.id, name: harborName(marker.name), marker });
+            if (marker.glyph === 'industry' && marker.name) {
+                const area = activityAreaName(marker.name);
+                if (area) activities.push({ id: marker.id, area, marker });
+            }
         }
         const nearbySite = point => {
             if (!point.name) return;
             const parkTitle = parks.length && amusementParkName(point.name);
             const harborTitle = harbors.length && harborName(point.name);
+            if (activities.length && point.surface && point.surface.kind === 'industrial') {
+                const area = activityAreaName(point.name);
+                const matches = area && activities.filter(site => site.area.kind === area.kind &&
+                    site.area.title === area.title && distance(site.marker, point) <= 150);
+                if (matches && matches.length === 1) return matches[0].id;
+            }
             const owner = (parkTitle && parks.find(site => site.name === parkTitle && distance(site.marker, point) <= 180)) ||
                 (harborTitle && harbors.find(site => site.name === harborTitle && distance(site.marker, point) <= 100));
             return owner && owner.id;
@@ -668,13 +678,15 @@ function createMapLabels() {
             if (!marker.ambient || marker.glyph === 'motorway-exit' || typeof marker.name !== 'string' || !marker.name.trim()) continue;
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
             const park = marker.glyph === 'park';
-            const namedSite = marker.scenic || marker.maritime || park;
+            const industry = marker.glyph === 'industry';
+            const namedSite = marker.scenic || marker.maritime || park || industry;
             const id = 'poi:' + marker.id;
             const opacity = labelOpacity(id, zoom, namedSite ? 15.65 : 16) * (marker.opacity === undefined ? 1 : marker.opacity);
             if (!priority || !opacity || !inside(x, y, 0)) continue;
             const site = marker.glyph === 'amusement-park' || marker.glyph === 'harbor';
             const namePriority = marker.priority ? marker.priority * .54 + 14 : priority;
-            const titleGroup = site || park ? marker.id : marker.kind === 'parking' || marker.kind === 'poi' ? nearbySite(marker) : undefined;
+            const titleGroup = site || park || industry ? marker.id :
+                marker.kind === 'parking' || marker.kind === 'poi' ? nearbySite(marker) : undefined;
             candidates.push({ id, text: marker.name, opacity, priority: site ? 74 : namePriority,
                 site: titleGroup, size: 14,
                 p: [x, y + (marker.category ? (lifted ? -64 : 34) : 39)], poi: true,

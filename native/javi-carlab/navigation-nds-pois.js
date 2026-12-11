@@ -33,6 +33,17 @@ function outdoorKind(name) {
     if (/^(?:jardin(?:es)?|jardins?) (?:(?:de|del|botanic[oa]?|museo)\b|[ds]['’])/.test(place)) return 'garden';
 }
 
+function activityAreaName(name) {
+    const plain = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+        .replace(/\./g, ' ').replace(/\s+/g, ' ').trim();
+    const industrial = /^(?:(?:poligono?|pol|parc|parque|zona|area) industrial|p i|pol ind|p ind|z i) (.+)$/.exec(plain);
+    const business = /^(?:parc|parque) empresarial (.+)$/.exec(plain);
+    const match = industrial || business;
+    if (!match) return;
+    const title = match[1].replace(/^(?:d['’]|(?:de(?: la| los| las| les)?|del|dels) )/, '');
+    if (title) return { kind: industrial ? 'industry' : 'business', title };
+}
+
 function motorwayExit(name) {
     const numbered = /^(.*\S),\s*(\d{1,4}(?:-?[A-Z]{1,3}| (?:NORTE|SUR|ESTE|OESTE))?|(?:NORTE|SUR|ESTE|OESTE)\s*\d{1,4})$/i.exec(name);
     if (numbered) return { name: 'Salida ' + numbered[2] + ' · ' + numbered[1], exitNumber: numbered[2] };
@@ -124,6 +135,10 @@ function decodePois(buffer, keys, member) {
             const maritime = category === 20070 && maritimeKind(name);
             if (maritime) point.maritime = maritime;
             if (category === 20030) point.outdoor = outdoorKind(name);
+            if (category === 15020) {
+                const area = activityAreaName(name);
+                if (area) point.activity = area.kind;
+            }
             const style = localPoiStyle(point);
             if (style) {
                 point.id = member + ':' + id + ':' + style.type;
@@ -229,4 +244,5 @@ function createLocalPoiSource(run) {
     };
 }
 
-module.exports = { createLocalPoiSource, decodePois, amusementParkSurfaces, amusementParkName, confirmAmusementParks, maxCells, poiCell, nearestPois };
+module.exports = { createLocalPoiSource, decodePois, amusementParkSurfaces, amusementParkName, activityAreaName,
+    confirmAmusementParks, maxCells, poiCell, nearestPois };

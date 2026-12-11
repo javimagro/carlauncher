@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · polígonos y parques empresariales
+
+- El lector recupera la categoría BMW 15020 con cupo propio. De 899 registros, 711 tienen nombres explícitos de recinto industrial o empresarial. Los puntos abren una ficha local. Cuando existe un rótulo de superficie homónimo y cercano, se reserva una sola etiqueta. Las capturas de Fuente del Jarro comprueban que el icono se aparta de la gasolinera sin mover su anclaje BMW.
+- En 601 celdas se conservaron byte a byte los 6.380 POI anteriores. Pasaron la carga en Node 8.16.2 y la comprobación del lector ELF en QEMU. Se revisó la presentación en ambos temas con cartografía BMW. Queda validar la densidad y el coste en el i4. [Censo, capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#polígonos-industriales-y-parques-empresariales).
+
 ## Mapa principal · continuidad de itinerario a seguimiento
 
 - Al pasar de zoom 7 al seguimiento, el cambio de ventana dejaba de seleccionar la cartografía regional de nivel 7 antes de recibir las calles de detalle. La caché conserva ahora esa cobertura del mismo producto y el mapa la dibuja con la nueva cámara. Una lectura fallida mantiene el encuadre y un cambio de producto invalida el respaldo.

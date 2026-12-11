@@ -69,6 +69,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | POI BMW existentes | Punto, categoría, nombre y disponibilidad descriptiva cuando llegan del puente | Pines y ficha de detalle |
 | POI almacenados en NDS | Registro local con categoría, posición y nombre del miembro regional | Pines del navegador principal y ficha local con categoría y coordenadas |
 | POI 17020 con relación principal de tipo 0 | Recintos de comercio con centros, parques comerciales y mercados cotejados | Bolsa, nombre BMW y ficha local a escala urbana |
+| POI 15020 con nombre explícito de recinto | Polígonos industriales y parques empresariales de la colección mixta de BMW | Símbolo de fábrica, ficha local y rótulo compartido con la superficie homónima cercana |
 | POI 20060 situado dentro de un recinto BMD 0x56 de nivel 13 | Parque de atracciones o acuático con nombre y posición del catálogo BMW | Noria, nombre compartido con sus referencias cercanas y ficha local |
 | POI 21090 con denominación explícita de playa, cala o mirador | Puntos costeros y panorámicos de la categoría de interés general | Sombrilla o prismáticos con rótulo y ficha propios |
 | POI 15060 y 21080 | Bibliotecas, auditorios y centros de actividad cultural, contrastados con guías municipales | Libro o escenario, nombre BMW, coordenadas y ficha local a escala urbana |
@@ -875,6 +876,46 @@ escena después de 10 de calentamiento. En Paterna 3D el p95 de preparación de 
 pasó de 2,39 a 2,52 ms y de 24.682 a 33.126 palabras. En Vara de Quart 3D pasó de 6,13 a
 6,63 ms y de 35.792 a 38.323 palabras. La preparación excluye rasterizado, transporte y
 presentación. Queda medir el coste de las mismas vistas en el i4.
+
+### Polígonos industriales y parques empresariales
+
+En `NHE19EI9`, la categoría `15020` cuenta con 899 puntos en 601
+celdas de nivel 13. Los nombres canónicos incluyen recintos, instalaciones
+sueltas y empresas. La clasificación exige una denominación explícita de
+polígono industrial o parque empresarial. La lectura de producción aceptó
+704 puntos industriales y siete empresariales. El contorno de un área
+continúa siendo el del BMD y los puntos conservan su anclaje original.
+[Fuente del Jarro](https://www.paternaciudaddeempresas.es/es/perfil-economico/areas-empresariales/poligono-industrial-fuente-del-jarro.html).
+[Áreas industriales de Ondara](https://laveu.ondara.org/2026/04/01/lajuntament-dondara-impulsa-dos-nous-projectes-ivace-per-a-millorar-les-arees-industrials-de-marjals-i-lavinguda-dalacant/).
+
+El lector reserva 12 registros por celda para esta categoría. El máximo
+observado fue siete. Al comparar las 601 celdas, los 6.380 registros
+anteriores conservaron contenido y orden. En Windows, la mediana de la
+petición por lotes de hasta 12 celdas pasó de 74,62 a 75,91 ms, incluido
+el arranque del lector. El ELF x86-64 se compiló con NDK 28.2.13676358 y
+avisos como errores. Usa `/lib/ld-linux-x86-64.so.2`, `libc.so.6` y
+`libm.so.6` y símbolos hasta GLIBC 2.14. En QEMU Linux, el lector devolvió
+nueve puntos de actividad, incluidas las cuatro referencias de control,
+junto con 34 registros de otras categorías de la muestra reducida.
+SHA-256 del lector `b88f241f6e91f78c3dd89e0ac432d84aa9947d08cbbbe249d016291b28240a49`.
+SHA-256 de la fuente `cbff073746905df4735d87066ec12c8b76065d5f1086bfe7b567b7330f8303e6`.
+
+El mapa centra el símbolo en el punto BMW y lo aparta con un conector
+si ocupa el lugar de un marcador prioritario. El símbolo se activa
+progresivamente alrededor de zoom 16,25 con el filtro «Otros puntos de
+BMW». Un nombre de superficie y un marcador comparten espacio de rótulo
+cuando su título normalizado y su clase coinciden de forma única a 150 m
+o menos. En el lector de producción y el simulador se revisaron Fuente
+del Jarro, Vara de Quart, Carabona y Ondara, incluidas la ficha por toque
+y la vuelta al mapa. En Fuente del Jarro la gasolinera conserva su anclaje
+cuando aparece el icono industrial. En la pasada de 130 posiciones tras
+30 de calentamiento, el p95 local de dibujo pasó de 3,19 a 3,18 ms en
+Fuente del Jarro, de 7,06 a 8,00 ms en Vara de Quart y de 8,15 a 11,45 ms
+en Carabona. En una segunda pasada aislada de Carabona con 260
+fotogramas medidos y 60 de calentamiento, pasó de 3,91 a 4,06 ms.
+Estas medidas de PC no incluyen rasterizado ni presentación.
+Pasaron las 928 pruebas y la sintaxis y carga en Node 8.16.2.
+Queda comprobar densidad, coste y legibilidad en la unidad.
 
 ### Equipamientos urbanos
 
