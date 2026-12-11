@@ -5,6 +5,7 @@
 - Con la tubería del auxiliar ALSA bloqueada durante 240 ms, el mezclador seguía sacando muestras de su cola. Al llenarse el búfer adicional de 100 ms, retiraba la salida con `audio-pipe` y perdía el final de la voz.
 - El mezclador espera a que vuelva a aceptar escrituras y conserva las muestras en las colas acotadas por fuente. Se mantiene la retirada del auxiliar si el bloqueo agota el plazo.
 - La regresión reproduce `audio-pipe` antes del cambio. Después verifica la entrega en orden de los ocho bloques y la confirmación del final una vez que avanza el reloj PCM.
+- En `ad156d3` pasaron 138 pruebas dirigidas en Windows y 32 en Linux. El mezclador cargó con Node 8.16.2. `node tools/Verificar-PaquetesStore.js RUTA_STORE . 0.2.86` validó los paquetes locales y el enlace OAP de 22 módulos con donante sintético. Sigue pendiente la salida física del i4. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48845339916)
 
 ## 2026-12-11 · Interrupción en conversación en directo
 
