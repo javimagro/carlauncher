@@ -157,6 +157,42 @@ test('BMW bridge and tunnel records preserve relative paint order through the ce
     assert.ok(calls[4][4] > calls[0][4]);
 });
 
+test('only BMW one-way streets draw a correctly oriented arrow at close map scales', t => {
+    const { roadDirectionStyle } = require('../../native/javi-carlab/map-style');
+    const words = [0xa000, 0xa080, 0xa100, 0xa180];
+    const fields = [[1, 8], [words[1], 17], [1, 8], [1, 8], [words.length, 16]];
+    words.forEach((value, i) => fields.push([0, 1], [i === 1 ? 0 : 1, 1], i === 1 ? [0, 8] : [value, 17],
+        [2, 4], [0, 13], [32 * i, 13], [5, 4], [30, 6], [0, 6]));
+    const bits = fields.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
+    const raw = Buffer.concat([Buffer.from([0x40, 0, 0, 0, 5]),
+        Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)))]);
+    const key = tileId(13, 0, 0);
+    const input = decodeRoads(raw, key, undefined, true);
+    assert.deepEqual(input.map(road => road.oneWay), [undefined, -1, 1, undefined]);
+    assert.ok(decodeRoads(raw, key).every(road => road.oneWay === undefined));
+
+    const child = new EventEmitter(), requests = [], arrows = [];
+    child.kill = () => {};
+    child.send = request => requests.push(request);
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    loader.update([key], 0, { viewRoads: true });
+    child.emit('message', { seq: requests[0].seq, tiles: pack([[key, { roads: input, terrain: [] }]], [key]), version: 'v' });
+    const roads = loader.roads([key]);
+    const viewport = { x: 0, y: 0, w: 1050, h: 500 }, center = input[2].points[0];
+    const cv = { line() {}, polyline: points => arrows.push(points) };
+    const paint = (zoom, bearing, palette) => {
+        arrows.length = 0;
+        const view = Object.assign({ overlaps: () => true }, cameraProjection({ ...center, zoom, bearing, viewport }));
+        drawMapRoads(cv, viewport, view, roads, roadStyles(zoom, palette), undefined, roadDirectionStyle(zoom, palette));
+        return arrows.map(([a, tip]) => Math.sign(tip[0] - a[0])).sort();
+    };
+    assert.deepEqual(paint(17.9, 0, day), []);
+    assert.deepEqual(paint(19, 0, day), [-1, 1]);
+    assert.deepEqual(paint(19, 180, night), [-1, 1]);
+    assert.ok(arrows[0][1][0] > arrows[0][0][0], 'the first arrow rotates with its street');
+});
+
 test('bridge casing is filled at a unique connected endpoint and remains intact at separate crossings', () => {
     const make = (kind, points, extra) => Object.assign({ kind, points: points.map(mercator => ({ mercator })) }, extra);
     const bridge = make('highway', [[48, 62], [104, 62]], { structure: 'bridge', numberKey: 'member:9' });

@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Sentidos únicos en el mapa principal · rama local
+
+- Los sentidos de circulación pasan del atributo fijo de las vías BMW al mapa central. Las flechas se pintan al acercarse, respetan el sentido del tramo y giran con la cámara. La escala y la densidad visual evitan llenar de marcas los cruces.
+- Se cotejó el lector con el firmware original y con una muestra municipal usada como control independiente. Las comprobaciones visuales de l’Eixample y Ciutat Vella incluyen día, noche y una escala general con el mismo dibujo. [Datos, capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#sentidos-únicos).
+
 ## Nombre de la próxima calle anclado al cruce BMW · rama local
 
 - En calles cortas, la ventana basada en metros restantes podía pasar de largo y omitir la prioridad del nombre. El navegador principal utiliza el punto WGS84 opcional de la maniobra cuando coincide con la ruta activa y con la distancia comunicada. El nombre sigue sujeto a las comprobaciones de geometría, visibilidad y colisión.

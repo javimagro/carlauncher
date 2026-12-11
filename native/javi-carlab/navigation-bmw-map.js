@@ -5,7 +5,7 @@ const { world, geo, cameraProjection, angleDelta, streetPitch } = require('./nav
 const { createMapLoader } = require('./cockpit-map-loader');
 const { mapDetailLevel, tileWindow, tileOrigin, tileId, buildingTerrainKinds } = require('./cockpit-nds-tiles');
 const { drawMapRoads, drawMapDashedLines, drawMapWatercourses } = require('./navigation-map-roads');
-const { terrainOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, streetLabels, labelZoomBand, poiMapZoom,
+const { terrainOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, streetLabels, labelZoomBand, poiMapZoom,
     withOpacity, day, night: dark } = require('./map-style');
 const { createVegetation } = require('./navigation-map-vegetation');
 const { drawMapMeshes, drawMapRelief } = require('./navigation-map-mesh');
@@ -269,8 +269,9 @@ function createBmwMap(invalidate, start) {
                 const ferries = drawMapDashedLines(recording, area, boundedProjection, source.ferries(tiles), ferryStyle(zoom, colors));
                 const styles = roadStyles(zoom, colors);
                 const crossings = zoom >= 15.5 ? source.crossings() : undefined;
-                const roads = drawMapRoads(recording, area, boundedProjection, source.roads(tiles), styles, crossings) ||
-                    drawMapRoads(recording, area, boundedProjection, source.roads(tiles, true), styles, crossings);
+                const directionInk = roadDirectionStyle(zoom, colors);
+                const roads = drawMapRoads(recording, area, boundedProjection, source.roads(tiles), styles, crossings, directionInk) ||
+                    drawMapRoads(recording, area, boundedProjection, source.roads(tiles, true), styles, crossings, directionInk);
                 ready = terrain || roads || ferries || !!railways || !!watercourses;
                 if (ready && camera.perspective && zoom >= buildingZoom)
                     drawMapMeshes(recording, area, projection, buildings, 0, colors.buildings);

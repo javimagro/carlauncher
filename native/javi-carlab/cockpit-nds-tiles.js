@@ -6,6 +6,10 @@ const { roadReferences } = require('./navigation-nds-road-references');
 const levels = [11, 13, 15];
 const ferryOnlyLayout = 0x4a;
 const roadClasses = ['highway', 'highway', 'arterial', 'arterial', 'collector', 'local', 'service', 'service'];
+// Values 1 and 2 allow travel opposite to and along the stored geometry.
+const roadDirections = [0, -1, 1, 0];
+
+function oneWayDirection(attributes) { return roadDirections[attributes >>> 7 & 3]; }
 
 function roadClass(attributes, mainMap) {
     if (attributes === undefined) return 'linked';
@@ -178,7 +182,7 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
         const type = read(8), lines = read(16);
         for (let line = 0; line < lines; line++) {
             if (read(1)) read(8);
-            let kind = mainMap && auxiliaryLines[type] || 'road', structure;
+            let kind = mainMap && auxiliaryLines[type] || 'road', structure, oneWay;
             if (type === 1) {
                 const attributes = read(1) ? read(17) : references[var15()];
                 // The BMD road hierarchy occupies the high bits of the same
@@ -188,6 +192,7 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
                     const flags = attributes & 0x30;
                     if (flags === 0x10) structure = 'bridge';
                     else if (flags === 0x20) structure = 'tunnel';
+                    oneWay = oneWayDirection(attributes);
                 }
             }
             const count = group.count();
@@ -203,6 +208,7 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
             if (coordinates.length > 1) {
                 const path = { kind, points: coordinates };
                 if (structure) path.structure = structure;
+                if (oneWay) path.oneWay = oneWay;
                 paths.push(path);
                 if (ordinals) ordinals.push(type === 1 && kind !== 'ferry' ? ordinal : -1);
             }
@@ -292,5 +298,5 @@ function decodeTerrain(blob, id, landCover, mainMap = false, roads = []) {
     return meshes;
 }
 
-module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, roadClass,
+module.exports = { tileId, tileOrigin, tileParents, tileWindow, tileCorners, mapDetailLevel, decodeRoads, decodeTerrain, roadClass, oneWayDirection,
     buildingTerrainKinds, detailedTerrainKinds };

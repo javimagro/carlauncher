@@ -34,10 +34,9 @@ function coordinates(feature) {
     const values = [feature.kind];
     for (const { latitude, longitude } of feature.points)
         values.push(Math.round(latitude * 1e6), Math.round(longitude * 1e6));
-    if (feature.nameKey || feature.numberKey || feature.structure || feature.nameOwnerKey) {
-        const metadata = [feature.nameKey || '', feature.numberKey || ''];
-        if (feature.nameOwnerKey) metadata.push(feature.structure || '', feature.nameOwnerKey);
-        else if (feature.structure) metadata.push(feature.structure);
+    if (feature.nameKey || feature.numberKey || feature.structure || feature.nameOwnerKey || feature.oneWay) {
+        const metadata = [feature.nameKey || '', feature.numberKey || '', feature.structure || '', feature.nameOwnerKey || '', feature.oneWay || 0];
+        while (metadata.length > 2 && !metadata[metadata.length - 1]) metadata.pop();
         values.push(metadata);
     }
     return values;
@@ -129,7 +128,7 @@ function packRouting(tiles, routing, keys) {
         if (previous !== undefined) {
             const old = records[previous][records[previous].length - 1];
             if (Array.isArray(metadata) && (!Array.isArray(old) || !old[0] && !old[1]) &&
-                (metadata[0] || metadata[1] || metadata[3] && !old[3])) records[previous] = record;
+                (metadata[0] || metadata[1] || metadata[3] && !old[3] || metadata[4] && !old[4])) records[previous] = record;
             continue;
         }
         if (line.points.length > budget) continue;

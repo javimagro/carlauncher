@@ -1,6 +1,6 @@
 'use strict';
 
-const { tileOrigin, roadClass } = require('./cockpit-nds-tiles');
+const { tileOrigin, roadClass, oneWayDirection } = require('./cockpit-nds-tiles');
 const { routingReferences, routingLevels } = require('./navigation-nds-road-references');
 
 const maximumPoints = 24000;
@@ -246,6 +246,9 @@ function decodeRoutingRoads(id, topology, auxiliary, nameLayer, levelLayer) {
         if (draw && (points.length > 1 || start[0] !== end[0] || start[1] !== end[1])) {
             points.push(coordinate(end[0], end[1]));
             const road = makeRoad(words[i], points, ids[i], references), marks = levels && levels.get(ids[i]);
+            // Only local shapes have both directed endpoints verified against the base link.
+            const oneWay = road.kind !== 'ferry' && oneWayDirection(words[i]);
+            if (oneWay) road.oneWay = oneWay;
             if (marks && road.kind !== 'ferry') {
                 const local = Array.from(marks.points).filter(([index]) => index > 0 && index + 1 < points.length);
                 if (local.length) road.levelPoints = local;

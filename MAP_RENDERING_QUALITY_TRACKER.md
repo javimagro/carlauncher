@@ -49,6 +49,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | Clase 5 | Red de detalle predominante en el callejero | Calle local |
 | Clase 6 | Vías de servicio y vías menores en el cotejo | Trazo de servicio |
 | Clase 7 | Jerarquía mínima, predominante en caminos y con algunos accesos para vehículos | Trazo local fino, con contraste y prioridad menores |
+| BMD y Routing, bits `0x180` de la palabra de 17 bits | Sentidos permitidos respecto al orden de la geometría BMW | Flechas discretas junto a cruces y sobre calles próximas de sentido único |
 | BMD grupo 0x20, tipo 5 | Ferrocarril y tranvía. Trazado cotejado en Lorca, Cartagena, Dénia, València y Águilas | Capa ferroviaria fina y discontinua al acercar, por debajo de las carreteras |
 | BMD grupo 0x20, tipo 16 | Ejes hidrográficos cotejados con el IGN, incluidos cauces naturales y artificiales | Trazo continuo azul por debajo de las carreteras |
 | Otros tipos del grupo de líneas | Familias suplementarias sin identificación individual acreditada | Trazo auxiliar |
@@ -331,6 +332,7 @@ comprobar.
 | Proveedor BMW, zoom máximo y marcador | Validado técnicamente | Misma fuente NDS, los límites y el archivo del marcador se comparan con la referencia local. |
 | Jerarquía, anchos continuos, contornos y cruces al mismo nivel | Implementado | Pruebas sobre anchos y orden de comandos. Comparación de cruces reales en capturas. |
 | Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Las marcas 0x10/0x20 y el nivel de guiado ordenan los cruces. Las bocas con una transición BMW verificable tienen un borde plano. Quedan la presentación en la MGU y las bocas sin correspondencia geométrica confirmada. |
+| Sentidos de circulación | Verificado en PC con muestra regional y contraste municipal | Las flechas siguen la geometría BMW en vista plana e inclinada. Queda validar la representación en la MGU. |
 | Capa ferroviaria | Validado visualmente en PC | La clase 5 se distingue de una calle en Dénia, Lorca y Cartagena. La ventana con ferrocarril conserva las carreteras de su padre. |
 | Ferris, mar abierto y puntos portuarios | Validado visualmente en PC con muestra regional | Travesías locales, terminales y anclas distintas para puertos y clubes náuticos. La muestra regional BMD carece de una clase de superficie portuaria verificada. Pendiente presentación en la MGU. |
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
@@ -2172,6 +2174,50 @@ la ventana de Ondara, incluidos los dos registros de la salida 62.
 Pasaron 809 pruebas en grupos separados y la carga de los cinco módulos
 JavaScript modificados con Node 8.16.2. Queda verificar la cobertura y la
 presentación en el i4.
+
+### Sentidos únicos
+
+En `libnav_ndslib.so` del i4 (SHA-256
+`37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce`),
+el desensamblado de `0x18f71d` y `0x18f7ef` toma los bits 7 y 8
+del atributo fijo del enlace recuperado por `0x149ee6`. Cada consumidor
+elige una de las dos máscaras según el bit de orientación del enlace.
+En BMD, `0x24fd1c` termina en el mismo lector de la palabra de 17 bits
+para una línea de vía que usa atributos en línea. El valor 1 indica
+sentido contrario al orden almacenado de la geometría y el 2 coincide
+con ese orden. Los valores 0 y 3 quedan sin flecha.
+
+Como contraste independiente, se cotejaron 16 teselas Routing y
+228 peticiones BMD en València con los puntos municipales de circulación.
+Se admitió el candidato más cercano hasta 6 m cuando aventajaba al
+siguiente en 2,5 m. Entre los pares con marca unidireccional de ambas
+fuentes quedaron 547 de 556 coincidencias Routing y 584 de 592 BMD
+dentro de 25 grados. Los 17 pares restantes eran oblicuos según ese
+umbral. El punto municipal se usa exclusivamente para el cotejo.
+[Capa de sentidos del Ayuntamiento de València](https://opendata.vlci.valencia.es/dataset/sentits-circulacio-sentidos-circulacion).
+
+La vista principal aplica el atributo a las vías BMD y a los enlaces
+locales del callejero complementario. La flecha se ancla al centro
+geográfico de la sección recta más larga y sigue su orientación al
+rotar e inclinar la cámara. Aparece gradualmente entre zoom 18 y 18,64,
+con separación mínima de 30 píxeles lógicos y un máximo de 48 marcas por
+vista. Se pinta sobre el relleno de la calle y bajo cruces superpuestos,
+modelos y guiado. Se reserva para vías urbanas de superficie con anchura
+suficiente. Los fragmentos de borde de Routing quedan sin flecha hasta
+cotejar cómo conservan el orden del enlace propietario.
+
+Las capturas locales `sentidos-bmw-eixample-2d.png` y
+`sentidos-bmw-ciutat-vella-3d.png` comparan el mapa base de València
+en ambos temas. Se ven siete y seis marcas, respectivamente. El control
+a zoom 17,4 coincide píxel a píxel en ambos temas. En 74 cuadros por
+variante con giro de cámara, la generación de órdenes en Node 8.16.2
+en PC registró cambios de mediana y p95 de 1,22 → 1,30 y 3,33 → 5,40 ms
+en 2D, y de 2,90 → 3,12 y 5,59 → 6,04 ms en 3D. El mensaje de BMD más
+grande de las dos escenas pasó de 452.466 a 453.581 bytes y el
+complemento Routing, de 98.211 a 101.072. Pasaron 823 pruebas, la
+carga de los módulos cambiados en Node 8.16.2 y la verificación de
+las diez interfaces de navegación. La presentación y el rendimiento
+en la MGU siguen pendientes.
 
 ### Anclaje al cruce BMW
 

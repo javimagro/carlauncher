@@ -5,6 +5,8 @@ const { roadOrder, withOpacity } = require('./map-style');
 const { registeredCrossings } = require('./navigation-road-crossings');
 
 const roadsByKind = new WeakMap();
+const arrowAnchors = new WeakMap();
+const directionOrder = ['arterial', 'collector', 'linked', 'local', 'service'];
 const continuationCosine = -.93;
 const bridgeCasingScale = 1.18;
 
@@ -124,18 +126,22 @@ function structureJoins(structures, surface, tunnel = false) {
 function groupedRoads(roads) {
     let cached = roadsByKind.get(roads);
     if (!cached) {
-        const groups = [];
+        const groups = [], directed = Object.create(null);
         for (const road of roads) {
             const level = road.structure === 'tunnel' ? 0 : road.structure === 'bridge' ? 2 : 1;
             const kinds = groups[level] || (groups[level] = Object.create(null));
             if (!kinds[road.kind]) kinds[road.kind] = [];
             kinds[road.kind].push(road);
+            if (level === 1 && road.oneWay && directionOrder.includes(road.kind)) {
+                if (!directed[road.kind]) directed[road.kind] = [];
+                directed[road.kind].push(road);
+            }
         }
         const mouths = structureJoins(groups[0], groups[1], true);
         const caps = mouths.length ? new Map() : undefined;
         for (const mouth of mouths) for (const [road, end] of mouth.approaches)
             caps.set(road, (caps.get(road) || 0) | end);
-        cached = { groups, bridges: structureJoins(groups[2], groups[1]), mouths, caps };
+        cached = { groups, directed, bridges: structureJoins(groups[2], groups[1]), mouths, caps };
         roadsByKind.set(roads, cached);
     }
     return cached;
@@ -322,11 +328,59 @@ function drawTunnelMouths(cv, area, projection, mouths, styles) {
     }
 }
 
-function drawMapRoads(cv, area, projection, roads, styles, crossings) {
-    const { groups: [below, surface, above], bridges, mouths, caps } = groupedRoads(roads);
+function directionAnchor(road) {
+    if (arrowAnchors.has(road)) return arrowAnchors.get(road);
+    let longest = 0, from, east, north;
+    for (let i = 1; i < road.points.length; i++) {
+        const a = road.points[i - 1].mercator, b = road.points[i].mercator;
+        const dx = (b[0] - a[0] + 384) % 256 - 128, dy = b[1] - a[1];
+        const length = dx * dx + dy * dy;
+        if (length <= longest) continue;
+        longest = length;
+        from = a;
+        east = dx;
+        north = dy;
+    }
+    const anchor = from && [.5, .25, .75].map(t => ({ mercator: [from[0] + east * t, from[1] + north * t] }));
+    arrowAnchors.set(road, anchor);
+    return anchor;
+}
+
+function drawRoadDirections(cv, area, projection, roads, styles, ink) {
+    const placed = [];
+    for (const kind of directionOrder) {
+        const style = styles[kind];
+        if (!style || style.width < 4.7 || !roads[kind]) continue;
+        for (const road of roads[kind]) {
+            if (!projection.overlaps(road.bounds)) continue;
+            const anchor = directionAnchor(road);
+            const centre = anchor && projection.screen(anchor[0]);
+            if (!centre) continue;
+            const [x, y] = centre, width = style.width * Math.min(1, projection.strokeScale(y));
+            if (width < 4.7 || x < area.x + 8 || x > area.x + area.w - 8 ||
+                y < area.y + 8 || y > area.y + area.h - 8) continue;
+            if (placed.some(p => (p[0] - x) ** 2 + (p[1] - y) ** 2 < 30 ** 2)) continue;
+            const a = projection.screen(anchor[1]), b = projection.screen(anchor[2]);
+            if (!a || !b) continue;
+            const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+            if (length < 8) continue;
+            const tx = road.oneWay * dx / length, ty = road.oneWay * dy / length;
+            const span = Math.min(4, width * .54), wing = Math.min(3, width * .28);
+            const rearX = x - tx * span, rearY = y - ty * span;
+            cv.polyline([[rearX - ty * wing, rearY + tx * wing], [x + tx * span, y + ty * span],
+                [rearX + ty * wing, rearY - tx * wing]], 1.5, ink);
+            placed.push(centre);
+            if (placed.length === 48) return;
+        }
+    }
+}
+
+function drawMapRoads(cv, area, projection, roads, styles, crossings, directionInk) {
+    const { groups: [below, surface, above], directed, bridges, mouths, caps } = groupedRoads(roads);
     const tunnel = below && drawMapStrokes(cv, area, projection, below, styles, roadOrder, .57);
     if (tunnel) drawTunnelMouths(cv, area, projection, mouths, styles);
     const ground = surface && drawMapStrokes(cv, area, projection, surface, styles, roadOrder, 1, 1, caps);
+    if (ground && directionInk) drawRoadDirections(cv, area, projection, directed, styles, directionInk);
     if (ground && crossings && crossings.length) drawLevelCrossings(cv, area, projection, roads, styles, crossings, surface);
     const bridge = above && drawMapStrokes(cv, area, projection, above, styles, roadOrder, 1, bridgeCasingScale);
     if (bridge) {

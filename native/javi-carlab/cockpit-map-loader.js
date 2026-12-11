@@ -36,6 +36,7 @@ function unpack(line, includeBounds, shared) {
         if (last[1]) feature.numberKey = last[1];
         if (last[2] === 'bridge' || last[2] === 'tunnel') feature.structure = last[2];
         if (last[3]) feature.nameOwnerKey = last[3];
+        if (last[4] === -1 || last[4] === 1) feature.oneWay = last[4];
     }
     return feature;
 }

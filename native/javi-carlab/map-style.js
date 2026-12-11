@@ -39,7 +39,7 @@ const day = {
         linked: ['#D6E1E9', '#A5B6C1'], collector: ['#F5F7F8', '#B4C3C8'],
         arterial: ['#D4DFE7', '#9EAFBB'], highway: ['#AEBFCC', '#8298A7']
     },
-    rail: '#95918C', ferry: '#366683',
+    rail: '#95918C', ferry: '#366683', roadDirection: '#636F78',
     label: { ink: '#344956', muted: '#4C656E', halo: '#F4F7F4', route: '#155395', shieldInk: '#FFFFFF' }
 };
 const night = {
@@ -60,7 +60,7 @@ const night = {
         linked: ['#536A80', '#32485C'], collector: ['#5D7388', '#374C61'],
         arterial: ['#728A9D', '#435B72'], highway: ['#8AA4B8', '#506C81']
     },
-    rail: '#827E73', ferry: '#75B2D0',
+    rail: '#827E73', ferry: '#75B2D0', roadDirection: '#D5E2EB',
     label: { ink: '#DFEBF2', muted: '#BED0DC', halo: '#22323F', route: '#A9D3FF', shieldInk: '#FFFFFF' }
 };
 const labelZoomBand = .18;
@@ -187,10 +187,16 @@ function watercourseStyle(zoom, profile) {
         width: mainWidth([.48, .85, 1.65, 2.45, 3.25, 4], zoom) };
 }
 
+function roadDirectionStyle(zoom, profile) {
+    const opacity = unit((zoom - 18) / .64);
+    if (opacity) return withOpacity(profile.roadDirection, opacity);
+}
+
 function routeStyle(zoom, dark) {
     const width = mainWidth([4, 4.4, 5.2, 6, 7.2, 8], zoom);
     return Object.assign({ width, outer: width + 3.5 }, route[dark ? 'night' : 'day']);
 }
 
-module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, withOpacity, day, night,
+module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle,
+    withOpacity, day, night,
     labelZoomBand, placeLabels, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiColor, poiMapZoom };

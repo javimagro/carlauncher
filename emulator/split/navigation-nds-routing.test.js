@@ -79,6 +79,15 @@ test('The routing layer does not classify verified ferry links as terrestrial ro
     assert.deepEqual(decodeRoutingRoads(629101684, maritime, geometry).map(link => link.kind), ['ferry', 'ferry']);
 });
 
+test('supplemental BMW streets retain the travel direction of each local shape', () => {
+    const forward = (5 << 13) | (2 << 7), back = (5 << 13) | (1 << 7);
+    const rows = bytes([2, 16], ...link(), [1, 8], [1, 1], [back, 17], [0, 7], [12, 8], [0, 12]);
+    const local = sections(Buffer.from([0xe2, 0]), Buffer.alloc(0), [
+        bytes([1, 8], [forward, 17], [0, 7]), topologyGroups[1], rows, topologyGroups[3]
+    ]);
+    assert.deepEqual(decodeRoutingRoads(629101684, local, geometry).map(road => road.oneWay), [1, -1]);
+});
+
 test('draws each recorded border fragment where BMW split a road between tiles', () => {
     function atBorder(east, neighbour) {
         const row = [[1, 16], [0, 8], [0, 1], [0, 8], [2, 4], [east, 13], [50, 13],

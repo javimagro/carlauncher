@@ -30,9 +30,14 @@ Ambas vistas usan esta jerarquía para elegir el grosor de trazo. La pantalla ce
 En el mapa principal la clase 7 se dibuja aparte, con menor grosor y
 una aparición progresiva al acercar. El cotejo con las capas de caminos y
 vías urbanas del BTN encontró caminos, tramos peatonales y accesos para
-vehículos en esa clase. Es una distinción de jerarquía. El permiso de
-circulación, el pavimento y los carriles bici requieren atributos propios.
+vehículos en esa clase. Es una distinción de jerarquía. El pavimento y
+los carriles bici requieren atributos propios.
 [Muestra y comparación](MAP_RENDERING_QUALITY_TRACKER.md#accesos-de-menor-jerarquía).
+
+Los bits 7 y 8 del atributo de vía de BMD y Routing permiten identificar
+el sentido único respecto al orden de sus vértices. El navegador principal
+dibuja el sentido sobre la calle a escala próxima. El atributo del enlace
+describe el producto cartográfico almacenado. [Cotejo y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#sentidos-únicos).
 
 ## Ensayo local de mallas 3D
 
