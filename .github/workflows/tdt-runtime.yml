@@ -36,6 +36,7 @@ jobs:
           head -c 192000 /dev/zero | /lib64/ld-linux-x86-64.so.2 native/javi-carlab/bin/tdt-pcm null > "$RUNNER_TEMP/pcm-handshake"
           grep -Fxq ready "$RUNNER_TEMP/pcm-handshake"
       - name: Check the mixer, Unix socket and packaged helper together
+        if: ${{ inputs.pcm_only }}
         run: BMW_TEST_PACKAGED_PCM=1 node --test emulator/split/audio-orchestration.test.js
   runtime:
     needs: pcm
@@ -72,10 +73,13 @@ jobs:
           "$ffmpeg_path" -demuxers | grep -E ' hls +'
           "$ffmpeg_path" -demuxers | grep -E ' h264 +'
           "$ffmpeg_path" -demuxers | grep -E ' ogg +'
+          "$ffmpeg_path" -demuxers | grep -E ' s16le +'
           "$ffmpeg_path" -filters | grep -E ' crop +'
           latest="$(readelf --version-info tdt-pcm | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1 | cut -d_ -f2)"
           test "$(printf '%s\n' "$latest" 2.27 | sort -V | tail -1)" = '2.27'
           test "$(head -c 4096 /dev/zero | /lib64/ld-linux-x86-64.so.2 ./tdt-pcm null)" = 'ready'
+      - name: Check the real gong with the rebuilt FFmpeg
+        run: BMW_TEST_PACKAGED_PCM=1 BMW_TEST_FFMPEG="$PWD/tdt-runtime-build/ffmpeg" node --test emulator/split/audio-orchestration.test.js
       - name: Verify HLS and DASH playback over HTTPS
         run: |
           command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; }

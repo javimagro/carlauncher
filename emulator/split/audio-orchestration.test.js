@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const net = require('node:net');
 const { randomUUID } = require('node:crypto');
 const { EventEmitter, once } = require('node:events');
 const { PassThrough } = require('node:stream');
@@ -14,6 +15,7 @@ const { createMix, block } = require('../../native/javi-carlab/audio-mix');
 const createOutlet = require('../../native/javi-carlab/audio-outlet');
 const { serve } = require('../../native/javi-carlab/audio-mixer');
 const { createChime } = require('../../native/javi-carlab/road-alert-sound');
+const playAudio = require('../../native/javi-carlab/tdt-audio');
 const { callState, navigationSources, navigationState, observeInterruptions } =
     require('../../apps/javi_carlauncher/audio-interruptions');
 
@@ -182,6 +184,36 @@ test('default gain increases moderate samples and leaves headroom for peaks', ()
     assert.equal(rendered.readInt16LE(4), 13000);
 });
 
+test('a closed mixer socket cannot confirm the delivery of a cue', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-drain-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-drain-' + randomUUID() : path.join(folder, 'a.sock');
+    const server = net.createServer({ allowHalfOpen: true }, socket => {
+        socket.on('end', () => socket.end());
+        socket.resume();
+        socket.write('ready\n');
+    });
+    server.listen(address);
+    await once(server, 'listening');
+    const input = new EventEmitter();
+    let audio;
+    t.after(async () => {
+        if (audio) audio.close();
+        await new Promise(resolve => server.close(resolve));
+        await fs.rm(folder, { recursive: true, force: true });
+    });
+    const result = await new Promise(resolve => {
+        audio = playAudio(input, status => {
+            if (status === 'audio-ready') {
+                audio.write(pcm(9000));
+                audio.drain(() => resolve('delivered'));
+            } else if (status === 'audio-unavailable') resolve('unavailable');
+        }, { push() {} }, { handshake: true, maxRetries: 0, mix: { path: address, source: 'radar' } },
+        () => assert.fail('the outlet uses the mixer'), { warn() {} });
+        input.emit('data', Buffer.alloc(0));
+    });
+    assert.equal(result, 'unavailable');
+});
+
 test('the packaged Linux output handles a call and a real radar waveform can recover after busy focus',
     { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
         const { spawn } = require('node:child_process');
@@ -237,7 +269,7 @@ test('the packaged Linux output handles a call and a real radar waveform can rec
         await fs.unlink(capture);
         policy.update({ call: false });
         const chime = createChime({
-            ffmpeg: path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
+            ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
             playback: { handshake: true, mix: { path: address, source: 'radar' } }
         });
         t.after(() => chime.stop());

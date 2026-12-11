@@ -68,7 +68,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         for (const name of sources) mix.remove(name);
         retire();
         for (const [name, peer] of peers) {
-            if (peer.socket.destroyed) continue;
+            if (peer.socket.destroyed || peer.done) continue;
             if (focusError && (name === 'radio' || name === 'tv')) {
                 if (!canRetry) peer.socket.end('focus-lost\n');
             } else peer.socket.end('failed\n');
@@ -110,11 +110,12 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         tvClock();
         // Drain acknowledgements are delayed briefly past the last mix block.
         for (const [name, peer] of peers) {
-            if (peer.drain && mix.size(name) < 4) {
+            if (peer.drain && !peer.done && mix.size(name) < 4) {
                 if (!peer.due) peer.due = Date.now() + 180;
-                if (Date.now() >= peer.due) {
-                    peer.drain = false;
-                    peer.socket.end(!isCue(name) || peer.mixed ? undefined : 'failed\n');
+                if (Date.now() >= peer.due && (!peer.mixed || !sink || sink.canWrite())) {
+                    peer.done = true;
+                    const delivered = !isCue(name) || peer.mixed && sink && sink.isReady();
+                    peer.socket.end(delivered ? 'drained\n' : 'failed\n');
                 }
             }
         }
@@ -189,8 +190,8 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         }
         if (cutMedia || !policy.output) retire();
         for (const [name, peer] of peers) {
-            if (peer.drain && (!policy.output || isCue(name) && !policy[name])) {
-                peer.drain = false;
+            if (peer.drain && !peer.done && (!policy.output || isCue(name) && !policy[name])) {
+                peer.done = true;
                 peer.socket.end('failed\n');
             }
         }

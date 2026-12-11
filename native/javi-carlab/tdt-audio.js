@@ -90,11 +90,11 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
         sink = peer;
         changed('audio-connecting');
         if (stopped || sink !== peer) return;
-        let diagnostic = '', stderr = '', reply = '';
+        let diagnostic = '', stderr = '', reply = '', mixDrained = false;
         const failure = (reason) => fail(peer, reason, diagnostic);
         peer.on('error', () => failure('unavailable'));
         peer.on('close', (code) => {
-            if (sink === peer && draining && code === 0) {
+            if (sink === peer && draining && code === 0 && (!audio.mix || mixDrained)) {
                 const done = draining;
                 sink = null;
                 release();
@@ -138,6 +138,8 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
                     failure('unavailable');
                 } else if (audio.mix && line === 'focus-lost') {
                     failure('focus-lost');
+                } else if (audio.mix && line === 'drained') {
+                    mixDrained = true;
                 } else if (audio.mix && line === 'reset') {
                     deviceReport = undefined;
                     stats.lastDeviceFrames = stats.lastDeviceDelayFrames = null;
