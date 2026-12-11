@@ -534,6 +534,15 @@ superficie y las líneas se seleccionan desde el nivel 11. Las costas
 mixtas siguen delimitadas por las máscaras BMD `0x9f`. Se mantiene el
 tratamiento de las teselas ausentes. [Muestras y contraste geográfico](MAP_RENDERING_QUALITY_TRACKER.md#travesías-de-ferri-y-mar-abierto).
 
+### Cartografía de fondo de un itinerario largo
+
+El mapa principal acepta encuadres de itinerario desde zoom 7. En
+escalas inferiores a 10 lee BMD de nivel 7 y cubre los huecos con
+nivel 9 donde exista. Dibuja las superficies BMW verificadas sobre
+fondo neutro en zonas de cobertura incompleta. Esta selección usa el
+lector del mapa base y es independiente de la obtención de la
+geometría de itinerario. [Ensayo de la vista regional](MAP_RENDERING_QUALITY_TRACKER.md#cartografía-regional-en-itinerarios-largos).
+
 ## Qué falta para usar el mapa original
 
 ### Muestras íntegras del i4 · 03-12-2026

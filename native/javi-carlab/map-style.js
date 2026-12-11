@@ -18,11 +18,12 @@ const roads = {
     local:     { width: [.45, .70, 1.45, 3.45, 5.9, 8.6], min: 14.30, fade: .68, edge: .92, minScale: .34, drivingFade: .36 },
     linked:    { width: [.65, 1.00, 2.10, 4.15, 7.0, 9.8], min: 12.4, fade: .55, edge: 1.02, minScale: .44 },
     collector: { width: [.75, 1.30, 2.75, 5.20, 8.3, 11.6], min: 11.9, fade: .65, edge: 1.23, minScale: .48 },
-    arterial:  { width: [1.0, 1.95, 4.10, 7.20, 11.5, 15.7], min: 10, fade: 0, edge: 1.62 },
-    trunk:     { width: [1.32, 2.58, 5.15, 8.68, 13.85, 18.6], min: 10, fade: 0, edge: 1.80 },
-    highway:   { width: [1.7, 3.25, 6.25, 10.4, 16.8, 22.0], min: 10, fade: 0, edge: 2.0 }
+    arterial:  { width: [1.0, 1.95, 4.10, 7.20, 11.5, 15.7], min: 9, fade: 0, edge: 1.62 },
+    trunk:     { width: [1.32, 2.58, 5.15, 8.68, 13.85, 18.6], min: 7, fade: 0, edge: 1.80 },
+    highway:   { width: [1.7, 3.25, 6.25, 10.4, 16.8, 22.0], min: 7, fade: 0, edge: 2.0 }
 };
 const day = {
+    overviewBackground: '#DDE5E8',
     terrain: { land: '#F0F1E9', urban: '#E8EBE9', industrialCommercial: '#DEE1E7', commercialArea: '#EEE8DA',
         education: '#E8E2ED', healthcare: '#ECDDE1', protected: '#D8E9CC', woodland: '#B3D8B9',
         square: '#DDD9CF', gardenSquare: '#CEE4D1',
@@ -45,6 +46,7 @@ const day = {
     label: { ink: '#344956', muted: '#4C656E', water: '#22546C', halo: '#F4F7F4', route: '#155395', shieldInk: '#FFFFFF' }
 };
 const night = {
+    overviewBackground: '#17232B',
     terrain: { land: '#1E2A2F', urban: '#273542', industrialCommercial: '#343A49', commercialArea: '#3E3A34',
         education: '#393748', healthcare: '#44363D', protected: '#283D36', woodland: '#214638',
         square: '#343D46', gardenSquare: '#2D483F',

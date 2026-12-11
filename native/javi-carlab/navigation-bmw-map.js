@@ -18,6 +18,7 @@ const { Recorder, pack } = require('./vendor/kit_record');
 
 const streetZoom = 18.2;
 const minimumZoom = 10;
+const minimumOverviewZoom = 7;
 const regionalZoom = 11.4;
 const regionalZoomMargin = .18;
 const maximumZoom = 19.2;
@@ -166,7 +167,9 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
             fallback.slice(1).some(kind => parent.verifiedTerrainKinds.has(kind));
         // The worker has verified two full inland masks. Keep the wider
         // cover until the matching class from this tile is available.
-        if (!preserveCover) strip(tile.corners, colors.sea);
+        // A regional member can contain only its own part of the land mask.
+        // The large overview paints water from the actual BMW mesh.
+        if (zoom >= minimumZoom && !preserveCover) strip(tile.corners, colors.sea);
         for (const mesh of layers[i].ground) {
             if (preserveCover && mesh.kind === 'land') continue;
             if (!projection.overlaps(mesh.bounds)) continue;
@@ -339,10 +342,11 @@ function createBmwMap(invalidate, start) {
             level = mapDetailLevel(zoom, level);
             const w = right - left, h = bottom - top;
             regional = zoom < regionalZoom + (regional ? regionalZoomMargin : -regionalZoomMargin);
-            const detailed = tileWindow(centre, null, w, h, zoom, undefined, level);
+            const overview = zoom < minimumZoom;
+            const detailed = tileWindow(centre, null, w, h, zoom, undefined, overview ? 9 : level);
             // Reserve the entire regional window before prefetching the detail.
             const nextTiles = regional ?
-                tileWindow(centre, null, w, h, zoom, undefined, 9).concat(detailed).slice(0, 64) : detailed;
+                tileWindow(centre, null, w, h, zoom, undefined, overview ? 7 : 9).concat(detailed).slice(0, 64) : detailed;
             // The loader caches geographic selections by the identity of this ordered list.
             if (!tiles || nextTiles.length !== tiles.length || nextTiles.some((id, i) => tiles[i] !== id)) {
                 const membership = nextTiles.slice().sort((a, b) => a - b).join(',');
@@ -395,7 +399,7 @@ function createBmwMap(invalidate, start) {
     }
     return {
         update(next, visible, now = Date.now(), widestZoom, showPois = true) {
-            const shown = !!(visible && next && next.zoom >= minimumZoom);
+            const shown = !!(visible && next && next.zoom >= minimumOverviewZoom);
             if (active && !shown) {
                 source.hideView();
                 presentation.select(buildings, false, now);
@@ -405,7 +409,7 @@ function createBmwMap(invalidate, start) {
             else camera = visible ? next : undefined;
         },
         prefetch(next, now) {
-            if (!active && next.zoom >= minimumZoom) prepare(next, now);
+            if (!active && next.zoom >= minimumOverviewZoom) prepare(next, now);
         },
         animating() {
             return active && ready && presentation.moving(!!setModelAlpha);
@@ -440,7 +444,8 @@ function createBmwMap(invalidate, start) {
                     if (groundRecording) groundRecording.reset();
                     else groundRecording = new Recorder(map.x + map.w, map.y + map.h);
                     groundRecording.clip(area.x, area.y, area.w, area.h);
-                    groundRecording.fillRect(area.x, area.y, area.w, area.h, colors.terrain.land);
+                    const background = zoom < minimumZoom ? colors.overviewBackground : colors.terrain.land;
+                    groundRecording.fillRect(area.x, area.y, area.w, area.h, background);
                     const groundTiles = source.terrain(tiles);
                     const terrain = drawMapTerrain(groundRecording, boundedProjection, groundTiles, vegetation(groundTiles),
                         colors.terrain, zoom, terrainScratch);
@@ -519,7 +524,7 @@ function createBmwMap(invalidate, start) {
             const available = active && ready;
             const loading = active && !ready && source.loading();
             const issue = available ? undefined : !camera ? 'Esperando posición GPS del coche' :
-                camera.zoom < minimumZoom ? 'Acerca el mapa para ver la cartografía BMW' :
+                camera.zoom < minimumOverviewZoom ? 'Acerca el mapa para ver la cartografía BMW' :
                     loading ? 'Cargando mapa BMW…' : 'Mapa BMW no disponible en esta zona';
             return { source: 'bmw-local', ready: available, loading, issue };
         },

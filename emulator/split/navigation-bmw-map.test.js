@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const { createBmwMap, streetZoom } = require('../../native/javi-carlab/navigation-bmw-map');
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { drawNavigation } = require('../../native/javi-carlab/navigation-view');
-const { cameraProjection, clipSegment, geo, world } = require('../../native/javi-carlab/navigation-map');
+const { cameraProjection, clipSegment, geo, world, fit } = require('../../native/javi-carlab/navigation-map');
 const { tileId, tileOrigin, tileParents, tileCorners } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { degrees } = require('../../native/javi-carlab/navigation-nds-mesh');
 const { layout } = require('../../native/javi-carlab/aa-view');
@@ -67,6 +67,45 @@ test('the main map requests the whole regional view before its detailed fallback
     deliver(child);
     engine.update({ ...pose, zoom: 12.2 }, true, 1400);
     assert.ok(child.requests.at(-1).keys.every(key => tileOrigin(key).level === 11));
+});
+
+test('a long route overview uses level-seven BMW coverage and falls back without drawing duplicate roads', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const endpoints = [{ latitude: 40.4168, longitude: -3.7038 }, { latitude: 38.8408, longitude: .1057 }];
+    const viewport = require('../../native/javi-carlab/navigation-layout').viewport({ panel: 'route' });
+    const pose = fit(endpoints, viewport);
+    assert.equal(pose.zoom, 7);
+    engine.update(pose, true, 1000);
+    const request = child.requests.at(-1);
+    assert.ok(request, 'the route overview requests BMW cartography below the manual zoom limit');
+    const coarse = request.keys.filter(key => tileOrigin(key).level === 7);
+    const detail = request.keys.filter(key => tileOrigin(key).level === 9);
+    assert.ok(coarse.length && detail.length);
+    assert.ok(request.keys.length <= 64);
+    assert.deepEqual(request.keys.slice(0, coarse.length), coarse);
+    const parent = key => tileParents(key, 7).at(-1);
+    const first = detail[0], second = detail.find(key => parent(key) !== parent(first));
+    assert.ok(second, 'the overview spans more than one coarse map cell');
+    const makeTile = key => {
+        const [nw, , sw, se] = tileCorners(key);
+        const point = [Math.round((nw.latitude + sw.latitude) / 2 * 1e6)];
+        const left = Math.round(sw.longitude * 1e6), right = Math.round(se.longitude * 1e6);
+        const line = ['highway', ...point, left, ...point, right];
+        const land = ['land', Math.round(nw.latitude * 1e6), left, Math.round(sw.latitude * 1e6), left,
+            Math.round(se.latitude * 1e6), right];
+        return [key, [line], [land]];
+    };
+    child.emit('message', { seq: request.seq, version: 'test', tiles: [parent(first), first, second].map(makeTile) });
+    const cv = new Recorder(1960, 520), fill = pack(styles.roadStyles(pose.zoom, styles.day).highway.ink);
+    engine.draw(cv, false);
+    assert.equal(engine.status().ready, true);
+    const words = Array.from(cv.words());
+    assert.equal(words.filter(word => word === fill).length, 2,
+        'the complete coarse road replaces the duplicate, and the uncovered region uses its detailed road');
+    assert.ok(words.includes(pack(styles.day.overviewBackground)));
+    assert.ok(words.includes(pack(styles.day.terrain.land)));
+    assert.ok(!words.includes(pack(styles.day.terrain.sea)), 'a partial land mask does not fill the rest of the overview with sea');
 });
 
 test('zooming in retains the regional carriageway until BMW delivers the full-detail pair', t => {

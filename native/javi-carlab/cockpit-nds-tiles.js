@@ -171,7 +171,7 @@ function bmdGroup(blob, flag) {
 
 function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
     const { level, x, y } = tileOrigin(id);
-    if (!(levels.includes(level) || mainMap && level === 9) || !blob.length) return [];
+    if (!(levels.includes(level) || mainMap && (level === 7 || level === 9)) || !blob.length) return [];
 
     const group = bmdGroup(blob, 0x20);
     if (!group) return [];
@@ -254,7 +254,7 @@ const detailedTerrainKinds = new Set(Object.values(detailedTerrainTypes).concat(
 
 function decodeTerrain(blob, id, landCover, mainMap = false, roads = []) {
     const { level, x, y } = tileOrigin(id);
-    if (!(level === 9 || levels.includes(level)) || !blob.length) return [];
+    if (!(level === 9 || mainMap && level === 7 || levels.includes(level)) || !blob.length) return [];
     const group = bmdGroup(blob, 0x40);
     if (!group) {
         // BMW stores open-water tiles as a line group with ferry legs and no land strips.

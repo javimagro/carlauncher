@@ -391,7 +391,7 @@ comprobar.
 | Criterio | Estado | Evidencia y siguiente comprobación |
 | --- | --- | --- |
 | Proveedor BMW, zoom máximo y marcador | Validado técnicamente | Misma fuente NDS, los límites y el archivo del marcador se comparan con la referencia local. |
-| Red de la vista regional | Verificada en PC con teselas de BMW | Cobertura regional independiente del límite de teselas de detalle. Se conserva respaldo cuando falta la capa regional. Pendiente presentación en la MGU. |
+| Red de la vista regional | Verificada en PC con teselas de BMW | Cobertura regional independiente del límite de teselas de detalle. Las vistas de itinerarios a zoom 7 y 8 leen BMD de nivel 7 con respaldo de nivel 9. Pendiente presentación en la MGU. |
 | Jerarquía, anchos continuos, contornos y cruces al mismo nivel | Implementado | Pruebas sobre anchos y orden de comandos. Comparación de cruces reales en capturas. |
 | Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Las marcas 0x10/0x20 y el nivel de guiado ordenan los cruces. Las bocas con una transición BMW verificable tienen un borde plano. Quedan la presentación en la MGU y las bocas sin correspondencia geométrica confirmada. |
 | Sentidos de circulación | Verificado en PC con muestra regional y contraste municipal | Las flechas siguen la geometría BMW en vista plana e inclinada. Queda validar la representación en la MGU. |
@@ -2517,6 +2517,47 @@ rótulos visibles. Se comprobó el lector final en QEMU Linux y la regresión
 del nombre que se coloca sobre dos fragmentos unidos. El resultado queda
 pendiente de comprobar al pasar de tesela en la unidad. [Formato y límites](NAVEGACION-MGU21.md#fragmentos-que-atraviesan-teselas).
 
+### Cartografía regional en itinerarios largos
+
+El encuadre de itinerario con un área de 542 × 352 píxeles lógicos lleva
+Madrid–Dénia y València–Murcia a zoom 7 y Dénia–Palma a zoom 8. La condición
+anterior activaba el lector a partir de zoom 10 y dejaba vacío el
+fondo. El lector local registra ahora BMD de nivel 7. El mapa principal
+prioriza toda la ventana regional y utiliza datos de nivel 9 donde falta
+cobertura. Se mantienen los límites del ajuste manual y el zoom máximo
+de 19,2. El cuadro sigue con sus niveles propios.
+
+Las pantallas de ensayo se produjeron con el tamaño real de la vista de
+itinerario y los mismos extremos antes y después. Se usó un catálogo
+de ensayo reconstruido a partir de identificadores del miembro BMW
+E19 y se leyó la geometría del miembro original con el lector compilado
+en Windows desde la misma fuente. La tabla cuenta registros recibidos
+durante la lectura progresiva. Los extremos de ensayo solo definen la
+cámara, de modo que estas capturas validan el mapa base.
+
+| Encuadre | Zoom | Celdas BMW nivel 7 | Tramos y superficies recibidos | Respaldo nivel 9 |
+| --- | ---: | ---: | ---: | ---: |
+| València–Murcia | 7 | 14 | 1.121 y 1.342 | 0 celdas |
+| Dénia–Palma | 8 | 12 | 1.121 y 1.306 | 1 celda con 28 tramos y 221 superficies |
+
+Las máscaras regionales del miembro E19 solo identifican la tierra que
+le pertenece. Al pintar de mar su complemento aparecían superficies
+azules tierra adentro. En esta vista se deja neutro lo que carece de
+máscara completa y se dibuja el agua acreditada por los datos BMW.
+La regresión con una tesela hija duplicada y otra de respaldo verifica
+que se pintan las dos vías esperadas y se conserva el fondo neutro.
+
+Se ejecutó la suite de 926 pruebas con
+`node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`
+y se comprobó sintaxis y carga de los módulos instalados modificados
+en Node 8.16.2. `Build-NdsReader.ps1` compiló el lector Linux x86-64
+con NDK 28.2.13676358 y avisos como errores. Se verificaron el
+intérprete `/lib/ld-linux-x86-64.so.2` y los símbolos hasta GLIBC 2.14.
+Fuente SHA-256 `8ab2e37cb860f8258feb33b5b9a976a1798f1629791b1238d411eefd44b6fbb5`.
+Lector SHA-256 `5c7c32f053bd2e070e8c75c867ad07e96f2cfc928b08b8c69d8ecb94bc6126a1`.
+En el i4 queda comprobar el catálogo activo y la continuidad al pasar
+de vista completa a seguimiento en un itinerario largo.
+
 ### Accesos de menor jerarquía
 
 Se compararon los enlaces de guiado BMW con seis ventanas del BTN del IGN.
@@ -2565,10 +2606,25 @@ propio a nombres como `ePEDESTRIAN_ZONE`, `ePARKING` y `eSLIP_ROAD`.
 que el valor crudo dos coincide mayoritariamente con glorietas. No se
 ha demostrado la conversión intermedia. El censo de directorios BMD
 no encontró `0x62`, el atributo de pavimento del lector de Routing.
-`NavigationBasic` contiene un receptor de pavimento BMD, así que queda
-por identificar la clave de su proveedor y comprobar si este producto
-presenta esos valores. La prueba sobre el miembro `NHE19EI9` mantiene las
-categorías que ya están acreditadas. [Organización NDS de atributos](https://nds-association.org/nds-map-attributes-and-conditions/).
+
+La extracción adicional de instrucciones en el mismo `NavigationBasic`
+del 13/11/2026, SHA-256
+`6c58158c13a7d6fe641319a46550b29553209c03572b7c45a52c1be12c8490f5`,
+identificó la llamada de BMD en `0xb776ea` con código de API 4 y el
+receptor tipado `TFlexibleBmdTileAttributesReceiver<PavementType>`
+que comprueba ese código en `0xb5eed1`. En el ELF NDS, `0x130599`
+solicita 4 y `0x168f8b` obtiene el valor y lo traduce en `0x26dd05`.
+En Routing el lector `0x25bcd1` lee cuatro bits para `0x62` y el getter
+`0x237387` comprueba ese identificador. El 4 pertenece a la API BMD y
+su equivalencia con un código de disco BMD sigue por acreditar.
+
+Entre 41.343 bloques de directorio válidos de 7.700 teselas BMD E19
+no se observó ninguno de esos dos códigos. Tampoco apareció `0x62`
+en las capas Routing de guía, nombres o ADAS de ese miembro. El
+control positivo del censo identificó 353 valores de travesía de tipo
+`0x67` BMD en 162 bloques, todos unidos al identificador de una vía de
+clase 1 con el mismo atributo de travesía en la geometría fija. En
+este producto regional se mantienen las clases acreditadas. [Organización NDS de atributos](https://nds-association.org/nds-map-attributes-and-conditions/).
 
 ### Forma de vía en Routing y en BMD
 

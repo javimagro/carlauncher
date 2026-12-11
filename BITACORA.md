@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · fondo cartográfico en itinerarios largos
+
+- El encuadre de Madrid–Dénia y València–Murcia llega a zoom 7, por debajo del antiguo mínimo de lectura. El navegador principal carga ahora red viaria y terreno BMD de nivel 7, con detalle de nivel 9 en zonas donde falta cobertura. Se usan superficies de agua de BMW y un fondo neutro donde la muestra carece de una máscara completa.
+- La regresión reproduce la vista de itinerario y comprueba la prioridad de las teselas regionales, la unión con el respaldo y el fondo de cobertura incompleta. Pasaron 926 pruebas y la sintaxis y carga en Node 8.16.2. El antes y después se revisó en día y noche con los datos BMW de la muestra E19 y un catálogo local de ensayo. Queda la comprobación en el i4. [Encuadres, recuentos y límites](MAP_RENDERING_QUALITY_TRACKER.md#cartografía-regional-en-itinerarios-largos).
+- El examen de los lectores BMW distingue el identificador de la API BMD del atributo de pavimento de Routing. La muestra regional examinada no proporciona valores de pavimento utilizables para diferenciar caminos. [Rastreo y alcance del censo](MAP_RENDERING_QUALITY_TRACKER.md#accesos-de-menor-jerarquía).
+
 ## Mapa principal · flecha de salida con muchos puntos
 
 - La flecha del ramal desaparecía cuando los puntos exportados estaban tan juntos que cada segmento proyectaba menos de 13 píxeles. La posición y orientación se calculan ahora por distancia sobre la curva. La regresión reproduce la misma salida con 4 y 109 posiciones y comprueba el dibujo equivalente.

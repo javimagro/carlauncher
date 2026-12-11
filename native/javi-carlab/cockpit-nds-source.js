@@ -13,7 +13,7 @@ const { readRoutingReply, createRoutingNameSource } = require('./navigation-nds-
 const carMaps = '/mnt/dataro/hddata/nav/database/active';
 const maxBytes = 8 * 1024 * 1024;
 const maxTilesPerRead = 72;
-const levels = [9, 11, 13, 15];
+const levels = [7, 9, 11, 13, 15];
 
 function product(root) {
     const active = fs.readdirSync(root).filter(name => /^AMD_[A-Z0-9_]+$/.test(name) &&

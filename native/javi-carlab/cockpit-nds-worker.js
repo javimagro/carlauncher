@@ -313,7 +313,7 @@ async function refreshRoads(read, request) {
     return { version: result.version, roadTiles, waterNames: read.landmarkNames(waterKeys, result.version), incomplete: result.incomplete };
 }
 
-function regionalFallback(keys, result) {
+function regionalFallback(keys, result, regionalLevel = 9) {
     const covered = new Set();
     if (!result.incomplete) for (const [id, tile] of result.tiles) {
         const sea = tile.terrain.some(mesh => mesh.kind === 'sea');
@@ -322,7 +322,7 @@ function regionalFallback(keys, result) {
         if (sea || land) covered.add(id);
     }
     return keys.filter(id => {
-        const parents = tileParents(id, 9);
+        const parents = tileParents(id, regionalLevel);
         return parents.length > 1 && !covered.has(parents[parents.length - 1]);
     });
 }
@@ -575,12 +575,13 @@ if (require.main === module && typeof process.send === 'function') {
             const viewRoads = request.viewRoads === true;
             const layers = { models: request.models === true && !readingModels,
                 modelCamera: viewRoads ? request.modelCamera : undefined, landCover: request.landCover === true, viewRoads, relief };
+            const regionalLevel = request.keys.some(key => tileOrigin(key).level === 7) ? 7 : 9;
             const regional = viewRoads && !layers.models && !relief ?
-                request.keys.filter(key => tileOrigin(key).level === 9) : [];
+                request.keys.filter(key => tileOrigin(key).level === regionalLevel) : [];
             let result;
             if (regional.length) {
                 result = await read(regional, layers);
-                const detail = regionalFallback(request.keys, result);
+                const detail = regionalFallback(request.keys, result, regionalLevel);
                 if (detail.length) result = await read(regional.concat(detail), layers);
             } else result = await read(request.keys, layers);
             const terrain = request.knownTerrain && request.knownTerrain.version === result.version ? request.knownTerrain : undefined;
