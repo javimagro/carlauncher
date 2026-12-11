@@ -5,6 +5,10 @@
 - El detector daba por reproducido el aviso cuando pidió abrir el reproductor. Una pérdida de foco con el radar como única fuente también podía dejar posteriores avisos en silencio hasta otro cambio del sistema.
 - El gong confirma el vaciado del mezclador. Si la salida falla, el detector permite un reintento acotado mientras el radar sigue delante. El mezclador puede volver a solicitar el foco en el siguiente aviso. El registro acota los mensajes de fallo de foco y del dispositivo.
 
+- El FFmpeg distribuido habilitaba PCM como formato de salida, pero carecía del lector de PCM crudo de 16 bits que usan el radar y la voz del asistente. Se recompiló el binario completo con ese lector y se mantuvo el de Ogg de la radio IP. El mezclador confirma el último bloque solo tras vaciar los datos y mantener abierta la salida. Un cierre sin confirmación se trata como fallo.
+- La [compilación Linux](https://github.com/javimagro/carlauncher/actions/runs/48799829045) convirtió el WAV real del radar mediante FFmpeg y escribió PCM no nulo en un dispositivo ALSA de prueba tras recuperar el foco. También pasaron los escenarios de TDT, radio Ogg y composición de Android Auto. Node 8.16.2 reprodujo y confirmó el gong con un dispositivo simulado.
+- Queda pendiente comprobar el gong por los altavoces del i4 y su prioridad frente a llamada, navegación, radio, TDT y asistente.
+
 ## 2026-12-11 · Volumen, casita y controles de navegación
 
 - Radio IP, TDT, radar y asistente ganan un 30 % de amplitud en el mezclador, con compresión de los picos. Las voces originales de navegación dependen de su volumen propio en iDrive.

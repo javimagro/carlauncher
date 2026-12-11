@@ -188,8 +188,11 @@ test('a closed mixer socket cannot confirm the delivery of a cue', async t => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-drain-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-drain-' + randomUUID() : path.join(folder, 'a.sock');
     const server = net.createServer({ allowHalfOpen: true }, socket => {
-        socket.on('end', () => socket.end());
-        socket.resume();
+        let bytesReceived = 0;
+        socket.on('data', bytes => {
+            bytesReceived += bytes.length;
+            if (bytesReceived === 1 + 4 + block + 4) socket.end();
+        });
         socket.write('ready\n');
     });
     server.listen(address);

@@ -7,7 +7,7 @@ const { sources } = require('./audio-policy');
 
 function createOutlet(mix) {
     const peer = new EventEmitter();
-    let wire, retry, stopped = false, attempts = 0;
+    let wire, retry, stopped = false, draining = false, attempts = 0;
     peer.stdout = new PassThrough();
     peer.stderr = new PassThrough();
     peer.exitCode = null;
@@ -48,7 +48,11 @@ function createOutlet(mix) {
         size.writeUInt32LE(bytes.length, 0);
         return wire.write(Buffer.concat([size, bytes]));
     };
-    peer.stdin.end = () => { if (wire && !wire.destroyed) wire.end(Buffer.alloc(4)); };
+    peer.stdin.end = () => {
+        if (!wire || wire.destroyed || draining) return;
+        draining = true;
+        wire.write(Buffer.alloc(4));
+    };
     connect();
     return peer;
 }
