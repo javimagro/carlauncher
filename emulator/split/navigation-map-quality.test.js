@@ -1160,6 +1160,39 @@ test('BMW scenic POIs distinguish names of beaches, coves and viewpoints within 
         entries.slice(0, 3).map(([name]) => name));
     assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
 });
+test('BMW maritime names separate ports and nautical clubs from ferries and aquatic facilities', () => {
+    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');
+    const entries = [
+        ['Dénia', 14060], ['Port Esportiu Marina Botafoch', 20070], ['Puerto Deportivo Cartagena', 20070],
+        ['Club Nàutic de Dénia', 20070], ['Piscina Coberta Campanar', 20070],
+        ['Cala Moli Beach Club', 20070], ['Puerto de Valencia', 21060]
+    ];
+    const packet = Buffer.concat(entries.map(([name, category], index) => {
+        const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
+        record.writeUInt32LE(index + 1, 0); record.writeUInt32LE(12 + bytes.length, 4);
+        record.writeUInt32LE(category, 8);
+        bytes.copy(record, 20);
+        return record;
+    }));
+    const key = tileId(13, 0, 0), places = decodePois(packet, [key], 'ports.NDS').get(key);
+    const scene = { panel: 'none', camera: { zoom: 17.5 } };
+    assert.deepEqual(markers(scene, places).map(point => [point.glyph, point.categoryLabel]), [
+        ['ferry', 'Terminal de ferris'], ['harbor', 'Puerto o marina'], ['harbor', 'Puerto o marina'],
+        ['harbor', 'Club náutico'], ['water-sport', 'Instalación acuática'], ['water-sport', 'Instalación acuática'],
+        ['landmark', 'Lugar de interés']
+    ]);
+    assert.deepEqual(markers({ ...scene, camera: { zoom: 15.8 } }, places).map(point => point.name),
+        entries.slice(0, 3).map(([name]) => name));
+    assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
+
+    const parking = { id: 'm:parking', category: 11030, name: 'Club Nautico Denia', latitude: 0, longitude: 0 };
+    const placed = placedMarkers(scene, () => [735, 280], [parking, places[3]]);
+    assert.deepEqual(placed.map(p => p.marker.glyph), ['parking', 'harbor']);
+    assert.equal(placed[1].anchorX, 735);
+    assert.ok(Math.abs(placed[1].x - placed[1].anchorX) >= 43);
+});
+
 test('BMW motorway exits retain their original numbers and show one badge per road and exit', () => {
     const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');
@@ -1281,6 +1314,31 @@ test('a visible park shares one title with its nearby BMW landmark and parking a
     drawn.length = 0;
     draw([{ x: 0, y: 0, w: 385, h: 260 }]);
     assert.deepEqual(drawn, [['Aqualandia', 470], ['Aqualandia', 700]]);
+});
+
+test('a nautical club and its parking share one title while distant names remain eligible', t => {
+    const labels = createMapLabels();
+    t.after(() => labels.clear());
+    const cv = new Recorder(850, 430), drawn = [];
+    cv.text = (text, x, y, size, color) => {
+        if (color === day.label.ink || color === day.label.muted) drawn.push(text);
+    };
+    cv.textWidth = text => text.length * 7;
+    const club = { id: 'm:1', glyph: 'harbor', category: 20070, maritime: 'nautical-club', kind: 'poi', priority: 59,
+        ambient: true, latitude: 38.83811, longitude: .11563, name: 'Club Nàutic de Dénia' };
+    const parking = { ...club, id: 'm:2', glyph: 'parking', category: 11030, kind: 'parking', priority: 72,
+        maritime: undefined, longitude: .1159, name: 'Club Nautico Denia' };
+    const other = { ...parking, id: 'm:3', longitude: .118 };
+    const pins = [{ marker: parking, x: 470, y: 120, lifted: false },
+        { marker: club, x: 195, y: 120, lifted: false }, { marker: other, x: 735, y: 260, lifted: false }];
+    const draw = obstacles => labels.draw(cv, [], [], { x: 0, y: 0, w: 850, h: 430 },
+        {}, 17, false, obstacles, pins);
+    draw([]);
+    assert.deepEqual(drawn, ['Club Nàutic de Dénia', 'Club Nautico Denia']);
+    labels.clear();
+    drawn.length = 0;
+    draw([{ x: 0, y: 0, w: 385, h: 340 }]);
+    assert.deepEqual(drawn, ['Club Nautico Denia', 'Club Nautico Denia']);
 });
 
 test('BMW orders an exact grade-separated crossing without reordering adjacent junctions', () => {

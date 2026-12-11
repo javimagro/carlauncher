@@ -162,7 +162,8 @@ function placedMarkers(s, screen, localPois) {
                 !(vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale) &&
                 !placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54);
             if (!clear(x)) {
-                if (!marker.guidedExit && marker.glyph !== 'shopping' && marker.glyph !== 'amusement-park') continue;
+                if (!marker.guidedExit && marker.glyph !== 'shopping' && marker.glyph !== 'amusement-park' &&
+                    marker.glyph !== 'harbor') continue;
                 const offset = siteOffsets.find(dx => clear(anchorX + dx));
                 if (offset === undefined) continue;
                 x += offset;

@@ -19,6 +19,12 @@ function scenicKind(name) {
     if (/^(?:cala|cales|calo|caleta)(?:\s|$)/.test(place)) return 'cove';
 }
 
+function maritimeKind(name) {
+    const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (/^(?:puerto|port|marina|darsena|embarcadero)(?:\s|$)/.test(place)) return 'harbor';
+    if (/^(?:real |reial )?club (?:nautic[oa]?|maritim[oa]?|de mar|de regatas)\b/.test(place)) return 'nautical-club';
+}
+
 function motorwayExit(name) {
     const numbered = /^(.*\S),\s*(\d{1,4}(?:-?[A-Z]{1,3}| (?:NORTE|SUR|ESTE|OESTE))?|(?:NORTE|SUR|ESTE|OESTE)\s*\d{1,4})$/i.exec(name);
     if (numbered) return { name: 'Salida ' + numbered[2] + ' · ' + numbered[1], exitNumber: numbered[2] };
@@ -107,6 +113,8 @@ function decodePois(buffer, keys, member) {
             }
             const scenic = category === 21090 && scenicKind(name);
             if (scenic) point.scenic = scenic;
+            const maritime = category === 20070 && maritimeKind(name);
+            if (maritime) point.maritime = maritime;
             const style = localPoiStyle(point);
             if (style) {
                 point.id = member + ':' + id + ':' + style.type;

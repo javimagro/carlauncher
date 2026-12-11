@@ -101,7 +101,7 @@ const localPoiStyles = {
     20040: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 17.1, priority: 49 },
     20050: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 16.5, priority: 55 },
     20060: { type: 'poi', glyph: 'amusement-park', label: 'Parque de atracciones', min: 15.8, priority: 63 },
-    20070: { type: 'poi', glyph: 'ferry', label: 'Instalación náutica', min: 16.9, priority: 53 },
+    20070: { type: 'poi', glyph: 'water-sport', label: 'Instalación acuática', min: 17.1, priority: 48 },
     21060: { type: 'poi', glyph: 'landmark', label: 'Lugar de interés', min: 16.7, priority: 58 },
     21070: { type: 'poi', glyph: 'landmark', label: 'Museo o colección', min: 16.3, priority: 62 },
     21090: { type: 'poi', glyph: 'info', label: 'Lugar de interés', min: 17.1, priority: 48 }
@@ -111,17 +111,23 @@ const scenicPoiStyles = {
     cove: { type: 'poi', glyph: 'beach', label: 'Cala', min: 15.5, priority: 54 },
     viewpoint: { type: 'poi', glyph: 'viewpoint', label: 'Mirador', min: 15.5, priority: 59 }
 };
+const maritimePoiStyles = {
+    harbor: { type: 'poi', glyph: 'harbor', label: 'Puerto o marina', min: 15.5, priority: 72 },
+    'nautical-club': { type: 'poi', glyph: 'harbor', label: 'Club náutico', min: 16.35, priority: 59 }
+};
 const exitPoi = { type: 'poi', glyph: 'motorway-exit', label: 'Salida de autovía', min: 14.8, priority: 85 };
 const unnamedExitPoi = Object.assign({}, exitPoi, { min: 16.25, priority: 62 });
 function localPoiStyle(point) {
     if (point.category === 219 && typeof point.exitNumber === 'string') return point.exitNumber ? exitPoi : unnamedExitPoi;
-    return (point.category === 21090 && scenicPoiStyles[point.scenic]) || localPoiStyles[point.category];
+    return (point.category === 21090 && scenicPoiStyles[point.scenic]) ||
+        (point.category === 20070 && maritimePoiStyles[point.maritime]) || localPoiStyles[point.category];
 }
 const localPoiColors = {
     chargers: ['#136A4A', '#8FDCB7'], fuel: ['#23665E', '#91D6D0'], parking: ['#2F5782', '#A1CAFA'],
     hospital: ['#98374D', '#F6A9B6'], transport: ['#3E527F', '#B4C7F4'],
     landmark: ['#695438', '#E4C698'], sport: ['#3D6447', '#ABD1AE'], shopping: ['#765333', '#E5C199'],
     beach: ['#216775', '#9CDCE7'], viewpoint: ['#684C80', '#D6BCEB'],
+    harbor: ['#285F83', '#91CDEF'], 'water-sport': ['#216775', '#9CDCE7'],
     'amusement-park': ['#465B35', '#C6D9A7'], 'motorway-exit': ['#275487', '#9DC9F2'], common: ['#42576C', '#B9CCDB']
 };
 function localPoiColor(glyph, dark) {

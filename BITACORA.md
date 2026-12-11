@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Puertos, clubes náuticos y terminales en el navegador principal · rama local
+
+- Los puntos BMW de la categoría `20070` mezclan puertos, clubes, piscinas y otras instalaciones acuáticas. Usaban el icono de ferri. Ahora un ancla distingue los puertos y clubes con nombre explícito. El resto usa un símbolo de agua y las terminales `14060` mantienen el barco.
+- En el club náutico de Dénia, el aparcamiento podía tapar el pin del club. La vista desplaza el símbolo y dibuja su unión a la coordenada original. Ambos pines comparten un título. En Eivissa se verificó la apertura de la ficha desde el pin. [Clasificación y contraste de superficies](MAP_RENDERING_QUALITY_TRACKER.md#puertos-marinas-y-clubes-náuticos).
+
 ## Travesías de ferri y mar abierto en el navegador principal · rama local
 
 - En las comparativas del puerto de Dénia se veían carreteras sobre el agua. BMW codifica los ferris como líneas de la red BMD y también como enlaces de Routing. Ambos lectores reconocen ahora su atributo y el mapa pinta una sola capa marítima discontinua.

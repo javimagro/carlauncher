@@ -273,6 +273,57 @@ presentado en la unidad.
 Pasaron 813 pruebas en los tres grupos del simulador y la comprobación de
 sintaxis y carga en Node 8.16.2 de los ocho módulos instalados modificados.
 
+## Puertos, marinas y clubes náuticos
+
+Se compararon las mallas BMD de niveles 9, 11, 13 y 15 de `NHE19EI9.NDS`
+(Europe JOY 2026-4, mismo hash que la muestra de ferris) con las zonas
+portuarias CORINE 2018 en Dénia, València, Alicante y Cartagena. Se
+comprobó el tipo `0x38` también en el control industrial de Lorca. En el
+nivel 13, entre el 60,8 % y el 87 % de la superficie `0x38` de cada
+ventana coincidía con terreno industrial o comercial CORINE `121`.
+Entre el 0 % y el 2,5 % coincidía con su clase portuaria `123`. Las máscaras
+terrestres BMW ya definen los muelles y la costa del mapa. En esta muestra
+no hay una correspondencia para asignar un color de recinto portuario.
+CORINE es una referencia de ocupación del suelo, con su propia escala y
+fecha. [Nomenclatura CORINE](https://land.copernicus.eu/content/corine-land-cover-nomenclature-guidelines/html/index.html).
+
+La tabla de POI aporta otra distinción. La categoría BMW `20070` contenía
+122 nombres distintos y compartía el mismo icono de categoría `73` entre
+puertos, clubes náuticos, piscinas, balnearios y centros de buceo. La
+lectura de nombres explícitos reconoce 32 puertos, marinas o embarcaderos
+y 31 clubes náuticos. Los 59 nombres restantes se tratan como instalaciones
+acuáticas. Se conserva el texto, el identificador, la categoría nativa
+y la coordenada del punto. La regla se aplica solo a `20070`. Por ejemplo,
+«Puerto de Valencia» en `21060` conserva su condición de lugar de interés.
+Los puntos `14060` son terminales de ferri y conservan el símbolo de barco.
+[Club Náutico de Dénia](https://cndenia.es/) · [Directorio de marinas](https://marinasdeespana.es/).
+
+Los puertos con nombre explícito tienen icono de ancla a partir del
+nivel 15,5, los clubes a partir del 16,35 y las instalaciones genéricas
+usan ondas a partir del 17,1. El pin y el título de un puerto comparten
+la colocación con el sistema de colisiones del mapa. Cuando un pin próximo
+ocupa su espacio, el ancla se puede separar del punto mediante un conector.
+Se reprodujo ese caso con el aparcamiento del club náutico de Dénia.
+Ambos pines siguen operativos y comparten el título si los nombres
+equivalen y sus coordenadas distan 100 m o menos. La ficha de Botafoch y
+el símbolo genérico de la piscina de la Carroja se comprobaron con el
+lector de producción y registros BMW. Las comparativas usan `e86c2f5`
+como base, la misma cámara en cada par y Node 8.16.2.
+
+| Encuadre | Mediana antes → después (ms) | p95 antes → después (ms) | Palabras de órdenes antes → después |
+| --- | ---: | ---: | ---: |
+| Eivissa | 9,19 → 9,34 | 17,17 → 15,88 | 32.904 → 35.236 |
+| Dénia | 2,97 → 3,71 | 8,17 → 8,60 | 17.067 → 17.205 |
+| Cartagena | 4,99 → 4,81 | 8,21 → 9,13 | 31.291 → 32.375 |
+| La Carroja | 1,04 → 1,10 | 2,62 → 2,06 | 4.587 → 4.580 |
+
+Cada lado contiene 72 fotogramas medidos de generación de órdenes en PC.
+Los nuevos pines y rótulos aumentan el volumen de órdenes en hasta un
+7,1 % en las escenas costeras. Pasaron 815 pruebas del simulador y las
+comprobaciones de sintaxis y carga de los cinco módulos modificados con
+Node 8.16.2. La transferencia y la presentación en la MGU quedan por
+comprobar.
+
 ## Seguimiento
 
 | Criterio | Estado | Evidencia y siguiente comprobación |
@@ -281,7 +332,7 @@ sintaxis y carga en Node 8.16.2 de los ocho módulos instalados modificados.
 | Jerarquía, anchos continuos, contornos y cruces al mismo nivel | Implementado | Pruebas sobre anchos y orden de comandos. Comparación de cruces reales en capturas. |
 | Calzadas, pasos elevados y túneles | Verificado visualmente en PC con límites | Las marcas 0x10/0x20 y el nivel de guiado ordenan los cruces. Las bocas con una transición BMW verificable tienen un borde plano. Quedan la presentación en la MGU y las bocas sin correspondencia geométrica confirmada. |
 | Capa ferroviaria | Validado visualmente en PC | La clase 5 se distingue de una calle en Dénia, Lorca y Cartagena. La ventana con ferrocarril conserva las carreteras de su padre. |
-| Ferris y mar abierto | Validado visualmente en PC con muestra regional | Travesías locales y fondo marítimo en los puertos de Dénia y València y junto a Formentera. Faltan una clase propia de recintos portuarios y la presentación en la MGU. |
+| Ferris, mar abierto y puntos portuarios | Validado visualmente en PC con muestra regional | Travesías locales, terminales y anclas distintas para puertos y clubes náuticos. La muestra regional BMD carece de una clase de superficie portuaria verificada. Pendiente presentación en la MGU. |
 | Suelo urbano, vegetación, agua y edificios | Verificado en PC con muestra regional | Se distinguen espacios protegidos, instalaciones de recreo, aeropuertos, canales y agua litoral. Queda validar los usos urbanos mixtos, más tipos de vegetación y la cobertura de edificios. |
 | Plantas de edificios singulares | Validado visualmente en PC | Cuatro tipos BMD verificados con el Catastro y seis encuadres reproducidos con el lector de producción. Pendiente comprobar la cobertura de la cartografía activa en el i4. |
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
