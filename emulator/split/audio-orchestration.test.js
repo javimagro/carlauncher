@@ -880,6 +880,31 @@ test('launcher visibility, native calls and navigation govern audio and the micr
     assert.deepEqual(ui.events.slice(-1), ['microphone closed']);
 });
 
+test('a confirmed native call keeps media and the microphone muted through lost status', async t => {
+    const ui = await launcherAudio(t);
+    ui.confirm();
+    ui.tapMicrophone();
+    ui.providerReady();
+    ui.session.audioInterruptions({ call: true, navigation: false, projectionSpeech: false });
+    assert.deepEqual(ui.events.slice(-2), ['session closed', 'microphone closed']);
+
+    t.mock.timers.tick(2800);
+    assert.equal(ui.policy.snapshot().output, false, 'an expired status cannot end a confirmed call');
+    ui.session.audioInterruptions({ call: null, navigation: false, projectionSpeech: false });
+    assert.equal(ui.policy.snapshot().media, 0);
+    ui.session.audioInterruptions(null);
+    assert.equal(ui.policy.snapshot().radar, false);
+    ui.tapMicrophone();
+    assert.equal(ui.events.filter(event => event === 'connected').length, 1);
+
+    ui.session.audioInterruptions({ call: false, navigation: false, projectionSpeech: false });
+    assert.equal(ui.policy.snapshot().media, 1);
+    assert.equal(ui.policy.snapshot().radar, true);
+    ui.tapMicrophone();
+    ui.providerReady();
+    assert.equal(ui.events.filter(event => event === 'microphone opened').length, 2);
+});
+
 test('native navigation interrupts an active assistant microphone and prevents another capture', async t => {
     const { createAssistant } = require('../../native/javi-carlab/assistant');
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'audio-assistant-'));

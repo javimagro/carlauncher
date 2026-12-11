@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Pérdida del estado de una llamada
+
+- Durante una llamada confirmada, tras 2,5 s sin informes del OAP se descartaba el estado y se habilitaban las fuentes. La prueba reproduce la caducidad, un informe sin estado telefónico y la desconexión del enlace.
+- El motor conserva el último estado telefónico confirmado hasta recibir otra lectura válida. La radio, la TDT, el radar y el micrófono permanecen silenciados durante la pérdida de señal. Al confirmarse el fin de llamada se recuperan los medios y el micrófono queda disponible para otra pulsación.
+
 ## 2026-12-11 · Gong interrumpido antes del siguiente fotograma
 
 - Al entrar una locución o llamada, el mezclador podía cancelar el gong antes de que el detector recibiera el nuevo estado en el siguiente dibujo. El productor podía registrar ese cierre como un fallo de audio y consumir el reintento.
