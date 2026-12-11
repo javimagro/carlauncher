@@ -240,6 +240,11 @@ enlace pertenece a otra tesela del mismo miembro, se consulta su bloque de
 referencias y se utiliza el identificador del enlace propietario. El mapa
 principal agrupa tramos de igual nombre, clase y altura con extremos
 comunes para la colocación. La capa de líneas conserva sus tramos originales.
+Los textos de BMD y Routing comparten la clave del miembro regional y el
+objeto BMW. El cliente conserva hasta 768 textos y 144 asociaciones de
+enlaces propietarios para teselas contiguas del mismo producto. Solo
+consulta los textos ligados a la geometría elegida, descarta respuestas
+de ventanas anteriores y vacía ambas cachés si cambia el producto NDS.
 [Geometría de guiado y validación visual](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
 
 El auxiliar del mapa principal transmite los cruces con niveles BMW

@@ -367,6 +367,7 @@ comprobar.
 | Anchura de la ruta activa | Validado visualmente en PC | AP-7 en Ondara y V-30 en 3D. El borde y el relleno se estrechan con la distancia y la colocación de rótulos usa el grosor del tramo. Pendiente presentación en la MGU. |
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
+| Continuidad de nombres entre ventanas | Reproducida y corregida en PC | La consulta parcial del mismo producto conserva nombres y escudos de vías que siguen en pantalla. El límite de caché y el cambio de producto se comprobaron por separado. Pendiente presentación en la MGU. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
 | Tráfico real y alternativa | Resumen validado en simulador y catálogo, pendiente en el i4 | La tarjeta distingue retención y atasco cuando `Routing2` los comunica para el tramo activo. La asociación de los intervalos al trazado y las geometrías alternativas siguen pendientes. |
 | Continuidad del guiado con avisos incompatibles | Reproducida y corregida en PC | Se descarta el aviso de otra ruta, se conserva la llegada vigente y se espera la geometría correcta al recalcular. Pendiente observación en la MGU. |
@@ -2469,3 +2470,43 @@ callejero. En 160 cuadros por versión con Node 8.16.2, la mediana de
 En Gandía los tiempos fueron 4,46 → 4,58 y 5,96 → 7,04 ms,
 respectivamente. Son mediciones del PC con teselas cargadas. Queda
 verificar la presentación y la lectura de la jerarquía en la MGU.
+
+### Nombres durante una lectura parcial
+
+Cada consulta BMD o Routing sustituía todos los nombres obtenidos por
+esa fuente. El trabajador limita las lecturas a las referencias
+prioritarias de la ventana y puede enviar una respuesta sin nombres
+si la lectura auxiliar falla. El cambio de respuesta borraba rótulos
+de calles cuya geometría seguía visible. El lector comprobaba la
+generación y el producto correctamente, pero el consumidor trataba
+una selección parcial como un callejero completo.
+
+Ambas consultas acceden al mismo objeto BMW mediante la pareja
+miembro regional e identificador. El cliente conserva un máximo de
+768 textos recientes y 144 asociaciones de enlaces propietarios.
+Solo se usan para la geometría elegida en la ventana vigente. La
+llegada de una nueva lectura refresca las entradas que contiene y
+mantiene las otras hasta que se alcance el límite o cambie el
+producto cartográfico. Los objetos con textos o asociaciones sin
+cambios conservan su revisión de etiquetas. Los POI y los nombres
+de lugares mantienen su política de actualización.
+
+En una captura de Ciutat Vella se cargaron las teselas, los nombres
+y los POI con el auxiliar NDS de producción. Después de desplazar la
+cámara 8,5 m hacia el este, la segunda respuesta entregó la geometría
+y los POI. Para reproducir la lectura parcial se omitieron sus
+campos de nombres de carretera de forma controlada. Antes se
+perdían los cinco rótulos visibles. Con el cambio permanecen la
+calle de la Paz, Comedias, Salvá, Poeta Querol y General Palanca
+en día y noche. La prueba conserva también un escudo y el nombre
+de dos tramos unidos de Routing durante una respuesta parcial,
+comprueba que las entradas antiguas caducan al llenar la caché y
+vacía los nombres cuando cambia el producto.
+
+En movimiento sin omitir datos se probaron 18 poses por vista en
+València, Orriols y Dénia. En esos recorridos no se observó pérdida
+de un rótulo visible causada por el reemplazo del lote. La mediana y
+el p95 de generación de órdenes en la vista 2D de València fueron
+6,74 → 6,60 ms y 16,53 → 14,61 ms en el PC con Node 8.16.2. La
+medición no incluye el tiempo de presentación en la MGU. Pasaron
+827 pruebas y se verificó el catálogo de navegación.

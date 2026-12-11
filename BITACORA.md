@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Continuidad de rótulos durante la carga del mapa · rama local
+
+- Una respuesta de nombres del mismo producto podía borrar las vías que omitía aunque siguieran visibles. El navegador principal comparte los textos de BMD y Routing en una caché acotada y conserva las asociaciones de tramos propietarios mientras cambia la ventana.
+- En Ciutat Vella, cinco rótulos se mantienen al reproducir una lectura parcial con la cartografía BMW. Se comprobaron también la expulsión de nombres antiguos y el cambio de producto. Pasaron 827 pruebas y la carga con Node 8.16.2. [Ensayo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-durante-una-lectura-parcial).
+
 ## Jerarquía troncal BMW en el navegador principal · rama local
 
 - El navegador agrupaba los tramos BMD de clase 2 y 3 en el mismo estilo arterial. La clase 2 tiene ahora grosor, contraste y visibilidad de escudo propios entre la autovía y la arterial, respetando la clase que indica BMW en cada tramo.

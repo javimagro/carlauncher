@@ -960,7 +960,24 @@ test('street name replies belong to the requested map window and never replace l
     assert.deepEqual(loader.namedRoads(ids).map(({ text, shield }) => [text, !!shield]), [['Calle nueva', false], ['CV-725', true]]);
     assert.strictEqual(loader.roads(ids)[1], original);
     loader.update(ids, 700, detail(4000));
-    child.emit('message', { seq: requests[2].seq, tiles: packed, version: 'new' });
+    child.emit('message', { seq: requests[2].seq, tiles: packed, version: 'v' });
+    child.emit('message', { seq: requests[2].seq, mapNames: [], roadNames: [[distant.nameKey, 'Otra calle']], version: 'v' });
+    assert.deepEqual(loader.namedRoads(ids).map(road => road.text).sort(), ['CV-725', 'Calle nueva', 'Otra calle']);
+    assert.strictEqual(loader.namedRoads(ids).find(road => road.text === 'CV-725').points, original.points);
+    for (let batch = 0; batch < 6; batch++) {
+        const start = 10000 + batch * 144;
+        const roadNames = Array.from({ length: 144 }, (_, i) => ['member.NDS:' + (start + i), 'Otra ventana']);
+        loader.update(ids, 1050 + batch * 350, detail(6000 + batch * 2000));
+        child.emit('message', { seq: requests.at(-1).seq, tiles: packed, version: 'v' });
+        child.emit('message', { seq: requests.at(-1).seq, mapNames: [], roadNames, version: 'v' });
+    }
+    assert.deepEqual(loader.namedRoads(ids), [], 'old names expire as the cache fills');
+    loader.update(ids, 3150, detail(18000));
+    child.emit('message', { seq: requests.at(-1).seq, tiles: packed, version: 'v' });
+    child.emit('message', { seq: requests.at(-1).seq, mapNames: [], roadNames: [[road.nameKey, 'Calle nueva']], version: 'v' });
+    assert.equal(loader.namedRoads(ids)[0].text, 'Calle nueva');
+    loader.update(ids, 3500, detail(20000));
+    child.emit('message', { seq: requests.at(-1).seq, tiles: packed, version: 'new' });
     assert.deepEqual(loader.namedRoads(ids), []);
 });
 

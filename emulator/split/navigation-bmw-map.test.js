@@ -116,6 +116,12 @@ test('supplemental BMW geometry is optional and a delayed reply cannot replace t
             [39474300, 39474600, 39474900].map((latitude, index) => world({ latitude: latitude / 1e6,
                 longitude: (-379400 + 70 * index) / 1e6 }, 0)));
         loader.update([next], 2000, { viewRoads: true });
+        const adjacent = child.requests.at(-1);
+        child.emit('message', { seq: adjacent.seq, version: 'v1', tiles: [[next, baseline, []]] });
+        child.emit('message', { seq: adjacent.seq, version: 'v1', routingRoads: extra });
+        child.emit('message', { seq: adjacent.seq, version: 'v1', routingNames: [], nameOwners: [] });
+        assert.deepEqual(loader.namedRoads([next]).map(r => [r.text, r.points.length]), [['Calle del ensayo', 3]]);
+        loader.update([first, next], 3000, { viewRoads: true });
         const future = child.requests.at(-1);
         child.emit('message', { seq: future.seq, version: 'v2', tiles: [[next, baseline, []]] });
         child.emit('message', { seq: request.seq, version: 'v1', routingRoads: extra });
