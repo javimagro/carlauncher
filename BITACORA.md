@@ -4,6 +4,7 @@
 
 - Si el auxiliar PCM fallaba durante una respuesta del asistente, el mezclador cerraba la voz y también el transporte de la radio silenciada. La detección del directo para reintentar dependía de que su ganancia fuera mayor que cero.
 - El mezclador conserva el productor en directo durante un fallo recuperable, aunque esté silenciado. Cancela la respuesta interrumpida, respeta la pausa de reintento y reabre con muestras nuevas cuando el programa vuelve a estar habilitado. La regresión reproduce la pérdida del socket y comprueba su recuperación sin reconexión del productor.
+- En `99bdfb9` pasaron 162 pruebas dirigidas en Windows y 39 en Linux. El mezclador cargó con Node 8.16.2. Se verificaron los paquetes locales 0.2.86 y el enlace OAP con donante sintético. Sigue pendiente comprobar la recuperación con la salida real del i4. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48855778524)
 
 ## 2026-12-11 · Retirada de la prueba nativa de TDT sin aviso de fin
 
