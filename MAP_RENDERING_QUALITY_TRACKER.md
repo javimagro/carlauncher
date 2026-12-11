@@ -3310,11 +3310,31 @@ notificación de maniobra proviene del ensayo. La prueba automatizada
 cubre el orden inverso de los extremos, el cambio de ruta, un nudo
 distante y la recepción exclusiva del enlace de entrada.
 
+A intervalos de unos 4 m sobre el enlace `505`, una línea BMD de clase
+`trunk` y nivel 11 se acerca a 58 de las 67 muestras a 5 m o menos. La
+segunda candidata es una línea de clase `highway`, con 28 muestras en
+ese margen. A 2,2 m, las cifras bajan a 32 y 22. En la celda BMD de nivel
+13 disponible solo se recuperaron cursos de agua. La prueba local
+separa la confirmación del ramal activo del problema de reclasificar una
+línea BMD generalizada. El marcador usa la geometría de ruta BMW.
+
 Las comparaciones de Ondara en planta y perspectiva, de día y de noche,
 conservan la misma imagen fuera del área de la flecha. La mediana de la
 grabación sube 28 palabras por fotograma. Los tiempos de dibujo del PC
 variaron durante el replay y no permiten estimar el efecto en la MGU.
 Capturas locales `flecha-ramal-ondara-2D.png` y `flecha-ramal-ondara-3D.png`.
+
+Pasaron 921 de 924 pruebas en la suite general con
+`node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`.
+Las dos pruebas de imágenes pasaron aisladas. La prueba de arranque del
+motor agotó su plazo de 5 s. Al repetir el mismo arranque simulado con
+20 s, la base `b243365` y el candidato `0c3a0fe` llegaron al punto de
+conexión con el renderer simulado en 7,94 s y 6,68 s con Node de PC.
+Pasaron la sintaxis y carga de los módulos cambiados en Node 8.16.2.
+El comprobador de navegación cotejó diez interfaces con el catálogo y
+Store empaquetó los cinco componentes. El ZIP de `0c3a0fe` pasó la
+comparación con los 235 archivos del commit y la carga desde los
+archivos extraídos.
 
 La captura de una salida real sigue pendiente. En el i4 se debe cotejar
 que el siguiente `HIGHWAY_OUT` entregue `exitLink` con extremos válidos
