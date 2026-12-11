@@ -154,8 +154,8 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
   000b. Se leyó el prefijo literal, cuerpo numérico y sufijo cuando corresponde, en una familia
   de registros a tres bits del límite de byte. Se contrastaron 1.271 registros de ese formato
   a través del lector de producción y SQLite, incluidos AP-7, CV-725, A-7, RM-11, N-340a,
-  N-332a y V-30. Los otros 62 objetos usan formas que siguen por interpretar y no producen un
-  escudo. La fuente también incluye roadNumberClassPrefixTable, pero esta forma conserva el
+  N-332a y V-30. El censo posterior de escudos identificó los prefijos compuestos y el texto
+  detrás de metadatos variables. La muestra más reciente se documenta bajo [Referencias regionales](#referencias-regionales). La fuente también incluye roadNumberClassPrefixTable, pero esta forma conserva el
   prefijo del registro. [Estructura pública de referencia](https://data.epo.org/publication-server/rest/v1.2/publication-dates/20120905/patents/EP2495532NWA1/document.pdf#page=11).
 - La clase vial 7 se cotejó por separado. Sigue pendiente identificar categorías específicas para
   senderos, carriles bici y recintos industriales. El guiado conserva su política vigente.
@@ -2387,3 +2387,31 @@ comprobar con la vista principal en seguimiento y una captura de solo
 lectura de la maniobra durante un guiado. El rótulo debe cambiar a la
 instrucción de salida y, si llegan los enlaces o el nudo, debe resaltarse
 la placa de ese acceso y desaparecer la prioridad tras la maniobra.
+### Referencias regionales
+
+Se siguió el atributo 0x90 del grupo BMD hasta 1.311 objetos distintos
+de los niveles 11, 13 y 15 del miembro E19. El lector previo aceptaba 1.251.
+En 59 referencias el formato literal ya reconocido contiene un segundo
+componente del prefijo. La letra se concatena con el cuerpo numérico tal y
+como está almacenada en BMW. Así se obtienen `RM-D17`, `CS-V-6021` y
+`TE-V-6134`. Los criterios de longitud, estructura y terminación del
+registro se conservan. [Catálogo de Murcia](https://www.boe.es/buscar/act.php?id=BOE-A-2011-2210&lang=es&p=20080514&tn=1) · [Catálogo de carreteras de Castellón](https://transparencia.dipcas.es/es/indicador/apoyo-y-servicios-a-los-municipios/2-catlogo-de-carreteras-provinciales) · [Red autorizada de la DGT](https://sede-org.dgt.gob.es/export/sites/dgt/.galleries/movilidad/autorizaciones-especiales-de-circulacion/autorizaciones-complementarias/Redes-genericas-VEX-agricolas.pdf#page=104).
+
+La referencia número 476177 de la ronda sur de Elche guarda el texto
+`EL-20` en la forma 0x0300 común. La cabecera está en el byte 71, detrás
+de sus referencias, y quedaba fuera del límite anterior de 64. El lector
+examina todo el registro válido, de hasta 512 bytes, y sigue exigiendo
+una terminación completa y un resultado unívoco.
+[Identificación de la EL-20 en el Ayuntamiento de Elche](https://www.elche.es/2022/04/el-tramo-urbano-de-la-ronda-sur-pasa-a-ser-de-titularidad-municipal-y-el-ministerio-confirma-que-pronto-mejorara-la-a-7-entre-elche-y-crevillente/).
+
+El censo devuelve ahora las 1.311 referencias y conserva las 1.251
+anteriores. De 49.509 registros de clase 000b entre 69 y 512 bytes,
+la ampliación leyó 132 textos adicionales y conservó los 47.705 textos
+largos que ya interpretaba. En la vista principal se comprobaron
+los escudos EL-20, RM-D19 y CS-V-6021 a idéntica escala en día y noche.
+Sobre 160 cuadros por versión en PC con Node 8.16.2, la mediana al
+preparar órdenes en Elche pasó de 7,20 a 7,52 ms y el p95 de 12,53 a
+14,86 ms en la segunda ejecución. En la primera fueron 4,33 → 4,29 ms
+y 11,43 → 10,13 ms. La variación entre pasadas impide atribuir una
+mejora de rendimiento. Pasaron 826 pruebas y la comprobación del
+catálogo. Queda por observar la presentación en la MGU.

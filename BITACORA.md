@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Escudos con numeración regional en el mapa principal · rama local
+
+- El lector descartaba referencias BMW con un prefijo compuesto o con el texto detrás de cabeceras largas. El mapa recupera 60 referencias distintas en E19, incluidas RM-D19, CS-V-6021 y EL-20. Conserva los 1.251 escudos ya leídos en la muestra.
+- Comparativas de día y noche en Elche, Murcia y Castellón. Pasaron 826 pruebas, la carga con Node 8.16.2 y la comprobación de las diez interfaces. [Formatos de registro y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#referencias-regionales).
+
 ## Canales y acequias en el mapa principal · rama local
 
 - El grupo lineal BMW incluye cauces artificiales que se omitían. Se distinguen del callejero y se recuperan a escala regional, bajo las vías y con una entrada gradual.

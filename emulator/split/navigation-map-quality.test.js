@@ -855,6 +855,10 @@ test('BMD street name references bind through sparse line IDs and drop conflicti
         Buffer.from([1, 0x80, 11, second.length]), second, Buffer.from([0])]);
     assert.equal(roadText(record), 'Carrer Major');
     assert.equal(roadText(record.subarray(0, -2)), undefined);
+    const longHeader = Buffer.alloc(71);
+    longHeader.writeUInt16BE(11);
+    const longRecord = Buffer.concat([longHeader, Buffer.from([3, 0, 22, 5]), Buffer.from('EL-20'), Buffer.from([0])]);
+    assert.equal(roadText(longRecord), 'EL-20');
 });
 
 function numberedRoad(prefix, body, suffix = '') {
@@ -871,6 +875,11 @@ test('the verified NDS road-number format preserves its prefix and optional suff
     assert.equal(roadNumberText(numberedRoad('AP-', '7')), 'AP-7');
     assert.equal(roadNumberText(numberedRoad('N-', '340', 'a')), 'N-340a');
     assert.equal(roadNumberText(numberedRoad('RM-', '11')), 'RM-11');
+    assert.equal(roadNumberText(numberedRoad('RM-D', '17')), 'RM-D17');
+    assert.equal(roadNumberText(numberedRoad('CS-V-', '6021')), 'CS-V-6021');
+    assert.equal(roadNumberText(numberedRoad('TE-V-', '6134')), 'TE-V-6134');
+    assert.equal(roadNumberText(numberedRoad('RM--D', '17')), undefined);
+    assert.equal(roadNumberText(numberedRoad('RM.D', '17')), undefined);
     assert.equal(roadNumberText(numberedRoad('RM-', '11', '?')), undefined);
     const record = numberedRoad('CV-', '725');
     record[record.length - 1] = 128;

@@ -104,9 +104,10 @@ function createMapNameSource(run) {
 }
 
 function roadText(blob) {
-    if (blob.length < 24 || blob.readUInt16BE(0) !== 11 || blob[blob.length - 1] !== 0) return;
+    if (blob.length < 24 || blob.length > 512 || blob.readUInt16BE(0) !== 11 || blob[blob.length - 1] !== 0) return;
     let text;
-    for (let at = 14; at < Math.min(64, blob.length - 4); at++) {
+    // The metadata preceding the text varies with the referenced links.
+    for (let at = 14; at < blob.length - 4; at++) {
         const first = blob[at], second = blob[at + 1], language = blob[at + 2], length = blob[at + 3];
         const multi = first === 0x50 && second === 0x30;
         if (!multi && !(second === 0 && (first === 3 || first === 0x30))) continue;
@@ -127,7 +128,8 @@ function roadText(blob) {
 function roadNumberText(blob) {
     if (blob.length < 24 || blob.readUInt16BE(0) !== 11 || blob[blob.length - 1] !== 0) return;
     // The verified ROAD_NUMBER records carry a literal prefix and digit body
-    // starting three bits into the byte, with an optional length-prefixed suffix.
+    // starting three bits into the byte. A regional prefix can include a second
+    // component (RM-D, CS-V-), independent of any suffix after the digits.
     const start = Math.max(12, blob.length - 28), data = Buffer.allocUnsafe(blob.length - start);
     for (let i = start; i < blob.length; i++) data[i - start] = (blob[i] << 3) | (blob[i + 1] >>> 5);
     let number;
@@ -136,7 +138,7 @@ function roadNumberText(blob) {
         const layout = flags & ~2;
         if ((layout !== 0x0c && layout !== 0xb4) || data[at - 2] !== 0 || length < 2 || length > 6) continue;
         const prefix = data.toString('latin1', at + 1, end);
-        if (!/^[A-Za-z0-9]{1,5}-$/.test(prefix)) continue;
+        if (!/^[A-Za-z0-9]{1,5}-(?:[A-Z]-?)?$/.test(prefix)) continue;
         const digits = data[end], afterBody = end + 1 + digits;
         if (digits < 1 || digits > 5 || afterBody > data.length - 2) continue;
         const body = data.toString('latin1', end + 1, afterBody);
