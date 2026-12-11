@@ -19,6 +19,23 @@ const palettes = {
 const center = { align: 'center' };
 const roadFont = { align: 'center', font: 'bold' };
 const loadingBounds = { x: map.x, y: map.y, w: map.w, h: map.h };
+const compassButton = { id: 'orientation', x: map.x + map.w - 61, y: map.y + 11, w: 48, h: 48 };
+const compassGlass = {
+    day: { face: [[0, [243, 250, 254, 228]], [.48, [224, 235, 244, 202]], [1, [183, 200, 217, 220]]],
+        edge: [70, 96, 123, 123] },
+    night: { face: [[0, [84, 105, 125, 225]], [.48, [54, 72, 90, 208]], [1, [25, 39, 55, 224]]],
+        edge: [173, 194, 215, 143] }
+};
+const compassNorth = {
+    bevel: ['#FFAAA0', '#FF7871', '#801927'],
+    light: ['#FF8A7B', '#FC4C48', '#BD2334'],
+    shade: ['#FF776E', '#BE2637', '#891929']
+};
+const compassSouth = {
+    bevel: ['#F8FDFF', '#DAE6F0', '#4E6177'],
+    light: ['#F7FBFF', '#EAF2F9', '#A9BACB'],
+    shade: ['#E1ECF5', '#A5B6C8', '#667C92']
+};
 function currentRoadLabel(cv, road, car, markerScale, traffic) {
     const [x, y] = car, height = 33, pad = 13, font = 19, eta = layout.eta();
     const bottom = map.y + map.h - height - 10;
@@ -104,16 +121,28 @@ function marker(cv, point, charging, colors) {
         cv.polyline([[x + 1, y - 9], [x - 5, y + 1], [x + 1, y + 1], [x - 1, y + 9], [x + 6, y - 2], [x, y - 2]], 3, colors.charge);
     } else cv.roundRect(x - 6, y - 6, 12, 12, 6, colors.route);
 }
-function compass(cv, bearing, p, night) {
-    const x = map.x + map.w - 37, y = map.y + 35;
+function compass(cv, bearing, night) {
+    const { x, y, w, h } = compassButton, radius = w / 2;
+    const cx = x + radius, cy = y + radius;
+    const glass = night ? compassGlass.night : compassGlass.day;
+    cv.circle(cx, cy + 3, radius + 3, [0, 0, 0, 13]);
+    cv.circle(cx, cy + 2.5, radius + 1.5, [0, 0, 0, 24]);
+    cv.circle(cx, cy + 2, radius, [0, 0, 0, 35]);
+    cv.card(x, y, w, h, radius, glass.face);
+    cv.strokeRoundRect(x, y, w, h, radius, 1, glass.edge);
+
     const angle = -bearing * Math.PI / 180;
     const cos = Math.cos(angle), sin = Math.sin(angle);
-    const rotate = (dx, dy) => [x + dx * cos - dy * sin, y + dx * sin + dy * cos];
-    const left = rotate(-6, 0), right = rotate(6, 0);
-    cv.circle(x, y, 22, p.line);
-    cv.circle(x, y, 21, p.surface);
-    cv.triangle([rotate(0, 14), left, right], p.secondary);
-    cv.triangle([rotate(0, -14), right, left], night ? '#FF5966' : '#C52B42');
+    const rotate = (dx, dy) => [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
+    for (const [direction, metal] of [[-1, compassNorth], [1, compassSouth]]) {
+        const outline = [rotate(0, 18 * direction), rotate(-4.25, direction), rotate(4.25, direction)];
+        const tip = rotate(0, 16.4 * direction), ridge = rotate(0, 1.65 * direction);
+        const left = rotate(-3.4, 1.65 * direction), right = rotate(3.4, 1.65 * direction);
+        cv.triangle(outline.map(([px, py]) => [px + .55, py + .65]), [0, 0, 0, 82]);
+        cv.triangle(outline, ...metal.bevel);
+        cv.triangle([tip, left, ridge], ...metal.light);
+        cv.triangle([tip, ridge, right], ...metal.shade);
+    }
 }
 
 function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
@@ -216,9 +245,10 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
             cv.roundRect(x, y, w, h, 9, p.surface);
             cv.text(label, x + w / 2, y + 23, font, p.text, roadFont);
         }
-        if (s.camera && Number.isFinite(s.camera.bearing) && (waiting === undefined || showingRoute))
-            compass(cv, s.camera.bearing, p, night);
+        const hasCompass = s.camera && Number.isFinite(s.camera.bearing) && (waiting === undefined || showingRoute);
+        if (hasCompass) compass(cv, s.camera.bearing, night);
         panels.paintControls(cv, ui, nav, now);
+        if (hasCompass && s.panel === 'none') s.buttons.push(compassButton);
         return;
     }
     const colors = palettes[nav.theme === 'day' ? 'day' : 'night'];

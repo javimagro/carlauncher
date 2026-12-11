@@ -69,9 +69,10 @@ async function main() {
         ui.update(nav, vehicle, true);
         let reference;
         const energyReferences = new Map();
+        const compass = ['brujula-dia', 'brujula-noche', 'brujula-noche-giro'];
         const settings = ['ajustes', 'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'ajustes-poi-noche', 'ajustes-poi-final',
-            'asistente', 'asistente-voces-noche', 'asistente-clave', 'guardados', 'aviso', 'brujula'];
-        const scenarios = process.argv.includes('--settings') ? settings : ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
+            'asistente', 'asistente-voces-noche', 'asistente-clave', 'guardados', 'aviso', ...compass];
+        const scenarios = process.argv.includes('--compass') ? compass : process.argv.includes('--settings') ? settings : ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
             'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'voz-activa', 'voz-silenciada', 'guiado-noche',
             'guiado-sin-bateria', 'guiado-fluido-prueba', 'guiado-fluido-prueba-noche', 'guiado-trafico-prueba', 'guiado-retencion-prueba', 'guiado-atasco-prueba-noche', 'guiado-corte-prueba-noche',
             'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-retencion', 'radar-bmw-retencion-noche',
@@ -156,7 +157,7 @@ async function main() {
                     ui.state.pointCard = { point: chosen, page: 0, detail: { status: 'ready', details: labels } };
                 }
             }
-            if (scenario.indexOf('ensayo-flecha') === 0 || scenario.indexOf('radar-') === 0) {
+            if (compass.includes(scenario) || scenario.indexOf('ensayo-flecha') === 0 || scenario.indexOf('radar-') === 0) {
                 // Representative geometry for visual regression, never used in the installed app.
                 const night = ui.state.theme === 'night', { map } = require('../native/javi-carlab/drivehub-state');
                 ui.tiles.status = () => ({ ready: true });
@@ -165,6 +166,13 @@ async function main() {
                     const centerX = 553, lane = night ? '#8B9399' : '#FFFCF0', edge = night ? '#283746' : '#C4BCA8';
                     for (const [a, b] of [[[centerX - 74, 8], [centerX + 74, map.h]], [[90, 360], [934, 168]], [[410, 10], [710, 495]]]) {
                         cv.polyline([a, b], 18, edge); cv.polyline([a, b], 13, lane);
+                    }
+                    if (compass.includes(scenario)) {
+                        const crossing = [[map.x + map.w - 141, map.y + 2], [map.x + map.w + 8, map.y + 54]];
+                        cv.clip(map.x, map.y, map.w, map.h);
+                        cv.polyline(crossing, 15, edge);
+                        cv.polyline(crossing, 11, lane);
+                        cv.noclip();
                     }
                 };
                 if (scenario.indexOf('radar-') === 0) data.roadAlert = { kind: 'fixed_speed_camera', limit: 90, speed: night ? 94 : 82, metres: 320, speeding: night };
@@ -212,10 +220,7 @@ async function main() {
                 };
             }
             ui.state.nav = nav; ui.syncCamera(true);
-            if (scenario === 'brujula') {
-                ui.tiles.status = () => ({ ready: true });
-                ui.state.camera.bearing = 45;
-            }
+            if (compass.includes(scenario)) ui.state.camera.bearing = scenario.endsWith('-giro') ? 45 : 0;
             const cv = new Recorder(width, height), surface = new Canvas(width, height);
             drawHome(cv, { selected: 0, article: 0 }, 0, data, art, 1000); play(cv.words(), surface);
             if (!reference) reference = new Uint8Array(surface.d);
