@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Audio al perder la capa del renderer
+
+- El micrófono podía abrir la conexión durante el inicio de la capa, antes de confirmar que estaba visible. Al recibir `CLOSED`, el temporizador dejaba de dibujar mientras se consultaba el contexto y el audio podía seguir habilitado hasta 850 ms.
+- La pérdida de confirmación silencia el mezclador y cierra la captura en el propio evento. La voz solo se habilita con la capa confirmada y requiere otra pulsación cuando vuelve. La espera del contexto sigue disponible para recobrar la superficie.
+- Los ensayos recorren el botón real del micrófono, la confirmación del renderer, una llamada sin superposición, la atenuación por voz nativa, `CLOSED` y la vuelta a la capa. Queda verificar la transición con el renderer y el audio del i4.
+
 ## 2026-12-11 · Aplazamiento del radar hasta la salida ALSA
 
 - La prueba integrada emite estados de voz BMW y Android Auto por el observador, usa un tramo y un radar sintéticos y comprueba la salida con el WAV incluido, FFmpeg y el auxiliar ALSA empaquetados.

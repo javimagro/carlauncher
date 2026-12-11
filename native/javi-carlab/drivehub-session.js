@@ -199,6 +199,12 @@ module.exports = function createSession(gpu, options) {
         cockpitFocusSent = false;
     }
 
+    function hideAudio() {
+        assistant.setVisible(false);
+        if (options.audioPolicy) options.audioPolicy.update({ visible: false });
+        if (tdt.nativeSamplePlaying()) tdt.back();
+    }
+
     function present() {
         if (!area) return;
         if (shown) frame(Date.now());
@@ -224,7 +230,7 @@ module.exports = function createSession(gpu, options) {
         data.vehicleDisplay = vehicleDisplay.readings(vehicle);
         if (shown && onScreen) provider.refresh(now, vehicle.location, newsVisible,
             weatherVisible || !!(cockpit && cockpit.visible()) || navigationUi.state.panel.indexOf('assistant') === 0);
-        assistant.setVisible(shown && onScreen && !data.diagnostics && aa.state.source === 'bmw');
+        assistant.setVisible(shown && onScreen && confirmedOnScreen && !data.diagnostics && aa.state.source === 'bmw');
         aa.update(shown && onScreen && confirmedOnScreen && touchAvailable && !!area,
             data.diagnostics || (screenPending && !screenChosen), !!(touchRecovery || nativeCoverTimeout));
         navigationUi.update(data.navigation, vehicle, shown && onScreen && !data.diagnostics && aa.state.source === 'bmw', now);
@@ -256,6 +262,7 @@ module.exports = function createSession(gpu, options) {
         area = target;
         onScreen = true;
         confirmedOnScreen = false;
+        hideAudio();
         touchAvailable = !!info.touch;
         reportScreen();
         if (player) player.ready(info);
@@ -323,9 +330,9 @@ module.exports = function createSession(gpu, options) {
         data.roadAlert = null;
         roadAlerts.suspend();
         data.radarMotion.reset(); data.menuMotion.reset();
-        assistant.setVisible(false);
-        provider.suspend(cockpit && cockpit.visible());
         confirmedOnScreen = false;
+        hideAudio();
+        provider.suspend(cockpit && cockpit.visible());
         mapGesture = null;
         aa.update(false, data.diagnostics, !!(touchRecovery || nativeCoverTimeout));
         navigationUi.reset(exiting);
@@ -333,7 +340,6 @@ module.exports = function createSession(gpu, options) {
         reportScreen(reason);
         panel.resetInput();
         radio.update(Date.now(), false);
-        if (options.audioPolicy) options.audioPolicy.update({ visible: false });
         tdt.update(Date.now(), false);
         photos.prune();
     }
@@ -375,6 +381,7 @@ module.exports = function createSession(gpu, options) {
             hidden(dismissedByTouch ? 'outside-touch-timeout' : 'renderer-hidden');
         }, 850);
         onScreen = confirmedOnScreen = false;
+        hideAudio();
         roadAlerts.suspend();
         data.radarMotion.reset(); data.menuMotion.reset();
         data.roadAlert = null;
@@ -438,7 +445,7 @@ module.exports = function createSession(gpu, options) {
         if (!tdtSelected) tdt.update(now, false);
         radio.update(now, onScreen && radioX < viewport.x + viewport.w && radioX + radioCard.w > viewport.x,
             onScreen && confirmedOnScreen && !tdtSelected);
-        if (tdtSelected) tdt.update(now, onScreen);
+        if (tdtSelected) tdt.update(now, confirmedOnScreen);
         if (tdtSelected && waitingForVideo(tdt.state.playback) && now - lastFrame >= 66) dirty = true;
         const newsLoading = onScreen && cards[panel.state.selected].id === 'news' && data.photoStatus === 'loading';
         const voiceIndicator = onScreen && !data.diagnostics && navigationUi.state.panel === 'none' && assistant.state.indicator;

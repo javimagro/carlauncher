@@ -736,6 +736,67 @@ test('native read-only observer derives calls and selected navigation sources, a
     assert.equal(messages.length, last);
 });
 
+async function launcherAudio(t) {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+    const createSession = require('../../native/javi-carlab/drivehub-session');
+    const { createConfig } = require('../../native/javi-carlab/assistant-config');
+    const { toolbar } = require('../../native/javi-carlab/navigation-layout');
+    const config = createConfig();
+    await config.update({ key: 'test_audio_session_only_never_sent' });
+    const gpu = Object.assign(new EventEmitter(), { place() {}, claim() {}, frame() {}, show() {}, close() {} });
+    const policy = createAudioPolicy(() => {}), events = [];
+    let receive;
+    const session = createSession(gpu, { config, area: () => ({ scale: 1 }), fixture: { news: [] }, audioPolicy: policy,
+        assistantAudio: { capture: {}, playback: {} },
+        assistantConnect(credentials, emit) { events.push('connected'); receive = emit; return { send() {}, close() { events.push('session closed'); } }; },
+        assistantAudioFactory() { return { listen() { events.push('microphone opened'); }, close() { events.push('microphone closed'); } }; }
+    });
+    t.after(() => session.close());
+    await Promise.resolve();
+    gpu.emit('ready', {}, { touch: true });
+    session.show(true);
+    function tapMicrophone() {
+        const { x, y, size, step } = toolbar(false);
+        for (const phase of ['down', 'up']) gpu.emit('touch', phase, x + size / 2, y + 5 * step + size / 2);
+    }
+    function confirm() { gpu.emit('state', { onScreen: true }); t.mock.timers.tick(40); }
+    return { gpu, session, policy, events, confirm, tapMicrophone, providerReady: () => receive({ type: 'ready' }) };
+}
+
+test('the map microphone waits for the renderer to confirm the visible layer', async t => {
+    const ui = await launcherAudio(t);
+    ui.tapMicrophone();
+    assert.deepEqual(ui.events, []);
+    ui.confirm();
+    ui.tapMicrophone();
+    assert.deepEqual(ui.events, ['connected']);
+});
+
+test('launcher visibility, native calls and navigation govern audio and the microphone', async t => {
+    const ui = await launcherAudio(t);
+    ui.confirm();
+    assert.equal(ui.policy.snapshot().media, 1);
+    ui.tapMicrophone(); ui.providerReady();
+    assert.equal(ui.policy.snapshot().media, 0);
+    assert.deepEqual(ui.events.slice(-1), ['microphone opened']);
+
+    ui.session.audioInterruptions({ call: true, navigation: false, projectionSpeech: false });
+    assert.equal(ui.policy.snapshot().output, false);
+    assert.deepEqual(ui.events.slice(-2), ['session closed', 'microphone closed']);
+    ui.session.audioInterruptions({ call: false, navigation: true, projectionSpeech: false });
+    assert.equal(ui.policy.snapshot().media, 0.25);
+    assert.equal(ui.policy.snapshot().radar, false);
+    ui.session.audioInterruptions({ call: false, navigation: false, projectionSpeech: false });
+    ui.tapMicrophone(); ui.providerReady();
+
+    ui.gpu.emit('closed');
+    assert.equal(ui.policy.snapshot().output, false, 'CLOSED silences the output before querying the layer again');
+    assert.deepEqual(ui.events.slice(-2), ['session closed', 'microphone closed']);
+    ui.confirm();
+    assert.equal(ui.policy.snapshot().media, 1);
+    assert.deepEqual(ui.events.slice(-1), ['microphone closed']);
+});
+
 test('native navigation interrupts an active assistant microphone and prevents another capture', async t => {
     const { createAssistant } = require('../../native/javi-carlab/assistant');
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'audio-assistant-'));
