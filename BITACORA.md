@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Silencio con ruido de fondo durante la escucha
+
+- El nivel PCM podía reiniciar la espera de diez segundos aunque el proveedor no hubiera señalado voz. Se reproduce con ambos proveedores simulados mediante bloques que superaban el umbral anterior.
+- La escucha sigue enviando PCM y usa las señales de actividad del proveedor para conservar la sesión mientras el usuario habla. La comprobación de conversación larga conserva 36 segundos de entrada con voz detectada por el proveedor. En ausencia de detección, la sesión termina al cumplir los diez segundos. [Detección de voz de OpenAI](https://developers.openai.com/api/docs/guides/realtime-vad) y [eventos de Gemini Live](https://aistudio.google.com/api-reference/live#VoiceActivity)
+
 ## 2026-12-11 · Confirmación de posición antes del gong de radar
 
 - Si terminaba una locución con una posición nueva pendiente del detector, el gong podía salir en el mismo fotograma usando la detección anterior. El detector podía confirmar después que el radar ya quedaba atrás.

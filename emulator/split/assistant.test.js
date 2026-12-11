@@ -51,7 +51,7 @@ test('the map microphone keeps one live conversation through long speech, interr
     receive({ type: 'ready' }); assert.equal(assistant.state.indicator, 'listening');
     receive({ type: 'speech-start' });
     for (let i = 0; i < 9; i++) {
-        advance(4000); audioEvent({ type: 'capture', data: 'AAAA', speaking: true });
+        advance(4000); audioEvent({ type: 'capture', data: 'AAAA', speaking: false });
     }
     assert.equal(assistant.state.indicator, 'listening');
     assert.equal(sent.filter(event => event.op === 'pcm').length, 9);
@@ -88,6 +88,36 @@ test('the map microphone keeps one live conversation through long speech, interr
     assert(!assistant.state.message.includes(fakeKey));
     await assistant.configure({ voice: 'cedar' }); assert.equal(assistant.state.message, '');
 });
+
+for (const provider of ['openai', 'gemini']) {
+    test(provider + ' closes after ten seconds without detected speech even with microphone data', async t => {
+        t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+        const config = createConfig();
+        await config.update({ provider, key: fakeKey });
+        let receive, microphone, shutdowns = 0, forwarded = 0;
+        const assistant = createAssistant({ config, assistantNow: Date.now, assistantAudio: { capture: {}, playback: {} },
+            assistantConnect(credentials, emit) {
+                receive = emit;
+                return { send(message) { if (message.op === 'pcm') forwarded++; }, close() { shutdowns++; } };
+            },
+            assistantAudioFactory(options, emit) { microphone = emit; return { listen() {}, close() {} }; }
+        }, () => {});
+        t.after(() => assistant.close());
+        await assistant.ready;
+        assistant.setVisible(true);
+        assert(assistant.toggleVoice());
+        receive({ type: 'ready' });
+        for (let i = 0; i < 9; i++) {
+            t.mock.timers.tick(1000);
+            microphone({ type: 'capture', data: 'AQEB', speaking: true });
+        }
+        assert.equal(forwarded, 9);
+        assert.equal(assistant.state.indicator, 'listening');
+        t.mock.timers.tick(1000);
+        assert.equal(shutdowns, 1);
+        assert.equal(assistant.state.status, 'idle');
+    });
+}
 
 test('a new conversation waits for microphone release and a call cancels the pending capture', async t => {
     const config = createConfig();

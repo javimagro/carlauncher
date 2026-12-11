@@ -114,10 +114,8 @@ function createAudio(options, emit, dependencies) {
                 // Both IPC peers accept at most 64,000 base64 characters (48 kB PCM16).
                 for (let offset = 0; offset < length; offset += 48000) {
                     const part = buffer.slice(offset, Math.min(offset + 48000, length));
-                    let square = 0, samples = 0;
-                    for (let i = 0; i + 1 < part.length; i += 16) { square += part.readInt16LE(i) ** 2; samples++; }
                     captureBytes += part.length;
-                    emit({ type: 'capture', data: part.toString('base64'), speaking: samples > 0 && square / samples > 90000 });
+                    emit({ type: 'capture', data: part.toString('base64') });
                 }
             });
         },

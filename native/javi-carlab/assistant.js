@@ -204,7 +204,7 @@ function createAssistant(options, execute, invalidate) {
             if (event.type === 'capture') {
                 if (!client || !voiceSession) return;
                 client.send({ op: 'pcm', data: event.data });
-                if (state.status === 'listening' && (event.speaking || userSpeaking)) speechAt = now();
+                if (state.status === 'listening' && userSpeaking) speechAt = now();
                 return;
             }
             if (event.type === 'capture-end') { if (voiceSession) fail('MICROPHONE'); return; }
