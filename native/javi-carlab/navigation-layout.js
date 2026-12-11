@@ -26,7 +26,6 @@ const settingsItems = [
     { title: 'Tema', ids: ['theme'] },
     { title: 'Mínimo al destino', ids: ['arrival-down', 'arrival-up'] },
     { title: 'Filtros de cargadores', gap: 24, height: 32 },
-    { title: 'Potencia mínima', caption: true, height: 24 },
     ...powerRows.map(ids => ({ ids, power: true, height: 42 })),
     { title: 'Asistente', ids: ['assistant:settings'], gap: 24 },
     { title: 'Puntos de interés', gap: 24, height: 32 },

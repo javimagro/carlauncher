@@ -37,7 +37,7 @@ const halfKnobRange = Math.floor(knobRange / 2);
 const dailyChart = { x: 36, y: 281, w: wide - 57, h: viewport.h - 315 };
 const extraHeight = viewport.h - 468;
 const weatherForecastWidth = 348;
-const weatherForecast = { x: wide - weatherForecastWidth - 6, y: 190 + Math.round(extraHeight * 0.45),
+const weatherForecast = { x: wide - weatherForecastWidth - 16, y: 190 + Math.round(extraHeight * 0.45),
     w: weatherForecastWidth, h: 166 + Math.round(extraHeight * 0.34) };
 const forecastDuration = 260;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));

@@ -174,7 +174,7 @@ test('tapping only the visible forecast slides the days in from above and return
     assert.equal(columnText.length, 6);
     for (let index = 0; index < columnText.length; index += 2)
         assert.deepEqual(columnText[index], { x: columnText[index + 1].x, align: 'center' });
-    assert.equal(weatherX + cards[2].w - columnText.at(-1).x, 64);
+    assert.equal(weatherX + cards[2].w - columnText.at(-1).x, 74);
     tap(weatherX + 8);
     tap(x, false);
     assert.equal(drive.state.weatherForecastDays, false);
