@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Verificación conjunta de audio
+
+- En la revisión `5a2e31e`, las 20 pruebas de Linux pasaron con el mezclador, FFmpeg y el auxiliar ALSA empaquetados. Incluyen llamadas, voz de navegación BMW y Android Auto, radar aplazado, recuperación del mezclador y control del micrófono. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48817668169)
+- En Windows, `node --test --test-timeout=30000 --test-concurrency=1 emulator/split/*.test.js` dio 881 aprobadas, tres omitidas y un fallo por el límite interno de cinco segundos del subproceso que carga el Motor antes de conectarse al renderer. La repetición de ese caso con un margen de 25 segundos pasó y midió 2,9 segundos de carga de módulos y 4,7 segundos para el subproceso en esa pasada.
+- Se cotejaron los paquetes OAP y Motor 0.2.85 con los ficheros de la revisión. Node 8.16.2 cargó los módulos de audio y comprobó el código enlazado con donante sintético. Las pruebas por altavoces y con el micrófono del i4 siguen pendientes. [Escenarios y criterios](AUDIO-MGU21.md#comprobar-y-revertir)
+
 ## 2026-12-11 · Audio al perder la capa del renderer
 
 - El micrófono podía abrir la conexión durante el inicio de la capa, antes de confirmar que estaba visible. Al recibir `CLOSED`, el temporizador dejaba de dibujar mientras se consultaba el contexto y el audio podía seguir habilitado hasta 850 ms.

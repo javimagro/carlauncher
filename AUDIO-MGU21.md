@@ -37,6 +37,16 @@ Instala la app BMWLauncher y su Motor de la misma revisión para disponer de la 
 node --test --test-concurrency=1 emulator/split/audio-orchestration.test.js emulator/split/road-alerts.test.js emulator/split/assistant.test.js emulator/split/radio.test.js emulator/split/tdtworld.test.js emulator/split/aa-oap-visibility.test.js
 ```
 
-La prueba física debe cubrir una llamada sin abrir la pantalla de teléfono, instrucciones consecutivas, radar durante instrucciones de BMW y Android Auto, micrófono del asistente con radio o TV en reproducción y retorno de las interrupciones. Comprueba en particular que las rutas de locución se abren y se cierran alrededor de la voz real, la sincronía de TDT y el retorno del volumen. Para revertir, reinstala BMWLauncher y su Motor gráfico de la versión anterior como pareja.
+| Situación | Verificación local | Comprobación pendiente en el i4 |
+| --- | --- | --- |
+| Llamada con Radio o TDT en directo | El estado de llamada cierra el micrófono y corta la entrega PCM. El mezclador que se reinicia durante la llamada mantiene el silencio. | Confirmar que se aplica también con la pantalla del teléfono cerrada y que los medios recuperan su volumen al colgar. |
+| Instrucción BMW o Android Auto | La salida ALSA de prueba recibe la TDT al 25 % de amplitud con locución simulada. La política distingue la voz de Android Auto de su música. | Comprobar que la atenuación empieza y termina con la voz audible y que la TDT conserva la sincronía al recuperar el nivel. |
+| Radar durante una instrucción | Un tramo sintético confirma el aviso visual, retiene el WAV y lo entrega a ALSA cuando acaba la locución y el radar sigue delante. El aviso caduca al pasar el radar antes de que termine la instrucción. | Confirmar que el gong llega a los altavoces por SmartX y queda separado de la locución. |
+| Asistente con Radio o TDT | Se comprueba el silencio de los medios, la captura mientras responde, la interrupción de voz y el cierre por diez segundos de silencio con WebSockets y micrófono simulados. | Validar la entrada PCM configurada, el eco del habitáculo y el corte audible al empezar a hablar. |
+| Recuperación y pérdida de capa | Las pruebas cierran la salida ALSA y el proceso mezclador, verifican la vuelta con PCM nuevo y confirman que el renderer cancela la captura al perder la capa. | Comprobar que el audio retorna con su nivel y fuente correctos y que el micrófono espera otra pulsación. |
 
-El trabajo de GitHub Actions «Build TDT runtime» tiene un modo PCM que verifica el socket Unix, el mezclador, el auxiliar empaquetado y la escritura de muestras en ALSA con un dispositivo de prueba. El ensayo del radar reproduce el WAV empaquetado tras un rechazo simulado del foco y verifica el aplazamiento desde la señal de voz hasta la salida ALSA. El observador recibe conexiones BMW y Android Auto simuladas y el detector usa un tramo y un radar sintéticos.
+Para revertir, reinstala BMWLauncher y su Motor gráfico de la versión anterior como pareja.
+
+En la revisión `5a2e31e` pasaron las 20 pruebas del modo PCM de GitHub Actions «Build TDT runtime». Este modo verifica el socket Unix, el mezclador, el auxiliar empaquetado y la escritura de muestras en ALSA con un dispositivo de prueba. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48817668169)
+
+El ensayo del radar reproduce el WAV empaquetado tras un rechazo simulado del foco y verifica el aplazamiento desde la señal de voz hasta la salida ALSA. El observador recibe conexiones BMW y Android Auto simuladas y el detector usa un tramo y un radar sintéticos.
