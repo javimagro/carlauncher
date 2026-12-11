@@ -1919,6 +1919,41 @@ Las regresiones comprueban respuestas obsoletas, igualdad de selección,
 fallo de lectura y prioridad de una nueva ventana de base. Falta medir
 cadencia y carga durante giros en el i4.
 
+### Reutilización de mallas al renovar la vista
+
+Cuando un giro cambia solo parte de la selección, el cliente compara
+cada paquete compacto con los de la última selección válida. Una
+coincidencia exacta conserva el objeto preparado y consume el mismo
+presupuesto de puntos y caras que una malla recién decodificada.
+La caché solo cubre la selección vigente. Se confirma la nueva
+selección cuando todo el lote pasa las comprobaciones. Una respuesta
+con bytes inválidos o que excede el presupuesto no invalida lo que
+ya está dibujado.
+
+La firma que envía el lector puede cambiar aunque los paquetes
+efectivos sean iguales. Si el orden y las mallas coinciden, el mapa
+conserva también la grabación de la cámara vigente. El ensayo
+comprueba que una segunda respuesta no proyecta triángulos ni cambia
+una palabra del fotograma.
+
+Se usaron ventanas fijas del miembro BMW LME19EI9 y la selección
+del lector de producción antes y después de girar. Las mallas
+reutilizadas conservaron exactamente las órdenes de coordenadas,
+profundidad y color en 2D y 3D, con los temas diurno y nocturno.
+
+| Vista | Mallas antes del giro → tras el giro | Mallas reutilizadas | Vértices que se conservan | p50 de decodificación, ms | p95, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Palau, 25° | 5 → 6 | 3 | 1.521 | 4,91 → 1,95 | 69,22 → 11,98 |
+| Estació del Nord, 35° | 6 → 5 | 4 | 1.884 | 4,45 → 0,96 | 26,75 → 11,18 |
+| Centro de València, 32° | 6 → 5 | 4 | 1.870 | 5,18 → 1,23 | 40,91 → 18,07 |
+
+Medición en PC con Node 8.16.2. Se alternaron las dos selecciones
+200 veces por variante después del calentamiento. Los tiempos
+reflejan decodificación, con dispersión en el sistema Windows.
+La lectura del auxiliar y la presentación en la MGU requieren
+mediciones independientes. Sigue pendiente suavizar la sustitución
+de figuras cuyo paquete sí cambia.
+
 ### Preparación de las mallas en el auxiliar
 
 En el primer dibujo de una selección de edificios, la interfaz

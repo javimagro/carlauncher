@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · mallas compartidas tras un giro
+
+- Al llegar una selección nueva, el mapa redecodificaba todos sus paquetes de edificios. Los paquetes idénticos a los de la última selección válida conservan ahora su malla preparada. Los paquetes reutilizados cuentan para los mismos límites de vértices y caras.
+- Si dos respuestas traen la misma secuencia de mallas y la cámara sigue quieta, se conserva también la grabación. Una respuesta malformada mantiene la selección válida. La comparación con el lector BMW real en València reprodujo las mismas órdenes en los dos temas y modos. [Replays y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-mallas-al-renovar-la-vista).
+- Pasaron las 56 pruebas de `emulator/split/navigation-bmw-map.test.js` y `emulator/split/navigation-nds-mesh.test.js`. Los módulos de lectura y dibujo pasaron sintaxis y carga con Node 8.16.2.
+
 ## Mapa principal · transición de edificios con altura BMW
 
 - En València, al pasar de zoom 16,2 a 16,25 aparecían de golpe 2.177 caras opacas en perspectiva y 382 en planta. Las plantas BMD del terreno ya tenían un fundido. Las mallas con altura usan ahora la misma franja de zoom y su primera carga entra en 240 ms.

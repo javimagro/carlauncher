@@ -1648,6 +1648,35 @@ test('BMW map draws first and fades the verified roofs on arrival and across zoo
     }
 });
 
+test('a fresh BMW selection with identical model packets keeps its stationary recording', (t) => {
+    const child = worker(), bmw = createBmwMap(() => {}, () => child);
+    t.after(() => bmw.close());
+    const cv = new Recorder(1960, 520), camera = { ...location, zoom: streetZoom, perspective: false, bearing: 0 };
+    const { packModelMeshes } = require('../../native/javi-carlab/navigation-model-packet');
+    const east = Math.round(location.longitude / degrees), north = Math.round(location.latitude / degrees);
+    const models = packModelMeshes([{ points: [[east, north, 1700], [east + 3000, north, 1700],
+        [east, north + 3000, 1700]], indices: [0, 1, 2] }]);
+    bmw.update(camera, true, 0);
+    deliver(child);
+    bmw.draw(cv, false, 0);
+    bmw.update(camera, true, 300);
+    child.emit('message', { seq: child.requests.at(-1).seq, version: 'test', tiles: [], models,
+        modelsLimited: true, modelSignature: 'initial' });
+    bmw.draw(cv.reset(), false, 320);
+    bmw.update({ ...camera, bearing: 180 }, true, 1300);
+    const refresh = child.requests.at(-1);
+    assert.equal(refresh.modelsOnly, true);
+    bmw.draw(cv.reset(), false, 1300);
+    const previous = cv.words().slice();
+    assert.ok(previous.includes(pack([232, 237, 239, 255])));
+    const triangles = t.mock.method(Recorder.prototype, 'solidTriangles');
+    child.emit('message', { seq: refresh.seq, version: 'test', modelRefresh: true, models: models.slice(),
+        modelsLimited: true, modelSignature: 'fresh-signature' });
+    bmw.draw(cv.reset(), false, 1310);
+    assert.deepEqual(cv.words(), previous);
+    assert.equal(triangles.mock.callCount(), 0, 'an unchanged selection does not project the same triangles again');
+});
+
 test('BMW map prepares while AA is visible and draws on the first frame after switching', async (t) => {
     t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
     let frame;

@@ -235,7 +235,8 @@ function createBmwMap(invalidate, start) {
     const terrainScratch = { ground: [0, 0], vertices: [], screen: [], clipGround: [[0, 0], [0, 0], [0, 0]] };
     let vegetation = createVegetation();
     let recording;
-    let rawModels, referenceModelCamera, modelFadeSince, setModelAlpha, buildings = [], modelView = 0;
+    let rawModels, acceptedModels, recordedBuildings, referenceModelCamera, modelFadeSince, setModelAlpha;
+    let buildings = [], modelView = 0;
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
     let camera, projection, window, level, windowKey, tileKey, tiles, viewPriority, priorityKey, renderKey, nextReadAt = 0, active = false;
     let ready = false, hasDrawnMap = false, regional = false;
@@ -252,7 +253,7 @@ function createBmwMap(invalidate, start) {
         windowKey = tileKey = renderKey = tiles = viewPriority = priorityKey = window = projection = undefined;
         nextReadAt = 0;
         recording = undefined;
-        rawModels = referenceModelCamera = modelFadeSince = setModelAlpha = undefined;
+        rawModels = acceptedModels = recordedBuildings = referenceModelCamera = modelFadeSince = setModelAlpha = undefined;
         buildings = [];
         rawNames = namesTerrain = surfaceNames = labelTiles = labelCoverage = undefined;
     }
@@ -347,17 +348,19 @@ function createBmwMap(invalidate, start) {
             if (zoom >= buildingZoom) {
                 const models = source.models();
                 if (models !== rawModels) {
-                    const prepared = unpackModelMeshes(models);
+                    const prepared = unpackModelMeshes(models, acceptedModels, buildings);
                     if (prepared) {
+                        acceptedModels = models;
                         if (!buildings.length && prepared.length) modelFadeSince = now;
                         if (!prepared.length) modelFadeSince = undefined;
-                        buildings = prepared;
+                        if (buildings.length !== prepared.length || prepared.some((mesh, i) => mesh !== buildings[i]))
+                            buildings = prepared;
                     }
                     rawModels = models;
                 }
             }
-            const key = windowKey + ':' + labelCoverage + ':' + source.revision() + ':' + source.modelRevision() + ':' + night;
-            if (key !== renderKey) {
+            const key = windowKey + ':' + labelCoverage + ':' + source.revision() + ':' + night;
+            if (key !== renderKey || buildings !== recordedBuildings) {
                 const colors = night ? dark : day, showModels = buildings.length && zoom > buildingZoom;
                 setModelAlpha = undefined;
                 if (recording) recording.reset(); else recording = new Recorder(map.x + map.w, map.y + map.h);
@@ -393,6 +396,7 @@ function createBmwMap(invalidate, start) {
                 }
                 recording.noclip();
                 renderKey = key;
+                recordedBuildings = buildings;
             }
             if (ready) {
                 if (setModelAlpha) setModelAlpha(smoothFade((zoom - buildingZoom) / buildingFadeSpan) *
