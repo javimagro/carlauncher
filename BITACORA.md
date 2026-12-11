@@ -4,6 +4,7 @@
 
 - El nivel PCM podía reiniciar la espera de diez segundos aunque el proveedor no hubiera señalado voz. Se reproduce con ambos proveedores simulados mediante bloques que superaban el umbral anterior.
 - La escucha sigue enviando PCM y usa las señales de actividad del proveedor para conservar la sesión mientras el usuario habla. La comprobación de conversación larga conserva 36 segundos de entrada con voz detectada por el proveedor. En ausencia de detección, la sesión termina al cumplir los diez segundos. [Detección de voz de OpenAI](https://developers.openai.com/api/docs/guides/realtime-vad) y [eventos de Gemini Live](https://aistudio.google.com/api-reference/live#VoiceActivity)
+- En `368396b` pasaron 164 pruebas dirigidas en Windows y 39 en Linux. Ambos módulos cargaron con Node 8.16.2. Se verificaron los paquetes locales 0.2.86 y el enlace OAP con donante sintético. Sigue pendiente el ensayo con micrófono real y ruido del habitáculo. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48857885959)
 
 ## 2026-12-11 · Confirmación de posición antes del gong de radar
 
