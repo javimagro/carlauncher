@@ -1435,6 +1435,20 @@ test('the motorway exit arrow follows the confirmed outgoing link on the current
     assert.ok(Math.abs((left[3] + 187) + (left[2] - 46) * 20 / 66) < .01, 'the arrow stays on the exported curve');
     assert.equal(left[5], '#ffffff');
     assert.equal(draw(route, actual, true)[2][5], '#10396b');
+    const dense = [at];
+    for (let i = 1; i < route.length; i++) {
+        const from = route[i - 1], to = route[i];
+        for (let sample = 1; sample <= 36; sample++) {
+            const fraction = sample / 36;
+            dense.push({ latitude: from.latitude + fraction * (to.latitude - from.latitude),
+                longitude: from.longitude + fraction * (to.longitude - from.longitude) });
+        }
+    }
+    const denseLines = draw(dense, actual);
+    assert.equal(denseLines.length, 4, 'sampling the same exit in short pieces still shows the arrow');
+    denseLines.forEach((line, i) => line.slice(0, 4).forEach((value, j) => {
+        assert.ok(Math.abs(value - lines[i][j]) < .02, 'resampling does not move or rotate the exit arrow');
+    }));
     assert.deepEqual(draw(straight, actual), [], 'replacing the route discards the previous match');
     assert.deepEqual(draw(route, turn({ entryLink: link })), [], 'an entry descriptor cannot mark an exit');
     assert.deepEqual(draw(route, turn({ exitLink: link, turningPoint: point(0, 210) })), [], 'a distant junction is rejected');

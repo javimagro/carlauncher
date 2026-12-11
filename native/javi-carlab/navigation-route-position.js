@@ -119,7 +119,22 @@ function metresToRoundaboutExit(route, progress, link, reported) {
     if (first >= reported - 45 && first <= reported + 350) return first;
 }
 
-function motorwayExitSegment(route, at, turn) {
+function routeSamples(route, progress, offsets) {
+    const points = [];
+    let travelled = 0, start = progress.fraction;
+    for (let i = progress.index; i < route.length && points.length < offsets.length; i++) {
+        const from = route[i - 1], to = route[i], length = distance(from, to);
+        const finish = travelled + (1 - start) * length;
+        while (length && points.length < offsets.length && offsets[points.length] <= finish) {
+            points.push(between(from, to, start + (offsets[points.length] - travelled) / length));
+        }
+        travelled = finish;
+        start = 0;
+    }
+    return points;
+}
+
+function motorwayExitArrow(route, at, turn) {
     const outgoing = (turn.exitLinks || []).filter(link => link.outgoing === true);
     if (outgoing.length !== 1) return;
     const link = outgoing[0], progress = routeProgress(route, at);
@@ -131,14 +146,12 @@ function motorwayExitSegment(route, at, turn) {
     const start = Math.min(from, to), end = Math.max(from, to);
     if (Math.abs(start - turn.metres) > 45 || end - start < 18) return;
 
-    // Follow the exported curve and keep the symbol clear of the junction.
-    const points = routeSection(route, progress, start + Math.min(42, (end - start) / 4), Math.min(end - 4, start + 140));
-    let best, length = 0;
-    for (let i = 1; i < points.length; i++) {
-        const metres = distance(points[i - 1], points[i]);
-        if (metres > length) { best = [points[i - 1], points[i]]; length = metres; }
-    }
-    return best;
+    // Measure along the curve so the arrow does not depend on export sampling.
+    const begin = start + Math.min(42, (end - start) / 4), finish = Math.min(end - 4, start + 140);
+    const centre = (begin + finish) / 2, headingSpan = Math.min(7, (finish - begin) / 4);
+    const [spanStart, before, anchor, after, spanEnd] = routeSamples(route, progress,
+        [begin, centre - headingSpan, centre, centre + headingSpan, finish]);
+    if (spanEnd) return { spanStart, before, anchor, after, spanEnd };
 }
 
-module.exports = { routeCoordinates, routeProgress, between, routeSection, metresToJunction, metresToRoundaboutExit, motorwayExitSegment };
+module.exports = { routeCoordinates, routeProgress, between, routeSection, metresToJunction, metresToRoundaboutExit, motorwayExitArrow };

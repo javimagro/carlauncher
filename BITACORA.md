@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · flecha de salida con muchos puntos
+
+- La flecha del ramal desaparecía cuando los puntos exportados estaban tan juntos que cada segmento proyectaba menos de 13 píxeles. La posición y orientación se calculan ahora por distancia sobre la curva. La regresión reproduce la misma salida con 4 y 109 posiciones y comprueba el dibujo equivalente.
+- El ensayo de Ondara usó 127 posiciones a partir de la geometría BMW y una instrucción simulada. La flecha aparece en planta y perspectiva, de día y de noche. Las diferencias de captura se concentran en la flecha. Pasaron las 925 pruebas del simulador y la sintaxis y carga en Node 8.16.2. Queda la validación en el i4. [Medición y datos del ensayo](MAP_RENDERING_QUALITY_TRACKER.md#flecha-con-geometría-exportada-de-alta-densidad).
+
 ## Mapa principal · pares de enlaces de la señalización BMW
 
 - La sonda `Inspect-NdsRouting.py --signposts` sigue el lector de BMW desde el hueco disperso hasta la referencia del segundo enlace. En 2.256 teselas E19 leyó 27.416 valores y cotejó 11.991 pares con extremos idénticos. En el control de 100 nudos hubo coincidencias en las calzadas de continuidad y ninguna en los enlaces candidatos a ramal. El resultado permite estudiar transiciones señalizadas con datos BMW. [Formato, resultados y límites](MAP_RENDERING_QUALITY_TRACKER.md#señalización-local-de-los-nudos-de-autopista).

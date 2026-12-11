@@ -2,7 +2,7 @@
 const { Recorder } = require('./vendor/kit_record');
 const { cameraKey, clipSegment } = require('./navigation-map');
 const { routeStyle } = require('./map-style');
-const { routeCoordinates, motorwayExitSegment } = require('./navigation-route-position');
+const { routeCoordinates, motorwayExitArrow } = require('./navigation-route-position');
 
 const segmentsPerRange = 64;
 function routeRanges(points) {
@@ -49,10 +49,10 @@ function drawStroke(cv, [a, b], width, color, scales) {
 
 function createRouteLayer() {
     let lastRoute, lastKey, recording, points, ranges, routePixels;
-    let arrowRoute, arrowKey, arrowSegment;
+    let arrowRoute, arrowKey, arrow;
     function clear() {
         lastRoute = lastKey = recording = points = ranges = routePixels = undefined;
-        arrowRoute = arrowKey = arrowSegment = undefined;
+        arrowRoute = arrowKey = arrow = undefined;
     }
     function drawExit(cv, route, at, turn, camera, projection, night) {
         if (!at || !Number.isFinite(at.latitude) || !Number.isFinite(at.longitude) ||
@@ -62,16 +62,18 @@ function createRouteLayer() {
         if (route !== arrowRoute || key !== arrowKey) {
             arrowRoute = route;
             arrowKey = key;
-            arrowSegment = motorwayExitSegment(route, at, turn);
+            arrow = motorwayExitArrow(route, at, turn);
         }
-        if (!arrowSegment) return;
-        const [from, to] = arrowSegment.map(projection.screen);
-        if (!from || !to) return;
-        const x = (from[0] + to[0]) / 2, y = (from[1] + to[1]) / 2;
+        if (!arrow) return;
+        const anchor = projection.screen(arrow.anchor), from = projection.screen(arrow.before), to = projection.screen(arrow.after);
+        if (!anchor || !from || !to) return;
+        const [x, y] = anchor;
         const stepX = to[0] - from[0], stepY = to[1] - from[1], length = Math.hypot(stepX, stepY);
+        const start = projection.screen(arrow.spanStart) || from, end = projection.screen(arrow.spanEnd) || to;
+        const room = Math.min(Math.hypot(x - start[0], y - start[1]), Math.hypot(end[0] - x, end[1] - y));
         const style = routeStyle(camera.zoom, night);
         const width = style.width * (camera.perspective ? Math.min(1, projection.strokeScale(y)) : 1);
-        if (length < 13 || width < 5) return;
+        if (length < 1 || room < 6.5 || width < 5) return;
         const dx = stepX / length, dy = stepY / length;
         const half = width * .58, depth = width * .62;
         const tailX = x - dx * depth, tailY = y - dy * depth;

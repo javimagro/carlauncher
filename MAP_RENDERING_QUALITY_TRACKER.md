@@ -3487,6 +3487,30 @@ y que la exportación de la misma ruta atraviese ambos. En la pantalla
 hay que comprobar el contraste de la flecha en día y noche y que se
 retire al desviarse o al finalizar la maniobra.
 
+#### Flecha con geometría exportada de alta densidad
+
+El mapa elegía el segmento individual más largo del ramal y exigía
+que proyectase al menos 13 píxeles. Al subdividir la misma curva en
+segmentos cortos desaparecía la flecha. La regresión reproduce la
+misma curva con 4 y 109 posiciones y comprueba que la flecha se
+dibuja en ambos casos con menos de 0,02 píxeles de diferencia en
+sus vértices.
+
+El centro se toma ahora en la longitud recorrida sobre el ramal
+confirmado. Dos muestras vecinas de la curva dan la orientación
+y el espacio proyectado a ambos lados determina si cabe la flecha.
+Se conservan los criterios de coincidencia con el enlace saliente
+BMW y la retirada al cambiar la ruta.
+
+Con el enlace 505 de Ondara, se subdividió la geometría BMW cada 3 m
+y se hizo pasar por el decodificador de ruta. El resultado contiene
+127 posiciones. La instrucción es de ensayo. En Node 8.16.2 el mapa
+pasó de cero a cuatro trazos de flecha en planta y perspectiva. Las
+cuatro comparaciones de capturas, día y noche, cambiaron de 86 a 108
+píxeles dentro del área de la flecha. La grabación añade 28 palabras
+por cuadro visible. Sigue pendiente comprobar la densidad de la
+exportación y la flecha en el i4.
+
 ### Referencias regionales
 
 Se siguió el atributo 0x90 del grupo BMD hasta 1.311 objetos distintos
