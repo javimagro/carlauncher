@@ -154,11 +154,15 @@ test('tapping only the visible forecast slides the days in from above and return
         drive.touch('up', at, y, available);
     };
     const displayed = parseWeather(JSON.parse(forecast()), 'Madrid');
+    let columnText;
     const rows = () => {
+        columnText = [];
         const cv = new Recorder(width, height), labels = {};
         const text = cv.text.bind(cv);
         cv.text = (value, x, y, ...style) => {
             if (value === 'Próximas horas' || value === 'Próximos días') labels[value] = y;
+            if (displayed.hours.some(hour => hour.time === value) || /° · \d+%$/.test(value))
+                columnText.push({ x, align: style[2].align });
             return text(value, x, y, ...style);
         };
         drawHome(cv, drive.state, scroll, { weather: displayed, weatherStatus: 'ready', energy: [] }, () => null, now);
@@ -167,6 +171,10 @@ test('tapping only the visible forecast slides the days in from above and return
 
     const top = viewport.y + weatherForecast.y + 24;
     assert.deepEqual(rows(), { 'Próximas horas': top });
+    assert.equal(columnText.length, 6);
+    for (let index = 0; index < columnText.length; index += 2)
+        assert.deepEqual(columnText[index], { x: columnText[index + 1].x, align: 'center' });
+    assert.equal(weatherX + cards[2].w - columnText.at(-1).x, 64);
     tap(weatherX + 8);
     tap(x, false);
     assert.equal(drive.state.weatherForecastDays, false);

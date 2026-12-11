@@ -7,6 +7,7 @@ const fs = require('node:fs/promises'), os = require('node:os'), path = require(
 const { createNavigationUI } = require('../../native/javi-carlab/navigation-ui');
 const { controls, paintControls } = require('../../native/javi-carlab/navigation-panels');
 const layout = require('../../native/javi-carlab/navigation-layout');
+const { poiFilters } = require('../../native/javi-carlab/map-style');
 const scene = require('../../native/javi-carlab/navigation-scene');
 const { project, fit } = require('../../native/javi-carlab/navigation-map');
 const { remember, suggest, loadHistory } = require('../../native/javi-carlab/navigation-suggestions');
@@ -141,7 +142,8 @@ test('reopening the active route shows remaining distance, arrival battery and c
 test('route settings save during loading even if the first replacement is temporarily blocked', async (t) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-nav-prefs-'));
     const navigationFile = path.join(root, 'navigation.json');
-    await fs.writeFile(navigationFile, JSON.stringify({ preferences: { arrival: 25, motorways: false, operator: 'Antiguo' }, theme: 'day' }));
+    await fs.writeFile(navigationFile, JSON.stringify({ preferences: { arrival: 25, motorways: false, operator: 'Antiguo',
+        'poi-poi': false, 'poi-parking': false, 'poi-hospital': true }, theme: 'day' }));
     const rename = fsCallbacks.rename;
     let replacements = 0;
     t.mock.method(fsCallbacks, 'rename', (file, dest, callback) => {
@@ -160,15 +162,16 @@ test('route settings save during loading even if the first replacement is tempor
         if (saved.preferences.tolls === false) break;
         await new Promise((resolve) => setTimeout(resolve, 25));
     } while (Date.now() < saveDeadline);
-    assert.deepEqual(saved.preferences, { tolls: false, arrival: 25, minPower: 0, motorways: false });
+    const migratedFilters = Object.fromEntries(Object.keys(poiFilters).map(type =>
+        ['poi-' + type, ['charger', 'fuel', 'hospital'].includes(type)]));
+    assert.deepEqual(saved.preferences, { tolls: false, arrival: 25, minPower: 0, motorways: false, ...migratedFilters });
     assert(replacements >= 2);
     restored = createNavigationUI({ navigationFile }, () => {});
     const loadDeadline = Date.now() + 4000;
     while (restored.state.preferences.arrival !== 25 && Date.now() < loadDeadline) {
         await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    assert.deepEqual(restored.state.preferences, { charging: true, tolls: false, arrival: 25, minPower: 0, motorways: false,
-        'poi-charger': true, 'poi-parking': true, 'poi-fuel': true, 'poi-poi': true });
+    assert.deepEqual(restored.state.preferences, { charging: true, tolls: false, arrival: 25, minPower: 0, motorways: false, ...migratedFilters });
 });
 test('charger list frames only its visible numbered rows beside the panel, including after scrolling', () => {
     const r = rig(); r.ui.activate('chargers'); r.receive(); r.draw();
@@ -576,16 +579,22 @@ test('settings sections scroll together and switches accept a tap or a horizonta
     assert.ok(get('theme').y < get('arrival-up').y);
     const tolls = get('pref:tolls');
     assert(tolls.toggle && tolls.x > get('back').x);
+    assert.ok(get('pref:motorways').y - (tolls.y + tolls.h) >= 8);
     assert(!get('route-settings') && !get('charger-settings') && !get('poi-settings'));
     const y = tolls.y + tolls.h / 2, right = tolls.x + tolls.w - 8, left = tolls.x + 8;
     r.ui.touch('down', right, y); r.ui.touch('move', left, y); r.ui.touch('up', left, y);
     assert.equal(r.ui.state.preferences.tolls, false);
-    const layout = require('../../native/javi-carlab/navigation-layout');
     const body = layout.settingsBounds(r.ui.state);
-    r.ui.touch('down', body.x + 35, body.y + 210);
-    r.ui.touch('move', body.x + 35, body.y + 115);
-    r.ui.touch('up', body.x + 35, body.y + 115);
-    r.draw();
+    function scrollTo(title) {
+        const target = layout.settingsItems.find(item => item.title === title).top;
+        const start = body.y + body.h - 16;
+        const end = start - target + r.ui.state.settingsOffset;
+        r.ui.touch('down', body.x + 35, start);
+        r.ui.touch('move', body.x + 35, end);
+        r.ui.touch('up', body.x + 35, end);
+        r.draw();
+    }
+    scrollTo('Filtros de cargadores');
     assert.ok(r.ui.state.settingsOffset > 0);
     const powers = r.ui.state.buttons.filter(b => b.id.startsWith('minimum-power:'));
     assert.deepEqual(powers.map(b => b.id), [0, 11, 22, 50, 100, 150, 200].map(kw => 'minimum-power:' + kw));
@@ -595,9 +604,7 @@ test('settings sections scroll together and switches accept a tap or a horizonta
         assert.equal(r.ui.state.preferences.minPower, kw);
     }
     assert.equal(r.ui.state.panel, 'settings');
-    r.ui.touch('down', body.x + 35, body.y + 285);
-    r.ui.touch('move', body.x + 35, body.y + 100);
-    r.ui.touch('up', body.x + 35, body.y + 100);
+    scrollTo('Puntos de interés');
     r.tap('pref:poi-parking');
     assert.equal(r.ui.state.preferences['poi-parking'], false);
     r.ui.state.focus = 'arrival-up';
@@ -609,6 +616,15 @@ test('settings sections scroll together and switches accept a tap or a horizonta
     r.ui.controller({ knob: 7, press: 1, tilt: 0 });
     r.ui.controller({ knob: 7, press: 0, tilt: 0 });
     assert.equal(r.ui.state.preferences.minPower, 200);
+    const filters = Object.keys(poiFilters).map(type => 'pref:poi-' + type);
+    assert.deepEqual(layout.settingsItems.filter(item => item.ids && item.ids[0].startsWith('pref:poi-')).map(item => item.ids[0]), filters);
+    for (let i = 0; i < filters.length; i++) {
+        r.ui.controller({ knob: 8 + i, press: 0, tilt: 0 });
+        assert.equal(r.ui.state.focus, filters[i]);
+    }
+    r.draw();
+    const lastFilter = get(filters.at(-1));
+    assert(lastFilter && lastFilter.y + lastFilter.h <= body.y + body.h);
     Object.assign(r.ui.state, { panel: 'none', mapPois: [
         { ...origin, id: 'one', type: 'parking' }, { ...origin, id: 'two', type: 'charger' }
     ] });

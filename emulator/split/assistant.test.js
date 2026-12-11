@@ -107,7 +107,10 @@ test('assistant settings keep voice and API controls while voice searches preser
     assert(!ui.state.buttons.some(b => b.id === 'assistant:open-text'));
     const settings = require('../../native/javi-carlab/navigation-layout');
     for (const id of ['settings', 'assistant:settings']) {
-        if (id === 'assistant:settings') ui.state.settingsOffset = settings.settingsScroll(ui.state, 1000);
+        if (id === 'assistant:settings') {
+            const row = settings.settingsItems.find(item => item.ids && item.ids.includes(id));
+            ui.state.settingsOffset = settings.settingsScroll(ui.state, row.top);
+        }
         controls(new Recorder(1960, 520), ui, nav);
         const button = ui.state.buttons.find(b => b.id === id);
         assert(button);

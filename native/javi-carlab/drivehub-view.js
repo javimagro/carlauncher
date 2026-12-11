@@ -357,10 +357,12 @@ function forecastRow(cv, art, left, top, width, entries, daily) {
     entries.forEach((entry, index) => {
         const at = left + (index + 0.5) * column;
         if (index) cv.line(at - column / 2, top + 56, at - column / 2, top + 137, 1, [183, 206, 225, 65]);
-        cv.text(daily ? entry.label + ' ' + entry.date : entry.time, at, top + 65, 21, primary, centered);
+        fit(cv, daily ? entry.label + ' ' + entry.date : entry.time, at, top + 65, 21, column - 8, primary, centered);
         conditionIcon(cv, art, at, top + 100, 60, entry.icon, entry.kind);
-        cv.text(daily ? temperature(entry.high) + ' / ' + temperature(entry.low) :
-            temperature(entry.temp) + ' · ' + number(entry.probability) + '%', at, top + 143, 22, primary, centered);
+        const value = daily ? temperature(entry.high) + ' / ' + temperature(entry.low) :
+            temperature(entry.temp) + ' · ' + number(entry.probability) + '%';
+        const size = Math.min(22, 22 * (column - 8) / cv.textWidth(value, 22, centered));
+        cv.text(value, at, top + 143, size, primary, centered);
     });
 }
 

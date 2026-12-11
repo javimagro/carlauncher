@@ -3,7 +3,7 @@
 const layout = require('./navigation-layout');
 const { navigationMarkerScale } = require('./navigation-vehicle-marker');
 const { fit, project } = require('./navigation-map');
-const { localPoiStyle, mapPoiQueryZoom } = require('./map-style');
+const { localPoiStyle, localPoiFilter, poiVisible, mapPoiQueryZoom } = require('./map-style');
 const { distance } = require('./navigation-model');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
 const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
@@ -11,6 +11,8 @@ const poiTypes = { charger: 'Cargadores', parking: 'Aparcamientos', fuel: 'Gasol
 const noPoints = [];
 const siteOffsets = [-32, 32, -52, 52];
 const motorwayExitHeight = 32;
+const nearPoi = (p, point) => Math.abs(p.latitude - point.latitude) < .00014 &&
+    Math.abs(p.longitude - point.longitude) < .00020;
 function switching(s) {
     const data = s.controls || {};
     return data.status === 'guiding' && data.managed && data.managed.key !== (s.nav || {}).routeKey;
@@ -102,9 +104,18 @@ function markers(s, localPois = noPoints) {
     // Plot only BMW POIs whose coordinates have actually been resolved.
     // Search results can otherwise still contain just a name and a distance.
     if (s.panel === 'none' && s.camera && s.camera.zoom >= 14) {
-        const enabled = type => !s.preferences || s.preferences['poi-' + type] !== false;
+        const enabled = category => poiVisible(category, s.preferences);
+        function overlayEnabled(point) {
+            if (!enabled(point.type)) return false;
+            if (point.type !== 'poi' && point.type !== 'parking') return true;
+            return !localPois.some(local => {
+                if (!nearPoi(local, point) || !local.name || !point.name || local.name.toLowerCase() !== point.name.toLowerCase()) return false;
+                const style = localPoiStyle(local);
+                return style && style.type === point.type && !enabled(localPoiFilter(style));
+            });
+        }
         const results = s.controls && s.controls.results || [];
-        for (const result of results.filter(p => poiKinds[p.type] && enabled(p.type) && p.positionState === 'ready' && valid(p)).slice(0, 10)) {
+        for (const result of results.filter(p => poiKinds[p.type] && p.positionState === 'ready' && valid(p) && overlayEnabled(p)).slice(0, 10)) {
             const kind = poiKinds[result.type];
             if (!list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
                 list.push(Object.assign({ kind, action: 'result:' + result.id }, result));
@@ -113,25 +124,24 @@ function markers(s, localPois = noPoints) {
         for (const result of s.mapPois || []) {
             const kind = poiKinds[result.type];
             const opacity = reduction && (kind === 'parking' || kind === 'poi') ? secondaryPoiOpacity(zoom, mapPoiQueryZoom, reduction) : 1;
-            if (opacity && kind && enabled(result.type) && !list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
+            if (opacity && kind && overlayEnabled(result) && !list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
                 list.push(Object.assign({ kind, ambient: true, action: 'map-poi:' + result.id, opacity }, result));
         }
         const resolved = list.slice();
-        const guided = enabled('poi') && nextMotorwayExit(s, localPois);
+        const guided = enabled('motorway-exit') && nextMotorwayExit(s, localPois);
         if (guided) {
             const firstAmbient = list.findIndex(marker => marker.ambient);
             list.splice(firstAmbient < 0 ? list.length : firstAmbient, 0, Object.assign(localMarker(guided), { guidedExit: true }));
         }
         for (const result of localPois) {
             const style = localPoiStyle(result);
-            if (result === guided || !style || !enabled(style.type) || zoom < style.min || !valid(result)) continue;
+            if (result === guided || !style || !enabled(localPoiFilter(style)) || zoom < style.min || !valid(result)) continue;
             const opacity = reduction && style.priority < 75 && style.glyph !== 'motorway-exit' ?
                 secondaryPoiOpacity(zoom, style.min, reduction) : 1;
             if (!opacity) continue;
             const kind = poiKinds[style.type];
             const duplicate = style.glyph !== 'motorway-exit' && resolved.some(p => p.kind === kind && (p.action || p.ambient) &&
-                Math.abs(p.latitude - result.latitude) < .00014 &&
-                Math.abs(p.longitude - result.longitude) < .00020);
+                nearPoi(p, result));
             if (!duplicate) list.push(Object.assign(localMarker(result, style), { opacity }));
         }
     }
