@@ -244,6 +244,14 @@ miembro. Un fallo de decodificación del terreno marca la lectura como
 incompleta y permite reintentar sin perder lo que ya se puede dibujar.
 [Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-terreno-durante-el-zoom).
 
+La proyección del terreno del navegador principal reutiliza un
+par de coordenadas intermedias y un búfer de pantalla por instancia.
+La propia tira permite descartar el conjunto al caer completamente
+fuera por un mismo lado. Si cruza el plano cercano, se proyectan
+los triángulos recortados con el cálculo habitual. Los búferes se
+liberan al cerrar el mapa.
+[Medición](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-coordenadas-del-terreno).
+
 El trabajador del mapa principal resuelve los nombres de población por
 miembro NDS. Combina los municipios con las referencias exactas de
 puntos BMD de niveles 3, 5, 7 y 9. El nivel más general disponible

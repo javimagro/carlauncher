@@ -45,26 +45,42 @@ function orderedTerrain(terrain) {
     return ordered;
 }
 
-function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom) {
+function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch) {
     let visible = false;
+    const left = area.x, right = area.x + area.w, top = area.y, bottom = area.y + area.h;
     const vegetationColors = new Map();
     function paint(points, color, footprint) {
         if (points.length < 3) return;
-        const left = area.x, right = left + area.w, top = area.y, bottom = top + area.h;
         if (points.every(p => p[0] < left) || points.every(p => p[0] > right) ||
             points.every(p => p[1] < top) || points.every(p => p[1] > bottom)) return;
         cv.triangleStrip(points, color, area);
         if (!footprint) visible = true;
     }
+    function clipStrip(points, color, footprint) {
+        const ground = points.map(projection.ground);
+        if (!ground.some(p => p[1] <= projection.near)) return;
+        for (let i = 2; i < ground.length; i++) {
+            paint(projection.clipTriangle([ground[i - 2], ground[i - 1], ground[i]]), color, footprint);
+        }
+    }
     function strip(points, color, footprint) {
         if (points.length < 3) return;
-        const ground = points.map(projection.ground);
-        if (ground.every(p => p[1] <= projection.near)) paint(ground.map(projection.display), color, footprint);
-        else if (ground.some(p => p[1] <= projection.near)) {
-            for (let i = 2; i < ground.length; i++) {
-                paint(projection.clipTriangle([ground[i - 2], ground[i - 1], ground[i]]), color, footprint);
-            }
+        const { ground, vertices, screen } = scratch;
+        let outside = 15;
+        for (let i = 0; i < points.length; i++) {
+            const world = points[i].mercator;
+            projection.groundWorld(world[0], world[1], ground);
+            if (!(ground[1] <= projection.near)) return clipStrip(points, color, footprint);
+            const point = vertices[i] || (vertices[i] = [0, 0]);
+            projection.displayInto(ground, point);
+            outside &= (point[0] < left ? 1 : point[0] > right ? 2 : 0) |
+                (point[1] < top ? 4 : point[1] > bottom ? 8 : 0);
+            screen[i] = point;
         }
+        if (outside) return;
+        screen.length = points.length;
+        cv.triangleStrip(screen, color, area);
+        if (!footprint) visible = true;
     }
     const layers = tiles.map(tile => orderedTerrain(tile.terrain));
     for (let i = 0; i < tiles.length; i++) {
@@ -91,7 +107,7 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom) {
     if (zoom <= buildingZoom) return visible;
     const screen = [], ground = [0, 0], opacity = Math.min(1, (zoom - buildingZoom) / .55);
     // The projected coordinates can only be reused within this camera frame.
-    const frame = {}, left = area.x, right = area.x + area.w, top = area.y, bottom = area.y + area.h;
+    const frame = {};
     const behind = 16;
     for (let layer = 0; layer < buildingTerrainKinds.length; layer++) {
         const color = pack(withOpacity(colors[buildingTerrainKinds[layer]], opacity));
@@ -160,6 +176,7 @@ function newModelView(previous, camera) {
 
 function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
+    const terrainScratch = { ground: [0, 0], vertices: [], screen: [] };
     let vegetation = createVegetation();
     let recording;
     let rawModels, referenceModelCamera, buildings = [], modelView = 0;
@@ -173,6 +190,7 @@ function createBmwMap(invalidate, start) {
     }
     function close() {
         source.close();
+        terrainScratch.vertices.length = terrainScratch.screen.length = 0;
         vegetation = createVegetation();
         active = ready = regional = false;
         windowKey = tileKey = renderKey = tiles = window = projection = undefined;
@@ -260,7 +278,7 @@ function createBmwMap(invalidate, start) {
                 recording.fillRect(area.x, area.y, area.w, area.h, colors.terrain.land);
                 const boundedProjection = Object.assign({ overlaps: boundsIntersection(projection, window) }, projection);
                 const groundTiles = source.terrain(tiles);
-                const terrain = drawMapTerrain(recording, boundedProjection, groundTiles, vegetation(groundTiles), colors.terrain, zoom);
+                const terrain = drawMapTerrain(recording, boundedProjection, groundTiles, vegetation(groundTiles), colors.terrain, zoom, terrainScratch);
                 if (camera.perspective) drawMapRelief(recording, area, projection, source.relief(), colors.relief);
                 if (zoom >= buildingZoom) {
                     const models = source.models();

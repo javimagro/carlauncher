@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Proyección del terreno del navegador principal · rama local
+
+- Cada tira generaba listas temporales para las coordenadas de cámara y pantalla. El navegador reutiliza esas coordenadas y comprueba el descarte por lados en la misma pasada. La prueba cubre el recorte al cruzar el plano cercano y el uso de tiras de distinto tamaño.
+- Con Node 8.16.2 se compararon 1.600 fotogramas de Palma, Sierra Espuña, Mar Menor y Benimaclet. Las órdenes coinciden palabra a palabra. En la serie final, el p95 de Palma pasó de 18,19 a 15,44 ms. Pasaron 835 pruebas. Queda medir la presentación en la MGU. [Mediciones](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-coordenadas-del-terreno).
+
 ## Continuidad del terreno al acercar el mapa · rama local
 
 - Al acercarse, el auxiliar entregaba superficies que se habían quedado fuera del presupuesto de la panorámica. La caché del mapa principal conservaba la primera versión de la tesela. Ahora incorpora las clases completas que llegan después y mantiene la cobertura al volver a alejar el mapa.

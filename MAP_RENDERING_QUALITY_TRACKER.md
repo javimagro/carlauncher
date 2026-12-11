@@ -1210,6 +1210,43 @@ Las palabras corresponden al fotograma 85 del recorrido de cada escena. La reduc
 se comprobó en las nueve muestras. Los tiempos de generación variaron por escena. Queda medir
 el transporte y la cadencia de presentación en la MGU.
 
+### Reutilización de coordenadas del terreno
+
+En un replay de terreno real, el muestreo V8 de Node 8.16.2
+situó la transformación a coordenadas de cámara y la proyección
+en pantalla entre las funciones más frecuentes. Cada tira
+creaba dos listas de coordenadas y recorría los puntos proyectados
+para comprobar sus límites.
+
+El mapa principal utiliza un par de coordenadas de cámara y
+reutiliza las coordenadas de pantalla de una tira a la siguiente.
+Calcula el descarte por lados en la misma pasada. El cruce del
+plano cercano conserva el recorte exacto. La regresión incluye
+una tira corta después de una larga, un triángulo que cruza
+ese plano y otro completamente fuera. El búfer pertenece a una
+instancia de mapa y crece con la tira más larga que proyecta.
+La tira más larga recibida en las cuatro escenas tenía
+101 vértices.
+
+El replay compara `179f1ca` con la versión final usando el
+lector BMW, la misma selección de teselas y Node 8.16.2. Combina
+giro de hasta 48°, desplazamientos de hasta 26 y 35 píxeles
+y una variación de 0,16 niveles de zoom. Se alterna el orden
+de ejecución. De 400 fotogramas por escena, se midieron 320
+después del calentamiento. Las 1.600 secuencias de órdenes
+coincidieron palabra a palabra.
+
+| Escena | p50 antes → después (ms) | p95 antes → después (ms) |
+| --- | ---: | ---: |
+| Palma | 10,39 → 8,84 | 18,19 → 15,44 |
+| Sierra Espuña | 1,79 → 1,55 | 4,03 → 3,32 |
+| Mar Menor | 6,27 → 5,27 | 14,86 → 13,89 |
+| Benimaclet | 0,82 → 0,80 | 1,22 → 1,22 |
+
+Se mide la preparación de órdenes en PC con teselas en memoria.
+Palma recibió 35.999 vértices de terreno. Queda medir el
+transporte, el tiempo de GPU y la presentación en la MGU.
+
 ### Estabilidad de rótulos al cruzar el umbral de zoom
 
 El navegador principal descartaba los rótulos en el mismo nivel en el que los admitía.

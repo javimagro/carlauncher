@@ -384,6 +384,46 @@ test('terrain culling keeps strips crossing the rotated viewport and omits dista
     assert.ok(!cv.words().includes(pack(styles.day.terrain.park)));
 });
 
+test('reused terrain buffers preserve short strips and triangles crossing the near plane', t => {
+    const child = worker(), tiles = createBmwMap(() => {}, () => child);
+    t.after(() => tiles.close());
+    const camera = { ...location, zoom: 16.4, bearing: 49, perspective: true, pitch: 60, viewport: map };
+    tiles.update(camera, true, 1000);
+    const { seq, keys } = child.requests[0], projection = cameraProjection(camera);
+    const area = { x: map.x + 2, y: map.y + 2, w: map.w - 4, h: map.h - 4 };
+    const [cx, cy] = world(camera, camera.zoom), radians = camera.bearing * Math.PI / 180;
+    const behind = (x, y) => [cx + x * Math.cos(radians) - y * Math.sin(radians),
+        cy + x * Math.sin(radians) + y * Math.cos(radians)];
+    const x = map.x + 240, y = map.y + 145;
+    const longer = [[x, y], [x, y + 100], [x + 60, y], [x + 60, y + 100], [x + 110, y]]
+        .map(projection.toWorld);
+    const shorter = [[x + 120, y], [x + 120, y + 100], [x + 150, y]].map(projection.toWorld);
+    const crossing = [[x + 210, y], [x + 270, y + 30]].map(projection.toWorld)
+        .concat([behind(100, projection.near * 1.2)]);
+    const hidden = [[20, 1.2], [40, 1.4], [100, 1.3]].map(([x, depth]) => behind(x, projection.near * depth));
+    const meshes = [['urban', longer], ['water', shorter], ['riverSurface', hidden], ['coastalWater', crossing]]
+        .map(([kind, vertices]) => {
+            const coordinates = vertices.map(point => {
+                const { latitude, longitude } = geo(...point, camera.zoom);
+                return [Math.round(latitude * 1e6), Math.round(longitude * 1e6)];
+            });
+            return { kind, coordinates, record: [kind].concat(...coordinates) };
+        });
+    child.emit('message', { seq, version: 'test', tiles: [[keys[0], [], meshes.map(mesh => mesh.record)]] });
+    const actual = new Recorder(1960, 520), expected = new Recorder(1960, 520);
+    tiles.draw(actual, false);
+    for (const mesh of meshes.slice(1)) {
+        const color = styles.day.terrain[mesh.kind];
+        const ground = mesh.coordinates.map(([lat, lon]) => projection.ground({ latitude: lat / 1e6, longitude: lon / 1e6 }));
+        const screen = ground.every(p => p[1] <= projection.near) ? ground.map(projection.display) : projection.clipTriangle(ground);
+        expected.reset().triangleStrip(screen, color, area);
+        const vertices = cv => Array.from(cv.words()).flatMap((word, i) =>
+            word === pack(color) ? [[cv.f[i - 2], cv.f[i - 1]]] : []);
+        assert.deepEqual(vertices(actual), vertices(expected), mesh.kind);
+        assert.equal(vertices(expected).length > 0, mesh.kind !== 'riverSurface');
+    }
+});
+
 test('close BMW views draw native building footprints under the roads in both themes', t => {
     const child = worker(), tiles = createBmwMap(() => {}, () => child);
     t.after(() => tiles.close());
