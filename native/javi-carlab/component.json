@@ -586,6 +586,11 @@
       "mode": "0644"
     },
     {
+      "path": "navigation-dead-reckoning.js",
+      "from": "navigation-dead-reckoning.js",
+      "mode": "0644"
+    },
+    {
       "path": "navigation-bmw-map.js",
       "from": "navigation-bmw-map.js",
       "mode": "0644"
