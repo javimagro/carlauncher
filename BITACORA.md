@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Reconexión del observador durante una llamada
+
+- Al cerrar el observador, una baja de suscripción sin respuesta podía impedir cerrar el proxy. La conexión OAP siguiente espera esa retirada para volver a recibir estados de llamada y voz.
+- La regresión retiene la respuesta de la baja. Comprueba que se cierra el proxy y que una notificación tardía de fin de llamada de la suscripción retirada queda descartada.
+
 ## 2026-12-11 · Cierre del dispositivo PCM antes de ceder la salida
 
 - Al ceder la salida de Radio al asistente, el mezclador devolvía el foco y podía arrancar otro auxiliar mientras el anterior aún cerraba su dispositivo ALSA.

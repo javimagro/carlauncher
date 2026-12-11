@@ -1423,6 +1423,42 @@ test('a stalled telephone read retires its proxy and a fresh observer can report
     assert.deepEqual(disposed, [1, 2]);
 });
 
+test('closing the interruption observer does not wait for a stalled unsubscribe', async t => {
+    const reports = [], unsubscribed = [], disposed = [];
+    let subscribed, finishUnsubscribe, closing;
+    const observer = observeInterruptions({ async buildAndInitTypedProxy(name) {
+        if (!name.endsWith('.ConnectivityAggregator')) throw new Error('test no navigation source');
+        return {
+            aggregatedCallState: {
+                async getValue() { return 'ACTIVE'; },
+                subscribe(handler) { subscribed = handler; return 7; },
+                unsubscribe(id) {
+                    unsubscribed.push(id);
+                    return new Promise(resolve => { finishUnsubscribe = resolve; });
+                }
+            },
+            shutdown() { disposed.push('telephone'); }
+        };
+    } }, report => reports.push(report));
+    t.after(async () => {
+        if (finishUnsubscribe) finishUnsubscribe();
+        await (closing || observer.close());
+    });
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    await settle();
+    assert.equal(reports.at(-1).call, true);
+
+    let released = false;
+    closing = observer.close().then(() => { released = true; });
+    await settle();
+    assert.deepEqual(unsubscribed, [7]);
+    assert.deepEqual(disposed.slice(), ['telephone'], 'proxy shutdown can cancel the stalled subscription request');
+    assert(released, 'the transport can start the replacement observer');
+    const count = reports.length;
+    subscribed('DISCONNECTED');
+    assert.equal(reports.length, count, 'a retired subscription cannot clear the last call state');
+});
+
 test('a retired navigation source query cannot issue a late connections query', async t => {
     t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 10000 });
     const settle = () => new Promise(resolve => setImmediate(resolve));

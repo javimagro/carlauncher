@@ -84,8 +84,8 @@ function observeInterruptions(builders, emit) {
             clearTimeout(deadline);
             const unsubscribed = subscription === undefined ? Promise.resolve() :
                 safe(() => attribute.unsubscribe(subscription));
-            // Shutdown also retires the transport when a read has stalled.
-            const release = replacing ? dispose() : unsubscribed.then(dispose);
+            // Retire the proxy even if a pending read or unsubscribe never replies.
+            const release = dispose().then(retired => retired || replacing ? retired : unsubscribed.then(() => false));
             stopping = release.then(retired => { cleanup.delete(stop); return retired; });
             return stopping;
         }
