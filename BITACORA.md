@@ -6,6 +6,14 @@
 - Las tres columnas se acercan entre sí y quedan alineadas al lado derecho de la tarjeta. Se retiran los separadores horizontales y se aumenta el espacio entre el título de la previsión y los datos. La salida y la puesta de sol se agrupan a la izquierda en la línea inferior. La prueba de captura comprueba que el deslizamiento solo altera la franja de previsión.
 - En la pasada general pasaron 877 de 882 pruebas. La de cierre de Android Auto pasó al repetirla. Las cuatro comprobaciones de pantalla, Radio y arranque pasaron con plazos ampliados solo para la repetición. La versión final superó las pruebas de toque y lluvia, las capturas a 1960 × 520 y 1960 × 572 y la carga con Node 8.16.2. Pendiente comprobar el toque y el dibujo en el i4.
 
+## 2026-12-11 · Radio IP de DriveHub
+
+- La tarjeta Radio pasa del sintonizador del coche al catálogo IP de DriveHub Android 39688a2. Incluye 486 emisoras tras deduplicar, 485 logos, filtros, favoritos, pausa, emisora anterior y siguiente y guía OndaChannels. La última emisora, los filtros y los favoritos se guardan en su propio archivo. [Uso, ciclo de vida y reversión](RADIO-MGU21.md).
+- Reproducción por FFmpeg y el destino multimedia de TDT, con alternativas y cierre al perder la capa central. En Windows, FFmpeg entregó PCM a un receptor de prueba con MP3, HLS/AAC y Onda Cero en directo. La prueba descubrió que el cierre por IPC podía omitir la notificación close. El controlador espera la salida del proceso y una regresión verifica dos reproducciones consecutivas.
+- Node 8.16.2 comprobó sintaxis y carga. El enlace OAP con un donante sintético resolvió 21 módulos. El simulador generó 24 capturas en ambos formatos y temas, con el mapa y la barra verificados píxel a píxel dentro de cada tema. El proveedor XMLTV devolvió 51 canales del catálogo con programación reciente o próxima.
+- Tras incorporar main, la suite en serie dio 847/851 por cuatro tiempos de espera en Android Auto y el formato alto. La repetición de los dos archivos en la rama dio 11/11. Uno de los tiempos de espera de Android Auto se reprodujo al ejecutar esos archivos en main.
+- FFmpeg n9.0.2 estático para Linux x86-64 incorpora Ogg. Se verificaron Ogg/Opus a PCM, decodificación con recorte de AA, ELF, pila de 8 MiB y ausencia de dependencias dinámicas. Queda la prueba de altavoces, avisos y foco multimedia en el i4. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48777039449).
+
 ## Tiempo · iconos del cuadro y continuidad del pronóstico
 
 - Al cruzar de municipio aparecía «Anterior» delante de la localidad. A los veinte minutos el motor dejaba de mostrar el último pronóstico. El arranque requería una posición GPS cercana para restaurarlo.

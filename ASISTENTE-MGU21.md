@@ -14,7 +14,7 @@ Se conservan los modelos de la referencia (`gpt-realtime-2.1`, `gemini-3.8-live`
 
 | Capacidad | Implementación |
 | --- | --- |
-| Sintonizar emisora | Lista FM/DAB real de BMW; desambiguación, aceptación de la orden y anuncio de emisora activa. Conserva la tarjeta visible. No usa radio IP ni inventa IDs. |
+| Sintonizar emisora | Catálogo de Radio IP de DriveHub, desambiguación por nombre y confirmación cuando el reproductor entrega PCM a la salida multimedia. Conserva la tarjeta visible. |
 | Emisoras, categorías y favoritos | Lista recibida, filtros de la tarjeta y favoritos propios de BMWLauncher. No modifica favoritos originales BMW. |
 | Mostrar tarjeta | Trayecto, Radio, Tiempo, Noticias y TDTWorld. |
 | Elegir canal TV | Busca el canal en TDTWorld y solicita reproducción. No declara imagen/sonido confirmado al enviar la orden. |

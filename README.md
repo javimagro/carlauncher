@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## Radio IP de DriveHub
+
+La tarjeta Radio integra emisoras por Internet con favoritos, filtros, logos y guía de programación. Usa el catálogo de DriveHub. [Uso, configuración y validación](RADIO-MGU21.md).
+
 ## 0.2.85 · Retenciones, radares y continuidad del mapa BMW
 
 En la fuente `javimagro/carlauncher` de **MGU Store**, abre **Tags → Comprobar ahora** y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.85**. El mapa principal muestra los avisos rediseñados, conserva el trazado confirmado durante el guiado y usa el rumbo BMW. Para volver atrás, instala la app y el motor 0.2.84. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.85).

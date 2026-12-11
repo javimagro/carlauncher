@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { URL } = require('url');
 const { execFile, fork } = require('child_process');
 const displayProfile = require('./display-profile');
 if (process.env.JAVI_DRIVEHUB_TALL === '1' && !displayProfile.selectEnvironment(process.env)) {
@@ -14,7 +15,6 @@ const { createLease, createGateProbe, captureReason, projectionBlocker } = requi
 const { createInstallation } = require('./installation.js');
 const { parseContext, isLauncher, isPhoneOverlay, openContext } = require('./home-context.js');
 const { consume: consumeTelemetry } = require('./telemetry-input.js');
-const { consume: consumeRadio } = require('./radio-model.js');
 const { consume: consumeNavigation } = require('./navigation-model.js');
 const { appUid, authorizeApp } = require('./drivehub-uplink.js');
 const { width, height } = require('./drivehub-state.js');
@@ -148,8 +148,14 @@ const session = createSession(gpu, {
     useOap: true,
     autoStartRadio: true,
     preconditioningCommand(command) { return launcherVisible && screenConfirmed && telemetry.send(JSON.stringify(command) + '\n'); },
-    radioCommand(command) { return radio.send(JSON.stringify(command) + '\n'); },
-    radioFile: path.join(dataDirectory, 'radio.json'),
+    radioFile: path.join(dataDirectory, 'radio-ip.json'),
+    radioGuide: downloadAsApp,
+    radioPlayback: {
+        ffmpeg: path.join(__dirname, 'bin/ffmpeg'),
+        caFile: path.join(__dirname, 'bin/ca-certificates.crt'),
+        proxy: startRadioProxy,
+        audio: tdtAudio !== 'off' && { command: path.join(__dirname, 'bin/tdt-pcm'), args: [tdtAudio], handshake: true, bmwFocus: true }
+    },
     screenFile: path.join(dataDirectory, 'screen-view'),
     navigationCommand(command) { return launcherVisible && screenConfirmed && navigation.send(JSON.stringify(command) + '\n'); },
     loadCockpit,
@@ -246,8 +252,6 @@ const navigation = listen('/run/javi-carlab/navigation.sock', session.navigation
     (err) => console.warn('BMWLauncher: navegación OAP: ' + err.code),
     consumeNavigation, () => session.navigation(null));
 
-const radio = listen('/run/javi-carlab/radio.sock', session.radio,
-    (err) => console.warn('BMWLauncher: radio OAP: ' + err.code), consumeRadio, () => session.radio(null));
 const audio = listen('/run/javi-carlab/audio.sock', bmwAudio.receive,
     (err) => console.warn('BMWLauncher: audio BMW: ' + err.code), nativeAudio.consume, bmwAudio.disconnected);
 
@@ -288,16 +292,29 @@ async function downloadAsApp(url, limit, timeout = 36000, owner) {
     });
 }
 
-async function startTdtProxy() {
-    const uid = await onlineApp();
+function startRadioProxy(owner, streams) {
+    const ports = streams.map(value => new URL(value)).filter(url => url.port).map(url => url.origin);
+    return startTdtProxy(owner, ports);
+}
+
+async function startTdtProxy(owner, ports) {
+    const uid = await onlineApp(owner);
+    if (owner && owner.cancelled) throw networkError('CANCELLED');
     return new Promise((resolve, reject) => {
-        const worker = fork(path.join(__dirname, 'tdt-proxy.js'), [], { uid, gid: uid, silent: true });
+        const worker = fork(path.join(__dirname, 'tdt-proxy.js'), ports || [], { uid, gid: uid, silent: true });
         const close = () => { if (worker.connected) worker.disconnect(); worker.kill(); };
-        const timer = setTimeout(() => { close(); reject(networkError('UPLINK_WORKER')); }, 4000);
-        worker.on('error', reject);
-        worker.once('exit', () => { clearTimeout(timer); reject(networkError('UPLINK_WORKER')); });
-        worker.once('message', (network) => {
+        function cleanup() {
             clearTimeout(timer);
+            if (owner) owner.removeListener('cancel', cancel);
+        }
+        function fail(error) { cleanup(); close(); reject(error); }
+        function cancel() { fail(networkError('CANCELLED')); }
+        const timer = setTimeout(() => fail(networkError('UPLINK_WORKER')), 4000);
+        if (owner) owner.once('cancel', cancel);
+        worker.once('error', fail);
+        worker.once('exit', () => fail(networkError('UPLINK_WORKER')));
+        worker.once('message', (network) => {
+            cleanup();
             resolve({ uid, url: network.url, dashUrl: network.dashUrl, close });
         });
     });
@@ -434,7 +451,6 @@ async function poll() {
                 const uid = installed.uid;
                 if (uid) {
                     input.setOwner(uid);
-                    radio.setOwner(uid);
                     audio.setOwner(uid);
                 }
             }
@@ -507,7 +523,6 @@ function shutdown(code) {
     input.close();
     telemetry.close();
     navigation.close();
-    radio.close();
     bmwAudio.stop();
     audio.close();
     // Preserve the process long enough to observe format restoration and the

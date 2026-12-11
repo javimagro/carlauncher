@@ -27,7 +27,7 @@ async function main() {
             ui.state.assistantEditor = { kind: 'key', draft: 'fake_value_for_masking_only', caps: true, numbers: false };
             if (panel === 'assistant-save-error') ui.state.assistantEditor.error = 'No se pudo guardar. Puedes volver a intentarlo.';
             if (panel === 'assistant-saving') ui.state.assistantEditor.saving = true;
-            assistant.state.input = 'Pon Onda Cero'; assistant.state.answer = 'La radio BMW ha confirmado Onda Cero.'; assistant.state.message = '';
+            assistant.state.input = 'Pon Onda Cero'; assistant.state.answer = 'Onda Cero está en reproducción.'; assistant.state.message = '';
             assistant.state.config.configured.openai = true;
             const cv = new Recorder(width, height), canvas = new Canvas(width, height);
             drawHome(cv, { selected: 0, article: 0 }, 0, data, {}, 1000); play(cv.words(), canvas);

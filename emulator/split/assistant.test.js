@@ -211,7 +211,7 @@ test('duplicate tool IDs execute once and unknown commands return an error witho
     await settle(); assert.equal(calls, 1); assert.equal(sent.filter((m) => m.op === 'result').length, 2); a.close();
 });
 
-test('DriveHub tools use native radio, current readings and downloaded news, without changing card to tune', async () => {
+test('DriveHub tools use IP radio, current readings and downloaded news, without changing card to tune', async () => {
     const selected = [], tuned = [], data = { news: [{ title: 'El tiempo en Madrid', summary: 'Texto', url: 'https://example.test/a' }] };
     const commands = createCommands({ panel: { selectCard(i) { selected.push(i); }, setArticleCount() {} },
         radio: { allStations: () => [], playNamed: async (name) => { tuned.push(name); return { status: 'confirmed' }; } },
@@ -312,21 +312,26 @@ test('real WebSocket transport completes OpenAI tool round only after response.d
     } finally { session.close(); if (peer) peer.terminate(); await new Promise((r) => server.close(r)); }
 });
 
-test('radio assistant awaits BMW acknowledgement and does not invent station IDs', async () => {
+test('radio assistant awaits playback and does not invent stations', async () => {
     const { createRadioUI } = require('../../native/javi-carlab/radio-ui');
-    const { station } = require('../../apps/javi_carlauncher/radio-datos');
-    let command;
-    const radio = createRadioUI({ radioCommand(c) { command = c; return true; } });
-    const s = station({ dataBaseIdentifier: 12, positionNumber: 0, waveBand: 1, stationLongName: 'Onda Cero', frequencyKhz: 98500, id: 4012, pty: 10, ptyTableType: 0, receptionMode: 0 }, 2);
-    const frame = { version: 1, at: Date.now(), available: true, stations: [s], current: null, active: false, sourceKnown: true, loading: false, busy: false, listError: '', result: null, logo: null, artwork: null };
-    radio.receive(frame, Date.now());
-    let done = false; const job = radio.playNamed('Onda Cero', () => true).then((r) => { done = true; return r; });
-    await settle(); assert(command); assert.equal(command.key, s.key); assert.equal(done, false);
-    radio.receive(Object.assign({}, frame, { result: { id: command.id, ok: true, message: 'Confirmada' } }), Date.now());
-    await settle(); assert.equal(done, false, 'Aceptar la petición no demuestra emisora activa');
-    radio.receive(Object.assign({}, frame, { current: s, active: true }), Date.now());
-    assert.equal((await job).status, 'confirmed');
-    assert.equal((await radio.playNamed('Inventada', () => true)).status, 'not_found'); radio.close();
+    const station = { id: 'onda-cero', name: 'Onda Cero', groups: ['popular'], streams: ['https://radio.example/live'] };
+    let changed;
+    const radio = createRadioUI({ radioCatalog: () => [station], radioPlayer: {
+        play(s, callback) { assert.equal(s, station); changed = callback; },
+        stop() {}
+    } });
+    try {
+        await new Promise(resolve => setImmediate(resolve));
+        radio.update(Date.now(), true);
+        let done = false;
+        const job = radio.playNamed('Onda Cero', () => true).then(result => { done = true; return result; });
+        changed('reconnecting');
+        await Promise.resolve();
+        assert(!done);
+        changed('playing');
+        assert.equal((await job).status, 'confirmed');
+        assert.equal((await radio.playNamed('Inventada', () => true)).status, 'not_found');
+    } finally { await radio.close(); }
 });
 
 test('settings key editor masks secrets and saving/back never restores its draft', async () => {

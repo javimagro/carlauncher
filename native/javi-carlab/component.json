@@ -671,8 +671,33 @@
       "mode": "0644"
     },
     {
-      "path": "radio-model.js",
-      "from": "radio-model.js",
+      "path": "radio-catalog.js",
+      "from": "radio-catalog.js",
+      "mode": "0644"
+    },
+    {
+      "path": "radio-catalog.json.gz",
+      "from": "radio-catalog.json.gz",
+      "mode": "0644"
+    },
+    {
+      "path": "radio-guide.js",
+      "from": "radio-guide.js",
+      "mode": "0644"
+    },
+    {
+      "path": "radio-logos.bin",
+      "from": "radio-logos.bin",
+      "mode": "0644"
+    },
+    {
+      "path": "radio-player.js",
+      "from": "radio-player.js",
+      "mode": "0644"
+    },
+    {
+      "path": "radio-stream.js",
+      "from": "radio-stream.js",
       "mode": "0644"
     },
     {
@@ -683,11 +708,6 @@
     {
       "path": "radio-view.js",
       "from": "radio-view.js",
-      "mode": "0644"
-    },
-    {
-      "path": "radio-logos.json",
-      "from": "radio-logos.json",
       "mode": "0644"
     },
     {
