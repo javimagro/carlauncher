@@ -45,6 +45,9 @@ function instruction(dart) {
     } else if (roads && (kind === 'intersection' || kind === 'branch')) {
         const junction = roadPoint(roads.turningPoint);
         if (junction) result.turnPoint = junction;
+    } else if (kind === 'roundabout' && roads && roads.exitLink) {
+        const from = roadPoint(roads.exitLink.startPointCoordinate), to = roadPoint(roads.exitLink.endPointCoordinate);
+        if (from && to) result.roundaboutExit = { from, to };
     }
     const charging = kind === 'destinationManeuver' && item.chargingInfo && item.chargingInfo.value;
     if (charging) {

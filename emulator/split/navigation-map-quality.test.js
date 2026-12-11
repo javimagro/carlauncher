@@ -697,6 +697,53 @@ test('a BMW junction anchors the next street label when two turns are close toge
     engine.clear();
 });
 
+test('BMW roundabout exit endpoints anchor the name beyond the far side of the ring', () => {
+    const { instruction } = require('../../apps/javi_carlauncher/navegacion-indicaciones');
+    const { world } = require('../../native/javi-carlab/navigation-map');
+    const position = (x, y) => ({ longitude: x / 111320, latitude: y / 111320, coordinatesValid: true });
+    const at = position(-70, -68), entry = position(-70, 0), exit = position(0, 70), finish = position(0, 172);
+    const circle = Array.from({ length: 17 }, (_, i) => {
+        const angle = Math.PI + 1.5 * Math.PI * i / 16;
+        return position(70 * Math.cos(angle), 70 * Math.sin(angle));
+    });
+    const route = [at, entry, ...circle.slice(1, -1), exit, finish];
+    const street = { text: 'Avenida del cruce', points: [exit, finish].map(point => ({ mercator: world(point, 0) })) };
+    const turn = link => instruction({ maneuver: { roundabout: {
+        exitNumber: 3, formattedDistance: { rawDistance: 68 }, description: { elements: [{ text: street.text }] },
+        roadlinks: link && { value: { exitLink: link } }
+    } } });
+    const engine = createMapLabels();
+    const guidance = link => engine.guidance(route, at, { currentRoad: 'Calle de llegada', instruction: turn(link) }, [street]);
+    assert.ok(!guidance().some(part => part.next), 'the distance to the ring only reaches part of the circle');
+    const link = { startPointCoordinate: finish, endPointCoordinate: exit };
+    const [current, next] = guidance(link);
+    assert.ok(next && next.next, 'the exit label uses the named street past the circle');
+    assert.ok(current.to.latitude < entry.latitude && next.from.latitude > exit.latitude);
+    assert.ok(guidance({ ...link, startPointCoordinate: position(50, 172) }).every(part => !part.next));
+    assert.ok(guidance({ startPointCoordinate: at, endPointCoordinate: entry }).every(part => !part.next));
+    engine.clear();
+});
+
+test('a guided exit name replaces nearby copies of its BMW street while leaving other streets eligible', () => {
+    const box = { x: 0, y: 0, w: 600, h: 500 }, engine = createMapLabels();
+    const cv = new Recorder(600, 500), ink = [];
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => {
+        if (color === day.label.route || color === day.label.muted) ink.push([color, y]);
+    };
+    const text = 'Calle del ensayo', projection = { ground: p => p, segment: (a, b) => [a, b] };
+    const guide = { id: 'exit', text, next: true, nameIds: new Set(['BMW:5']), points: [[107, 120], [307, 120]] };
+    const roads = [
+        { id: 'BMW:5', text, kind: 'local', points: [[145, 300], [360, 300]] },
+        { id: 'BMW:6', text, kind: 'local', points: [[110, 420], [330, 420]] }
+    ];
+    engine.draw(cv, [], [guide], box, projection, 18, false, [], [], roads);
+    assert.equal(ink.length, 2);
+    assert.equal(ink[0][0], day.label.route);
+    assert.ok(ink[1][1] > 390);
+    engine.clear();
+});
+
 test('central map probes only the indexed ancestor member for an unlisted detailed tile', () => {
     const city = tileId(11, 1, 441), neighbor = tileId(11, 2, 441);
     const fine = tileId(13, 4, 1767), outside = tileId(11, 4, 441);

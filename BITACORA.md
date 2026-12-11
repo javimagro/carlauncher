@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Nombre de la salida de una glorieta · rama local
+
+- En glorietas grandes, la ventana basada en la distancia a la maniobra podía terminar antes de la salida. El mapa principal ancla el nombre al primer extremo del enlace de salida BMW que visita el trazado. Comprueba los dos extremos y el nombre del callejero, y evita un rótulo duplicado de la misma referencia.
+- Reproducción en València con un arco BMW de 166 m y un mensaje de ensayo de la salida hacia El Camp de Túria. [Datos, capturas y límites](MAP_RENDERING_QUALITY_TRACKER.md#salida-de-glorieta).
+
 ## Sentidos únicos en el mapa principal · rama local
 
 - Los sentidos de circulación pasan del atributo fijo de las vías BMW al mapa central. Las flechas se pintan al acercarse, respetan el sentido del tramo y giran con la cámara. La escala y la densidad visual evitan llenar de marcas los cruces.

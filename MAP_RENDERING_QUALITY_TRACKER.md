@@ -340,6 +340,7 @@ comprobar.
 | Calles, localidades, prioridad y escudos | Validado en el PC con muestra regional | Municipios, núcleos, calles de fondo y escudos desde objetos BMW. Queda ampliar muestras y verificar formas adicionales y lectura en marcha. |
 | Nombre de la próxima calle | Reproducido en PC | La coordenada opcional de la maniobra permite destacar una calle corta tras el giro. Pendiente comprobar la entrega del punto en la MGU. |
 | Señales de salida | Validado visualmente en PC | Cuatro enlaces en la AP-7, V-30 y CV-10. La salida activa se priorizó en una reproducción con geometría BMW e instrucción de ensayo. Pendiente la entrega de enlaces del guiado real y la presentación en marcha. |
+| Salida de glorieta | Validado visualmente en PC | El enlace de salida BMW permite destacar la calle correcta aunque el recorrido por la glorieta exceda la ventana habitual. Pendiente comprobar la entrega de sus extremos en la MGU. |
 | Anchura de la ruta activa | Validado visualmente en PC | AP-7 en Ondara y V-30 en 3D. El borde y el relleno se estrechan con la distancia y la colocación de rótulos usa el grosor del tramo. Pendiente presentación en la MGU. |
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
@@ -2226,9 +2227,9 @@ tipos `Intersection` y `Branch`, según el catálogo MGU21 extraído
 (SHA-256 `a892d3143d75477fe573718beec33e837f7ac6a64a900dbb122ce20660ab2f61`).
 El puente ya conservaba ese dato para las salidas de autopista. Lo
 conserva también para los cruces y otras bifurcaciones si las coordenadas
-WGS84 están marcadas como válidas. Las rotondas mantienen la política de
-distancia, pendiente de distinguir con una muestra si su punto representa
-la entrada, la salida u otra referencia.
+WGS84 están marcadas como válidas. En rotondas, la ubicación de la salida
+puede derivarse del enlace opcional de salida en vez del punto genérico.
+[Cotejo y dibujo de la salida](#salida-de-glorieta).
 
 El mapa verifica que el cruce queda delante del vehículo en el trazado
 activo, a no más de 8 m de una sola pasada de la ruta y a no más de 45 m
@@ -2255,6 +2256,53 @@ Pasaron 821 pruebas, la carga con Node 8.16.2 y el verificador de las diez
 interfaces declaradas. En el i4 queda comprobar si el campo opcional
 llega al aproximarse a un cruce y si se mantiene el nombre correcto al
 pasar al siguiente giro.
+
+### Salida de glorieta
+
+En `libnav_ndslib.so` del i4 (SHA-256
+`37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce`),
+`0x192e85` extrae los bits 9 a 12 del atributo fijo de Routing y los
+pasa a la tabla de conversión de `0x27050a`. En 16 teselas de València,
+993 enlaces tienen el valor 2. Sus extremos forman 137 anillos cerrados
+de 8 a 300 m. En el cotejo independiente de ocho ventanas del BTN,
+91 de los 125 enlaces que coinciden con tramos de glorieta tienen ese
+valor. Aparece también en 11 de 18.726 coincidencias de tramos troncales.
+Es una identificación parcial, útil para seleccionar ejemplos sin
+confundir las calzadas o los ramales. En la misma zona, las 18.861 vías
+BMD inspeccionadas llevan cero en ese campo.
+[Capas vectoriales del BTN del IGN](https://www.ign.es/web/ign/portal/estilos-de-los-servicios-de-teselas-vectoriales).
+
+La comparación de firmes y accesos del BTN no demuestra una máscara
+equivalente para pavimento o permiso peatonal. En el binario,
+`CPavementHandler` consulta `CStandardAttributeValue::getPavementType`
+(`0x237314`), cuyo tipo de valor es `0x62`. Ese valor no apareció como
+tipo en los directorios decodificados de guía, nombres, ADAS o camión del
+miembro examinado. Queda abierta la correspondencia con los atributos
+persistidos de otros productos o niveles.
+
+El catálogo BMW declara `Roundabout.roadlinks` y la estructura `LinkInfo`
+ofrece las dos coordenadas WGS84 del enlace de salida. El mapa principal
+comprueba que ambas pertenecen al trazado activo, con tolerancia lateral
+de 8 m. La primera que visita la ruta es la referencia, independientemente
+del sentido de digitalización. Debe estar entre 45 m antes y 350 m después
+de la distancia comunicada. El nombre tiene prioridad si el callejero BMW
+también lo confirma en el tramo que sigue. La calle de aproximación
+sigue usando la distancia a la maniobra. Si el enlace está ausente,
+se conserva la búsqueda por distancia. Una vez visible el nombre guiado,
+se evita una copia cercana de la misma referencia nominal BMW.
+
+En València se reprodujo el enlace de Avenida de las Cortes Valencianas
+a Calle El Camp de Túria. La entrada quedaba a 68 m y el trazado por el
+anillo medía otros 166 m. El archivo `glorieta-bmw-salida-comparativa.png`
+muestra el antes y el después, de día y de noche. Las calles y el anillo
+usan geometría BMW. La instrucción, la distancia y los extremos del
+enlace se suministraron mediante un mensaje de ensayo. En 80 cuadros con
+giro de cámara, el nombre guiado pasó de 0 a 80 cuadros y se eliminó la
+copia en la calzada próxima. La generación de órdenes del simulador
+en Node 8.16.2 registró mediana 3,47 → 3,35 ms y p95 8,21 → 6,74 ms.
+Pasaron 825 pruebas, la carga en Node 8.16.2 y la comprobación de las
+diez interfaces de navegación. Falta observar la entrega real de los
+extremos y la presentación en el i4.
 
 ### Prioridad de la próxima salida
 

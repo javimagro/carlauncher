@@ -92,7 +92,7 @@ test('a replacement route never paints the old route shape or reuses its geometr
     assert.notStrictEqual(model.snapshot(4000).points, model.snapshot(3000).points);
 });
 
-test('a malformed optional junction point does not interrupt the BMW maneuver or route', () => {
+test('malformed optional maneuver map hints do not interrupt a BMW maneuver or route', () => {
     const model = createNavigation();
     const read = consume(f => model.receive(f, f.at));
     const publish = packet => read(Buffer.from(JSON.stringify(packet) + '\n'));
@@ -110,6 +110,19 @@ test('a malformed optional junction point does not interrupt the BMW maneuver or
     assert.equal(current.instruction.turnPoint, undefined);
     assert.equal(current.instruction.direction, 'RIGHT');
     assert.strictEqual(current.points, start.points);
+
+    const roundabout = { kind: 'roundabout', direction: 'NONE', metres: 80, road: 'Calle del ensayo', exit: 2,
+        roundaboutExit: { from: start.instruction.turnPoint, to: end } };
+    const next = { ...active, at: 3000, instruction: roundabout };
+    assert.equal(validate(next), true);
+    assert.equal(publish(next), true);
+    assert.deepEqual(model.snapshot(3000).instruction.roundaboutExit, roundabout.roundaboutExit);
+    const badExit = { ...next, at: 4000, instruction: { ...roundabout, roundaboutExit: { from: end } } };
+    assert.equal(validate(badExit), false);
+    assert.equal(publish(badExit), true);
+    assert.equal(model.snapshot(4000).instruction.exit, 2);
+    assert.equal(model.snapshot(4000).instruction.roundaboutExit, undefined);
+    assert.strictEqual(model.snapshot(4000).points, start.points);
 });
 
 test('navigation removes stale data and never presents endpoint-mismatched or inactive geometry', () => {

@@ -165,7 +165,14 @@ function validTurnPoint(turn) {
     return !turn || turn.turnPoint === undefined ||
         (turn.kind === 'intersection' || turn.kind === 'branch') && validPoint(turn.turnPoint);
 }
-function validate(frame) { return validFrame(frame) && validTraffic(frame) && validTurnPoint(frame.instruction); }
+function validRoundaboutExit(turn) {
+    if (!turn || turn.roundaboutExit === undefined) return true;
+    const link = turn.roundaboutExit;
+    return !!(turn.kind === 'roundabout' && link && validPoint(link.from) && validPoint(link.to));
+}
+function validate(frame) {
+    return validFrame(frame) && validTraffic(frame) && validTurnPoint(frame.instruction) && validRoundaboutExit(frame.instruction);
+}
 function commandReceipt(frame) {
     const r = frame && frame.receipt;
     return r && Number.isSafeInteger(r.request) && r.request > 0 &&
@@ -188,6 +195,7 @@ function consume(receive) {
                 // Optional map annotations must not disconnect guidance.
                 if (!validTraffic(frame)) delete frame.traffic;
                 if (!validTurnPoint(frame.instruction)) delete frame.instruction.turnPoint;
+                if (!validRoundaboutExit(frame.instruction)) delete frame.instruction.roundaboutExit;
             }
             receive(frame);
         }
