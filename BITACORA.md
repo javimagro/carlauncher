@@ -4,6 +4,8 @@
 
 - Con paquetes pendientes de radio y la TDT todavía cargando, el mezclador elegía radio por la disponibilidad de sus muestras. Una regresión con PCM de ambas fuentes reprodujo el cruce al seleccionar la TDT.
 - La selección del carrusel determina la entrada de medios del mezclador. Descarta los paquetes de la fuente saliente aunque siga conectada y vacía el PCM ya enviado si solo contiene medios. Si ya hay un aviso en salida, deja acabar su búfer. La prueba cubre ambos sentidos y la cola IPC conserva el descarte cuando se cambia de tarjeta y se vuelve antes de transmitir la política.
+- Pasaron 21 pruebas en Linux con el auxiliar ALSA empaquetado. Node 8.16.2 cargó los cinco módulos del Motor modificados. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48822338366)
+- En Windows pasaron 882 pruebas en serie, se omitieron tres reservadas a Linux y el arranque agotó su límite interno de 5 s. La comprobación de carga del Motor admite ahora 15 s para el subproceso y sigue verificando que se alcance la importación del renderer.
 
 ## 2026-12-11 · Verificación conjunta de audio
 
