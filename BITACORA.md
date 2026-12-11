@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · señalización BMW de los nudos de autopista
+
+- El cotejo de 100 nudos con referencia suficiente obtuvo 2 ramales, 22 vías ordinarias y 76 casos ambiguos. Una restricción adicional de jerarquía y ángulo perdió ambos ramales. Para buscar el enlace real, `Inspect-NdsRouting.py --signposts` identifica el atributo `0x44` que verifica el navegador BMW. En tres teselas conserva los resultados de geometría y niveles y enumera diez bloques de señalización. Queda identificar el enlace asociado a cada señal. [Censo, direcciones y alcance](MAP_RENDERING_QUALITY_TRACKER.md#señalización-local-de-los-nudos-de-autopista).
+
 ## Mapa principal · flecha sobre el ramal de la próxima salida
 
 - El guiado distingue el enlace saliente del entrante. El mapa coloca la flecha solo si ambos extremos del saliente coinciden con la geometría activa y son coherentes con la distancia de la maniobra. El nudo y las polilíneas del replay de Ondara se extrajeron de Routing BMW. La maniobra es de ensayo y queda verificar la entrega de estos campos y su presentación en el i4. [Cotejo y criterios de dibujo](MAP_RENDERING_QUALITY_TRACKER.md#flecha-en-el-ramal-guiado).

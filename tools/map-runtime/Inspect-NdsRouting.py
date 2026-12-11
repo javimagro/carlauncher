@@ -198,7 +198,23 @@ def guidance_blocks(blob):
                    starts != sorted(set(starts)) or starts[-1] >= len(blob)):
         raise ValueError("desplazamientos inválidos de la capa de guiado")
     for (types, target, start), end in zip(headers, starts[1:] + [len(blob)]):
-        yield types, target, blob[start:end]
+        yield types, target, start, blob[start:end]
+
+
+def summarize_signpost_blocks(blob):
+    blocks = []
+    if not blob:
+        return blocks
+    # CStandardAttributeValue::getSignpost checks eSIGNPOST (0x44).
+    for types, target, offset, block in guidance_blocks(blob):
+        if not types or types[0] != 0x44:
+            continue
+        reader = Reader(block)
+        mode = reader.read(2)
+        blocks.append({"types": [hex(value) for value in types], "target": target,
+                       "offset": offset, "bytes": len(block), "mode": mode,
+                       "sparse_slots": reader.var15() if mode == 2 else None})
+    return blocks
 
 
 def read_level_position(reader):
@@ -216,7 +232,7 @@ def road_level_records(blob, link_ids):
         return records
     valid_ids = set(link_ids)
     sparse_size = link_ids[-1] + 1 if link_ids else 0
-    for types, target, block in guidance_blocks(blob):
+    for types, target, _, block in guidance_blocks(blob):
         if types != (0x85, 0) or target != 2:
             continue
         reader = Reader(block)
@@ -318,7 +334,7 @@ def inside(point, bounds):
     return west <= east * COORDINATE_SCALE <= east_limit and south <= north * COORDINATE_SCALE <= north_limit
 
 
-def inspect_tile(db, tile, geometry=False, road_levels=False):
+def inspect_tile(db, tile, geometry=False, road_levels=False, signposts=False):
     if not LEVEL_BIT <= tile < LEVEL_BIT * 2:
         raise ValueError(f"{tile}: solo nivel 13")
     row = db.execute("SELECT versionId, ndsData FROM routingTileTable WHERE id = ?", (tile,)).fetchone()
@@ -342,17 +358,21 @@ def inspect_tile(db, tile, geometry=False, road_levels=False):
         "intersections": len(nodes),
         "base_links": links,
     }
-    if geometry or road_levels:
-        columns = "versionId, ndsData, guidanceAttributeLayer" if road_levels else "versionId, ndsData"
+    if geometry or road_levels or signposts:
+        columns = "versionId, ndsData, guidanceAttributeLayer" if road_levels or signposts else "versionId, ndsData"
         row = db.execute(f"SELECT {columns} FROM routingAuxTileTable WHERE id = ?", (tile,)).fetchone()
         if row is not None and row[0] != revision:
             raise ValueError(f"{tile}: revisiones de topología y geometría diferentes")
-        shapes = read_shape_points(row[1], links) if row is not None else None
         link_ids = read_link_ids(sections.get(LINK_ID_RANGES), links)
-        if geometry:
-            counts["geometry"] = summarize_geometry(link_ids, shapes, endpoints) if shapes is not None else None
-        if road_levels:
-            counts["road_levels"] = summarize_road_levels(row[2] if row else None, link_ids, shapes, endpoints)
+        if geometry or road_levels:
+            shapes = read_shape_points(row[1], links) if row is not None else None
+            if geometry:
+                counts["geometry"] = summarize_geometry(link_ids, shapes, endpoints) if shapes is not None else None
+            if road_levels:
+                counts["road_levels"] = summarize_road_levels(row[2] if row else None, link_ids, shapes, endpoints)
+        if signposts:
+            counts["local_link_id_span"] = link_ids[-1] + 1 if link_ids else 0
+            counts["signpost_blocks"] = summarize_signpost_blocks(row[2] if row else None)
     return counts, tile_nodes(tile, nodes)
 
 
@@ -377,6 +397,7 @@ def main():
     parser.add_argument("--bounds", nargs=4, type=float, metavar=("WEST", "SOUTH", "EAST", "NORTH"))
     parser.add_argument("--geometry", action="store_true", help="Coteja los puntos de forma y sus extremos locales")
     parser.add_argument("--road-levels", action="store_true", help="Coteja niveles Z BMW con los enlaces y sus posiciones de forma")
+    parser.add_argument("--signposts", action="store_true", help="Identifica los bloques BMW de señalización en la capa de guiado")
     args = parser.parse_args()
     if args.bounds and not (-180 <= args.bounds[0] < args.bounds[2] <= 180 and
                             -90 <= args.bounds[1] < args.bounds[3] <= 90):
@@ -387,7 +408,7 @@ def main():
     with sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True) as db:
         try:
             for tile in args.tiles:
-                counts, coordinates = inspect_tile(db, tile, args.geometry, args.road_levels)
+                counts, coordinates = inspect_tile(db, tile, args.geometry, args.road_levels, args.signposts)
                 tiles.append(counts)
                 if args.bounds:
                     nodes.update(coordinates)

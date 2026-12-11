@@ -2616,6 +2616,49 @@ grafo con los extremos del enlace que comunica `Guidance.conclusiveDart`
 en guiado y con la línea BMD correspondiente. Se mantiene la jerarquía
 actual hasta verificar ese cruce.
 
+#### Señalización local de los nudos de autopista
+
+La segunda sonda tomó el grado y los enlaces del nudo de la topología
+BMW, sin agrupar extremos por proximidad. Leyó 293 teselas y 188.949
+geometrías de Routing en la ventana de las 56 celdas de referencia.
+Encontró 170 bifurcaciones o incorporaciones con exactamente tres
+enlaces locales de sentido único, dos de clase autopista y un tercero de
+otra clase. Hubo cobertura de referencia suficiente en 100 casos. Con
+el mismo margen de 5 m y las bandas de coincidencia del 80 % y 20 %, se
+identificaron 2 ramales, 22 tramos ordinarios y 76 casos ambiguos. Exigir
+una diferencia de giro de 6° y limitar el enlace a clases `trunk` y
+`arterial` dejó 30 casos, cuatro de ellos ordinarios, sin conservar
+ninguno de los dos ramales confirmados. La topología y el giro aportan
+contexto, pero no identifican por sí solos el uso del enlace.
+
+En `libnav_ndslib.so` de la misma extracción, el getter estándar de
+señalización compara el tipo con `0x44` en `0x235e47`. El getter de
+atributos premium verifica el mismo valor en `0x229f11`. Ambos apuntan
+al mensaje que identifica `AttributeType::eSIGNPOST`. En E19, las
+teselas `539535400` y `539535401` contienen tres bloques cuyo primer
+tipo es `0x44` y cuyo destino de aplicación es `1`. Usan el modo `2`
+y anuncian 791 y 732 posiciones respectivamente en cada bloque. En
+`629101684` también aparece el destino de aplicación `3`. En 44 teselas,
+las 124 tablas de destino `1` coinciden con el máximo ID local de enlace
+más uno. Las 22 de destino `3` tienen otra extensión. Los valores del
+encabezado expresan capacidad de la tabla. Queda decodificar cómo se
+leen los huecos y, para cada señal, la transición entre dos enlaces.
+
+La especificación de Routing documenta referencias entre los enlaces
+de ruta y las líneas de mapa. Queda localizar esa relación en los
+miembros concretos de JOY y cotejarla con los dos enlaces asociados a
+cada señal. [Modelo NDS de enlaces y referencias cartográficas](https://cdck-file-uploads-us1.s3.dualstack.us-west-2.amazonaws.com/flex022/uploads/ros/original/2X/3/3644dd0e0d91d2d3c21ea38e8d7772e97ecfb9f8.pdf#page=3).
+
+La sonda local `Inspect-NdsRouting.py` acepta `--signposts`. Devuelve
+tipo, destino de aplicación, desplazamiento, tamaño y modo de los
+bloques de señalización cuando la revisión auxiliar coincide con la
+topología. La verificación en tres teselas conservó el resultado de
+`--geometry --road-levels` y recuperó 3, 3 y 4 bloques de señalización.
+
+```powershell
+python tools/map-runtime/Inspect-NdsRouting.py RUTA_NHE19_SQLITE 539535400 539535401 629101684 --signposts
+```
+
 ### Conservación de calles al renovar la cobertura
 
 El trabajador del mapa principal puede recortar las vías de una tesela para
