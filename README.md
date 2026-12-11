@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.87 · Fichas de lugares y recarga
+
+En la fuente `javimagro/carlauncher` de **MGU Store**, abre **Tags → Comprobar ahora** y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.87**. Las fichas del mapa y de navegación siguen el diseño de Carlinkit. La búsqueda de cargadores puede filtrar por potencia contrastada con OpenStreetMap. Para volver a la versión anterior, instala la app y el motor 0.2.86. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.87).
+
 ## 0.2.86 · Mapa BMW, Radio IP y audio
 
 En la fuente `javimagro/carlauncher` de **MGU Store**, abre **Tags → Comprobar ahora** y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.86**. Incluye la tarjeta ETA con tres columnas, la brújula facetada, nuevos rótulos y transiciones del mapa, ajustes de destinos y puntos de interés y la previsión de Tiempo. Para revertir, instala la app y el motor 0.2.85. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.86).
