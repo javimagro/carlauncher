@@ -2274,6 +2274,50 @@ test('BMW orders an exact grade-separated crossing without reordering adjacent j
     assert.deepEqual(paint(joined, sameClass), paint(joined), 'two directions of one displayed road cannot become a grade crossing');
     assert.deepEqual(levelCrossings(new Map([[629101683, [lower, { ...upper, levelPoints: [[1, 0]] }]]])), []);
 });
+test('BMW orders visible flyovers when either road has a vertex behind the perspective cut', () => {
+    const { levelCrossings } = require('../../native/javi-carlab/navigation-road-crossings');
+    const { drawMapRoads } = require('../../native/javi-carlab/navigation-map-roads');
+    const { world, cameraProjection, streetPitch } = require('../../native/javi-carlab/navigation-map');
+    const { roadStyles, day } = require('../../native/javi-carlab/map-style');
+    const box = { x: 0, y: 0, w: 960, h: 496 };
+    const middle = { longitude: -.408, latitude: 39.5 };
+    const east = x => ({ ...middle, longitude: middle.longitude + x / 86100 });
+    const north = y => ({ ...middle, latitude: middle.latitude + y / 111320 });
+    const upper = { kind: 'collector', points: [east(-520), middle, east(520)], levelPoints: [[1, 8]] };
+    const lower = { kind: 'arterial', points: [north(-520), middle, north(520)], levelPoints: [[1, 0]] };
+    const hints = levelCrossings(new Map([[629101683, [lower, upper]]]));
+    assert.equal(hints.length, 1);
+    const roads = [upper, lower].map(road => ({ kind: road.kind,
+        points: [road.points[0], road.points[2]].map(p => ({ mercator: world(p, 0) })) }));
+    for (const road of roads) {
+        const [a, b] = road.points.map(point => point.mercator);
+        road.bounds = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+    }
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    for (const [bearing, clippedRoad] of [[0, 1], [90, 0]]) {
+        const projection = { ...cameraProjection({ ...middle, zoom: 19.2, perspective: true, pitch: streetPitch,
+            streetView: true, viewport: box, bearing }), overlaps: () => true };
+        assert.ok(roads[clippedRoad].points.some(point => !projection.screen(point)), 'the far endpoint is actually clipped');
+        const styles = roadStyles(19.2, day);
+        const draw = marks => {
+            const lines = [];
+            drawMapRoads({ line: (...args) => lines.push(args) }, box, projection, roads, styles, marks);
+            return lines;
+        };
+        const base = draw();
+        const ordered = draw(hints);
+        assert.deepEqual(ordered.slice(0, base.length), base);
+        assert.ok(ordered.length > base.length, 'the visible crossing retains its upper casing at heading ' + bearing);
+        assert.equal(ordered.at(-1)[5], styles.collector.ink);
+        const canvas = new Canvas(box.w, box.h);
+        drawMapRoads(canvas, box, projection, roads, styles, hints);
+        const [x, y] = projection.screen(middle).map(Math.round);
+        const offset = (y * canvas.w + x) * 4;
+        const upperInk = styles.collector.ink.slice(1).match(/../g).map(value => parseInt(value, 16)).concat(255);
+        assert.deepEqual(Array.from(canvas.d.subarray(offset, offset + 4)), upperInk);
+    }
+});
+
 test('BMW orders crossings inside recorded intervals and rejects an unverified or conflicting level', () => {
     const { levelCrossings } = require('../../native/javi-carlab/navigation-road-crossings');
     const p = (longitude, latitude) => ({ longitude, latitude });

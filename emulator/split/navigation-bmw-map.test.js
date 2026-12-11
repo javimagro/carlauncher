@@ -1005,6 +1005,31 @@ test('a live BMW POI keeps its local symbol and selects the live detail', t => {
     assert.equal(sent.at(-1).id, live.id);
 });
 
+test('visibly wide BMW roads retain their verified crossing order below the old zoom cutoff', t => {
+    const [south, north] = [40.4091, 40.4109], [west, east] = [-3.7009, -3.6991];
+    const upper = [west, location.longitude, east].map(longitude => ({ latitude: location.latitude, longitude }));
+    const lower = [south, location.latitude, north].map(latitude => ({ latitude, longitude: location.longitude }));
+    const packed = [['collector', upper], ['arterial', lower]].map(([kind, points]) =>
+        [kind, ...points.flatMap(({ latitude, longitude }) => [Math.round(latitude * 1e6), Math.round(longitude * 1e6)])]);
+    const hint = { upper: { kind: 'collector', points: upper }, lower: { kind: 'arterial', points: lower } };
+
+    function scene(crossings) {
+        const child = worker(), panel = createBmwMap(() => {}, () => child);
+        t.after(() => panel.close());
+        const camera = { ...location, bearing: 0, zoom: 15.35, perspective: false, viewport: map };
+        panel.update(camera, true, 1000);
+        const { seq, keys } = child.requests.at(-1);
+        child.emit('message', { seq, version: 'v1', tiles: [[keys[0], packed, []]] });
+        child.emit('message', { seq, version: 'v1', routingRoads: [], crossings });
+        const cv = new Recorder(1960, 520);
+        panel.draw(cv, false);
+        assert.ok(panel.status().ready);
+        return cv.words().length;
+    }
+
+    assert.ok(scene([hint]) > scene([]), 'the visible upper road is redrawn over its lower crossing');
+});
+
 test('BMW panel distinguishes road widths at the same camera depth in both themes', (t) => {
     const child = worker(), panel = createBmwMap(() => {}, () => child);
     t.after(() => panel.close());

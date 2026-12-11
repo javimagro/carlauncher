@@ -3943,3 +3943,38 @@ la carga con Node 8.16.2. Tras integrar la brújula y los grupos de
 secuencial y la carga de los módulos del mapa con Node 8.16.2.
 Bibliotecas y centros culturales quedaron en «Cultura y turismo».
 Queda validar la cadencia del fundido en el i4.
+
+### El orden de los pasos elevados al alejar y girar
+
+El mapa principal dejaba de usar las marcas de nivel BMW al cruzar el
+umbral de zoom 15,5 aunque tuviera las mismas vías y ambas fueran
+visibles. El parche local del cruce también dependía de que los
+vértices de los tramos fueran proyectables. La vía base ya se dibujaba
+con los tramos recortados por el plano cercano de la perspectiva.
+
+Cuando la cartografía ya aporta la relación de nivel, el mapa decide
+según las vías realmente pintadas, el grosor proyectado de su contorno
+y el ángulo del cruce. Las tangentes y las dos ramas del tramo que se
+repinta usan el recorte de perspectiva de las carreteras. Se mantienen
+las comprobaciones de coincidencia geográfica y de estilo opaco.
+
+La regresión con el cliente real comprueba el dibujo del tramo
+superior en 15,35. La prueba de perspectiva corta un extremo de cada
+vía por separado y comprueba, con ángulos de 0° y 90°, que el píxel del
+centro del cruce use el color de la vía superior.
+
+Se reprodujeron 15 ventanas tomadas del lector NDS y sus respuestas
+de Routing de BMW. A zoom 15,35 hubo un cambio de orden confirmado en
+nueve ventanas. En las capturas diurnas de Lorca y su entorno
+cambiaron entre 28 y 102 píxeles por recorte de 300 × 192, todos
+próximos al cruce. A zoom 18,55, las 30 comparaciones de órdenes con
+inclinación de calle coincidieron palabra a palabra en ambos temas.
+No se reprodujo un vértice cortado a la inclinación habitual con
+esas 15 ventanas de cartografía. Ese caso se verificó con la
+regresión de geometría controlada.
+
+Se inspeccionaron las capturas `cruce-escala-1-antes-dia.png`,
+`cruce-escala-1-despues-dia.png` y la variante nocturna del directorio
+local de previsualizaciones. Pasaron 903 pruebas de `emulator/split`
+y la comprobación de carga de los dos módulos con Node 8.16.2.
+Queda validar presentación y coste del dibujo en la MGU.

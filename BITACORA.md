@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · pasos elevados al cambiar la escala y el rumbo
+
+- Los pasos elevados confirmados por BMW conservan el orden cuando las vías aún tienen contornos visibles por debajo de zoom 15,5. El cruce usa el mismo recorte de perspectiva que las vías, por lo que su dibujo sigue siendo válido con un extremo fuera del plano visible.
+- En el replay con cartografía BMW el cambio quedó junto a los cruces en nueve ventanas a zoom 15,35. Las 30 comparaciones cercanas de día y noche conservaron las mismas órdenes. [Evidencia y capturas](MAP_RENDERING_QUALITY_TRACKER.md#el-orden-de-los-pasos-elevados-al-alejar-y-girar).
+
 ## Mapa principal · transición de los puntos de interés con el zoom
 
 - Los iconos de fondo y sus rótulos aparecen progresivamente antes de alcanzar su escala habitual. Los puntos secundarios conservan la reducción de detalle en marcha. El mapa anticipa la lectura NDS y mantiene los resultados BMW ya recibidos durante la salida del intervalo.

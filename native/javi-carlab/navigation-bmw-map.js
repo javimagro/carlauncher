@@ -326,7 +326,7 @@ function createBmwMap(invalidate, start) {
                 const railways = tracks && drawMapDashedLines(recording, area, boundedProjection, source.railways(tiles), tracks);
                 const ferries = drawMapDashedLines(recording, area, boundedProjection, source.ferries(tiles), ferryStyle(zoom, colors));
                 const styles = roadStyles(zoom, colors);
-                const crossings = zoom >= 15.5 ? source.crossings() : undefined;
+                const crossings = source.crossings();
                 const directionInk = roadDirectionStyle(zoom, colors);
                 const roads = drawMapRoads(recording, area, boundedProjection, source.roads(tiles), styles, crossings, directionInk) ||
                     drawMapRoads(recording, area, boundedProjection, source.roads(tiles, true), styles, crossings, directionInk);

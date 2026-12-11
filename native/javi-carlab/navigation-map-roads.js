@@ -295,16 +295,19 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, underground
 }
 
 function crossingSide(points, index, step, centre, length, projection, area, segments) {
-    let start = centre;
+    let from = centre, start = projection.display(centre);
     for (let i = index; i >= 0 && i < points.length && length > .01; i += step) {
-        const end = projection.screen(points[i]);
-        if (!end) break;
+        const to = projection.ground(points[i]), cut = to[1] > projection.near;
+        const end = cut ? projection.segment(from, to)[1] : projection.display(to);
         const dx = end[0] - start[0], dy = end[1] - start[1], extent = Math.hypot(dx, dy);
-        if (extent < .01) continue;
-        const part = Math.min(1, length / extent);
-        const clipped = clipSegment(start, [start[0] + dx * part, start[1] + dy * part], area);
-        if (clipped) segments.push(clipped);
-        length -= extent;
+        if (extent >= .01) {
+            const part = Math.min(1, length / extent);
+            const clipped = clipSegment(start, [start[0] + dx * part, start[1] + dy * part], area);
+            if (clipped) segments.push(clipped);
+            length -= extent;
+        }
+        if (cut) break;
+        from = to;
         start = end;
     }
 }
@@ -325,10 +328,14 @@ function drawLevelCrossings(cv, area, projection, roads, styles, hints, surface)
         if (!top || !bottom || Array.isArray(top.ink) || Array.isArray(bottom.ink)) continue;
         const casing = top.casing || bottom.casing || top.width >= 1.25 && styles.service && styles.service.casing;
         if (!casing) continue;
-        const screen = projection.screen({ mercator: centre });
-        const a = projection.screen(points[index - 1]), b = projection.screen(points[index]);
-        const c = projection.screen(lowerSegment[0]), d = projection.screen(lowerSegment[1]);
-        if (!screen || !a || !b || !c || !d) continue;
+        const ground = projection.ground({ mercator: centre });
+        if (ground[1] > projection.near) continue;
+        const screen = projection.display(ground);
+        // Use the same perspective cut for the crossing as for both roads.
+        const upper = projection.segment(projection.ground(points[index - 1]), projection.ground(points[index]));
+        const lower = projection.segment(projection.ground(lowerSegment[0]), projection.ground(lowerSegment[1]));
+        if (!upper || !lower) continue;
+        const [a, b] = upper, [c, d] = lower;
         const ux = b[0] - a[0], uy = b[1] - a[1], vx = d[0] - c[0], vy = d[1] - c[1];
         const sine = Math.abs(ux * vy - uy * vx) / (Math.hypot(ux, uy) * Math.hypot(vx, vy));
         if (!(sine >= .26)) continue;
@@ -341,20 +348,20 @@ function drawLevelCrossings(cv, area, projection, roads, styles, hints, surface)
         const lowerEdge = bottom.edge * lowerScale;
         const lowerWidth = bottom.width * lowerScale / 2 + lowerEdge * casingFade(lowerEdge);
         const length = Math.min(26, (lowerWidth + edge + 1) / sine);
-        const segments = crossingStroke(points, index, screen, length, projection, area);
+        const segments = crossingStroke(points, index, ground, length, projection, area);
         if (!segments) continue;
         const width = top.width * scale;
         // The round cap must stay outside the interior of the upper road.
         // At the fill edge the cap extends by sqrt((r + edge)^2 - r^2).
         const cap = Math.sqrt(edge * (width + edge)) + .55;
-        const fill = crossingStroke(points, index, screen, length + cap, projection, area);
+        const fill = crossingStroke(points, index, ground, length + cap, projection, area);
         if (!fill) continue;
         const color = casingInk(casing, fade);
         for (const [from, to] of segments) cv.line(from[0], from[1], to[0], to[1], width + 2 * edge, color);
         for (const [from, to] of fill) cv.line(from[0], from[1], to[0], to[1], width, top.ink);
         for (const path of overlapping) {
-            const start = projection.screen({ mercator: path.at });
-            if (!start) continue;
+            const start = projection.ground({ mercator: path.at });
+            if (start[1] > projection.near) continue;
             const visible = crossingStroke(path.points, path.index, start, length + cap, projection, area);
             if (!visible) continue;
             // These parallel fragments already share this stroke in the base
