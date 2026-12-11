@@ -310,6 +310,11 @@ colisiones y ambas formas comparten una sola etiqueta.
 [Datos y capturas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-ríos-y-canales-bmw).
 [Datos y verificación](MAP_RENDERING_QUALITY_TRACKER.md#localidades-en-la-vista-regional).
 
+El navegador principal trata los anclajes del municipio y su núcleo
+homónimo como un solo rótulo cuando BMW enlaza sus identificadores en
+el mismo miembro NDS. La preferencia según el zoom se conserva al abrir
+un panel. Si el primer anclaje queda cubierto, se puede usar el otro.
+
 En las vistas de detalle, el trabajador del mapa principal publica las
 teselas BMD antes de leer la geometría complementaria. El lector NDS
 entrega `routingTileTable` y `routingAuxTileTable` de la misma revisión para

@@ -81,6 +81,30 @@ test('BMW municipalities and their local places use the proper anchors at each m
     engine.clear();
 });
 
+test('a BMW town uses the other anchor when its preferred label is covered and keeps its zoom preference', () => {
+    const engine = createMapLabels(), cv = new Recorder(800, 360), seen = [];
+    const municipality = { name: 'Población', kind: 'municipality', region: 'fixture', id: 64, screen: [190, 160] };
+    const settlement = { name: municipality.name, kind: 'settlement', region: municipality.region, parent: municipality.id,
+        id: 65, screen: [410, 160] };
+    const homonym = { ...municipality, id: 90, screen: [680, 160] };
+    const box = { x: 0, y: 0, w: 800, h: 360 }, projection = { screen: point => point.screen };
+    const leftPanel = { x: 100, y: 85, w: 180, h: 150 }, rightPanel = { x: 320, y: 85, w: 180, h: 150 };
+    cv.text = (text, x, y, size, color) => { if (text === municipality.name && color === day.label.ink) seen.push(x); };
+    cv.textWidth = () => 85;
+    function drawn(zoom, obstacles = []) {
+        seen.length = 0;
+        engine.draw(cv, [municipality, settlement, homonym], [], box, projection, zoom, false, obstacles);
+        return seen.slice().sort((a, b) => a - b);
+    }
+    assert.deepEqual(drawn(15.7), [410, 680]);
+    assert.deepEqual(drawn(15.56, [rightPanel]), [190, 680]);
+    assert.deepEqual(drawn(15.56), [410, 680]);
+    assert.deepEqual(drawn(15.2, [leftPanel]), [410, 680]);
+    assert.deepEqual(drawn(15.55), [190, 680]);
+    assert.deepEqual(drawn(15.55, [leftPanel, rightPanel]), [680]);
+    engine.clear();
+});
+
 test('regional municipalities use the coarsest BMW name reference in their member', async () => {
     function tile(key, name, target = 9, point = 0) {
         const blob = Buffer.from('06000000090000000f0001000000000101009690000001800040000000000000', 'hex');

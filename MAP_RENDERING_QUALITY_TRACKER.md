@@ -3027,6 +3027,38 @@ lecturas, el cambio de producto y el descarte al mover la cámara.
 Pasaron 832 pruebas, la carga con Node 8.16.2 y el contraste de
 las diez interfaces.
 
+#### Alternativa al cubrir el anclaje de una población
+
+En `7931967` se ocultaba uno de los candidatos antes de comprobar las colisiones.
+Si una tarjeta cubría el anclaje elegido por el zoom, desaparecía el nombre incluso
+con el otro anclaje visible. El navegador principal agrupa las dos posiciones solo
+cuando el núcleo referencia el identificador de su municipio BMW en el mismo miembro
+y ambos nombres coinciden. El anclaje preferido pasa por el cálculo de ocupación
+primero. El otro puede usar espacio si el primero no llega a colocarse. Una posición
+colocada marca el grupo y evita repetir el rótulo.
+
+Se conserva la banda de zoom de 15,35–15,65. La preferencia dentro de la banda queda
+asociada al grupo, de modo que usar el anclaje alternativo mientras hay un panel
+abierto no cambia la preferencia al cerrarlo. La regresión tapa y destapa ambos
+anclajes, cruza la banda y conserva una población homónima con un ID distinto.
+
+Se usaron nombres y coordenadas BMW de Silla, San Javier y Alhama de Murcia con la
+misma cámara a zoom 16,05. Cada secuencia tiene 120 poses sin cobertura, 120 con un
+panel de ensayo de 210 × 130 px y 120 tras retirarlo. En las tres escenas se pasó de
+120 / 0 / 120 apariciones a 120 / 120 / 120. La captura local
+`poblacion-cubierta-silla.png` muestra el anclaje municipal conservado junto a la V-31.
+
+| Escena | Cálculo de rótulos en PC, p50 antes → después | p95 antes → después |
+| --- | ---: | ---: |
+| Silla | 0,767 → 0,718 ms | 5,558 → 8,693 ms |
+| San Javier | 1,264 → 1,159 ms | 10,618 → 18,150 ms |
+| Alhama de Murcia | 1,481 → 1,555 ms | 21,157 → 18,547 ms |
+
+Ensayo alternado en Node 8.16.2. Una repetición de Silla devolvió un p95 de
+1,972 → 2,335 ms con el mismo resultado de colocación. La variación limita la
+comparación del coste en PC. Queda validar la presentación en la MGU al abrir y
+cerrar paneles reales.
+
 ### Coste del dibujo en panorámicas densas
 
 El perfil de V8 de Node 8.16.2 toma 5.578 muestras al generar

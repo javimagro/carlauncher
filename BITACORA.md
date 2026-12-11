@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Nombres de poblaciones al abrir paneles · rama local
+
+- Si BMW enlaza un municipio y un núcleo del mismo nombre, el navegador principal prueba ambos anclajes cuando hay cobertura y dibuja uno solo. El zoom conserva la preferencia al cerrar el panel. Las tres reproducciones de Silla, San Javier y Alhama de Murcia conservan el nombre en los 120 cuadros cubiertos de cada secuencia. [Captura y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#alternativa-al-cubrir-el-anclaje-de-una-población).
+- Pasaron 854 pruebas, la carga con Node 8.16.2 y el cotejo de diez interfaces. Queda repetir la apertura y el cierre de paneles con el Renderer de la unidad.
+
 ## Rótulos ante entrantes en la costa y en parques · rama local
 
 - Tres filas podían dar por válido un texto que cruzaba un hueco estrecho entre ellas. El mapa principal comprueba la cobertura de todo el rectángulo antes de pintar el rótulo. El Mar Menor queda rotulado dentro del agua, también con su margen. Las cuatro escenas locales mantienen los nombres en los 1.840 cuadros.

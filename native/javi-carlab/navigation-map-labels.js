@@ -505,6 +505,7 @@ function harborName(name) {
 
 function createMapLabels() {
     let previous = new Map(), routeKey, previousRoute, previousStreets, parts = [];
+    let placePreferences = new Map();
     const images = new Map(), bitmaps = new Map();
     let cached, indexedRoute, routeStroke, streetMetrics = new WeakMap(), fadingUntil;
     function clear() {
@@ -512,6 +513,7 @@ function createMapLabels() {
         fadingUntil = undefined;
         streetMetrics = new WeakMap();
         previous.clear();
+        placePreferences.clear();
         images.forEach(dropImage);
         images.clear();
         bitmaps.clear();
@@ -618,13 +620,31 @@ function createMapLabels() {
             if (feature.nameKey) landmarks.push([feature.nameKey, candidate]);
             candidates.push(candidate);
         }
+        const linkedPlaces = new Map(), stableBonus = id => previous.has(id) ? 5 : 0;
         for (const candidate of candidates) {
             const municipality = municipalities.get(candidate.parent);
             if (municipality && municipality.text === candidate.text) {
-                const threshold = previous.has(municipality.id) ? 15.65 : previous.has(candidate.id) ? 15.35 : 15.5;
-                (zoom < threshold ? candidate : municipality).hidden = true;
+                if (!linkedPlaces.has(municipality.id)) linkedPlaces.set(municipality.id, []);
+                linkedPlaces.get(municipality.id).push(candidate);
             }
         }
+        const nextPlacePreferences = new Map();
+        for (const [id, settlements] of linkedPlaces) {
+            const municipality = municipalities.get(id);
+            const prior = placePreferences.get(id);
+            const threshold = prior === undefined ? 15.5 : prior ? 15.35 : 15.65;
+            const preferSettlements = zoom >= threshold;
+            nextPlacePreferences.set(id, preferSettlements);
+            const group = [municipality].concat(settlements);
+            for (const member of group) member.placeGroup = id;
+            // Give the preferred anchors their normal priority. Reserve the
+            // other anchor as a fallback without reserving any reading space.
+            const preferred = preferSettlements ? settlements : [municipality];
+            const highestFallback = Math.min(...preferred.map(member => member.priority + stableBonus(member.id))) - 1;
+            for (const member of preferSettlements ? [municipality] : settlements)
+                member.priority = Math.min(member.priority, highestFallback - stableBonus(member.id));
+        }
+        placePreferences = nextPlacePreferences;
         for (const { marker, x, y, lifted } of pois) {
             if (!marker.ambient || marker.glyph === 'motorway-exit' || typeof marker.name !== 'string' || !marker.name.trim()) continue;
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
@@ -711,14 +731,13 @@ function createMapLabels() {
             landmark.id = line.id;
             landmark.priority = Math.min(landmark.priority, line.priority - 1);
         }
-        const stableBonus = id => previous.has(id) ? 5 : 0;
         candidates.sort((a, b) => b.priority + stableBonus(b.id) - a.priority - stableBonus(a.id) ||
             (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         const layout = occupation(obstacles), roadSpace = occupation([]), placed = new Map(), repeat = new Map();
-        const placedSites = new Set(), guidedStreetLabels = new Map(), straightSpace = new Set();
+        const placedSites = new Set(), placedPlaces = new Set(), guidedStreetLabels = new Map(), straightSpace = new Set();
         for (const item of candidates) {
-            if (item.hidden || !item.kind && !item.line && !item.poi && placeNames.has(item.text)) continue;
-            if (item.site && placedSites.has(item.site)) continue;
+            if (!item.kind && !item.line && !item.poi && placeNames.has(item.text)) continue;
+            if (item.site && placedSites.has(item.site) || item.placeGroup && placedPlaces.has(item.placeGroup)) continue;
             const { id, text, size, shield, road } = item;
             const guidedStreet = road && guidedStreetLabels.get(road.id);
             const canRepeat = item.street && shield;
@@ -819,6 +838,7 @@ function createMapLabels() {
                 placements.push({ item, x, y, width, rotation, fadeAt });
                 if (item.nameIds) for (const nameId of item.nameIds) guidedStreetLabels.set(nameId, { x, y });
                 if (item.site) placedSites.add(item.site);
+                if (item.placeGroup) placedPlaces.add(item.placeGroup);
                 break;
             }
         }
