@@ -13,7 +13,8 @@ const messages = {
     bridge: 'BMW · puente de audio no disponible', service: 'BMW · servicio no disponible',
     route: 'BMW · fuente o salida no reconocida', busy: 'BMW · fuente ocupada por otra app',
     connections: 'BMW · no se pueden consultar las conexiones', connect: 'BMW · conexión rechazada',
-    play: 'BMW · archivo rechazado', clock: 'BMW · reloj sin avance', read: 'BMW · error al consultar el reproductor'
+    play: 'BMW · archivo rechazado', clock: 'BMW · reloj sin avance', read: 'BMW · error al consultar el reproductor',
+    release: 'BMW · retirada de la salida pendiente'
 };
 
 function wavHeader(bytes) {

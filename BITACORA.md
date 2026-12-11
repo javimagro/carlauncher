@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Retirada de la prueba nativa de TDT sin aviso de fin
+
+- Si el puente recibía la retirada de la ruta sin el aviso previo de fin o error, el reproductor podía quedarse activo y seguir bloqueando al mezclador. Una retirada sin confirmar tampoco habilitaba la comprobación de ausencia de ruta mientras el trabajo seguía marcado como activo.
+- La retirada cierra el reproductor de prueba cuando falta el estado terminal. Si aún no se confirma la ausencia de ruta, se mantiene la exclusividad y se espera a la siguiente lectura válida. Las regresiones cubren la limpieza del vídeo y del WAV, y comprueban que una lectura antigua o una ruta aún presente no liberan el audio.
+
 ## 2026-12-11 · Llamada durante la respuesta hablada
 
 - El ensayo comunica una llamada entrante desde el observador hasta la sesión del launcher durante una respuesta del asistente. Usa un proveedor y un micrófono simulados, un productor continuo de radio y el FFmpeg y el auxiliar ALSA empaquetados.
