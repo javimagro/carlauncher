@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Avisos de radar solo en el mapa BMW
+
+- El detector y su gong se suspenden al cambiar a Android Auto. La proyección conserva todo su rectángulo y el mezclador descarta el PCM de radar pendiente. Al volver al mapa BMW, el detector espera muestras nuevas de GPS antes de confirmar otro aviso.
+- `node --test --test-timeout=30000 --test-force-exit --test-concurrency=2 emulator/split/*.test.js` completó 919 pruebas y omitió las tres que requieren la salida de audio Linux empaquetada. El encuadre y el toque se comprobaron también en el perfil alto. Se comprobó la carga de la sesión con Node 8.16.2. Pendiente probar el cambio en el i4.
+
 ## 2026-12-11 · Encuadre y toque de Android Auto con la barra inferior
 
 - Al quedar la barra debajo del mapa, el panel pasó de 1038 × 512 y 1038 × 564 a 1038 × 464 y 1038 × 516. El formato anterior dejaba unos 96 y 87 píxeles lógicos sin imagen, respectivamente. El mapeo táctil reutilizaba el origen vertical del fotograma codificado y podía desplazar o descartar toques cerca del borde superior.

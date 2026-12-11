@@ -150,42 +150,35 @@ test('AA leaves an actionable restoration failure visible when native cleanup is
     f.ui.close();
 });
 
-function recordAA(ui, now, box = map, alert) {
+function recordAA(ui, now, box = map) {
     const draws = [], cv = new Recorder(1960, 572);
     for (const op of ['roundRect', 'arc', 'circle', 'text', 'alpha', 'image', 'video', 'card'])
         cv[op] = (...args) => draws.push([op, ...args]);
-    drawAA(cv, ui, true, now, box, alert);
+    drawAA(cv, ui, true, now, box);
     return { draws, cv };
 }
-test('a radar uses free AA margins and reserves space at full size with matching touch coordinates', () => {
+test('Android Auto fills its panel while a previous BMW radar is discarded', () => {
+    const { drawHome } = require('../../native/javi-carlab/drivehub-view');
+    const { createAlertMotion } = require('../../native/javi-carlab/road-alert-view');
     const f = fixture();
     f.ui.update(true, false);
-    const alert = { kind: 'fixed_speed_camera', limit: 90, speed: 96, metres: 320, speeding: true };
-    const panoramic = resolveGeometry({ display: 'MAIN', confirmed: true, x: 376, y: 250, w: 1168, h: 580 });
-    for (const { dimensions, box, reserve } of [
-        { dimensions: geometry, box: { ...map, h: 568 }, reserve: false },
-        { dimensions: panoramic, box: map, reserve: true }
-    ]) {
-        f.frame({ id: 8, geometry: dimensions });
-        const baseline = fitGeometry(box, dimensions);
-        const { draws } = recordAA(f.ui, 1000, box, alert);
-        const [, , x, y, w, h] = draws.find(op => op[0] === 'video');
-        const [, bx, by, bw, bh] = draws.find(op => op[0] === 'card');
-        assert.ok(bx >= box.x && by >= box.y && bx + bw <= box.x + box.w && by + bh <= box.y + box.h);
-        assert.ok(by + bh <= y || bx + bw <= x, 'phone-owned pixels remain fully visible');
-        if (!reserve) assert.equal(y, baseline.y, 'preserve the original projection when the margin fits');
-        else assert.ok(y > baseline.y);
-        const before = f.calls.filter(v => v[0] === 'touch').length;
-        tap(f.ui, { x: bx, y: by, w: bw, h: bh });
-        assert.equal(f.calls.filter(v => v[0] === 'touch').length, before);
-        f.ui.touch('down', x + w / 2, y + h / 2);
-        assert.deepEqual(f.calls.at(-1), ['touch', 'down', { x: dimensions.w / 2, y: (dimensions.x ? 248 : dimensions.y) + dimensions.h / 2 }]);
-        recordAA(f.ui, 1001, box, alert);
-        assert.equal(f.calls.at(-1)[1], 'down');
-        recordAA(f.ui, 1002, box);
-        if (reserve) assert.equal(f.calls.at(-1)[1], 'cancel');
-        f.ui.touch('up', x + w / 2, y + h / 2);
-    }
+    const frame = { id: 8, geometry: resolveGeometry({
+        display: 'MAIN', confirmed: true, x: 440, y: (1080 - map.h) / 2, w: map.w, h: map.h
+    }) };
+    f.frame(frame);
+    const roadAlert = { kind: 'fixed_speed_camera', limit: 90, speed: 96, metres: 320, speeding: true };
+    const radarMotion = createAlertMotion(), cv = new Recorder(1960, 572);
+    radarMotion.update(roadAlert, 0);
+    radarMotion.update(roadAlert, 240);
+    const videos = [], labels = [], drawText = cv.text.bind(cv);
+    cv.video = (...args) => videos.push(args);
+    cv.text = (label, ...args) => { labels.push(label); drawText(label, ...args); };
+    drawHome(cv, { selected: 0 }, 0, { aaUi: f.ui, roadAlert, radarMotion, energy: [] }, () => null, 250);
+    assert.deepEqual(videos, [[8, map.x, map.y, map.w, map.h]]);
+    assert(!labels.includes('Radar fijo'));
+    assert.equal(radarMotion.moving(), false);
+    tap(f.ui, map);
+    assert.deepEqual(f.calls.find(call => call[1] === 'down'), ['touch', 'down', { x: map.w / 2, y: 248 + map.h / 2 }]);
     f.ui.close();
 });
 test('playing AA keeps the video rectangle through startup and repeated input loss in both profiles', () => {

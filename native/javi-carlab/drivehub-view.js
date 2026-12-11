@@ -864,12 +864,12 @@ function drawHome(cv, state, scroll, data, art, now, currentVehicle, currentReco
     const aaVisible = !data.diagnostics && data.aaUi && data.aaUi.state.source === 'aa';
     const menuOpen = !!(data.aaUi && data.aaUi.state.menu);
     const menuFraction = data.menuMotion ? data.menuMotion.update(menuOpen, now) : Number(menuOpen);
-    const blocked = data.diagnostics || menuOpen || menuFraction > 0 || !!(data.toast && now < data.toast.until);
+    const blocked = data.diagnostics || aaVisible || menuOpen || menuFraction > 0 || !!(data.toast && now < data.toast.until);
     const radar = data.radarMotion ? data.radarMotion.update(data.roadAlert, now, blocked) :
         !blocked && data.roadAlert && { alert: data.roadAlert, fraction: 1 };
     const alert = radar && radar.alert;
     if (data.diagnostics) diagnostics(cv, records, vehicle, now, data);
-    else if (aaVisible) drawAA(cv, data.aaUi, night, now, aaLayout.content, alert, radar ? radar.fraction : 0);
+    else if (aaVisible) drawAA(cv, data.aaUi, night, now);
     else {
         const start = trace && trace.now();
         const sign = alert && bmwBox(data.navigationUi, data.navigation);

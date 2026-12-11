@@ -20,8 +20,8 @@ function createAudioPolicy(publish) {
             assistant: foreground && !voice,
             // A native speech channel that we cannot observe must not be
             // inferred from a route or a visible turn instruction.
-            radar: foreground && !state.assistant && !voice &&
-                (state.navigation !== null || !state.guiding) && (!state.projected || state.projectionSpeech === false)
+            radar: foreground && !state.projected && !state.assistant && !voice &&
+                (state.navigation !== null || !state.guiding)
         };
     }
 

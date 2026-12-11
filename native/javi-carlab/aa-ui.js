@@ -15,7 +15,7 @@ function createAAUI(adapter, changed, action, initial, onList = () => {}, deferP
     const state = { source: initial || (adapter ? 'aa' : 'bmw'), menu: false, menuIndex: 0 };
     let visible = false, active = false, closed = false, inputFocused = false, gesture, lastPoint, unwatch;
     let listOpen = false;
-    let waitSince, content = layout.content;
+    let waitSince;
     let menuKnob, menuPressed = false, ignoreMenuPress = false, closing;
     changed = changed || (() => {});
     action = action || (() => {});
@@ -54,7 +54,7 @@ function createAAUI(adapter, changed, action, initial, onList = () => {}, deferP
     function setActive(next, keepPicture) {
         if (next === active) return;
         waitSince = undefined;
-        cancel(); content = layout.content; active = next; synchronizeTouch(); adapter.setVisible(next, keepPicture); changed();
+        cancel(); active = next; synchronizeTouch(); adapter.setVisible(next, keepPicture); changed();
     }
     function update(onScreen, diagnostics, keepCapture) {
         if (closed) return;
@@ -112,7 +112,7 @@ function createAAUI(adapter, changed, action, initial, onList = () => {}, deferP
             if (contains(viewport, x, y)) return false;
             if (!active || !contains(layout.content, x, y)) return false;
             const frame = adapter.frame();
-            const point = touchPoint(frame, content, x, y, false);
+            const point = touchPoint(frame, layout.content, x, y, false);
             if (!point || !available()) { gesture = { type: 'ignored' }; return true; }
             synchronizeTouch();
             lastPoint = point; gesture = { type: 'content', frame }; adapter.touch('down', point); return true;
@@ -120,7 +120,7 @@ function createAAUI(adapter, changed, action, initial, onList = () => {}, deferP
         if (!gesture) return false;
         if (gesture.type === 'content') {
             if (!available() || gesture.frame !== adapter.frame()) { cancel(); return true; }
-            lastPoint = touchPoint(gesture.frame, content, x, y, true) || lastPoint;
+            lastPoint = touchPoint(gesture.frame, layout.content, x, y, true) || lastPoint;
             if (phase === 'move' || phase === 'up' || phase === 'cancel') adapter.touch(phase, lastPoint);
         } else if (gesture.type === 'button') {
             if (gesture.action !== action) gesture.valid = false;
@@ -134,11 +134,6 @@ function createAAUI(adapter, changed, action, initial, onList = () => {}, deferP
     }
     return {
         state, status, update, touch, select,
-        setContentRect(box) {
-            if (content.x === box.x && content.y === box.y && content.w === box.w && content.h === box.h) return;
-            if (gesture && gesture.type === 'content') cancel();
-            content = box;
-        },
         dismiss() { if (state.menu) showMenu(false); },
         frame, connectionElapsed, synchronizeTouch,
         recoveryAnimationActive: () => visible && active && !state.menu && showsRecovery(status()),

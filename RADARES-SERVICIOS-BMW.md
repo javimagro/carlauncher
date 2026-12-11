@@ -1,10 +1,10 @@
 # Radares y servicios de tráfico BMW · MGU21
 
-## Avisos locales en el mapa BMW y en Android Auto
+## Avisos locales en el mapa BMW
 
-Los avisos usan el catálogo v4 de CarLauncher del 7 de octubre de 2026 para España y Canarias. Contiene 2.721 registros de cámaras y 152.970 tramos de vía. El auxiliar abre las regiones contiguas a la posición actual y sigue hasta 1.200 m de vía por delante. Descarta posiciones ambiguas entre calzadas y exige muestras de GPS distintas para confirmar el aviso. Una bifurcación requiere que la ruta BMW activa identifique el ramal. En Android Auto se usa la vía por la que circula el vehículo.
+Los avisos usan el catálogo v4 de CarLauncher del 7 de octubre de 2026 para España y Canarias. Contiene 2.721 registros de cámaras y 152.970 tramos de vía. El auxiliar abre las regiones contiguas a la posición actual y sigue hasta 1.200 m de vía por delante. Descarta posiciones ambiguas entre calzadas y exige muestras de GPS distintas para confirmar el aviso. Una bifurcación requiere que la ruta BMW activa identifique el ramal. Al cambiar a Android Auto se cancela la detección local y se retira cualquier aviso activo.
 
-El cartel muestra el tipo, la distancia y, cuando están disponibles, límite y velocidad actual. En BMW se sitúa debajo de la maniobra o de la búsqueda. Al abrir otra ficha prueba el espacio restante y puede usar la variante compacta. Un menú modal tiene prioridad. En Android Auto se aprovecha el margen de la proyección. Si el vídeo lo ocupa todo, se reserva espacio dentro del panel del mapa y se ajustan imagen y coordenadas táctiles a la vez. La fuente de los datos y la licencia se distribuyen con el catálogo. [Procedencia y licencia](native/javi-carlab/road-alerts.SOURCES.txt)
+El cartel muestra el tipo, la distancia y, cuando están disponibles, límite y velocidad actual. En BMW se sitúa debajo de la maniobra o de la búsqueda. Al abrir otra ficha prueba el espacio restante y puede usar la variante compacta. Un menú modal tiene prioridad. La fuente de los datos y la licencia se distribuyen con el catálogo. [Procedencia y licencia](native/javi-carlab/road-alerts.SOURCES.txt)
 
 `tools/Preparar-CatalogoRadares.py` transforma la base de CarLauncher en 2.070 regiones locales. La instantánea distribuida tiene SHA-256 `bd7dcb8b6601ca577572b579b9775785d5d27c6f4ff62de4d9944b31d50040ca`. Se incluyen el gong y el aviso de exceso originales. En el banco de PC se verificaron sus dos salidas PCM y el cálculo en la base distribuida. Falta la comprobación con los altavoces y la posición del i4. [Pruebas y mediciones](BITACORA.md)
 
