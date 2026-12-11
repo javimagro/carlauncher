@@ -117,10 +117,11 @@ function lineCandidates(a, b, labelWidth, retained, side, offsets = [streetLabel
     if (length < labelWidth + 18) return [];
     const direction = upright(Math.atan2(b[1] - a[1], b[0] - a[0]));
     // Keep the label's end within the allowed drift from the projected axis.
-    // Reuse a previous raster angle while it still satisfies the same bound.
+    // Measure against the road axis so a street crossing vertical keeps its label facing the same way.
     const maxError = Math.min(angleStep / 2, maxLabelDrift * 2 / labelWidth);
+    const difference = Math.abs(direction - retainedAngle);
     let angle = retainedAngle;
-    if (!(Math.abs(direction - retainedAngle) <= maxError)) {
+    if (!(Math.min(difference, Math.abs(Math.PI - difference)) <= maxError)) {
         const quarterTurn = Math.PI / 2;
         const step = quarterTurn / Math.ceil(quarterTurn / (2 * maxError));
         angle = Math.round(direction / step) * step;

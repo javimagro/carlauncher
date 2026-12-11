@@ -1144,6 +1144,20 @@ test('the baseline of a long road name follows the projected line through shallo
     assert.notEqual(changed, angle, 'a bigger turn draws the name at the new angle');
 });
 
+test('street labels keep their orientation and side while crossing the vertical', () => {
+    const start = [140, 180], side = [1, 0], width = 122;
+    for (const turn of [-1, 1]) {
+        const [,, angle] = lineCandidates(start, [140 + turn, 405], width, undefined, side)[0];
+        const [x,, retained] = lineCandidates(start, [140 - turn, 405], width, undefined, side, undefined, angle)[0];
+        assert.equal(retained, angle, 'a movement across vertical does not flip the label');
+        assert.ok(x > 140, 'the label stays on the same side of the street');
+
+        const [,, changed] = lineCandidates(start, [140 - turn * 40, 405], width,
+            undefined, side, undefined, angle)[0];
+        assert.notEqual(changed, angle, 'the label rotates once its ends would drift too far from the street');
+    }
+});
+
 test('current-road labels are confined to the BMW route before the next maneuver and release rotated images', () => {
     const at = { latitude: 37, longitude: -1 };
     const route = [at, { latitude: 37.0008, longitude: -.998 },
@@ -1782,7 +1796,7 @@ test('a street label stays on the same side as its reading angle crosses vertica
     }
     assert.equal(centers.length, 2);
     assert.ok(Math.hypot(centers[0][0] - centers[1][0], centers[0][1] - centers[1][1]) < 3,
-        'the label follows the same side of the road across an upright text flip');
+        'the label follows the same side of the road across the vertical');
     engine.clear();
 });
 

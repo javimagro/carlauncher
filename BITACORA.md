@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · orientación de nombres en calles verticales
+
+- Los rótulos rotados conservan su orientación durante giros pequeños al cruzar la vertical. El margen de desviación respecto a la calle se mantiene. La prueba falla con el código anterior y pasa con el ajuste. Se reprodujo el giro de −1° a +1° en ambos temas con el dibujante del simulador. Pendiente la comprobación en la MGU. [Medición y alcance](MAP_RENDERING_QUALITY_TRACKER.md#orientación-de-los-nombres-al-cruzar-la-vertical).
+- En la traza de València coincidieron los paquetes y las órdenes de terreno y vías. Las diferencias del panel completo se localizaron en las imágenes rotadas de nueve rótulos. El cambio de orden por sí solo no reprodujo la diferencia.
+- Pasaron las 95 pruebas de calidad del mapa y la comprobación de sintaxis y carga en Node 8.16.2. La suite pasó 924 de 925 pruebas. La espera de Android Auto al abrir TDT agotó el plazo en la suite y pasó al repetir esa prueba sola.
+
 ## Mapa principal · búsqueda de vías coincidentes
 
 - El índice numérico reduce la mediana del filtro BMD/Routing de 6,09 a 3,12 ms en Ondara y de 15,08 a 7,28 ms en València con Node 8.16.2. Las polilíneas suplementarias coinciden. El recorte de tramos parciales añadió coste sin diferencia visible en las dos muestras. Se mantiene la medición de cadencia en la MGU como pendiente. [Método y resultados](MAP_RENDERING_QUALITY_TRACKER.md#coste-de-comparar-las-vías-bmd-y-routing).

@@ -2745,8 +2745,33 @@ coincidieron todos los píxeles en los dos temas. En la vista inclinada,
 las órdenes de dibujo de la capa vial coincidieron al reproducir las
 mismas entradas. Dos sesiones independientes del panel completo
 presentaron diferencias de píxeles pese a recibir las mismas vías.
+Una traza del caso distinguió 1.829 píxeles en día y 1.979 en noche.
+Coincidieron los ocho mensajes del trabajador y las 42.461 palabras
+de órdenes de terreno y las 8.715 de vías. En el fotograma completo
+las diferencias de órdenes se concentraron en nueve imágenes de
+nombres de calles rotados. Otras repeticiones coincidieron píxel a
+píxel. Invertir el orden de esas nueve imágenes en un fotograma
+estable tampoco cambió píxeles. Queda por identificar qué cambió
+entre las imágenes de los rótulos en la secuencia original.
 Pasaron las 924 pruebas de la suite y la sintaxis y carga del módulo en
 Node 8.16.2.
+
+### Orientación de los nombres al cruzar la vertical
+
+El mapa normaliza el ángulo de lectura a media vuelta. Al cruzar la
+vertical, la comparación directa rechazaba el ángulo anterior aunque
+la orientación del tramo hubiera cambiado menos de un grado. El mismo
+nombre cambiaba de arriba abajo a abajo arriba en un fotograma.
+
+La comparación usa ahora la distancia angular entre ejes equivalentes
+en media vuelta. Conserva el ángulo rasterizado dentro del margen de
+desviación existente y permite rotarlo al apartarse de ese margen.
+La regresión falla antes del ajuste y comprueba ambos sentidos de
+giro, el lado del nombre y la actualización al superar el margen.
+La captura del simulador reproduce el giro de −1° a +1° en ambos
+temas con una vía de ensayo. Esta prueba es independiente de las
+diferencias observadas en la secuencia 3D de València. Queda verificar
+el comportamiento al girar y explorar el mapa en la MGU.
 
 ### Parques de ocio y huellas hospitalarias
 
