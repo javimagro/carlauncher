@@ -3264,6 +3264,35 @@ una segunda lectura parcial con la tesela ya en caché. Los datos
 proceden del lector de producción y la presentación se comprobó
 en el simulador de PC. Falta verificar el mismo escenario en el i4.
 
+#### Punteado continuo entre teselas
+
+La captura detallada de Dénia permitió separar la ausencia de
+geometría del reinicio del punteado.
+En la muestra anterior faltaba `134384265`, que una lectura
+individual devolvió con sus dos trazos de ferri. En Windows, al
+repetir la misma ventana con diez claves, el lector algunas veces
+devolvió las doce entradas, incluidos los padres, y otras agotó el
+plazo de 1.250 ms. En la repetición instrumentada el proceso terminó
+con SIGTERM y cero bytes. El límite de 8 MiB del paquete no se
+alcanzó en esa llamada. Estos tiempos pertenecen al PC. Se conservó
+el plazo del lector y la recuperación del mapa para ventanas
+incompletas.
+
+Tras reponer las teselas de enlace, se verificaron cuatro referencias
+de travesía de BMW. Los catorce fragmentos se ensamblan en cuatro
+polilíneas cuando comparten referencia y extremo exacto, conservando
+bifurcaciones, puntos sin referencia y extremos separados. La
+selección se ensambla una vez por revisión de caché. Los segmentos
+geográficos coinciden antes y después. La representación pasa de 83
+a 73 vértices al compartir los extremos.
+
+En el encuadre 2D a zoom 12,2, reiniciar el punteado en cada tesela
+unía dos guiones en marcas de hasta 11,54 px. Con una fase por
+travesía, los guiones interiores de las cuatro referencias llegan
+a 6 px y sus huecos máximos a 8 px, según el estilo existente. Se
+inspeccionaron las capturas de día y de noche. Queda comprobar la
+composición en el i4.
+
 ### Localidades en la vista regional
 
 En Europe JOY 2026-4 E19, los bloques BMD de atributo `0x96` con

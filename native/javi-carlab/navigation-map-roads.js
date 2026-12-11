@@ -19,12 +19,14 @@ function endpointKey(point) {
     return position && (position[0] % 256) + ',' + position[1];
 }
 
-// Name placement needs a continuous stretch. Keep each junction, fork and
-// height change in the geometry used to draw the road itself.
-function joinNamedRoads(roads) {
+// A label or dashed stroke needs a continuous stretch. Keep each junction,
+// fork and height change in the original geometry.
+function joinNamedRoads(roads, identify = road => road.id) {
     const nodes = new Map(), pieces = [], joined = [];
     for (const road of roads) {
-        const group = [road.id, road.kind, road.structure, road.shield, road.numberKey].join(':') + '|';
+        const id = identify(road);
+        if (!id) { joined.push(road); continue; }
+        const group = [id, road.kind, road.structure, road.shield, road.numberKey].join(':') + '|';
         const { points } = road;
         const piece = { road, ends: [group + endpointKey(points[0]), group + endpointKey(points[points.length - 1])], used: false };
         pieces.push(piece);

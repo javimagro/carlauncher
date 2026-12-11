@@ -780,6 +780,29 @@ test('an unfinished line read never creates a gap in the regional ferry', t => {
     assert.deepEqual(ferry(), ['offshore', 'port'], 'an already complete cached port tile still closes the gap');
 });
 
+test('the ferry dash pattern can cross a verified seam without joining nearby routes', t => {
+    const peer = new EventEmitter(), requests = [];
+    peer.send = request => requests.push(request);
+    peer.kill = () => {};
+    const loader = createMapLoader({ start: () => peer });
+    t.after(() => loader.close());
+    const west = tileId(11, 0, 441), east = tileId(11, 1, 441), ids = [west, east];
+    const branch = (from, to, key) => ['ferry', 38800000, from, 38800000, to, [key]];
+    loader.update(ids, 1000, { viewRoads: true });
+    peer.emit('message', { seq: requests.at(-1).seq, version: 'test', tiles: [
+        [west, [branch(30000, 87890, 'through'), branch(60000, 87890, 'other')], []],
+        [east, [branch(87890, 110000, 'through'), branch(140000, 150000, 'through'),
+            branch(87890, 90000, '')], []]
+    ] });
+    const tracks = loader.ferries(ids), through = tracks.filter(road => road.nameKey === 'through');
+    assert.deepEqual(through.map(road => road.points.length).sort(), [2, 3]);
+    const path = through.find(road => road.points.length === 3);
+    const seam = world({ latitude: 38.8, longitude: .08789 }, 0);
+    assert.deepEqual(path.points[1].mercator, seam);
+    assert.equal(tracks.filter(road => road.nameKey !== 'through').length, 2);
+    assert.equal(loader.ferries(ids), tracks, 'coordinates are assembled once per cache revision');
+});
+
 test('detailed terrain can coexist with roads from a coarser tile', t => {
     const worker = new EventEmitter();
     let request;

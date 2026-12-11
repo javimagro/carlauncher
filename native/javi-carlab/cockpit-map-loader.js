@@ -767,7 +767,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         },
         ferries(ids) {
             const cached = view(ids);
-            if (!cached.ferries) cached.ferries = [].concat(...selectLines(ids, 'ferries', 11, false).map(tile => tile.ferries));
+            if (!cached.ferries) {
+                const pieces = [].concat(...selectLines(ids, 'ferries', 11, false).map(tile => tile.ferries));
+                // Share the dash phase only across unambiguous endpoints of the same BMW reference.
+                cached.ferries = joinNamedRoads(pieces, ferry => ferry.nameKey);
+            }
             return cached.ferries;
         },
         watercourses(ids) {
