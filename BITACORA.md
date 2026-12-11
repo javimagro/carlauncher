@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · puntos de parques, jardines y espacios protegidos
+
+- El catálogo BMW aporta referencias a estos lugares en la categoría 20030. El lector conserva un cupo propio para esta categoría y el mapa presenta los nombres con una denominación comprobable. Las playas, viveros, recintos temáticos y entradas ambiguas de esa misma categoría quedan fuera del icono de parque.
+- En las 493 teselas con referencias 20030, el lector recuperó los 1.048 registros de esa categoría y preservó los 5.689 registros anteriores byte a byte. En el simulador abren la ficha Orriols, Monforte y el Montgó. El icono verde usa el filtro de «Deporte y ocio». [Capturas, alcance y medidas](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-parques-jardines-y-espacios-protegidos).
+- Pasaron 915 de 916 pruebas con `node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`. La prueba del perfil alto agotó su plazo en la suite y pasó al repetirla aislada. Sintaxis y carga comprobadas con Node 8.16.2. El binario x86-64 pasó la lectura de las tres teselas de prueba en Linux bajo QEMU. Queda comprobar la presentación en la MGU.
+
 ## Mapa principal · estaciones de metro y Cercanías
 
 - El lector reserva hasta 32 registros de la categoría BMW 14050 por tesela. Si un acceso tiene una relación BMW de tipo 0 con una estación de la misma categoría y con nombre, el mapa utiliza el punto principal. Si el miembro carece de relaciones, carga sus registros originales.

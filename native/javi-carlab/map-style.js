@@ -105,7 +105,7 @@ const poiGroups = [
     { id: 'transport', title: 'Transporte', types: ['airport', 'bus-station', 'metro', 'rail-station', 'ferry'] },
     { id: 'public-services', title: 'Salud y educación', types: ['hospital', 'education'] },
     { id: 'shopping', title: 'Compras', types: ['shopping'] },
-    { id: 'sports-leisure', title: 'Deporte y ocio', types: ['sport', 'golf', 'amusement-park', 'water-sport'] },
+    { id: 'sports-leisure', title: 'Deporte y ocio', types: ['sport', 'golf', 'park', 'amusement-park', 'water-sport'] },
     { id: 'coast', title: 'Costa y náutica', types: ['harbor', 'nautical-club', 'beach', 'cove'] },
     { id: 'heritage', title: 'Cultura y turismo', types: ['viewpoint', 'museum', 'landmark', 'library', 'culture'] },
     { id: 'other', title: 'Otros puntos de BMW', types: ['poi'] }
@@ -164,8 +164,14 @@ const unnamedExitPoi = Object.assign({}, exitPoi, { min: 16.25, priority: 62 });
 const metroPoi = Object.assign({}, localPoiStyles[14050], { glyph: 'metro', label: 'Parada de metro o tranvía' });
 const commuterPoi = Object.assign({}, localPoiStyles[14050], { label: 'Estación de Cercanías' });
 const localRailPoi = Object.assign({}, localPoiStyles[14050], { label: 'Estación de ferrocarril' });
+const outdoorPoiStyles = {
+    park: { type: 'poi', glyph: 'park', label: 'Parque', min: 16.25, priority: 57 },
+    garden: { type: 'poi', glyph: 'park', label: 'Jardín', min: 16.4, priority: 57 },
+    reserve: { type: 'poi', glyph: 'park', label: 'Espacio natural protegido', min: 15.1, priority: 66 }
+};
 function localPoiStyle(point) {
     if (point.category === 219 && typeof point.exitNumber === 'string') return point.exitNumber ? exitPoi : unnamedExitPoi;
+    if (point.category === 20030) return outdoorPoiStyles[point.outdoor];
     if (point.category === 14050 && typeof point.name === 'string') {
         if (/^metro(?:val[eéè]ncia)?(?:[\s-]|$)/i.test(point.name)) return metroPoi;
         if (/^(?:renfe\s+)?cercan[ií]as(?:[\s-]|$)/i.test(point.name)) return commuterPoi;
@@ -185,7 +191,8 @@ const localPoiColors = {
     library: ['#315D70', '#A3CAD5'], culture: ['#784C72', '#D5B0CC'],
     beach: ['#216775', '#9CDCE7'], viewpoint: ['#684C80', '#D6BCEB'],
     harbor: ['#285F83', '#91CDEF'], 'water-sport': ['#216775', '#9CDCE7'],
-    'amusement-park': ['#465B35', '#C6D9A7'], 'motorway-exit': ['#275487', '#9DC9F2'], common: ['#42576C', '#B9CCDB']
+    park: ['#245D45', '#A4D8B6'], 'amusement-park': ['#465B35', '#C6D9A7'],
+    'motorway-exit': ['#275487', '#9DC9F2'], common: ['#42576C', '#B9CCDB']
 };
 function localPoiColor(glyph, dark) {
     const group = /^(rail-station|metro|bus-station|airport|ferry)$/.test(glyph) ? 'transport' : glyph;

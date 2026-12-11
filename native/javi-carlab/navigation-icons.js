@@ -113,6 +113,10 @@ function icon(cv, name, x, y, ink, surface, scale) {
         path([[4, -10], [5, -2], [10, 4], [13, 5]]);
     } else if (name === 'sport') {
         ring(12); path([[-10, -5], [0, -2], [10, -5]]); path([[0, -2], [0, 10]]);
+    } else if (name === 'park') {
+        path([[-11, 6], [-8, 1], [-10, 1], [-5, -6], [-7, -6], [0, -14], [7, -6], [5, -6],
+            [10, 1], [8, 1], [11, 6], [-11, 6]]);
+        path([[0, 7], [0, 13]], 3);
     } else if (name === 'amusement-park') {
         cv.arc(x, y - 3 * scale, 9.5 * scale, 11.5 * scale, 0, 360, ink);
         path([[-8, -3], [8, -3]]); path([[0, -12], [0, 6]]);

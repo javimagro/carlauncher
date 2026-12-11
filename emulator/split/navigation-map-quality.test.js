@@ -2469,12 +2469,41 @@ test('BMW local rail names distinguish metro and commuter stations under the exi
     assert.deepEqual(markers({ ...state, preferences: { 'poi-metro': false } }, points), []);
 });
 
+test('BMW outdoor records show named parks and reserves without treating beaches or shops as gardens', () => {
+    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { markers } = require('../../native/javi-carlab/navigation-scene');
+    const { tileId } = require('../../native/javi-carlab/cockpit-nds-tiles');
+    const names = ['Parque de Orriols', 'Parc Natural de la Serra Calderona', 'Jardines de Monforte',
+        'Jardínes y Piscinas Juan Ballester', 'Platja Pobret', 'Parque Industrial', 'Parc Temàtic el Tossal', 'Parque Nac. de Cabrera'];
+    const category = 20030, cell = tileId(13, 0, 0);
+    const payload = Buffer.concat(names.map((name, i) => {
+        const title = Buffer.from(name), record = Buffer.alloc(20 + title.length);
+        record.writeUInt32LE(i + 1, 0);
+        record.writeUInt32LE(12 + title.length, 4);
+        record.writeUInt32LE(category, 8);
+        title.copy(record, 20);
+        return record;
+    }));
+    const outdoors = decodePois(payload, [cell], 'local.NDS').get(cell);
+    assert.deepEqual(outdoors.map(point => [point.name, point.outdoor]), [
+        [names[0], 'park'], [names[1], 'reserve'], [names[2], 'garden'], [names[7], 'reserve']
+    ]);
+    const nearby = { panel: 'none', camera: { zoom: 17 } };
+    assert.deepEqual(markers(nearby, outdoors).map(point => [point.glyph, point.categoryLabel]), [
+        ['park', 'Parque'], ['park', 'Espacio natural protegido'], ['park', 'Jardín'], ['park', 'Espacio natural protegido']
+    ]);
+    const farther = { ...nearby, camera: { zoom: 15.4 } };
+    assert.deepEqual(markers(farther, outdoors).map(point => point.name), [names[1], names[7]]);
+    assert.deepEqual(markers({ ...nearby, preferences: { 'poi-park': false } }, outdoors), []);
+});
+
 test('each mapped BMW POI group has its own switch and hidden POIs cannot return as duplicate generic pins', () => {
     const { poiCategories, localPoiStyle, localPoiFilter } = require('../../native/javi-carlab/map-style');
     const { markers } = require('../../native/javi-carlab/navigation-scene');
     const codes = [11020, 11030, 11040, 12000, 13000, 14010, 14030, 14050, 14060, 14080,
         15030, 15060, 16020, 17020, 20020, 20040, 20050, 20060, 20070, 21010, 21060, 21070, 21080, 21090,
         { category: 219, exitNumber: '12' },
+        { category: 20030, outdoor: 'park' },
         ...['beach', 'cove', 'viewpoint'].map(scenic => ({ category: 21090, scenic })),
         ...['harbor', 'nautical-club'].map(maritime => ({ category: 20070, maritime }))];
     const candidates = codes.map((code, index) => ({

@@ -598,7 +598,7 @@ function createMapLabels() {
         const municipalities = new Map(), placeNames = new Set();
         const parks = [], harbors = [];
         for (const { marker } of pois) {
-            if (marker.glyph === 'amusement-park' && marker.name)
+            if ((marker.glyph === 'amusement-park' || marker.glyph === 'park') && marker.name)
                 parks.push({ id: marker.id, name: amusementParkName(marker.name), marker });
             if (marker.glyph === 'harbor' && marker.name)
                 harbors.push({ id: marker.id, name: harborName(marker.name), marker });
@@ -659,13 +659,14 @@ function createMapLabels() {
         for (const { marker, x, y, lifted } of pois) {
             if (!marker.ambient || marker.glyph === 'motorway-exit' || typeof marker.name !== 'string' || !marker.name.trim()) continue;
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
-            const namedSite = marker.scenic || marker.maritime;
+            const park = marker.glyph === 'park';
+            const namedSite = marker.scenic || marker.maritime || park;
             const id = 'poi:' + marker.id;
             const opacity = labelOpacity(id, zoom, namedSite ? 15.65 : 16) * (marker.opacity === undefined ? 1 : marker.opacity);
             if (!priority || !opacity || !inside(x, y, 0)) continue;
             const site = marker.glyph === 'amusement-park' || marker.glyph === 'harbor';
             const namePriority = marker.priority ? marker.priority * .54 + 14 : priority;
-            const titleGroup = site ? marker.id : marker.kind === 'parking' || marker.kind === 'poi' ? nearbySite(marker) : undefined;
+            const titleGroup = site || park ? marker.id : marker.kind === 'parking' || marker.kind === 'poi' ? nearbySite(marker) : undefined;
             candidates.push({ id, text: marker.name, opacity, priority: site ? 74 : namePriority,
                 site: titleGroup, size: 14,
                 p: [x, y + (marker.category ? (lifted ? -64 : 34) : 39)], poi: true,

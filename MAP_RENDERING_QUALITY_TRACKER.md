@@ -71,6 +71,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | POI 20060 situado dentro de un recinto BMD 0x56 de nivel 13 | Parque de atracciones o acuático con nombre y posición del catálogo BMW | Noria, nombre compartido con sus referencias cercanas y ficha local |
 | POI 21090 con denominación explícita de playa, cala o mirador | Puntos costeros y panorámicos de la categoría de interés general | Sombrilla o prismáticos con rótulo y ficha propios |
 | POI 15060 y 21080 | Bibliotecas, auditorios y centros de actividad cultural, contrastados con guías municipales | Libro o escenario, nombre BMW, coordenadas y ficha local a escala urbana |
+| POI 20030 con denominación de parque, jardín o espacio protegido | Colección mixta BMW con jardines urbanos, parques naturales, playas y otros lugares de ocio | Árbol verde y ficha local para los parques identificables. Los espacios protegidos aparecen a escala de barrio y los urbanos a escala de calle |
 
 ## Hallazgos de firmware y cobertura
 
@@ -3798,6 +3799,43 @@ de PC, sin transferencia ni presentación en el i4.
 Se verificaron los tres tipos y su orden de pintado en las
 regresiones del mapa. Pasaron 832 pruebas y el contraste de
 las diez interfaces.
+
+### Puntos de parques, jardines y espacios protegidos
+
+El miembro regional `NHE19EI9` de Europe JOY 2026-4 contiene 1.048 filas de
+la categoría 20030 en 493 celdas. Todas comparten `catIconSetId=69`,
+`iconSetId` nulo y `attrBitMask=61`. El nombre principal distingue los
+parques y jardines con denominaciones explícitas. Se descartan los nombres
+que indican negocios, recintos temáticos o industriales y se conservan las
+playas que ya entraban por sus categorías propias. Las denominaciones
+ambiguas y los jardines sin un prefijo inequívoco quedan fuera de esta lectura
+visual. Las mallas BMD mantienen su selección original.
+
+El cupo separado de 32 filas cubre el máximo de 27 por celda observado.
+Comparación del lector Windows sobre el miembro original, antes y después,
+con `map-pois` para todas las celdas que contienen la categoría. El nuevo
+lector entrega las 1.048 filas y preserva los bytes y el orden de los 5.689
+registros anteriores. La selección de iconos sigue acotada por distancia,
+prioridad y espacio visible. El filtro «Deporte y ocio» gobierna los nuevos
+puntos. Cuando el punto y el rótulo cartográfico comparten el nombre y la
+ubicación próxima, el sistema de etiquetas utiliza un solo espacio de lectura.
+
+| Caso | Encuadre | Órdenes de dibujo, palabras medias antes → después |
+| --- | --- | ---: |
+| Parque de Orriols | Día, planta, zoom 17,4 | 8.026 → 8.122 |
+| Jardines de Monforte | Noche, perspectiva, zoom 17,5 | 35.863 → 36.737 |
+| Parque Natural del Montgó | Día, planta, zoom 15,6 | 23.713 → 23.809 |
+
+Se inspeccionaron las capturas del simulador de 1.038 × 464 y se probó
+abrir y cerrar las tres fichas. Se conservaron las vistas comparativas y de
+detalle en el directorio privado de prueba `bmwlauncher-preview-navegacion`,
+con prefijo `parques-`. La medición usa los mismos giros con la cartografía
+cargada. Los tiempos de cuadro del PC variaron durante el ensayo. La tabla
+recoge volumen de órdenes y sigue pendiente medir la presentación en la MGU.
+El binario x86-64 pasó la lectura de las tres celdas en Linux bajo QEMU.
+Se cotejaron el total por celda, el identificador de cada lugar de referencia
+y la huella de los registros anteriores. Los módulos instalados modificados
+pasaron sintaxis y carga en Node 8.16.2.
 
 ### Estaciones de metro y Cercanías
 

@@ -25,6 +25,14 @@ function maritimeKind(name) {
     if (/^(?:real |reial )?club (?:nautic[oa]?|maritim[oa]?|de mar|de regatas)\b/.test(place)) return 'nautical-club';
 }
 
+function outdoorKind(name) {
+    const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (/^(?:(?:parque|parc) (?:natural|regional|nacional|reg\.|nac\.)|reserva natural)(?:\s|$)/.test(place)) return 'reserve';
+    if (/^(?:parque|parc) (?:industrial|empresarial|comercial|tematic[oa]?|acuatic[oa]?|de atracciones|de bomberos)\b/.test(place)) return;
+    if (/^(?:parque|parc)(?:\s|$)/.test(place)) return 'park';
+    if (/^(?:jardin(?:es)?|jardins?) (?:(?:de|del|botanic[oa]?|museo)\b|[ds]['’])/.test(place)) return 'garden';
+}
+
 function motorwayExit(name) {
     const numbered = /^(.*\S),\s*(\d{1,4}(?:-?[A-Z]{1,3}| (?:NORTE|SUR|ESTE|OESTE))?|(?:NORTE|SUR|ESTE|OESTE)\s*\d{1,4})$/i.exec(name);
     if (numbered) return { name: 'Salida ' + numbered[2] + ' · ' + numbered[1], exitNumber: numbered[2] };
@@ -115,6 +123,7 @@ function decodePois(buffer, keys, member) {
             if (scenic) point.scenic = scenic;
             const maritime = category === 20070 && maritimeKind(name);
             if (maritime) point.maritime = maritime;
+            if (category === 20030) point.outdoor = outdoorKind(name);
             const style = localPoiStyle(point);
             if (style) {
                 point.id = member + ':' + id + ':' + style.type;
