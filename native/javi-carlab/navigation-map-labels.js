@@ -13,7 +13,7 @@ const { routeCoordinates } = require('./navigation-route-layer');
 const cell = 64;
 const nearbyPointOffsets = [[0, 0], [0, -21], [0, 21], [-22, 0], [22, 0]];
 const pointOffsets = nearbyPointOffsets.concat([[0, -66], [0, 62]]);
-const angleStep = Math.PI / 12;
+const angleStep = Math.PI / 12, maxLabelDrift = 3;
 const streetLabelOffset = 13;
 const relocationDistance = 25, relocationDuration = 160, finalFrameGrace = 100;
 const streetLabelOffsets = [streetLabelOffset, -streetLabelOffset];
@@ -112,13 +112,21 @@ function upright(angle) {
     return (((angle + Math.PI / 2) % Math.PI + Math.PI) % Math.PI) - Math.PI / 2;
 }
 
-function lineCandidates(a, b, labelWidth, retained, side, offsets = [streetLabelOffset]) {
+function lineCandidates(a, b, labelWidth, retained, side, offsets = [streetLabelOffset], retainedAngle) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (length < labelWidth + 18) return [];
     const direction = upright(Math.atan2(b[1] - a[1], b[0] - a[0]));
-    const angle = Math.round(direction / angleStep) * angleStep;
+    // Keep the label's end within the allowed drift from the projected axis.
+    // Reuse a previous raster angle while it still satisfies the same bound.
+    const maxError = Math.min(angleStep / 2, maxLabelDrift * 2 / labelWidth);
+    let angle = retainedAngle;
+    if (!(Math.abs(direction - retainedAngle) <= maxError)) {
+        const quarterTurn = Math.PI / 2;
+        const step = quarterTurn / Math.ceil(quarterTurn / (2 * maxError));
+        angle = Math.round(direction / step) * step;
+    }
     const margin = (labelWidth / 2 + 8) / length;
-    const nx = Math.sin(angle), ny = -Math.cos(angle);
+    const nx = Math.sin(direction), ny = -Math.cos(direction);
     // The text may reverse to stay upright; its offset follows the road side.
     const sign = side && nx * side[0] + ny * side[1] < 0 ? -1 : 1;
     const fractions = [.5, Math.max(.29, margin), Math.min(.71, 1 - margin)];
@@ -132,7 +140,7 @@ function lineCandidates(a, b, labelWidth, retained, side, offsets = [streetLabel
     for (const distance of offsets) for (const t of fractions) {
         const offset = sign * distance;
         positions.push([a[0] + (b[0] - a[0]) * t + nx * offset,
-            a[1] + (b[1] - a[1]) * t + ny * offset, angle, offset]);
+            a[1] + (b[1] - a[1]) * t + ny * offset, angle, offset, direction]);
     }
     return positions;
 }
@@ -159,11 +167,11 @@ function streetPositionOrder(positions, junctions, width, size) {
     return order;
 }
 
-function lineAlternatives(item, width, clearance) {
+function lineAlternatives(item, width, clearance, angle) {
     const offsets = [clearance, -clearance, clearance + 6, -(clearance + 6)];
     if (!item.street || item.shield) offsets.splice(1, 0, -streetLabelOffset);
     if (item.street && item.shield) offsets.unshift(streetLabelOffset);
-    return lineCandidates(item.line[0], item.line[1], width + (item.shield ? 14 : 0), item.retained, item.side, offsets);
+    return lineCandidates(item.line[0], item.line[1], width + (item.shield ? 14 : 0), item.retained, item.side, offsets, angle);
 }
 
 function shieldCandidates([a, b], width, retained) {
@@ -498,13 +506,23 @@ function rotatedLabel(source, angle) {
     const w = Math.ceil(2 * ex) + 2, h = Math.ceil(2 * ey) + 2;
     const data = Buffer.alloc(w * h * 4);
     const pixels = new Uint32Array(data.buffer, data.byteOffset, w * h);
-    const glyphs = source.glyphs;
+    const glyphs = source.glyphs, centreX = (w - 1) / 2;
+    const halfWidth = source.w / 2, halfHeight = source.h / 2;
+    const invCos = cos > 1e-8 ? 1 / cos : 0, invSin = Math.abs(sin) > 1e-8 ? 1 / sin : 0;
     for (let y = 0; y < h; y++) {
         const dy = y + .5 - h / 2;
-        for (let x = 0; x < w; x++) {
+        // Intersect this scan line with the rotated text rectangle before
+        // sampling. Keep the final bounds check at fractional edges.
+        const left = invCos ? (-halfWidth - dy * sin) * invCos : -w;
+        const right = invCos ? (halfWidth - dy * sin) * invCos : w;
+        const first = invSin ? (dy * cos - halfHeight) * invSin : -w;
+        const last = invSin ? (dy * cos + halfHeight) * invSin : w;
+        const start = Math.max(0, Math.floor(centreX + Math.max(left, Math.min(first, last))));
+        const end = Math.min(w, Math.ceil(centreX + Math.min(right, Math.max(first, last))) + 1);
+        for (let x = start; x < end; x++) {
             const dx = x + .5 - w / 2;
-            const sx = Math.floor(source.w / 2 + dx * cos + dy * sin);
-            const sy = Math.floor(source.h / 2 - dx * sin + dy * cos);
+            const sx = Math.floor(halfWidth + dx * cos + dy * sin);
+            const sy = Math.floor(halfHeight - dx * sin + dy * cos);
             if (sx < 0 || sx >= source.w || sy < 0 || sy >= source.h) continue;
             pixels[y * w + x] = glyphs[sy * source.w + sx];
         }
@@ -811,14 +829,14 @@ function createMapLabels() {
             if (canRepeat && repeats && repeats.some(point =>
                 closerThan(item.line[0][0], item.line[0][1], point, distanceSquare) &&
                 closerThan(item.line[1][0], item.line[1][1], point, distanceSquare))) continue;
-            const old = previous.get(id);
+            const old = previous.get(id), previousRotation = old && old.rotation;
             const retained = item.surface && old && old.label && projection.screen({ mercator: old.label });
             let clearance = item.line && routeStroke ?
                 Math.max(streetLabelOffset + 6, routePixels.padding + (size + 7) / 2 + 3) : 0;
             const surface = item.surface && namedSurfacePositions(item, projection, box, width, retained);
             const positions = surface ? [] : item.street && shield ? shieldCandidates(item.line, width, item.retained) :
                 item.line ? lineCandidates(item.line[0], item.line[1], width + (shield ? 14 : 0), item.retained, item.side,
-                    item.street ? streetLabelOffsets : undefined) :
+                    item.street ? streetLabelOffsets : undefined, previousRotation) :
                     pointOffsets.map(([dx, dy]) => [item.p[0] + dx, item.p[1] + dy, 0]);
             if (item.labelPin) {
                 const [x, y] = item.labelPin, lateral = width / 2 + 40;
@@ -827,7 +845,7 @@ function createMapLabels() {
             }
             const offset = !item.street && !item.surface && old && old.offset;
             if (clearance && offset > 0 && offset >= positions.length) {
-                positions.push(...lineAlternatives(item, width, clearance));
+                positions.push(...lineAlternatives(item, width, clearance, previousRotation));
                 clearance = 0;
             }
             const order = streetPositionOrder(positions, item.junctions, width, size);
@@ -839,7 +857,7 @@ function createMapLabels() {
             let preferredSideHasSpace = false;
             for (let cursor = 0; surface || cursor < order.length || clearance; cursor++) {
                 if (!surface && cursor === order.length) {
-                    const alternatives = lineAlternatives(item, width, clearance);
+                    const alternatives = lineAlternatives(item, width, clearance, previousRotation);
                     if (!alternatives.length) break;
                     for (const point of alternatives) {
                         order.push(positions.length);
@@ -852,7 +870,7 @@ function createMapLabels() {
                 const i = surface ? cursor : order[cursor];
                 if (twoSides && preferredSideHasSpace && i >= middle && i < initialCount) continue;
                 const preferred = twoSides && i < middle;
-                const [x, y, angle, lateral = 0] = next ? next.value : positions[i], rotation = shield ? 0 : angle;
+                const [x, y, angle, lateral = 0, axis = angle] = next ? next.value : positions[i], rotation = shield ? 0 : angle;
                 if (guidedStreet && closerThan(x, y, guidedStreet, 280 * 280)) continue;
                 if (repeats && repeats.some(p => closerThan(x, y, p, distanceSquare) &&
                     (!road || !p.road || sameNamedRoad(road, p.road)))) continue;
@@ -886,7 +904,7 @@ function createMapLabels() {
                 if (!placed.has(id)) {
                     let anchor, label;
                     if (item.street && projection.toWorld) {
-                        anchor = projection.toWorld([x - lateral * Math.sin(angle), y + lateral * Math.cos(angle)])
+                        anchor = projection.toWorld([x - lateral * Math.sin(axis), y + lateral * Math.cos(axis)])
                             .map(value => value / projection.scale);
                     }
                     if ((lateral || item.surface) && projection.toWorld) label = projection.toWorld([x, y]).map(value => value / projection.scale);
@@ -895,7 +913,7 @@ function createMapLabels() {
                         const relocated = !prior || Math.hypot(x - prior[0], y - prior[1]) > relocationDistance;
                         fadeAt = relocated ? now : old.fadeAt;
                     }
-                    placed.set(id, { offset: i, anchor, label, fadeAt });
+                    placed.set(id, { offset: i, anchor, label, fadeAt, rotation });
                 }
                 placements.push({ item, x, y, width, rotation, fadeAt });
                 if (item.nameIds) for (const nameId of item.nameIds) guidedStreetLabels.set(nameId, { x, y });

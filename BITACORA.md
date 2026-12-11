@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · orientación de nombres largos
+
+- El ángulo fijo de rasterización podía separar los extremos de algunos nombres de su vía. La posición usa la perpendicular del trazado y la rotación se ajusta al ancho del texto. El muestreo se limita a las filas y columnas que contienen el rectángulo de la etiqueta.
+- En la reproducción de Dénia la desviación máxima pasó de 14,01 a 3,00 píxeles. La generación de cada bitmap conservó los píxeles del muestreo anterior en 483 combinaciones. El giro crea más versiones de texturas y queda medir su coste en el i4. [Capturas, medidas y límites](MAP_RENDERING_QUALITY_TRACKER.md#orientación-de-los-nombres-largos).
+- La suite general pasó 919 de 923 pruebas. Las de cesión de AA, guardado de ajustes y decodificación PNG pasaron al repetirlas aisladas. El arranque del motor volvió a agotar su plazo de cinco segundos. En el ensayo local con 20 s llegaron al renderer simulado tanto 22fb6c1 como el candidato. El módulo modificado pasó sintaxis y carga con Node 8.16.2.
+
 ## Mapa principal · rótulos junto a las travesías marítimas
 
 - En Dénia las líneas de ferri podían cruzar el nombre. La colocación de rótulos reutiliza los segmentos visibles ya preparados para el dibujo y busca un hueco alrededor. La regresión confirma la causa y comprueba que la etiqueta sigue en el mismo sitio con la cámara quieta. [Reproducción y alcance](MAP_RENDERING_QUALITY_TRACKER.md#separación-entre-rótulos-y-líneas-de-ferri).

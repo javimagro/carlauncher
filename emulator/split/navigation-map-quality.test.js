@@ -1117,6 +1117,33 @@ test('labels avoid protected UI, keep alternate placements and use the short upr
     engine.clear();
 });
 
+test('the baseline of a long road name follows the projected line through shallow bends', () => {
+    const start = [40, 100];
+    const end = degrees => {
+        const angle = degrees * Math.PI / 180;
+        return [start[0] + 450 * Math.cos(angle), start[1] + 450 * Math.sin(angle)];
+    };
+    for (const degrees of [6.8, -23.2, 65.2]) {
+        const direction = degrees * Math.PI / 180;
+        for (const width of [45, 122, 224]) {
+            for (const [a, b] of [[start, end(degrees)], [end(degrees), start]]) {
+                const [x, y, angle] = lineCandidates(a, b, width)[0];
+                assert.ok(Math.abs(width / 2 * Math.sin(angle - direction)) <= 3,
+                    'the end of the label stays within three pixels of its intended baseline');
+                const offset = (x - start[0]) * Math.sin(direction) - (y - start[1]) * Math.cos(direction);
+                assert.ok(Math.abs(offset - 13) < .001, 'the centre uses the road normal even when the asset angle is reused');
+            }
+        }
+    }
+
+    const width = 224;
+    const angle = lineCandidates(start, end(4.49), width)[0][2];
+    const retained = lineCandidates(start, end(4.51), width, undefined, undefined, undefined, angle)[0][2];
+    assert.equal(retained, angle, 'a slight movement retains an asset whose angle is still legible');
+    const changed = lineCandidates(start, end(7.5), width, undefined, undefined, undefined, angle)[0][2];
+    assert.notEqual(changed, angle, 'a bigger turn draws the name at the new angle');
+});
+
 test('current-road labels are confined to the BMW route before the next maneuver and release rotated images', () => {
     const at = { latitude: 37, longitude: -1 };
     const route = [at, { latitude: 37.0008, longitude: -.998 },

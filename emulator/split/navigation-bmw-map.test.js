@@ -132,7 +132,7 @@ test('the main map fits a coastal locality around the visible BMW ferry stroke',
     const pose = { ...location, zoom: 12, viewport: map }, projection = cameraProjection(pose);
     ui.state.camera = pose;
     const lineY = map.y + 180;
-    const point = x => geo(...projection.toWorld([map.x + x, lineY - (x - 760) * .1]), pose.zoom);
+    const point = x => geo(...projection.toWorld([map.x + x, lineY - (x - 760) * .027]), pose.zoom);
     const encoded = x => {
         const { latitude, longitude } = point(x);
         return [Math.round(latitude * 1e6), Math.round(longitude * 1e6)];

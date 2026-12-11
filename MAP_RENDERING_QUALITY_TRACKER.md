@@ -1338,6 +1338,44 @@ en el PC con Node 8.16.2 fue de 3,17 a 3,60 ms en Lorca, de 4,39 a 3,15 ms en D�
 0,61 a 0,57 ms en València. Son resultados del replay de etiquetas en el PC, con cadencia
 de presentación pendiente en la MGU.
 
+### Orientación de los nombres largos
+
+La inclinación se redondeaba a saltos de 15 grados. Un texto largo
+podía acercar uno de sus extremos a la carretera o a la línea del
+ferri aunque su centro estuviera en su lado correcto. El mapa
+principal coloca el centro en la perpendicular al segmento
+proyectado. Reduce el salto angular según la anchura del texto para
+acotar a tres píxeles lógicos la desviación de un extremo atribuible
+al redondeo. Conserva el ángulo rasterizado anterior mientras
+respete el mismo margen. El lado se mantiene al invertir la lectura.
+
+El bitmap mantiene el halo y el mismo muestreo. La rotación recorre
+solo la parte de cada fila que puede contener texto. La regresión
+comprueba el margen para varios anchos, los segmentos en ambos
+sentidos y la reutilización del ángulo con un giro pequeño. Otra
+prueba conserva los nombres de las travesías al reubicar nombres
+de localidades próximas.
+
+En 483 combinaciones de tamaño y ángulo, las imágenes giradas a
+igual orientación coincidieron byte a byte con la referencia.
+El p95 para generar cada bitmap en ese microensayo pasó de 2,07
+a 1,01 ms. Se ensayó la colocación sobre nombres de BMW con
+22fb6c1 de referencia, Node 8.16.2 y 240 poses por ciudad. Se
+mantuvo el límite de las cachés. Las cifras cuentan los bytes
+producidos por el proceso del PC durante el ensayo.
+
+| Escena | Deriva máxima antes → después (px) | Nombres visibles acumulados | Bitmaps distintos generados | p95 de generación de rótulos en PC |
+| --- | ---: | ---: | ---: | ---: |
+| Lorca | 9,38 → 2,99 | 2.489 → 2.499 | 45 → 67 | 10,49 → 10,58 ms |
+| Dénia | 14,01 → 3,00 | 2.206 → 2.266 | 35 → 67 | 13,55 → 14,90 ms |
+| València | 7,76 → 2,98 | 755 → 719 | 9 → 16 | 4,53 → 6,25 ms |
+
+En Dénia, los bitmaps generados pasaron de 6,36 a 13,58 MB
+a lo largo de la prueba con giros. El mismo rótulo largo que
+tocaba el trazo en la vista marítima queda más paralelo y
+legible, de día y de noche. Falta medir la transferencia y
+la cadencia real en la MGU.
+
 ### Nombres sobre curvas suaves
 
 El rótulo desaparecía cuando los fragmentos ligeramente curvos quedaban por debajo de la longitud

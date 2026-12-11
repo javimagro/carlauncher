@@ -423,6 +423,13 @@ Las sesiones OAP de búsqueda, cálculo y detalle tienen propietarios independie
 
 La colocación de rótulos del mapa principal conserva el anclaje en Mercator y reserva el espacio real de lectura. El auxiliar NDS incluye un conjunto acotado de vértices compartidos con los nombres de la ventana. La interfaz prefiere las colocaciones que despejan esas intersecciones y conserva la colocación legible cuando no hay alternativa. Solo se usa en el mapa principal. Una obstrucción puede habilitar otro lado de la vía o un tramo suavemente curvo. Cuando la alternativa válida queda lejos de la posición anterior, el rótulo recupera opacidad con el reloj de presentación y reutiliza su colocación si la cámara permanece quieta. [Contraste en PC](MAP_RENDERING_QUALITY_TRACKER.md#alternativas-en-curvas-y-reubicación-de-nombres).
 
+Los rótulos lineales usan la dirección proyectada para sus anclajes.
+El paso de rotación del bitmap depende del ancho del texto. La
+rotación previa se reutiliza mientras su error en los extremos
+quede dentro del margen de lectura. La rasterización limita el
+muestreo a la franja de cada fila que puede contener el texto.
+[Verificación](MAP_RENDERING_QUALITY_TRACKER.md#orientación-de-los-nombres-largos).
+
 La cámara central guarda su orientación en las preferencias de BMWLauncher y aplica zoom por velocidad durante el seguimiento. La vista reutiliza la velocidad validada del seguimiento para elevar gradualmente el umbral de visibilidad de nombres secundarios y POI de fondo entre 65 y 110 km/h. El umbral usa el zoom como unidad de visibilidad y conserva el encuadre, la selección de teselas y los marcadores de navegación. La transparencia de los POI se comparte con su rótulo y con las áreas táctiles. La exploración manual utiliza el detalle habitual de su escala. [Mediciones](MAP_RENDERING_QUALITY_TRACKER.md#densidad-según-la-velocidad-de-seguimiento). El cuadro mantiene una interpolación independiente. Una lectura regional incompleta publica la geometría válida sin dar la tesela por completa. Una lectura posterior puede completar sus calles y terreno dentro del mismo producto NDS.
 
 Los dos modos comparten el detector de radares. Lee un catálogo regional en un auxiliar Node 8 separado, con una sola búsqueda pendiente. La sesión visible recibe el aviso y gestiona el reproductor multimedia. En BMW, el cartel se coloca con los límites dibujados de los controles, las tarjetas y los marcadores. En Android Auto, el rectángulo reservado para la proyección se utiliza tanto en el compositor como en la transformación táctil. [Datos, límites y pruebas](RADARES-SERVICIOS-BMW.md)
