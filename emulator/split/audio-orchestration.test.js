@@ -937,6 +937,96 @@ test('native navigation interrupts an active assistant microphone and prevents a
     assert.equal(started, 2);
 });
 
+test('a stalled telephone read retires its proxy and a fresh observer can report hangup', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 10000 });
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    const messages = [], subscriptions = [], unsubscribed = [], disposed = [];
+    let proxies = 0, reads = 0, lateRead;
+    const observer = observeInterruptions({ async buildAndInitTypedProxy(name) {
+        if (!name.endsWith('.ConnectivityAggregator')) throw new Error('test no navigation source');
+        const id = ++proxies;
+        return {
+            aggregatedCallState: {
+                getValue() {
+                    if (id > 1) return 'DISCONNECTED';
+                    if (++reads === 1) return 'ACTIVE';
+                    return new Promise(resolve => { lateRead = resolve; });
+                },
+                subscribe(handler) { subscriptions.push(handler); return id; },
+                unsubscribe(handle) {
+                    unsubscribed.push(handle);
+                    if (handle === 1) return new Promise(() => {});
+                }
+            },
+            shutdown() { disposed.push(id); }
+        };
+    } }, report => messages.push(report));
+    t.after(() => observer.close());
+    await settle();
+    assert.equal(messages.at(-1).call, true);
+
+    t.mock.timers.tick(1000);
+    await settle();
+    assert.equal(typeof lateRead, 'function');
+    t.mock.timers.tick(3000);
+    await settle();
+    assert.equal(reads, 2, 'keep only one in-flight request per proxy');
+    assert.deepEqual(unsubscribed, [1]);
+    assert.deepEqual(disposed, [1]);
+
+    t.mock.timers.tick(2000);
+    await settle();
+    assert.equal(proxies, 2);
+    assert.equal(messages.at(-1).call, false);
+    const count = messages.length;
+    lateRead('ACTIVE');
+    subscriptions[0]('ACTIVE');
+    await settle();
+    assert.equal(messages.length, count, 'a retired proxy cannot reintroduce the old call');
+    await observer.close();
+    t.mock.timers.tick(5000);
+    assert.equal(proxies, 2);
+    assert.deepEqual(disposed, [1, 2]);
+});
+
+test('a retired navigation source query cannot issue a late connections query', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 10000 });
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    const queried = [], reports = [];
+    const sources = id => ({ amError: 0, listMainSources: [{ sourceID: id, name: 'SpeechNavigationTTSSource' }] });
+    let generation = 0, oldDiscovery;
+    const observer = observeInterruptions({ async buildAndInitTypedProxy(name) {
+        if (!name.endsWith('.CommandControl')) throw new Error('test no telephone source');
+        const id = ++generation;
+        return {
+            getListMainSources() {
+                if (id === 1) return new Promise(resolve => { oldDiscovery = resolve; });
+                return Promise.resolve(sources(112));
+            },
+            async getListMainConnections() {
+                queried.push(id);
+                return { amError: 0, listConnections: [{ sourceID: 112, connectionState: 2 }] };
+            },
+            shutdown() {}
+        };
+    } }, report => reports.push(report));
+    t.after(() => observer.close());
+    await settle();
+    t.mock.timers.tick(3000);
+    await settle();
+    t.mock.timers.tick(2000);
+    await settle();
+    assert.equal(generation, 2);
+    assert.equal(reports.at(-1).navigation, true);
+
+    oldDiscovery(sources(111));
+    await settle();
+    assert.deepEqual(queried, [2]);
+    t.mock.timers.tick(350);
+    await settle();
+    assert.equal(reports.at(-1).navigation, true, 'the source identifiers belong to the replacement proxy');
+});
+
 test('a late native reporter retries availability and stop cancels the subscription retry', async t => {
     t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 10000 });
     let calls = 0;

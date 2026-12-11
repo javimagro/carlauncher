@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Recuperación de consultas de audio bloqueadas
+
+- Una consulta SOME/IP que no resolvía dejaba ocupado el observador de telefonía o navegación. El teléfono podía quedarse esperando indefinidamente una lectura de fin de llamada.
+- Cada consulta tiene un plazo de tres segundos. Al agotarlo, el observador retira el proxy y reintenta dos segundos después de que termine el cierre. Los mensajes tardíos se descartan y la navegación obtiene los identificadores de fuente del nuevo proxy.
+- Las pruebas simulan una consulta telefónica bloqueada seguida de una confirmación de fin de llamada, una retirada de suscripción sin respuesta y un catálogo de navegación que llega después de sustituir el proxy.
+
 ## 2026-12-11 · Pérdida del estado de una llamada
 
 - Durante una llamada confirmada, tras 2,5 s sin informes del OAP se descartaba el estado y se habilitaban las fuentes. La prueba reproduce la caducidad, un informe sin estado telefónico y la desconexión del enlace.

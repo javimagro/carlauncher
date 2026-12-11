@@ -40,10 +40,10 @@ function navigationState(list, ids) {
 }
 
 function observeInterruptions(builders, emit) {
-    const clock = Date.now, expiry = 3000;
+    const clock = Date.now, expiry = 3000, readTimeout = 3000;
     let closed = false, navIds, projectedGuidanceIds, projectedVoiceIds, sampleIds;
     const states = { call: { at: 0, value: null }, navigation: { at: 0, value: null } };
-    const cleanup = [];
+    const cleanup = new Set();
     function record(key, value) { states[key] = { value, at: clock() }; }
     function publish() {
         if (closed) return;
@@ -63,52 +63,71 @@ function observeInterruptions(builders, emit) {
         emit(report);
     }
 
-    async function watch(service, field, key, read, map) {
+    async function watch(service, field, key, read, map, retry) {
         const proxy = await builders.buildAndInitTypedProxy(service, '1', { timeoutMs: 3000 });
-        const dispose = () => {
+        function dispose() {
             const fn = proxy.shutdown || proxy.dispose;
-            if (fn) return safe(() => fn.call(proxy));
-        };
+            if (!fn) return Promise.resolve(false);
+            return Promise.resolve().then(() => fn.call(proxy)).then(() => true, () => false);
+        }
         if (closed) { await dispose(); return; }
+        if (key === 'navigation') {
+            namesAt = -Infinity;
+            navIds = projectedGuidanceIds = projectedVoiceIds = sampleIds = null;
+        }
         const attribute = proxy[field];
-        let timer, revision = 0, reading = false, subscription;
-        cleanup.push(async () => {
+        let timer, deadline, revision = 0, reading = false, subscription, stopping;
+        const active = () => !closed && !stopping;
+        function stop(replacing) {
+            if (stopping) return stopping;
             clearInterval(timer);
-            if (subscription !== undefined) await safe(() => attribute.unsubscribe(subscription));
-            await dispose();
-        });
+            clearTimeout(deadline);
+            const unsubscribed = subscription === undefined ? Promise.resolve() :
+                safe(() => attribute.unsubscribe(subscription));
+            // Shutdown also retires the transport when a read has stalled.
+            const release = replacing ? dispose() : unsubscribed.then(dispose);
+            stopping = release.then(retired => { cleanup.delete(stop); return retired; });
+            return stopping;
+        }
+        cleanup.add(stop);
         function notify(value) {
-            if (closed) return;
+            if (!active()) return;
             revision++;
             record(key, map(value)); publish();
         }
         async function poll() {
-            if (closed || reading) return;
+            if (!active() || reading) return;
             reading = true;
             const initial = revision;
+            deadline = setTimeout(() => stop(true).then(retired => { if (retired) retry(); }), readTimeout);
             try {
-                const value = await read(proxy);
-                if (!closed && revision === initial) record(key, map(value));
+                const value = await read(proxy, active);
+                if (active() && revision === initial) record(key, map(value));
             } catch (_) {
                 // Keep fresh subscription samples when a periodic read fails.
-            } finally { reading = false; publish(); }
+            } finally {
+                clearTimeout(deadline);
+                reading = false;
+                if (active()) publish();
+            }
         }
         timer = setInterval(poll, key === 'navigation' ? 350 : 1000);
         poll();
         if (attribute && attribute.subscribe) {
             const id = await safe(() => attribute.subscribe(notify));
             if (id !== undefined) {
-                if (closed) await safe(() => attribute.unsubscribe(id));
-                else subscription = id;
+                if (active()) subscription = id;
+                else await safe(() => attribute.unsubscribe(id));
             }
         }
     }
 
-    let namesAt = 0;
-    function navigation(proxy) {
+    let namesAt = -Infinity;
+    function navigation(proxy, active) {
         const now = clock();
         const discover = now - namesAt > (navIds && projectedGuidanceIds ? 30000 : 4000) ?
             proxy.getListMainSources({}).then(result => {
+                if (!active()) return;
                 namesAt = now;
                 navIds = navigationSources(result);
                 projectedGuidanceIds = navigationSources(result, projectionGuidance);
@@ -116,7 +135,7 @@ function observeInterruptions(builders, emit) {
                 sampleIds = navigationSources(result, sampleSources);
             }) :
             Promise.resolve();
-        return discover.then(() => proxy.getListMainConnections({})).then(result => ok(result) ? result.listConnections : null);
+        return discover.then(() => active() ? proxy.getListMainConnections({}) : null).then(result => ok(result) ? result.listConnections : null);
     }
     function speechState(list) {
         let projectionSpeech = navigationState(list, projectedGuidanceIds);
@@ -130,26 +149,28 @@ function observeInterruptions(builders, emit) {
     }
 
     function start(create) {
-        let retry;
-        function attempt() {
-            if (closed) return;
-            create().catch(() => {
-                if (!closed) retry = setTimeout(attempt, 2000);
-            });
+        let timer;
+        function retry() {
+            if (!closed) timer = setTimeout(attempt, 2000);
         }
-        cleanup.push(() => clearTimeout(retry));
+        function attempt() {
+            if (!closed) create(retry).catch(retry);
+        }
+        cleanup.add(() => clearTimeout(timer));
         attempt();
     }
 
     const heartbeat = setInterval(publish, 750);
-    start(() => watch(telephony, 'aggregatedCallState', 'call', proxy => proxy.aggregatedCallState.getValue(), callState));
-    start(() => watch(command, 'listOfMainConnections', 'navigation', navigation, speechState));
+    start(retry => watch(telephony, 'aggregatedCallState', 'call', proxy => proxy.aggregatedCallState.getValue(), callState, retry));
+    start(retry => watch(command, 'listOfMainConnections', 'navigation', navigation, speechState, retry));
     return {
         close() {
             if (closed) return Promise.resolve();
             closed = true;
             clearInterval(heartbeat);
-            return Promise.all(cleanup.splice(0).map(close => close()));
+            const closing = Promise.all(Array.from(cleanup, stop => stop()));
+            cleanup.clear();
+            return closing;
         }
     };
 }
