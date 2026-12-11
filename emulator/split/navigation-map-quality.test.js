@@ -209,6 +209,50 @@ test('BMW lowest-ranked access lines fade in locally without changing the cockpi
     }
 });
 
+test('perspective reduces distant street weight and keeps the motorway legible', () => {
+    const area = { x: 0, y: 0, w: 1050, h: 500 }, zoom = 16.2;
+    const projection = Object.assign({ overlaps: () => true }, cameraProjection({
+        latitude: 38.83, longitude: .027, zoom, pitch: 71, perspective: true, streetView: true, viewport: area
+    }));
+    const styles = roadStyles(zoom, night);
+    const widths = y => {
+        const roads = ['local', 'highway'].map(kind => ({ kind, points: [[320, y], [620, y]].map(screen =>
+            ({ mercator: projection.toWorld(screen).map(value => value / projection.scale) })) }));
+        const calls = [];
+        drawMapRoads({ line: (...args) => calls.push(args) }, area, projection, roads, styles);
+        return ['local', 'highway'].map(kind => calls.find(call => call[5] === styles[kind].ink)[4]);
+    };
+    const [farLocal, farHighway] = widths(12), [nearLocal, nearHighway] = widths(440);
+    assert.ok(farLocal < styles.local.width * .5);
+    assert.ok(Math.abs(farHighway - styles.highway.width * .55) < 1e-8);
+    assert.ok(Math.abs(nearLocal / nearHighway - styles.local.width / styles.highway.width) < 1e-8);
+});
+
+test('a road outline grows continuously once its edge reaches the renderer threshold', () => {
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const copy = ([x, y], target) => { target[0] = x; target[1] = y; return target; };
+    const area = { x: 0, y: 0, w: 100, h: 100 };
+    const styles = roadStyles(17.5, day), road = { kind: 'local', points: [[15, 50], [85, 50]] };
+    const projection = edge => ({ groundInto: copy, displayInto: copy, near: Infinity,
+        strokeScale: () => edge / styles.local.edge, overlaps: () => true });
+    const paintedWidth = edge => {
+        const calls = [];
+        drawMapRoads({ line: (...args) => calls.push(args) }, area, projection(edge), [road], styles);
+        return calls[0][4] - calls[calls.length - 1][4];
+    };
+    assert.equal(paintedWidth(.349), 0);
+    assert.ok(paintedWidth(.351) > 0 && paintedWidth(.351) < .01);
+    assert.ok(Math.abs(paintedWidth(.9) - 1.8) < 1e-8);
+    const raster = style => {
+        const canvas = new Canvas(100, 100);
+        canvas.clear(day.terrain.urban);
+        drawMapRoads(canvas, area, projection(.351), [road], { local: style });
+        return canvas.d;
+    };
+    assert.deepEqual(raster(styles.local), raster({ ...styles.local, casing: undefined }),
+        'antialiasing the outer stroke must not reveal a border on the threshold');
+});
+
 test('the main map keeps BMW trunk roads distinct from arterials and motorways at the same scale', t => {
     const attributes = [0x0080, 0x4080, 0x6080];
     const fields = [[0, 8], [1, 8], [1, 8], [attributes.length, 16]];

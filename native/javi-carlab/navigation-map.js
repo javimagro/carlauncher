@@ -115,8 +115,8 @@ function cameraProjection(camera) {
     }
     // On the ground plane, inverse depth varies linearly with screen height.
     // Keep distant streets readable and bound the stroke near the camera.
-    function strokeScale(screenY) {
-        return clamp(1 + (screenY - y) * depth / vertical, 0.55, 1.35);
+    function strokeScale(screenY, minimum = 0.55) {
+        return clamp(1 + (screenY - y) * depth / vertical, minimum, 1.35);
     }
     function areaScale([px, py]) {
         if (!depth) return scale * scale;

@@ -181,6 +181,19 @@ function viewportOutcode(area) {
     };
 }
 
+function casingFade(edge) {
+    if (edge <= .35) return 0;
+    if (edge >= .65) return 1;
+    const t = (edge - .35) / .30;
+    return t * t * (3 - 2 * t);
+}
+
+function casingInk(ink, fade) {
+    if (fade === 1) return ink;
+    if (typeof ink === 'number') return ((ink & ~255) | Math.round((ink & 255) * fade)) >>> 0;
+    return withOpacity(ink, fade);
+}
+
 function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1, casingScale = 1, caps) {
     const { overlaps, groundWorld, groundInto, displayInto, near, segment, strokeScale } = projection;
     const outcode = viewportOutcode(area), behind = 16;
@@ -215,7 +228,8 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1
         // packed format so individual segments never parse or round them again.
         const ink = recording ? pack(fill) : fill;
         const casing = recording && outline ? pack(outline) : outline;
-        const casingWidth = Math.min(2, style.edge * casingScale);
+        const casingWidth = casing ? Math.min(2, style.edge * casingScale) : 0;
+        const minScale = style.minScale;
         for (const road of lines) {
             if (road.points.length < 2 || !overlaps(road.bounds)) continue;
             const flat = caps && !Array.isArray(fill) && caps.get(road);
@@ -232,14 +246,15 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, opacity = 1
                     const clipped = needsClip && clipSegment(a, b, area);
                     if (!needsClip || clipped) {
                         if (clipped) { a = clipped[0]; b = clipped[1]; }
-                        const scale = strokeScale((a[1] + b[1]) / 2);
+                        const scale = strokeScale((a[1] + b[1]) / 2, minScale);
                         const width = style.width * scale;
-                        const edge = casingWidth * scale;
+                        const rawEdge = casingWidth * scale, fade = casingFade(rawEdge);
                         const cut = flat && width >= 3.5 && ((i === 1 && !previousCode ? flat & 1 : 0) |
                             (i + 1 === road.points.length && !nextCode ? flat & 2 : 0));
-                        if (casing && edge >= .35) {
-                            if (cut) drawFlatCapStroke(cv, a, b, width + 2 * edge, casing, cut);
-                            else cv.line(a[0], a[1], b[0], b[1], width + 2 * edge, casing);
+                        if (fade) {
+                            const outer = width + 2 * rawEdge * fade, color = casingInk(casing, fade);
+                            if (cut) drawFlatCapStroke(cv, a, b, outer, color, cut);
+                            else cv.line(a[0], a[1], b[0], b[1], outer, color);
                         }
                         if (deferred) {
                             if (recording && used === deferred.length) {
@@ -316,10 +331,15 @@ function drawLevelCrossings(cv, area, projection, roads, styles, hints, surface)
         const ux = b[0] - a[0], uy = b[1] - a[1], vx = d[0] - c[0], vy = d[1] - c[1];
         const sine = Math.abs(ux * vy - uy * vx) / (Math.hypot(ux, uy) * Math.hypot(vx, vy));
         if (!(sine >= .26)) continue;
-        const scale = projection.strokeScale(screen[1]);
-        const edge = Math.min(2, Math.max(.55, top.edge) * bridgeCasingScale) * scale;
-        if (edge < .35) continue;
-        const length = Math.min(26, ((bottom.width / 2 + bottom.edge) * scale + edge + 1) / sine);
+        const scale = projection.strokeScale(screen[1], top.minScale);
+        const rawEdge = Math.min(2, Math.max(.55, top.edge) * bridgeCasingScale) * scale;
+        const fade = casingFade(rawEdge);
+        if (!fade) continue;
+        const edge = rawEdge * fade;
+        const lowerScale = projection.strokeScale(screen[1], bottom.minScale);
+        const lowerEdge = bottom.edge * lowerScale;
+        const lowerWidth = bottom.width * lowerScale / 2 + lowerEdge * casingFade(lowerEdge);
+        const length = Math.min(26, (lowerWidth + edge + 1) / sine);
         const segments = crossingStroke(points, index, screen, length, projection, area);
         if (!segments) continue;
         const width = top.width * scale;
@@ -328,7 +348,8 @@ function drawLevelCrossings(cv, area, projection, roads, styles, hints, surface)
         const cap = Math.sqrt(edge * (width + edge)) + .55;
         const fill = crossingStroke(points, index, screen, length + cap, projection, area);
         if (!fill) continue;
-        for (const [from, to] of segments) cv.line(from[0], from[1], to[0], to[1], width + 2 * edge, casing);
+        const color = casingInk(casing, fade);
+        for (const [from, to] of segments) cv.line(from[0], from[1], to[0], to[1], width + 2 * edge, color);
         for (const [from, to] of fill) cv.line(from[0], from[1], to[0], to[1], width, top.ink);
         for (const path of overlapping) {
             const start = projection.screen({ mercator: path.at });
@@ -348,14 +369,15 @@ function drawTunnelMouths(cv, area, projection, mouths, styles) {
         if (!style || !style.casing) continue;
         const start = projection.screen(point), finish = projection.screen(inside);
         if (!start || !finish) continue;
-        const scale = projection.strokeScale(start[1]), width = style.width * scale;
-        const fade = Math.max(0, Math.min(1, (width - 3.5) / 2.5));
+        const scale = projection.strokeScale(start[1], style.minScale), width = style.width * scale;
+        const rawEdge = Math.min(style.edge * scale, 1.8), outline = casingFade(rawEdge);
+        const fade = outline * Math.max(0, Math.min(1, (width - 3.5) / 2.5));
         if (!fade) continue;
+        const edge = rawEdge * outline;
         const dx = finish[0] - start[0], dy = finish[1] - start[1], span = Math.hypot(dx, dy);
         const length = Math.min(span, 7.5, width * .65);
         if (length < 1.5) continue;
         const x = dx / span, y = dy / span, radius = width / 2;
-        const edge = Math.min(style.edge * scale, 1.8);
         const near = radius + edge + .55, far = radius + edge * .45;
         const color = withOpacity(style.casing, .9 * fade);
         const thickness = Math.min(1.7, Math.max(.85, edge));
@@ -395,7 +417,7 @@ function drawRoadDirections(cv, area, projection, roads, styles, ink) {
             const anchor = directionAnchor(road);
             const centre = anchor && projection.screen(anchor[0]);
             if (!centre) continue;
-            const [x, y] = centre, width = style.width * Math.min(1, projection.strokeScale(y));
+            const [x, y] = centre, width = style.width * Math.min(1, projection.strokeScale(y, style.minScale));
             if (width < 4.7 || x < area.x + 8 || x > area.x + area.w - 8 ||
                 y < area.y + 8 || y > area.y + area.h - 8) continue;
             if (placed.some(p => (p[0] - x) ** 2 + (p[1] - y) ** 2 < 30 ** 2)) continue;
@@ -428,9 +450,11 @@ function drawMapRoads(cv, area, projection, roads, styles, crossings, directionI
             if (!style || !style.casing || Array.isArray(style.ink) && style.ink.length > 3 && style.ink[3] < 255) continue;
             const start = projection.screen(point), finish = projection.screen(next);
             if (!start || !finish) continue;
-            const scale = projection.strokeScale(start[1]), edge = Math.min(2, style.edge * bridgeCasingScale) * scale;
+            const scale = projection.strokeScale(start[1], style.minScale);
+            const rawEdge = Math.min(2, style.edge * bridgeCasingScale) * scale;
+            const edge = rawEdge * casingFade(rawEdge);
             const dx = finish[0] - start[0], dy = finish[1] - start[1], length = Math.hypot(dx, dy);
-            if (edge < .35 || length < .01) continue;
+            if (!edge || length < .01) continue;
             // Fill the cap only along the verified continuation on the road.
             const amount = Math.min(1, (edge + .55) / length);
             const visible = clipSegment(start, [start[0] + dx * amount, start[1] + dy * amount], area);

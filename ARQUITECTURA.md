@@ -325,6 +325,13 @@ grabador del mapa, reutilizado entre capas y cuadros. Su longitud
 activa controla qué segmentos se escriben en el cuadro vigente.
 [Perfil y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#coste-del-dibujo-en-panorámicas-densas).
 
+En perspectiva, el mapa principal aplica a calles y vías secundarias
+un mínimo de grosor proyectado menor que a las carreteras principales.
+Los contornos estrechos reducen grosor y opacidad de forma continua.
+Los cruces a distinto nivel, los remates de puentes y las bocas de
+túnel usan la misma medida proyectada que el tramo de su carretera.
+[Comparativa](MAP_RENDERING_QUALITY_TRACKER.md#grosor-y-contornos-en-el-horizonte).
+
 El trabajador del mapa principal resuelve los nombres de población por
 miembro NDS. Combina los municipios con las referencias exactas de
 puntos BMD de niveles 3, 5, 7 y 9. El nivel más general disponible

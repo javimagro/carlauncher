@@ -2964,6 +2964,43 @@ En Gandía los tiempos fueron 4,46 → 4,58 y 5,96 → 7,04 ms,
 respectivamente. Son mediciones del PC con teselas cargadas. Queda
 verificar la presentación y la lectura de la jerarquía en la MGU.
 
+#### Grosor y contornos en el horizonte
+
+El límite de proyección de 0,55 mantenía el ancho de las calles locales
+en los primeros 95 píxeles de la escena de Ondara. El contorno pasaba
+de ausente a completo al superar 0,35 px proyectados por lado. Esto
+añadía aproximadamente 0,7 px de ancho de golpe al variar la cámara.
+
+El perfil central usa un mínimo de 0,34 en calles y accesos, 0,44
+en enlaces y 0,48 en colectoras. La proyección sigue aplicando 0,55
+a arteriales, troncales y autopistas. En Ondara, en la fila 10,
+el interior de una calle local pasa de 2,01 a 1,55 px y una colectora
+pasa de 3,01 a 2,62 px. La autopista conserva 6,02 px. En la fila 430
+coincide el ancho interior en todas las clases. El contorno recupera
+su grosor y su opacidad suavemente entre 0,35 y 0,65 px. Se conserva
+el orden de rellenos, cruces, puentes y túneles. La vista 2D usa su
+grosor anterior y comparte la transición de contornos.
+
+Se grabaron 120 cuadros por variante y encuadre con Node 8.16.2,
+geometría BMW, poses equivalentes y temas alternados. Las capturas
+locales `jerarquia-horizonte-*.png` aíslan la capa cartográfica.
+Se comprobó la diferencia de lectura diurna y nocturna en Ondara,
+Alboraia, Palma y Lorca, con un control adicional plano.
+
+| Encuadre | Mediana antes → después (ms) | p95 antes → después (ms) | Mediana de palabras antes → después |
+| --- | ---: | ---: | ---: |
+| Ondara | 6,07 → 5,96 | 50,88 → 44,71 | 25.666 → 22.563 |
+| Alboraia | 8,39 → 8,20 | 41,99 → 45,95 | 26.487 → 26.487 |
+| Palma | 3,82 → 4,27 | 4,91 → 6,21 | 36.772 → 35.778 |
+| Lorca | 4,22 → 4,26 | 6,23 → 6,61 | 69.261 → 69.261 |
+| Lorca 2D | 3,34 → 3,35 | 7,53 → 8,29 | 20.201 → 20.201 |
+
+La medición incluye las órdenes del mapa en el PC. Queda medir la
+transferencia, el coste en el Renderer y la lectura en la unidad.
+La suite pasó 868 pruebas por grupos. La prueba de desconexión del
+auxiliar de AA agotó su plazo interno en la primera tanda y pasó al
+repetir las cinco pruebas de esa batería por separado.
+
 ### Nombres durante una lectura parcial
 
 Cada consulta BMD o Routing sustituía todos los nombres obtenidos por

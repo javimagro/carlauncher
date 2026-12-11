@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Grosor de las vías y contornos en el horizonte · rama local
+
+- En el mapa principal, calles, enlaces y colectoras se estrechan más al alejarse dentro de la perspectiva. Las carreteras principales mantienen su grosor. Los contornos ganan ancho y opacidad de forma gradual cuando la proyección permite distinguirlos.
+- En Ondara, el trazo local en la fila 10 pasó de 2,01 a 1,55 px lógicos. Se cotejaron cinco encuadres con cartografía BMW en ambos temas. Pasaron 868 pruebas, Node 8.16.2 y el cotejo de diez interfaces. Queda validar la lectura en marcha y el coste en la unidad. [Comparativa y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#grosor-y-contornos-en-el-horizonte).
+
 ## Máscara de costa con lecturas parciales · rama local
 
 - El lector identifica las teselas con miembros pendientes. El mapa principal conserva el fondo de la escala anterior y aplica el relleno marino cuando se completa la máscara de su tesela. Los polígonos BMW disponibles siguen dibujándose.
