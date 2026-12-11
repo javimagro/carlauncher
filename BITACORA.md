@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-11 · Gong en curso al pasar de Radio a TDT
+
+- El banco Linux alimenta los sockets de Radio y TDT a la vez con señales estéreo distintas y reproduce el WAV de radar empaquetado. La resta de canales identifica el programa y la suma permite seguir el gong en la captura ALSA.
+- Al cambiar de Radio a TDT durante el aviso se sigue usando la misma salida. El programa seleccionado mantiene el 25 % de amplitud mientras suena el gong. La radio deja de llegar en cuanto entra la TDT, que recupera el nivel normal al acabar el aviso.
+- En `24f42c4` pasaron las 33 pruebas de Linux. En Windows pasaron las 53 disponibles de orquestación y asistente y se omitieron las siete de Linux. Queda por comprobar la transición por SmartX en el i4. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48846271246)
+
 ## 2026-12-11 · Pausa breve en la salida PCM
 
 - Con la tubería del auxiliar ALSA bloqueada durante 240 ms, el mezclador seguía sacando muestras de su cola. Al llenarse el búfer adicional de 100 ms, retiraba la salida con `audio-pipe` y perdía el final de la voz.
