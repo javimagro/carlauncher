@@ -370,7 +370,7 @@ comprobar.
 | Señales de salida | Validado visualmente en PC | Cuatro enlaces en la AP-7, V-30 y CV-10. La salida activa se priorizó en una reproducción con geometría BMW e instrucción de ensayo. Pendiente la entrega de enlaces del guiado real y la presentación en marcha. |
 | Salida de glorieta | Validado visualmente en PC | El enlace de salida BMW permite destacar la calle correcta aunque el recorrido por la glorieta exceda la ventana habitual. Pendiente comprobar la entrega de sus extremos en la MGU. |
 | Anchura de la ruta activa | Validado visualmente en PC | AP-7 en Ondara y V-30 en 3D. El borde y el relleno se estrechan con la distancia y la colocación de rótulos usa el grosor del tramo. Pendiente presentación en la MGU. |
-| POI de fondo y selección | Validado visualmente en PC | 24 categorías NDS, ficha por toque, vuelta al mapa y continuidad durante una lectura parcial del mismo producto. Pendiente el contraste en la MGU y en otras regiones. |
+| POI de fondo y selección | Validado visualmente en PC | 24 categorías NDS, ficha por toque, vuelta al mapa, continuidad durante una lectura parcial y conservación del icono al incorporar la ficha BMW. Pendiente el contraste en la MGU y en otras regiones. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Densidad en movimiento | Verificada con cartografía BMW y velocidad simulada | Tres comparaciones con escala fija. En parado coinciden píxel a píxel. En marcha se reduce el detalle secundario y se conserva la información prioritaria. Pendiente validación en el i4. |
 | Continuidad de nombres entre ventanas | Reproducida y corregida en PC | La consulta parcial del mismo producto conserva nombres y escudos de vías que siguen en pantalla. El límite de caché y el cambio de producto se comprobaron por separado. Pendiente presentación en la MGU. |
@@ -3824,3 +3824,43 @@ del dato pendiente. La regresión del cliente cubre el orden de los
 puntos conservados, la salida de una tesela, un resultado tardío,
 la confirmación de una tesela vacía y el cambio de producto.
 Pasaron las 890 pruebas del simulador y la comprobación de sintaxis y carga de los cuatro módulos instalados con Node 8.16.2.
+
+### El icono local cuando llega la ficha BMW
+
+`navigation-scene` descartaba un punto NDS si otro punto de la misma
+familia OAP estaba cerca. «Otros puntos de BMW» agrupa tipos distintos.
+Cuando el puente resolvía un punto de ese grupo, podía reemplazar el icono
+específico, cambiar su posición o eliminar un sitio vecino antes de resolver
+las colisiones de dibujo.
+
+Ahora se compara el nombre normalizado y la familia del punto, con una
+distancia máxima conservadora de 20 m. Ese umbral es un criterio de la
+aplicación. El catálogo no declara equivalencias de identificadores NDS
+y OAP. Si hay varios candidatos de cualquiera de las dos fuentes, se
+mantienen separados. Los resultados de búsqueda conservan su prioridad.
+Para una pareja de fondo se conserva la posición, el rótulo, el icono
+y la acción táctil del punto NDS. La ficha utiliza el identificador
+de OAP. Si llega durante una pulsación, el mapa sigue reconociendo el
+mismo punto al levantar el dedo. Las claves de nombre tienen un límite
+de 256 entradas y se reutilizan entre cuadros.
+
+En el replay de Ondara se usaron el lector NDS y las teselas BMW de
+`NHE19EI9.NDS`. La respuesta OAP equivalente se inyectó con el nombre
+en mayúsculas y una pequeña diferencia de posición. La referencia
+desplazó el icono del Auditori d'Ondara 5,46 px y lo sustituyó por el
+símbolo de información. Con la corrección mantiene las coordenadas, el
+icono cultural y el nombre. La llegada del dato cambió 3.104 píxeles
+de día y 3.275 de noche en la referencia. Con la corrección, los
+cuadros antes y después del dato coinciden píxel a píxel en ambos temas.
+Las comparaciones se guardaron en el directorio de previsualizaciones
+del PC como `identidad-poi-antes-detalle-dia.png`,
+`identidad-poi-despues-detalle-dia.png` y sus variantes nocturnas.
+Con las 26 entradas de Ondara y una coincidencia OAP, 30 tandas
+alternadas y de 250 llamadas cada una midieron la preparación de los
+marcadores en Node 8.16.2. La mediana de la referencia fue de 299 µs
+y la de esta revisión de 304 µs. El p95 de las tandas pasó de 594 a
+603 µs por llamada. Son medidas del PC para esa función, sin el dibujo.
+La ficha en el simulador verifica el envío de la orden con el ID
+correcto. Pasaron 892 pruebas y la verificación de sintaxis y carga
+de los dos módulos instalados con Node 8.16.2. Queda observar nombres
+y coordenadas entregados por el servicio del i4 en uso real.

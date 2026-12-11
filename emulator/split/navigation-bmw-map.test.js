@@ -940,6 +940,45 @@ test('local BMW POIs appear without OAP, open a local card and restore the map',
     assert.equal(ui.state.pointCard, undefined);
 });
 
+test('a live BMW POI keeps its local symbol and selects the live detail', t => {
+    const child = worker(), sent = [];
+    const ui = createNavigationUI({
+        createNavigationMap: invalidate => createBmwMap(invalidate, () => child),
+        navigationCommand(command) { sent.push(command); return true; }
+    }, () => {});
+    t.after(() => ui.close());
+    const vehicle = { location, speed: 0 };
+    const scene = require('../../native/javi-carlab/navigation-scene');
+    ui.update(nav, vehicle, true, 1000);
+    deliver(child);
+    drawNavigation(new Recorder(1960, 520), nav, vehicle, 1, 1000, ui);
+    ui.update(nav, vehicle, true, 1500);
+    const request = child.requests.at(-1), camera = ui.state.camera;
+    deliver(child);
+    const screen = [map.x + 820, map.y + 224];
+    const candidate = { ...geo(...cameraProjection(camera).toWorld(screen), camera.zoom),
+        id: 'member.NDS:72', category: 16020, name: 'Clínica del Mar' };
+    child.emit('message', { seq: request.seq, version: 'test', mapNames: [], roadNames: [], localPois: [candidate] });
+    const local = ui.tiles.localPois();
+    const placed = () => scene.placedMarkers(ui.state, cameraProjection(camera).screen, local);
+    const [before] = placed();
+    assert.equal(before.marker.glyph, 'hospital');
+    const live = { ...candidate, id: '1:17', poiId: { sourceId: 1, id: '17' }, type: 'poi', name: 'Clinica del Mar',
+        longitude: candidate.longitude + .00008 };
+    delete live.category;
+    const frame = { ...nav, controls: { request: 0, status: 'idle', results: [],
+        mapPois: { origin: location, at: 1550, items: [live] } } };
+    ui.touch('down', ...screen);
+    ui.update(frame, vehicle, true, 1550);
+    const [after] = placed();
+    assert.equal(placed().length, 1);
+    assert.deepEqual([after.x, after.y, after.marker.id, after.marker.glyph, after.marker.name],
+        [before.x, before.y, before.marker.id, before.marker.glyph, before.marker.name]);
+    ui.touch('up', ...screen);
+    assert.equal(sent.at(-1).action, 'select-map-poi');
+    assert.equal(sent.at(-1).id, live.id);
+});
+
 test('BMW panel distinguishes road widths at the same camera depth in both themes', (t) => {
     const child = worker(), panel = createBmwMap(() => {}, () => child);
     t.after(() => panel.close());

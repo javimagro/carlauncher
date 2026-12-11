@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · ficha BMW y continuidad del icono
+
+- La respuesta de puntos próximos de BMW podía sustituir un punto NDS por un icono genérico, desplazarlo o suprimir un lugar distinto por cercanía. Solo se combinan coincidencias únicas de nombre, tipo y posición. El punto conserva su dibujo y abre la ficha BMW si dispone de ella.
+- La pulsación sigue siendo válida si la ficha se resuelve antes de levantar el dedo. [Capturas, medidas y límites](MAP_RENDERING_QUALITY_TRACKER.md#el-icono-local-cuando-llega-la-ficha-bmw).
+
 ## Mapa principal · continuidad de puntos de interés
 
 - La caché actualiza la antigüedad de las teselas usadas para que la entrada de vecinas no expulse una tesela incluida en la petición.

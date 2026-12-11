@@ -12,6 +12,9 @@ const noPoints = [];
 const siteOffsets = [-32, 32, -52, 52];
 const offsetSiteGlyphs = new Set(['shopping', 'amusement-park', 'harbor', 'library', 'culture']);
 const motorwayExitHeight = 32;
+const poiMatchMetres = 20;
+const poiNames = new Map();
+const maxPoiNames = 256;
 function switching(s) {
     const data = s.controls || {};
     return data.status === 'guiding' && data.managed && data.managed.key !== (s.nav || {}).routeKey;
@@ -88,6 +91,47 @@ function detailReduction(s) {
 function secondaryPoiOpacity(zoom, minimum, reduction) {
     return zoom < minimum ? 0 : Math.max(0, Math.min(1, 1 + (zoom - minimum - reduction) / .35));
 }
+function poiNameKey(point) {
+    if (typeof point.name !== 'string') return;
+    let name = poiNames.get(point.name);
+    if (name === undefined) {
+        name = point.name.normalize('NFD').toLowerCase().replace(/[\u0300-\u036f.'’]/g, '').trim().replace(/\s+/g, ' ');
+        if (poiNames.size === maxPoiNames) poiNames.delete(poiNames.keys().next().value);
+        poiNames.set(point.name, name);
+    }
+    return name && point.kind + ':' + name;
+}
+function combinePois(markers, local) {
+    if (!markers.length) return local;
+    if (!local.length) return markers;
+    const byName = new Map(), matches = new Map();
+    for (const point of markers) {
+        const key = point.action && !point.guidedExit && poiNameKey(point);
+        if (!key) continue;
+        if (!byName.has(key)) byName.set(key, []);
+        byName.get(key).push(point);
+    }
+    if (!byName.size) return markers.concat(local);
+    for (const point of local) {
+        if (point.glyph === 'motorway-exit') continue;
+        const sameName = byName.get(poiNameKey(point));
+        if (!sameName) continue;
+        const nearby = sameName.filter(other => distance(other, point) <= poiMatchMetres);
+        for (const other of nearby)
+            matches.set(other, nearby.length === 1 && !matches.has(other) ? point : undefined);
+    }
+    if (!matches.size) return markers.concat(local);
+    const replaced = new Set();
+    for (const [other, point] of matches) {
+        if (!point) continue;
+        if (other.ambient) {
+            // Keep the NDS marker and touch identity when the OAP detail becomes available.
+            point.mapPoiId = other.id;
+            replaced.add(other);
+        } else replaced.add(point);
+    }
+    return markers.concat(local).filter(point => !replaced.has(point));
+}
 function markers(s, localPois = noPoints) {
     if (s.panel === 'map-place') return s.pointCard ? [s.pointCard.point] : [];
     if (s.panel === 'search' && !s.keyboard) return layout.visibleResults(s).filter(valid).map((r) =>
@@ -117,24 +161,21 @@ function markers(s, localPois = noPoints) {
             if (opacity && kind && enabled(result.type) && !list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
                 list.push(Object.assign({ kind, ambient: true, action: 'map-poi:' + result.id, opacity }, result));
         }
-        const resolved = list.slice();
         const guided = enabled('poi') && nextMotorwayExit(s, localPois);
         if (guided) {
             const firstAmbient = list.findIndex(marker => marker.ambient);
             list.splice(firstAmbient < 0 ? list.length : firstAmbient, 0, Object.assign(localMarker(guided), { guidedExit: true }));
         }
+        const local = [];
         for (const result of localPois) {
             const style = localPoiStyle(result);
             if (result === guided || !style || !enabled(style.type) || zoom < style.min || !valid(result)) continue;
             const opacity = reduction && style.priority < 75 && style.glyph !== 'motorway-exit' ?
                 secondaryPoiOpacity(zoom, style.min, reduction) : 1;
             if (!opacity) continue;
-            const kind = poiKinds[style.type];
-            const duplicate = style.glyph !== 'motorway-exit' && resolved.some(p => p.kind === kind && (p.action || p.ambient) &&
-                Math.abs(p.latitude - result.latitude) < .00014 &&
-                Math.abs(p.longitude - result.longitude) < .00020);
-            if (!duplicate) list.push(Object.assign(localMarker(result, style), { opacity }));
+            local.push(Object.assign(localMarker(result, style), { opacity }));
         }
+        return combinePois(list, local);
     }
     return list;
 }

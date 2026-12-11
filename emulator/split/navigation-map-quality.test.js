@@ -1990,6 +1990,29 @@ test('BMW culture and library points use separate markers and the existing POI f
     assert.ok(visible[1].x - visible[0].x >= 43);
 });
 
+test('nearby BMW places require a unique same-name match before sharing an icon and detail', () => {
+    const { markers } = require('../../native/javi-carlab/navigation-scene');
+    const local = { id: 'library', category: 15060, name: 'Biblioteca Municipal', latitude: 38, longitude: 0 };
+    const neighbor = { type: 'poi', id: '1:25', name: 'Ayuntamiento', latitude: 38, longitude: .00007 };
+    const distant = { ...neighbor, id: '1:26', name: local.name, longitude: .001 };
+    const state = { panel: 'none', camera: { zoom: 17 }, mapPois: [neighbor, distant] };
+    assert.deepEqual(markers(state, [local]).map(point => point.action), [
+        'map-poi:1:25', 'map-poi:1:26', 'local-poi:library'
+    ]);
+    const alias = { ...neighbor, name: local.name };
+    const ambiguous = { ...local, id: 'library-2', longitude: .00012 };
+    assert.deepEqual(markers({ ...state, mapPois: [alias] }, [local, ambiguous]).map(point => point.action), [
+        'map-poi:1:25', 'local-poi:library', 'local-poi:library-2'
+    ]);
+    const secondAlias = { ...alias, id: '1:27', longitude: -.00007 };
+    assert.deepEqual(markers({ ...state, mapPois: [alias, secondAlias] }, [local]).map(point => point.action), [
+        'map-poi:1:25', 'map-poi:1:27', 'local-poi:library'
+    ]);
+    const result = { ...alias, positionState: 'ready' };
+    assert.deepEqual(markers({ ...state, mapPois: [alias], controls: { results: [result] } }, [local])
+        .map(point => point.action), ['result:1:25']);
+});
+
 test('BMW maritime names separate ports and nautical clubs from ferries and aquatic facilities', () => {
     const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');

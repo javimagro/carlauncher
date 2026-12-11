@@ -405,6 +405,7 @@ function createNavigationUI(options, invalidate) {
         if (state.panel === 'none' && id.indexOf('local-poi:') === 0 && tiles.localPois) {
             const point = scene.markers(state, tiles.localPois()).find(marker => marker.action === id);
             if (!point) return;
+            if (point.mapPoiId) { send('select-map-poi', { id: point.mapPoiId }); return; }
             show('map-place');
             state.pointCard = { point, page: 0 };
             state.focus = 'point-back';
