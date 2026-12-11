@@ -25,19 +25,18 @@ function nameFor(location, get) {
         bounds.map(value => value.toFixed(6)).join(',');
     return Promise.resolve().then(() => get(url, 16 * 1024)).then((bytes) => {
         const { features } = JSON.parse(bytes.toString('utf8'));
-        if (!Array.isArray(features)) return {};
-        const municipalities = new Set(), provinces = new Set();
+        if (!Array.isArray(features)) throw new Error('Localidad no disponible');
+        const municipalities = new Set();
         for (const feature of features) {
             const p = feature && feature.properties;
             if (!p || typeof p.nameunit !== 'string' || typeof p.nationallevel !== 'string') continue;
             const name = p.nameunit.slice(0, 100).replace(/[\x00-\x1f\x7f]/g, ' ').trim();
             if (!name) continue;
             if (p.nationallevel.endsWith('/4thOrder')) municipalities.add(name);
-            else if (p.nationallevel.endsWith('/3rdOrder')) provinces.add(name);
         }
         if (municipalities.size === 1) return { name: municipalities.values().next().value, nameKind: 'municipality' };
-        return provinces.size === 1 ? { name: provinces.values().next().value, nameKind: 'province' } : {};
-    }).catch(() => ({}));
+        return {};
+    });
 }
 function createWeather(options, changed) {
     const clock = options.now || Date.now;
@@ -47,6 +46,9 @@ function createWeather(options, changed) {
         const v = item.value;
         if (!v || !Number.isFinite(v.temp) || typeof v.name !== 'string' || v.name.length > 100 ||
             !Array.isArray(v.hours) || v.hours.length > 3 || !v.hours.every(h => h && typeof h.time === 'string') ||
+            (v.days !== undefined && (!Array.isArray(v.days) || v.days.length !== 3 ||
+                !v.days.every(day => day && typeof day.label === 'string' && typeof day.date === 'string' &&
+                    typeof day.icon === 'string' && Number.isFinite(day.high) && Number.isFinite(day.low)))) ||
             !Array.isArray(v.dailyRain) || v.dailyRain.length > 7 || !v.dailyRain.every(day =>
                 day && typeof day.label === 'string' && Array.isArray(day.hours) && day.hours.length <= 25 &&
                 day.hours.every(h => h && typeof h.label === 'string'))) return;
@@ -57,16 +59,14 @@ function createWeather(options, changed) {
     restore(options.cache);
     let location, pending, active = false, closed = false, checkAt = 0, retryAt = 0, failed = false;
     let value, status = 'location';
-    function usable(now) {
-        // A saved forecast from a previous run needs a nearby fix. A forecast
-        // already shown stays visible until its replacement arrives or it expires.
-        return active && cache && now >= cache.at && now - cache.at < refreshMs * 2 &&
-            (value === cache.value || location && distance(cache.location, location) < movementKm) ? cache.value : undefined;
+    function snapshot() {
+        return active && cache ? cache.value : undefined;
     }
     function publish(now) {
-        const next = usable(now);
-        if (next) next.previousLocation = !location || distance(cache.location, location) >= movementKm;
-        const nextStatus = failed ? 'offline' : next ? 'ready' : !location ? 'location' : 'loading';
+        const next = snapshot();
+        const current = next && location && now >= cache.at && now - cache.at < refreshMs &&
+            distance(cache.location, location) < movementKm;
+        const nextStatus = failed ? 'offline' : next ? (current ? 'ready' : 'stale') : location ? 'loading' : 'location';
         if (next !== value || nextStatus !== status) { value = next; status = nextStatus; changed(value, status, cache && cache.at); }
     }
     function cancelPending() {
@@ -91,7 +91,8 @@ function createWeather(options, changed) {
             if (pending && distance(pending.location, location) >= movementKm) cancelPending();
             if (pending || now < retryAt || now < checkAt) return;
             checkAt = now + checkMs;
-            const recent = cache && cache.nameSource === nameSource && now >= cache.at &&
+            const recent = cache && cache.nameSource === nameSource && Array.isArray(cache.value.days) &&
+                cache.value.days.length === 3 && now >= cache.at &&
                 now - cache.at < refreshMs && distance(cache.location, location) < movementKm;
             if (recent && !classifySavedName) return;
             const request = new EventEmitter();
@@ -107,7 +108,7 @@ function createWeather(options, changed) {
             Promise.resolve().then(() => {
                 if (!valid()) return;
                 const savedName = cache && cache.nameSource === nameSource &&
-                    distance(cache.location, request.location) < 0.025 && cache.value.name && cache.value.nameKind &&
+                    distance(cache.location, request.location) < 0.025 && cache.value.name && cache.value.nameKind === 'municipality' &&
                     { name: cache.value.name, nameKind: cache.value.nameKind };
                 const name = savedName || nameFor(request.location, get);
                 const forecast = recent ? Promise.resolve(cache.value) : get(options.url(requestPoint), 512 * 1024)
@@ -117,6 +118,7 @@ function createWeather(options, changed) {
                 if (!result || !valid()) return;
                 const [forecast, name] = result;
                 if (!forecast) return;
+                if (!name.name && cache && weatherPlace(cache.value)) throw new Error('Localidad no disponible');
                 cache = { location: recent ? cache.location : request.location, at: recent ? cache.at : clock(), nameSource,
                     value: Object.assign({}, forecast, { name: name.name || '', nameKind: name.nameKind }) };
                 classifySavedName = false;
@@ -133,14 +135,12 @@ function createWeather(options, changed) {
             });
         },
         restore,
-        snapshot: usable,
+        snapshot,
         suspend,
         close() { closed = true; suspend(); }
     };
 }
 function weatherPlace(weather) {
-    const place = weather.nameKind === 'province' ? 'Prov. de ' + weather.name : weather.name;
-    if (weather.previousLocation) return place ? 'Anterior · ' + place : 'Posición anterior';
-    return place;
+    return weather.nameKind === 'province' ? '' : weather.name;
 }
 module.exports = { createWeather, distance, validLocation, refreshMs, movementKm, weatherPlace };

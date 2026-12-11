@@ -252,7 +252,7 @@ module.exports = function createSession(gpu, options) {
         }
         if (aa.touch(phase, x, y)) return;
         if (aa.state.source === 'bmw' && navigationUi.touch(phase, x, y)) return;
-        panel.touch(phase, x, y);
+        panel.touch(phase, x, y, !!data.weather);
     });
     function controller(event) {
         if (event.back) {

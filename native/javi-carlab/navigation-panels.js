@@ -349,65 +349,63 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         if (d.pictures && d.pictures.length > 1) button('place-photo', 'Foto ' + (s.pictureIndex + 1) + '/' + d.pictures.length,
             left + wide - 115, y + h - 63, 115, 44, { size: 17 });
     }
-    function powerOptions(ids, left, top, width) {
+    function powerOptions(ids, left, top, width, prefix = '') {
         const gap = 8, keyWidth = (width - 3 * gap) / 4;
         ids.forEach((id, i) => {
             const kw = Number(id.slice(layout.powerAction.length));
-            button(id, kw ? kw + ' kW' : 'Todos', left + i * (keyWidth + gap), top, keyWidth, 40,
-                { primary: kw === s.preferences.minPower, size: 17 });
+            button(id, kw ? prefix + kw + ' kW' : 'Todos', left + i * (keyWidth + gap), top, keyWidth, 40,
+                { primary: kw === s.preferences.minPower, size: prefix ? 15 : 17 });
         });
     }
     function settings() {
         const bounds = layout.settingsBounds(s), offset = layout.settingsScroll(s, s.settingsOffset);
-        const left = x + 47, right = x + w - 24, bottom = bounds.y + bounds.h;
+        const left = bounds.x + 14, right = bounds.x + bounds.w - 14, bottom = bounds.y + bounds.h;
         const buttonsBefore = s.buttons.length;
         if (part !== 'panel') cv.clip(bounds.x, bounds.y, bounds.w, bounds.h);
-        const headingLeft = x + 20;
         layout.settingsItems.forEach(item => {
             const { title, ids, height } = item, top = bounds.y + item.top - offset;
             if (top + height <= bounds.y || top >= bottom ||
                 part === 'panel' && (top < bounds.y || top + height > bottom)) return;
-            if (item.caption) {
-                text(title, left, top + 22, 18, p.text, right - left);
-                return;
-            }
             if (!ids) {
-                text(title, headingLeft, top + 24, 21, p.text, right - headingLeft);
-                cv.line(headingLeft, top + 34, right, top + 34, 1, p.line);
+                text(title, left, top + 22, 20, p.text, right - left, true);
                 return;
             }
             if (item.power) {
-                powerOptions(ids, left, top + 2, right - left);
+                powerOptions(ids, bounds.x, top + 1, bounds.w, '> ');
                 return;
             }
-            const id = ids[0];
+            const id = ids[0], centerY = top + height / 2, baseline = centerY + 6;
+            const focused = ids.includes(s.focus);
+            cv.roundRect(bounds.x, top, bounds.w, height, 10, p.card);
+            cv.strokeRoundRect(bounds.x, top, bounds.w, height, 10, focused ? 2 : 1, focused ? p.accent : p.line);
             if (id === 'assistant:settings') {
-                button(id, '', x + 14, top + 2, w - 38, 35, { flat: true, disabled: !ui.assistant });
-                text(title, headingLeft, top + 26, 21, ui.assistant ? p.text : p.secondary);
+                s.buttons.push({ id, x: bounds.x, y: top, w: bounds.w, h: height, disabled: !ui.assistant });
+                text(title, left, baseline, 18, ui.assistant ? p.text : p.secondary);
+                cv.polyline([[right - 9, centerY - 5], [right - 4, centerY], [right - 9, centerY + 5]], 2, p.secondary);
                 return;
             }
             if (id.indexOf('pref:') === 0) {
-                const width = 60, height = 28, xTrack = right - width;
+                const trackWidth = 54, trackHeight = 28, trackX = right - trackWidth;
+                const trackY = centerY - trackHeight / 2, min = trackX + 14, max = right - 14;
                 const enabled = s.preferences[id.slice(5)] === true;
                 const drag = s.preferenceDrag && s.preferenceDrag.id === id ? s.preferenceDrag.x : null;
-                const thumb = drag === null ? (enabled ? xTrack + width - 14 : xTrack + 14) :
-                    Math.max(xTrack + 14, Math.min(xTrack + width - 14, drag));
-                s.buttons.push({ id, x: xTrack, y: top + 5, w: width, h: height, disabled: false, toggle: true });
-                text(title, left, top + 26, 18, p.text, xTrack - left - 12);
-                cv.roundRect(xTrack, top + 5, width, height, height / 2, enabled ? p.accent : p.control);
-                cv.strokeRoundRect(xTrack, top + 5, width, height, height / 2, s.focus === id ? 2 : 1, s.focus === id ? p.text : p.line);
-                cv.circle(thumb, top + 19, 10, enabled ? '#FFFFFF' : p.secondary);
+                const thumb = drag === null ? (enabled ? max : min) : Math.max(min, Math.min(max, drag));
+                s.buttons.push({ id, x: bounds.x, y: top, w: bounds.w, h: height, disabled: false, toggle: true });
+                text(title, left, baseline, 18, p.text, trackX - left - 12);
+                cv.roundRect(trackX, trackY, trackWidth, trackHeight, 14, enabled ? p.accent : p.ground);
+                cv.strokeRoundRect(trackX, trackY, trackWidth, trackHeight, 14, 1, enabled ? p.accent : p.line);
+                cv.circle(thumb, centerY, 9.5, enabled ? '#FFFFFF' : p.secondary);
                 return;
             }
-            text(title, left, top + 26, 18, p.text, right - left - 170);
+            text(title, left, baseline, 18, p.text, right - left - 146);
             if (id === 'arrival-down') {
-                button(id, '−', right - 126, top + 3, 36, 32);
-                cv.text(s.preferences.arrival + '%', right - 64, top + 26, 18, p.text, { align: 'center' });
-                button('arrival-up', '+', right - 36, top + 3, 36, 32);
+                button(id, '−', right - 126, centerY - 17, 36, 34);
+                cv.text(s.preferences.arrival + '%', right - 64, baseline, 18, p.text, { align: 'center' });
+                button('arrival-up', '+', right - 36, centerY - 17, 36, 34);
                 return;
             }
             const theme = { auto: 'Automático', day: 'Diurno', night: 'Nocturno' }[s.theme];
-            button(id, theme, right - 130, top + 3, 130, 32, { size: 17 });
+            button(id, theme, right - 130, centerY - 17, 130, 34, { size: 17 });
         });
         if (part !== 'panel') cv.noclip();
         s.buttons = s.buttons.slice(0, buttonsBefore).concat(s.buttons.slice(buttonsBefore)

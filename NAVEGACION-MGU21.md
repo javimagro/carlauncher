@@ -151,6 +151,8 @@ sin asignar alturas a las plantas. [Cotejo y medición](MAP_RENDERING_QUALITY_TR
 
 El mapa inicia una consulta de POI tras dibujar la cartografía a partir de zoom 15,5. Usa `POISearch.setCCPLocation` y las categorías de recarga, aparcamiento y combustible de `POICategoryTree.specialCategoryList`, más otras que devuelva su atributo de solo lectura `visibleCategories`. Resuelve la posición con `getPOIDetail`, limpia listas y sesiones y cancela la publicación cuando se oculta el mapa o una orden explícita adquiere prioridad. Descarta los resultados de más de cuatro minutos y limita la densidad a doce marcadores visibles. No cambia la configuración de categorías de BMW ni inicia guiado. La prueba local usó catálogos y eventos simulados. Falta comprobar qué categorías devuelve el i4 con sus preferencias actuales.
 
+Los filtros de Ajustes se aplican sobre las categorías que el mapa sabe identificar. Incluyen recarga, aparcamientos abiertos y cubiertos, combustible, salidas, áreas de descanso, transporte, centros sanitarios, universidades, comercios, deportes, ocio, lugares de interés y puntos del litoral. «Otros puntos de BMW» controla las respuestas sin categoría específica. Los ajustes se conservan al reiniciar.
+
 Las salidas de autovía del mapa principal proceden de `poiTable.catId=219`
 en el lector local. La ficha muestra el número y la vía del nombre principal
 BMW y conserva la posición del punto. [Muestras y comprobación del lector](MAP_RENDERING_QUALITY_TRACKER.md#salidas-de-autovía-y-autopista).

@@ -3,7 +3,7 @@
 const layout = require('./navigation-layout');
 const { navigationMarkerScale } = require('./navigation-vehicle-marker');
 const { fit, project } = require('./navigation-map');
-const { localPoiStyle, mapPoiQueryZoom } = require('./map-style');
+const { localPoiStyle, localPoiFilter, poiVisible, mapPoiQueryZoom } = require('./map-style');
 const { distance } = require('./navigation-model');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
 const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
@@ -101,9 +101,9 @@ function poiNameKey(point) {
     }
     return name && point.kind + ':' + name;
 }
-function combinePois(markers, local) {
+function combinePois(markers, local, hidden) {
     if (!markers.length) return local;
-    if (!local.length) return markers;
+    if (!local.length && !hidden.length) return markers;
     const byName = new Map(), matches = new Map();
     for (const point of markers) {
         const key = point.action && !point.guidedExit && poiNameKey(point);
@@ -112,7 +112,7 @@ function combinePois(markers, local) {
         byName.get(key).push(point);
     }
     if (!byName.size) return markers.concat(local);
-    for (const point of local) {
+    for (const point of local.concat(hidden)) {
         if (point.glyph === 'motorway-exit') continue;
         const sameName = byName.get(poiNameKey(point));
         if (!sameName) continue;
@@ -124,7 +124,8 @@ function combinePois(markers, local) {
     const replaced = new Set();
     for (const [other, point] of matches) {
         if (!point) continue;
-        if (other.ambient) {
+        if (point.hidden) replaced.add(other);
+        else if (other.ambient) {
             // Keep the NDS marker and touch identity when the OAP detail becomes available.
             point.mapPoiId = other.id;
             replaced.add(other);
@@ -147,35 +148,40 @@ function markers(s, localPois = noPoints) {
     // Plot only BMW POIs whose coordinates have actually been resolved.
     // Search results can otherwise still contain just a name and a distance.
     if (s.panel === 'none' && s.camera && s.camera.zoom >= 14) {
-        const enabled = type => !s.preferences || s.preferences['poi-' + type] !== false;
+        const enabled = category => poiVisible(category, s.preferences);
         const results = s.controls && s.controls.results || [];
-        for (const result of results.filter(p => poiKinds[p.type] && enabled(p.type) && p.positionState === 'ready' && valid(p)).slice(0, 10)) {
+        for (const result of results.filter(p => poiKinds[p.type] && p.positionState === 'ready' && valid(p) && enabled(p.type)).slice(0, 10)) {
             const kind = poiKinds[result.type];
-            if (!list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
+            if (!list.some(p => p.action && p.id === result.id))
                 list.push(Object.assign({ kind, action: 'result:' + result.id }, result));
         }
         const reduction = detailReduction(s), zoom = s.camera.zoom;
         for (const result of s.mapPois || []) {
             const kind = poiKinds[result.type];
             const opacity = reduction && (kind === 'parking' || kind === 'poi') ? secondaryPoiOpacity(zoom, mapPoiQueryZoom, reduction) : 1;
-            if (opacity && kind && enabled(result.type) && !list.some(p => p.kind === kind && p.latitude === result.latitude && p.longitude === result.longitude))
+            if (opacity && kind && enabled(result.type) && !list.some(p => p.action && p.id === result.id))
                 list.push(Object.assign({ kind, ambient: true, action: 'map-poi:' + result.id, opacity }, result));
         }
-        const guided = enabled('poi') && nextMotorwayExit(s, localPois);
+        const guided = enabled('motorway-exit') && nextMotorwayExit(s, localPois);
         if (guided) {
             const firstAmbient = list.findIndex(marker => marker.ambient);
             list.splice(firstAmbient < 0 ? list.length : firstAmbient, 0, Object.assign(localMarker(guided), { guidedExit: true }));
         }
-        const local = [];
+        const local = [], hidden = [];
         for (const result of localPois) {
             const style = localPoiStyle(result);
-            if (result === guided || !style || !enabled(style.type) || zoom < style.min || !valid(result)) continue;
+            if (result === guided || !style || !valid(result)) continue;
+            if (!enabled(localPoiFilter(style))) {
+                if (list.length) hidden.push(Object.assign({ hidden: true }, localMarker(result, style)));
+                continue;
+            }
+            if (zoom < style.min) continue;
             const opacity = reduction && style.priority < 75 && style.glyph !== 'motorway-exit' ?
                 secondaryPoiOpacity(zoom, style.min, reduction) : 1;
             if (!opacity) continue;
             local.push(Object.assign(localMarker(result, style), { opacity }));
         }
-        return combinePois(list, local);
+        return combinePois(list, local, hidden);
     }
     return list;
 }

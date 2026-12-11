@@ -6,7 +6,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
-const { createDriveHub, width, height, cards, map, home, energyBar, viewport, dailyChart } = require('../../native/javi-carlab/drivehub-state');
+const { forecast, locality } = require('./weather-fixture');
+const { createDriveHub, width, height, cards, map, home, energyBar, viewport, dailyChart, weatherForecast, forecastPosition } = require('../../native/javi-carlab/drivehub-state');
 const { previewChannels, visibleChannels } = require('../../native/javi-carlab/tdtworld-data');
 const { createTdt } = require('../../native/javi-carlab/tdtworld');
 const { fitArea } = require('../../native/javi-carlab/layout');
@@ -140,6 +141,71 @@ test('the rain chart selects a day and article navigation stops at either end', 
     assert.equal(drive.state.article, 0);
 });
 
+test('tapping only the visible forecast slides the days in from above and returns to the hours', () => {
+    let now = 0;
+    const drive = createDriveHub(() => {}, () => now);
+    drive.selectCard(2);
+    now = 300;
+    const scroll = drive.position();
+    const weatherX = viewport.x + cards[2].x - scroll;
+    const x = weatherX + weatherForecast.x + 40, y = viewport.y + weatherForecast.y + 44;
+    const tap = (at, available = true) => {
+        drive.touch('down', at, y, available);
+        drive.touch('up', at, y, available);
+    };
+    const displayed = parseWeather(JSON.parse(forecast()), 'Madrid');
+    let columnText;
+    const rows = () => {
+        columnText = [];
+        const cv = new Recorder(width, height), labels = {};
+        const text = cv.text.bind(cv);
+        cv.text = (value, x, y, ...style) => {
+            if (value === 'Próximas horas' || value === 'Próximos días') labels[value] = y;
+            if (displayed.hours.some(hour => hour.time === value) || /° · \d+%$/.test(value))
+                columnText.push({ x, align: style[2].align });
+            return text(value, x, y, ...style);
+        };
+        drawHome(cv, drive.state, scroll, { weather: displayed, weatherStatus: 'ready', energy: [] }, () => null, now);
+        return labels;
+    };
+
+    const top = viewport.y + weatherForecast.y + 24;
+    assert.deepEqual(rows(), { 'Próximas horas': top });
+    assert.equal(columnText.length, 6);
+    for (let index = 0; index < columnText.length; index += 2)
+        assert.deepEqual(columnText[index], { x: columnText[index + 1].x, align: 'center' });
+    assert.equal(weatherX + cards[2].w - columnText.at(-1).x, 74);
+    tap(weatherX + 8);
+    tap(x, false);
+    assert.equal(drive.state.weatherForecastDays, false);
+
+    tap(x);
+    assert.equal(drive.animating(), true);
+    assert.equal(forecastPosition(drive.state, now), 0);
+    now += 60;
+    const during = rows();
+    assert.ok(during['Próximos días'] < top);
+    assert.ok(during['Próximas horas'] > top);
+    assert.equal(during['Próximas horas'] - during['Próximos días'], weatherForecast.h);
+    now += 300;
+    assert.equal(drive.animating(), true, 'the final frame is scheduled');
+    assert.equal(drive.animating(), false);
+    assert.deepEqual(rows(), { 'Próximos días': top });
+
+    tap(x);
+    now += 60;
+    const returning = forecastPosition(drive.state, now);
+    assert.ok(returning > 0 && returning < 1);
+    tap(x);
+    assert.equal(forecastPosition(drive.state, now), returning, 'a repeated touch reverses from the current position');
+    now += 300;
+    assert.deepEqual(rows(), { 'Próximos días': top });
+    tap(x);
+    now += 300;
+    assert.deepEqual(rows(), { 'Próximas horas': top });
+    assert.equal(drive.state.weatherPage, 'summary');
+});
+
 test('RSS keeps Spanish text and recovers image metadata from the article', () => {
     const xml = '<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><item><title>Árbol &amp; lluvia</title>'
         + '<description><![CDATA[<p>Un d&iacute;a lluvioso.</p>]]></description><link>https://ejemplo.es/lluvia</link>'
@@ -152,16 +218,21 @@ test('RSS keeps Spanish text and recovers image metadata from the article', () =
 
 test('Open-Meteo groups hourly precipitation by its local calendar day', () => {
     const weather = parseWeather({
-        current: { time: '2026-11-11T22:15', temperature_2m: 13, weather_code: 0, is_day: 0 },
-        daily: { time: ['2026-11-11', '2026-11-12'], temperature_2m_max: [13], temperature_2m_min: [9],
-            sunrise: ['2026-11-11T07:56'], sunset: ['2026-11-11T17:59'], precipitation_sum: [0.8, 2.1] },
+        current: { ...JSON.parse(forecast()).current, time: '2026-11-11T22:15', temperature_2m: 13, weather_code: 0, is_day: 0 },
+        daily: { time: ['2026-11-11', '2026-11-12', '2026-11-13'], temperature_2m_max: [13, 14, 15],
+            temperature_2m_min: [9, 10, 11], weather_code: [63, 2, 0],
+            sunrise: ['2026-11-11T07:56', '2026-11-12T07:57', '2026-11-13T07:58'],
+            sunset: ['2026-11-11T17:59', '2026-11-12T17:59', '2026-11-13T17:58'], precipitation_sum: [0.8, 2.1, 0] },
         hourly: { time: ['2026-11-11T22:00', '2026-11-11T23:00', '2026-11-12T00:00', '2026-11-12T01:00'],
-            temperature_2m: [13, 12, 11, 10], weather_code: [0, 3, 63, 63],
+            temperature_2m: [13, 12, 11, 10], weather_code: [0, 2, 63, 63],
             is_day: [0, 0, 0, 0], precipitation_probability: [0, 60, 90, 98], precipitation: [0, 0.8, 1, 1.1] }
     }, 'Madrid');
     assert.equal(weather.kind, 'night');
     assert.equal(weather.hours[1].time, '00:00');
-    assert.deepEqual(weather.dailyRain.map((day) => day.hours.map((hour) => hour.mm)), [[0, 0.8], [1, 1.1]]);
+    assert.equal(weather.cockpitIcon, 'clear_night');
+    assert.deepEqual(weather.hours.map(hour => hour.icon), ['partly_cloudy_night', 'rain', 'rain']);
+    assert.deepEqual(weather.days.map(day => day.icon), ['rain', 'partly_cloudy_day', 'clear_day']);
+    assert.deepEqual(weather.dailyRain.map(day => day.hours.map(hour => hour.mm)), [[0, 0.8], [1, 1.1], []]);
 });
 
 test('packaged artwork and font cover the dashboard states and Spanish glyphs', () => {
@@ -169,6 +240,10 @@ test('packaged artwork and font cover the dashboard states and Spanish glyphs', 
     assert.equal(art('news'), null);
     for (const name of ['weather-rain', 'icon-rain', 'radio', 'battery-low', 'battery-mid', 'battery-high', 'range']) {
         assert.ok(art(name).data.length > 0, name);
+    }
+    const cockpitArt = loadArtwork('cockpit-weather.rgba.gz');
+    for (const name of ['clear_day', 'clear_night', 'partly_cloudy_day', 'partly_cloudy_night', 'cloudy', 'rain', 'storm', 'snow', 'fog']) {
+        assert.deepEqual(art('cockpit-weather:' + name).data, cockpitArt(name).data);
     }
     const sample = 'Energía, precipitación, próximo, día, ñ, Á, ¿qué?';
     const atlas = fonts.get('label', 20, sample);
@@ -348,12 +423,10 @@ test('the cockpit starts without a centre display and refreshes weather, power a
     Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, frame() { centralFrames++; } });
     const session = createSession(gpu, { area: () => ({ scale: 1 }),
         async get(url) {
+            if (url.includes('www.ign.es')) return locality('Madrid');
             if (!url.includes('open-meteo')) return Buffer.from('<rss><channel><item><title>Prueba</title><link>https://example.com/item</link></item></channel></rss>');
-            const time = '2026-11-19T12:00';
-            const temperature_2m = new URL(url).searchParams.get('latitude') === '40.45' ? 21 : 19;
-            return Buffer.from(JSON.stringify({ current: { time, temperature_2m, weather_code: 1, is_day: 1 },
-                hourly: { time: [time], precipitation: [0], precipitation_probability: [10] },
-                daily: { time: [], temperature_2m_max: [24], temperature_2m_min: [18], sunrise: [], sunset: [] } }));
+            const temperature = new URL(url).searchParams.get('latitude') === '40.45' ? 21 : 19;
+            return forecast(temperature);
         },
         loadCockpit: async () => ({
             visible: () => true, status: () => 'Widget visible',

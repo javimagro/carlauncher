@@ -2276,3 +2276,34 @@ test('BMW orders crossings inside recorded intervals and rejects an unverified o
     assert.deepEqual(from(first, { ...through, points: [p(0, 40), p(0, 40.002)] }), [],
         'a road ending in this position is not a two-level crossing');
 });
+
+test('each mapped BMW POI group has its own switch and hidden POIs cannot return as duplicate generic pins', () => {
+    const { poiFilters, localPoiStyle, localPoiFilter } = require('../../native/javi-carlab/map-style');
+    const { markers } = require('../../native/javi-carlab/navigation-scene');
+    const codes = [11020, 11030, 11040, 12000, 13000, 14010, 14030, 14050, 14060, 14080,
+        15030, 15060, 16020, 17020, 20020, 20040, 20050, 20060, 20070, 21060, 21070, 21080, 21090,
+        { category: 219, exitNumber: '12' },
+        ...['beach', 'cove', 'viewpoint'].map(scenic => ({ category: 21090, scenic })),
+        ...['harbor', 'nautical-club'].map(maritime => ({ category: 20070, maritime }))];
+    const candidates = codes.map((code, index) => ({
+        id: 'local-' + index, name: 'Lugar BMW ' + index, latitude: 40.4, longitude: -3.7 + index * .0004,
+        ...(typeof code === 'number' ? { category: code } : code)
+    }));
+    const keys = candidates.map(point => localPoiFilter(localPoiStyle(point)));
+    assert.deepEqual([...new Set(keys)].sort(), Object.keys(poiFilters).filter(key => key !== 'poi').sort());
+    const defaults = Object.fromEntries(Object.keys(poiFilters).map(key => ['poi-' + key, true]));
+    const state = { panel: 'none', camera: { zoom: 19 }, nav: { state: 'inactive' }, preferences: defaults };
+    for (const key of new Set(keys)) {
+        const filtered = markers({ ...state, preferences: { ...defaults, ['poi-' + key]: false } }, candidates);
+        assert.deepEqual(filtered.map(point => point.id), candidates.filter((point, index) => keys[index] !== key).map(point => point.id));
+    }
+    const hospital = { ...candidates.find(point => point.category === 16020), name: 'Clínica del Mar' };
+    const university = candidates.find(point => point.category === 15030);
+    const overlay = ({ latitude, longitude, name }, id) => ({ id, latitude, longitude, name, type: 'poi' });
+    const overlays = [overlay({ ...hospital, name: 'Clinica del Mar' }, 'bmw-hospital'),
+        overlay(university, 'bmw-university'), overlay({ ...hospital, name: 'Biblioteca vecina' }, 'bmw-library')];
+    const filtered = markers({ ...state, preferences: { 'poi-hospital': false, 'poi-poi': true }, mapPois: overlays },
+        [hospital, university]);
+    assert.deepEqual(filtered.map(point => [point.id, point.mapPoiId]),
+        [['bmw-library', undefined], [university.id, 'bmw-university']]);
+});

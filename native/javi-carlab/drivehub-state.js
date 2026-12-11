@@ -35,11 +35,24 @@ const directions = { 1: 'up', 2: 'up', 4: 'right', 5: 'right', 7: 'down', 8: 'do
 const knobRange = 0xffff; // This value itself means invalid.
 const halfKnobRange = Math.floor(knobRange / 2);
 const dailyChart = { x: 36, y: 281, w: wide - 57, h: viewport.h - 315 };
+const extraHeight = viewport.h - 468;
+const weatherForecastWidth = 348;
+const weatherForecast = { x: wide - weatherForecastWidth - 16, y: 190 + Math.round(extraHeight * 0.45),
+    w: weatherForecastWidth, h: 166 + Math.round(extraHeight * 0.34) };
+const forecastDuration = 260;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const contains = (rect, x, y) => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
 
+function forecastPosition(state, now) {
+    const target = state.weatherForecastDays ? 1 : 0;
+    const motion = state.weatherForecastMotion;
+    if (!motion) return target;
+    const elapsed = clamp((now - motion.start) / forecastDuration, 0, 1);
+    return motion.from + (target - motion.from) * (1 - (1 - elapsed) ** 3);
+}
+
 function createDriveHub(invalidate, now = Date.now, tdt, radio) {
-    const state = { selected: 0, weatherPage: 'summary', weatherDay: 0, article: 0 };
+    const state = { selected: 0, weatherPage: 'summary', weatherDay: 0, weatherForecastDays: false, article: 0 };
     let targetPage = 0;
     let scroll = 0;
     let transition;
@@ -74,6 +87,7 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
     function interact(index, direction) {
         if (cards[index].id === 'weather') {
             state.weatherPage = state.weatherPage === 'summary' ? 'rain' : 'summary';
+            state.weatherForecastMotion = undefined;
             invalidate();
         } else if (cards[index].id === 'news' && articleCount > 0) {
             state.article = clamp(state.article + direction, 0, articleCount - 1);
@@ -86,10 +100,10 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
         return cards.findIndex((card) => at >= card.x && at < card.x + card.w);
     }
 
-    function touch(phase, x, y) {
+    function touch(phase, x, y, weatherAvailable = true) {
         if (phase === 'down') {
             gesture = contains(viewport, x, y) ? {
-                x, y, index: cardAt(x), page: targetPage, scroll: position()
+                x, y, index: cardAt(x), page: targetPage, scroll: position(), weatherAvailable
             } : undefined;
             return;
         }
@@ -132,9 +146,17 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
             } else interact(start.index, Math.sign(dy));
         } else if (Math.max(Math.abs(dx), Math.abs(dy)) < 15 && contains(viewport, x, y) && start.index >= 0) {
             const localX = x - viewport.x - cards[start.index].x + position();
-            if (cards[start.index].id === 'weather' && state.weatherPage === 'rain'
-                && contains(dailyChart, localX, y - viewport.y)) {
-                state.weatherDay = Math.floor((localX - dailyChart.x) * 7 / dailyChart.w);
+            if (cards[start.index].id === 'weather') {
+                const localY = y - viewport.y;
+                if (state.weatherPage === 'rain' && contains(dailyChart, localX, localY)) {
+                    state.weatherDay = Math.floor((localX - dailyChart.x) * 7 / dailyChart.w);
+                } else if (state.weatherPage === 'summary' && start.weatherAvailable && weatherAvailable && !start.axis &&
+                    contains(weatherForecast, localX, localY) &&
+                    contains(weatherForecast, start.x - viewport.x - cards[start.index].x + start.scroll, start.y - viewport.y)) {
+                    const at = now();
+                    state.weatherForecastMotion = { from: forecastPosition(state, at), start: at };
+                    state.weatherForecastDays = !state.weatherForecastDays;
+                }
             }
             select(start.index, start.page);
             if (tdt && cards[start.index].id === 'tdtworld') tdt.touch(localX, y - viewport.y, viewport.w, viewport.h);
@@ -149,13 +171,18 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
         position,
         selectCard(index) { if (Number.isInteger(index) && index >= 0 && index < cards.length) select(index); },
         touch,
-        animating: () => !!transition,
+        animating() {
+            const motion = state.weatherForecastMotion;
+            if (motion && now() - motion.start >= forecastDuration) state.weatherForecastMotion = undefined;
+            return !!(transition || motion);
+        },
         setArticleCount(count, selected = state.article) {
             articleCount = count;
             state.article = clamp(selected, 0, Math.max(0, count - 1));
         },
         resetInput() {
             gesture = undefined;
+            state.weatherForecastMotion = undefined;
             knob = undefined;
             pressed = false;
             pressBelongsToAA = false;
@@ -218,4 +245,4 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
 }
 
 module.exports = { width, height, cards, map, home, settingsButton, preconditioningButton, diagnosticsButton,
-    energyBar, viewport, dailyChart, contains, createDriveHub };
+    energyBar, viewport, dailyChart, weatherForecast, forecastPosition, contains, createDriveHub };

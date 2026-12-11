@@ -26,6 +26,27 @@
 - El ferri comparte el punteado entre piezas de la misma referencia BMW con un extremo exacto y no ambiguo. En cuatro travesías de Dénia se conservan todos los segmentos. El guion más largo pasa de 11,54 a 6 px lógicos. El ensayo local separa ese defecto de las lecturas agrupadas que agotaron su plazo.
 - El mapa principal conserva las teselas completas si una lectura nativa se interrumpe a mitad de un paquete. La repetición de Dénia reintenta ocho de doce claves y conserva cuatro registros verificados. El resultado completo coincide en los dos temas.
 
+## Ajustes · espacio entre filas y filtros POI del mapa BMW
+
+- Las filas de Ajustes tienen altura, margen vertical y foco propios. Al desplazarse con el mando, el panel mantiene visible la fila enfocada. Los interruptores responden al toque en toda la fila. El acceso a Asistente queda antes de la lista de categorías POI.
+- Cada categoría de marcador reconocida por el lector BMW tiene un filtro persistente. El mapa aplica la preferencia al icono, la etiqueta y el área táctil. Los puntos de BMW que llegan sin categoría concreta quedan bajo «Otros puntos de BMW». Si un punto genérico coincide con un punto local identificado y desactivado, se ocultan ambos.
+- En Ajustes, el grupo Filtros de cargadores muestra el signo `>` antes de cada valor en kW y conserva la opción «Todos».
+- La migración conserva la visibilidad de los ajustes guardados de puntos genéricos y aparcamientos. Se revisaron las capturas a 1960 × 520 y 1960 × 572. La suite general pasó 881 de 883 comprobaciones antes de recuperar el acceso a Asistente. Con el acceso recolocado pasaron 203 de 204 comprobaciones dirigidas y la de escritura pasó al repetirla aislada. Pendiente comprobar la legibilidad y el mando físico en el i4.
+
+## Tiempo · previsión deslizante
+
+- El bloque de previsión queda a la derecha con un margen de 16 píxeles lógicos. Las horas y las temperaturas quedan centradas sobre su icono.
+- La tarjeta presentaba las horas y los días a la vez. Ahora arranca con las horas y alterna al tocar la fila. Los días entran desde arriba y el segundo toque recupera las horas. El detalle de precipitación sigue accesible con el gesto vertical.
+- Las tres columnas se acercan entre sí y quedan alineadas al lado derecho de la tarjeta. Se retiran los separadores horizontales y se aumenta el espacio entre el título de la previsión y los datos. La salida y la puesta de sol se agrupan a la izquierda en la línea inferior. La prueba de captura comprueba que el deslizamiento solo altera la franja de previsión.
+- En la pasada general pasaron 877 de 882 pruebas. La de cierre de Android Auto pasó al repetirla. Las cuatro comprobaciones de pantalla, Radio y arranque pasaron con plazos ampliados solo para la repetición. La versión final superó las pruebas de toque y lluvia, las capturas a 1960 × 520 y 1960 × 572 y la carga con Node 8.16.2. Pendiente comprobar el toque y el dibujo en el i4.
+
+## Tiempo · iconos del cuadro y continuidad del pronóstico
+
+- Al cruzar de municipio aparecía «Anterior» delante de la localidad. A los veinte minutos el motor dejaba de mostrar el último pronóstico. El arranque requería una posición GPS cercana para restaurarlo.
+- Tarjeta y cuadro recuperan la localidad y el pronóstico guardados al arrancar. La actualización conserva ambos durante pérdidas de GPS, fallos de red y respuestas parciales. Si ya hay localidad, solo se aplica el reemplazo con un municipio confirmado y su pronóstico completo. La tarjeta muestra «Sin actualizar» como estado separado.
+- La tarjeta usa el atlas del cuadro. Las previsiones de tres horas y tres días se reparten en columnas que aprovechan todo el ancho útil. Se amplían la hora y el pictograma de salida y puesta de sol. La pantalla de lluvia conserva la selección de días.
+- Pasaron 881 pruebas con `node --test --test-concurrency=1 emulator/split/*.test.js`. Los módulos y el atlas cargaron con Node 8.16.2. Se revisaron las capturas de `node tools/Previsualizar-Tiempo.js` a 1960 × 520 y, con `JAVI_DRIVEHUB_TALL=1`, a 1960 × 572. Pendiente comprobar la lectura y el arranque en el i4.
+
 ## 0.2.85 · avisos de retención y radar en el mapa principal
 
 - La retención usa una burbuja azul noche con contorno curvo, triángulo ámbar y retraso separado. Si se cruza con un nombre de calle largo en 2D, la etiqueta conserva su eje debajo del coche y baja lo necesario para poder leerse.

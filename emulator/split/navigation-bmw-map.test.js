@@ -930,9 +930,11 @@ test('local BMW POIs appear without OAP, open a local card and restore the map',
     assert.equal(ui.state.panel, 'none');
     assert.deepEqual(ui.state.camera, camera);
 
-    ui.state.preferences['poi-poi'] = false;
+    ui.activate('pref:poi-hospital');
+    assert.deepEqual(scene.markers(ui.state, ui.tiles.localPois()), []);
     assert.deepEqual(scene.hits(ui.state, ui.tiles.localPois()), []);
-    ui.state.preferences['poi-poi'] = true;
+    assert.equal(ui.state.preferences['poi-poi'], true);
+    ui.activate('pref:poi-hospital');
     ui.activate(hit.id);
     assert.equal(ui.state.panel, 'map-place');
     ui.update(nav, vehicle, false, 1800);

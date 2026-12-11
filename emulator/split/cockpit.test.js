@@ -1,6 +1,7 @@
 'use strict';
 
 const { test } = require('node:test');
+const { forecast, locality } = require('./weather-fixture');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { createCockpit } = require('../../native/javi-carlab/cockpit.js');
@@ -142,16 +143,10 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
         close() { calls.push('closed'); }
     }
     const requests = [];
-    const hour = '2026-11-12T13:00';
-    const forecast = {
-        current: { time: hour, temperature_2m: 24, weather_code: 1, is_day: 1 },
-        hourly: { time: [hour], precipitation: [0], precipitation_probability: [10] },
-        daily: { time: [], temperature_2m_max: [24], temperature_2m_min: [18], sunrise: [], sunset: [] }
-    };
     const cockpit = createCockpit(Renderer, (url) => {
-        if (new URL(url).hostname === 'www.ign.es') return Buffer.from('{"features":[]}');
+        if (new URL(url).hostname === 'www.ign.es') return locality('Pedrezuela');
         requests.push(new URL(url).searchParams);
-        return Buffer.from(JSON.stringify(forecast));
+        return forecast(24);
     });
     const readings = { batteryTemperature: 33, power: 20, trip: { average: 18.6, averageUnit: 'kWh/100 km' } };
     cockpit.update(readings, 1000);
@@ -194,9 +189,9 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     const weatherBand = band(0);
     assert.deepEqual(calls[3], weatherBand);
     cockpit.update({ ...moving, location: undefined }, 6000);
-    assert.deepEqual(calls[4], weatherBand, 'GPS loss marks the retained forecast as previous');
+    assert.equal(calls.length, 4, 'GPS loss retains the same municipality and weather pixels');
     cockpit.update({ ...moving, location: undefined }, 6500);
-    assert.equal(calls.length, 5, 'an unchanged previous forecast does not upload more pixels');
+    assert.equal(calls.length, 4, 'an unchanged cached forecast does not upload more pixels');
     await new Promise(setImmediate);
     assert.equal(requests.length, 1);
     const preconditioning = new Map([['statusPredictiveThermalManagement', {
@@ -206,13 +201,13 @@ test('the cockpit publishes a selectable ID8 widget and updates telemetry and lo
     const [batteryY, batteryHeight] = bands[1];
     const batteryWithoutIcon = frames[0].subarray(batteryY * width * 4, (batteryY + batteryHeight) * width * 4);
     cockpit.update({ ...moving, location: undefined, preconditioning: vehicleReadings(preconditioning, 7000).preconditioning }, 7000);
-    assert.deepEqual(calls[5], batteryBand);
-    assert(!frames[4].equals(batteryWithoutIcon), 'a fresh active sample draws the icon');
+    assert.deepEqual(calls[4], batteryBand);
+    assert(!frames[3].equals(batteryWithoutIcon), 'a fresh active sample draws the icon');
     cockpit.update({ ...moving, location: undefined, preconditioning: vehicleReadings(preconditioning, 37000).preconditioning }, 37000);
-    assert.deepEqual(calls[6], batteryBand);
-    assert(frames[5].equals(batteryWithoutIcon), 'the icon disappears when the sample expires');
+    assert.deepEqual(calls[5], batteryBand);
+    assert(frames[4].equals(batteryWithoutIcon), 'the icon disappears when the sample expires');
     cockpit.close();
-    assert.equal(calls[7], 'closed');
+    assert.equal(calls[6], 'closed');
     assert.equal(cockpit.visible(), false);
 });
 

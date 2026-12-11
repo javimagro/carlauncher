@@ -12,6 +12,7 @@ const { loadArtwork } = require('../native/javi-carlab/drivehub-data');
 const { readPreview } = require('../apps/javi_carlauncher/navegacion-previa');
 const { createNavigation, consume, distance } = require('../native/javi-carlab/navigation-model');
 const scene = require('../native/javi-carlab/navigation-scene');
+const navigationLayout = require('../native/javi-carlab/navigation-layout');
 const { createNavigationUI } = require('../native/javi-carlab/navigation-ui');
 const { vehicleReadings } = require('../native/javi-carlab/vehicle-readings');
 const output = path.resolve(height === 572 ? 'dist/navigation-preview-tall' : 'dist/navigation-preview');
@@ -66,7 +67,8 @@ async function main() {
         ui.update(nav, vehicle, true);
         let reference;
         const energyReferences = new Map();
-        const scenarios = ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
+        const settings = ['ajustes', 'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'ajustes-poi-noche', 'ajustes-poi-final'];
+        const scenarios = process.argv.includes('--settings') ? settings : ['mapa', 'teclado', 'resultados', 'cargadores-esperando', 'cargadores-error', 'cargadores-vacio', 'cargadores', 'cargadores-noche', 'detalle', 'ruta', 'ruta-paradas', 'ruta-bateria', 'ajustes', 'guardados', 'noche', 'guiado', 'ensayo-marcadores', 'ensayo-ruta', 'ensayo-parada', 'ensayo-ficha-cargador', 'ensayo-ficha-restaurante',
             'ajustes-navegacion', 'ajustes-cargadores', 'ajustes-poi', 'voz-activa', 'voz-silenciada', 'guiado-noche',
             'guiado-sin-bateria', 'guiado-fluido-prueba', 'guiado-fluido-prueba-noche', 'guiado-trafico-prueba', 'guiado-retencion-prueba', 'guiado-atasco-prueba-noche', 'guiado-corte-prueba-noche',
             'ensayo-flecha-dia', 'ensayo-flecha-noche', 'radar-bmw', 'radar-bmw-giro', 'radar-bmw-retencion', 'radar-bmw-retencion-noche',
@@ -95,9 +97,17 @@ async function main() {
             } else ui.state.focus = -1;
             if (scenario === 'detalle') ui.state.controls.selected = Object.assign({}, controls.selected, { type: 'charger', phone: 'Teléfono de prueba', details: ['Ubicación facilitada por BMW'] });
             if (scenario.indexOf('ruta-') === 0) { ui.state.panel = 'route'; ui.state.routePage = scenario === 'ruta-paradas' ? 'stops' : 'battery'; }
-            const section = { 'ajustes-navegacion': 'route-settings', 'ajustes-cargadores': 'charger-settings', 'ajustes-poi': 'poi-settings' }[scenario];
-            ui.state.settingsOffset = section === 'charger-settings' ? 100 : section === 'poi-settings' ? 600 : 0;
-            if (section) ui.state.panel = 'settings';
+            if (settings.includes(scenario)) {
+                const title = { 'ajustes-cargadores': 'Filtros de cargadores', 'ajustes-poi': 'Puntos de interés',
+                    'ajustes-poi-noche': 'Puntos de interés', 'ajustes-poi-final': 'Campos de golf' }[scenario];
+                const section = title && navigationLayout.settingsItems.find(item => item.title === title);
+                ui.state.panel = 'settings';
+                ui.state.settingsOffset = navigationLayout.settingsScroll(ui.state, section ? section.top : 0);
+                if (scenario === 'ajustes-poi-noche') {
+                    ui.state.preferences['poi-parking-covered'] = false;
+                    ui.state.focus = 'pref:poi-parking-covered';
+                }
+            } else ui.state.settingsOffset = 0;
             if (scenario.indexOf('voz-') === 0) nav.presentation = { options: { voiceGuidanceEnabled: scenario === 'voz-activa' } };
             if (scenario.startsWith('guiado')) {
                 nav.state = 'active'; nav.points = [point, { latitude: point.latitude + .001, longitude: point.longitude + .001 }];
