@@ -3938,4 +3938,8 @@ y variaron entre ejecuciones del lector. La medida del icono se obtuvo
 de su colocación en cada cuadro.
 
 Pasaron las 157 comprobaciones dirigidas de cartografía e interfaz y
-la carga con Node 8.16.2. Queda validar la cadencia del fundido en el i4.
+la carga con Node 8.16.2. Tras integrar la brújula y los grupos de
+`cb18dc0`, pasaron las 901 pruebas de `emulator/split` en la ejecución
+secuencial y la carga de los módulos del mapa con Node 8.16.2.
+Bibliotecas y centros culturales quedaron en «Cultura y turismo».
+Queda validar la cadencia del fundido en el i4.
