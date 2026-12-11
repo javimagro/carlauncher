@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.86 · Tarjeta de llegada del mapa BMW
+
+En la fuente `javimagro/carlauncher` de **MGU Store**, abre **Tags → Comprobar ahora** y actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.86**. Durante el guiado, la tarjeta ETA muestra el tiempo restante y tres columnas con hora de llegada, distancia y batería prevista. Esta versión incorpora también la brújula facetada, los ajustes de destinos y puntos de interés y la previsión de Tiempo. Para revertir, instala la app y el motor 0.2.85. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.86).
+
 ## Radio IP de DriveHub
 
 La tarjeta Radio integra emisoras por Internet con favoritos, filtros, logos y guía de programación. Usa el catálogo de DriveHub. [Uso, configuración y validación](RADIO-MGU21.md).

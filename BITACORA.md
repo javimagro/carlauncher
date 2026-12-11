@@ -90,7 +90,7 @@
 
 ## Tarjeta de llegada del mapa principal
 
-- Durante el guiado, la tarjeta ETA presenta el tiempo en verde a 31 px y las columnas Llegada, Distancia y Batería en peso normal. Conserva los 334 × 150 píxeles lógicos y las zonas táctiles de Finalizar, Añadir parada e Información. La batería usa la previsión BMW del destino y muestra un guion cuando falta ese dato.
+- Durante el guiado, la tarjeta ETA presenta el tiempo en verde a 31 px y las columnas Llegada, Distancia y Batería en peso normal. Conserva los 334 × 150 píxeles lógicos y las zonas táctiles de Finalizar, Añadir parada e Información. Los iconos de las tres acciones se centran entre el separador horizontal y el borde inferior. La batería usa la previsión BMW del destino y muestra un guion cuando falta ese dato.
 - La regresión comprueba la hora al cruzar medianoche, el orden y la alineación de las columnas, la distancia máxima admitida (50000 km), la batería al 0 % y al 100 %, los datos ausentes y las tres acciones. El aviso de tráfico conserva su espacio.
 - `node --test --test-concurrency=1 emulator/split/*.test.js`: 885 pruebas correctas. Comprobadas la sintaxis y la carga del módulo en Node 8.16.2. El empaquetador de MGU Store generó el artefacto local del motor y se cotejó el módulo empaquetado con el fichero fuente.
 - `node tools/Previsualizar-Navegacion.js --eta` genera capturas en ambos temas con datos sintéticos. Se revisaron las salidas de 1960 × 520 y, con `JAVI_DRIVEHUB_TALL=1`, de 1960 × 572. Con el mismo guiado, la diferencia píxel a píxel queda dentro de la tarjeta y su sombra. Las capturas de entrega se escalaron al encuadre central de 2880 × 960. Pendiente comprobar la presentación y el toque en el i4.
