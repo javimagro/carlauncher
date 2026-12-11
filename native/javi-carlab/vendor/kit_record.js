@@ -274,6 +274,12 @@ class Recorder {
     }
     /** Global opacity (0..1) for what follows; 1 to end. */
     alpha(a) { this._grow(2); this.u[this.n++] = OP.ALPHA; this.f[this.n++] = a; return this; }
+    // The returned setter is valid until this recording is reset.
+    animatableAlpha() {
+        const index = this.n + 1;
+        this.alpha(1);
+        return value => { this.f[index] = value; };
+    }
     /**
      * Transform for what follows: device px = v * s + (ox, oy); xf() = back to the placement's.
      * Used by the display for the screen chrome (header, menu bar) drawn in screen pixels.

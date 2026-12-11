@@ -4100,6 +4100,40 @@ locales se llaman `exposiciones-*-antes.png`,
 `exposiciones-*-despues.png` y `exposiciones-*-ficha.png`.
 Queda comprobar la presentación y la cadencia en el i4.
 
+### Transición de los edificios con altura
+
+Las plantas BMD de los edificios entraban entre los niveles 16,25 y 16,8.
+Al llegar al primer nivel se dibujaban de golpe todas las mallas con altura
+disponibles. En la escena del Palau de la Música eso añadía 2.177 caras
+opacas en perspectiva y en la Estació del Nord añadía 382 en planta.
+El problema se reproduce al cruzar el umbral incluso con las mallas
+ya leídas. La primera respuesta del lector también podía hacer aparecer
+un conjunto entero con la cámara quieta.
+
+Las mallas con altura siguen una curva entre 16,25 y 16,8, con un fundido
+de 240 ms al llegar el primer conjunto válido. La lectura opcional sigue
+activándose a 16,25. Una vez activa, se mantiene hasta 15,975 para que un
+pequeño vaivén no alterne la solicitud. Se preservan la altura, el orden
+de profundidad y la composición anterior, con las cubiertas bajo las
+calles en 2D y las mallas completas sobre ellas en 3D. A cámara quieta
+varía el valor de una orden ALPHA y se reutiliza el resto del fotograma.
+El valor se restablece al salir de la capa. [Protocolo de Renderer 0.6.32](https://github.com/robertnisipeanu/mgu-store/blob/4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d/native/mgu-render/PROTOCOL.md#draw-ops).
+
+En Node 8.16.2 se repitió la cámara sobre una selección fija de geometría
+de València. Se decodificaron las mallas del miembro LME19EI9 y se
+introdujeron en la respuesta del lector, dejando que producción procesara
+el paquete y dibujara el mapa. A zoom 16,27, 16,38, 16,52, 16,67 y 16,8
+la opacidad del modelo pasó de 255 constante a 1, 36, 124, 219 y 255
+sobre 255. En la animación con cámara quieta la regresión comprueba que
+las palabras del fotograma que siguen a ese valor permanecen idénticas.
+Con terreno BMW y mallas fijados para las dos variantes, las imágenes
+2D nocturna y 3D diurna coincidieron píxel a píxel al alcanzar la
+opacidad completa. En 60 muestras alternadas por vista, con carga
+concurrente en el PC, el p95 de generación de órdenes fue 109,49 → 130,25 ms
+en Palau 3D y 5,58 → 13,40 ms en la Estació 2D. Hubo dispersión
+entre pasadas. Queda medir el coste de composición y la cadencia en el
+i4. Las capturas locales se llaman `transicion-edificios-*`.
+
 ### Nombres de polígonos y parques empresariales
 
 El lector devuelve 3.763 nombres de objeto simple de tipo 000e del miembro

@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · transición de edificios con altura BMW
+
+- En València, al pasar de zoom 16,2 a 16,25 aparecían de golpe 2.177 caras opacas en perspectiva y 382 en planta. Las plantas BMD del terreno ya tenían un fundido. Las mallas con altura usan ahora la misma franja de zoom y su primera carga entra en 240 ms.
+- Las mallas se mantienen disponibles al oscilar cerca del umbral. Con la cámara quieta solo cambia la palabra de opacidad de los modelos en el fotograma preparado. La carretera, el resto del mapa y sus controles recuperan el valor normal de opacidad. [Comparación con mallas BMW](MAP_RENDERING_QUALITY_TRACKER.md#transición-de-los-edificios-con-altura).
+- Sintaxis y carga comprobadas con Node 8.16.2. La suite del simulador dio 910/913. Agotaron su espera la prueba de sesión en el perfil alto y dos de logotipos de radio. Las tres reprodujeron el mismo fallo al repetirlas con los módulos de `9b0b9bd` cargados en su lugar. La regresión del fundido pasó en la suite y en la repetición aislada.
+
 ## Mapa principal · nombres de polígonos y parques empresariales
 
 - Los nombres industriales del catálogo BMW entran a escala de barrio cuando su anclaje cae sobre una superficie industrial/comercial BMW. Se mantiene la posición original y se cede espacio a la ruta y los controles. Un parque empresarial sin la malla correspondiente no cuenta como jardín.

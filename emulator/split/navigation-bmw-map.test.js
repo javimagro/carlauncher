@@ -12,7 +12,7 @@ const { degrees } = require('../../native/javi-carlab/navigation-nds-mesh');
 const { layout } = require('../../native/javi-carlab/aa-view');
 const createSession = require('../../native/javi-carlab/drivehub-session');
 const { map } = require('../../native/javi-carlab/drivehub-state');
-const { Recorder, pack, play, layerById } = require('../../native/javi-carlab/vendor/kit_record');
+const { Recorder, OP, pack, play, layerById } = require('../../native/javi-carlab/vendor/kit_record');
 const { drawMapWait } = require('../../native/javi-carlab/panel-wait');
 const { validate, createNavigation } = require('../../native/javi-carlab/navigation-model');
 const styles = require('../../native/javi-carlab/map-style');
@@ -1580,7 +1580,7 @@ test('perspective foreshortens distant streets and inverts touch with a rotated 
     assert.ok(view.clipTriangle([[0, 0], [1, 0], [0, view.near + 10]]).flat().every(Number.isFinite));
 });
 
-test('BMW map draws first and adds the verified roofs to both camera modes', (t) => {
+test('BMW map draws first and fades the verified roofs on arrival and across zoom in both camera modes', (t) => {
     const child = worker(), bmw = createBmwMap(() => {}, () => child);
     t.after(() => bmw.close());
     const cv = new Recorder(1960, 520);
@@ -1600,16 +1600,29 @@ test('BMW map draws first and adds the verified roofs to both camera modes', (t)
     const models = [{ points: [[east, north, 1700], [east + 3000, north, 1700], [east, north + 3000, 1700]],
         indices: [0, 1, 2] }];
     child.emit('message', { seq: detail.seq, version: 'test', tiles: [], models: packModelMeshes(models) });
-    bmw.draw(cv.reset(), false);
+    bmw.draw(cv.reset(), false, 320);
     const roof = pack([232, 237, 239, 255]);
+    const start = cv.words().slice();
+    assert.equal(bmw.animating(320), true);
+    bmw.draw(cv.reset(), false, 440);
+    const halfway = cv.words();
+    const alphaIndex = halfway.findIndex((word, i) => word !== start[i]);
+    assert.ok(alphaIndex > 0);
+    assert.equal(start[alphaIndex - 1], OP.ALPHA);
+    assert.equal(start[alphaIndex], 0, 'the first model reply does not flash opaque');
+    assert.equal(halfway[alphaIndex], 0x3f000000, 'stationary fade changes the opacity to .5');
+    assert.deepEqual(halfway.slice(alphaIndex + 1), start.slice(alphaIndex + 1));
+    assert.equal(child.requests.length, 2);
+    bmw.draw(cv.reset(), false, 560);
     assert.ok(cv.words().length > ground, 'adds the elevated roof to the frame');
     assert.ok(cv.words().includes(roof));
+    assert.equal(bmw.animating(560), false);
     bmw.update({ ...camera, perspective: false }, true, 600);
     const planar = child.requests.at(-1);
     assert.equal(planar.models, true);
     child.emit('message', { seq: planar.seq, version: 'test', models,
         tiles: [[planar.keys[0], [['linked', 40410000, -3703000, 40410000, -3697000]], []]] });
-    bmw.draw(cv.reset(), false);
+    bmw.draw(cv.reset(), false, 620);
     assert.ok(cv.words().includes(roof), 'the overhead view uses the real roof outline at ground level');
     assert.equal(child.requests.at(-1).models, true);
 
@@ -1617,8 +1630,22 @@ test('BMW map draws first and adds the verified roofs to both camera modes', (t)
     const renewal = child.requests.at(-1);
     assert.notEqual(renewal, planar);
     child.emit('message', { seq: renewal.seq, version: 'test', tiles: [], models: ['bad packet'] });
-    bmw.draw(cv.reset(), false);
+    bmw.draw(cv.reset(), false, 62000);
     assert.ok(cv.words().includes(roof), 'a malformed packet leaves the last valid roof in the frame');
+    for (const [i, perspective] of [false, true].entries()) {
+        const now = 63000 + i * 1000;
+        bmw.update({ ...camera, zoom: 16.525, perspective }, true, now);
+        deliver(child);
+        bmw.draw(cv.reset(), false, now);
+        assert.equal(bmw.status().ready, true);
+        assert.ok(cv.words().includes(roof));
+        assert.ok(cv.words().some((word, index, words) => word === OP.ALPHA && words[index + 1] === 0x3f000000),
+            'half zoom produces half opacity in either camera');
+        bmw.update({ ...camera, zoom: 16.25, perspective }, true, now + 300);
+        bmw.draw(cv.reset(), false, now + 300);
+        assert.ok(!cv.words().includes(roof), 'there is no abrupt appearance at the minimum model zoom');
+        assert.equal(bmw.animating(now + 300), false);
+    }
 });
 
 test('BMW map prepares while AA is visible and draws on the first frame after switching', async (t) => {

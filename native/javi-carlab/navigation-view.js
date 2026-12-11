@@ -151,7 +151,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
         const s = ui.state, night = (s.theme === 'auto' ? nav.theme : s.theme) !== 'day';
         const p = panels.palettes[night ? 'night' : 'day'];
         cv.roundRect(map.x, map.y, map.w, map.h, 10, p.ground);
-        ui.tiles.draw(cv, night);
+        ui.tiles.draw(cv, night, now);
         const status = ui.tiles.status();
         const route = scene.routePoints(s);
         const overview = s.panel === 'route' && route.length > 0;

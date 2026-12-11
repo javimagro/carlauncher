@@ -706,7 +706,7 @@ function createNavigationUI(options, invalidate) {
                 bearing: state.orientation === 'north' ? 0 : state.bearing || 0 }), now);
         },
         animating: (now = Date.now()) => !!zoomMotion || !!centerMotion || movingView || positionMotion.moving() || estimatedMotion ||
-            drawerMotion.moving() || mapLabels.moving(now),
+            drawerMotion.moving() || mapLabels.moving(now) || !!(tiles.animating && tiles.animating(now)),
         canRecenter: () => !!state.mapLocation && (!state.follow || !autoScale),
         mapWaitElapsed(now, status = tiles.status()) {
             if (!course || !on || closed || state.panel !== 'none' || status.ready || (state.camera && !status.loading)) {
