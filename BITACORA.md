@@ -1,6 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
-## Rumbo BMW y continuidad visual sin GPS · rama local
+## 0.2.85 · avisos de retención y radar en el mapa principal
+
+- La retención usa una burbuja azul noche con contorno curvo, triángulo ámbar y retraso separado. Si se cruza con un nombre de calle largo en 2D, la etiqueta conserva su eje debajo del coche y baja lo necesario para poder leerse.
+- El aviso de radar conserva su posición bajo destinos o maniobra. La tarjeta principal mide 106 px de alto. El límite y la velocidad actual comparten un diámetro exterior de 68 px en el panel principal y 48 px en la variante estrecha. La posición de la velocidad y la sombra quedan reservadas en la animación y en la colocación de rótulos.
+- El simulador cubre los perfiles 1960 × 520 y 1960 × 572 con guiado, retención y radar simultáneos, velocidades de dos y tres cifras y retrasos breves y largos. Queda la observación en la MGU del i4.
+
+## Rumbo BMW y continuidad visual sin GPS
 
 - El mapa principal deducía el rumbo de desplazamientos GPS, insuficientes para orientar una flecha con el coche parado. El consumidor usa el rumbo absoluto de `Positioning.currentLocation` y conserva el cálculo entre posiciones como respaldo para el GPS. Se cotejaron los campos, instancias, acceso y permisos con el catálogo MGU21. El nuevo seguimiento usa el rumbo, la velocidad y el sentido confirmado durante una pérdida de GPS. Pinta la flecha existente en gris, indica pérdida de GPS al agotar la estimación y suaviza la recuperación próxima. Cockpit, radar y búsquedas siguen con sus fuentes anteriores.
 - La repetición local cubre rumbo en parado, paso 359° a 1°, avance medido, marcha atrás, parada, caducidad de señales y vuelta a GPS. Falta comprobar la señal de rumbo en parado y su continuidad en un túnel real.

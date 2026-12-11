@@ -1133,6 +1133,25 @@ test('the current street pill sits below the vehicle and fits the street name', 
     assert(cards.some(([x, y, w, h]) => x + w / 2 === carX && y > carY && w === expectedWidth && h === 33));
 });
 
+test('a long street name stays visible under the car beside the floating traffic bubble in 2D', t => {
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    ui.state.orientation = 'heading';
+    const active = { ...nav, state: 'active', currentRoad: 'Avenida de la Constitución de Andalucía',
+        traffic: { status: 'heavy', detail: 'queue', delaySeconds: 420 } };
+    ui.update(active, { location }, true, 1000);
+    Object.assign(ui.state.camera, { perspective: false, streetView: false, pitch: 0 });
+    const [carX] = cameraProjection(ui.state.camera).screen(ui.state.visualLocation);
+    const cv = new Recorder(1960, 520), text = cv.text.bind(cv);
+    let street;
+    cv.text = (label, ...args) => { if (label.startsWith('Avenida de la Constitución')) street = args; return text(label, ...args); };
+    drawNavigation(cv, active, { location }, 1, 1000, ui);
+    const badge = require('../../native/javi-carlab/navigation-layout').etaTraffic();
+    assert.equal(street[0], carX);
+    assert(street[1] - 23 > badge.y + badge.h + 12);
+});
+
 test('the main map uses BMW heading at rest, tracks without GNSS in gray and blends into the returning fix', t => {
     const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
         status: () => ({ ready: true }) }) }, () => {});

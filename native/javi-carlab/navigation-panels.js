@@ -9,8 +9,15 @@ const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
 const { icon } = require('./navigation-icons');
 const assistantPanel = require('./assistant-panel');
-const trafficLabels = { blocked: 'Corte en ruta', heavy: 'Tráfico intenso', slow: 'Tráfico lento', delay: 'Demora en ruta',
-    queue: 'Retención en ruta', jam: 'Atasco en ruta', free: 'Tráfico fluido' };
+const trafficLabels = { blocked: ['Corte', 'en ruta'], heavy: ['Tráfico', 'intenso'], slow: ['Tráfico', 'lento'],
+    delay: ['Demora', 'en ruta'], queue: ['Retención', 'en ruta'], jam: ['Atasco', 'en ruta'], free: ['Tráfico', 'fluido'] };
+const trafficContour = [
+    [0, .51], [.015, .35], [.061, .22], [.129, .125], [.226, .068], [.337, .041],
+    [.472, .022], [.612, .021], [.733, .041], [.84, .09], [.917, .168], [.969, .275],
+    [.994, .41], [1, .541], [.977, .684], [.924, .811], [.843, .91], [.735, .969],
+    [.613, .989], [.481, .979], [.353, .963], [.234, .939], [.133, .892], [.061, .798],
+    [.016, .666]
+];
 const palettes = {
     day: { ground: '#E8EEF5', surface: '#F5F7FA', control: '#E6EDF5', card: '#F1F4F8', text: '#182A3E', secondary: '#506278', line: '#BDCBDC', accent: '#7F9FC6', selected: '#B9CEE8', primaryText: '#183D68', eta: '#426E1E', good: '#27623D', warn: '#885800', danger: '#A82E37' },
     night: { ground: '#101B2B', surface: '#1B2A3D', control: '#23354A', card: '#162437', text: '#F4F7FB', secondary: '#C7D4E1', line: '#3D5067', accent: '#8DC8FF', selected: '#245B86', primaryText: '#F4F7FB', eta: '#C9E59B', good: '#9ED4AE', warn: '#F6C57A', danger: '#FFADB6' }
@@ -21,6 +28,43 @@ function duration(seconds) {
     if (!Number.isFinite(seconds)) return '— min';
     const n = Math.ceil(seconds / 60);
     return n >= 60 ? Math.floor(n / 60) + ' h y ' + n % 60 + ' min' : n + ' min';
+}
+function trafficBadge(cv, traffic) {
+    const label = traffic && trafficLabels[traffic.detail || traffic.status];
+    if (!label) return;
+    const delay = traffic.delaySeconds ? '+' + duration(traffic.delaySeconds) : '';
+    const { x, y, w, h } = layout.etaTraffic(), amber = '#FFCF76';
+    function shape(spread, offset, colorAt) {
+        const centre = [x + w / 2, y + h / 2 + offset], mid = colorAt(.5);
+        const pts = trafficContour.map(([u, v]) => [x - spread + (w + 2 * spread) * u,
+            y + offset - spread + (h + 2 * spread) * v]);
+        const inks = trafficContour.map(p => colorAt(p[1]));
+        for (let i = 0; i < pts.length; i++) {
+            const j = (i + 1) % pts.length;
+            cv.triangle([centre, pts[i], pts[j]], mid, inks[i], inks[j]);
+        }
+    }
+    for (const [spread, offset, alpha] of [[6, 6, 10], [5, 5, 12], [4, 4, 14], [3, 4, 17], [2, 3, 21], [0, 2, 24]]) {
+        const shadow = [11, 24, 43, alpha];
+        shape(spread, offset, () => shadow);
+    }
+    shape(0, 0, t => mix('#223C58', '#101E34', t));
+    const cx = x + 43, cy = y + (delay ? 49 : 61);
+    if (traffic.status === 'free') {
+        cv.polyline([[cx - 13, cy], [cx - 4, cy + 9], [cx + 16, cy - 12]], 4, '#A6DFC0');
+    } else {
+        cv.triangle([[cx, cy - 19], [cx - 21, cy + 17], [cx + 21, cy + 17]], amber);
+        cv.line(cx, cy - 6, cx, cy + 3, 3.2, '#1A2C44');
+        cv.circle(cx, cy + 9, 2, '#1A2C44');
+    }
+    const left = x + 82, title = y + (delay ? 34 : 51), bold = { font: 'bold' };
+    cv.text(label[0], left, title, 22, '#F5F8FF', bold);
+    cv.text(label[1], left, title + 22, 21, '#F5F8FF');
+    if (delay) {
+        const width = w - 99;
+        const size = Math.min(33, 33 * width / cv.textWidth(delay, 33, bold));
+        cv.text(delay, left, y + 97, size, amber, bold);
+    }
 }
 function searchMessage(data, busy, chargers, parking) {
     if (data.status === 'error') {
@@ -383,20 +427,8 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         const seconds = final && final.seconds, metres = final && final.metres;
         const soc = nav.energy && nav.energy.source === 'bmw' ? nav.energy.destinationSoc : null;
         const size = 24;
-        const traffic = nav.traffic, label = traffic && trafficLabels[traffic.detail || traffic.status];
-        const delay = label && traffic.delaySeconds ? '+' + duration(traffic.delaySeconds) : '';
         text(duration(seconds), left, top + 38, 31, p.eta, right - left);
-        if (label) {
-            const color = ['heavy', 'blocked'].includes(traffic.status) || ['queue', 'jam'].includes(traffic.detail) ? p.danger :
-                traffic.status === 'free' ? p.good : p.warn;
-            const badge = layout.etaTraffic(!!delay), cx = badge.x + badge.w / 2;
-            cv.roundRect(badge.x + 1, badge.y + 2, badge.w, badge.h, 12, [0, 0, 0, day ? 32 : 70]);
-            cv.roundRect(badge.x, badge.y, badge.w, badge.h, 12, mix(p.surface, color, day ? .07 : .12));
-            cv.strokeRoundRect(badge.x, badge.y, badge.w, badge.h, 12, 1, mix(p.line, color, .30));
-            const size = Math.min(17, 17 * (badge.w - 24) / cv.textWidth(label, 17));
-            cv.text(label, cx, badge.y + 23, size, color, { align: 'center' });
-            if (delay) cv.text(delay, cx, badge.y + 46, 19, color, { align: 'center', font: 'bold' });
-        }
+        trafficBadge(cv, nav.traffic);
         const arrival = Number.isFinite(seconds) ? new Date((nav.at || now) + seconds * 1000) : null;
         const clock = arrival ? ('0' + arrival.getHours()).slice(-2) + ':' + ('0' + arrival.getMinutes()).slice(-2) : '—:—';
         const fields = [[(Number.isFinite(metres) ? Math.round(metres / 1000) : '—') + ' km - ', p.secondary], [clock, p.eta]];

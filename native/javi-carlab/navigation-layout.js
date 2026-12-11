@@ -57,9 +57,9 @@ function eta() {
     const h = 150;
     return { x: toolbarLeft + 3.6, y: map.y + map.h - 16 - h, w: 334, h };
 }
-function etaTraffic(hasDelay) {
-    const card = eta(), w = 184, h = hasDelay ? 56 : 36;
-    return { x: card.x + card.w + 24 - w, y: card.y - 5 - h, w, h };
+function etaTraffic() {
+    const card = eta();
+    return { x: card.x + card.w - 121, y: card.y - 99, w: 228, h: 122 };
 }
 function toolbar(guiding) {
     const compact = guiding && toolbarTop + 5 * 62 + 60 + 8 > eta().y;

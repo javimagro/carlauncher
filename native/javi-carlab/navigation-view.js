@@ -19,9 +19,10 @@ const palettes = {
 const center = { align: 'center' };
 const roadFont = { align: 'center', font: 'bold' };
 const loadingBounds = { x: map.x, y: map.y, w: map.w, h: map.h };
-function currentRoadLabel(cv, road, car, markerScale) {
+function currentRoadLabel(cv, road, car, markerScale, traffic) {
     const [x, y] = car, height = 33, pad = 13, font = 19, eta = layout.eta();
-    const top = Math.min(y + 21 * markerScale + 4, map.y + map.h - height - 10);
+    const bottom = map.y + map.h - height - 10;
+    let top = Math.min(y + 21 * markerScale + 4, bottom);
     const left = top < eta.y + eta.h && top + height > eta.y ? eta.x + eta.w + 8 : map.x + 10;
     const limit = Math.min(390, 2 * Math.min(x - left, map.x + map.w - 12 - x));
     if (limit < pad * 2 + 22) return;
@@ -30,6 +31,11 @@ function currentRoadLabel(cv, road, car, markerScale) {
     while (label.length > 1 && cv.textWidth(label, font, roadFont) > textLimit)
         label = label.replace(/…$/, '').slice(0, -1) + '…';
     const width = Math.min(limit, Math.ceil(cv.textWidth(label, font, roadFont)) + pad * 2);
+    if (traffic) {
+        const badge = layout.etaTraffic(), shadowBottom = badge.y + badge.h + 12;
+        if (top < shadowBottom && top + height > badge.y && x - width / 2 < badge.x + badge.w + 6 &&
+            x + width / 2 > badge.x - 6) top = Math.min(bottom, shadowBottom + 6);
+    }
     return { x: x - width / 2, y: top, w: width, h: height, label, font };
 }
 function button(cv, box, label, colors) {
@@ -117,7 +123,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
             const car = s.panel === 'none' && position && view.screen(s.visualLocation || position);
             const markerScale = navigationMarkerScale(s.orientation), radius = 32 * markerScale;
             if (guiding && s.follow && nav.currentRoad && car)
-                currentRoad = currentRoadLabel(cv, nav.currentRoad, car, markerScale);
+                currentRoad = currentRoadLabel(cv, nav.currentRoad, car, markerScale, nav.traffic);
             if (route.length && !(s.panel === 'search' && !s.keyboard) && s.panel !== 'detail') {
                 const routeClip = guiding ? map : box;
                 cv.clip(routeClip.x, routeClip.y, routeClip.w, routeClip.h);
@@ -136,7 +142,10 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                     obstacles.push(layout.upperStack(s, nav));
                     if (guiding) {
                         obstacles.push(eta);
-                        if (nav.traffic) obstacles.push(layout.etaTraffic(!!nav.traffic.delaySeconds));
+                        if (nav.traffic) {
+                            const badge = layout.etaTraffic();
+                            obstacles.push({ x: badge.x - 6, y: badge.y, w: badge.w + 12, h: badge.h + 12 });
+                        }
                         if (currentRoad) obstacles.push(currentRoad);
                     }
                     if (ui.canRecenter()) obstacles.push({ x: box.x + box.w / 2 - 100, y: box.y + box.h - 30, w: 200, h: 82 });
