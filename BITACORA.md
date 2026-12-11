@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Estado del tráfico del tramo activo · rama local
+
+- El resumen de BMW ahora usa los cinco estados detallados del catálogo. «Tráfico fluido» requiere confirmación explícita y cede ante demoras, cortes o un estado general más severo. Solo se muestra el aviso del tramo activado. Durante un recálculo con el mismo identificador se descartan los avisos hasta que llega el nuevo trazado.
+- Se comprobó el transporte, la tarjeta en dos alturas y los avisos recibidos durante un recálculo. Pasaron 848 pruebas, la carga con Node 8.16.2 y el cotejo del catálogo. Queda validar los extremos reales de los intervalos antes de colorear el trazado. [Evidencia y secuencia pendiente](MAP_RENDERING_QUALITY_TRACKER.md#estado-del-tramo-activo-y-candidatos-para-anclar-el-tráfico).
+
 ## Rótulos de calles con alternativas y cambio gradual de posición · rama local
 
 - Un tramo recto cubierto por un panel o por el coche podía impedir que se probara el lado opuesto o un tramo curvo legible. Se añaden esas alternativas con el espacio habitual en calles densas. La desviación máxima respecto al eje impide que una sucesión de aristas cortas justifique un rótulo por el interior de un giro cerrado.

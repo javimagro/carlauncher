@@ -2338,6 +2338,53 @@ exportada y al menos una incidencia con longitud positiva. Se debe comparar su
 anclaje BMW con los dos extremos visibles y repetir después de sustituir la ruta.
 Queda por demostrar la correspondencia cuando la exportación simplifica el trazado.
 
+### Estado del tramo activo y candidatos para anclar el tráfico
+
+El catálogo `a892d3143d75477fe573718beec33e837f7ac6a64a900dbb122ce20660ab2f61`
+confirma los cinco valores de `TrafficSituation`, de `FREE_FLOW_TRAFFIC`
+a `STATIONARY_TRAFFIC`. El lector ya distingue lento e intenso si BMW los
+entrega solo en ese campo. La tarjeta indica «Tráfico fluido» en verde
+si el estado explícito es fluido y no hay corte, demora o severidad
+superior. `GREEN` sin el estado detallado no basta. Se usa el único
+tramo `ACTIVATED` del itinerario que tenga el mismo identificador. Los
+avisos de paradas aún `UPCOMING` no sustituyen al del tramo activo.
+
+Durante el recálculo con el mismo identificador, el puente descarta el
+aviso anterior y los recibidos mientras espera la nueva geometría.
+Tras aceptar la exportación, espera un informe nuevo. La regresión
+entrega un corte de la ruta anterior durante la transición y verifica que
+no aparezca sobre la ruta nueva. El bus no incluye una revisión de
+geometría en cada aviso. Sigue pendiente medir en el i4 el orden real
+de entrega cuando una incidencia coincide con un recálculo.
+
+Se volvió a cotejar el ELF `NavController`, SHA-256
+`f504557e86b7dbe49527008cf23ca4e7e834afb0027f2689cc22515299f7f400`.
+REA identificó el ejecutable x86-64. El proveedor profundo no estaba
+habilitado para ELF en Windows. El catálogo y el pseudocódigo local
+documentado delimitan tres contratos diferentes:
+
+- `Guidance.conclusiveDart` trae `TrafficSegmentsInfo` con colores y
+  símbolos, sin distancias individuales. Es un resumen de maniobra.
+- `GuidanceEventList.queryContent` puede seleccionar `INCLUDE_TRAFFIC_FLOW_ITEMS`
+  y pide una ventana con respecto al vehículo, el inicio o un destino.
+  Cada intervalo incluye `distanceToDestination`, `length` y `flowStatus`.
+  La respuesta no lleva un identificador de ruta. Las maniobras con
+  `roadlinks.turningPoint` aportan cotejos geográficos independientes.
+- `TrafficWidget.trafficLineForActiveGuidedRoute` trae los extremos
+  relativos al horizonte y la distancia del vehículo a ese horizonte.
+  La estructura tampoco incluye una identidad de ruta. Las distancias
+  de este contrato no se suman a las de `GuidanceEventList`.
+
+Para validar la asociación en el i4, capturar en una misma ventana de
+guiado la identidad y generación de la ruta, su `routeExported`, una
+incidencia de longitud positiva y dos puntos de maniobra con coordenadas
+válidas a ambos lados del intervalo. Contrastar las distancias al destino
+con las del trazado y repetir después de una parada y de un recálculo con
+el mismo handle. Al menos un tramo debe coincidir con una incidencia
+visible en el navegador BMW. La ubicación de la retención sigue pendiente.
+La tarjeta y las pruebas trabajan con los datos del tramo, sin colorear
+la ruta por la severidad agregada.
+
 ### Recálculo con el mismo identificador de ruta
 
 El catálogo MGU21 de SHA-256

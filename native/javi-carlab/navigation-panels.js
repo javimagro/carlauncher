@@ -10,7 +10,7 @@ const scene = require('./navigation-scene');
 const { icon } = require('./navigation-icons');
 const assistantPanel = require('./assistant-panel');
 const trafficLabels = { blocked: 'Corte en ruta', heavy: 'Tráfico intenso', slow: 'Tráfico lento', delay: 'Demora en ruta',
-    queue: 'Retención en ruta', jam: 'Atasco en ruta' };
+    queue: 'Retención en ruta', jam: 'Atasco en ruta', free: 'Tráfico fluido' };
 const palettes = {
     day: { ground: '#E8EEF5', surface: '#F5F7FA', control: '#E6EDF5', card: '#F1F4F8', text: '#182A3E', secondary: '#506278', line: '#BDCBDC', accent: '#7F9FC6', selected: '#B9CEE8', primaryText: '#183D68', eta: '#426E1E', good: '#27623D', warn: '#885800', danger: '#A82E37' },
     night: { ground: '#101B2B', surface: '#1B2A3D', control: '#23354A', card: '#162437', text: '#F4F7FB', secondary: '#C7D4E1', line: '#3D5067', accent: '#8DC8FF', selected: '#245B86', primaryText: '#F4F7FB', eta: '#C9E59B', good: '#9ED4AE', warn: '#F6C57A', danger: '#FFADB6' }
@@ -392,7 +392,8 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         const etaSize = Math.min(31, Math.floor(31 * available / Math.max(1, cv.textWidth(tripTime, 31))));
         text(tripTime, left, top + 38, etaSize, p.eta, available);
         if (label) {
-            const color = traffic.status === 'heavy' || traffic.status === 'blocked' ? p.danger : p.warn;
+            const color = traffic.status === 'heavy' || traffic.status === 'blocked' ? p.danger :
+                traffic.status === 'free' ? p.good : p.warn;
             cv.text(label, right, top + (delay ? 25 : 36), 17, color, { align: 'right' });
             if (delay) cv.text(delay, right, top + 45, 17, color, { align: 'right' });
         }

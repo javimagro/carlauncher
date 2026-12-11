@@ -29,9 +29,10 @@ function trafficValue(values) {
     const situation = info.trafficSituationValidation && info.trafficSituationValidation.trafficSituation;
     if (situation === 5 || situation === 'STATIONARY_TRAFFIC') return { status: 'heavy', delaySeconds, detail: 'jam' };
     if (situation === 4 || situation === 'QUEUING_TRAFFIC') return { status: 'heavy', delaySeconds, detail: 'queue' };
-    const status = [3, 'RED'].includes(info.onrouteStatus) ? 'heavy' : [2, 'YELLOW'].includes(info.onrouteStatus) ? 'slow' :
-        delaySeconds ? 'delay' : undefined;
-    return status ? { status, delaySeconds } : null;
+    if ([3, 'RED'].includes(info.onrouteStatus) || [2, 'HEAVY_TRAFFIC'].includes(situation)) return { status: 'heavy', delaySeconds };
+    if ([2, 'YELLOW'].includes(info.onrouteStatus) || [3, 'SLOW_TRAFFIC'].includes(situation)) return { status: 'slow', delaySeconds };
+    if (delaySeconds) return { status: 'delay', delaySeconds };
+    return [1, 'FREE_FLOW_TRAFFIC'].includes(situation) ? { status: 'free' } : null;
 }
 
 function createEnergy(options) {
@@ -107,7 +108,10 @@ function createEnergy(options) {
             const pending = Array.isArray(segments) && segments.length <= 24 ? segments.filter((s) =>
                 s && [2, 4, 'ACTIVATED', 'UPCOMING'].includes(s.destinationStatus) && Number.isInteger(s.tripSegmentID)) : [];
             const ids = pending.map((s) => s.tripSegmentID);
-            wanted = ids.length ? { route: { sessionID: route.sessionID, routeHandle: route.routeHandle }, ids,
+            const activeSegments = pending.filter(s => [2, 'ACTIVATED'].includes(s.destinationStatus));
+            // A forecast for the next stop is not a report about the active leg.
+            const activeTrafficId = activeSegments.length === 1 ? activeSegments[0].tripSegmentID : undefined;
+            wanted = ids.length ? { route: { sessionID: route.sessionID, routeHandle: route.routeHandle }, ids, activeTrafficId,
                 token: key(route) + '|' + ids.join(',') } : null;
             pump();
             if (!wanted || !owner || owner.token !== wanted.token || !owner.accepted) return null;
@@ -128,7 +132,7 @@ function createEnergy(options) {
         },
         traffic() {
             if (!wanted || !owner || !owner.accepted || owner.token !== wanted.token) return undefined;
-            const record = trafficRecords.get(wanted.ids[0]), age = record && now() - record.at;
+            const record = trafficRecords.get(wanted.activeTrafficId), age = record && now() - record.at;
             return record && record.value && age >= 0 && age <= 30000 ?
                 Object.assign({ key: key(owner.route) }, record.value) : undefined;
         },

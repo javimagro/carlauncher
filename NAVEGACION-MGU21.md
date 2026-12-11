@@ -12,10 +12,12 @@ la geometría nueva. Si una exportación anterior sigue en curso,
 espera su resultado o su vencimiento antes de pedir otra para esa
 misma ruta. [Contrato y reproducción](MAP_RENDERING_QUALITY_TRACKER.md#recálculo-con-el-mismo-identificador-de-ruta).
 
-El resumen `TRAFFIC_STATUS` incluye un estado detallado opcional. La tarjeta del
-navegador principal distingue retención de atasco cuando BMW comunica esos valores.
-Para poder situar las incidencias sobre la ruta hacen falta los intervalos de otra
-interfaz y una correspondencia comprobada con el trazado. [Contratos BMW y comprobaciones pendientes](MAP_RENDERING_QUALITY_TRACKER.md#severidad-del-tráfico-e-intervalos-sobre-la-ruta).
+El resumen `TRAFFIC_STATUS` admite los cinco grados detallados del tramo
+activado, y la tarjeta muestra «Tráfico fluido» si BMW lo comunica de
+forma explícita. Al recalcular con el mismo identificador se espera un
+aviso posterior a la nueva exportación. Para dibujar los extremos de una
+incidencia queda por cotejar el trazado con un intervalo real de BMW.
+[Contratos y comprobaciones pendientes](MAP_RENDERING_QUALITY_TRACKER.md#estado-del-tramo-activo-y-candidatos-para-anclar-el-tráfico).
 
 La geometría próxima del navegador principal incluye huellas de edificios de la clase 0x01 de BMD nivel 15. Se conservan las mallas con altura cuando las entrega BMW. El lector reserva primero el espacio de transferencia para el resto del terreno. [Cotejo en València](MAP_RENDERING_QUALITY_TRACKER.md#huellas-de-edificios-bmd-en-el-centro-de-valència).
 

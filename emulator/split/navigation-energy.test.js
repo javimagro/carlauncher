@@ -100,6 +100,36 @@ test('BMW traffic follows the next active segment and separate deliveries preser
     assert.equal(probe.traffic(), undefined);
 });
 
+test('BMW detailed traffic fills missing severity and only reports an activated trip segment', async t => {
+    const detail = trafficSituation => ({ trafficSituationValidation: { trafficSituation } });
+    const classify = info => trafficValue(trafficRow(info));
+    assert.equal(classify(detail('HEAVY_TRAFFIC')).status, 'heavy');
+    assert.equal(classify(detail(3)).status, 'slow');
+    assert.equal(classify({ onrouteStatus: 'RED', ...detail(3) }).status, 'heavy');
+    assert.deepEqual(classify({ onrouteStatus: 'GREEN', ...detail('FREE_FLOW_TRAFFIC') }), { status: 'free' });
+    assert.equal(classify({ ...detail(1), delay: { timebase: 'SECONDS', duration: 40 } }).status, 'delay');
+    assert.equal(classify({ ...detail(1), roadBlocked: true }).status, 'blocked');
+    assert.equal(classify(detail(0)), null);
+
+    let emit;
+    const probe = createEnergy();
+    t.after(() => probe.close());
+    await probe.attach({ routeInfoUpdate: { async subscribe(fn) { emit = fn; return 1; }, async unsubscribe() {} },
+        async requestRouteInfoUpdate() { return { RequestRouteInfoError: 'NO_ERROR' }; }, async stopRouteInfoUpdate() {} });
+    const current = trip([6, 8]), [later, active] = current[0].tripDefinition.tripSegment;
+    later.destinationStatus = 'UPCOMING';
+    active.destinationStatus = 2;
+    probe.snapshot(route, current, true); await flush();
+    emit({ routeIdentifier: route, routeInfoList: [
+        { tripSegmentID: 6, routeInfos: trafficRow({ roadBlocked: true }) },
+        { tripSegmentID: 8, routeInfos: trafficRow({ onrouteStatus: 'GREEN', ...detail('FREE_FLOW_TRAFFIC') }) }
+    ] });
+    assert.deepEqual(probe.traffic(), { key: '3:2', status: 'free' });
+    active.destinationStatus = 'UPCOMING';
+    probe.snapshot(route, current, true);
+    assert.equal(probe.traffic(), undefined);
+});
+
 test('a failed optional traffic request falls back to charging data for the current route', async (t) => {
     const calls = [], cancelled = [], probe = createEnergy();
     t.after(() => probe.close());

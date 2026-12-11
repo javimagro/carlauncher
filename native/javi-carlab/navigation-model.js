@@ -113,8 +113,9 @@ function validTraffic(frame) {
     const traffic = frame.traffic;
     if (traffic === undefined) return true;
     if (!traffic || frame.state !== 'active' || !frame.routeKey || traffic.key !== frame.routeKey ||
-        !['blocked', 'heavy', 'slow', 'delay'].includes(traffic.status) ||
+        !['blocked', 'heavy', 'slow', 'delay', 'free'].includes(traffic.status) ||
         traffic.detail !== undefined && (traffic.status !== 'heavy' || !['queue', 'jam'].includes(traffic.detail))) return false;
+    if (traffic.status === 'free') return traffic.delaySeconds === undefined;
     return traffic.status !== 'delay' && traffic.delaySeconds === undefined ||
         Number.isInteger(traffic.delaySeconds) && traffic.delaySeconds > 0 && traffic.delaySeconds <= 86400;
 }

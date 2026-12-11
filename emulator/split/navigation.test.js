@@ -152,7 +152,7 @@ test('the active itinerary retains completed stops while BMW updates the remaini
     model.receive({ ...a, at: 4000, routeKey: '1:3', segments: [pending] }, 4000);
     assert.deepEqual(model.snapshot(4000).segments, [pending]);
 });
-function rig(state, create = true) {
+function rig(state, create = true, withTraffic = false) {
     const callbacks = {}, timers = [], calls = [], disposed = [], removed = [];
     const values = { guidanceState: state, currentRoute: { sessionID: 1, routeHandle: 2 },
         allDestinationsInfo: [{ position: Object.assign({ coordinatesValid: true }, end), isCheckeredFlag: true,
@@ -174,6 +174,11 @@ function rig(state, create = true) {
             p.routeExported = { async subscribe(fn) { callbacks.exported = fn; return 42; }, async unsubscribe(id) { removed.push(id); } };
             p.exportActiveRoute = async (args) => { calls.push(args); return { ExportRouteError: 'NO_ERROR' }; };
         }
+        if (key === 'trips' && withTraffic) {
+            p.routeInfoUpdate = { async subscribe(fn) { callbacks.traffic = fn; return 'traffic'; }, async unsubscribe() {} };
+            p.requestRouteInfoUpdate = async () => ({ RequestRouteInfoError: 'NO_ERROR' });
+            p.stopRouteInfoUpdate = async () => {};
+        }
         proxies[spec.name] = p;
     });
     let time = 1000;
@@ -187,8 +192,8 @@ function rig(state, create = true) {
         advance(n) { time += n; }, async tick(ms) { timers.filter((t) => !t.cancelled && t.ms === ms).forEach((t) => t.fn()); await flush(); } };
 }
 
-test('BMW recalculation with the same route handle drains the previous export before requesting its replacement', async t => {
-    const r = rig('ACTIVE');
+test('BMW recalculation with the same route handle drains the previous export and its traffic before using the replacement', async t => {
+    const r = rig('ACTIVE', true, true);
     t.after(() => r.probe.stop());
     await flush();
     r.callbacks.allDestinationsInfo(r.values.allDestinationsInfo);
@@ -196,11 +201,22 @@ test('BMW recalculation with the same route handle drains the previous export be
     const event = { exportSuccess: true, referencingMethod: 'POLYLINE', encodedRoute: encoded,
         routeIdentifier: r.values.currentRoute };
     r.callbacks.exported(event);
+    r.values.currentTrips = [{ active: true, routeIdentifer: r.values.currentRoute, tripDefinition: {
+        tripSegment: [{ tripSegmentID: 8, destinationStatus: 'ACTIVATED' }]
+    } }];
+    r.callbacks.currentTrips(r.values.currentTrips);
     assert.equal(r.probe.snapshot().route.encoded, encoded);
+    await flush();
+    const traffic = trafficStatus => r.callbacks.traffic({ routeIdentifier: r.values.currentRoute,
+        routeInfoList: [{ tripSegmentID: 8, routeInfos: [{ key: 'TRAFFIC_STATUS', value: { trafficStatus } }] }] });
+    traffic({ roadBlocked: true });
+    assert.equal(r.probe.snapshot().traffic.status, 'blocked');
 
     // BMW may signal a change between the method's acceptance and its export event.
     r.advance(1000);
     r.callbacks.activeRouteChanged({ routeChangeCause: 'DETOUR' });
+    traffic({ roadBlocked: true });
+    assert.equal(r.probe.snapshot().traffic, undefined);
     assert.equal(r.probe.snapshot().route, null);
     assert.equal(r.probe.snapshot().destinations[0].metres, 12345);
     await r.tick(1000);
@@ -215,8 +231,12 @@ test('BMW recalculation with the same route handle drains the previous export be
     assert.equal(r.calls.length, 3);
 
     const refreshed = encoded.slice(0, 10) + '??' + encoded.slice(10);
+    traffic({ roadBlocked: true });
     r.callbacks.exported({ ...event, encodedRoute: refreshed });
     assert.equal(r.probe.snapshot().route.encoded, refreshed);
+    assert.equal(r.probe.snapshot().traffic, undefined);
+    traffic({ trafficSituationValidation: { trafficSituation: 'FREE_FLOW_TRAFFIC' } });
+    assert.equal(r.probe.snapshot().traffic.status, 'free');
     r.callbacks.activeRouteChanged({ routeChangeCause: 'UNKNOWN' });
     assert.equal(r.probe.snapshot().route.encoded, refreshed);
 

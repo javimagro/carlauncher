@@ -79,6 +79,7 @@ function createProbe(builders, options) {
     const timers = [];
     const connections = {};
     let stopped = false, route, request, exported, routing, exporting = false, lastAttempt = -Infinity, routeStatus = 'waiting', automaticTheme;
+    let waitingTrafficRoute;
     const safe = (fn) => Promise.resolve().then(fn).catch(() => undefined);
     const dispose = (p) => {
         const close = p && (p.shutdown || p.dispose);
@@ -95,12 +96,14 @@ function createProbe(builders, options) {
         }
         if (name === 'currentRoute') {
             if (routeKey(route) !== routeKey(value)) {
-                request = null; exported = null; lastAttempt = -Infinity;
+                request = null; exported = null; lastAttempt = -Infinity; waitingTrafficRoute = undefined;
                 delete records.allDestinationsInfo; delete records.currentTrips; delete records.conclusiveDart; delete records.currentRoad;
             }
             route = value;
         }
-        if (name === 'guidanceState' && !active(value)) { request = null; exported = null; routeStatus = 'inactive'; }
+        if (name === 'guidanceState' && !active(value)) {
+            request = null; exported = null; routeStatus = 'inactive'; waitingTrafficRoute = undefined;
+        }
     }
     function watch(proxy, name) {
         let pending = false, notifications = 0;
@@ -140,6 +143,7 @@ function createProbe(builders, options) {
         exported = null;
         routeStatus = 'waiting';
         lastAttempt = -Infinity;
+        waitingTrafficRoute = routeKey(route);
         energy.invalidateTraffic();
     }
     function exportedRoute(event) {
@@ -152,6 +156,12 @@ function createProbe(builders, options) {
         const encoded = event.exportSuccess === true && polyline(event.encodedRoute);
         if (!encoded) { routeStatus = 'format'; return; }
         exported = { encoded, key: routeKey(event.routeIdentifier), at: now() };
+        if (waitingTrafficRoute === exported.key) {
+            // Traffic messages during the handover can still belong to the old
+            // route geometry even though the session and handle match.
+            energy.invalidateTraffic();
+            waitingTrafficRoute = undefined;
+        }
         routeStatus = 'ready';
     }
     async function exportRoute() {
@@ -221,7 +231,7 @@ function createProbe(builders, options) {
                 destinations: Array.isArray(destinations) ? destinations.slice(0, 24).map(destination) : [],
                 destinationsKnown: Array.isArray(destinations),
                 energy: energy.snapshot(fresh('currentRoute'), fresh('currentTrips'), !!live),
-                traffic: energy.traffic(),
+                traffic: live && live !== waitingTrafficRoute ? energy.traffic() : undefined,
                 instruction: live ? instruction(fresh('conclusiveDart')) : null,
                 currentRoad: live ? description(fresh('currentRoad')) : '',
                 segments: live ? tripSummary(fresh('currentTrips'), route) : [],
