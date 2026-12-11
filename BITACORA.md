@@ -4,6 +4,7 @@
 
 - Al cerrar y reabrir una conversación, la nueva podía cursar la orden de escucha antes de que terminase el proceso de audio anterior. Un dispositivo de captura exclusivo puede rechazar esa segunda apertura.
 - El asistente espera el cierre del auxiliar anterior antes de arrancar la captura. Si se oculta la capa o entra una llamada durante la espera, se descarta la captura pendiente. La regresión reproduce la orden prematura y comprueba la cancelación por llamada.
+- En `d9b9971` pasaron 159 pruebas dirigidas en Windows y 36 en Linux. El banco Linux abre dos sesiones consecutivas con un proceso de captura sintético que mantiene acceso exclusivo durante el cierre. El cierre del auxiliar también se comprobó bajo Node 8.16.2. Se verificaron los paquetes locales 0.2.86 y el enlace OAP de 22 módulos con donante sintético. Sigue pendiente el micrófono del i4. [Resultados de Linux](https://github.com/javimagro/carlauncher/actions/runs/48850178491)
 
 ## 2026-12-11 · Reconexión del observador durante una llamada
 
