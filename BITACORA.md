@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · estaciones de metro y Cercanías
+
+- El lector reserva hasta 32 registros de la categoría BMW 14050 por tesela. Si un acceso tiene una relación BMW de tipo 0 con una estación de la misma categoría y con nombre, el mapa utiliza el punto principal. Si el miembro carece de relaciones, carga sus registros originales.
+- La categoría devuelve 233 estaciones principales en 155 teselas, frente a las 226 que entraban antes. Se recuperan Alameda, Aragó y Pont de Fusta, entre otras. Los 2.769 registros de las demás categorías coinciden byte a byte. El filtro existente sigue controlando las estaciones. Los nombres BMW de Metro y Metrovalencia usan una M y los de Cercanías conservan el tren. [Datos y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#estaciones-de-metro-y-cercanías).
+- La suite del simulador dio 913/915. Los dos fallos, validación de la caché de AA y tiempo de espera del perfil alto, pasaron en una repetición aislada. Sintaxis y carga comprobadas con Node 8.16.2. El lector Linux x86-64 reprodujo cinco teselas en QEMU. Queda comprobar la presentación en la MGU.
+
 ## Mapa principal · fundido al renovar los edificios
 
 - Al girar y recibir una selección BMW diferente, las mallas compartidas conservan su opacidad. Las salientes se atenúan durante 120 ms y las entrantes aparecen en los 120 ms siguientes. Cada fotograma dibuja una sola selección y conserva el orden de profundidad. A cámara quieta solo se modifica la opacidad de las caras afectadas en los fotogramas intermedios.

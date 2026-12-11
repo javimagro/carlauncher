@@ -161,8 +161,16 @@ const maritimePoiStyles = {
 };
 const exitPoi = { type: 'poi', glyph: 'motorway-exit', label: 'Salida de autovía', min: 14.8, priority: 85 };
 const unnamedExitPoi = Object.assign({}, exitPoi, { min: 16.25, priority: 62 });
+const metroPoi = Object.assign({}, localPoiStyles[14050], { glyph: 'metro', label: 'Parada de metro o tranvía' });
+const commuterPoi = Object.assign({}, localPoiStyles[14050], { label: 'Estación de Cercanías' });
+const localRailPoi = Object.assign({}, localPoiStyles[14050], { label: 'Estación de ferrocarril' });
 function localPoiStyle(point) {
     if (point.category === 219 && typeof point.exitNumber === 'string') return point.exitNumber ? exitPoi : unnamedExitPoi;
+    if (point.category === 14050 && typeof point.name === 'string') {
+        if (/^metro(?:val[eéè]ncia)?(?:[\s-]|$)/i.test(point.name)) return metroPoi;
+        if (/^(?:renfe\s+)?cercan[ií]as(?:[\s-]|$)/i.test(point.name)) return commuterPoi;
+        if (/^(?:feve|renfe)(?:[\s-]|$)/i.test(point.name)) return localRailPoi;
+    }
     return (point.category === 21090 && scenicPoiStyles[point.scenic]) ||
         (point.category === 20070 && maritimePoiStyles[point.maritime]) || localPoiStyles[point.category];
 }
@@ -180,7 +188,7 @@ const localPoiColors = {
     'amusement-park': ['#465B35', '#C6D9A7'], 'motorway-exit': ['#275487', '#9DC9F2'], common: ['#42576C', '#B9CCDB']
 };
 function localPoiColor(glyph, dark) {
-    const group = /^(rail-station|bus-station|airport|ferry)$/.test(glyph) ? 'transport' : glyph;
+    const group = /^(rail-station|metro|bus-station|airport|ferry)$/.test(glyph) ? 'transport' : glyph;
     return (localPoiColors[group] || localPoiColors.common)[dark ? 1 : 0];
 }
 const poiZoomFade = .35;

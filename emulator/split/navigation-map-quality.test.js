@@ -2449,6 +2449,26 @@ test('BMW orders crossings inside recorded intervals and rejects an unverified o
         'a road ending in this position is not a two-level crossing');
 });
 
+test('BMW local rail names distinguish metro and commuter stations under the existing filter', () => {
+    const { markers } = require('../../native/javi-carlab/navigation-scene');
+    const { localPoiStyle, localPoiColor } = require('../../native/javi-carlab/map-style');
+    const names = ['Metro-Ciutat Arts i Ciències-Justícia', 'RENFE CERCANÍAS-Algemesí',
+        'FEVE-Los Nietos Viejos', 'Elche', 'Metropolitano Sur'];
+    const points = names.map((name, i) => ({ id: 'rail-' + i, category: 14050, name, latitude: 39.47, longitude: -.36 + i * .0003 }));
+    const state = { panel: 'none', camera: { zoom: 17 } };
+    const result = markers(state, points);
+    assert.deepEqual(result.map(point => [point.glyph, point.categoryLabel, point.name]), [
+        ['metro', 'Parada de metro o tranvía', names[0]],
+        ['rail-station', 'Estación de Cercanías', names[1]],
+        ['rail-station', 'Estación de ferrocarril', names[2]],
+        ['rail-station', 'Estación de cercanías o metro', names[3]],
+        ['rail-station', 'Estación de cercanías o metro', names[4]]
+    ]);
+    assert.equal(localPoiStyle({ category: 14080, name: names[0] }).glyph, 'rail-station', 'the native category still gates the name');
+    assert.equal(localPoiColor('metro', false), localPoiColor('rail-station', false));
+    assert.deepEqual(markers({ ...state, preferences: { 'poi-metro': false } }, points), []);
+});
+
 test('each mapped BMW POI group has its own switch and hidden POIs cannot return as duplicate generic pins', () => {
     const { poiCategories, localPoiStyle, localPoiFilter } = require('../../native/javi-carlab/map-style');
     const { markers } = require('../../native/javi-carlab/navigation-scene');

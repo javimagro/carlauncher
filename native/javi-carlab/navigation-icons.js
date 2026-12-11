@@ -75,6 +75,8 @@ function icon(cv, name, x, y, ink, surface, scale) {
     } else if (name === 'viewpoint') {
         path([[-11, -2], [-9, -10], [-4, -10], [-2, -2], [2, -2], [4, -10], [9, -10], [11, -2]]);
         for (const sign of [-1, 1]) cv.arc(x + 7 * sign * scale, y + 4 * scale, 4.5 * scale, 7 * scale, 0, 360, ink);
+    } else if (name === 'metro') {
+        path([[-11, 10], [-11, -10], [0, 3], [11, -10], [11, 10]], 3.2);
     } else if (name === 'rail-station' || name === 'bus-station') {
         cv.strokeRoundRect(x - 10 * scale, y - 13 * scale, 20 * scale, 23 * scale, 4 * scale, 2 * scale, ink);
         path([[-7, -3], [7, -3]]);

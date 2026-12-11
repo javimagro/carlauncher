@@ -334,11 +334,14 @@ static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 h
 #define POI_CELL "FROM poiTable p WHERE mortonCode BETWEEN ?1 AND ?2 "
 #define POI_BY_CELL POI_COLUMNS POI_CELL
 #define POI_EXITS "AND catId=219 ORDER BY mortonCode,poiId LIMIT 12"
+#define POI_LOCAL_RAIL "AND catId=14050 "
+#define POI_RAIL_BUDGET "ORDER BY mortonCode,poiId LIMIT 32"
 
 static int read_pois(sqlite3 *db, int count, char **args) {
-    const char *sql = POI_BY_CELL
+    // Keep the existing selection order for the other categories.
+    const char *sql = "SELECT * FROM (" POI_BY_CELL
         "AND catId IN (11020,11030,11040,12000,13000,14010,14030,14050,14060,14080,15030,16020,"
-        "20020,20040,20050,20070,21060,21070,21090) ORDER BY mortonCode LIMIT 128";
+        "20020,20040,20050,20070,21060,21070,21090) ORDER BY mortonCode LIMIT 128) WHERE catId<>14050";
     // In this product 17020 includes individual shops and entrances. Only a
     // parent record represents the commercial site for the overview.
     const char *commercial_sql = POI_BY_CELL
@@ -354,15 +357,27 @@ static int read_pois(sqlite3 *db, int count, char **args) {
         "AND catId IN (15060,21080) ORDER BY mortonCode,poiId LIMIT 48";
     const char *exhibitions_sql = POI_BY_CELL
         "AND catId=21010 ORDER BY mortonCode,poiId LIMIT 12";
+    // A type-0 relation links an access to the named station in the same category.
+    const char *rail_sql = POI_BY_CELL POI_LOCAL_RAIL
+        "AND NOT EXISTS(SELECT 1 FROM poiRelationTable r JOIN poiTable parent ON parent.poiId=r.parentPoiId "
+        "AND parent.catId=p.catId JOIN poiNameStringCollTable n ON n.poiId=parent.poiId "
+        "AND n.nameStringRelationType=6 AND n.nameStringUsageType=2 AND length(trim(n.nameString)) BETWEEN 1 AND 120 "
+        "AND length(CAST(n.nameString AS BLOB))<=200 "
+        "WHERE r.childPoiId=p.poiId AND r.relationType=0 AND r.parentPoiId<>p.poiId) " POI_RAIL_BUDGET;
     const char *exit_sql = POI_COLUMNS
         ", (SELECT CASE WHEN COUNT(*)=1 THEN MIN(tileId*65536+linkId) END FROM poiLinkAccessTable a "
         "WHERE a.poiId=p.poiId AND tileId BETWEEN 536870912 AND 1073741823 AND linkId BETWEEN 0 AND 32767) "
         POI_CELL POI_EXITS;
-    sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL, *culture = NULL, *exhibitions = NULL, *exits = NULL;
+    sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL, *culture = NULL, *exhibitions = NULL, *rail = NULL, *exits = NULL;
     int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, culture_sql, -1, &culture, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, exhibitions_sql, -1, &exhibitions, NULL) == SQLITE_OK;
+    if (ok && sqlite3_prepare_v2(db, rail_sql, -1, &rail, NULL) != SQLITE_OK) {
+        sqlite3_finalize(rail);
+        rail = NULL;
+        ok = sqlite3_prepare_v2(db, POI_BY_CELL POI_LOCAL_RAIL POI_RAIL_BUDGET, -1, &rail, NULL) == SQLITE_OK;
+    }
     if (ok && sqlite3_prepare_v2(db, exit_sql, -1, &exits, NULL) != SQLITE_OK) {
         sqlite3_finalize(exits);
         exits = NULL;
@@ -389,11 +404,13 @@ static int read_pois(sqlite3 *db, int count, char **args) {
             write_poi_cell(leisure, low, high, &written) &&
             write_poi_cell(exits, low, high, &written) &&
             write_poi_cell(culture, low, high, &written) &&
-            write_poi_cell(exhibitions, low, high, &written);
+            write_poi_cell(exhibitions, low, high, &written) &&
+            write_poi_cell(rail, low, high, &written);
     }
     sqlite3_finalize(exits);
     sqlite3_finalize(culture);
     sqlite3_finalize(exhibitions);
+    sqlite3_finalize(rail);
     sqlite3_finalize(leisure);
     sqlite3_finalize(commercial);
     sqlite3_finalize(rows);
@@ -401,6 +418,8 @@ static int read_pois(sqlite3 *db, int count, char **args) {
 }
 #undef POI_BY_CELL
 #undef POI_EXITS
+#undef POI_LOCAL_RAIL
+#undef POI_RAIL_BUDGET
 #undef POI_CELL
 #undef POI_COLUMNS
 

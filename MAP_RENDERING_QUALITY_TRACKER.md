@@ -3799,6 +3799,50 @@ Se verificaron los tres tipos y su orden de pintado en las
 regresiones del mapa. Pasaron 832 pruebas y el contraste de
 las diez interfaces.
 
+### Estaciones de metro y Cercanías
+
+En `NHE19EI9` de Europe JOY 2026-4, la categoría BMW 14050 tiene
+287 registros en 155 teselas, con un máximo de 21 registros brutos
+en una tesela. Hay 54 accesos enlazados a su estación por una
+relación de tipo 0 dentro de esa misma categoría. Algunos accesos
+de una estación se encuentran a más de 200 m entre sí. El lector
+usa el vínculo BMW y conserva la posición del punto principal. Su
+cupo de 32 por tesela es independiente de los 128 registros de
+la consulta habitual, cuya selección y orden se conservan para
+las demás categorías. El miembro sin tabla de relaciones recibe
+una consulta que conserva todos sus registros ferroviarios.
+
+La muestra pasó de 226 a 233 estaciones principales. Entre las
+siete recuperadas están Alameda, Aragó y Pont de Fusta. En la
+tesela `-17:1796` pasaron de tres registros brutos a siete estaciones,
+cinco de las cuales estaban ausentes. Los 2.769 registros de otras
+categorías conservaron exactamente sus bytes y orden en el recorrido
+de las 155 teselas.
+
+El mapa identifica los prefijos explícitos del nombre BMW dentro
+de la categoría 14050. Metro y Metrovalencia usan una M con la
+ficha «Parada de metro o tranvía». La agrupación incluye
+Ciutat Arts i Ciències–Justícia, que figura en la línea de
+tranvía de FGV. Cercanías mantiene el tren y la ficha específica.
+FEVE y RENFE sin la denominación Cercanías mantienen la ficha
+ferroviaria. Los nombres sin prefijo reconocido mantienen su
+clasificación mixta. Todas las variantes usan el filtro guardado
+«Transporte» y la misma prioridad y transición de zoom.
+[Estaciones de Metrovalencia](https://www.metrovalencia.es/es/consulta-estaciones/).
+[Plano de Cercanías de València](https://www.renfe.com/content/dam/renfe/es/Viajeros/Secciones/Cercanias/Mapas/2025/Mapa_Valencia_Cercanias_mar2025.pdf#page=1).
+
+Se comprobó el lector de Windows con el miembro completo y la muestra
+reducida. El ELF del paquete pasó cinco teselas en Linux bajo QEMU,
+con igualdad de los registros de otras categorías. Se compiló con
+avisos como errores para x86-64 y requiere como máximo GLIBC 2.14.
+En el simulador se abrieron Alameda de día y Pont de Fusta de noche,
+se comprobó su ficha por toque y se ocultaron con el filtro guardado.
+Las capturas locales son `estaciones-alameda-dia-*` y
+`estaciones-pont-noche-*`. El punto de Alfafar-Benetússer se comprobó
+en el lector y el símbolo de Cercanías en la prueba de interfaz. El
+índice de ensayo no sirvió esa ventana para una captura de mapa.
+Queda comprobar la presentación en la MGU.
+
 ### Bibliotecas y centros culturales
 
 En NHE19EI9 de Europe JOY 2026-4 se localizaron 218 puntos con
