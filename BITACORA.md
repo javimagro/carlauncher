@@ -59,6 +59,12 @@
 - En la rama de mapa principal el aviso desplazado usa el mismo rectángulo para dibujo, rótulos y toque. La regresión comprueba la región oculta y su liberación al retirar el radar en ambos perfiles. Pasaron 908 de 909 pruebas en la suite integrada. El arranque del motor agotó cinco segundos en Windows y pasó en 2,98 s al repetirlo aislado.
 - El servidor de simulación envía el estado de visibilidad al mostrar u ocultar la capa de BMWLauncher. Antes dibujaba la pantalla sin confirmar la capa y Ajustes ignoraba el toque. En el navegador se abrió el selector desde la barra izquierda, se seleccionó AA sin teléfono y se volvió a Datos del coche.
 
+## Brújula facetada del mapa principal
+
+- La brújula de la pantalla central tiene una base circular fija de 48 píxeles lógicos y dos puntas facetadas rojo y plata, separadas por un hueco de 2 píxeles sobre 36 de punta a punta. El fondo translúcido deja ver el mapa.
+- La aguja sigue el rumbo de la cámara, que ya interpola por el arco corto. El indicador anterior era solo visual. En el mapa principal, el botón reutiliza la acción de la barra para alternar rumbo 3D, rumbo 2D y norte.
+- Capturas diurnas y nocturnas con vías de prueba del emulador a 1960 × 520 y 1960 × 572. El toque y el giro de la cámara se verifican en el emulador. Queda por probar el aspecto y el toque en el i4.
+
 ## Ajustes, destinos, Tiempo y brújula
 
 - Ajustes, Asistente y Destinos guardados dibujan las opciones sobre la superficie de la tarjeta y señalan el foco con un punto. Las funciones de proveedor, clave y voz conservan sus propios controles.
