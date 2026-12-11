@@ -23,7 +23,6 @@ const bold = { font: 'bold' };
 const number = (value, decimals = 0) => Number.isFinite(value)
     ? String(Number(value.toFixed(decimals))).replace('.', ',') : '–';
 const temperature = (value) => number(value) + '°';
-const clock = (value) => value || '–';
 const diagnosticRows = [
     ['Batería del cuadro', 'statusChargeOfBatteryHybrid', 'displayChargingConditionHighVoltageStorage'],
     ['Batería LSC', 'displayConditionHybrid', 'displayChargingconditionHighvoltageStorage'],
@@ -324,53 +323,62 @@ function trip(cv, x, y, w, h, current, history) {
     }
 }
 
-function smallWeatherIcon(cv, x, y, kind) {
-    const cloud = '#a9b8c7';
-    if (kind === 'sunny' || kind === 'night') {
-        cv.circle(x, y, 12, kind === 'sunny' ? '#ffc65b' : '#c7d9e8');
-        if (kind === 'night') cv.circle(x + 6, y - 4, 10, '#152131');
-        return;
-    }
-    cv.circle(x - 12, y + 3, 7, cloud);
-    cv.circle(x, y - 3, 12, cloud);
-    cv.circle(x + 12, y + 3, 7, cloud);
-    cv.roundRect(x - 17, y + 1, 34, 9, 5, cloud);
-    if (['rain', 'storm', 'snow'].includes(kind)) {
-        for (let n = -1; n <= 1; n++) cv.line(x + n * 8, y + 13, x + n * 8 - 2, y + 22, 2.6,
-            kind === 'snow' ? primary : '#54acff');
-    }
+function conditionIcon(cv, art, x, y, size, icon, kind) {
+    // Older cached forecasts only have the background kind.
+    const fallback = kind === 'sunny' ? 'clear_day' : kind === 'night' ? 'clear_night' : kind;
+    const asset = art('cockpit-weather:' + (icon || fallback));
+    if (!asset) return;
+    const scale = size / Math.max(asset.w, asset.h);
+    const w = asset.w * scale, h = asset.h * scale;
+    cv.image(asset, x - w / 2, y - h / 2, w, h);
 }
 
 function sunTime(cv, x, y, time, rise) {
-    cv.arc(x + 10, y - 4, 0, 5, 180, 360, '#ffb53d');
-    cv.line(x, y - 2, x + 20, y - 2, 2, primary);
-    cv.polyline([[x + 7, y - (rise ? 15 : 20)], [x + 10, y - (rise ? 20 : 15)],
-        [x + 13, y - (rise ? 15 : 20)]], 2, primary);
-    cv.text(clock(time), x + 28, y - 2, 16, primary);
+    cv.polyline([[x - 9, y + 5], [x - 8, y + 1], [x - 5, y - 2], [x, y - 4],
+        [x + 5, y - 2], [x + 8, y + 1], [x + 9, y + 5]], 2.5, '#ffb53d');
+    cv.line(x - 16, y + 5, x + 16, y + 5, 2, primary);
+    const tip = y - (rise ? 22 : 12), wing = y - (rise ? 16 : 18);
+    cv.line(x, y - 22, x, y - 12, 2, primary);
+    cv.polyline([[x - 6, wing], [x, tip], [x + 6, wing]], 2, primary);
+    cv.text(rise ? 'Salida del sol' : 'Puesta de sol', x + 28, y - 13, 16, secondary);
+    cv.text(time || '–', x + 28, y + 13, 26, primary, bold);
+}
+
+function forecastRow(cv, art, left, top, width, title, entries, daily) {
+    cv.line(left, top, left + width, top, 1, [183, 206, 225, 85]);
+    cv.text(title, left, top + 19, 16, secondary, bold);
+    if (!entries || !entries.length) {
+        cv.text('Pendiente de actualización', left + width / 2, top + 79, 19, secondary, centered);
+        return;
+    }
+    const column = width / 3;
+    entries.forEach((entry, index) => {
+        const at = left + (index + 0.5) * column;
+        if (index) cv.line(at - column / 2, top + 29, at - column / 2, top + 108, 1, [183, 206, 225, 65]);
+        cv.text(daily ? entry.label + ' ' + entry.date : entry.time, at, top + 42, 21, primary, centered);
+        conditionIcon(cv, art, at, top + 75, 56, entry.icon, entry.kind);
+        cv.text(daily ? temperature(entry.high) + ' / ' + temperature(entry.low) :
+            temperature(entry.temp) + ' · ' + number(entry.probability) + '%', at, top + 116, 22, primary, centered);
+    });
 }
 
 function weatherSummary(cv, x, y, w, h, data, art) {
-    cv.image(art('icon-' + data.kind), x + 14, y + 58, 52, 52);
-    cv.text(temperature(data.temp), x + 78, y + 99, 52, primary);
-    cv.text('Sensación ' + temperature(data.feels), x + 24, y + 132, 16, primary);
-    cv.text('Máx. ' + temperature(data.high) + ' · Mín. ' + temperature(data.low), x + 24, y + 155, 13, primary);
-    const metrics = x + w * 0.63;
-    cv.text('Precipitación', metrics, y + 61, 10, primary);
-    cv.text(number(data.probability) + '% · ' + number(data.rain, 1) + ' mm', metrics, y + 83, 15, primary);
-    cv.text('Viento', metrics, y + 124, 10, primary);
-    cv.text(number(data.wind) + ' km/h · ' + number(data.direction) + '°', metrics, y + 146, 15, primary);
-    const span = (w * 0.60) / 3;
-    const start = x + w * 0.37;
-    const center = y + h * 0.58;
-    data.hours.forEach((hour, index) => {
-        const at = start + (index + 0.5) * span;
-        if (index) cv.line(at - span / 2, center - 50, at - span / 2, center + 43, 1, [211, 225, 235, 120]);
-        cv.text(hour.time, at, center - 30, 16, secondary, centered);
-        smallWeatherIcon(cv, at, center - 3, hour.kind);
-        cv.text(temperature(hour.temp) + ' · ' + number(hour.probability) + '%', at, center + 38, 15, primary, centered);
-    });
-    sunTime(cv, x + 13, y + h - 10, data.sunrise, true);
-    sunTime(cv, x + 95, y + h - 10, data.sunset, false);
+    const inset = 18, left = x + inset, inner = w - 2 * inset;
+    conditionIcon(cv, art, left + 51, y + 83, 87, data.cockpitIcon, data.kind);
+    cv.text(temperature(data.temp), left + 110, y + 106, 52, primary);
+    cv.text('Sensación ' + temperature(data.feels), left + 5, y + 132, 16, primary);
+    cv.text('Máx. ' + temperature(data.high) + ' · Mín. ' + temperature(data.low), left + 5, y + 153, 15, secondary);
+    const metrics = x + w * 0.65;
+    cv.text('Precipitación', metrics, y + 63, 14, secondary);
+    cv.text(number(data.probability) + '% · ' + number(data.rain, 1) + ' mm', metrics, y + 85, 19, primary);
+    cv.text('Viento', metrics, y + 122, 14, secondary);
+    cv.text(number(data.wind) + ' km/h · ' + number(data.direction) + '°', metrics, y + 144, 19, primary);
+    const spacing = (h - 468) / 3;
+    forecastRow(cv, art, left, y + 162 + spacing, inner, 'Próximas horas', data.hours, false);
+    forecastRow(cv, art, left, y + 286 + 2 * spacing, inner, 'Previsión de 3 días', data.days, true);
+    cv.line(left, y + h - 55, left + inner, y + h - 55, 1, [183, 206, 225, 85]);
+    sunTime(cv, left + inner * 0.16, y + h - 25, data.sunrise, true);
+    sunTime(cv, left + inner * 0.65, y + h - 25, data.sunset, false);
 }
 
 function rainChart(cv, x, y, w, h, series, hourly, selected = -1) {
@@ -401,9 +409,9 @@ function rainChart(cv, x, y, w, h, series, hourly, selected = -1) {
 function weatherRain(cv, x, y, w, h, data, selected, art) {
     const day = data.dailyRain[selected] || data.dailyRain[0];
     cv.fillRect(x + 10, y + 46, w - 20, h - 54, [9, 22, 35, 240]);
-    cv.image(art('icon-rain-detail'), x + 16, y + 55, 29, 29);
-    cv.text('Precipitación prevista', x + 53, y + 76, 16, primary);
-    cv.text((selected && day ? day.label + ' ' + day.date : 'Hoy') + ' · por horas', x + 17, y + 101, 12, primary);
+    conditionIcon(cv, art, x + 37, y + 71, 41, 'rain');
+    cv.text('Precipitación prevista', x + 65, y + 77, 16, primary);
+    cv.text(day ? day.label + ' ' + day.date + ' · por horas' : 'Por horas', x + 17, y + 101, 12, primary);
     rainChart(cv, x + 17, y + 121, w - 36, 131, day ? day.hours : [], true);
     cv.text('Próximos 7 días', x + 17, y + 270, 12, primary);
     rainChart(cv, x + dailyChart.x - 19, y + dailyChart.y + 10,
@@ -702,7 +710,7 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
     wallpaper(cv, x, w, y, h, selected, false);
     if (card.id === 'weather' && data.weather) {
         cv.image(art('weather-' + data.weather.kind), x, y, w, h, 10);
-        cv.rampRect(x, y, w, h, 10, [[9, 17, 28, 179], [9, 17, 28, 92]]);
+        cv.rampRect(x, y, w, h, 10, [[9, 17, 28, 179], [9, 17, 28, 148]]);
         if (selected) wallpaper(cv, x, w, y, h, true, true);
     }
     cv.strokeRoundRect(x + 1, y + 1, w - 2, h - 2, 9, 1.6, selected ? '#7793a8' : '#3e4b56');
@@ -715,7 +723,7 @@ function drawCard(cv, card, x, selected, data, state, art, now, vehicle) {
         const place = weatherPlace(data.weather);
         if (place) title += ' - ' + place;
     }
-    const oldForecast = card.id === 'weather' && data.weather && data.weatherStatus === 'offline';
+    const oldForecast = card.id === 'weather' && data.weather && ['offline', 'stale'].includes(data.weatherStatus);
     if (oldForecast) {
         const inset = 16, badgeWidth = 122, badgeX = x + w - inset - badgeWidth;
         fit(cv, title, x + inset, y + 25, 19, badgeX - x - inset - 10, primary, { spacing: 2 });

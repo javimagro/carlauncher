@@ -7,6 +7,13 @@
 - Node 8.16.2 comprobó sintaxis y carga. El enlace OAP con un donante sintético resolvió 21 módulos. El simulador generó 24 capturas en ambos formatos y temas, con el mapa y la barra verificados píxel a píxel dentro de cada tema. El proveedor XMLTV devolvió 51 canales del catálogo con programación reciente o próxima.
 - FFmpeg n9.0.2 estático para Linux x86-64 incorpora Ogg. Se verificaron Ogg/Opus a PCM, decodificación con recorte de AA, ELF, pila de 8 MiB y ausencia de dependencias dinámicas. Queda la prueba de altavoces, avisos y foco multimedia en el i4. [Ejecución de Linux](https://github.com/javimagro/carlauncher/actions/runs/48777039449).
 
+## Tiempo · iconos del cuadro y continuidad del pronóstico
+
+- Al cruzar de municipio aparecía «Anterior» delante de la localidad. A los veinte minutos el motor dejaba de mostrar el último pronóstico. El arranque requería una posición GPS cercana para restaurarlo.
+- Tarjeta y cuadro recuperan la localidad y el pronóstico guardados al arrancar. La actualización conserva ambos durante pérdidas de GPS, fallos de red y respuestas parciales. Si ya hay localidad, solo se aplica el reemplazo con un municipio confirmado y su pronóstico completo. La tarjeta muestra «Sin actualizar» como estado separado.
+- La tarjeta usa el atlas del cuadro. Las previsiones de tres horas y tres días se reparten en columnas que aprovechan todo el ancho útil. Se amplían la hora y el pictograma de salida y puesta de sol. La pantalla de lluvia conserva la selección de días.
+- Pasaron 881 pruebas con `node --test --test-concurrency=1 emulator/split/*.test.js`. Los módulos y el atlas cargaron con Node 8.16.2. Se revisaron las capturas de `node tools/Previsualizar-Tiempo.js` a 1960 × 520 y, con `JAVI_DRIVEHUB_TALL=1`, a 1960 × 572. Pendiente comprobar la lectura y el arranque en el i4.
+
 ## 0.2.85 · avisos de retención y radar en el mapa principal
 
 - La retención usa una burbuja azul noche con contorno curvo, triángulo ámbar y retraso separado. Si se cruza con un nombre de calle largo en 2D, la etiqueta conserva su eje debajo del coche y baja lo necesario para poder leerse.

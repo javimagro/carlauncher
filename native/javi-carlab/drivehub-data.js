@@ -33,47 +33,70 @@ function weatherKind(code, day = 1) {
     return day ? 'sunny' : 'night';
 }
 
+function weatherIcon(code, day = 1) {
+    if (code === 0) return day ? 'clear_day' : 'clear_night';
+    if (code === 1 || code === 2) return day ? 'partly_cloudy_day' : 'partly_cloudy_night';
+    return weatherKind(code, day);
+}
+
 function weatherUrl(location) {
     const query = [
         'latitude=' + location.latitude, 'longitude=' + location.longitude, 'timezone=auto', 'forecast_days=7',
         'current=temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,wind_direction_10m,is_day',
         'hourly=temperature_2m,precipitation_probability,weather_code,is_day,precipitation',
-        'daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum'
+        'daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,weather_code'
     ];
     return 'https://api.open-meteo.com/v1/forecast?' + query.join('&');
 }
 
 function parseWeather(data, name) {
     const { current, hourly, daily } = data;
-    if (!current || !hourly || !daily || !Array.isArray(hourly.time) || !Array.isArray(daily.time)
-        || typeof current.time !== 'string' || !Number.isFinite(current.temperature_2m)) throw new Error('Pronóstico incompleto');
+    const series = (group, fields, limit) => group && fields.every(field =>
+        Array.isArray(group[field]) && group[field].length >= limit);
+    if (!current || typeof current.time !== 'string' ||
+        !['temperature_2m', 'apparent_temperature', 'weather_code', 'is_day', 'precipitation',
+            'wind_speed_10m', 'wind_direction_10m'].every(field => Number.isFinite(current[field])) ||
+        !series(hourly, ['time', 'temperature_2m', 'precipitation', 'precipitation_probability', 'weather_code', 'is_day'], 4) ||
+        !series(daily, ['time', 'temperature_2m_max', 'temperature_2m_min', 'precipitation_sum',
+            'sunrise', 'sunset', 'weather_code'], 3)) throw new Error('Pronóstico incompleto');
     const time = (value) => String(value || '').slice(11, 16);
     const hour = hourly.time.findIndex((value) => value.slice(0, 13) === current.time.slice(0, 13));
     if (hour < 0) throw new Error('Pronóstico sin hora actual');
-    const days = ['dom.', 'lun.', 'mar.', 'mié.', 'jue.', 'vie.', 'sáb.'];
+    const days = ['Dom.', 'Lun.', 'Mar.', 'Mié.', 'Jue.', 'Vie.', 'Sáb.'];
+    const dateLabel = (value) => value.slice(8) + '/' + value.slice(5, 7);
+    const dayLabel = (value) => days[new Date(value + 'T12:00:00Z').getUTCDay()];
+    const forecastDays = daily.time.slice(0, 3).map((value, i) => ({
+        label: dayLabel(value), date: dateLabel(value), icon: weatherIcon(daily.weather_code[i]),
+        high: daily.temperature_2m_max[i], low: daily.temperature_2m_min[i]
+    }));
+    const forecastHours = hourly.time.slice(hour + 1, hour + 4).map((value, i) => {
+        const index = hour + 1 + i;
+        return { time: time(value), temp: hourly.temperature_2m[index], probability: hourly.precipitation_probability[index],
+            icon: weatherIcon(hourly.weather_code[index], hourly.is_day[index]),
+            kind: weatherKind(hourly.weather_code[index], hourly.is_day[index]) };
+    });
+    if (forecastHours.length !== 3 || !Number.isFinite(hourly.precipitation_probability[hour]) ||
+        !forecastHours.every((entry, i) => /^\d{2}:\d{2}$/.test(entry.time) && Number.isFinite(entry.temp) &&
+            Number.isFinite(entry.probability) && Number.isFinite(hourly.weather_code[hour + 1 + i]) &&
+            Number.isFinite(hourly.is_day[hour + 1 + i])) ||
+        !forecastDays.every((entry, i) => entry.label && Number.isFinite(entry.high) && Number.isFinite(entry.low) &&
+            Number.isFinite(daily.weather_code[i]))) throw new Error('Pronóstico incompleto');
     const hourlyRain = {};
     hourly.time.forEach((value, i) => {
         const date = value.slice(0, 10);
         if (!hourlyRain[date]) hourlyRain[date] = [];
         hourlyRain[date].push({ label: time(value).slice(0, 2), mm: hourly.precipitation[i] });
     });
-    let cockpitIcon = weatherKind(current.weather_code, current.is_day);
-    if (current.weather_code <= 2) cockpitIcon = (current.weather_code ? 'partly_cloudy_' : 'clear_') + (current.is_day === 0 ? 'night' : 'day');
     return {
-        cockpitIcon,
+        cockpitIcon: weatherIcon(current.weather_code, current.is_day),
         name, temp: current.temperature_2m, feels: current.apparent_temperature, rain: current.precipitation,
         wind: current.wind_speed_10m, direction: current.wind_direction_10m,
         probability: hourly.precipitation_probability[hour], kind: weatherKind(current.weather_code, current.is_day),
         high: daily.temperature_2m_max[0], low: daily.temperature_2m_min[0],
         sunrise: time(daily.sunrise[0]), sunset: time(daily.sunset[0]),
-        hours: hourly.time.slice(hour + 1, hour + 4).map((value, i) => {
-            const index = hour + 1 + i;
-            return { time: time(value), temp: hourly.temperature_2m[index], probability: hourly.precipitation_probability[index],
-                kind: weatherKind(hourly.weather_code[index], hourly.is_day[index]) };
-        }),
+        hours: forecastHours, days: forecastDays,
         dailyRain: daily.time.map((value, i) => ({
-            label: days[new Date(value + 'T12:00:00Z').getUTCDay()],
-            date: value.slice(8) + '/' + value.slice(5, 7), mm: daily.precipitation_sum[i], hours: hourlyRain[value] || []
+            label: dayLabel(value), date: dateLabel(value), mm: daily.precipitation_sum[i], hours: hourlyRain[value] || []
         }))
     };
 }
@@ -169,7 +192,8 @@ async function loadNews(get = download, owner) {
 
 function loadArtwork(file = 'drivehub-art.rgba.gz', onReady) {
     const source = path.resolve(__dirname, file);
-    let raw, start, entries, cancel;
+    let raw, start, entries, cancel, weatherArtwork;
+    let weatherEnabled = file === 'drivehub-art.rgba.gz';
     const headerLimit = 64 * 1024, pixelLimit = 12 * 1024 * 1024;
     function readIndex(bytes) {
         start = 4 + bytes.readUInt32LE(0);
@@ -237,6 +261,10 @@ function loadArtwork(file = 'drivehub-art.rgba.gz', onReady) {
         } catch (_) { /* Optional artwork. */ }
     }
     function artwork(name) {
+        if (weatherEnabled && name.startsWith('cockpit-weather:')) {
+            if (!weatherArtwork) weatherArtwork = loadArtwork('cockpit-weather.rgba.gz', onReady);
+            return weatherArtwork(name.slice('cockpit-weather:'.length));
+        }
         if (waiting) { waiting = false; openAsync(); }
         const entry = entries && Object.prototype.hasOwnProperty.call(entries, name) && entries[name];
         if (!entry) return null;
@@ -247,7 +275,8 @@ function loadArtwork(file = 'drivehub-art.rgba.gz', onReady) {
         return entry.image;
     }
     artwork.close = () => {
-        waiting = false;
+        weatherEnabled = waiting = false;
+        if (weatherArtwork) { weatherArtwork.close(); weatherArtwork = null; }
         if (cancel) cancel();
         if (entries) Object.keys(entries).forEach(key => { if (entries[key].image) dropImage(entries[key].image); });
         entries = raw = null;
@@ -302,7 +331,7 @@ function createData({ cacheFile, fixture, get = download, photo = loadPhoto, now
     let photoUrl;
     let photoRequest = 0;
     let closed = false;
-    const weather = createWeather({ get, parse: parseWeather, url: weatherUrl, now: clock, cache: cache.weather,
+    const weather = createWeather({ get, parse: parseWeather, url: weatherUrl, now: clock,
         store(item) { cache.weather = item; save(); }
     }, (value, status, at) => {
         data.weather = value; data.weatherStatus = status; data.weatherUpdatedAt = at;

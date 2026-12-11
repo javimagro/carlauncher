@@ -22,7 +22,12 @@ fs.mkdirSync(tdtDirectory, { recursive: true });
 const fixture = {
     weather: {
         name: 'Madrid', temp: 13, feels: 11, high: 13, low: 11, probability: 100, rain: 0.8,
-        wind: 18, direction: 175, sunrise: '07:56', sunset: '17:59', kind: 'rain',
+        wind: 18, direction: 175, sunrise: '07:56', sunset: '17:59', kind: 'rain', cockpitIcon: 'rain',
+        days: [
+            { label: 'Mié.', date: '11/11', icon: 'rain', high: 13, low: 11 },
+            { label: 'Jue.', date: '12/11', icon: 'cloudy', high: 14, low: 8 },
+            { label: 'Vie.', date: '13/11', icon: 'clear_day', high: 16, low: 7 }
+        ],
         hours: [
             { time: '16:00', temp: 12, probability: 100, kind: 'rain' },
             { time: '17:00', temp: 12, probability: 100, kind: 'rain' },
