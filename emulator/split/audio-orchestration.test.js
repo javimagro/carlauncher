@@ -594,7 +594,7 @@ test('the packaged Linux output recovers a failed device, handles a call and del
         assert(maximum > 100, 'actual radar PCM reached ALSA');
     });
 
-async function verifyAssistantHandoff(t, programme) {
+async function packagedAssistant(t, programme) {
     const { spawn } = require('node:child_process');
     const { writeFileSync } = require('node:fs');
     const { createAssistant } = require('../../native/javi-carlab/assistant');
@@ -654,36 +654,58 @@ async function verifyAssistantHandoff(t, programme) {
     const config = createConfig();
     await config.update({ key: 'synthetic_key_never_sent' });
     let receive;
+    const sent = [];
     assistant = createAssistant({ config, assistantAudio: {
+        capture: { command: process.execPath, args: ['-e',
+            'const frame = Buffer.alloc(960); for (let i = 0; i < frame.length; i += 2) frame.writeInt16LE(700, i);' +
+            'setInterval(() => process.stdout.write(frame), 20);'] },
         ffmpeg: process.env.BMW_TEST_FFMPEG || path.resolve(__dirname, '../../native/javi-carlab/bin/ffmpeg'),
         playback: { handshake: true, mix: { path: address, source: 'assistant' } }
     }, assistantConnect(credentials, emit) {
         receive = emit;
-        return { send() {}, close() {} };
+        return { send(message) { sent.push(message); }, close() {} };
     } }, () => {}, () => policy.update({ assistant: assistant.state.busy }));
     await assistant.ready;
     assistant.setVisible(true);
-    assert(assistant.submit('Prueba local de voz'));
-    receive({ type: 'ready' });
-    const voice = Buffer.alloc(24000);
-    for (let at = 0; at < voice.length; at += 2) voice.writeInt16LE(7000, at);
     liveMedia = setInterval(() => {
         if (assistant.state.busy) media.stdin.write(pcm(-14000));
     }, 12);
-    receive({ type: 'audio', data: voice.toString('base64') });
+    async function anySpeechCapture(check) {
+        for (let index = 1; index < captures.length; index++) {
+            if (hasSamples(await recorded(index), check)) return true;
+        }
+        return false;
+    }
+    async function verifyFreshMedia() {
+        assert(!assistant.state.busy);
+        // ALSA's file plugin retains its latest buffer until more PCM arrives.
+        await waitFor(() => {
+            media.stdin.write(pcm(-5000));
+            return anySpeechCapture(value => value < -5000 && value > -8000);
+        }, 'fresh media samples return after the session');
+        assert(!(await anySpeechCapture(value => value < -12000)),
+            'muted media samples stay out of speech and never replay');
+    }
+    return { assistant, sent, policy, waitFor, recorded, anySpeechCapture, verifyFreshMedia,
+        receive(event) { receive(event); } };
+}
+
+function assistantPcm(value, milliseconds) {
+    const voice = Buffer.alloc(milliseconds * 48);
+    for (let at = 0; at < voice.length; at += 2) voice.writeInt16LE(value, at);
+    return voice;
+}
+
+async function verifyAssistantHandoff(t, programme) {
+    const { assistant, receive, waitFor, recorded, verifyFreshMedia } = await packagedAssistant(t, programme);
+    assert(assistant.submit('Prueba local de voz'));
+    receive({ type: 'ready' });
+    receive({ type: 'audio', data: assistantPcm(7000, 500).toString('base64') });
     receive({ type: 'turn' });
     assert(assistant.state.busy);
     await waitFor(() => !assistant.state.busy, 'the assistant receives its playback confirmation');
-    clearInterval(liveMedia);
     assert.match(assistant.state.audio, /entregada a la salida multimedia/);
-    // ALSA's file plugin retains its latest buffer until more PCM arrives.
-    await waitFor(async () => {
-        media.stdin.write(pcm(-5000));
-        for (let index = 1; index < captures.length; index++) {
-            if (hasSamples(await recorded(index), value => value < -5000 && value > -8000)) return true;
-        }
-        return false;
-    }, 'fresh media samples return after the response');
+    await verifyFreshMedia();
     const speech = await recorded(1);
     let voiceFrames = 0;
     for (let at = 0; at + 3 < speech.length; at += 4) {
@@ -692,10 +714,6 @@ async function verifyAssistantHandoff(t, programme) {
         if (left > 4000 && right > 4000 && Math.abs(left - right) <= 1) voiceFrames++;
     }
     assert(voiceFrames >= 24 * 960, 'ALSA recorded the half-second response in stereo: ' + voiceFrames + ' frames');
-    for (let index = 1; index < captures.length; index++) {
-        assert(!hasSamples(await recorded(index), value => value < -12000),
-            'muted media samples stay out of the response and never replay');
-    }
 }
 
 for (const programme of ['radio', 'tv']) {
@@ -703,6 +721,46 @@ for (const programme of ['radio', 'tv']) {
         { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM },
         t => verifyAssistantHandoff(t, programme));
 }
+
+test('packaged live audio cuts interrupted speech, keeps the microphone active and holds radio mute',
+    { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        const { assistant, receive, sent, policy, waitFor, anySpeechCapture, verifyFreshMedia } =
+            await packagedAssistant(t, 'radio');
+        const capturedMic = message => message.op === 'pcm' &&
+            Buffer.from(message.data, 'base64').readInt16LE(0) === 700;
+
+        assert(assistant.toggleVoice());
+        receive({ type: 'ready' });
+        await waitFor(() => sent.some(capturedMic), 'the capture worker forwards synthetic microphone PCM');
+        const uninterruptedMs = 1400;
+        const oldVoice = Buffer.concat([assistantPcm(7000, uninterruptedMs), assistantPcm(14500, 400)]);
+        receive({ type: 'audio', data: oldVoice.toString('base64'), item: 'first', index: 0 });
+        receive({ type: 'turn' });
+        await waitFor(() => anySpeechCapture(value => value > 4000), 'the first answer reaches ALSA before the interruption');
+
+        const interruptedAt = sent.length;
+        receive({ type: 'speech-start' });
+        await waitFor(() => sent.some(message => message.op === 'truncate'), 'the cut reaches the provider');
+        const truncate = sent.find(message => message.op === 'truncate');
+        assert.equal(truncate.item, 'first');
+        assert.equal(truncate.index, 0);
+        assert(truncate.audioMs > 0 && truncate.audioMs < uninterruptedMs,
+            'the cut reports the played prefix in milliseconds: ' + truncate.audioMs);
+        await waitFor(() => sent.slice(interruptedAt).some(capturedMic), 'microphone PCM continues across the cut');
+        assert.equal(assistant.state.status, 'listening');
+        assert.equal(policy.snapshot().media, 0);
+
+        receive({ type: 'speech-end' });
+        receive({ type: 'audio', data: assistantPcm(-11000, 500).toString('base64'), item: 'second', index: 0 });
+        receive({ type: 'turn' });
+        await waitFor(() => assistant.state.status === 'listening', 'the second answer ends and returns to listening');
+        assert(await anySpeechCapture(value => value < -8500 && value > -11600), 'the new answer reaches ALSA');
+        assert(assistant.state.busy);
+        assert.equal(policy.snapshot().media, 0);
+        assert.equal(assistant.toggleVoice(), false);
+        await verifyFreshMedia();
+        assert(!(await anySpeechCapture(value => value > 10000)), 'the interrupted answer never plays its marked tail');
+    });
 
 test('native navigation defers the packaged radar cue and a passed camera stays quiet',
     { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
