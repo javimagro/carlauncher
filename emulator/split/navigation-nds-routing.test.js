@@ -72,6 +72,80 @@ test('rejects a mismatched shape count or an incomplete geometry frame', () => {
     assert.throws(() => decodeRoutingRoads(629101684, topology, geometry.subarray(0, 17)));
 });
 
+test('a failed Routing member refresh retains its last geometry and completes the other member', async t => {
+    const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
+    const { tmpdir } = require('node:os');
+    const { join, basename } = require('node:path');
+    const { createSource } = require('../../native/javi-carlab/cockpit-nds-source');
+    const root = await mkdtemp(join(tmpdir(), 'bmw-routing-members-'));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    const db = join(root, 'AMD_TEST');
+    const directory = join(db, 'ME__');
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(db, 'ROOT.NDS'), '');
+    await writeFile(join(directory, '0ME__TEST.NDS'), '');
+
+    const key = 629101684;
+    const index = Buffer.from('13\t' + key + '\t1\t1\tE19/NHE19EI9.NDS\n13\t' + key + '\t1\t1\tE20/NHE20EI9.NDS\n');
+    const frame = aux => {
+        const header = Buffer.alloc(20);
+        header.writeUInt32LE(key, 0);
+        header.writeUInt32LE(12 + topology.length + aux.length, 4);
+        header.writeUInt32LE(topology.length, 8);
+        header.writeUInt32LE(aux.length, 12);
+        return Buffer.concat([header, topology, aux]);
+    };
+    const broken = Buffer.from(geometry);
+    broken[14] = 3;
+    let at = 0, attempts = 0;
+    const read = createSource({ root, now: () => at, exec: (_, args, options, done) => {
+        if (args[0] === 'index') return done(null, index);
+        if (args[0] === 'tiles') return done(null, Buffer.alloc(0));
+        assert.equal(args[0], 'routing-with-levels');
+        attempts++;
+        const first = basename(args[1]) === 'NHE19EI9.NDS';
+        if (!first && at === 0) return done(new Error('read timed out'));
+        if (!first && at === 5000) return done(null, frame(broken));
+        if (at >= 136001) return done(null, Buffer.alloc(0));
+        done(null, frame(geometry));
+    } });
+    const readTiles = () => read([key], { viewRoads: true });
+    const { version } = await readTiles();
+    const available = () => read.routing([key], version);
+    const initial = await available();
+    const first = initial.geometry.get(key);
+    assert.equal(first.length, 2);
+    assert.equal(initial.incomplete, true);
+
+    at = 5000;
+    const damaged = await available();
+    assert.strictEqual(damaged.geometry.get(key), first, 'a decoding failure retains the validated geometry');
+    assert.equal(damaged.incomplete, true);
+    assert.equal(attempts, 3, 'a successful member is independent of retries for the other member');
+
+    at = 10000;
+    const recovered = await available();
+    const combined = recovered.geometry.get(key);
+    assert.equal(combined.length, 4);
+    assert.deepEqual(combined.slice(0, 2), first);
+    assert.equal(recovered.incomplete, false);
+
+    at = 76000;
+    const lastAttempts = attempts;
+    assert.equal((await readTiles()).version, version);
+    assert.strictEqual((await available()).geometry.get(key), combined);
+    assert.equal(attempts, lastAttempts, 'complete tiles are reused while the product is the same');
+
+    at = 136001;
+    await writeFile(join(directory, '0ME__TEST.NDS'), 'new product');
+    const changed = await readTiles();
+    assert.notEqual(changed.version, version);
+    assert.equal(await available(), undefined);
+    const empty = await read.routing([key], changed.version);
+    assert.equal(empty.geometry.size, 0, 'a complete read can confirm that no member has geometry');
+    assert.equal(empty.incomplete, false);
+});
+
 test('The routing layer does not classify verified ferry links as terrestrial roads', () => {
     const maritime = sections(Buffer.from([0xe2, 0]), Buffer.alloc(0), [
         bytes([1, 8], [0x61c0, 17], [0, 7]), ...topologyGroups.slice(1)

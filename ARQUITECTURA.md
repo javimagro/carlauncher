@@ -234,6 +234,11 @@ hasta cuatro teselas de nivel 13. Se conservan las vías BMD y se comprueba
 la proximidad, la orientación y la altura de los tramos adicionales
 antes de enviarlos con un presupuesto independiente. La respuesta se
 aplica únicamente a la ventana y el producto cartográfico vigentes.
+La caché de Routing conserva las teselas válidas por miembro del producto.
+Un miembro que falla o devuelve una tesela dañada se reintenta a los cinco
+segundos. Los miembros válidos se reutilizan hasta que cambie el producto
+o se expulsen de la caché. El cliente distingue una lectura incompleta de
+una ventana que confirma la ausencia de geometría complementaria.
 Una respuesta posterior resuelve los identificadores BMW de nombre y escudo
 del callejero adicional a través de la caché regional de textos. Cuando el
 enlace pertenece a otra tesela del mismo miembro, se consulta su bloque de

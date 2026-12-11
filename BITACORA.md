@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Continuidad del callejero de Routing · rama local
+
+- El mapa podía perder calles al releer una tesela con un miembro defectuoso. El auxiliar reutiliza los miembros comprobados y reintenta los pendientes. El cliente conserva el último dibujo ante un fallo completo y aplica una respuesta vacía confirmada.
+- Replay de Ciutat Vella con una lectura dañada de forma controlada. Se mantuvieron las 1.783 polilíneas complementarias enviadas. Pasaron 829 pruebas y la comprobación con Node 8.16.2. [Reproducción y datos](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-de-las-calles-de-routing).
+
 ## Continuidad de rótulos durante la carga del mapa · rama local
 
 - Una respuesta de nombres del mismo producto podía borrar las vías que omitía aunque siguieran visibles. El navegador principal comparte los textos de BMD y Routing en una caché acotada y conserva las asociaciones de tramos propietarios mientras cambia la ventana.

@@ -131,6 +131,33 @@ test('supplemental BMW geometry is optional and a delayed reply cannot replace t
     } finally { loader.close(); }
 });
 
+test('the same map window retries incomplete Routing and accepts confirmed empty coverage', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const key = 629101684, ids = [key];
+    const tiles = [[key, [['arterial', 39474000, -379600, 39475000, -379200]], []]];
+    const roads = [['local', 39474300, -379400, 39474600, -379330]];
+    const update = (now, names) => loader.update(ids, now, { viewRoads: true, names });
+    const reply = (data) => child.emit('message', { seq: child.requests.at(-1).seq, version: 'v1', ...data });
+
+    update(0, false);
+    reply({ tiles });
+    reply({ routingRoads: roads });
+    update(1000, true);
+    reply({ tiles });
+    reply({ routingIncomplete: true });
+    assert.deepEqual(loader.roads(ids).map(road => road.kind), ['arterial', 'local']);
+
+    update(5999, true);
+    assert.equal(child.requests.length, 2);
+    update(6000, true);
+    assert.equal(child.requests.length, 3);
+    reply({ tiles });
+    reply({ routingRoads: [] });
+    assert.deepEqual(loader.roads(ids).map(road => road.kind), ['arterial']);
+});
+
 test('BMW relief survives a label refresh or an incomplete read and expires with the map product', t => {
     const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
     const child = worker(), loader = createMapLoader({ start: () => child });

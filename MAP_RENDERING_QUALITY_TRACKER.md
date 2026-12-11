@@ -368,6 +368,7 @@ comprobar.
 | POI de fondo y selección | Verificado localmente | 19 categorías NDS, colores día/noche, ficha por toque y retorno al encuadre. Faltan pruebas físicas, más regiones y categorías de cobertura parcial. |
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Continuidad de nombres entre ventanas | Reproducida y corregida en PC | La consulta parcial del mismo producto conserva nombres y escudos de vías que siguen en pantalla. El límite de caché y el cambio de producto se comprobaron por separado. Pendiente presentación en la MGU. |
+| Continuidad de las calles de Routing | Verificada en PC con cartografía BMW y fallo inyectado | Se conservan los miembros válidos, se distingue la ausencia confirmada y se reintenta la lectura incompleta. Pendiente presentación en la MGU. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
 | Tráfico real y alternativa | Resumen validado en simulador y catálogo, pendiente en el i4 | La tarjeta distingue retención y atasco cuando `Routing2` los comunica para el tramo activo. La asociación de los intervalos al trazado y las geometrías alternativas siguen pendientes. |
 | Continuidad del guiado con avisos incompatibles | Reproducida y corregida en PC | Se descarta el aviso de otra ruta, se conserva la llegada vigente y se espera la geometría correcta al recalcular. Pendiente observación en la MGU. |
@@ -2510,3 +2511,37 @@ el p95 de generación de órdenes en la vista 2D de València fueron
 6,74 → 6,60 ms y 16,53 → 14,61 ms en el PC con Node 8.16.2. La
 medición no incluye el tiempo de presentación en la MGU. Pasaron
 827 pruebas y se verificó el catálogo de navegación.
+
+### Continuidad de las calles de Routing
+
+La caché anterior caducaba los miembros válidos al cabo de 60 s,
+los volvía a consultar juntos y sustituía todo el conjunto aunque
+fallara una lectura. Una tesela dañada podía omitir las calles que
+solo aporta Routing. Si fallaban todos los miembros, el cliente
+carecía de una respuesta explícita y podía esperar hasta 60 s para
+el siguiente intento en una vista inmóvil.
+
+Los miembros leídos correctamente se conservan dentro del producto
+cartográfico detectado, con los límites de 12 teselas y 46.000
+vértices. Se reintentan a los cinco segundos los miembros pendientes
+y se conserva el callejero de los que ya respondieron. Una trama de
+tesela con geometría inválida cuenta como lectura incompleta. El
+cliente mantiene el dibujo si no llega geometría válida y retira el
+complemento anterior cuando la vista confirma una cobertura vacía.
+El cambio de producto invalida las teselas y el cliente conserva el
+filtro de peticiones antiguas.
+
+La regresión cubre dos miembros que comparten una tesela. El que
+respondió conserva su geometría mientras el otro agota el plazo,
+devuelve un bloque dañado y se recupera. Otra prueba comprueba el
+reintento con la cámara quieta y la aceptación de una respuesta vacía
+válida. En el replay con el lector de producción se conservó el
+encuadre de Ciutat Vella y se adelantó 62 s el reloj de lectura. Se
+marcó inválido el byte de cabecera topológica del bloque 629101685
+si el lector volvía a pedirlo. La versión anterior hizo dos
+consultas nativas de Routing y pasó de 1.783 a 739 polilíneas
+complementarias enviadas. La versión nueva conservó las 1.783 y
+necesitó una sola consulta. Las capturas muestran los caminos
+interiores de la Glorieta y de las manzanas próximas. Pasaron 829
+pruebas y la verificación de las diez interfaces. Queda validar la
+presentación y la cadencia en el i4.

@@ -154,15 +154,19 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         current.on('disconnect', failure);
         current.on('message', message => {
             if (current !== child || !message) return;
-            if (Array.isArray(message.routingRoads)) {
+            const routingRoads = Array.isArray(message.routingRoads);
+            if (routingRoads || message.routingIncomplete) {
                 if (routingOwner && routingOwner.key === wanted && routingOwner.seq === message.seq &&
                     message.version === version) {
-                    routingNameOwner = routingOwner;
+                    if (message.routingIncomplete) loadedUntil = Math.min(loadedUntil, routingOwner.now + 5000);
+                    if (routingRoads) {
+                        routingNameOwner = routingOwner;
+                        routing = message.routingRoads.map(line => unpack(line, true));
+                        routingCrossings = Array.isArray(message.crossings) ? message.crossings : [];
+                        revision++;
+                        onChange();
+                    }
                     routingOwner = undefined;
-                    routing = message.routingRoads.map(line => unpack(line, true));
-                    routingCrossings = Array.isArray(message.crossings) ? message.crossings : [];
-                    revision++;
-                    onChange();
                 }
                 return;
             }

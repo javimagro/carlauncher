@@ -232,24 +232,29 @@ if (require.main === module && typeof process.send === 'function') {
         nextRouting = undefined;
         try {
             const { seq, keys, result, centre, numbersOnly } = request;
-            const geometry = await read.routing(keys, result.version);
-            if (process.connected && seq === latest && geometry.size) {
-                const unchangedRoads = packedRouting && packedRouting.tiles.length === result.tiles.length &&
-                    result.tiles.every(([id, tile], i) => id === packedRouting.tiles[i][0] && tile === packedRouting.tiles[i][1]);
-                const unchangedGeometry = packedRouting && packedRouting.geometry.size === geometry.size &&
-                    Array.from(geometry).every(([id, roads]) => packedRouting.geometry.get(id) === roads);
-                const signature = result.version + ':' + keys.join(',');
-                if (!packedRouting || signature !== packedRouting.signature || !unchangedRoads || !unchangedGeometry)
-                    packedRouting = { signature, tiles: result.tiles, geometry, roads: packRouting(result.tiles, geometry, keys),
-                        crossings: levelCrossings(geometry, viewBounds(keys)) };
-                process.send({ seq, version: result.version, routingRoads: packedRouting.roads, crossings: packedRouting.crossings });
-                if (centre) {
-                    const records = [[0, packedRouting.roads]];
-                    const roadKeys = nearbyRoadNames(records, centre, numbersOnly).slice(0, 72);
-                    const owners = nearbyRoadNames(records, centre, numbersOnly, true).slice(0, 36);
-                    nextRoutingNames = { seq, version: result.version, roadKeys, owners, numbersOnly, routing: true };
-                    sendNames();
-                }
+            const routeTiles = await read.routing(keys, result.version);
+            if (!routeTiles || !process.connected || seq !== latest) return;
+            const { geometry, incomplete } = routeTiles;
+            if (!geometry.size && incomplete) {
+                process.send({ seq, version: result.version, routingIncomplete: true });
+                return;
+            }
+            const unchangedRoads = packedRouting && packedRouting.tiles.length === result.tiles.length &&
+                result.tiles.every(([id, tile], i) => id === packedRouting.tiles[i][0] && tile === packedRouting.tiles[i][1]);
+            const unchangedGeometry = packedRouting && packedRouting.geometry.size === geometry.size &&
+                Array.from(geometry).every(([id, roads]) => packedRouting.geometry.get(id) === roads);
+            const signature = result.version + ':' + keys.join(',');
+            if (!packedRouting || signature !== packedRouting.signature || !unchangedRoads || !unchangedGeometry)
+                packedRouting = { signature, tiles: result.tiles, geometry, roads: packRouting(result.tiles, geometry, keys),
+                    crossings: levelCrossings(geometry, viewBounds(keys)) };
+            process.send({ seq, version: result.version, routingRoads: packedRouting.roads,
+                crossings: packedRouting.crossings, routingIncomplete: incomplete });
+            if (centre) {
+                const records = [[0, packedRouting.roads]];
+                const roadKeys = nearbyRoadNames(records, centre, numbersOnly).slice(0, 72);
+                const owners = nearbyRoadNames(records, centre, numbersOnly, true).slice(0, 36);
+                nextRoutingNames = { seq, version: result.version, roadKeys, owners, numbersOnly, routing: true };
+                sendNames();
             }
         } catch (_) { /* A missing route tile leaves the BMD frame available. */ }
         finally { readingRouting = false; if (process.connected) sendRouting(); }

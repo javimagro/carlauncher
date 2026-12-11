@@ -340,7 +340,7 @@ function uncoveredRoads(bmd, routing, latitude) {
     }));
 }
 
-function readRoutingReply(buffer, requested, withLevels = false) {
+function readRoutingReply(buffer, requested, withLevels = false, damaged) {
     const tiles = new Map(), seen = new Set();
     const lengths = withLevels ? 12 : 8;
     let at = 0;
@@ -360,7 +360,7 @@ function readRoutingReply(buffer, requested, withLevels = false) {
             tiles.set(key, decodeRoutingRoads(key, buffer.slice(at, geometry), buffer.slice(geometry, names),
                 buffer.slice(names, levels), withLevels && buffer.slice(levels, end)));
         }
-        catch (_) { /* Another tile in the reply may still have valid geometry. */ }
+        catch (_) { if (damaged) damaged.add(key); }
         at = end;
     }
     return tiles;
