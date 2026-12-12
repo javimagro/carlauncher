@@ -522,21 +522,38 @@ test('session saves the last selected view and restores Datos without arming And
     const createSession = require('../../native/javi-carlab/drivehub-session');
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-screen-view-'));
     const file = path.join(directory, 'screen-view');
-    t.after(async () => { await fs.unlink(file); await fs.rmdir(directory); });
+    const sessions = [], fsSync = require('node:fs');
+    let readScreen;
+    t.after(async () => {
+        await Promise.all(sessions.map(session => session.close()));
+        await fs.unlink(file);
+        await fs.rmdir(directory);
+    });
     await fs.writeFile(file, 'bmw\n');
+    const readFile = fsSync.readFile;
+    t.mock.method(fsSync, 'readFile', function (target, ...args) {
+        if (target !== file) return readFile.call(this, target, ...args);
+        const complete = args.pop(), ready = readScreen;
+        return readFile.call(this, target, ...args, (error, value) => {
+            complete(error, value);
+            ready();
+        });
+    });
     function open(f) {
+        const ready = new Promise(resolve => { readScreen = resolve; });
         const gpu = new EventEmitter();
         Object.assign(gpu, { place() {}, claim() {}, show() {}, grab() {}, frame() {}, close() {} });
         const session = createSession(gpu, { aa: f.adapter, screenFile: file, fixture: { news: [] }, area: () => ({ scale: 1 }) });
+        sessions.push(session);
         gpu.emit('ready', {}, { touch: true, video: true }); session.show(true); gpu.emit('state', { onScreen: true });
         const press = box => {
             gpu.emit('touch', 'down', box.x + box.w / 2, box.y + box.h / 2);
             gpu.emit('touch', 'up', box.x + box.w / 2, box.y + box.h / 2);
         };
-        return { session, press };
+        return { session, press, ready };
     }
     const f = fixture(), first = open(f);
-    await delay(100);
+    await first.ready;
     assert(!f.calls.some(x => x[0] === 'visible' && x[1]));
     first.press(layout.settings); first.press(layout.aa);
     assert(f.calls.some(x => x[0] === 'visible' && x[1]));
@@ -544,7 +561,7 @@ test('session saves the last selected view and restores Datos without arming And
     await first.session.close();
     assert.equal((await fs.readFile(file, 'utf8')).trim(), 'diagnostics');
     const reopened = fixture(), second = open(reopened);
-    await delay(100);
+    await second.ready;
     assert(!reopened.calls.some(x => x[0] === 'visible' && x[1]));
     second.press(layout.settings); second.press(layout.aa);
     await second.session.close();
