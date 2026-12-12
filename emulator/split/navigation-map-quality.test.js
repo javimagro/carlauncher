@@ -2430,6 +2430,43 @@ test('BMW activity areas have their own markers and share the title with the cor
     labels.clear();
 });
 
+test('BMW motorway areas use the confirmed services per carriageway and share the roadside filter', () => {
+    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');
+    const flag = 0x40000000;
+    const entries = [[flag, 'La Plana'], [0, 'La Plana'], [flag, '\u00c1rea de descanso'], [0, '\u00c1rea de Servicios Elche']];
+    const records = entries.map(([service, name], index) => {
+        const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
+        record.writeUInt32LE(index + 1, 0);
+        record.writeUInt32LE(12 + bytes.length, 4);
+        record.writeUInt32LE(11020 | service, 8);
+        record.writeInt32LE((index + 1) * 1024, 12);
+        bytes.copy(record, 20);
+        return record;
+    });
+    const key = tileId(13, 0, 0), places = decodePois(Buffer.concat(records), [key], 'areas.NDS').get(key);
+    const state = { panel: 'none', camera: { zoom: 15.2 }, follow: true, drivingDetailReduction: 1.15 };
+    assert.deepEqual(markers(state, places).map(point => [point.name, point.glyph, point.categoryLabel]), [
+        ['La Plana', 'service-area', '\u00c1rea de servicio'],
+        ['La Plana', 'info', '\u00c1rea de carretera'],
+        ['\u00c1rea de descanso', 'rest-area', '\u00c1rea de descanso'],
+        ['\u00c1rea de Servicios Elche', 'service-area', '\u00c1rea de servicio']
+    ]);
+    const visible = placedMarkers(state, point => [410 + places.findIndex(place => place.id === point.id) * 74, 220],
+        places, []);
+    assert.deepEqual(visible.map(point => point.marker.id), places.map(point => point.id));
+    const fuel = { id: 'fuel', name: 'Gasolinera', category: 12000, latitude: 0, longitude: 0 };
+    const nearby = placedMarkers(state, point => point.category === 12000 ? [480, 250] : [468, 248],
+        [fuel, places[2]], []);
+    assert.deepEqual(nearby.map(point => point.marker.glyph), ['fuel', 'rest-area']);
+    assert.equal(nearby[1].anchorX, 468);
+    assert.ok(Math.abs(nearby[1].x - nearby[0].x) >= 43);
+    assert.deepEqual(markers({ ...state, preferences: { 'poi-rest-area': false } }, places), []);
+    const invalid = Buffer.from(records[0]);
+    invalid.writeUInt32LE(flag | 14050, 8);
+    assert.throws(() => decodePois(invalid, [key], 'areas.NDS'), /NDS POI record/);
+});
+
 test('nearby BMW places require a unique same-name match before sharing an icon and detail', () => {
     const { markers } = require('../../native/javi-carlab/navigation-scene');
     const local = { id: 'library', category: 15060, name: 'Biblioteca Municipal', latitude: 38, longitude: 0 };

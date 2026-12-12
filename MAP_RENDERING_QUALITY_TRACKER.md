@@ -69,6 +69,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | POI BMW existentes | Punto, categoría, nombre y disponibilidad descriptiva cuando llegan del puente | Pines y ficha de detalle |
 | POI almacenados en NDS | Registro local con categoría, posición y nombre del miembro regional | Pines del navegador principal y ficha local con categoría y coordenadas |
 | POI 17020 con relación principal de tipo 0 | Recintos de comercio con centros, parques comerciales y mercados cotejados | Bolsa, nombre BMW y ficha local a escala urbana |
+| POI 11020 y relaciones BMW de tipo 0 | Área de carretera, de descanso o de servicio en cada punto del catálogo | Icono genérico, mesa o señal S según el nombre y el vínculo del área con un servicio |
 | POI 15020 con nombre explícito de recinto | Polígonos industriales y parques empresariales de la colección mixta de BMW | Símbolo de fábrica, ficha local y rótulo compartido con la superficie homónima cercana |
 | POI 20060 situado dentro de un recinto BMD 0x56 de nivel 13 | Parque de atracciones o acuático con nombre y posición del catálogo BMW | Noria, nombre compartido con sus referencias cercanas y ficha local |
 | POI 21090 con denominación explícita de playa, cala o mirador | Puntos costeros y panorámicos de la categoría de interés general | Sombrilla o prismáticos con rótulo y ficha propios |
@@ -5457,3 +5458,51 @@ Pasaron 932 pruebas con
 y la sintaxis y carga del módulo en Node 8.16.2. La regresión del
 lector comprueba que la ruta de carga del cuadro sigue separada. Queda
 medir el efecto de lectura y dibujo en el catálogo activo de la MGU.
+
+### Áreas de descanso y de servicio en el mapa principal
+
+El código 11020 de NHE19EI9 incluye instalaciones con servicios, zonas de
+descanso y puntos que solo tienen el nombre del área. Todos se dibujaban
+con el mismo icono de descanso y la ficha repetía esa categoría. En la
+muestra BMW hay 34 puntos repartidos en 24 teselas de nivel 13. El máximo
+observado es de tres por tesela. En 24 puntos el catálogo relaciona el área
+con una gasolinera, un cargador o un restaurante mediante una relación
+padre → hijo de tipo 0 y categorías 12000, 13000 o 19030. El sentido de la
+relación se contrastó con los nombres y los registros de acceso. El informe
+de concesiones identifica San Antonio y La Safor como áreas de servicio de
+la AP-7. [Ministerio de Transportes](https://publicaciones.transportes.gob.es/downloadcustom/sample/1388#page=64).
+
+El lector anuncia el vínculo con el bit 30 del código y conserva el
+tamaño del registro. El bit 31 sigue reservado al acceso de una salida.
+El lector extrae hasta ocho puntos 11020 por tesela y usa el nombre si el
+miembro carece de tabla de relaciones. Las áreas cuyo nombre identifica
+el descanso mantienen la mesa. Las que BMW denomina área de servicio o
+vincula a un servicio presentan una señal azul S. Las demás conservan un
+símbolo de información y la ficha usa «Área de carretera». El filtro
+«Servicios en carretera» abarca las tres variantes. Cada ficha conserva
+las coordenadas BMW. Un punto de servicio próximo conserva su icono y el
+área puede desplazarse en pantalla con un enlace visual a su anclaje.
+
+Las 34 áreas conservaron el nombre, las coordenadas y su ID. La marca
+binaria coincidió con las 24 relaciones verificadas mediante consulta
+independiente. Los 186 registros de otros tipos en esas teselas conservaron
+sus bytes. El ensayo del lector bajo QEMU recuperó cinco áreas y verificó
+cuatro controles: La Plana en ambos márgenes, San Antonio I y el área de
+descanso de Murcia con servicio asociado. El caso de descanso mantiene
+la clasificación explícita del nombre aunque el dato binario indique
+también un servicio. El miembro de prueba con el esquema sin relaciones
+conservó 43 registros.
+
+Se capturaron el mapa y las fichas de La Plana de día y San Antonio de
+noche, con dos puntos distintos en cada caso. En el acercamiento 3D de
+Murcia el surtidor tapaba el icono del área de descanso. Con el ajuste
+los dos iconos son visibles y la ficha se abre desde el de descanso.
+Las capturas areas-carretera-*.png se guardaron en la carpeta local
+de previsualización. El binario x86-64 se compiló con LLVM 19.0.1
+y avisos como errores. Usa /lib/ld-linux-x86-64.so.2, libc y libm,
+con GLIBC máxima 2.14. SHA-256
+09b92b04d74e4f47ae3444b3952e16541cff2a241c6ebca4a3aa01772edb40b9.
+
+Pasaron 938 pruebas del simulador, la comprobación de carga con Node
+8.16.2 y la regresión del solape con el surtidor. Queda la revisión de
+la presentación y el toque en la MGU.

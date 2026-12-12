@@ -298,7 +298,7 @@ static sqlite3_int64 poi_morton(int32_t east, int32_t north) {
 
 static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 high, size_t *written) {
     if (sqlite3_bind_int64(rows, 1, low) != SQLITE_OK || sqlite3_bind_int64(rows, 2, high) != SQLITE_OK) return 0;
-    const int has_link_column = sqlite3_column_count(rows) == 5;
+    const int has_detail_column = sqlite3_column_count(rows) == 5;
     int rc;
     while ((rc = sqlite3_step(rows)) == SQLITE_ROW) {
         sqlite3_int64 id = sqlite3_column_int64(rows, 0);
@@ -307,15 +307,18 @@ static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 h
         int size = sqlite3_column_bytes(rows, 3);
         if (id <= 0 || id > UINT32_MAX || !name || size < 1 || size > 200) continue;
         uint32_t category = (uint32_t)sqlite3_column_int(rows, 1);
-        uint64_t access = has_link_column ? (uint64_t)sqlite3_column_int64(rows, 4) : 0;
+        uint64_t detail = has_detail_column ? (uint64_t)sqlite3_column_int64(rows, 4) : 0;
         unsigned char payload[20];
         size_t bytes = 12;
-        if (access) {
+        if (category == 219 && detail) {
             // The high bit marks the two routing IDs that precede the exit name.
             category |= UINT32_C(0x80000000);
-            put32(payload + 12, (uint32_t)(access >> 16));
-            put32(payload + 16, (uint32_t)(access & UINT32_C(0xffff)));
+            put32(payload + 12, (uint32_t)(detail >> 16));
+            put32(payload + 16, (uint32_t)(detail & UINT32_C(0xffff)));
             bytes = sizeof(payload);
+        } else if (category == 11020 && detail == 1) {
+            // A type-0 child POI confirms a service. The record length stays the same.
+            category |= UINT32_C(0x40000000);
         }
         put32(payload, category);
         put32(payload + 4, morton_axis(coordinate));
@@ -334,6 +337,7 @@ static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 h
 #define POI_CELL "FROM poiTable p WHERE mortonCode BETWEEN ?1 AND ?2 "
 #define POI_BY_CELL POI_COLUMNS POI_CELL
 #define POI_EXITS "AND catId=219 ORDER BY mortonCode,poiId LIMIT 12"
+#define POI_REST_AREAS "AND catId=11020 ORDER BY mortonCode,poiId LIMIT 8"
 #define POI_LOCAL_RAIL "AND catId=14050 "
 #define POI_RAIL_BUDGET "ORDER BY mortonCode,poiId LIMIT 32"
 
@@ -341,7 +345,11 @@ static int read_pois(sqlite3 *db, int count, char **args) {
     // Keep the existing selection order for the other categories.
     const char *sql = "SELECT * FROM (" POI_BY_CELL
         "AND catId IN (11020,11030,11040,12000,13000,14010,14030,14050,14060,14080,15030,16020,"
-        "20020,20040,20050,20070,21060,21070,21090) ORDER BY mortonCode LIMIT 128) WHERE catId<>14050";
+        "20020,20040,20050,20070,21060,21070,21090) ORDER BY mortonCode LIMIT 128) WHERE catId NOT IN (11020,14050)";
+    const char *areas_sql = POI_COLUMNS
+        ", EXISTS(SELECT 1 FROM poiRelationTable r JOIN poiTable child ON child.poiId=r.childPoiId "
+        "AND child.catId IN (12000,13000,19030) WHERE r.parentPoiId=p.poiId AND r.relationType=0 "
+        "AND r.childPoiId<>p.poiId) " POI_CELL POI_REST_AREAS;
     // In this product 17020 includes individual shops and entrances. Only a
     // parent record represents the commercial site for the overview.
     const char *commercial_sql = POI_BY_CELL
@@ -375,7 +383,7 @@ static int read_pois(sqlite3 *db, int count, char **args) {
         "WHERE a.poiId=p.poiId AND tileId BETWEEN 536870912 AND 1073741823 AND linkId BETWEEN 0 AND 32767) "
         POI_CELL POI_EXITS;
     sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL, *outdoors = NULL;
-    sqlite3_stmt *culture = NULL, *exhibitions = NULL, *town_halls = NULL, *activity = NULL, *rail = NULL, *exits = NULL;
+    sqlite3_stmt *culture = NULL, *exhibitions = NULL, *town_halls = NULL, *activity = NULL, *rail = NULL, *exits = NULL, *areas = NULL;
     int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, outdoors_sql, -1, &outdoors, NULL) == SQLITE_OK &&
@@ -383,6 +391,11 @@ static int read_pois(sqlite3 *db, int count, char **args) {
         sqlite3_prepare_v2(db, exhibitions_sql, -1, &exhibitions, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, town_halls_sql, -1, &town_halls, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, activity_sql, -1, &activity, NULL) == SQLITE_OK;
+    if (ok && sqlite3_prepare_v2(db, areas_sql, -1, &areas, NULL) != SQLITE_OK) {
+        sqlite3_finalize(areas);
+        areas = NULL;
+        ok = sqlite3_prepare_v2(db, POI_BY_CELL POI_REST_AREAS, -1, &areas, NULL) == SQLITE_OK;
+    }
     if (ok && sqlite3_prepare_v2(db, rail_sql, -1, &rail, NULL) != SQLITE_OK) {
         sqlite3_finalize(rail);
         rail = NULL;
@@ -413,6 +426,7 @@ static int read_pois(sqlite3 *db, int count, char **args) {
             (!commercial || write_poi_cell(commercial, low, high, &written)) &&
             write_poi_cell(leisure, low, high, &written) &&
             write_poi_cell(exits, low, high, &written) &&
+            write_poi_cell(areas, low, high, &written) &&
             write_poi_cell(culture, low, high, &written) &&
             write_poi_cell(exhibitions, low, high, &written) &&
             write_poi_cell(rail, low, high, &written) &&
@@ -421,6 +435,7 @@ static int read_pois(sqlite3 *db, int count, char **args) {
             write_poi_cell(activity, low, high, &written);
     }
     sqlite3_finalize(exits);
+    sqlite3_finalize(areas);
     sqlite3_finalize(culture);
     sqlite3_finalize(exhibitions);
     sqlite3_finalize(town_halls);
@@ -434,6 +449,7 @@ static int read_pois(sqlite3 *db, int count, char **args) {
 }
 #undef POI_BY_CELL
 #undef POI_EXITS
+#undef POI_REST_AREAS
 #undef POI_LOCAL_RAIL
 #undef POI_RAIL_BUDGET
 #undef POI_CELL

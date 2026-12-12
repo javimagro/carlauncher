@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · áreas de servicio y de descanso
+
+- El catálogo BMW aporta el nombre y, en parte de las áreas de carretera, la relación con un servicio. La vista los usa para distinguir señal de servicio, descanso e información genérica. Se conservan ambos márgenes cuando BMW aporta dos puntos. El ensayo cubre 34 puntos BMW, capturas diurna y nocturna, toque en el simulador y lector ELF en QEMU. Pasaron 938 pruebas. Queda comprobar la presentación en la unidad. [Datos y verificación](MAP_RENDERING_QUALITY_TRACKER.md#áreas-de-descanso-y-de-servicio-en-el-mapa-principal).
+
 ## Mapa principal · empalmes de puentes que cambian de clase
 
 - Se identificaron nueve extremos donde la misma vía BMW cambia de clase al salir del puente. El mapa enlaza esa continuación si la referencia, la coordenada y el ángulo coinciden y el empalme es único. Se verificaron los recortes de la Ma-19, V-31 y A-3 en día y noche. Queda la revisión en la MGU. [Censo y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#empalmes-de-puente-con-cambio-de-clase).

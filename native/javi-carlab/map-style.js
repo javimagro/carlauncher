@@ -140,7 +140,6 @@ function poiVisible(category, preferences) {
 }
 
 const localPoiStyles = {
-    11020: { type: 'poi', glyph: 'rest-area', label: 'Área de descanso', min: 14.8, priority: 76 },
     11030: { type: 'parking', glyph: 'parking', label: 'Aparcamiento', min: 16.3, priority: 72 },
     11040: { type: 'parking', filter: 'parking-covered', glyph: 'parking', label: 'Aparcamiento cubierto', min: 16.1, priority: 73 },
     12000: { type: 'fuel', glyph: 'fuel', label: 'Gasolinera', min: 15.1, priority: 79 },
@@ -175,6 +174,9 @@ const maritimePoiStyles = {
     harbor: { type: 'poi', glyph: 'harbor', label: 'Puerto o marina', min: 15.5, priority: 72 },
     'nautical-club': { type: 'poi', filter: 'nautical-club', glyph: 'harbor', label: 'Club náutico', min: 16.35, priority: 59 }
 };
+const roadsidePoi = { type: 'poi', filter: 'rest-area', glyph: 'info', label: 'Área de carretera', min: 15.15, priority: 75 };
+const restAreaPoi = Object.assign({}, roadsidePoi, { glyph: 'rest-area', label: 'Área de descanso', min: 14.8, priority: 76 });
+const serviceAreaPoi = Object.assign({}, roadsidePoi, { glyph: 'service-area', label: 'Área de servicio', min: 14.8, priority: 83 });
 const exitPoi = { type: 'poi', glyph: 'motorway-exit', label: 'Salida de autovía', min: 14.8, priority: 85 };
 const unnamedExitPoi = Object.assign({}, exitPoi, { min: 16.25, priority: 62 });
 const metroPoi = Object.assign({}, localPoiStyles[14050], { glyph: 'metro', label: 'Parada de metro o tranvía' });
@@ -188,6 +190,8 @@ const outdoorPoiStyles = {
 const industrialPoi = { type: 'poi', filter: 'poi', glyph: 'industry', label: 'Polígono industrial', min: 16.25, priority: 52 };
 const businessPoi = Object.assign({}, industrialPoi, { label: 'Parque empresarial' });
 function localPoiStyle(point) {
+    if (point.category === 11020) return point.roadside === 'service' ? serviceAreaPoi :
+        point.roadside === 'rest' ? restAreaPoi : roadsidePoi;
     if (point.category === 219 && typeof point.exitNumber === 'string') return point.exitNumber ? exitPoi : unnamedExitPoi;
     if (point.category === 20030) return outdoorPoiStyles[point.outdoor];
     if (point.category === 15020) return point.activity === 'industry' ? industrialPoi :
@@ -213,7 +217,7 @@ const localPoiColors = {
     beach: ['#216775', '#9CDCE7'], viewpoint: ['#684C80', '#D6BCEB'],
     harbor: ['#285F83', '#91CDEF'], 'water-sport': ['#216775', '#9CDCE7'],
     park: ['#245D45', '#A4D8B6'], 'amusement-park': ['#465B35', '#C6D9A7'],
-    'motorway-exit': ['#275487', '#9DC9F2'], common: ['#42576C', '#B9CCDB']
+    'motorway-exit': ['#275487', '#9DC9F2'], 'service-area': ['#235C79', '#9ACEE7'], common: ['#42576C', '#B9CCDB']
 };
 function localPoiColor(glyph, dark) {
     const group = /^(rail-station|metro|bus-station|airport|ferry)$/.test(glyph) ? 'transport' : glyph;

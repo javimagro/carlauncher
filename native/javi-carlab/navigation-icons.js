@@ -121,6 +121,9 @@ function icon(cv, name, x, y, ink, surface, scale) {
         cv.arc(x, y - 3 * scale, 9.5 * scale, 11.5 * scale, 0, 360, ink);
         path([[-8, -3], [8, -3]]); path([[0, -12], [0, 6]]);
         path([[-7, 13], [0, -3], [7, 13]]); path([[-10, 13], [10, 13]]);
+    } else if (name === 'service-area') {
+        cv.strokeRoundRect(x - 13 * scale, y - 12 * scale, 26 * scale, 24 * scale, 4 * scale, 2 * scale, ink);
+        path([[5, -6], [-3, -6], [-5, -4], [-5, -1], [4, 1], [5, 3], [5, 5], [3, 6], [-5, 6]], 2.8);
     } else if (name === 'rest-area') {
         path([[-14, 4], [14, 4]]); path([[-9, -5], [9, -5]]);
         path([[-4, -5], [-11, 12]]); path([[4, -5], [11, 12]]);
