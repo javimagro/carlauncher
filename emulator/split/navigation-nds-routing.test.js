@@ -99,7 +99,7 @@ test('a failed Routing member refresh retains its last geometry and completes th
     broken[14] = 3;
     let at = 0, attempts = 0;
     const read = createSource({ root, now: () => at, exec: (_, args, options, done) => {
-        if (args[0] === 'index') return done(null, index);
+        if (args[0] === 'map-index') return done(null, index);
         if (args[0] === 'map-tiles') return done(null, Buffer.alloc(0));
         assert.equal(args[0], 'routing-with-levels');
         attempts++;

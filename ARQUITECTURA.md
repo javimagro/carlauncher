@@ -406,6 +406,11 @@ Un miembro que falla o devuelve una tesela dañada se reintenta a los cinco
 segundos. Los miembros válidos se reutilizan hasta que cambie el producto
 o se expulsen de la caché. El cliente distingue una lectura incompleta de
 una ventana que confirma la ausencia de geometría complementaria.
+El auxiliar del mapa principal carga las coberturas del catálogo europeo
+por nivel. El lector resuelve los miembros una vez por región y agrupa la
+salida por archivo dentro del límite de 8 MiB del transporte. El auxiliar
+reutiliza esa selección por producto y vuelve a delimitar la ventana en
+cada consulta. El cuadro mantiene su lectura de catálogo independiente.
 Una respuesta posterior resuelve los identificadores BMW de nombre y escudo
 del callejero adicional a través de la caché regional de textos. Cuando el
 enlace pertenece a otra tesela del mismo miembro, se consulta su bloque de

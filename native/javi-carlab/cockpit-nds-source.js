@@ -29,15 +29,21 @@ function product(root) {
 }
 
 function readIndex(buffer, dir) {
-    const rows = [];
+    const rows = [], paths = new Map();
+    let member;
     for (const line of buffer.toString('utf8').trim().split('\n')) {
-        const [l, id, w, h, uri] = line.split('\t');
+        if (line[0] === '@') { member = line.slice(1); continue; }
+        const [l, id, w, h, uri = member] = line.split('\t');
         const level = Number(l), key = Number(id), width = Number(w), height = Number(h);
-        const file = /^(?:file:)?(?:ME__\/)?(E[0-9A-Z]{2}\/NHE[0-9A-Z]{5}\.NDS)$/.exec(uri || '');
+        if (!paths.has(uri)) {
+            const valid = /^(?:file:)?(?:ME__\/)?(E[0-9A-Z]{2}\/NHE[0-9A-Z]{5}\.NDS)$/.exec(uri || '');
+            paths.set(uri, valid && path.join(dir, valid[1]));
+        }
+        const file = paths.get(uri);
         if (!levels.includes(level) || !Number.isInteger(key) || !file ||
             !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) continue;
         const tile = tileOrigin(key);
-        if (tile.level === level) rows.push({ tile, width, height, file: path.join(dir, file[1]) });
+        if (tile.level === level) rows.push({ tile, width, height, file });
     }
     if (!rows.length) throw Error('NDS tile index');
     return rows;
@@ -50,7 +56,8 @@ function memberRequests(keys, index, useParentIndex) {
         if (!matches) {
             const { level, x, y } = tileOrigin(key), wrap = Math.pow(2, level + 1);
             matches = [];
-            for (const { tile, width, height, file } of index) {
+            const rows = index instanceof Map ? index.get(level) || [] : index;
+            for (const { tile, width, height, file } of rows) {
                 if (level === tile.level && y >= tile.y && y < tile.y + height &&
                     (x - tile.x + wrap) % wrap < width) matches.push(file);
             }
@@ -214,12 +221,22 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                 cache.clear(); cachedPoints = 0;
             clearRouting();
         }
-        if (!catalog || at >= nextCheck) {
+        if (!catalog || catalog.mainMap !== windowedRoads || at >= nextCheck) {
             const info = product(root);
-            if (!catalog || catalog.version !== info.version) {
+            if (!catalog || catalog.mainMap !== windowedRoads || catalog.version !== info.version) {
                 clearRouting();
-                const rows = readIndex(await run(['index', info.file]), info.dir);
-                catalog = { version: info.version, dir: info.dir, rows, members: new Map(rows.map(row => [path.basename(row.file), row.file])) };
+                const result = await run([windowedRoads ? 'map-index' : 'index', info.file]);
+                const rows = readIndex(result, info.dir), byLevel = new Map(), members = new Map();
+                for (const row of rows) {
+                    members.set(path.basename(row.file), row.file);
+                    if (windowedRoads) {
+                        const level = row.tile.level;
+                        if (!byLevel.has(level)) byLevel.set(level, []);
+                        byLevel.get(level).push(row);
+                    }
+                }
+                catalog = { version: info.version, dir: info.dir, mainMap: windowedRoads,
+                    rows: windowedRoads ? byLevel : rows, members };
                 cache.clear();
                 cachedPoints = 0;
             }

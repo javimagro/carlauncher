@@ -653,6 +653,40 @@ test('main terrain recovers classes omitted by the worker budget and keeps them 
     assert.equal(complete.find(mesh => mesh.kind === 'protected').points.length, protectedArea.points.length);
 });
 
+test('the main map loads late regions from the compact index and keeps the separate cockpit reader', async t => {
+    const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
+    const { tmpdir } = require('node:os');
+    const { join, basename } = require('node:path');
+    const root = await mkdtemp(join(tmpdir(), 'bmw-map-index-'));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    const product = join(root, 'AMD_TEST'), dir = join(product, 'ME__');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(product, 'ROOT.NDS'), '');
+    await writeFile(join(dir, '0ME__TEST.NDS'), '');
+    const rows = [];
+    for (let x = 0; x < 8200; x++) rows.push(`15\t${tileId(15, x, 6600)}\t1\t1`);
+    const early = rows.join('\n'), local = tileId(13, -169, 1839), nearby = tileId(13, -168, 1839);
+    const index = Buffer.from(`@file:ME__/E11/NHE11EI9.NDS\n${early}\n` +
+        `@file:E17/NHE17EI9.NDS\n13\t${local}\t2\t1\n` +
+        `@file:EZ_/OMEZ_EI9.NDS\n13\t${local}\t1\t1\n`);
+    const commands = [];
+    const read = createSource({ root, exec: (_, args, options, done) => {
+        commands.push([args[0], basename(args[1]), args.slice(2)]);
+        if (args[0] === 'map-index') return done(null, index);
+        if (args[0] === 'index') return done(null, Buffer.from(`13\t${local}\t1\t1\tE11/NHE11EI9.NDS\n`));
+        if (args[0] === 'map-tiles' || args[0] === 'tiles') return done(null, Buffer.alloc(0));
+        assert.fail('unexpected NDS operation ' + args[0]);
+    } });
+    await read([local], { viewRoads: true });
+    await read([nearby], { viewRoads: true });
+    await read([local]);
+    assert.deepEqual(commands, [
+        ['map-index', '0ME__TEST.NDS', []], ['map-tiles', 'NHE17EI9.NDS', [String(local)]],
+        ['map-tiles', 'NHE17EI9.NDS', [String(nearby)]], ['index', '0ME__TEST.NDS', []],
+        ['tiles', 'NHE11EI9.NDS', [String(local)]]
+    ]);
+});
+
 test('the main map keeps complete tiles from a stopped reader and retries only the unfinished one', async t => {
     const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
     const { tmpdir } = require('node:os');
@@ -674,7 +708,7 @@ test('the main map keeps complete tiles from a stopped reader and retries only t
         return Buffer.concat([header, mesh]);
     }
     const read = createSource({ root, exec: (_, args, options, done) => {
-        if (args[0] === 'index') return done(null, index);
+        if (args[0] === 'map-index') return done(null, index);
         assert.equal(args[0], 'map-tiles');
         const tiles = args.slice(2).map(Number);
         requests.push(tiles);
@@ -710,7 +744,7 @@ test('an unreadable BMD line group is retried instead of being cached as empty',
     const valid = Buffer.from([0x40, 0, 0, 0, 5, 0, 0]);
     let calls = 0;
     const read = createSource({ root, exec: (_, args, options, done) => {
-        if (args[0] === 'index') return done(null, index);
+        if (args[0] === 'map-index') return done(null, index);
         assert.equal(args[0], 'map-tiles');
         calls++;
         const body = calls === 1 ? valid.subarray(0, -1) : valid;
@@ -755,7 +789,7 @@ test('a malformed BMD terrain member remains retryable alongside usable terrain 
     }
     let recover = false, calls = 0;
     const read = createSource({ root, exec: (_, args, options, done) => {
-        if (args[0] === 'index') return done(null, index);
+        if (args[0] === 'map-index' || args[0] === 'index') return done(null, index);
         if (args[0] === 'tiles') return done(null, Buffer.alloc(0));
         assert.equal(args[0], 'map-tiles');
         calls++;

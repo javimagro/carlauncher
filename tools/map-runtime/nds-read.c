@@ -130,22 +130,45 @@ failed:
     return SQLITE_CANTOPEN;
 }
 
-static int read_index(sqlite3 *db) {
-    const char *sql =
-        "SELECT DISTINCT c.levelNumber,c.southWestTileId,c.numColumns,c.numRows,coalesce(v.uri,u.uri) "
-        "FROM tileContentIndexTable c JOIN urBuildingBlockVersionTable u "
-        "USING(updateRegionId,updateAreaId,buildingBlockId) JOIN bBlockCompVersionTable v "
+#define INDEX_QUERY \
+    "SELECT DISTINCT c.levelNumber,c.southWestTileId,c.numColumns,c.numRows,coalesce(v.uri,u.uri) " \
+    "FROM tileContentIndexTable c JOIN urBuildingBlockVersionTable u " \
+    "USING(updateRegionId,updateAreaId,buildingBlockId) JOIN bBlockCompVersionTable v " \
+    "USING(updateRegionId,updateAreaId,buildingBlockId) " \
+    "WHERE c.levelNumber IN (7,9,11,13,15) AND c.updateAreaId=-1 AND c.buildingBlockId=1 " \
+    "AND v.tableName='bmdTileTable' COLLATE NOCASE"
+
+static int read_index(sqlite3 *db, int main_map) {
+    // Resolve each member once. Joining the member tables after the tile scan
+    // repeats that work for every detail rectangle in a continental product.
+    const char *map_sql = "WITH members AS MATERIALIZED ("
+        "SELECT updateRegionId,updateAreaId,buildingBlockId,coalesce(v.uri,u.uri) AS uri "
+        "FROM urBuildingBlockVersionTable u JOIN bBlockCompVersionTable v "
         "USING(updateRegionId,updateAreaId,buildingBlockId) "
-        "WHERE c.levelNumber IN (7,9,11,13,15) AND c.updateAreaId=-1 AND c.buildingBlockId=1 "
-        "AND v.tableName='bmdTileTable' COLLATE NOCASE LIMIT 8192";
+        "WHERE u.updateAreaId=-1 AND u.buildingBlockId=1 AND v.tableName='bmdTileTable' COLLATE NOCASE) "
+        "SELECT DISTINCT c.levelNumber,c.southWestTileId,c.numColumns,c.numRows,members.uri "
+        "FROM tileContentIndexTable c JOIN members USING(updateRegionId,updateAreaId,buildingBlockId) "
+        "WHERE c.levelNumber IN (7,9,11,13,15)";
+    const char *sql = main_map ? map_sql : INDEX_QUERY " LIMIT 8192";
     sqlite3_stmt *rows = NULL;
     int ok = sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK;
     int rc = SQLITE_ERROR;
+    size_t written = 0;
+    char member[161] = "";
     if (ok) while ((rc = sqlite3_step(rows)) == SQLITE_ROW) {
         const char *uri = (const char *)sqlite3_column_text(rows, 4);
-        if (!uri || strpbrk(uri, "\t\r\n") || strlen(uri) > 160) continue;
-        if (printf("%d\t%d\t%d\t%d\t%s\n", sqlite3_column_int(rows, 0), sqlite3_column_int(rows, 1),
-                   sqlite3_column_int(rows, 2), sqlite3_column_int(rows, 3), uri) < 0) break;
+        if (!uri || !*uri || strpbrk(uri, "\t\r\n") || strlen(uri) >= sizeof(member)) continue;
+        if (main_map && strcmp(member, uri)) {
+            strcpy(member, uri);
+            int header = printf("@%s\n", member);
+            if (header < 0) break;
+            written += (size_t)header;
+        }
+        int bytes = printf("%d\t%d\t%d\t%d%s%s\n", sqlite3_column_int(rows, 0), sqlite3_column_int(rows, 1),
+                           sqlite3_column_int(rows, 2), sqlite3_column_int(rows, 3), main_map ? "" : "\t", main_map ? "" : uri);
+        if (bytes < 0) break;
+        written += (size_t)bytes;
+        if (written > MAX_BYTES) break;
     }
     sqlite3_finalize(rows);
     return ok && rc == SQLITE_DONE;
@@ -519,7 +542,8 @@ int main(int argc, char **argv) {
     int ok = sqlite3_exec(db, "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA cache_size=-4096;",
                           NULL, NULL, NULL) == SQLITE_OK;
     if (ok) {
-        if (argc == 3 && !strcmp(argv[1], "index")) ok = read_index(db);
+        if (argc == 3 && !strcmp(argv[1], "index")) ok = read_index(db, 0);
+        else if (argc == 3 && !strcmp(argv[1], "map-index")) ok = read_index(db, 1);
         else if (!strcmp(argv[1], "tiles")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT ndsData FROM bmdTileTable WHERE id=?1", 1);
         else if (!strcmp(argv[1], "map-tiles")) ok = read_blobs(db, argc - 3, argv + 3,

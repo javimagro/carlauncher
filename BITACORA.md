@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · índice cartográfico europeo
+
+- El lector limitaba el catálogo a 8.192 entradas. El mapa principal carga el índice completo por nivel en el auxiliar. Una muestra reconstruida con 87.248 entradas BMW recuperó las regiones de Roma, Praga y Varsovia y conservó las coberturas de control. El cuadro conserva la lectura anterior. Pasaron 944 pruebas, la carga con Node 8.16.2 y la ejecución del lector Linux en QEMU. El catálogo identifica el miembro de detalle de Madrid, Pedrezuela, Colmenar Viejo y la A-1, que sigue incompleto en el PC. [Datos, mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#índice-europeo-del-mapa-principal).
+
 ## Mapa principal · campos de golf y recintos deportivos
 
 - El cotejo E19 separa las superficies `0x59` de los recintos deportivos `0x54`. El mapa principal pinta el golf con un verde propio y un pin de bandera. Se comprobó en El Saler, Oliva Nova y Xàbia, de día y de noche. Mestalla coincide píxel a píxel y el decodificador del cuadro conserva su clasificación anterior. Pasaron 943 pruebas y la carga con Node 8.16.2. Queda la revisión en la MGU. [Datos y comparativas](MAP_RENDERING_QUALITY_TRACKER.md#campos-de-golf-y-recintos-deportivos).

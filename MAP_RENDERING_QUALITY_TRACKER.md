@@ -5856,3 +5856,39 @@ muestra E19 carece de esas teselas y el índice del ZIP incompleto
 falla su CRC. Quedan por validar esas cuatro zonas con cobertura
 BMW íntegra, la comparación equivalente con AA y BMW, y la cadencia
 de presentación en la unidad.
+
+
+### Índice europeo del mapa principal
+
+El primer fragmento de 8 MiB del ZIP, cotejado con el SHA-1 del
+manifiesto de fragmentos original, permite leer parte de las páginas
+del catálogo europeo `ME__/0ME__EI9.NDS`. La extracción encontró
+87.248 filas distintas para los niveles 7, 9, 11, 13 y 15. La página
+inicial de SQLite queda fuera de lo recuperado. Las filas se probaron
+en un catálogo de ensayo con esquema reducido e integridad SQLite
+comprobada. El resto de datos del producto sigue siendo parcial.
+
+| Comparación en el PC | Lectura anterior | Mapa principal |
+| --- | ---: | ---: |
+| Filas del lector en el catálogo de ensayo | 8.192 | 87.248 |
+| Miembros NHE seleccionables | 50 | 115 |
+| Roma, Praga y Varsovia | Fuera de las filas devueltas | Miembros B3, 81 y 83 |
+
+El lector completo produjo 1.641.157 bytes con el protocolo agrupado.
+La consulta materializada tardó unos 196 ms en el lector del PC. El
+auxiliar seleccionó 80 ventanas repetidas de 64 teselas en una media
+de 3,80 ms por ventana con Node 8.16.2. La memoria y la cadencia en
+la MGU quedan pendientes. El límite de respuesta sigue en 8 MiB.
+El lector Linux x86-64 se compiló con el NDK 28.2, requiere hasta
+GLIBC 2.14 y reprodujo en QEMU las 8.192 entradas del cuadro y las
+87.248 del mapa principal. Pasaron las 944 pruebas del emulador.
+Las capturas de El Saler de día, Oliva Nova, Xàbia y Mestalla
+coincidieron. El Saler nocturno difirió en un único recuadro de 68 × 21.
+
+El catálogo de ensayo conserva el miembro de detalle de Madrid,
+Pedrezuela, Colmenar Viejo y la A-1 en ambas lecturas.
+La selección al nivel 13 incluye `E17/NHE17EI9.NDS`. Hay dos de
+sus once fragmentos verificados en las copias disponibles y ambos
+siguen siendo insuficientes para extraer las teselas de esas zonas.
+La validación visual requiere el miembro íntegro o capturas equivalentes
+del i4.
