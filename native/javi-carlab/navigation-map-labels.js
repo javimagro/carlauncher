@@ -696,7 +696,7 @@ function createMapLabels() {
         const parks = [], harbors = [], activities = [];
         for (const { marker } of pois) {
             if ((marker.glyph === 'amusement-park' || marker.glyph === 'park') && marker.name)
-                parks.push({ id: marker.id, name: amusementParkName(marker.name), marker });
+                parks.push({ id: marker.outdoorSite || marker.id, name: amusementParkName(marker.name), marker });
             if (marker.glyph === 'harbor' && marker.name)
                 harbors.push({ id: marker.id, name: harborName(marker.name), marker });
             if (marker.glyph === 'industry' && marker.name) {
@@ -784,12 +784,13 @@ function createMapLabels() {
             const facility = !marker.secondaryAccess && (marker.glyph === 'airport' || marker.glyph === 'hospital');
             const namedSite = marker.scenic || marker.maritime || park || industry || facility ||
                 marker.glyph === 'castle' || marker.glyph === 'golf';
-            const id = 'poi:' + marker.id;
+            const siteId = marker.outdoorSite || marker.id;
+            const id = 'poi:' + siteId;
             const opacity = labelOpacity(id, zoom, namedSite ? 15.65 : 16) * (marker.opacity === undefined ? 1 : marker.opacity);
             if (!priority || !opacity || !inside(x, y, 0)) continue;
             const site = marker.glyph === 'amusement-park' || marker.glyph === 'harbor';
             const namePriority = (marker.priority ? marker.priority * .54 + 14 : priority) - (marker.secondaryAccess ? 8 : 0);
-            const titleGroup = site || park || industry ? marker.id :
+            const titleGroup = site || park || industry ? siteId :
                 marker.kind === 'parking' || marker.kind === 'poi' ? nearbySite(marker) : undefined;
             const text = marker.mapLabel || marker.name;
             candidates.push({ id, text, opacity, priority: site ? 74 : namePriority,

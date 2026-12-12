@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · puntos repetidos de un mismo parque
+
+- El mapa conserva un solo pin por parque cuando BMW vincula los puntos con el mismo nombre. En el Parc Kristian Krekovic pasa de tres pines a uno y conserva un anclaje alternativo en el acercamiento. Se cotejaron 36 vínculos y 6.985 registros de 493 celdas. La lectura del binario instalado se verificó en QEMU Linux. [Datos, capturas y límites](MAP_RENDERING_QUALITY_TRACKER.md#agrupación-de-puntos-del-mismo-parque).
+
 ## Mapa principal · accesos a recintos comerciales
 
 - El lector distingue los accesos con nombre explícito y vínculo BMW al titular de un recinto. En Bonaire recupera cinco, conserva el recinto en la vista general y muestra las entradas al acercar. El cotejo de 363 celdas conservó los 7.416 registros anteriores. El binario instalado se ejecutó en Linux bajo QEMU con la muestra real. [Datos, renderizado y límites](MAP_RENDERING_QUALITY_TRACKER.md#accesos-con-nombre-propio).

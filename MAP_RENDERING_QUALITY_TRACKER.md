@@ -5159,6 +5159,45 @@ Se cotejaron el total por celda, el identificador de cada lugar de referencia
 y la huella de los registros anteriores. Los módulos instalados modificados
 pasaron sintaxis y carga en Node 8.16.2.
 
+#### Agrupación de puntos del mismo parque
+
+En `NHE19EI9`, la categoría `20030` aporta 36 vínculos de tipo 0
+hacia 16 titulares. Ambos extremos tienen la misma categoría y el
+mismo nombre principal exacto. Los puntos pueden distar kilómetros,
+como en Sierra Espuña. El nombre por sí solo no identifica un grupo.
+Se reconocen las denominaciones «P. Reg.» y «Antiguos Jardines» que
+aparecen en el miembro. Quedan fuera de esta clasificación los nombres
+ambiguos cuya categoría visual carece de confirmación, aunque haya
+una relación entre sus puntos. [Parques regionales de Murcia](https://murcianatural.carm.es/web/guest/parques-regionales).
+
+El nuevo comando `map-pois-with-site-relations` añade el identificador
+del titular a cada punto alternativo que cumple esos requisitos. Una
+comparación del lector sobre 493 celdas encontró los 36 vínculos.
+Al retirar el campo nuevo y su flag, coincidieron los 6.985 registros
+anteriores byte a byte y en el mismo orden. El comando anterior se
+cotejó por separado. El binario x86-64
+SHA-256 `347afbcca21315681fb12c8f13e8c5986001480751d999d5fb4929b9bbc04a2f`
+se compiló con `-Wall -Wextra -Werror` contra GLIBC 2.27 y requiere
+símbolos hasta GLIBC 2.14. En QEMU Linux leyó el titular de Krekovic,
+sus cinco puntos vinculados y dos referencias costeras sin vínculo.
+
+El titular se presenta primero. Si queda fuera del encuadre, lo
+cubre un panel o colisiona, se prueba un punto alternativo dentro
+de la vista. El nombre comparte identidad durante la transición y
+el toque utiliza la posición del punto presentado. Los parques
+homónimos que carecen de vínculo siguen siendo independientes.
+
+Con cartografía BMW en el simulador, el Parc Kristian Krekovic pasó
+de tres pines a uno en la panorámica de día. En 60 fotogramas de ese
+encuadre, la media de palabras de órdenes bajó de 32.218 a 30.468.
+Al desplazar la cámara hacia el sur se conservó el punto alternativo
+de noche. Se abrió su ficha por toque y se volvió al mapa. Aparecieron
+los Antiguos Jardines del Real en un encuadre de València. Los cinco
+encuadres de control y de puntos alternativos
+donde ya se mostraba un único resultado coincidieron píxel a píxel.
+Pasaron 967 pruebas y la carga de los módulos cambiados en Node 8.16.2.
+Queda medir la presentación y la cadencia en el i4.
+
 ### Estaciones de metro y Cercanías
 
 En `NHE19EI9` de Europe JOY 2026-4, la categoría BMW 14050 tiene

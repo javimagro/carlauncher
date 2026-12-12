@@ -2880,7 +2880,7 @@ test('BMW facilities group linked accesses in overview and preserve independent 
         screen, commercial), []);
 });
 
-test('main map reads facilities without breaking an installed reader from the previous release', async () => {
+test('main map reads site relations without breaking readers from previous releases', async () => {
     const { createLocalPoiSource } = require('../../native/javi-carlab/navigation-nds-pois');
     const keys = new Map([['member.NDS', [tileId(13, 0, 0)]]]);
     const calls = [];
@@ -2891,16 +2891,18 @@ test('main map reads facilities without breaking an installed reader from the pr
     });
     assert.deepEqual(await read(keys, 'product'), { points: [], incomplete: [] });
     assert.deepEqual(await read(keys, 'product'), { points: [], incomplete: [] });
-    assert.deepEqual(calls, [['map-pois-with-commercial-accesses', 'member.NDS', '0:0'],
+    assert.deepEqual(calls, [['map-pois-with-site-relations', 'member.NDS', '0:0'],
+        ['map-pois-with-commercial-accesses', 'member.NDS', '0:0'],
         ['map-pois-with-facilities', 'member.NDS', '0:0'], ['map-pois', 'member.NDS', '0:0']]);
     const withFacilities = createLocalPoiSource(async ([command]) => {
-        if (command === 'map-pois-with-commercial-accesses') throw Object.assign(new Error('unsupported command'), { code: 1 });
+        if (command === 'map-pois-with-commercial-accesses' || command === 'map-pois-with-site-relations')
+            throw Object.assign(new Error('unsupported command'), { code: 1 });
         assert.equal(command, 'map-pois-with-facilities');
         return Buffer.alloc(0);
     });
     assert.deepEqual(await withFacilities(keys, 'product'), { points: [], incomplete: [] });
     const timedOut = createLocalPoiSource(async ([command]) => {
-        assert.equal(command, 'map-pois-with-commercial-accesses');
+        assert.equal(command, 'map-pois-with-site-relations');
         throw new Error('timeout');
     });
     assert.deepEqual(await timedOut(keys, 'product'), { points: [], incomplete: [tileId(13, 0, 0)] });
@@ -3418,7 +3420,8 @@ test('BMW outdoor records show named parks and reserves without treating beaches
     const { markers } = require('../../native/javi-carlab/navigation-scene');
     const { tileId } = require('../../native/javi-carlab/cockpit-nds-tiles');
     const names = ['Parque de Orriols', 'Parc Natural de la Serra Calderona', 'Jardines de Monforte',
-        'Jardínes y Piscinas Juan Ballester', 'Platja Pobret', 'Parque Industrial', 'Parc Temàtic el Tossal', 'Parque Nac. de Cabrera'];
+        'Jardínes y Piscinas Juan Ballester', 'Platja Pobret', 'Parque Industrial', 'Parc Temàtic el Tossal',
+        'Parque Nac. de Cabrera', 'P. Reg. Calblanque Mnt. Cenizas', 'Antiguos Jardines del Real Valencia'];
     const category = 20030, cell = tileId(13, 0, 0);
     const payload = Buffer.concat(names.map((name, i) => {
         const title = Buffer.from(name), record = Buffer.alloc(20 + title.length);
@@ -3430,15 +3433,49 @@ test('BMW outdoor records show named parks and reserves without treating beaches
     }));
     const outdoors = decodePois(payload, [cell], 'local.NDS').get(cell);
     assert.deepEqual(outdoors.map(point => [point.name, point.outdoor]), [
-        [names[0], 'park'], [names[1], 'reserve'], [names[2], 'garden'], [names[7], 'reserve']
+        [names[0], 'park'], [names[1], 'reserve'], [names[2], 'garden'], [names[7], 'reserve'],
+        [names[8], 'reserve'], [names[9], 'garden']
     ]);
     const nearby = { panel: 'none', camera: { zoom: 17 } };
     assert.deepEqual(markers(nearby, outdoors).map(point => [point.glyph, point.categoryLabel]), [
-        ['park', 'Parque'], ['park', 'Espacio natural protegido'], ['park', 'Jardín'], ['park', 'Espacio natural protegido']
+        ['park', 'Parque'], ['park', 'Espacio natural protegido'], ['park', 'Jardín'], ['park', 'Espacio natural protegido'],
+        ['park', 'Espacio natural protegido'], ['park', 'Jardín']
     ]);
     const farther = { ...nearby, camera: { zoom: 15.4 } };
-    assert.deepEqual(markers(farther, outdoors).map(point => point.name), [names[1], names[7]]);
+    assert.deepEqual(markers(farther, outdoors).map(point => point.name), [names[1], names[7], names[8]]);
     assert.deepEqual(markers({ ...nearby, preferences: { 'poi-park': false } }, outdoors), []);
+});
+
+test('BMW outdoor links show a single selectable anchor even when the primary point is obscured', () => {
+    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { placedMarkers } = require('../../native/javi-carlab/navigation-scene');
+    const packet = (id, parent) => {
+        const title = Buffer.from('Parque de ensayo');
+        const offset = parent ? 24 : 20;
+        const record = Buffer.alloc(offset + title.length);
+        record.writeUInt32LE(id, 0);
+        record.writeUInt32LE(record.length - 8, 4);
+        record.writeUInt32LE(20030 | (parent ? 0x20000000 : 0), 8);
+        if (parent) record.writeUInt32LE(parent, 20);
+        title.copy(record, offset);
+        return record;
+    };
+    const cell = tileId(13, 0, 0);
+    const points = decodePois(Buffer.concat([packet(2, 1), packet(3, 1), packet(1), packet(4)]), [cell], 'local.NDS').get(cell);
+    const [closer, farther, primary, homonym] = points;
+    assert.equal(closer.outdoorSite, primary.id);
+    assert.equal(closer.facilityParent, undefined);
+    assert.equal(homonym.outdoorSite, undefined);
+    const screen = marker => ({ [primary.id]: [320, 160], [closer.id]: [530, 240],
+        [farther.id]: [780, 210], [homonym.id]: [680, 350] })[marker.id];
+    const state = { panel: 'none', camera: { zoom: 18.5 } };
+    const place = (visible, overlays) => placedMarkers(state, screen, visible, overlays).map(point => point.marker);
+    assert.deepEqual(place(points, []).map(marker => marker.id), [primary.id, homonym.id]);
+    assert.deepEqual(place([closer, farther, homonym], []).map(marker => marker.id), [homonym.id, closer.id]);
+    const covered = place(points, [{ x: 265, y: 120, w: 105, h: 90 }]);
+    assert.deepEqual(covered.map(marker => marker.id), [homonym.id, closer.id]);
+    assert.equal(covered[1].action, 'local-poi:' + closer.id);
+    assert.equal(covered[1].secondaryAccess, undefined);
 });
 
 test('each mapped BMW POI group has its own switch and hidden POIs cannot return as duplicate generic pins', () => {

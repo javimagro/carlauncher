@@ -10,7 +10,8 @@ const { containsSurface } = require('./navigation-surface-labels');
 const degrees = 360 / 0x100000000;
 const cellSize = 1 << 18;
 const maxCells = 12;
-const facilityCategories = new Set([11030, 11040, 14010, 16020, 17020]);
+const siteRelationCategories = new Set([11030, 11040, 14010, 16020, 17020, 20030]);
+const poiCommands = ['map-pois-with-site-relations', 'map-pois-with-commercial-accesses', 'map-pois-with-facilities', 'map-pois'];
 
 function scenicKind(name) {
     const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -33,10 +34,10 @@ function isFortification(name) {
 
 function outdoorKind(name) {
     const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    if (/^(?:(?:parque|parc) (?:natural|regional|nacional|reg\.|nac\.)|reserva natural)(?:\s|$)/.test(place)) return 'reserve';
+    if (/^(?:(?:parque|parc|p\.) (?:natural|regional|nacional|reg\.|nac\.)|reserva natural)(?:\s|$)/.test(place)) return 'reserve';
     if (/^(?:parque|parc) (?:industrial|empresarial|comercial|tematic[oa]?|acuatic[oa]?|de atracciones|de bomberos)\b/.test(place)) return;
     if (/^(?:parque|parc)(?:\s|$)/.test(place)) return 'park';
-    if (/^(?:jardin(?:es)?|jardins?) (?:(?:de|del|botanic[oa]?|museo)\b|[ds]['’])/.test(place)) return 'garden';
+    if (/^(?:(?:antiguos|antics) )?(?:jardin(?:es)?|jardins?) (?:(?:de|del|botanic[oa]?|museo)\b|[ds]['’])/.test(place)) return 'garden';
 }
 
 function activityAreaName(name) {
@@ -129,10 +130,10 @@ function decodePois(buffer, keys, member) {
         if (!id || size < 13 || size > 220 || at + size > buffer.length) throw Error('NDS POI record');
         const code = buffer.readUInt32LE(at), category = code & 0x1fffffff;
         const east = buffer.readInt32LE(at + 4), north = buffer.readInt32LE(at + 8);
-        const hasAccess = !!(code & 0x80000000), hasServices = !!(code & 0x40000000), hasFacility = !!(code & 0x20000000);
-        const nameOffset = hasAccess ? 20 : hasFacility ? 16 : 12;
+        const hasAccess = !!(code & 0x80000000), hasServices = !!(code & 0x40000000), hasSite = !!(code & 0x20000000);
+        const nameOffset = hasAccess ? 20 : hasSite ? 16 : 12;
         if (size <= nameOffset || size > nameOffset + 200 || hasAccess && category !== 219 ||
-            hasServices && category !== 11020 || hasFacility && !facilityCategories.has(category))
+            hasServices && category !== 11020 || hasSite && !siteRelationCategories.has(category))
             throw Error('NDS POI record');
         const key = tileId(13, Math.floor(east / cellSize), Math.floor(north / cellSize));
         const cell = cells.get(key);
@@ -159,10 +160,12 @@ function decodePois(buffer, keys, member) {
             const style = localPoiStyle(point);
             if (style) {
                 point.id = member + ':' + id + ':' + style.type;
-                if (hasFacility) {
+                if (hasSite) {
                     const parent = buffer.readUInt32LE(at + 12);
                     if (!parent || parent === id) throw Error('NDS POI facility parent');
-                    point.facilityParent = member + ':' + parent + ':' + style.type;
+                    const site = member + ':' + parent + ':' + style.type;
+                    if (category === 20030) point.outdoorSite = site;
+                    else point.facilityParent = site;
                     if (category === 17020) point.mapLabel = name.replace(/^.*-(?=(?:entrada|puerta|acceso) )/i, '');
                 }
                 cell.push(point);
@@ -210,8 +213,8 @@ function nearestPois(points, centre) {
     const ranked = mergeCulturalAliases(points).map(point => ({ point, score: score(point) }))
         .sort((a, b) => a.score - b.score || (a.point.id < b.point.id ? -1 : 1));
     for (const { point } of ranked) {
-        const linkedSiteAccess = point.facilityParent && point.category !== 11030 && point.category !== 11040;
-        const category = point.scenic ? localPoiStyle(point).glyph : linkedSiteAccess ? -point.category : point.category;
+        const alternate = point.outdoorSite || point.facilityParent && point.category !== 11030 && point.category !== 11040;
+        const category = point.scenic ? localPoiStyle(point).glyph : alternate ? -point.category : point.category;
         const count = byCategory.get(category) || 0;
         if (count >= 12) continue;
         byCategory.set(category, count + 1);
@@ -249,15 +252,15 @@ function createLocalPoiSource(run) {
             let cells;
             try {
                 const args = [file].concat(coordinates);
-                const buffer = await run(['map-pois-with-commercial-accesses'].concat(args)).catch(error => {
-                    // A previous reader returns exit status 1 for an unknown command.
-                    if (error.code !== 1) throw error;
-                    return run(['map-pois-with-facilities'].concat(args)).catch(previous => {
-                        if (previous.code !== 1) throw previous;
-                        return run(['map-pois'].concat(args));
-                    });
-                });
-                cells = decodePois(buffer, missing, member);
+                for (const command of poiCommands) {
+                    try {
+                        cells = decodePois(await run([command].concat(args)), missing, member);
+                        break;
+                    } catch (error) {
+                        // Previous readers return status 1 for an unknown command.
+                        if (error.code !== 1 || command === 'map-pois') throw error;
+                    }
+                }
             }
             catch (_) { /* A read failure leaves these cells eligible for retry. */ }
             if (product !== version) return { points: [], incomplete: [] };

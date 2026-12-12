@@ -199,13 +199,15 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
     const markerScale = navigationMarkerScale(s.orientation);
     let ambient = 0;
     const perGlyph = new Map();
-    const numberedExits = new Set(), visibleFacilities = new Set();
-    const candidates = markers(s, localPois), accesses = candidates.filter(marker => marker.facilityParent);
-    // Let each facility take its place first. If it is outside the viewport or
-    // covered by a panel, the first usable entrance becomes its map marker.
-    const ordered = accesses.length ? candidates.filter(marker => !marker.facilityParent).concat(accesses) : candidates;
+    const numberedExits = new Set(), visibleSites = new Set();
+    const alternate = marker => marker.facilityParent || marker.outdoorSite;
+    const candidates = markers(s, localPois), alternatives = candidates.filter(alternate);
+    // Let each site's primary point take its place first. An alternate point
+    // can represent it when the primary point is outside or covered.
+    const ordered = alternatives.length ? candidates.filter(marker => !alternate(marker)).concat(alternatives) : candidates;
     for (let marker of ordered) {
-        if (marker.facilityParent && visibleFacilities.has(marker.facilityParent)) {
+        if (marker.outdoorSite && visibleSites.has(marker.outdoorSite)) continue;
+        if (marker.facilityParent && visibleSites.has(marker.facilityParent)) {
             const opacity = poiOpacity(s.camera.zoom, accessZoom[marker.glyph], detailReduction(s));
             if (!opacity) continue;
             marker = Object.assign({}, marker, { secondaryAccess: true, opacity: Math.min(marker.opacity, opacity) });
@@ -239,8 +241,8 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
         } else if (covered(x)) continue;
         if (lifted && raised.some(p => Math.abs(x - p[0]) < 40 && Math.abs(y - p[1]) < 42)) continue;
         if (marker.ambient) ambient++;
-        if (marker.ambient && accessZoom[marker.glyph] !== undefined)
-            visibleFacilities.add(marker.facilityParent || marker.id);
+        if (marker.ambient && (marker.outdoor || accessZoom[marker.glyph] !== undefined))
+            visibleSites.add(alternate(marker) || marker.id);
         if (marker.category) perGlyph.set(glyphKey, glyphCount + 1);
         if (lifted) raised.push([x, y]);
         const placement = { marker, x, y, lifted };
