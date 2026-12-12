@@ -23,7 +23,11 @@ const download = require(native + 'drivehub-network');
 const tdtDirectory = path.join(profile, live ? 'BMWLauncher-TDT' : 'BMWLauncher-TDT-Demo');
 fs.mkdirSync(tdtDirectory, { recursive: true });
 
+const fixturePhotoUrl = 'https://news-fixture.invalid/lluvia-madrid.jpg';
 const fixture = {
+    // Nicolas Vigier (CC0), https://commons.wikimedia.org/wiki/File:Madrid_(39198052734).jpg
+    newsPhoto: url => url === fixturePhotoUrl ? fs.promises.readFile(path.join(__dirname, 'fixtures', 'noticia-madrid.jpg')) :
+        Promise.reject(new Error('PHOTO_FIXTURE_UNAVAILABLE')),
     weather: {
         name: 'Madrid', temp: 13, feels: 11, high: 13, low: 11, probability: 100, rain: 0.8,
         wind: 18, direction: 175, sunrise: '07:56', sunset: '17:59', kind: 'rain', cockpitIcon: 'rain',
@@ -48,6 +52,7 @@ const fixture = {
     news: [
         {
             url: 'fixture:1', source: 'Ejemplo de noticias', title: 'La previsión de lluvia cambia los planes del fin de semana',
+            date: Date.now() - 9 * 60000, image: fixturePhotoUrl,
             summary: 'Los chubascos volverán por la tarde y se extenderán de oeste a este. La previsión por horas permite consultar cómo evoluciona la precipitación durante el día. En las zonas de montaña se esperan los acumulados más altos. Las temperaturas descenderán ligeramente y la situación tenderá a estabilizarse al final del domingo.'
         },
         {

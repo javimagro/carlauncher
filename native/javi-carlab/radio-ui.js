@@ -9,22 +9,27 @@ const { createRadioPlayer } = require('./radio-player');
 const { createRadioGuide } = require('./radio-guide');
 
 const filters = ['favorites', 'popular', 'music', 'sports'];
+const backFocus = -2;
+const visibleRows = 5;
 
 function playerLayout(w, h) {
-    const logoSize = 176;
+    const logoSize = h >= 550 ? 214 : 194;
+    const logo = { x: (w - logoSize) / 2, y: 66, w: logoSize, h: logoSize };
+    const nameY = logo.y + logo.h + 52;
     return {
-        logo: { x: (w - logoSize) / 2, y: Math.round(h / 2) + 18 - logoSize / 2, w: logoSize, h: logoSize },
-        favorite: { x: w - 64, y: 48, w: 44, h: 44 }
+        logo, nameY,
+        favorite: { x: w - 63, y: nameY - 34, w: 44, h: 44 }
     };
 }
 
 function listLayout(w, h, rowCount) {
-    const filterTop = 48, filterHeight = 52, filterBottom = filterTop + filterHeight;
-    const back = { x: 16, y: h - 47, w: w - 32, h: 34 };
-    const rowStep = Math.min(84, Math.floor((back.y - filterBottom - 44) / 4));
-    const listHeight = rowCount ? Math.min(4, rowCount) * rowStep - 4 : 0;
-    const rowTop = Math.round((filterBottom + back.y - listHeight) / 2);
-    return { filterWidth: (w - 47) / 4, filterTop, filterHeight, rowTop, rowStep, back };
+    const filterTop = 51, filterHeight = 50;
+    const rowsStart = filterTop + filterHeight + 13, rowsEnd = h - 35;
+    const rowStep = Math.floor((rowsEnd - rowsStart) / visibleRows);
+    const listHeight = Math.min(visibleRows, rowCount) * rowStep;
+    const rowTop = Math.round((rowsStart + rowsEnd - listHeight) / 2);
+    const back = { x: 12, y: 2, w: 46, h: 35 };
+    return { filterWidth: (w - 47) / 4, filterTop, filterHeight, rowTop, rowStep, rowsStart, rowsEnd, back };
 }
 
 function createRadioUI(options, invalidate) {
@@ -54,9 +59,11 @@ function createRadioUI(options, invalidate) {
     function clamp() {
         const length = rows().length;
         state.index = Math.max(0, Math.min(state.index, length - 1));
-        state.top = Math.max(0, Math.min(state.top, length - 4, state.index));
-        if (state.index >= state.top + 4) state.top = state.index - 3;
+        state.top = Math.max(0, Math.min(state.top, length - visibleRows, state.index));
+        if (state.index >= state.top + visibleRows) state.top = state.index - visibleRows + 1;
     }
+
+    function visibleStations() { return rows().slice(state.top, state.top + visibleRows); }
 
     const readPreferences = !options.radioFile ? Promise.resolve({}) : new Promise(resolve => {
         fs.stat(options.radioFile, (err, info) => {
@@ -230,13 +237,21 @@ function createRadioUI(options, invalidate) {
     }
     function rotate(delta) {
         if (state.mode !== 'list') return false;
-        if (state.filterFocus >= 0) state.filterFocus = Math.max(0, Math.min(3, state.filterFocus + delta));
+        if (state.filterFocus === backFocus) {
+            if (delta > 0) state.filterFocus = 0;
+        } else if (state.filterFocus >= 0) {
+            const next = state.filterFocus + delta;
+            state.filterFocus = next < 0 ? backFocus : Math.min(filters.length - 1, next);
+        }
         else { state.index += delta; clamp(); } invalidate(); return true;
     }
     function tilt(delta) {
         if (state.mode !== 'list') return;
-        if (state.filterFocus >= 0) {
+        if (state.filterFocus === backFocus) {
+            if (delta > 0) state.filterFocus = 0;
+        } else if (state.filterFocus >= 0) {
             if (delta > 0) state.filterFocus = -1;
+            else state.filterFocus = backFocus;
         } else if (delta < 0 && state.index === 0) state.filterFocus = 0;
         else { state.index += delta; clamp(); }
         invalidate();
@@ -284,7 +299,7 @@ function createRadioUI(options, invalidate) {
             requested = false; endAssistant({ status: 'cancelled' }); stop('paused');
         }
         guide.update(now, visible && !!state.station);
-        currentImages = !visible ? [] : state.mode === 'list' ? rows().slice(state.top, state.top + 4) : [state.station].filter(Boolean);
+        currentImages = !visible ? [] : state.mode === 'list' ? visibleStations() : [state.station].filter(Boolean);
         if (!visible) return;
         updateImage();
         const minute = Math.floor(now / 60000);
@@ -300,7 +315,7 @@ function createRadioUI(options, invalidate) {
         invalidate();
     }
 
-    return { state, rows, favorite, levels, stationImage: s => s && images.get(s.id),
+    return { state, rows, visibleStations, favorite, levels, stationImage: s => s && images.get(s.id),
         programme: guide.programme, update, open, back, rotate, tilt, filter, setFilters, toggleFavorite, allStations, adjacent, skip, togglePlayback,
         resumePlayback, yieldPlayback, wantsPlayback: () => requested || state.loading && options.autoStartRadio === true,
         playNamed(name, alive) {
@@ -322,6 +337,10 @@ function createRadioUI(options, invalidate) {
         },
         press(long) {
             if (state.mode === 'list') {
+                if (state.filterFocus === backFocus) {
+                    if (!long) back();
+                    return;
+                }
                 if (state.filterFocus >= 0) {
                     if (!long) filter(state.filterFocus);
                     return;
@@ -342,7 +361,7 @@ function createRadioUI(options, invalidate) {
                     (x - 16) % step < layout.filterWidth) { filter(index); return; }
                 if (contains(layout.back, x, y)) { back(); return; }
                 const at = y - layout.rowTop, row = Math.floor(at / layout.rowStep);
-                if (x >= 16 && x < w - 16 && row >= 0 && row < 4 && at % layout.rowStep < layout.rowStep - 4) {
+                if (x >= 16 && x < w - 16 && row >= 0 && row < visibleRows) {
                     const station = stations[state.top + row];
                     if (!station) return;
                     state.index = state.top + row;
@@ -368,4 +387,4 @@ function createRadioUI(options, invalidate) {
     };
 }
 
-module.exports = { createRadioUI, filters, playerLayout, listLayout };
+module.exports = { createRadioUI, filters, backFocus, playerLayout, listLayout };

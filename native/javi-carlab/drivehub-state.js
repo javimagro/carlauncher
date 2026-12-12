@@ -20,7 +20,7 @@ const wide = Math.round((viewport.w - gap) * 0.57);
 const narrow = viewport.w - wide - gap;
 const cards = [
     { id: 'trip', title: 'TRAYECTO', w: wide },
-    { id: 'radio', title: 'RADIO', w: narrow },
+    { id: 'radio', title: 'RADIO IP', w: narrow },
     { id: 'weather', title: 'EL TIEMPO', w: wide },
     { id: 'news', title: 'NOTICIAS', w: viewport.w },
     { id: 'tdtworld', title: 'TDTWORLD', w: viewport.w }
@@ -36,9 +36,10 @@ const cardPages = [0, 0, 1, 2, 3];
 const directions = { 1: 'up', 2: 'up', 4: 'right', 5: 'right', 7: 'down', 8: 'down', 10: 'left', 11: 'left' };
 const knobRange = 0xffff; // This value itself means invalid.
 const halfKnobRange = Math.floor(knobRange / 2);
-const dailyChart = { x: 36, y: 281, w: wide - 57, h: viewport.h - 315 };
+const dailyChart = { x: 36, y: 306, w: wide - 57, h: viewport.h - 340 };
 const weatherForecast = { x: 18, y: 239 + Math.round((height - 520) / 3), w: wide - 76, h: 212 };
 const weatherForecastTab = { x: wide - 46, y: weatherForecast.y + 38, w: 34, h: weatherForecast.h - 76 };
+const newsPhotoSize = { width: 448, height: 320 };
 const forecastDuration = 260;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const contains = (rect, x, y) => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
@@ -269,4 +270,4 @@ function createDriveHub(invalidate, now = Date.now, tdt, radio) {
 }
 
 module.exports = { width, height, cards, map, mapForHeight, home, settingsButton, preconditioningButton,
-    energyBar, viewport, dailyChart, weatherForecast, weatherForecastTab, forecastPosition, contains, createDriveHub };
+    energyBar, viewport, dailyChart, weatherForecast, weatherForecastTab, newsPhotoSize, forecastPosition, contains, createDriveHub };

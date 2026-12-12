@@ -19,7 +19,8 @@ const now = Date.parse('2026-12-11T16:00:00+01:00');
 const examples = {
     reproduciendo: { status: 'playing' }, pausa: { status: 'paused' },
     emisoras: { mode: 'list' }, favoritos: { mode: 'list', filters: ['favorites'] },
-    deportes: { mode: 'list', filters: ['sports'] }, 'sin-conexion': { status: 'offline' }
+    deportes: { mode: 'list', filters: ['sports'] }, 'sin-conexion': { status: 'offline' },
+    'sin-salida': { status: 'audio-error' }
 };
 
 async function run() {
@@ -39,7 +40,7 @@ async function run() {
             const data = { radio: ui, energy: [], telemetry: [], home: 'ready', navigation: { theme, state: 'unavailable', points: [], destinations: [], segments: [] } };
             for (const [name, example] of Object.entries(examples)) {
                 Object.assign(ui.state, { mode: 'playing', status: 'idle', top: 0, index: 0, filters: [], message: '' }, example);
-                const visible = ui.state.mode === 'list' ? ui.rows().slice(0, 4) : [ui.state.station];
+                const visible = ui.state.mode === 'list' ? ui.visibleStations() : [ui.state.station];
                 const end = Date.now() + 18000;
                 while (visible.some(s => s.logo && !ui.stationImage(s)) && Date.now() < end) {
                     ui.update(now, true, false);
@@ -58,7 +59,7 @@ async function run() {
                 fs.writeFileSync(path.join(target, theme + '-' + name + '.png'), surface.png(6));
             }
         }
-        console.log('12 capturas de Radio con logos locales · ' + width + ' × ' + height);
+        console.log(Object.keys(examples).length * 2 + ' capturas de Radio con logos locales · ' + width + ' × ' + height);
     } finally { photos.close(); await ui.close(); }
 }
 
