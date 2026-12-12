@@ -104,10 +104,17 @@ function observeInterruptions(builders, emit) {
             return stopping;
         }
         cleanup.add(stop);
+        function observe(value) {
+            const mapped = map(value);
+            // MediaSource can report an ID before it appears in the catalogue.
+            // Keep a fresh non-tuner baseline without extending its lifetime.
+            // An unknown ID must still cancel a pending tuner selection.
+            if (key !== 'radio' || mapped !== null || states.radio.value !== false) record(key, mapped);
+        }
         function notify(value) {
             if (!active()) return;
             revision++;
-            record(key, map(value)); publish();
+            observe(value); publish();
         }
         async function poll() {
             if (!active() || reading) return;
@@ -116,7 +123,7 @@ function observeInterruptions(builders, emit) {
             deadline = setTimeout(() => stop(true).then(retired => { if (retired) retry(); }), readTimeout);
             try {
                 const value = await read(proxy, active);
-                if (active() && revision === initial) record(key, map(value));
+                if (active() && revision === initial) observe(value);
             } catch (_) {
                 // Keep fresh subscription samples when a periodic read fails.
             } finally {

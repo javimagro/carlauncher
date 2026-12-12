@@ -28,6 +28,7 @@
 ## 2026-12-12 · Radio IP desde el selector MEDIA
 
 - Al elegir Radio en el selector MEDIA del coche después de Android Auto sonaba el sintonizador BMW. El OAP de Radio IP no observaba la selección de medios. El observador recupera los permisos de lectura de `MediaSource` de 036.010.004 y reconoce el sintonizador por el tipo anunciado.
+- En local, una notificación con un ID ausente del catálogo entre Android Auto y el sintonizador borraba la confirmación de que la fuente anterior era distinta de Radio. El observador conserva esa confirmación durante el plazo original de tres segundos. Un ID desconocido posterior a una selección de Radio sigue cancelando la petición pendiente. La regresión reproduce la secuencia y demuestra la caducidad de la muestra. Queda comprobar la secuencia real de IDs en el i4.
 - El Motor tramita el cambio una vez tras leer un contexto Hmi8 posterior a la selección y confirmar que sigue en la capa del launcher. Reabre la última emisora IP por el foco multimedia existente. El selector de pantalla del launcher añade una acción Radio IP.
 - La regresión reproduce la transición desde Android Auto, una lectura de contexto anterior, la salida antes de confirmación y un cambio realizado fuera del launcher. Queda comprobar en el i4 el contexto que anuncia iDrive al usar MEDIA y la conmutación audible de la fuente.
 

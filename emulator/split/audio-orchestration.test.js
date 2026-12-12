@@ -1436,7 +1436,8 @@ test('media recovery preserves radio and yields the next attempt to a new assist
     assert.equal(radio.exitCode, null);
 });
 
-test('native read-only observer derives calls and selected navigation sources, and ignores late reports', async () => {
+test('native read-only observer derives calls and selected navigation sources, and ignores late reports', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: 10000 });
     const listed = { amError: 'E_OK', listMainSources: [
         { sourceID: 993, name: 'SpeechNavigationTTSSource' },
         { sourceID: 271, name: 'AndroidAutoGuidance' },
@@ -1511,10 +1512,18 @@ test('native read-only observer derives calls and selected navigation sources, a
         assert.equal(messages.at(-1).projectionSpeech, true);
         subscriptions.nav([media, { sourceID: 274, connectionState: 'CS_UNKNOWN' }]);
         assert.equal(messages.at(-1).projectionSpeech, null);
+        const verifiedOtherAt = messages.at(-1).builtinRadioAt;
+        subscriptions.media('unknown-source');
+        assert.equal(messages.at(-1).builtinRadio, false, 'a brief unclassified source preserves the transition to Radio');
+        assert.equal(messages.at(-1).builtinRadioAt, verifiedOtherAt, 'an unclassified source does not renew the observation');
         subscriptions.media('fm');
         assert.equal(messages.at(-1).builtinRadio, true);
         subscriptions.media('unknown-source');
         assert.equal(messages.at(-1).builtinRadio, undefined);
+        subscriptions.media('aa');
+        t.mock.timers.tick(3000);
+        subscriptions.media('unknown-source');
+        assert.equal(messages.at(-1).builtinRadio, undefined, 'an old non-tuner observation expires');
     } finally { await monitor.close(); }
     assert.equal(cancelled, 3);
     assert.deepEqual(unsubscribed.sort(), ['call', 'media', 'nav']);
