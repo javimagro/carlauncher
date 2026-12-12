@@ -2,7 +2,7 @@
 
 ## 2026-12-12 · Tres columnas en la cabecera de Tiempo
 
-- El icono de 160 píxeles ocupaba demasiado espacio en el resumen actual. Pasa a 128 píxeles lógicos. La temperatura tiene su propia columna y los datos de precipitación y viento quedan en el extremo derecho.
+- El icono de 160 píxeles ocupaba demasiado espacio en el resumen actual. Pasa a 128 píxeles lógicos. La temperatura aumenta de 46 a 52 píxeles y los datos de precipitación y viento bajan y se dibujan en una columna a la derecha. Los iconos de previsión pasan de 76 a 68 píxeles con textos más pequeños. El bloque de previsión queda centrado entre las condiciones actuales y las horas solares.
 - Las pruebas dirigidas de Tiempo y DriveHub pasaron 49 casos. Se comprobó la carga en Node 8.16.2. Las capturas a 1960 × 520 y 1960 × 572 confirman que caben temperaturas negativas y valores largos de precipitación y viento. Queda pendiente verlo en el i4.
 
 ## 2026-12-12 · Espacio entre las lecturas de Tiempo

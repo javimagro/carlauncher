@@ -2,8 +2,8 @@
 
 ## Versión de prueba 0.2.91
 
-- La cabecera de Tiempo usa un icono principal de 128 píxeles lógicos, la temperatura a su derecha y una columna de precipitación y viento en el extremo derecho. La sensación y las máximas y mínimas quedan centradas bajo el icono.
-- Se revisaron los perfiles del emulador a 1960 × 520 y 1960 × 572. Queda pendiente verlo en el i4.
+- La cabecera de Tiempo usa un icono principal de 128 píxeles lógicos, la temperatura ampliada a su derecha y una columna de precipitación y viento ligeramente más baja en el extremo derecho. La sensación y las máximas y mínimas quedan centradas bajo el icono.
+- Las previsiones por horas y días usan iconos de 68 píxeles y textos con más separación. El bloque queda centrado en vertical entre las lecturas actuales y las horas solares. Se revisó en el emulador a 1960 × 520 y 1960 × 572. Queda pendiente verlo en el i4.
 
 ## Versión de prueba 0.2.90
 
