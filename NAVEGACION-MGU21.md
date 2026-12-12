@@ -408,6 +408,19 @@ clase, la proximidad de ambos brazos y el cruce geométrico de las
 dos líneas que se van a dibujar. Coincidencias ambiguas o ausentes
 conservan el trazado base. [Resultados visuales](MAP_RENDERING_QUALITY_TRACKER.md#orden-entre-vías-según-el-nivel-bmw).
 
+#### Condiciones de vehículo en el índice local
+
+El inspector puede contar los valores de la condición BMW de vehículo
+y comprobar los enlaces locales a los que pertenecen. Se usa solo con
+la copia SQLite del PC. Devuelve identificadores de tesela y recuentos,
+sin publicar coordenadas de los enlaces.
+
+```powershell
+python tools/map-runtime/Inspect-NdsRouting.py RUTA_NHE19_SQLITE 539533992 539535388 539644451 --vehicle-conditions
+```
+
+[Cotejo de condiciones y clases de vía](MAP_RENDERING_QUALITY_TRACKER.md#condiciones-de-vehículos-y-clasificación-de-caminos).
+
 #### Cruces con un nivel indicado por intervalo
 
 Se cotejaron 1.696 registros con posiciones inicial y final

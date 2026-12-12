@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · condiciones BMW de paso por tipo de vehículo
+
+- El inspector local lee los grupos de guiado con la condición de vehículo y coteja sus índices de enlace. El valor predominante aparece en vías para coches y no identificó ningún camino peatonal o ciclista en las ocho ventanas de contraste. Se documentó la distinción entre el campo en disco y los enumerados internos de los manejadores. [Censo y límites](MAP_RENDERING_QUALITY_TRACKER.md#condiciones-de-vehículos-y-clasificación-de-caminos).
+
 ## Mapa principal · continuidad del color del mar
 
 - El corte de color en Alcúdia y Pollença coincidía con el borde de la malla de agua costera BMW. El mapa aplica el mismo azul a ambos lados y conserva la geometría y los tonos del agua continental. Comprobados ocho puntos con el IGN, dos capturas y 256 cuadros del auxiliar en el PC. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#unión-del-agua-costera-y-el-mar-abierto).

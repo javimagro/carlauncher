@@ -1,5 +1,51 @@
 # Calidad del mapa principal de BMWLauncher
 
+## Condiciones de vehículos y clasificación de caminos
+
+El ELF BMW `libnav_ndslib.so`, SHA-256
+`37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce`,
+identifica `0x38` como `FrequentlyUsedVehicleTypes`.
+El getter estándar compara el tipo en `0x235697`. El
+decodificador en `0x25a342` toma la rama `0x25b9d6`
+y lee ocho bits en `0x242752`. En ese mismo decodificador,
+`0x21` es un marcador sin carga. Estas direcciones corresponden a
+la lectura de atributos. Los constructores de los manejadores de
+restricciones y los getters de valores tienen enumeraciones propias.
+
+El directorio de guiado usa la pareja `(0x21, 0x38)` en
+11.976 bloques de E19 y 20 de E35 y EAA. El formato observado es
+disperso, con presencia por índice y listas alineadas por byte.
+En los ámbitos 1 y 3 hay un bit adicional por registro. El valor
+de vehículo se cuenta tal como viene en los datos.
+`Inspect-NdsRouting.py --vehicle-conditions` solo lo asocia
+a un enlace si se trata de un ámbito 1 o 2, el índice tiene el tamaño
+del rango local y todas las posiciones con valor apuntan a enlaces
+existentes. Los ámbitos 3 y 4 quedan como registros sin enlazar.
+
+| Miembro BMW | Ámbitos 1 y 2, valores asociados | Registros leídos sin enlace verificado |
+| --- | ---: | ---: |
+| E19 | 101.103 de `0x81`, 162 de `0x59`, 10 de `0x51` | 7.566 |
+| E35 | 7 de `0x81` | 0 |
+| EAA | 67 de `0x81` | 12 |
+
+En E19 quedaron fuera del cruce cinco teselas con topología no
+reconocida por la sonda. En las ocho ventanas cotejadas con el BTN,
+`0x81` aparece en 204 de 17.320 coincidencias con vías para
+coches y en ninguna de las 868 peatonales ni de las 142 ciclistas.
+La comparación exige coincidencia de geometría en al menos el 80 %
+de las muestras del tramo, con umbral de 5 m y descarte de ambigüedad
+con otra clase. Las fuentes públicas solo sirvieron de contraste.
+[Capas del BTN del IGN](https://www.ign.es/web/ign/portal/estilos-de-los-servicios-de-teselas-vectoriales).
+
+El dato recoge una condición de vehículo y no acredita que el tramo
+sea un camino peatonal, un carril bici, una vía privada o un acceso
+cerrado. El mapa conserva las clases de jerarquía verificadas para
+esas vías. La siguiente prueba de clasificación requiere una muestra
+con un atributo de usuarios lentos o una red peatonal específica y el
+cotejo de sus identificadores. No se hallaron tablas peatonales o de
+bici en los tres miembros BMD estudiados.
+[Condiciones y atributos en NDS](https://nds-association.org/nds-map-attributes-and-conditions/).
+
 ## Unión del agua costera y el mar abierto
 
 Las capturas de Alcúdia en perspectiva y Pollença en planta
@@ -3088,13 +3134,16 @@ para dibujarla como tal.
 
 #### Obras cartografiadas y restricciones de paso
 
-En el mismo `libnav_ndslib.so`, el constructor en `0x195f82` asocia
-`CUnderConstructionHandler` a `0x3c`. Los getters de las dos variantes
-reconocen el tipo en `0x235a6f` y `0x229b39`. El lector `0x2428a6`
-consume ocho bits. `CPedestrianCrossingHandler` usa `0x91`, que
-identifica un paso peatonal. Los constructores de restricciones de
-paso asocian sus variantes a `0x2a` y `0xb3`. Estos tipos no bastan
-para clasificar una vía como peatonal o privada.
+En el ELF BMW, el constructor en `0x195f82` usa `0x3c`
+en el enumerado de manejadores de `CUnderConstructionHandler`.
+`CPedestrianCrossingHandler` usa `0x91` y los manejadores
+de prohibición estándar y premium usan `0x2a` y `0xb3`.
+La coincidencia numérica con el identificador de un campo en disco
+requiere comprobar su conversión. El caso `0x3c` del lector
+de atributos en `0x25a342` consume ocho bits en `0x2428a6`,
+y en el enumerado de valores el getter de `0x235a6f` lo usa
+para `PublicServiceVehicles`. No se usa la igualdad del número
+para clasificar una vía o mostrar un cierre.
 
 Se censaron los directorios reconocidos de Routing de E19, E35 y EAA
 con los controles de señalización `0x44` y de nivel `0x51`. En 146.179

@@ -384,6 +384,64 @@ def summarize_road_levels(blob, link_ids, shapes, endpoints):
     }
 
 
+def read_vehicle_conditions(block, target):
+    reader = Reader(block)
+    if target not in (1, 2, 3, 4) or reader.read(2) != 2:
+        raise ValueError("formato de condición de vehículo distinto del cotejado")
+    size = reader.var15()
+    rows = []
+    for index in range(size):
+        if not reader.read(1):
+            continue
+        count = reader.read(8) if reader.read(1) else 1
+        if not count or reader.read(-reader.position % 8):
+            raise ValueError("lista de condiciones de vehículo inválida")
+        for _ in range(count):
+            flag = reader.read(1) if target in (1, 3) else None
+            rows.append((index, flag, reader.read(8)))
+    reader.finish()
+    return size, rows
+
+
+def summarize_vehicle_conditions(blob, link_ids):
+    scopes = Counter()
+    decoded = defaultdict(Counter)
+    flags = defaultdict(Counter)
+    associated = Counter()
+    unread = unlinked = 0
+    links = set()
+    valid = set(link_ids)
+    size = link_ids[-1] + 1 if link_ids else 0
+    for types, target, _, block in guidance_blocks(blob) if blob else ():
+        if types != (0x21, 0x38):
+            continue
+        scopes[target] += 1
+        try:
+            slots, rows = read_vehicle_conditions(block, target)
+        except ValueError:
+            unread += 1
+            continue
+        decoded[target].update(f"{value:#04x}" for _, _, value in rows)
+        if target in (1, 3):
+            flags[target].update(flag for _, flag, _ in rows)
+        # Scopes 3 and 4 need their own index. An overlapping value in the
+        # base link ID space does not establish a relationship.
+        if target not in (1, 2) or slots != size or any(index not in valid for index, _, _ in rows):
+            unlinked += len(rows)
+            continue
+        links.update(index for index, _, _ in rows)
+        associated.update(f"{value:#04x}" for _, _, value in rows)
+    return {
+        "blocks_by_scope": dict(scopes),
+        "raw_values_by_scope": {scope: dict(values) for scope, values in decoded.items()},
+        "raw_flags_by_scope": {scope: dict(values) for scope, values in flags.items()},
+        "linked_vehicle_values": dict(associated),
+        "links_with_vehicle_values": len(links),
+        "records_without_verified_link": unlinked,
+        "unread_blocks": unread,
+    }
+
+
 def summarize_geometry(link_ids, records, endpoints):
     summary = {"complete_straight_links": 0, "complete_shaped_links": 0,
                "unresolved_links": 0, "shape_points": 0}
@@ -426,7 +484,7 @@ def inside(point, bounds):
     return west <= east * COORDINATE_SCALE <= east_limit and south <= north * COORDINATE_SCALE <= north_limit
 
 
-def inspect_tile(db, tile, geometry=False, road_levels=False, signposts=False):
+def inspect_tile(db, tile, geometry=False, road_levels=False, signposts=False, vehicle_conditions=False):
     if not LEVEL_BIT <= tile < LEVEL_BIT * 2:
         raise ValueError(f"{tile}: solo nivel 13")
     row = db.execute("SELECT versionId, ndsData FROM routingTileTable WHERE id = ?", (tile,)).fetchone()
@@ -450,8 +508,9 @@ def inspect_tile(db, tile, geometry=False, road_levels=False, signposts=False):
         "intersections": len(nodes),
         "base_links": links,
     }
-    if geometry or road_levels or signposts:
-        columns = "versionId, ndsData, guidanceAttributeLayer" if road_levels or signposts else "versionId, ndsData"
+    if geometry or road_levels or signposts or vehicle_conditions:
+        needs_guidance = road_levels or signposts or vehicle_conditions
+        columns = "versionId, ndsData, guidanceAttributeLayer" if needs_guidance else "versionId, ndsData"
         row = db.execute(f"SELECT {columns} FROM routingAuxTileTable WHERE id = ?", (tile,)).fetchone()
         if row is not None and row[0] != revision:
             raise ValueError(f"{tile}: revisiones de topología y geometría diferentes")
@@ -465,6 +524,8 @@ def inspect_tile(db, tile, geometry=False, road_levels=False, signposts=False):
         if signposts:
             counts["local_link_id_span"] = link_ids[-1] + 1 if link_ids else 0
             counts["signpost_blocks"] = summarize_signpost_blocks(row[2] if row else None, link_ids, endpoints)
+        if vehicle_conditions:
+            counts["vehicle_conditions"] = summarize_vehicle_conditions(row[2] if row else None, link_ids)
     return counts, tile_nodes(tile, nodes)
 
 
@@ -490,6 +551,8 @@ def main():
     parser.add_argument("--geometry", action="store_true", help="Coteja los puntos de forma y sus extremos locales")
     parser.add_argument("--road-levels", action="store_true", help="Coteja niveles Z BMW con los enlaces y sus posiciones de forma")
     parser.add_argument("--signposts", action="store_true", help="Identifica los bloques BMW de señalización en la capa de guiado")
+    parser.add_argument("--vehicle-conditions", action="store_true",
+                        help="Coteja los valores de vehículo de BMW con los identificadores locales de enlace")
     args = parser.parse_args()
     if args.bounds and not (-180 <= args.bounds[0] < args.bounds[2] <= 180 and
                             -90 <= args.bounds[1] < args.bounds[3] <= 90):
@@ -500,7 +563,8 @@ def main():
     with sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True) as db:
         try:
             for tile in args.tiles:
-                counts, coordinates = inspect_tile(db, tile, args.geometry, args.road_levels, args.signposts)
+                counts, coordinates = inspect_tile(db, tile, args.geometry, args.road_levels,
+                                                   args.signposts, args.vehicle_conditions)
                 tiles.append(counts)
                 if args.bounds:
                     nodes.update(coordinates)
