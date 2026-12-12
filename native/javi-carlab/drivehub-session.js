@@ -153,14 +153,6 @@ module.exports = function createSession(gpu, options) {
         if (aa.select(mode)) screenSelected(mode, save);
     }
 
-    function goHome(held) {
-        pendingPanel = nextToast = undefined;
-        if (screenPending || aa.state.source !== 'bmw' || aa.state.menu || navigationUi.state.panel !== 'none') {
-            navigationUi.activate('close');
-            setScreen('bmw', true);
-        } else if (held) options.onExit();
-    }
-
     function suspendRoadAlerts() {
         roadAlerts.suspend();
         data.roadAlert = null;
@@ -324,7 +316,7 @@ module.exports = function createSession(gpu, options) {
         if (aa.state.menu && !homeTouch && (!mapGesture || mapGesture.action !== 'home') && aa.touch(phase, x, y)) return;
         const action = contains(preconditioningButton, x, y) ? 'precondition' : homeTouch ? 'home' : null;
         if (phase === 'down') {
-            mapGesture = action ? { action, valid: true, at: Date.now() } : null;
+            mapGesture = action ? { action, valid: true } : null;
             if (!action && data.diagnostics && contains(map, x, y) && y >= map.y + diagnosticFirstRow)
                 mapGesture = { action: 'diagnostic-scroll', startY: y, offset: data.diagnosticOffset || 0 };
         }
@@ -341,10 +333,9 @@ module.exports = function createSession(gpu, options) {
             if (action !== mapGesture.action) mapGesture.valid = false;
             if (phase === 'up' || phase === 'cancel') {
                 const chosen = phase === 'up' && mapGesture.valid && mapGesture.action;
-                const held = chosen === 'home' && Date.now() - mapGesture.at >= 650;
                 mapGesture = null;
                 if (chosen === 'precondition') preconditioning.toggle(Date.now());
-                else if (chosen === 'home') goHome(held);
+                else if (chosen === 'home') options.onExit();
                 if (chosen) dirty = true;
             }
             return;
