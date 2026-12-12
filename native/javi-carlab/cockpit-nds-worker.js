@@ -416,6 +416,7 @@ if (require.main === module && typeof process.send === 'function') {
     const read = createSource(process.argv.length > 3 ? { root: process.argv[2], binary: process.argv[3] } : undefined);
     let active = false, readingModels = false, writingNames = false, nextNames, nextRoutingNames;
     let readingRouting = false, nextRouting, latest, packedRouting;
+    let readingPois = false, nextPois;
     let terrainSource, poiSource;
     let packModelMeshes, packReliefMeshes;
     function modelPayload(result, packets, knownSignature) {
@@ -490,11 +491,43 @@ if (require.main === module && typeof process.send === 'function') {
             incompletePoiKeys: source.incompletePoiKeys, pendingProtectedSites: source.pendingProtectedSites };
     }
 
+    async function readPoiSelection(query, current) {
+        const { seq, version, poiKeys, poiTerrain, incompleteTerrain, parks } = query;
+        let localPois = { points: [], incomplete: [] };
+        if (poiKeys.length) {
+            try { localPois = await read.localPois(poiKeys, version, current); }
+            catch (_) { localPois.incomplete = poiKeys; }
+        }
+        if (!current()) return;
+        const protectedSites = confirmProtectedSites(localPois.points, poiTerrain, incompleteTerrain);
+        return { seq, version, points: confirmAmusementParks(protectedSites.points, parks),
+            incompletePoiKeys: localPois.incomplete.length ? localPois.incomplete : undefined,
+            pendingProtectedSites: protectedSites.pending.length ? protectedSites.pending : undefined };
+    }
+
+    async function sendPois() {
+        if (readingPois || !nextPois) return;
+        readingPois = true;
+        const query = nextPois;
+        nextPois = undefined;
+        const current = () => process.connected && query.seq === latest;
+        try {
+            if (!current()) return;
+            const selection = await readPoiSelection(query, current);
+            if (selection && current()) {
+                poiSource = selection;
+                process.send(Object.assign({ seq: query.seq, version: query.version, poiData: true },
+                    poisForView(selection, query.poiCentre)));
+            }
+        } catch (_) { /* Optional POI never invalidate geometry or names. */ }
+        finally { readingPois = false; if (process.connected) sendPois(); }
+    }
+
     async function sendNames() {
         if (writingNames || !nextNames && !nextRoutingNames) return;
         writingNames = true;
-        const { seq, keys, version, roadKeys, waterKeys, poiKeys, centre, poiCentre, routing, owners, numbersOnly, parks, poiTerrain,
-            regionalPlaces, roadTiles, incompleteTerrain } = nextNames || nextRoutingNames;
+        const { seq, keys, version, roadKeys, waterKeys, centre, routing, owners, numbersOnly, poiQuery,
+            regionalPlaces, roadTiles } = nextNames || nextRoutingNames;
         if (routing) nextRoutingNames = undefined; else nextNames = undefined;
         const current = () => process.connected && seq === latest;
         try {
@@ -515,21 +548,19 @@ if (require.main === module && typeof process.send === 'function') {
                 }
                 return;
             }
-            const [mapNames, roadNames, localPois] = await Promise.all([
+            const [mapNames, roadNames, selection] = await Promise.all([
                 read.mapNames(keys, version, current, regionalPlaces), roadKeys.length ? read.roadNames(roadKeys, version) : [],
-                poiKeys.length ? read.localPois(poiKeys, version) : { points: [], incomplete: [] }
+                poiQuery ? readPoiSelection(poiQuery, current) : undefined
             ]);
             if (current() && !nextNames) {
                 const waterNames = read.landmarkNames(waterKeys, version);
-                const protectedSites = confirmProtectedSites(localPois.points, poiTerrain, incompleteTerrain);
-                const visiblePois = confirmAmusementParks(protectedSites.points, parks);
-                const selection = { seq, version, points: visiblePois,
-                    incompletePoiKeys: localPois.incomplete.length ? localPois.incomplete : undefined,
-                    pendingProtectedSites: protectedSites.pending.length ? protectedSites.pending : undefined };
-                poiSource = poiKeys.length ? selection : undefined;
-                process.send(Object.assign({ seq, version, mapNames, roadNames, waterNames,
-                    labelJunctions: roadTiles ? labelJunctions(roadTiles, roadKeys, centre) : [] },
-                poisForView(selection, poiCentre)));
+                const payload = { seq, version, mapNames, roadNames, waterNames,
+                    labelJunctions: roadTiles ? labelJunctions(roadTiles, roadKeys, centre) : [] };
+                if (selection) {
+                    poiSource = poiQuery.poiKeys.length ? selection : undefined;
+                    Object.assign(payload, poisForView(selection, poiQuery.poiCentre));
+                }
+                process.send(payload);
             }
         } catch (_) { /* Optional labels never invalidate geometry. */ }
         finally { writingNames = false; if (process.connected) sendNames(); }
@@ -633,12 +664,16 @@ if (require.main === module && typeof process.send === 'function') {
                     request.poiKeys.filter(key => Number.isInteger(key) && (key | 0) === key && tileOrigin(key).level === 13) : [];
                 const roadKeys = centre ? nearbyRoadNames(tiles, centre, request.roadNumbersOnly === true) : [];
                 const waterKeys = nearbyWaterNames(tiles, centre);
-                nextNames = { seq: request.seq, keys: request.keys, version: result.version, roadKeys, waterKeys, poiKeys, centre, poiCentre,
-                    regionalPlaces: viewRoads && request.regionalPlaces === true,
-                    roadTiles,
+                const poiQuery = { seq: request.seq, version: result.version, poiKeys, poiCentre,
                     parks: amusementParkSurfaces(result.tiles, poiKeys), poiTerrain: poiKeys.length ? result.tiles : undefined,
                     incompleteTerrain: result.incompleteTerrainTiles };
+                const splitPois = viewRoads && request.splitPois === true && poiKeys.length > 0;
+                nextNames = { seq: request.seq, keys: request.keys, version: result.version, roadKeys, waterKeys, centre,
+                    regionalPlaces: viewRoads && request.regionalPlaces === true, roadTiles,
+                    poiQuery: splitPois ? undefined : poiQuery };
+                nextPois = splitPois ? poiQuery : undefined;
                 sendNames();
+                if (splitPois) sendPois();
             }
         } catch (_) {
             if (process.connected) process.send({ seq: request.seq, unavailable: true });

@@ -72,6 +72,15 @@ distancia, el trabajador reúne la ficha 21090 con la del monumento
 cuando el título normalizado y la proximidad identifican un único par.
 [Lectura y deduplicación de monumentos](MAP_RENDERING_QUALITY_TRACKER.md#fichas-turísticas-duplicadas-del-mapa-principal).
 
+La geometría base se entrega primero. Para una ventana del mapa
+principal con POI, nombres y pines se leen y publican de forma
+independiente. Cada grupo conserva la secuencia y el producto BMW de
+la geometría que lo solicitó. El auxiliar mantiene una lectura activa
+de POI y solo conserva la siguiente ventana solicitada. Una respuesta
+obsoleta se descarta antes de decodificarla o solicitar sus relaciones.
+Los clientes anteriores pueden seguir recibiendo el mensaje combinado.
+[Comprobación de las dos entregas](MAP_RENDERING_QUALITY_TRACKER.md#entrega-independiente-de-nombres-y-puntos).
+
 La selección de POI se centra en el suelo visible bajo el centro del
 panel. El trabajador guarda los candidatos validados de la ventana
 actual. Si el encuadre se desplaza dentro de ella, devuelve un nuevo

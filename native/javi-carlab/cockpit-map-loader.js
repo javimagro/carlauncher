@@ -174,7 +174,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let child, pending, sequence = 0, retryAt = 0, loadedUntil = 0;
     let wanted = '', loaded = '', state = 'waiting', tiles = new Map(), revision = 0, baseRevision = 0;
     let version, cachedVertices = 0, currentKeys = [], latestIds, latestAt;
-    let models = [], relief = [], reliefSignature, unpackReliefMeshes, details = {}, mapNames = [], namesSeq = 0;
+    let models = [], relief = [], reliefSignature, unpackReliefMeshes, details = {}, mapNames = [], namesSeq = 0, poiSeq = 0;
     let modelPending, modelView, attemptedModelView, modelSignature, modelsLimited = false;
     let modelRevision = 0, nextModelAt = 0;
     const roadNames = new Map(), waterNames = new Map(), nameOwners = new Map();
@@ -369,7 +369,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             mainNames = mainJunctionNames = undefined;
             routingRevision = confirmedRoutingWindow = undefined;
             nameOwners.clear();
-            namesSeq = 0;
+            namesSeq = poiSeq = 0;
             version = undefined;
             loaded = '';
             terrainFilledKey = undefined;
@@ -403,6 +403,17 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             if (retained.length) points = nearestPois(points.concat(retained), centre);
         }
         localPois = points;
+    }
+
+    function ownsLabels(message) {
+        return namesOwner && namesOwner.key === wanted && namesOwner.seq === message.seq && message.version === version;
+    }
+
+    function acceptInitialPois(message) {
+        acceptPois(message, namesOwner.poiCentre || details.roadNameCentre, namesOwner.now);
+        placedPoiCentre = namesOwner.poiCentre;
+        poiPending = undefined;
+        poiSeq = message.seq;
     }
 
     function open(now) {
@@ -466,19 +477,22 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 }
                 return;
             }
+            if (message.poiData === true) {
+                if (ownsLabels(message) && message.seq > poiSeq && Array.isArray(message.localPois)) {
+                    acceptInitialPois(message);
+                    onChange();
+                }
+                return;
+            }
             if (Array.isArray(message.mapNames)) {
-                if (namesOwner && namesOwner.key === wanted && namesOwner.seq === message.seq &&
-                    message.version === version && message.seq > namesSeq) {
+                if (ownsLabels(message) && message.seq > namesSeq) {
                     mapNames = message.mapNames;
                     const streetsChanged = retainNames(roadNames, message.roadNames, maxRoadNames);
                     const waterChanged = retainNames(waterNames, message.waterNames, maxWaterNames);
                     const nextJunctions = updateJunctionPoints(junctionPoints, message.labelJunctions);
                     if (streetsChanged || waterChanged) nameRevision++;
                     junctionPoints = nextJunctions;
-                    const completed = namesOwner;
-                    acceptPois(message, completed.poiCentre || details.roadNameCentre, completed.now);
-                    placedPoiCentre = completed.poiCentre;
-                    poiPending = undefined;
+                    if (message.seq > poiSeq && Array.isArray(message.localPois)) acceptInitialPois(message);
                     namesSeq = message.seq;
                     onChange();
                 }
@@ -488,7 +502,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 if (!poiPending || message.seq !== poiPending.seq) return;
                 const completed = poiPending;
                 poiPending = undefined;
-                if (completed.key !== wanted || message.baseSeq !== namesSeq || message.baseSeq !== completed.baseSeq ||
+                if (completed.key !== wanted || message.baseSeq !== poiSeq || message.baseSeq !== completed.baseSeq ||
                     message.version !== version) return;
                 // The worker has moved on from this source. Its next full result will supply another centre.
                 if (!Array.isArray(message.localPois)) {
@@ -572,7 +586,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     mainNames = mainJunctionNames = undefined;
                     routingRevision = confirmedRoutingWindow = undefined;
                     nameOwners.clear();
-                    namesSeq = 0;
+                    namesSeq = poiSeq = 0;
                     version = message.version;
                 }
                 if (!stale && completed.models) acceptModels(message, completed.modelView);
@@ -696,7 +710,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             message.viewPriority = details.viewPriority;
             message.viewZoom = details.viewZoom;
         }
-        if (details.names) message.names = true;
+        if (details.names) {
+            message.names = true;
+            if (details.viewRoads && details.poiKeys && details.poiKeys.length) message.splitPois = true;
+        }
         if (details.regionalPlaces) message.regionalPlaces = true;
         if (details.roadNameCentre) message.roadNameCentre = details.roadNameCentre;
         if (details.roadNumbersOnly) message.roadNumbersOnly = true;
@@ -768,15 +785,15 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             return;
         }
         const centre = details.poiCentre;
-        if (!child || !centre || !placedPoiCentre || !namesOwner || namesOwner.seq !== namesSeq || namesOwner.key !== wanted ||
+        if (!child || !centre || !placedPoiCentre || !namesOwner || namesOwner.seq !== poiSeq || namesOwner.key !== wanted ||
             pending || loaded !== wanted || now < nextPoiAt) return;
         const dx = (centre[1] - placedPoiCentre[1] + 540e6) % 360e6 - 180e6;
         if (Math.hypot(centre[0] - placedPoiCentre[0], dx * Math.cos(centre[0] * Math.PI / 180e6)) <
             poiRefreshDistanceMicrodegrees) return;
         const seq = ++sequence;
         nextPoiAt = now + poiRefreshInterval;
-        poiPending = { seq, key: wanted, baseSeq: namesSeq, centre, now, until: now + 2200 };
-        child.send({ seq, keys: [], poisOnly: true, baseSeq: namesSeq, version, poiCentre: centre }, error => {
+        poiPending = { seq, key: wanted, baseSeq: poiSeq, centre, now, until: now + 2200 };
+        child.send({ seq, keys: [], poisOnly: true, baseSeq: poiSeq, version, poiCentre: centre }, error => {
             if (error && poiPending && poiPending.seq === seq) poiPending = undefined;
         });
     }

@@ -421,10 +421,10 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         return roadNames(keys, catalog.members, version);
     };
     let localPois;
-    read.localPois = (keys, version) => {
+    read.localPois = (keys, version, current) => {
         if (!catalog || version !== catalog.version || !keys.length) return { points: [], incomplete: [] };
         if (!localPois) localPois = createLocalPoiSource(run);
-        return localPois(memberRequests(keys, catalog.rows, true).files, version);
+        return localPois(memberRequests(keys, catalog.rows, true).files, version, current);
     };
     return read;
 }

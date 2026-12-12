@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · llegada de nombres y puntos de interés
+
+- El mapa puede mostrar calles con nombre aunque la lectura de POI siga pendiente. Si los pines llegan primero, aparecen y su selección se ajusta al encuadre sin esperar a los nombres. Cada respuesta se comprueba contra la ventana y el producto BMW de origen. Se verificaron ambos órdenes usando el auxiliar real con Node 8.16.2 y cartografía BMW en el PC. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#entrega-independiente-de-nombres-y-puntos).
+
 ## Mapa principal · cobertura de instalaciones deportivas
 
 - El lector del mapa principal recupera puntos deportivos que quedaban fuera del cupo general. El estadio del Turia tiene un pin que abre su ficha. En Mestalla, la relación BMW permite presentar una sola ficha en el mapa y usar el punto alternativo si el principal queda tapado. El nombre del recinto conserva el anclaje cartográfico y comparte un hueco con la etiqueta del pin cuando ambos están dentro de la misma malla. Se verificaron los registros de BMW en PC y el lector nativo en Linux/QEMU. Queda verificar la presentación en el i4. [Reproducción y datos](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-instalaciones-deportivas-en-teselas-densas).

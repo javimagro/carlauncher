@@ -3367,6 +3367,28 @@ test('BMW facilities group linked accesses in overview and preserve independent 
     assert.deepEqual(place(19.2, [], sports.slice(0, 2)).map(marker => marker.id), [sportsAlternative.id]);
 });
 
+test('obsolete POI reads leave no pending probes or cached results for the current view', async () => {
+    const { createLocalPoiSource } = require('../../native/javi-carlab/navigation-nds-pois');
+    for (const fail of [true, false]) {
+        let current = true, release, failRead;
+        const waiting = new Promise((resolve, reject) => { release = resolve; failRead = reject; });
+        const calls = [];
+        const read = createLocalPoiSource(async ([selector, file]) => {
+            calls.push([selector, file]);
+            return calls.length === 1 ? waiting : Buffer.alloc(0);
+        });
+        const cell = tileId(13, 0, 0), files = new Map([['first.NDS', [cell]], ['second.NDS', [cell]]]);
+        const old = read(files, 'product', () => current);
+        current = false;
+        if (fail) failRead(Object.assign(new Error('unsupported command'), { code: 1 }));
+        else release(Buffer.alloc(0));
+        assert.deepEqual(await old, { points: [], incomplete: [] });
+        assert.deepEqual(calls, [['map-pois-with-sports-sites', 'first.NDS']]);
+        await read(files, 'product');
+        assert.deepEqual(calls.slice(1), [['map-pois-with-sports-sites', 'first.NDS'], ['map-pois-with-sports-sites', 'second.NDS']]);
+    }
+});
+
 test('main map reads site relations without breaking readers from previous releases', async () => {
     const { createLocalPoiSource } = require('../../native/javi-carlab/navigation-nds-pois');
     const keys = new Map([['member.NDS', [tileId(13, 0, 0)]]]);

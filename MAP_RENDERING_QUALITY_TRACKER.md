@@ -6623,7 +6623,10 @@ pequeños desplazamientos y giros. Excluye la rasterización del PNG, el
 transporte al renderer y la presentación. El recuento de caminos y mallas
 describe lo recibido del auxiliar y puede incluir geometría de respaldo
 y mensajes sucesivos. El tiempo del primer mapa incluye arranque del
-auxiliar y carga local.
+auxiliar y carga local. `stages` registra la primera geometría recibida,
+los primeros nombres de lugares y calles y los primeros POI. Estos
+hitos son de recepción en el PC. `firstMapMs` marca el primer dibujo
+que declara listo el mapa.
 
 #### Resultado del lote comparativo
 
@@ -7738,3 +7741,49 @@ emulator/split/*.test.js` y la comprobación de sintaxis y carga de los
 cuatro módulos instalados modificados con Node 8.16.2. El ELF usa
 `libc.so.6` y `libm.so.6` y requiere como máximo `GLIBC_2.14`.
 Queda probar la presentación y latencia en el i4.
+
+### Entrega independiente de nombres y puntos
+
+La traza del Turia separa tres etapas. El trabajador envía la geometría
+antes de iniciar las lecturas opcionales. En una pasada del lector de
+deportes, la respuesta de geometría falló a los 4.666 ms, después del
+índice y de la lectura de teselas, cuando todavía no había una llamada de
+POI. Esa traza sitúa el fallo antes de los deportes. Las pocas medidas del
+primer dibujo del ensayo anterior mezclaban el arranque del trabajador y
+las lecturas, por lo que queda por aislar el tiempo de la geometría.
+
+La demora reproducible estaba en los datos opcionales. El trabajador
+agrupaba en un `Promise.all` los nombres de lugares, los nombres de
+carreteras y los POI. Una respuesta lenta retenía el mensaje completo.
+Ahora el mapa principal solicita entregas separadas cuando hay teselas
+de POI. El auxiliar acepta una lectura de puntos en curso y la petición
+más reciente. Se puede ajustar la selección de los pines a la cámara sin
+esperar a los nombres. La carga de puntos verifica su vigencia después de
+cada lectura, antes de decodificar, pasar a otro miembro o consultar una
+relación cultural. El formato combinado sigue disponible para quien no
+solicite la separación.
+
+Se probó el trabajador de producción con Node 8.16.2 y el mismo lector
+Windows y catálogo E19 en las dos revisiones. Una sonda de PC retuvo la
+respuesta del lector a los POI o a los nombres. En la referencia
+`46d1b77` ambos resultados llegaron juntos en las dos pruebas. En el
+candidato llegaron los nombres con los POI retenidos, y los pines con
+los nombres retenidos. La geometría se recibió antes, en todos los casos.
+El retraso fue artificial. Las pruebas de secuencia rechazan un cambio
+de ventana o producto y mantienen el orden de pines resultante de un
+nuevo encuadre aunque después lleguen nombres de la misma lectura.
+
+En cuatro pasadas sin retención por revisión y zona, los POI se recibieron
+234–384 ms antes que el paquete de nombres en el Turia y 137–289 ms antes
+en Mestalla. Antes compartían mensaje. La ventana acotada de Mestalla no
+entregó nombres de lugar y se midió la recepción del paquete. Los
+arranques variaron entre pasadas. Estas cifras miden la separación entre
+mensajes, no la mejora del arranque ni el tiempo que tarda el i4 en
+mostrarlos.
+
+Con el flujo completo de la interfaz y el encuadre fijo, los PNG de
+1.042 × 468 del Turia diurno, Turia nocturno y Mestalla diurno coincidieron
+píxel a píxel al terminar ambas cargas. Pasaron 987 pruebas mediante
+`node --test --test-concurrency=1 emulator/split/*.test.js`, y la
+comprobación de sintaxis y carga con Node 8.16.2. Quedan la presentación
+física de las dos entregas y el tiempo del primer dibujo en el i4.

@@ -63,7 +63,11 @@ async function capture(scene) {
     const nav = { state: route ? 'active' : 'inactive', theme, points: route || [], destinations: [], segments: [] };
     const recorder = new Recorder(width, height);
     const start = performance.now();
-    let lastResponse = start, replies = 0, receivedRoads = 0, receivedMeshes = 0, firstMap, tiles;
+    let lastResponse = start, replies = 0, poiReplies = 0, receivedRoads = 0, receivedMeshes = 0, firstMap, tiles;
+    const stages = {};
+    const observe = (name, value) => {
+        if (value && stages[name] === undefined) stages[name] = +(lastResponse - start).toFixed(1);
+    };
     const ui = createNavigationUI({ createNavigationMap: onChange => {
         tiles = createBmwMap(onChange, () => {
             const child = fork(path.join(runtime, 'cockpit-nds-worker.js'), [path.resolve(catalog), path.resolve(binary)],
@@ -71,6 +75,12 @@ async function capture(scene) {
             child.on('message', message => {
                 lastResponse = performance.now();
                 replies++;
+                if (message.poiData === true) poiReplies++;
+                observe('firstGeometryMs', !message.terrainOnly && message.tiles &&
+                    message.tiles.some(([, roads, meshes]) => roads.length || meshes.length));
+                observe('firstPlaceNamesMs', message.mapNames && message.mapNames.length);
+                observe('firstStreetNamesMs', message.roadNames && message.roadNames.length);
+                observe('firstPoisMs', message.localPois && message.localPois.length);
                 for (const [, roads, meshes] of message.tiles || []) {
                     receivedRoads += roads.length;
                     receivedMeshes += meshes.length;
@@ -95,7 +105,7 @@ async function capture(scene) {
             frame(camera);
             const now = performance.now(), { ready, loading } = ui.tiles.status();
             if (ready && firstMap === undefined) firstMap = now - start;
-            if (replies >= minimumReplies && now - start >= (missing ? 1800 : 3900) &&
+            if (replies - poiReplies >= minimumReplies && now - start >= (missing ? 1800 : 3900) &&
                 now - lastResponse >= 800 && (ready || !loading)) break;
             if (now - start > 14000) throw Error(`${id} no se estabiliza (${replies}/${minimumReplies} respuestas mínimas)`);
             await sleep(45);
@@ -144,7 +154,7 @@ async function capture(scene) {
         const calibration = [measure.screen(location), measure.screen({ latitude: latitude + .0002, longitude }),
             measure.screen({ latitude, longitude: longitude + .0002 })];
         return { id, ready: status.ready, issue: status.issue, firstMapMs: firstMap && +firstMap.toFixed(1), replies,
-            receivedRoads, receivedMeshes, calibration, routePoints: nav.points.length, processCpuMs,
+            receivedRoads, receivedMeshes, stages, calibration, routePoints: nav.points.length, processCpuMs,
             cpuFrameMs: elapsed.length ? distribution(elapsed) : undefined,
             words: words.length ? distribution(words) : undefined };
     } finally { ui.close(); }

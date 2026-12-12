@@ -312,8 +312,11 @@ function culturalSitesFromPacket(buffer, requested, member) {
 function createLocalPoiSource(run) {
     const cache = new Map(), culturalSites = new Map();
     let product;
-    return async function read(files, version) {
+    return async function read(files, version, current = () => true) {
+        const empty = { points: [], incomplete: [] };
+        if (!current()) return empty;
         if (product !== version) { cache.clear(); culturalSites.clear(); product = version; }
+        const fresh = () => product === version && current();
         const byMember = [], incomplete = new Set();
         for (const [file, ids] of files) {
             if (byMember.length >= 3) break;
@@ -339,16 +342,19 @@ function createLocalPoiSource(run) {
                 const args = [file].concat(coordinates);
                 for (const command of poiCommands) {
                     try {
-                        cells = decodePois(await run([command].concat(args)), missing, member);
+                        const bytes = await run([command].concat(args));
+                        if (!fresh()) return empty;
+                        cells = decodePois(bytes, missing, member);
                         break;
                     } catch (error) {
                         // Previous readers return status 1 for an unknown command.
+                        if (!fresh()) return empty;
                         if (error.code !== 1 || command === 'map-pois') throw error;
                     }
                 }
             }
             catch (_) { /* A read failure leaves these cells eligible for retry. */ }
-            if (product !== version) return { points: [], incomplete: [] };
+            if (!fresh()) return empty;
             if (!cells) {
                 for (const id of missing) incomplete.add(id);
                 continue;
@@ -384,11 +390,12 @@ function createLocalPoiSource(run) {
                 let sites;
                 try {
                     const bytes = await run(['poi-cultural-sites', file].concat(Array.from(requested.keys())));
+                    if (!fresh()) return empty;
                     sites = culturalSitesFromPacket(bytes, requested, member);
                 } catch (_) {
                     // Without verifiable native candidates retain the catalogue points.
                 }
-                if (product !== version) return { points: [], incomplete: [] };
+                if (!fresh()) return empty;
                 if (sites) for (const [nativeId, alias] of requested) culturalSites.set(alias.point.id, sites.get(nativeId));
             }
             const byMonument = new Map();

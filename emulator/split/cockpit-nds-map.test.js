@@ -261,6 +261,51 @@ test('the main map keeps POIs from an unread cell until its retry confirms the r
     assert.deepEqual(loader.localPois(), [], 'a different map product has its own points');
 });
 
+test('the main map keeps independent street names and POI ownership across window changes', t => {
+    const child = new EventEmitter(), requests = [];
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const west = tileId(13, 0, 0), east = tileId(13, 1, 0);
+    const place = (id, longitude) => ({ id, name: id, category: 20050, latitude: .005, longitude });
+    const westPin = place('west', .006), eastPin = place('east', .024), fartherPin = place('farther', .026);
+    const labels = (key, centre) => ({ viewRoads: true, names: true, poiKeys: [key],
+        poiCentre: centre, roadNameCentre: [5000, 5000] });
+    const reply = (request, payload, version = 'v1') => child.emit('message', { seq: request.seq, version, ...payload });
+
+    loader.update([west], 1000, labels(west, [5000, 6000]));
+    const first = requests[0];
+    assert.equal(first.splitPois, true);
+    reply(first, { tiles: [[west, [], []]] });
+    reply(first, { mapNames: [westPin] });
+    assert.deepEqual(loader.mapNames(), [westPin]);
+    assert.deepEqual(loader.localPois(), []);
+    reply(first, { poiData: true, localPois: [westPin] });
+    assert.deepEqual(loader.localPois(), [westPin]);
+
+    loader.update([east], 1500, labels(east, [5000, 24000]));
+    const second = requests[1];
+    reply(second, { tiles: [[east, [], []]] });
+    reply(second, { poiData: true, localPois: [eastPin] }, 'foreign');
+    assert.deepEqual(loader.localPois(), [westPin], 'a reply from another product cannot clear the visible pins');
+    reply(second, { poiData: true, localPois: [eastPin] });
+    assert.deepEqual(loader.localPois(), [eastPin], 'POIs can arrive ahead of the optional street names');
+    reply(first, { mapNames: [], localPois: [] });
+    reply(first, { poiData: true, localPois: [] });
+    assert.deepEqual(loader.mapNames(), [westPin]);
+    assert.deepEqual(loader.localPois(), [eastPin]);
+
+    loader.update([east], 2100, labels(east, [5000, 26000]));
+    const refresh = requests[2];
+    assert.equal(refresh.poisOnly, true, 'a visible pin set can rerank without waiting for street names');
+    assert.equal(refresh.baseSeq, second.seq);
+    reply(refresh, { poiRefresh: true, baseSeq: second.seq, localPois: [fartherPin] });
+    reply(second, { mapNames: [eastPin], localPois: [eastPin] });
+    assert.deepEqual(loader.mapNames(), [eastPin]);
+    assert.deepEqual(loader.localPois(), [fartherPin], 'a late combined reply cannot replace the reranked points');
+});
+
 test('a reserve survives incomplete terrain only while the same BMW point is awaiting confirmation', t => {
     const worker = new EventEmitter(), requests = [];
     worker.send = value => requests.push(value);
