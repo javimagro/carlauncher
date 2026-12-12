@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · empalmes de puentes que cambian de clase
+
+- Se identificaron nueve extremos donde la misma vía BMW cambia de clase al salir del puente. El mapa enlaza esa continuación si la referencia, la coordenada y el ángulo coinciden y el empalme es único. Se verificaron los recortes de la Ma-19, V-31 y A-3 en día y noche. Queda la revisión en la MGU. [Censo y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#empalmes-de-puente-con-cambio-de-clase).
+
 ## Mapa principal · contraste de las calles en tema diurno
 
 - Se reforzaron los contornos diurnos de las calles locales, vías sin clase y vías de servicio. La relación de luminancia del contorno local sobre suelo urbano pasó de 1,33 a 1,47. Se comprobaron tres zonas BMW en planta y Orriols en perspectiva. Las 937 pruebas pasaron y el dibujo nocturno coincidió píxel a píxel. Queda la comprobación en la MGU. [Colores, medidas y capturas](MAP_RENDERING_QUALITY_TRACKER.md#contraste-diurno-de-vías-locales-y-de-servicio).

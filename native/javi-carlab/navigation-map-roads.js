@@ -71,16 +71,20 @@ function structureJoins(structures, surface, tunnel = false) {
     const joins = [];
     if (!structures || !surface) return joins;
     const tunnelEnds = tunnel && new Map();
+    const endpoints = new Map(), approachKinds = new Set(), names = new Set(), numbers = new Set();
+    const major = kind => kind === 'trunk' || kind === 'arterial';
     // A trunk road can change functional class at the end of a bridge or tunnel.
-    const majorRoads = surface.trunk && surface.arterial ?
-        surface.trunk.concat(surface.arterial) : surface.trunk || surface.arterial;
-    for (const kind of Object.keys(structures)) {
-        const roads = kind === 'trunk' || kind === 'arterial' ? majorRoads : surface[kind];
-        if (!roads && !tunnel) continue;
-        const endpoints = new Map();
-        for (const road of structures[kind]) {
+    for (const [kind, roads] of Object.entries(structures)) {
+        approachKinds.add(kind);
+        if (major(kind)) {
+            approachKinds.add('trunk');
+            approachKinds.add('arterial');
+        }
+        for (const road of roads) {
             const last = road.points.length - 1;
             if (last < 1) continue;
+            if (!tunnel && road.nameKey) names.add(road.nameKey);
+            if (!tunnel && road.numberKey) numbers.add(road.numberKey);
             for (const i of [0, last]) {
                 const point = road.points[i], inside = road.points[i === 0 ? 1 : last - 1], key = endpointKey(point);
                 const direction = key && outward(point, inside);
@@ -97,8 +101,11 @@ function structureJoins(structures, surface, tunnel = false) {
                 }
             }
         }
-        if (!roads) continue;
+    }
+    if (!endpoints.size) return joins;
+    for (const [kind, roads] of Object.entries(surface)) {
         for (const road of roads) {
+            if (!approachKinds.has(kind) && !names.has(road.nameKey) && !numbers.has(road.numberKey)) continue;
             const last = road.points.length - 1;
             if (last < 1) continue;
             for (const i of [0, last]) {
@@ -107,11 +114,15 @@ function structureJoins(structures, surface, tunnel = false) {
                 const next = road.points[i === 0 ? 1 : last - 1], direction = outward(point, next);
                 if (!direction) continue;
                 for (const join of candidates) {
+                    const differentClass = kind !== join.kind && !(major(kind) && major(join.kind));
+                    const sameReference = join.number && join.number === road.numberKey || join.name && join.name === road.nameKey;
+                    if (differentClass && (tunnel || !sameReference)) continue;
                     if (join.number && road.numberKey && join.number !== road.numberKey ||
                         join.name && road.nameKey && join.name !== road.nameKey ||
                         join.direction[0] * direction[0] + join.direction[1] * direction[1] > continuationCosine) continue;
                     if (join.next && endpointKey(join.next) !== endpointKey(next)) join.ambiguous = true;
                     else {
+                        if (!join.next || !differentClass) join.approachKind = differentClass ? kind : undefined;
                         join.next = next;
                         if (tunnel) join.approaches.push([road, i === 0 ? 1 : 2]);
                     }
@@ -453,9 +464,11 @@ function drawMapRoads(cv, area, projection, roads, styles, crossings, directionI
     if (ground && crossings && crossings.length) drawLevelCrossings(cv, area, projection, roads, styles, crossings, surface);
     const bridge = above && drawMapStrokes(cv, area, projection, above, styles, roadOrder, false, bridgeCasingScale);
     if (bridge) {
-        for (const { point, next, kind } of bridges) {
+        for (const { point, next, kind, approachKind } of bridges) {
             const style = styles[kind];
             if (!style || !style.casing || Array.isArray(style.ink) && style.ink.length > 3 && style.ink[3] < 255) continue;
+            const approach = approachKind && styles[approachKind];
+            if (approachKind && !approach) continue;
             const start = projection.screen(point), finish = projection.screen(next);
             if (!start || !finish) continue;
             const scale = projection.strokeScale(start[1], style.minScale);
@@ -466,7 +479,9 @@ function drawMapRoads(cv, area, projection, roads, styles, crossings, directionI
             // Fill the cap only along the verified continuation on the road.
             const amount = Math.min(1, (edge + .55) / length);
             const visible = clipSegment(start, [start[0] + dx * amount, start[1] + dy * amount], area);
-            if (visible) cv.line(visible[0][0], visible[0][1], visible[1][0], visible[1][1], style.width * scale, style.ink);
+            const width = approach ? Math.min(style.width * scale,
+                approach.width * projection.strokeScale(start[1], approach.minScale)) : style.width * scale;
+            if (visible) cv.line(visible[0][0], visible[0][1], visible[1][0], visible[1][1], width, style.ink);
         }
     }
     return !!(tunnel || ground || bridge);

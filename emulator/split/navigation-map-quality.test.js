@@ -461,6 +461,13 @@ test('bridge casing is filled at a unique connected endpoint and remains intact 
     const classChange = draw([crossing, { ...bridge, kind: 'trunk' }, { ...surface, kind: 'arterial' }]);
     assert.equal(classChange.length, 7);
     assert.deepEqual(classChange[6].slice(4), [styles.trunk.width, styles.trunk.ink]);
+
+    const collector = { ...surface, kind: 'collector' };
+    const narrower = draw([crossing, bridge, collector]);
+    assert.equal(narrower.length, 7, 'the same BMW reference links the bridge to a different road class');
+    assert.deepEqual(narrower[6].slice(4), [styles.collector.width, styles.highway.ink]);
+    assert.equal(draw([crossing, bridge, { ...collector, numberKey: undefined }]).length, 6);
+    assert.equal(draw([crossing, bridge, collector, ambiguous]).length, 8, 'two continuations remain ambiguous');
 });
 
 test('marks only verified tunnel mouths and keeps their side walls below the surface', () => {

@@ -1284,6 +1284,40 @@ exactamente los colores. La captura de Orriols y las dos vistas de túnel verifi
 fija conservaron los píxeles. En el replay con Node 8.16.2, el p95 de preparación de la MU-33
 cercana pasó de 2,35 a 2,36 ms. Se trata de preparación en PC.
 
+#### Empalmes de puente con cambio de clase
+
+Se censaron las líneas de 812 teselas BMD de nivel 11 del miembro
+E19. Nueve extremos de puente compartían coordenada, continuidad
+angular y referencia de nombre o número BMW con un tramo de
+superficie de otra clase. Incluyen cuatro transiciones de troncal
+a autovía y cinco entre otras clases funcionales. El censo no
+encontró otro caso equivalente para las bocas de túnel.
+
+El mapa principal reconoce el empalme de puente de otra clase
+cuando comparte una referencia BMW comprobada y existe una sola
+continuación alineada. El relleno del extremo usa el menor ancho
+proyectado de las dos vías para respetar la diferencia de clase.
+La comprobación de ambigüedad se realiza con todos los candidatos
+compatibles en ese extremo.
+
+Se renderizaron los mismos tramos de la Ma-19 en Palma, la V-31
+en València y un enlace de la A-3 con Node 8.16.2. De día cambiaron
+110, 107 y 10 píxeles, respectivamente, concentrados en las
+uniones. El corte de la Ma-19 pierde los bordes transversales
+de sus dos calzadas. Los casos añadieron dos, dos y una orden de
+trazo. Las capturas `empalme-puente-*.png` son recortes de las vías
+BMW a zoom 17,2, con las teselas de nivel 11 del censo reproducidas
+en planta y con un control adicional de la Ma-19 en perspectiva
+de 61°. Ambos temas se verificaron en PC.
+
+La regresión exige una referencia para el cambio de clase,
+compara el ancho del relleno, descarta una continuación ambigua
+y conserva las pruebas de cruces y túneles. Las dos ejecuciones
+de la suite obtuvieron 936 aciertos de 937, cada una con un fallo
+distinto en Android Auto. Los dos archivos de pruebas afectados
+pasaron sus 11 casos al ejecutarlos por separado. Falta validar
+el resultado cartográfico en el i4.
+
 #### Entradas y salidas de túneles
 
 Se cotejaron los extremos de vías BMD con marca de túnel `0x20`
