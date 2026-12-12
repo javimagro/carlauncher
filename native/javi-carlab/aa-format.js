@@ -3,17 +3,22 @@
 // One client owns the MAIN format from acquisition through restoration.
 // The playback worker creates it once its session has focus.
 const base = '/tmp/bmwlauncher-aa-margins-13006';
-const marker = 'javi-aa-format/1.0.9';
+const marker = 'javi-aa-format/1.0.10';
 const statusLimit = 768; // Matches the v3 native server's bounded line buffer.
-const profiles = Object.freeze({
-    normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 440, y: 308, w: 1038, h: 464, width: 1038, height: 464 }),
-    alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 440, y: 282, w: 1038, h: 516, width: 1038, height: 516 })
-});
+const panelSizes = {
+    normal: { width: 1038, height: 464 },
+    alto: { width: 1038, height: 516 }
+};
+const wideCrop = {
+    normal: { x: 290, y: 210, w: 1340, h: 660 },
+    alto: { x: 304, y: 184, w: 1312, h: 712 }
+};
 const previousCrop = {
-    'javi-aa-format/1.0.8': {
-        normal: { x: 290, y: 210, w: 1340, h: 660 },
-        alto: { x: 304, y: 184, w: 1312, h: 712 }
+    'javi-aa-format/1.0.9': {
+        normal: { x: 440, y: 308, w: 1038, h: 464 },
+        alto: { x: 440, y: 282, w: 1038, h: 516 }
     },
+    'javi-aa-format/1.0.8': wideCrop,
     'javi-aa-format/1.0.7': {
         normal: { x: 328, y: 228, w: 1264, h: 624 },
         alto: { x: 330, y: 198, w: 1260, h: 684 }
@@ -70,7 +75,7 @@ function createFormat(options) {
     options = options || {};
     // Internal panel geometry only, never a user-editable margins configuration.
     if (options.displayHeight !== 520 && options.displayHeight !== 572) throw fault('format-display-height');
-    const selected = options.displayHeight === 520 ? 'normal' : 'alto', profile = profiles[selected];
+    const selected = options.displayHeight === 520 ? 'normal' : 'alto', panel = panelSizes[selected];
     const fs = options.fs || require('fs'), connect = options.connect || (p => require('net').createConnection(p));
     const now = options.now || monotonic, later = options.setTimeout || setTimeout, clear = options.clearTimeout || clearTimeout;
     const repeat = options.setInterval || setInterval, clearRepeat = options.clearInterval || clearInterval;
@@ -366,10 +371,9 @@ function createFormat(options) {
                 profileRequest = undefined;
                 if (state.phase === 'active' && state.epoch === epoch && state.generation === generation &&
                     !state.uncertain && state.dirty === 1 && baseline(state) && state.setStartedNs === setStartedNs) {
-                    const previous = previousCrop[bridgeMarker];
-                    // Keep the new panel's buffer size even if the native crop uses older margins.
-                    const confirmed = Object.assign({}, profile, { setStartedNs });
-                    if (previous) Object.assign(confirmed, previous[selected], { fillWidth: true });
+                    const crop = (previousCrop[bridgeMarker] || wideCrop)[selected];
+                    const confirmed = Object.assign({ display: 'MAIN', confirmed: true, setStartedNs }, crop, panel);
+                    if (crop.w * panel.height !== crop.h * panel.width) confirmed.fillWidth = true;
                     pending.resolve(Object.freeze(confirmed));
                 } else { pending.reject(fault('geometry-not-active')); fail('bridge-format-lost'); }
             })) throw fault('bridge-command-busy');
@@ -380,7 +384,7 @@ function createFormat(options) {
         return pending.promise;
     }
     function reportFuel(fuel) {
-        if (![marker, 'javi-aa-format/1.0.8', 'javi-aa-format/1.0.7'].includes(bridgeMarker) || !last || last.phase !== 'active' || !setAccepted ||
+        if (![marker, 'javi-aa-format/1.0.9', 'javi-aa-format/1.0.8', 'javi-aa-format/1.0.7'].includes(bridgeMarker) || !last || last.phase !== 'active' || !setAccepted ||
             queued || expected.length > 1 || expected.some(command => command.kind === 'FUEL') ||
             closing || !fuel ||
             !Number.isInteger(fuel.level) || fuel.level < 0 || fuel.level > 100) return false;

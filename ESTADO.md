@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.95
+
+- El puente 1.0.10 vuelve a anunciar las áreas MAIN de 1340 × 660 y 1312 × 712 del puente 1.0.8. El búfer que recibe el renderizador sigue siendo 1038 × 464 o 1038 × 516. La vista y el toque usan el mismo encuadre.
+- Se comprobó la negociación, el tamaño del búfer y la entrada localmente. El puente se carga en el siguiente arranque de iDrive. Queda confirmar la posición de la barra en el teléfono del i4.
+
 ## Versión de prueba 0.2.94
 
 - En el i4 se leyó el motor 0.2.93 y el puente de Android Auto 1.0.8, con un búfer de 984 × 534. El renderizador de iDrive preservaba su proporción y volvía a dejar bandas, mientras el toque se calculaba sobre el ancho completo.

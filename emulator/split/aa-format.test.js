@@ -14,8 +14,8 @@ test('one SET alto, fresh identity/GET profile, leases and observed done on clos
     const f = fixture(), identity = await f.active();
     assert.deepStrictEqual(identity, { pid: 77, starttime: '100', epoch: 7, generation: 1 });
     const geometry = await f.client.geometryProfile(identity);
-    assert.deepStrictEqual(geometry, { display: 'MAIN', confirmed: true, x: 440, y: 282, w: 1038, h: 516,
-        width: 1038, height: 516, setStartedNs: '12345678901234567' });
+    assert.deepStrictEqual(geometry, { display: 'MAIN', confirmed: true, x: 304, y: 184, w: 1312, h: 712,
+        width: 1038, height: 516, fillWidth: true, setStartedNs: '12345678901234567' });
     assertFullPanel(geometry, 572);
     assert(Object.isFrozen(geometry));
     await f.clock.advance(1000); assert(f.commands.filter(x => x === 'LEASE 7').length >= 4);
@@ -200,11 +200,11 @@ function assertFullPanel(profile, displayHeight) {
         { x: profile.x + profile.w - 1, y: profile.y + profile.h - 1, contentX: profile.w - 1, contentY: profile.h - 1 });
 }
 
-test('the normal panel requests normal margins and reports its exact crop without stretching', async () => {
+test('the normal panel negotiates a wide MAIN crop and presents a buffer matching the panel', async () => {
     const f = fixture({ displayHeight: 520 }), identity = await f.active();
     const geometry = await f.client.geometryProfile(identity);
     assert.deepEqual(geometry, {
-        display: 'MAIN', confirmed: true, x: 440, y: 308, w: 1038, h: 464, width: 1038, height: 464,
+        display: 'MAIN', confirmed: true, x: 290, y: 210, w: 1340, h: 660, width: 1038, height: 464, fillWidth: true,
         setStartedNs: '12345678901234567'
     });
     assertFullPanel(geometry, 520);
@@ -221,7 +221,8 @@ test('supported older bridges keep their crop and fill the panel before the next
         ['1.0.5', [270, 200, 1380, 680], [276, 168, 1368, 744]],
         ['1.0.6', [328, 228, 1264, 624], [330, 198, 1260, 684]],
         ['1.0.7', [328, 228, 1264, 624], [330, 198, 1260, 684]],
-        ['1.0.8', [290, 210, 1340, 660], [304, 184, 1312, 712]]
+        ['1.0.8', [290, 210, 1340, 660], [304, 184, 1312, 712]],
+        ['1.0.9', [440, 308, 1038, 464], [440, 282, 1038, 516]]
     ]) {
         for (const [displayHeight, crop] of [[520, normal], [572, tall]]) {
             const f = fixture({ marker: 'javi-aa-format/' + version, displayHeight }), identity = await f.active();
@@ -246,7 +247,7 @@ test('a fresh owner can wait for a new native session baseline and acquire only 
     assert.equal(f.commands.some(x => /^SET /.test(x)), false);
     f.state.phase = 'ready'; await f.clock.advance(270);
     const identity = await pending; assert.equal(identity.epoch, 9);
-    assert(f.commands.includes('SET 9 alto')); assert.equal((await f.client.geometryProfile(identity)).w, 1038);
+    assert(f.commands.includes('SET 9 alto')); assert.equal((await f.client.geometryProfile(identity)).w, 1312);
     const closing = f.client.close(); await turn(); await f.clock.advance(100); await closing;
     assert(f.commands.includes('RESTORE 9'));
 });
@@ -335,7 +336,7 @@ test('real integration, format client and worker preserve SET boundary through I
     const { createIntegration } = require('../../native/javi-carlab/aa-integration');
     const { createPlayer } = require('../../native/javi-carlab/aa-player');
     const bridge = fixture({ phase: 'done', generation: 2, updateSeq: 4, setStartedNs: '1000000000',
-        marker: 'javi-aa-format/1.0.9' });
+        marker: 'javi-aa-format/1.0.10' });
     const natives = [], workers = [], registrations = [], lifecycle = [], pictures = [];
     const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     function native(file, args) {
@@ -428,7 +429,8 @@ test('real integration, format client and worker preserve SET boundary through I
     assert.equal(api.status().inputReady, false);
     decoder.stdout.write(Buffer.alloc(1038 * 516 * 3 / 2, 81)); await turn();
     assert.equal(api.status().state, 'playing'); assert.equal(api.status().inputReady, true);
-    assert.equal(api.frame().geometry.w, 1038); assert.equal(pictures.length, 1);
+    assert.equal(api.frame().geometry.w, 1312); assert.equal(api.frame().geometry.width, 1038);
+    assert.equal(pictures.length, 1);
     const fuelCommand = 'FUEL 7 3 75 261';
     for (let tries = 0; tries < 25 && !bridge.commands.includes(fuelCommand); tries++) await delay(20);
     assert.deepEqual(bridge.commands.filter(command => command.startsWith('FUEL ')), [fuelCommand]);

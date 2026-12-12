@@ -200,6 +200,12 @@
 - El mezclador asocia las muestras de voz a la posición del dispositivo y descuenta el retardo ALSA. Al interrumpir, el asistente comunica 30 ms y cierra su salida para descartar el búfer. La prueba recorre el asistente, el socket y el mezclador con un dispositivo ALSA simulado. Falta cotejar la latencia perceptible y el eco en el i4.
 - En `a1ab5ea` pasaron 884 pruebas en Windows y se omitieron las tres reservadas a Linux, que se ejecutaron con el auxiliar ALSA empaquetado. Node 8.16.2 cargó los tres módulos modificados y se cotejaron seis ficheros del paquete Motor. [Pruebas de Linux](https://github.com/javimagro/carlauncher/actions/runs/48826615102)
 
+## 2026-12-12 · Área panorámica para la barra de Android Auto
+
+- El usuario confirma que Android Auto vuelve a llenar el panel con 0.2.94, pero la barra aparece abajo. Antes se observó a la izquierda usando el puente 1.0.8. La consulta por Tailscale, tras confirmar la nueva huella SSH, verificó el motor 0.2.94 y el puente 1.0.9 cargado.
+- El puente 1.0.10 recupera los recortes de 1340 × 660 y 1312 × 712. El motor conserva el búfer 1038 × 464 o 1038 × 516 y traduce el toque al recorte confirmado. El puente 1.0.9 sigue admitido mientras iDrive no haya cargado el nuevo formato.
+- Se comprobaron los márgenes de los dos modos, la negociación del puente, el traspaso al decodificador y el encuadre con el toque. Queda confirmar la posición de la barra con el teléfono después de cargar 1.0.10.
+
 ## 2026-12-12 · El renderizador de iDrive volvía a encajar Android Auto
 
 - El i4 seguía mostrando bandas y los toques cerca de la barra de aplicaciones quedaban desplazados. Una consulta autorizada de solo lectura por Tailscale verificó motor 0.2.93 activo, puente 1.0.8 cargado y búfer de 984 × 534 en el perfil alto. Solo se recuperaron dimensiones y estadísticas de bordes del vídeo.
