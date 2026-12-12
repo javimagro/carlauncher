@@ -453,6 +453,12 @@ las cajas de avisos y controles de la vista central y recalcula su
 ancho en cada posición candidata. La ocupación de los POI y rótulos
 incluye la placa ya ajustada y su sombra.
 
+La vista central usa el reloj de dibujo para la entrada de nombres
+cartográficos. Durante la salida conserva hasta doce rótulos
+lineales durante 160 ms si el objeto de origen sigue disponible y
+su caja deja libres los controles, el trazado y los nombres vigentes.
+Los rótulos de guiado utilizan el estado vigente de la maniobra.
+
 Los rótulos lineales usan la dirección proyectada para sus anclajes.
 El paso de rotación del bitmap depende del ancho del texto. La
 rotación previa se reutiliza mientras su error en los extremos

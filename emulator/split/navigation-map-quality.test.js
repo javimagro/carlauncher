@@ -1966,6 +1966,84 @@ test('street labels and shields arriving later fade without delaying guidance or
     engine.clear();
 });
 
+test('secondary names fade out along the map after a detail change and yield immediately to an overlay', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 39.48, longitude: -.37, zoom: 15.59, viewport: box };
+    const projection = cameraProjection(camera);
+    const points = [[90, 225], [510, 225]].map(point => geo(...projection.toWorld(point), camera.zoom));
+    const street = { id: 'm:collector', kind: 'collector', text: 'Avenida del Mirador', points };
+    const streets = [street], engine = createMapLabels(), cv = new Recorder(600, 400);
+    let alpha = 1, seen;
+    cv.alpha = value => { alpha = value; };
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => {
+        if (color === day.label.muted) seen = { x, y, alpha };
+    };
+    function frame(now, detailReduction, pose = camera, obstacles = [], source = streets) {
+        seen = undefined;
+        engine.drawFrame(cv, { features: [], roads: [], box, projection: cameraProjection(pose), camera: pose,
+            markers: [], obstacles, dark: false, streets: source, detailReduction, now });
+        return seen;
+    }
+    const original = frame(1000, 0);
+    assert.equal(original.alpha, 1);
+    assert.equal(frame(1040, 1).alpha, 1);
+    assert.ok(engine.moving(1040));
+    const moved = { ...camera, longitude: camera.longitude + .00008 };
+    const halfway = frame(1120, 1, moved);
+    assert.equal(halfway.alpha, .5);
+    assert.ok(halfway.x < original.x - 1, 'the departing name stays on its geographic anchor');
+    assert.equal(frame(1201, 1, moved), undefined);
+    assert.equal(engine.moving(1201), false);
+
+    engine.clear();
+    frame(2000, 0);
+    frame(2040, 1);
+    assert.equal(frame(2060, 1, camera, [{ x: 100, y: 160, w: 400, h: 130 }]), undefined);
+    assert.equal(frame(2080, 1), undefined, 'an obscured name cannot resume its exit later');
+
+    engine.clear();
+    frame(3000, 0);
+    assert.equal(frame(3040, 1, camera, [], []), undefined, 'removed source geometry must disappear immediately');
+
+    engine.clear();
+    frame(4000, 0);
+    frame(4040, 1);
+    assert.equal(frame(4120, 1).alpha, .5);
+    assert.equal(frame(4120, 0).alpha, .5, 'a returning street resumes at the visible opacity');
+    assert.equal(frame(4200, 0).alpha, .75);
+    assert.equal(frame(4281, 0).alpha, 1);
+});
+
+test('place names from a later map response fade in while guidance stays readable', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 39.48, longitude: -.37, zoom: 15.3, viewport: box };
+    const projection = cameraProjection(camera);
+    const at = point => geo(...projection.toWorld(point), camera.zoom);
+    const known = { ...at([200, 80]), kind: 'settlement', region: 'm', id: 1, name: 'Barrio conocido' };
+    const received = { ...at([410, 200]), kind: 'settlement', region: 'm', id: 2, name: 'Barrio nuevo' };
+    const next = { id: 'turn', text: 'Calle del giro', points: [at([90, 325]), at([510, 325])], next: true };
+    const engine = createMapLabels(), cv = new Recorder(600, 400);
+    let alpha = 1, seen;
+    cv.alpha = value => { alpha = value; };
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => {
+        if ([day.label.ink, day.label.route].includes(color)) seen.set(text, alpha);
+    };
+    function frame(now, features) {
+        seen = new Map();
+        engine.drawFrame(cv, { features, roads: [next], box, projection, camera, markers: [], obstacles: [],
+            dark: false, streets: [], now });
+        return seen;
+    }
+    assert.equal(frame(1000, [known]).get(known.name), 1);
+    const entered = frame(1040, [known, received]);
+    assert.equal(entered.has(received.name), false);
+    assert.equal(entered.get(next.text), 1);
+    assert.equal(frame(1120, [known, received]).get(received.name), .5);
+    assert.equal(frame(1201, [known, received]).get(received.name), 1);
+});
+
 test('street labels and shields fade as their full reading box nears the map edge', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const projection = { ground: point => point, segment: (a, b) => [a, b] };

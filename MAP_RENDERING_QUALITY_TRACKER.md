@@ -6030,3 +6030,41 @@ Pasaron las 948 pruebas y la carga con Node 8.16.2. Se repitieron
 las cuatro comprobaciones del rótulo y los avisos a 1960 × 520
 y 1960 × 572. Las capturas están fuera del repositorio. Falta
 observar las transiciones en la MGU.
+
+
+### Entrada y salida temporal de rótulos
+
+La entrada dependía del tipo de rótulo. Las calles usaban el reloj
+de presentación y las poblaciones o superficies nuevas aparecían
+en el primer fotograma de la respuesta. Cuando la reducción de
+detalle retiraba una calle de la selección, su imagen desaparecía
+en ese mismo fotograma.
+
+Se aplica la entrada de 160 ms también a nombres de lugares y
+superficies que llegan a un mapa presentado. Al perder la
+colocación, hasta doce nombres o escudos de calles vigentes
+conservan su anclaje geográfico durante una salida de 160 ms.
+La caja del texto saliente se vuelve a proyectar y respeta el
+trazado, los controles y los nombres ya colocados. Un cambio de
+objeto fuente elimina la transición. Si un nombre recupera
+espacio durante su salida, continúa desde la opacidad visible.
+Los nombres que aporta el guiado conservan su aparición inmediata.
+
+Se repitió la misma transición de detalle sobre 64 rótulos lineales
+candidatos en València de día y 177 en perspectiva de noche, con
+cartografía BMW E19. El fotograma inicial y el final coincidieron
+píxel a píxel en ambas vistas. A los 80 ms cambiaron 3.415 y
+6.130 píxeles, respectivamente, por los rótulos aún en transición.
+El emulador mantiene la colocación de la maniobra y prueba la salida
+ante un panel y la pérdida de la fuente cartográfica.
+
+| Vista | Generación de rótulos p50 | Generación de rótulos p95 |
+| --- | ---: | ---: |
+| 2D día | 1,81 → 2,02 ms | 3,92 → 3,88 ms |
+| 3D noche | 2,42 → 2,74 ms | 4,81 → 5,59 ms |
+
+Se midieron 200 poses por vista en Windows con Node 8.16.2,
+variando la cámara y la reducción de detalle. La medición
+termina antes de la transferencia al renderer. Pasaron las 950
+pruebas del emulador. Queda medir la transición y la cadencia
+en el i4. El cockpit conserva su dibujante.

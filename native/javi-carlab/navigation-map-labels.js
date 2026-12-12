@@ -16,7 +16,7 @@ const pointOffsets = nearbyPointOffsets.concat([[0, -66], [0, 62]]);
 const angleStep = Math.PI / 12, maxLabelDrift = 3;
 const streetLabelOffset = 13;
 const relocationDistance = 25, labelFadeDuration = 160, finalFrameGrace = 100;
-const streetEdgeFade = 18;
+const streetEdgeFade = 18, retiringStreetLimit = 12;
 const placePreferenceLimit = 64;
 const streetLabelOffsets = [streetLabelOffset, -streetLabelOffset];
 const worldCircumference = 40075017;
@@ -519,6 +519,31 @@ function* namedSurfacePositions(item, projection, box, width, retained) {
     for (const [dx, dy] of nearbyPointOffsets) yield [p[0] + dx, p[1] + dy, 0];
 }
 
+function transitionAlpha(label, now) {
+    const leaving = label.fadeOutAt !== undefined;
+    const age = now - (leaving ? label.fadeOutAt : label.fadeAt);
+    const progress = age >= 0 && age < labelFadeDuration ? smoothFade(age / labelFadeDuration) : 1;
+    return leaving ? 1 - progress : (label.fadeFrom || 0) + (1 - (label.fadeFrom || 0)) * progress;
+}
+
+function reprojectLabel(label, before, projection) {
+    const world = label.departureWorld || before.toWorld([label.x, label.y]).map(value => value / before.scale);
+    const centre = projection.screen({ mercator: world });
+    if (!centre) return;
+    let rotation = label.rotation;
+    let direction = label.departureDirection;
+    if (!label.item.shield) {
+        if (!direction) {
+            const end = [label.x + 16 * Math.cos(rotation), label.y + 16 * Math.sin(rotation)];
+            direction = before.toWorld(end).map(value => value / before.scale);
+        }
+        const end = projection.screen({ mercator: direction });
+        if (!end || Math.hypot(end[0] - centre[0], end[1] - centre[1]) < 1) return;
+        rotation = upright(Math.atan2(end[1] - centre[1], end[0] - centre[0]));
+    }
+    return { x: centre[0], y: centre[1], rotation, departureWorld: world, departureDirection: direction };
+}
+
 function createMapLabels() {
     let previous = new Map(), routeKey, previousRoute, previousStreets, parts = [];
     const placePreferences = new Map();
@@ -587,8 +612,9 @@ function createMapLabels() {
             !sameItems(streets, cached.streets) || !sameItems(obstacles, cached.obstacles, sameObstacle) ||
             !sameItems(pois, cached.pois, samePoi)) {
             const positions = place(cv, features, roads, box, projection, camera.zoom, obstacles, pois, streets,
-                routePixels, ferryPixels, detailReduction, now);
-            cached = { key, routePixels, ferryPixels, features, roads, streets, obstacles, pois, positions, detailReduction };
+                routePixels, ferryPixels, detailReduction, now, cached);
+            cached = { key, routePixels, ferryPixels, features, roads, streets, obstacles, pois, positions, detailReduction,
+                projection, retiring: positions.filter(label => label.fadeOutAt !== undefined) };
         }
         paint(cv, cached.positions, dark, now);
     }
@@ -596,7 +622,8 @@ function createMapLabels() {
         cached = undefined;
         paint(cv, place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels), dark);
     }
-    function place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels, ferryPixels, detailReduction = 0, now) {
+    function place(cv, features, roads, box, projection, zoom, obstacles, pois, streets, routePixels, ferryPixels,
+        detailReduction = 0, now, lastFrame) {
         const candidates = [], placements = [], landmarks = [];
         if (routePixels !== indexedRoute) {
             indexedRoute = routePixels;
@@ -765,7 +792,7 @@ function createMapLabels() {
                     retained: shield ? retained : nearest, side, opacity,
                     curved, curveFallback: curved && retained === undefined,
                     junctions: junctions && junctions.length ? junctions : undefined,
-                    water: style.water, road: shield ? undefined : street, priority });
+                    water: style.water, road: shield ? undefined : street, source: street, priority });
                 if (style.water) weakestRun = Math.min(weakestRun, priority);
             }
             if (landmarks.length && weakestRun < Infinity) {
@@ -891,7 +918,7 @@ function createMapLabels() {
                 repeats.push({ x, y, road });
                 layout.add(shape);
                 if (spacing) roadSpace.add(spacing);
-                let fadeAt;
+                let fadeAt, fadeFrom;
                 if (!placed.has(id)) {
                     let anchor, label;
                     if (item.street && projection.toWorld) {
@@ -899,23 +926,55 @@ function createMapLabels() {
                             .map(value => value / projection.scale);
                     }
                     if ((lateral || item.surface) && projection.toWorld) label = projection.toWorld([x, y]).map(value => value / projection.scale);
-                    if (item.street && Number.isFinite(now)) {
+                    if ((item.street || !item.line) && Number.isFinite(now)) {
                         if (old) {
-                            fadeAt = old.fadeAt;
+                            fadeAt = old.fadeAt; fadeFrom = old.fadeFrom;
                             if (!shield && old.label) {
                                 const prior = projection.screen({ mercator: old.label });
-                                if (!prior || Math.hypot(x - prior[0], y - prior[1]) > relocationDistance) fadeAt = now;
+                                if (!prior || Math.hypot(x - prior[0], y - prior[1]) > relocationDistance) {
+                                    fadeAt = now; fadeFrom = undefined;
+                                }
                             }
-                        } else if (hasPresentedLabels) fadeAt = now;
+                        } else if (hasPresentedLabels) {
+                            fadeAt = now;
+                            const returning = lastFrame && lastFrame.retiring.find(entry => entry.item.id === id);
+                            if (returning) fadeFrom = Math.min(1, transitionAlpha(returning, now) * returning.opacity /
+                                ((item.opacity === undefined ? 1 : item.opacity) * edgeOpacity));
+                        }
                     }
-                    placed.set(id, { offset: i, anchor, label, fadeAt, rotation });
-                } else fadeAt = placed.get(id).fadeAt;
+                    placed.set(id, { offset: i, anchor, label, fadeAt, fadeFrom, rotation });
+                } else ({ fadeAt, fadeFrom } = placed.get(id));
                 const { opacity = 1 } = item;
-                placements.push({ item, x, y, width, rotation, fadeAt, opacity: opacity * edgeOpacity });
+                placements.push({ item, x, y, width, rotation, fadeAt, fadeFrom, opacity: opacity * edgeOpacity });
                 if (item.nameIds) for (const nameId of item.nameIds) guidedStreetLabels.set(nameId, { x, y });
                 if (item.site) placedSites.add(item.site);
                 if (item.placeGroup) placedPlaces.add(item.placeGroup);
                 break;
+            }
+        }
+        if (lastFrame && lastFrame.projection.toWorld && projection.screen && Number.isFinite(now)) {
+            let sources, added = 0;
+            for (const old of lastFrame.positions) {
+                if (added === retiringStreetLimit) break;
+                if (!old.item.street || placed.has(old.item.id) || repeat.has(old.item.text)) continue;
+                if (!sources) sources = new Set(streets);
+                // A lost source or different map product cannot leave an old name visible.
+                if (!sources.has(old.item.source)) continue;
+                const departing = old.fadeOutAt !== undefined;
+                const fadeOutAt = departing ? old.fadeOutAt : now;
+                if (now - fadeOutAt >= labelFadeDuration) continue;
+                const opacity = departing ? old.opacity : old.opacity * transitionAlpha(old, now);
+                if (!opacity) continue;
+                const pose = reprojectLabel(old, lastFrame.projection, projection);
+                if (!pose) continue;
+                const { x, y, rotation } = pose;
+                const shape = rectangle(x, y, old.width + (old.item.shield ? 22 : 14), old.item.size + 8, rotation);
+                if (x - shape.ex < box.x + pad || x + shape.ex > right - pad ||
+                    y - shape.ey < box.y + pad || y + shape.ey > bottom - pad || layout.occupied(shape) ||
+                    routeStroke && routeStroke.occupied(shape)) continue;
+                layout.add(shape);
+                placements.push(Object.assign({}, old, pose, { opacity, fadeOutAt }));
+                added++;
             }
         }
         previous = placed;
@@ -925,14 +984,15 @@ function createMapLabels() {
     function paint(cv, placements, dark, now) {
         fadingUntil = undefined;
         const labels = (dark ? night : day).label;
-        for (const { item, x, y, width, rotation, fadeAt, opacity: placedOpacity } of placements) {
+        for (const placement of placements) {
+            const { item, x, y, width, rotation, fadeAt, fadeOutAt } = placement;
+            const started = fadeOutAt === undefined ? fadeAt : fadeOutAt, elapsed = now - started;
+            if (elapsed >= 0 && elapsed < labelFadeDuration)
+                fadingUntil = Math.max(fadingUntil || 0, started + labelFadeDuration + finalFrameGrace);
+            const opacity = placement.opacity * transitionAlpha(placement, now);
+            if (!opacity) continue;
             const { text, size, shield } = item;
             const ink = item.water ? labels.water : item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
-            const elapsed = now - fadeAt;
-            const progress = elapsed >= 0 && elapsed < labelFadeDuration ? elapsed / labelFadeDuration : 1;
-            if (progress < 1) fadingUntil = Math.max(fadingUntil || 0, fadeAt + labelFadeDuration + finalFrameGrace);
-            if (!progress) continue;
-            const opacity = placedOpacity * smoothFade(progress);
             if (opacity < 1) cv.alpha(opacity);
             if (shield) {
                 const hue = /^E-/.test(text) ? roadShieldColors.european : /^N-/.test(text) ? roadShieldColors.national :

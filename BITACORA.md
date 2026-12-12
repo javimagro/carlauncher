@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · salida y entrada gradual de nombres
+
+- Los nombres de lugares entraban de golpe con respuestas nuevas y las calles secundarias desaparecían de golpe al reducir detalle. El mapa principal funde las entradas y desvanece las calles que conservan su fuente cartográfica. Cada nombre saliente sigue su anclaje geográfico y se retira de inmediato si interfiere con la ruta o un control. En València, los fotogramas inicial y final coinciden con la referencia en 2D y 3D. Pasaron 950 pruebas y la carga con Node 8.16.2. [Reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#entrada-y-salida-temporal-de-rótulos).
+
 ## Mapa principal · nombre de la calle junto al ETA y al radar
 
 - El nombre situado bajo el coche conservaba el ancho de la posición anterior al bajar para esquivar la burbuja de retención. El ETA o el aviso de radar podían tapar el principio del rótulo. El mapa principal ajusta posición y ancho con los mismos límites que reserva para las etiquetas y los POI. Las capturas de València dejaron 10 y 11 píxeles de margen en los dos casos reproducidos. Pasaron 948 pruebas y cuatro comprobaciones de interacción en cada tamaño del emulador. [Comparación y alcance](MAP_RENDERING_QUALITY_TRACKER.md#el-nombre-de-la-calle-ante-los-avisos-del-mapa).
