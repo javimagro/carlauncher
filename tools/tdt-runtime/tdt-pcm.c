@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -16,8 +17,9 @@ typedef unsigned long pcm_frames;
 typedef long pcm_result;
 
 enum {
-    playback = 0, signed_le16 = 2, interleaved = 3,
-    channels = 2, rate = 48000, frame_bytes = channels * 2
+    playback = 0, capture = 1, open_nonblocking = 1, signed_le16 = 2, interleaved = 3,
+    channels = 2, rate = 48000, frame_bytes = channels * 2,
+    capture_rate = 24000, capture_frames = capture_rate / 50
 };
 
 static void report_alsa(unsigned long long accepted, unsigned long long waits,
@@ -37,9 +39,43 @@ static int wait_pcm(struct pollfd *fds, nfds_t count, int timeout)
     return result;
 }
 
+static int capture_pcm(snd_pcm_t *pcm, pcm_result (*read_pcm)(snd_pcm_t *, void *, pcm_frames),
+                       int (*recover)(snd_pcm_t *, int, int), int stop_fd)
+{
+    const int flags = fcntl(STDOUT_FILENO, F_GETFL);
+    if (flags < 0 || fcntl(STDOUT_FILENO, F_SETFL, flags | O_NONBLOCK) < 0) return 6;
+    struct pollfd output[] = {{stop_fd, POLLIN, 0}, {STDOUT_FILENO, POLLOUT, 0}};
+    unsigned char bytes[capture_frames * 2];
+    unsigned retries = 0;
+    for (;;) {
+        int wake = wait_pcm(output, 1, 0);
+        if (wake != 0) return wake > 0 ? 0 : 6;
+        pcm_result frames = read_pcm(pcm, bytes, capture_frames);
+        if (frames <= 0) {
+            if (frames && frames != -EAGAIN && recover(pcm, (int)frames, 1) < 0) return 7;
+            if (++retries >= 400) return 8;
+            wake = wait_pcm(output, 1, 10);
+            if (wake != 0) return wake > 0 ? 0 : 6;
+            continue;
+        }
+        if (frames > capture_frames) return 7;
+        retries = 0;
+        const size_t length = (size_t)frames * 2;
+        for (size_t at = 0; at < length;) {
+            if (wait_pcm(output, 2, -1) < 0) return 6;
+            if (output[0].revents) return 0;
+            if (output[1].revents & (POLLERR | POLLHUP | POLLNVAL)) return 6;
+            ssize_t sent = write(STDOUT_FILENO, bytes + at, length - at);
+            if (sent > 0) at += (size_t)sent;
+            else if (!sent || (errno != EAGAIN && errno != EINTR)) return 6;
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 2) return 2;
+    const int recording = argc > 1 && strcmp(argv[1], "--capture") == 0;
+    if (argc != (recording ? 3 : 2) || !argv[recording ? 2 : 1][0]) return 2;
     // Keep cancellation readable even if an ALSA plugin starts other threads.
     sigset_t stop_signals;
     sigemptyset(&stop_signals);
@@ -61,26 +97,28 @@ int main(int argc, char **argv)
     int (*nonblock)(snd_pcm_t *, int) = dlsym(alsa, "snd_pcm_nonblock");
     int (*state_pcm)(snd_pcm_t *) = dlsym(alsa, "snd_pcm_state");
     pcm_result (*write_pcm)(snd_pcm_t *, const void *, pcm_frames) = dlsym(alsa, "snd_pcm_writei");
+    pcm_result (*read_pcm)(snd_pcm_t *, void *, pcm_frames) = recording ? dlsym(alsa, "snd_pcm_readi") : NULL;
     pcm_result (*available_frames)(snd_pcm_t *) = dlsym(alsa, "snd_pcm_avail_update");
     int (*delay_pcm)(snd_pcm_t *, pcm_result *) = report_clock ? dlsym(alsa, "snd_pcm_delay") : NULL;
     int (*recover)(snd_pcm_t *, int, int) = dlsym(alsa, "snd_pcm_recover");
     int (*drop_pcm)(snd_pcm_t *) = dlsym(alsa, "snd_pcm_drop");
     int (*close_pcm)(snd_pcm_t *) = dlsym(alsa, "snd_pcm_close");
-    if (!open_pcm || !setup || !write_pcm || !recover || !close_pcm) return 3;
+    if (!open_pcm || !setup || !recover || !close_pcm || (recording ? !read_pcm || !nonblock : !write_pcm)) return 3;
 
     snd_pcm_t *pcm = NULL;
-    int error = open_pcm(&pcm, argv[1], playback, 0);
+    int error = open_pcm(&pcm, argv[recording ? 2 : 1], recording ? capture : playback,
+                         recording ? open_nonblocking : 0);
     if (error < 0) {
         fprintf(stderr, "tdt-pcm: open=%d\n", error);
         return 4;
     }
-    error = setup(pcm, signed_le16, interleaved, channels, rate, 1, 120000);
+    error = setup(pcm, signed_le16, interleaved, recording ? 1 : channels, recording ? capture_rate : rate, 1, 120000);
     if (error < 0) {
         fprintf(stderr, "tdt-pcm: format=%d\n", error);
         close_pcm(pcm);
         return 5;
     }
-    // Keep writes interruptible once the output is configured.
+    // Keep PCM transfers interruptible once the device is configured.
     if (nonblock) {
         error = nonblock(pcm, 1);
         if (error < 0) {
@@ -88,6 +126,14 @@ int main(int argc, char **argv)
             close_pcm(pcm);
             return 5;
         }
+    }
+    if (recording) {
+        int status = capture_pcm(pcm, read_pcm, recover, stop_fd);
+        if (drop_pcm) drop_pcm(pcm);
+        close_pcm(pcm);
+        dlclose(alsa);
+        close(stop_fd);
+        return status;
     }
     unsigned char bytes[4096];
     unsigned long long accepted = 0, last_report = 0;

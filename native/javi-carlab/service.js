@@ -203,8 +203,8 @@ const session = createSession(gpu, {
         ffmpeg: path.join(__dirname, 'bin/ffmpeg'),
         playback: mix && mix.outlet('assistant', mediaOutput),
         // Never select a telephone/emergency capture channel by guesswork. Set only after an ENET validation.
-        capture: process.env.JAVI_ASSISTANT_CAPTURE_DEVICE && fs.existsSync('/usr/bin/arecord') ? {
-            command: '/usr/bin/arecord', args: ['-q', '-D', process.env.JAVI_ASSISTANT_CAPTURE_DEVICE, '-t', 'raw', '-f', 'S16_LE', '-r', '24000', '-c', '1']
+        capture: process.env.JAVI_ASSISTANT_CAPTURE_DEVICE ? {
+            command: path.join(__dirname, 'bin/tdt-pcm'), args: ['--capture', process.env.JAVI_ASSISTANT_CAPTURE_DEVICE]
         } : null
     },
     radarAudio: mix && { ffmpeg: path.join(__dirname, 'bin/ffmpeg'), playback: mix.outlet('radar', mediaOutput) },

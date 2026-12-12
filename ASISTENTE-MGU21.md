@@ -55,7 +55,7 @@ El validador admite las claves de autorización de Gemini con prefijo `AQ.` seg�
 
 ## Límites de audio y validación real
 
-El micrófono del coche **no está conectado ni validado**. Sin entrada configurada, el botón del micrófono muestra un aviso y evita abrir la sesión de pago. Se admite `arecord` mono 24 kHz con dispositivo explícito mediante `JAVI_ASSISTANT_CAPTURE_DEVICE`, solo después de verificarlo. No se adivina una entrada de llamadas/seguridad.
+El micrófono del coche **sigue pendiente de validar**. Sin entrada configurada, el botón del micrófono muestra un aviso y evita abrir la sesión de pago. El auxiliar PCM del Motor admite captura ALSA mono de 24 kHz con un dispositivo explícito en `JAVI_ASSISTANT_CAPTURE_DEVICE`. Abre la entrada en modo no bloqueante y la cierra al cancelar. La elección del dispositivo y el perfil de canales requieren comprobar la entrada en el i4 antes de configurar esa variable.
 
 En Windows, `JAVI_ASSISTANT_FFPLAY` apunta a `ffplay.exe` y `JAVI_TDT_FFMPEG` a `ffmpeg.exe` si no está en el `PATH`. Para el micrófono, `JAVI_ASSISTANT_PC_MIC` debe contener el nombre del dispositivo DirectShow. Estas variables se leen al arrancar el simulador. El indicador se ha comprobado con eventos simulados. Umbral de captura, cancelación de eco y reproducción audible requieren verificación con una entrada y salida reales.
 

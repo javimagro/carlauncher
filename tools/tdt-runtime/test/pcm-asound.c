@@ -7,21 +7,23 @@
 static FILE *received;
 static const char *scenario;
 static unsigned writes, transfers;
-static int recovered;
+static int recovered, recording;
+static unsigned captured_bytes;
 static const unsigned long slots[] = {256, 288, 384, 640, 672, 992, 1024};
 
 int snd_pcm_open(void **pcm, const char *name, int direction, int flags)
 {
     scenario = name;
+    recording = strncmp(name, "capture-", 8) == 0;
     received = fopen(getenv("PCM_TEST_OUTPUT"), "wb");
     *pcm = received;
-    return received && direction == 0 && flags == 0 ? 0 : -EINVAL;
+    return received && direction == recording && flags == (recording ? 1 : 0) ? 0 : -EINVAL;
 }
 
 int snd_pcm_set_params(void *pcm, int format, int access, unsigned channels,
                        unsigned rate, int resample, unsigned latency)
 {
-    return pcm && format == 2 && access == 3 && channels == 2 && rate == 48000 &&
+    return pcm && format == 2 && access == 3 && channels == (recording ? 1u : 2u) && rate == (recording ? 24000u : 48000u) &&
            resample == 1 && latency == 120000 ? 0 : -EINVAL;
 }
 
@@ -74,6 +76,21 @@ int snd_pcm_recover(void *pcm, int error, int quiet)
 {
     if (pcm && quiet && error == -EPIPE) { recovered++; return 0; }
     return error;
+}
+
+long snd_pcm_readi(void *pcm, void *data, unsigned long frames)
+{
+    if (!pcm || !recording || frames != 480) return -EINVAL;
+    if (writes++ == 0) {
+        if (!strcmp(scenario, "capture-empty")) fputs("fixture: waiting\n", stderr);
+        return -EAGAIN;
+    }
+    if (!strcmp(scenario, "capture-empty")) return -EAGAIN;
+    if (!recovered) return -EPIPE;
+    unsigned char *samples = data;
+    const unsigned long count = 160;
+    for (unsigned long i = 0; i < count * 2; i++) samples[i] = (unsigned char)(captured_bytes++ * 37 + 11);
+    return (long)count;
 }
 
 int snd_pcm_close(void *pcm)
