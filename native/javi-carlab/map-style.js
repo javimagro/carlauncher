@@ -101,7 +101,9 @@ const streetLabels = {
     minorAccess: { min: 18.3, shieldMin: 18.8, priority: 35, size: 13, drivingReduction: 1 }
 };
 const poiGroups = [
-    { id: 'road', title: 'Servicios en carretera', types: ['charger', 'parking', 'parking-covered', 'fuel', 'rest-area', 'motorway-exit'] },
+    { id: 'fuel', title: 'Gasolineras', types: ['fuel'] },
+    { id: 'charger', title: 'Cargadores', types: ['charger'] },
+    { id: 'road', title: 'Servicios de carretera', types: ['parking', 'parking-covered', 'rest-area', 'motorway-exit'] },
     { id: 'transport', title: 'Transporte', types: ['airport', 'bus-station', 'metro', 'rail-station', 'ferry'] },
     { id: 'public-services', title: 'Salud y educación', types: ['hospital', 'education'] },
     { id: 'shopping', title: 'Compras', types: ['shopping'] },

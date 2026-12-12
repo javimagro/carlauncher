@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Ajustes del asistente y filtros de POI
+
+- Los ajustes omiten el identificador de modelo y el editor de clave omite el proveedor. Borrar y Oír voz usan el control de botón común con sus estados de foco y disponibilidad.
+- Gasolineras, Cargadores y Servicios de carretera tienen interruptores propios. Se conservan las preferencias guardadas por categoría. La prueba conmuta los tres controles y comprueba los marcadores visibles tras cada pulsación.
+- Pasaron 66 pruebas de navegación y asistente. Los módulos cargan en Node.js 8.16.2. Se revisaron las capturas a 1960 × 572.
+
 ## 2026-12-12 · Radio IP, Noticias, Tiempo y lista de TV
 
 - Radio IP muestra hasta cinco emisoras. La flecha de cabecera devuelve al reproductor mediante toque o pulsación del mando. El foco de la fila y la emisora activa tienen resaltados distintos.

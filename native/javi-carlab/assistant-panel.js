@@ -57,19 +57,18 @@ function draw(surface) {
         const configured = a.config.configured[a.config.provider], left = x + 28;
         tabs(['openai', 'gemini'].map(id => ['assistant:provider:' + id, providers[id].label, id === a.config.provider, busy]),
             left - 8, y + 68, w - 40);
-        text(provider.model, left, y + 150, 17, p.secondary, w - 56);
-        text('Clave API', left, y + 188, 17, p.secondary);
-        button('assistant:key', configured ? 'Sustituir clave' : 'Introducir clave', left - 17, y + 196, w - 176, 50,
+        text('Clave API', left, y + 159, 17, p.secondary);
+        button('assistant:key', configured ? 'Sustituir clave' : 'Introducir clave', left - 17, y + 167, w - 176, 50,
             { option: 'start', next: true, disabled: busy });
-        button('assistant:remove', s.confirmKeyRemoval ? 'Confirmar' : 'Borrar', x + w - 142, y + 196, 114, 50,
-            { option: true, size: 18, disabled: busy || !configured });
-        text('Voz del asistente · generada por IA', left, y + 281, 17, p.secondary);
-        button('assistant:voice', a.config.voices[a.config.provider], left - 17, y + 289, w - 176, 50,
+        button('assistant:remove', s.confirmKeyRemoval ? 'Confirmar' : 'Borrar', x + w - 142, y + 167, 114, 50,
+            { size: 18, disabled: busy || !configured });
+        text('Voz del asistente · generada por IA', left, y + 247, 17, p.secondary);
+        button('assistant:voice', a.config.voices[a.config.provider], left - 17, y + 255, w - 176, 50,
             { option: 'start', next: true, disabled: busy });
-        button('assistant:preview', 'Oír voz', x + w - 142, y + 289, 114, 50,
-            { option: true, size: 18, disabled: busy || a.busy || !configured });
+        button('assistant:preview', 'Oír voz', x + w - 142, y + 255, 114, 50,
+            { size: 18, disabled: busy || a.busy || !configured });
         const feedback = a.config.error || (a.busy ? 'Preparando la muestra de voz…' : '');
-        if (feedback) wrap(feedback, left, y + 375, w - 56, 18, a.config.error ? p.danger : p.secondary, 2);
+        if (feedback) wrap(feedback, left, y + 341, w - 56, 18, a.config.error ? p.danger : p.secondary, 2);
     } else if (s.panel === 'assistant-voices') {
         const offset = s.assistantVoiceOffset || 0;
         text(provider.label, x + 28, y + 95, 17, p.secondary);
@@ -86,15 +85,14 @@ function draw(surface) {
     } else if (s.panel === 'assistant-edit') {
         const edit = s.assistantEditor;
         if (!edit) return;
-        text(provider.label, x + 20, y + 86, 18, p.secondary, w - 40);
-        cv.roundRect(x + 20, y + 96, w - 199, 48, 10, p.ground);
-        cv.strokeRoundRect(x + 20, y + 96, w - 199, 48, 10, 1, p.line);
+        cv.roundRect(x + 20, y + 76, w - 199, 48, 10, p.ground);
+        cv.strokeRoundRect(x + 20, y + 76, w - 199, 48, 10, 1, p.line);
         if (edit.draft) {
-            for (let i = 0; i < 8; i++) cv.circle(x + 38 + i * 12, y + 120, 3.2, p.text);
-        } else text('Introduce la clave', x + 34, y + 128, 22, p.secondary, w - 220);
-        button('assistant:save', edit.saving ? 'Guardando…' : 'Guardar', x + w - 168, y + 96, 148, 48,
+            for (let i = 0; i < 8; i++) cv.circle(x + 38 + i * 12, y + 100, 3.2, p.text);
+        } else text('Introduce la clave', x + 34, y + 108, 22, p.secondary, w - 220);
+        button('assistant:save', edit.saving ? 'Guardando…' : 'Guardar', x + w - 168, y + 76, 148, 48,
             { primary: true, disabled: busy || edit.saving || !validKey(edit.draft, a.config.provider) });
-        if (edit.error) text(edit.error, x + 20, y + 170, 17, p.danger, w - 40);
+        if (edit.error) text(edit.error, x + 20, y + 150, 17, p.danger, w - 40);
         const rows = edit.numbers ? ['1234567890-_', '@.:/+=!?(),', '[]{}#%&*;'] : ['qwertyuiop', 'asdfghjklñ', 'zxcvbnm'];
         const actions = [['assistant:caps', edit.caps ? 'abc' : 'ABC', 1], ['assistant:numbers', edit.numbers ? 'Letras' : '123', 1],
             ['assistant:clear', 'Vaciar', 1], ['assistant:erase', 'Borrar', 1]];
