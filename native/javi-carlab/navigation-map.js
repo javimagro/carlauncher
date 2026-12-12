@@ -2,6 +2,7 @@
 
 const { map } = require('./drivehub-state');
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const maximumStrokeScale = 1.35;
 const angleDelta = (from, to) => ((to - from + 180) % 360 + 360) % 360 - 180;
 function world(point, zoom) {
     const scale = 256 * Math.pow(2, zoom), lat = clamp(point.latitude, -85.05112878, 85.05112878) * Math.PI / 180;
@@ -116,7 +117,7 @@ function cameraProjection(camera) {
     // On the ground plane, inverse depth varies linearly with screen height.
     // Keep distant streets readable and bound the stroke near the camera.
     function strokeScale(screenY, minimum = 0.55) {
-        return clamp(1 + (screenY - y) * depth / vertical, minimum, 1.35);
+        return clamp(1 + (screenY - y) * depth / vertical, minimum, maximumStrokeScale);
     }
     function areaScale([px, py]) {
         if (!depth) return scale * scale;
@@ -202,4 +203,4 @@ function createMap() {
         close() {}
     };
 }
-module.exports = { world, geo, project, fit, createMap, clipSegment, cameraKey, cameraProjection, angleDelta, createPositionMotion, streetPitch };
+module.exports = { world, geo, project, fit, createMap, clipSegment, cameraKey, cameraProjection, angleDelta, createPositionMotion, streetPitch, maximumStrokeScale };

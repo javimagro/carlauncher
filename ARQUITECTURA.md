@@ -429,6 +429,11 @@ consulta los textos ligados a la geometría elegida, descarta respuestas
 de ventanas anteriores y vacía ambas cachés si cambia el producto NDS.
 [Geometría de guiado y validación visual](MAP_RENDERING_QUALITY_TRACKER.md#calles-ausentes-de-la-capa-de-dibujo-en-ciutat-vella).
 
+El mapa principal descarta ejes con un margen calculado a partir del
+grosor y el contorno proyectados. El renderer recorta el trazo en el
+rectángulo original del panel. El ancho de los tramos que ya cruzan
+la pantalla conserva su muestra de profundidad en ese rectángulo.
+
 El auxiliar del mapa principal transmite los cruces con niveles BMW
 distintos junto con el callejero adicional de la ventana. El mapa
 coteja las marcas con sus líneas visibles una vez por selección y

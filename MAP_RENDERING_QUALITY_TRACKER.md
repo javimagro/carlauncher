@@ -5934,3 +5934,40 @@ píxel a píxel al repetir el mismo catálogo con sus archivos presentes.
 Pasaron las 944 pruebas del emulador y la comprobación de sintaxis,
 carga y ejecución con Node 8.16.2. Queda registrar esta situación con
 dos miembros activos de la cartografía completa del i4.
+
+
+### Continuidad del trazo en los bordes
+
+El límite del eje en plano se usaba también como límite de la carretera
+pintada. Al desplazar horizontalmente dos calzadas BMW, una desaparecía
+cuando salía su eje aunque aún quedara parte de su ancho en pantalla.
+El recorte de segmentos generaba además remates falsos en el límite
+de la vista.
+
+El mapa principal proyecta los ejes con un margen derivado del radio
+máximo del relleno, el contorno de puente y la escala máxima de
+perspectiva. Al borde se conserva el ancho que produce el tramo
+interior. El rectángulo de dibujo se mantiene en el renderer. La
+regresión verifica calzada, margen exterior y calzada paralela en 2D
+y 3D. El cockpit, el zoom máximo y el marcador siguen en su flujo.
+
+Se cotejó la misma selección de geometría E19 y la misma cámara en
+tres casos. En la capa vial, cambiaron 191 píxeles en la AP-7 de día y
+434 de noche, y 588 en la V-30. Cuatro píxeles del caso diurno
+cambiaron más allá de la franja exterior de 32 píxeles. La
+comparativa ampliada de los tres bordes y las capturas completas se
+guardaron fuera del repositorio.
+
+| Escena | p95 de generación de órdenes viarias | p95 de dibujo central |
+| --- | ---: | ---: |
+| AP-7 en 2D | 0,51 → 0,78 ms | 2,84 → 3,11 ms |
+| AP-7 en 3D | 0,94 → 1,04 ms | 5,41 → 5,64 ms |
+| V-30 en 3D | 5,17 → 6,02 ms | 12,01 → 13,67 ms |
+
+El replay del PC usó 250 posiciones medidas para las vías y 180
+para el dibujo central, con Node 8.16.2 y dos versiones sobre la
+misma selección de datos. Los recortes recuperan la parte visible
+de los trazos y el trabajo de proyección aumenta al recuperar esa
+franja. Los tiempos se midieron antes de transferir o presentar en
+la MGU. Pasaron las 945 pruebas del emulador y la carga en Node
+8.16.2. Falta comparar la cadencia y los bordes físicos en el i4.

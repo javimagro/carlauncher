@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · continuidad de calzadas en el borde
+
+- El descarte por eje cortaba una calzada antes de que terminara de salir del panel. El mapa principal conserva el grosor y el contorno visibles y aplica el recorte gráfico al trazo completo. Se comprobó en la AP-7 en Ondara y la V-30 en el PC. Pasaron 945 pruebas y la carga con Node 8.16.2. Queda medir el coste y la presentación en la MGU. [Capturas, prueba y tiempos](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-trazo-en-los-bordes).
+
 ## Mapa principal · reintentos entre miembros BMW
 
 - Al fallar un miembro regional, la lectura de la tesela volvía a consultar los miembros que ya habían respondido. El mapa principal conserva esas respuestas con el presupuesto existente y reintenta solo la parte pendiente. En 24 consultas de nueve teselas junto a Dénia, con E19 real y un segundo miembro ausente en el catálogo de ensayo, E19 pasó de 24 lecturas a una y la geometría devuelta coincidió. El p95 de los reintentos bajó de 68,31 a 33,71 ms en el PC con Node 8.16.2. Pasaron 944 pruebas. El cuadro mantiene su flujo. Queda medirlo en la MGU. [Ensayo y cobertura](MAP_RENDERING_QUALITY_TRACKER.md#reintento-selectivo-de-teselas-entre-miembros).

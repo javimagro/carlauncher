@@ -279,6 +279,36 @@ test('casings in a mixed-class crossing are all painted before the fills', () =>
     assert.ok(above > below && above - below < .01);
 });
 
+test('main map keeps the visible part of a carriageway whose axis is outside the viewport', () => {
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const area = { x: 24, y: 18, w: 60, h: 60 };
+    const styles = roadStyles(18, day);
+    for (const perspective of [false, true]) {
+        const projection = cameraProjection({ latitude: 38.83, longitude: 0.01,
+            bearing: 0, pitch: 50, zoom: 18, perspective, streetView: perspective, viewport: area });
+        const position = pixel => ({ mercator: projection.toWorld(pixel).map(n => n / projection.scale) });
+        const road = (kind, a, b) => {
+            const points = [position(a), position(b)];
+            const [[x, y], [u, v]] = points.map(point => point.mercator);
+            return { kind, points, bounds: [Math.min(x, u), Math.min(y, v), Math.max(x, u), Math.max(y, v)] };
+        };
+        const left = area.x - 3;
+        const roads = [road('highway', [left, area.y + 3], [left, area.y + area.h - 3]),
+            road('highway', [area.x + 19, area.y + 3], [area.x + 19, area.y + area.h - 3])];
+        const { Recorder: SoftwareRecorder, play } = require('./software-renderer');
+        const canvas = new Canvas(104, 100), commands = new SoftwareRecorder(canvas.w, canvas.h);
+        commands.clip(area.x, area.y, area.w, area.h);
+        drawMapRoads(commands, area, { ...projection, overlaps: bounds => bounds === roads[1].bounds }, roads, styles);
+        commands.noclip();
+        play(commands.words(), canvas);
+        const pixel = (x, y) => Array.from(canvas.d.subarray(4 * (y * canvas.w + x), 4 * (y * canvas.w + x) + 4));
+        const y = area.y + Math.floor(area.h / 2);
+        assert.equal(pixel(area.x, y)[3], 255, 'the width remains visible after the axis leaves the map');
+        assert.equal(pixel(area.x - 1, y)[3], 0, 'the map clip excludes adjacent UI');
+        assert.equal(pixel(area.x + 19, y)[3], 255, 'the other carriageway remains visible');
+    }
+});
+
 test('tilted road culling preserves crossing strokes and wrapped geometry before screen clipping', () => {
     const area = { x: 82, y: 68, w: 940, h: 352 };
     const styles = roadStyles(17.5, day);
@@ -665,7 +695,14 @@ test('road projection reuses shared vertices and preserves both perspective and 
         [{ kind: 'local', points }], { local: style }), true);
     assert.equal(projected, points.length);
     assert.equal(calls.length, 4);
-    assert.deepEqual(calls, expected);
+    for (let i = 0; i < calls.length; i++) {
+        const [ax, ay, bx, by, width, ink] = calls[i];
+        const [a, b] = clipSegment([ax, ay], [bx, by], area);
+        const actual = [a[0], a[1], b[0], b[1], width];
+        for (let j = 0; j < actual.length; j++) assert.ok(Math.abs(actual[j] - expected[i][j]) < 1e-8);
+        assert.equal(ink, expected[i][5]);
+    }
+    assert.ok(calls[0][0] < area.x && calls[3][3] > area.h, 'the renderer clips the full edge of the road');
 });
 
 test('road recordings reuse fill storage without carrying strokes across frames or layers', () => {

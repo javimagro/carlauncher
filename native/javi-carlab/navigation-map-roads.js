@@ -1,6 +1,6 @@
 'use strict';
 
-const { clipSegment } = require('./navigation-map');
+const { clipSegment, maximumStrokeScale } = require('./navigation-map');
 const { roadOrder, withOpacity } = require('./map-style');
 const { registeredCrossings } = require('./navigation-road-crossings');
 const { Recorder, pack } = require('./vendor/kit_record');
@@ -192,19 +192,30 @@ function viewportOutcode(area) {
     };
 }
 
-// Reject a road's world bounds only if it cannot reach the projected panel.
-// This complements the rectangular survey bounds on tilted or rotated maps.
+function roadStrokeArea(area, styles) {
+    let radius = 0;
+    for (const style of Object.values(styles)) {
+        const edge = style.casing ? Math.min(2, style.edge * bridgeCasingScale) : 0;
+        radius = Math.max(radius, style.width / 2 + edge);
+    }
+    // Leave room for the cap and antialiasing. The renderer still clips to the panel.
+    const inset = Math.ceil(radius * maximumStrokeScale + 1);
+    return { x: area.x - inset, y: area.y - inset, w: area.w + 2 * inset, h: area.h + 2 * inset };
+}
+
+// Reject world bounds only if the widest supported stroke cannot reach the panel.
 function roadBoundsInView(projection, area) {
     const { overlaps, groundBounds, toWorld, scale, near } = projection;
-    if (!groundBounds || near === Infinity) return overlaps;
+    if (!groundBounds) return overlaps;
     const extent = groundBounds(area);
-    if (!extent || extent.west <= extent.centre - 128 || extent.east >= extent.centre + 128) return overlaps;
-    const { centre } = extent;
+    if (!extent || extent.west <= extent.centre - 128 || extent.east >= extent.centre + 128) return () => true;
+    const { centre, west, east, north, south } = extent;
     const right = area.x + area.w, bottom = area.y + area.h;
-    const corners = [[area.x, area.y], [right, area.y], [right, bottom], [area.x, bottom]].map(position => {
-        const [x, y] = toWorld(position);
-        return [x / scale - centre, y / scale];
-    });
+    const corners = near === Infinity ? [] : [[area.x, area.y], [right, area.y], [right, bottom], [area.x, bottom]]
+        .map(position => {
+            const [x, y] = toWorld(position);
+            return [x / scale - centre, y / scale];
+        });
     const edges = corners.map(([x, y], i) => {
         const [nextX, nextY] = corners[(i + 1) % 4];
         const nx = y - nextY, ny = nextX - x;
@@ -212,8 +223,8 @@ function roadBoundsInView(projection, area) {
             limit: nx * x + ny * y - 1e-10 * (Math.abs(nx) + Math.abs(ny)) };
     });
     return bounds => {
-        if (!overlaps(bounds)) return false;
         if (!bounds) return true;
+        if (bounds[3] < north - 1e-10 || bounds[1] > south + 1e-10) return false;
         const width = bounds[2] - bounds[0];
         // A wide box or a box that straddles the wrapped view cannot be
         // tested as one local interval. The screen-space clip still applies.
@@ -222,6 +233,7 @@ function roadBoundsInView(projection, area) {
         if (bounds[0] - origin < -128) origin -= 256;
         if (bounds[0] - origin >= 128) origin += 256;
         if (bounds[2] - origin >= 128) return true;
+        if (bounds[2] - origin + centre < west - 1e-10 || bounds[0] - origin + centre > east + 1e-10) return false;
         for (let i = 0; i < edges.length; i++) {
             const { nx, ny, xOffset, yOffset, limit } = edges[i];
             if (nx * (bounds[xOffset] - origin) + ny * bounds[yOffset] < limit) return false;
@@ -244,16 +256,23 @@ function casingInk(ink, fade) {
 }
 
 function drawMapStrokes(cv, area, projection, groups, styles, order, underground = false, casingScale = 1, caps,
-    overlaps = projection.overlaps) {
+    overlaps = projection.overlaps, panel) {
     const { groundWorld, groundInto, displayInto, near, segment, strokeScale } = projection;
-    const outcode = viewportOutcode(area), behind = 16;
+    const outcode = viewportOutcode(area), panelCode = panel && viewportOutcode(panel);
+    const behind = 16, clipMask = 31, panelMask = 15 << 5;
+    // Keep the panel flags alongside the clipping flags to reuse them at both
+    // adjacent segments. Points inside the panel need no wider bounds test.
+    const strokeCode = panel ? point => {
+        const flags = panelCode(point);
+        return flags && (flags << 5 | outcode(point));
+    } : outcode;
     const vertex = groundWorld ? (point, ground, screen) => {
         const world = point.mercator;
         groundWorld(world[0], world[1], ground, screen);
-        return ground[1] > near ? behind : outcode(screen);
+        return ground[1] > near ? behind : strokeCode(screen);
     } : (point, ground, screen) => {
         groundInto(point, ground);
-        return ground[1] > near ? behind : outcode(displayInto(ground, screen));
+        return ground[1] > near ? behind : strokeCode(displayInto(ground, screen));
     };
     // Both endpoints are carried into the next segment without allocating new
     // arrays or repeating the perspective divide for their shared vertex.
@@ -293,29 +312,37 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, underground
             let previousCode = vertex(road.points[0], previousGround, previousScreen);
             for (let i = 1; i < road.points.length; i++) {
                 const nextCode = vertex(road.points[i], nextGround, nextScreen);
-                if (!(previousCode & nextCode)) {
-                    let a = previousScreen, b = nextScreen, needsClip = previousCode | nextCode;
-                    if (needsClip & behind) {
+                if (!(previousCode & nextCode & clipMask)) {
+                    let a = previousScreen, b = nextScreen, flags = previousCode | nextCode;
+                    if (flags & behind) {
                         const nearClip = segment(previousGround, nextGround);
                         a = nearClip[0]; b = nearClip[1];
-                        needsClip = outcode(a) | outcode(b);
+                        flags = strokeCode(a) | strokeCode(b);
                     }
+                    const needsClip = flags & clipMask;
                     const clipped = needsClip && clipSegment(a, b, area);
                     if (!needsClip || clipped) {
                         if (clipped) { a = clipped[0]; b = clipped[1]; }
-                        const scale = strokeScale((a[1] + b[1]) / 2, minScale);
+                        const edgeOfPanel = flags & panelMask;
+                        const part = edgeOfPanel && near !== Infinity && clipSegment(a, b, panel);
+                        // Keep the existing depth sample for the part of the axis inside the panel.
+                        const sampleY = part ? (part[0][1] + part[1][1]) / 2 : (a[1] + b[1]) / 2;
+                        const scale = strokeScale(sampleY, minScale);
                         const width = style.width * scale;
                         const rawEdge = casingWidth * scale, fade = casingFade(rawEdge);
-                        const cut = flat && width >= 3.5 && ((i === 1 && !previousCode ? flat & 1 : 0) |
-                            (i + 1 === road.points.length && !nextCode ? flat & 2 : 0));
-                        if (fade) {
-                            const outer = width + 2 * rawEdge * fade, color = casingInk(casing, fade);
-                            if (cut) drawFlatCapStroke(cv, a, b, outer, color, cut);
-                            else cv.line(a[0], a[1], b[0], b[1], outer, color);
+                        const cut = flat && width >= 3.5 && ((i === 1 && !(previousCode & clipMask) ? flat & 1 : 0) |
+                            (i + 1 === road.points.length && !(nextCode & clipMask) ? flat & 2 : 0));
+                        const outer = width + 2 * rawEdge * fade;
+                        if (!edgeOfPanel || part || strokeTouchesPanel(a, b, panel, outer / 2 + 1)) {
+                            if (fade) {
+                                const color = casingInk(casing, fade);
+                                if (cut) drawFlatCapStroke(cv, a, b, outer, color, cut);
+                                else cv.line(a[0], a[1], b[0], b[1], outer, color);
+                            }
+                            if (cut) drawFlatCapStroke(fills, a, b, width, ink, cut);
+                            else fills.line(a[0], a[1], b[0], b[1], width, ink);
+                            visibleRoads = true;
                         }
-                        if (cut) drawFlatCapStroke(fills, a, b, width, ink, cut);
-                        else fills.line(a[0], a[1], b[0], b[1], width, ink);
-                        visibleRoads = true;
                     }
                 }
                 const oldGround = previousGround, oldScreen = previousScreen;
@@ -329,6 +356,11 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, underground
     if (fills !== cv && recording) cv.append(fills);
     if (commands) for (const [method, args] of commands) cv[method](...args);
     return visibleRoads;
+}
+
+function strokeTouchesPanel(a, b, panel, radius) {
+    return Math.max(a[0], b[0]) + radius >= panel.x && Math.min(a[0], b[0]) - radius <= panel.x + panel.w &&
+        Math.max(a[1], b[1]) + radius >= panel.y && Math.min(a[1], b[1]) - radius <= panel.y + panel.h;
 }
 
 function crossingSide(points, index, step, centre, length, projection, area, segments) {
@@ -483,13 +515,17 @@ function drawRoadDirections(cv, area, projection, roads, styles, ink) {
 
 function drawMapRoads(cv, area, projection, roads, styles, crossings, directionInk) {
     const { groups: [below, surface, above], directed, bridges, mouths, caps } = groupedRoads(roads);
-    const visibleBounds = roadBoundsInView(projection, area);
-    const tunnel = below && drawMapStrokes(cv, area, projection, below, styles, roadOrder, true, 1, undefined, visibleBounds);
-    if (tunnel) drawTunnelMouths(cv, area, projection, mouths, styles);
-    const ground = surface && drawMapStrokes(cv, area, projection, surface, styles, roadOrder, false, 1, caps, visibleBounds);
+    const strokeArea = roadStrokeArea(area, styles);
+    const visibleBounds = roadBoundsInView(projection, strokeArea);
+    const tunnel = below && drawMapStrokes(cv, strokeArea, projection, below, styles, roadOrder, true, 1, undefined,
+        visibleBounds, area);
+    if (tunnel) drawTunnelMouths(cv, strokeArea, projection, mouths, styles);
+    const ground = surface && drawMapStrokes(cv, strokeArea, projection, surface, styles, roadOrder, false, 1, caps,
+        visibleBounds, area);
     if (ground && directionInk) drawRoadDirections(cv, area, projection, directed, styles, directionInk);
-    if (ground && crossings && crossings.length) drawLevelCrossings(cv, area, projection, roads, styles, crossings, surface);
-    const bridge = above && drawMapStrokes(cv, area, projection, above, styles, roadOrder, false, bridgeCasingScale, undefined, visibleBounds);
+    if (ground && crossings && crossings.length) drawLevelCrossings(cv, strokeArea, projection, roads, styles, crossings, surface);
+    const bridge = above && drawMapStrokes(cv, strokeArea, projection, above, styles, roadOrder, false, bridgeCasingScale,
+        undefined, visibleBounds, area);
     if (bridge) {
         for (const { point, next, kind, approachKind } of bridges) {
             const style = styles[kind];
@@ -505,7 +541,7 @@ function drawMapRoads(cv, area, projection, roads, styles, crossings, directionI
             if (!edge || length < .01) continue;
             // Fill the cap only along the verified continuation on the road.
             const amount = Math.min(1, (edge + .55) / length);
-            const visible = clipSegment(start, [start[0] + dx * amount, start[1] + dy * amount], area);
+            const visible = clipSegment(start, [start[0] + dx * amount, start[1] + dy * amount], strokeArea);
             const width = approach ? Math.min(style.width * scale,
                 approach.width * projection.strokeScale(start[1], approach.minScale)) : style.width * scale;
             if (visible) cv.line(visible[0][0], visible[0][1], visible[1][0], visible[1][1], width, style.ink);
