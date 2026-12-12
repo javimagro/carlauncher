@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · continuidad del color del mar
+
+- El corte de color en Alcúdia y Pollença coincidía con el borde de la malla de agua costera BMW. El mapa aplica el mismo azul a ambos lados y conserva la geometría y los tonos del agua continental. Comprobados ocho puntos con el IGN, dos capturas y 256 cuadros del auxiliar en el PC. [Cotejo y medidas](MAP_RENDERING_QUALITY_TRACKER.md#unión-del-agua-costera-y-el-mar-abierto).
+
 ## Mapa principal · nombres de bahías y golfos
 
 - Los nombres BMW de bahías y golfos se dibujan sobre mallas verificadas de agua costera. El rótulo queda cerca del punto con nombre y la caja entera debe caber en el agua. Confirmados cuatro encuadres con cartografía real en el simulador y 970 pruebas. El firmware identifica las cumbres, pero su correspondencia con los puntos NDS de las muestras queda pendiente. [Cotejo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-bahías-y-golfos).

@@ -850,6 +850,43 @@ test('an incomplete child terrain mask preserves the parent before the coastline
     assert.equal(colorAt(), styles.day.terrain.sea.slice(1).toLowerCase());
 });
 
+test('coastal polygons and the marine background join without a color seam in both themes', t => {
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const level = 15, step = 180 / (2 ** level);
+    const x = Math.floor(location.longitude / step), y = Math.floor(location.latitude / step);
+    const at = (u, v) => ({ longitude: (x + u) * step, latitude: (y + v) * step });
+    const camera = { ...at(.5, .5), zoom: 17.3, viewport: map };
+    const projection = cameraProjection(camera);
+    const rectangle = (kind, left, top, right, bottom) => [kind,
+        ...[at(left, top), at(right, top), at(left, bottom), at(right, bottom)]
+            .flatMap(({ latitude, longitude }) => [Math.round(latitude * 1e6), Math.round(longitude * 1e6)])];
+    const id = tileId(level, x, y);
+    const terrain = [rectangle('land', 0, 1, .4, 0), rectangle('water', .1, .7, .3, .35),
+        rectangle('coastalWater', .4, 1, .7, 0)];
+    engine.update(camera, true, 1000);
+    const request = child.requests[0];
+    assert.ok(request.keys.includes(id));
+    child.emit('message', { seq: request.seq, version: 'test', tiles: [[id, [], terrain]] });
+
+    const cv = new Recorder(1960, 520), canvas = new Canvas(cv.w, cv.h);
+    const pixel = (u, v) => {
+        const [px, py] = projection.screen(at(u, v)).map(Math.round);
+        const start = (py * cv.w + px) * 4;
+        return Buffer.from(canvas.d.subarray(start, start + 3)).toString('hex');
+    };
+    for (const [dark, theme] of [[false, styles.day], [true, styles.night]]) {
+        engine.draw(cv.reset(), dark);
+        play(cv.words(), canvas);
+        assert.equal(pixel(.20, .5), theme.terrain.water.slice(1).toLowerCase());
+        assert.equal(pixel(.34, .5), theme.terrain.land.slice(1).toLowerCase());
+        assert.equal(pixel(.55, .5), pixel(.82, .5), 'the junction is surrounded by the same marine surface');
+        assert.equal(pixel(.82, .5), theme.terrain.sea.slice(1).toLowerCase());
+        assert.notEqual(pixel(.20, .5), pixel(.82, .5), 'inland water retains its own ink');
+    }
+});
+
 test('the main map keeps deferred inland woodland visible until the fine terrain arrives', async t => {
     const child = worker(), engine = createBmwMap(() => {}, () => child);
     t.after(() => engine.close());

@@ -1,5 +1,43 @@
 # Calidad del mapa principal de BMWLauncher
 
+## Unión del agua costera y el mar abierto
+
+Las capturas de Alcúdia en perspectiva y Pollença en planta
+mostraban un salto recto de color dentro del agua. Se invirtió
+la cámara y se comprobaron cuatro puntos por escena, repartidos
+a ambos lados del corte. El salto coincide con el borde de la
+malla BMD 0x99 y, en Alcúdia, se encuentra dentro de la misma
+tesela de nivel 13. Los ocho puntos están dentro de la misma
+capa marina en las teselas de la Base Topográfica Nacional del
+IGN. [Servicio de teselas BTN](https://www.ign.es/web/ign/portal/ide-area-nodo-ide-ign).
+
+El mapa principal comparte el azul del agua costera con el fondo
+marino confirmado. Toma #95CDE4 de día y #1B4860 de noche, los
+colores que ya usaba junto al litoral. La malla 0x99 conserva
+su identidad para los nombres de bahías y el orden de dibujo.
+El agua interior, los ríos y los canales conservan su paleta.
+La vista regional sigue usando fondo neutro donde falta una
+máscara de agua o de tierra confirmada.
+
+El ensayo con el lector BMW real reprodujo 256 cuadros de
+Pollença, Alcúdia, Mazarrón y Sant Antoni durante pequeños
+giros y desplazamientos. Se compararon ambas paletas con la
+referencia edb47d5 en Node 8.16.2. Entre ambos lotes cambiaron
+12.132 palabras de color del mar. Las longitudes de los paquetes
+de dibujo y todas las coordenadas e instrucciones coincidieron.
+La regresión renderiza la unión en día y noche y coteja también
+los píxeles de tierra y agua interior.
+
+Las capturas de 1042 × 468 de Alcúdia de día y Pollença de noche
+conservan el encuadre y los nombres. En la fila 210, los cuatro
+puntos de Alcúdia pasan de (151, 206, 228) y (162, 212, 232) a
+(151, 206, 228) en ambos lados. En Pollença pasan de (27, 72, 96)
+y (23, 63, 86) a (27, 72, 96) en ambos lados. Se inspeccionaron las
+comparativas completas. Pasaron 971 pruebas con ejecución en serie.
+Las pasadas concurrentes habían agotado plazos de pruebas de
+arranque, radio y Android Auto. La sintaxis y la carga del mapa se
+comprobaron con Node 8.16.2. Queda comprobar la presentación en la MGU.
+
 ## Nombres de bahías y golfos
 
 En Europe JOY E19, los registros BMW de nombre 000e contienen el texto
@@ -216,7 +254,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD 0x56 | Parques de atracciones y parques acuáticos cotejados con puntos BMW | Verde oliva suave bajo carreteras y zonas de agua |
 | BMD 0x53 y 0x61 | Cementerios y parques de fauna, respectivamente | Dos verdes apagados |
 | BMD 0xb1 y 0xb3 | Campus universitarios y recintos hospitalarios, respectivamente | Gris violáceo y gris rosado |
-| BMD 0x95 y 0x99 | Canales con superficie y agua litoral, respectivamente | Azules separados del azul de mar de fondo |
+| BMD 0x95 y 0x99 | Canales con superficie y agua litoral, respectivamente | Canales con azul propio. El agua litoral comparte el color del mar de fondo. |
 | BMD superficie 0x96 | Seis mallas de la desembocadura y la dársena de Guardamar en niveles 7, 9, 11 y 13 | Lámina de agua bajo calles y conducciones |
 | BMD superficies 0x3a y 0x3b | Espacios pavimentados de Llano del Beal y Balsapintada, y plaza ajardinada del Río Duero | Relleno urbano cálido y verde suave, respectivamente |
 | BMD 0x88 | Arenales costeros cotejados con playas y dunas | Arena clara de día y pardo apagado de noche |

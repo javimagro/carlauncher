@@ -22,6 +22,10 @@ const roads = {
     trunk:     { width: [1.32, 2.58, 5.15, 8.68, 13.85, 18.6], min: 7, fade: 0, edge: 1.80 },
     highway:   { width: [1.7, 3.25, 6.25, 10.4, 16.8, 22.0], min: 7, fade: 0, edge: 2.0 }
 };
+// BMW coastal polygons and the marine background can meet at an
+// artificial boundary within the same body of water.
+const dayMarine = '#95CDE4';
+const nightMarine = '#1B4860';
 const day = {
     overviewBackground: '#DDE5E8',
     terrain: { land: '#F0F1E9', urban: '#E8EBE9', industrialCommercial: '#DEE1E7', commercialArea: '#EEE8DA',
@@ -30,7 +34,7 @@ const day = {
         cemetery: '#D6E4D7', animalPark: '#CBE1D6',
         park: '#C4E4C9', recreation: '#BBDDCB', golfCourse: '#CBDFAF', amusementPark: '#D5E3BF',
         airfield: '#DFE3E8', parkingArea: '#CDD5DA', runway: '#BAC5CE',
-        beach: '#F2E5C9', sea: '#A0D4E8', water: '#A8D9EE', riverSurface: '#9DD2E7', canal: '#9CCFE3', coastalWater: '#95CDE4',
+        beach: '#F2E5C9', sea: dayMarine, coastalWater: dayMarine, water: '#A8D9EE', riverSurface: '#9DD2E7', canal: '#9CCFE3',
         buildingFootprint: '#CFD6D8', commercialFootprint: '#DED7C8', healthcareFootprint: '#D9C6CC',
         terminalFootprint: '#C8D1DA', landmarkFootprint: '#CBC7CB' },
     distance: [238, 245, 248, 28],
@@ -54,7 +58,7 @@ const night = {
         cemetery: '#34463F', animalPark: '#384F47',
         park: '#2A5341', recreation: '#31554C', golfCourse: '#3D553F', amusementPark: '#3B503C',
         airfield: '#303B47', parkingArea: '#2D3B46', runway: '#465768',
-        beach: '#484239', sea: '#173F56', water: '#163B51', riverSurface: '#1B465C', canal: '#214B5F', coastalWater: '#1B4860',
+        beach: '#484239', sea: nightMarine, coastalWater: nightMarine, water: '#163B51', riverSurface: '#1B465C', canal: '#214B5F',
         buildingFootprint: '#364656', commercialFootprint: '#44423B', healthcareFootprint: '#51424C',
         terminalFootprint: '#435361', landmarkFootprint: '#4B4B58' },
     distance: [32, 49, 66, 34],

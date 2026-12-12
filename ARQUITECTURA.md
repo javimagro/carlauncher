@@ -397,6 +397,10 @@ los candidatos por proximidad y comprueban su rectángulo contra la
 unión de los triángulos antes de colocar el texto.
 [Evidencia](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-de-superficies-al-salir-el-anclaje-del-panel).
 
+El mar confirmado y el agua costera comparten color en el mapa principal
+para que el borde de la malla 0x99 no cree un salto dentro del agua.
+La cartografía mantiene ambas clases y sus reglas de cobertura.
+
 Las bahías y golfos requieren una malla de agua costera que contenga
 su anclaje BMW. La caja del texto queda dentro del agua y cerca del
 anclaje, porque una malla continua puede abarcar varias bahías.
