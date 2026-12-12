@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · cobertura disponible de Madrid
+
+- Se recuperaron 265 páginas adicionales del fragmento BMW E17 y se localizaron las hojas que deberían contener las teselas de los cuatro encuadres de Madrid. Esas hojas faltan en las copias disponibles. Los posibles miembros de respaldo tampoco aportaron geometría comprobable. [Páginas, método y control con E19](MAP_RENDERING_QUALITY_TRACKER.md#comprobación-de-los-fragmentos-de-madrid).
+
 ## Mapa principal · captura de CPU y memoria junto a los fotogramas
 
 - `Medir-RecursosMapa.js` complementa la traza de fotogramas con CPU y RSS por PID. Los ensayos con datos de `/proc` simulados comprobaron los denominadores, la pérdida de un proceso y la reutilización de PID. El comando de captura se ejecutó con Node 8.16.2. Queda usarlo en la MGU junto a la traza gráfica. [Procedimiento](MAP_RENDERING_QUALITY_TRACKER.md#medición-del-mapa-central-en-la-unidad).

@@ -5910,6 +5910,42 @@ siguen siendo insuficientes para extraer las teselas de esas zonas.
 La validación visual requiere el miembro íntegro o capturas equivalentes
 del i4.
 
+#### Comprobación de los fragmentos de Madrid
+
+La pieza no consecutiva de E17 coincide con el SHA-1 del manifiesto.
+Contiene un bloque DEFLATE almacenado que permite reanudar la lectura
+desde ese límite dentro de la pieza. Se cotejaron el identificador de
+cada página y el tamaño de su bloque con el índice ZV del prefijo.
+Cada marco admitido produjo exactamente 65.536 bytes. Se recuperaron
+265 páginas adicionales (1208–1472), frente a las 31 visibles sin
+reanudar la descompresión. Las dos piezas aportan 488 páginas de
+las 2.645 declaradas. El inventario sigue sin recuperar un registro
+BMD de geometría completo. El mismo inventario identificó 7.372 registros
+compatibles en el control E19, incluidos registros con páginas de desborde.
+
+Se siguieron los límites de fila SQLite con signo desde la página 37.
+Como control, en E19 completo esa página es la raíz de `bmdTileTable`
+y 78 búsquedas de teselas existentes llegaron a la hoja que contenía
+su identificador. En E17 se recuperó la misma estructura interior.
+El recorrido localiza las hojas esperadas, aunque la primera página
+con el esquema y las hojas necesarias están ausentes de los fragmentos.
+
+| Centro del encuadre | Nivel 7 | Nivel 9 | Nivel 11 | Nivel 13 | Nivel 15 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pedrezuela | 601 | 604 | 660 | 704 | 600 |
+| Colmenar Viejo | 601 | 604 | 657 | 703 | 600 |
+| Madrid | 601 | 602 | 629 | 691 | 588 |
+| A-1 | 601 | 604 | 659 | 704 | 600 |
+
+El índice europeo parcial señala también E14 y E15 para algunas
+teselas y `OMEZ_EI9.NDS` en el nivel 7. Las tres copias locales del
+ZIP solo contienen una pieza comprobada de E14 y ninguna de E15 ni del
+miembro de nivel 7. En E14 se identificaron 221 páginas candidatas
+por su marco Zstd. Falta su índice para confirmar los números lógicos
+y el inventario no encontró geometría BMD completa. Las pruebas se
+hicieron en copias locales, fuera del repositorio. Los cuatro casos
+siguen siendo controles de ausencia de cartografía de la muestra.
+
 
 ### Reintento selectivo de teselas entre miembros
 
