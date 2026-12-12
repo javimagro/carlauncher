@@ -11,7 +11,7 @@ const geometryFields = ['x', 'y', 'w', 'h', 'videoWidth', 'videoHeight', 'width'
 function supportedAspect(value) {
     const bufferAspect = value.width * value.h;
     const sourceAspect = value.height * value.w;
-    // Confirmed legacy profiles can widen the buffer to cover the former side gaps.
+    // Confirmed wide profiles can adjust the buffer to fit the left panel.
     return bufferAspect === sourceAspect ||
         (value.fillWidth === true && sourceAspect < bufferAspect && sourceAspect >= bufferAspect * 0.9);
 }
