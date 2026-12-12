@@ -459,6 +459,11 @@ lineales durante 160 ms si el objeto de origen sigue disponible y
 su caja deja libres los controles, el trazado y los nombres vigentes.
 Los rótulos de guiado utilizan el estado vigente de la maniobra.
 
+El cálculo de tramos etiquetables del mapa principal comparte el
+vértice proyectado entre lados contiguos. Comprueba los extremos
+contra los bordes antes de recortar y conserva el tratamiento del
+plano cercano para los segmentos que lo cruzan.
+
 Los rótulos lineales usan la dirección proyectada para sus anclajes.
 El paso de rotación del bitmap depende del ancho del texto. La
 rotación previa se reutiliza mientras su error en los extremos

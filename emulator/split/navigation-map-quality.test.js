@@ -1966,6 +1966,35 @@ test('street labels and shields arriving later fade without delaying guidance or
     engine.clear();
 });
 
+test('label runs reuse the projection of shared vertices and preserve clipping in 2D and 3D', () => {
+    const box = { x: 10, y: 120, w: 600, h: 330 };
+    for (const perspective of [false, true]) {
+        const pose = { latitude: 0, longitude: 179.9999, zoom: 16.8, perspective,
+            pitch: perspective ? 55 : 0, viewport: box };
+        const view = cameraProjection(pose);
+        const point = screen => ({ mercator: view.toWorld(screen).map(n => n / view.scale) });
+        const points = [[-160, 210], [-40, 212], [50, 201], [160, 203], [290, 205], [450, 207],
+            [530, 206], [560, 220], [700, 230], [750, 300], [720, 345], [510, 355], [310, 357], [160, 355]].map(point);
+        if (perspective) {
+            const [x, y] = world(pose, 0);
+            points.push({ mercator: [x, y + (view.near + 5) / view.scale] },
+                { mercator: [x, y + (view.near + 12) / view.scale] });
+        }
+        const options = { maxDeviation: 5, maxRunDeviation: 5, keepCurves: true, anchor: [270, 210], margin: 40 };
+        let projected = 0, clipped = 0;
+        const simple = { ground: view.ground, segment: view.segment };
+        const fast = { ...view, groundInto(...args) { projected++; return view.groundInto(...args); },
+            segment(...args) { clipped++; return view.segment(...args); } };
+        const comparable = data => JSON.stringify(data, (_, value) =>
+            Number.isFinite(value) ? Math.round(value * 1e7) / 1e7 : value);
+        const expected = streetSections(points, simple, box, 80, options);
+        assert.ok(expected.length > 1);
+        assert.equal(comparable(streetSections(points, fast, box, 80, options)), comparable(expected));
+        assert.equal(projected, points.length);
+        assert.equal(clipped, perspective ? 1 : 0, 'only a span crossing the near plane needs a fresh projection');
+    }
+});
+
 test('secondary names fade out along the map after a detail change and yield immediately to an overlay', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const camera = { latitude: 39.48, longitude: -.37, zoom: 15.59, viewport: box };

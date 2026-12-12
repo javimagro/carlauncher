@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · proyección compartida de los rótulos
+
+- El cálculo de rótulos proyectaba de nuevo cada extremo compartido y probaba el recorte de todos los tramos. El mapa principal conserva el vértice proyectado hasta el siguiente segmento y calcula el recorte completo en los cruces de borde o del plano cercano. En dos replays de València coincidieron las seis capturas. Pasaron 951 pruebas y la carga con Node 8.16.2. [Contadores y tiempos](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-vértices-al-colocar-rótulos).
+
 ## Mapa principal · salida y entrada gradual de nombres
 
 - Los nombres de lugares entraban de golpe con respuestas nuevas y las calles secundarias desaparecían de golpe al reducir detalle. El mapa principal funde las entradas y desvanece las calles que conservan su fuente cartográfica. Cada nombre saliente sigue su anclaje geográfico y se retira de inmediato si interfiere con la ruta o un control. En València, los fotogramas inicial y final coinciden con la referencia en 2D y 3D. Pasaron 950 pruebas y la carga con Node 8.16.2. [Reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#entrada-y-salida-temporal-de-rótulos).

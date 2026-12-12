@@ -6068,3 +6068,38 @@ variando la cámara y la reducción de detalle. La medición
 termina antes de la transferencia al renderer. Pasaron las 950
 pruebas del emulador. Queda medir la transición y la cadencia
 en el i4. El cockpit conserva su dibujante.
+
+
+### Reutilización de vértices al colocar rótulos
+
+La colocación de rótulos lineales proyectaba dos veces cada vértice
+interior y calculaba el recorte rectangular incluso cuando ambos
+extremos quedaban dentro o compartían el mismo borde exterior.
+Ahora reutiliza las coordenadas del vértice, admite o descarta el
+segmento completo cuando es seguro y recorta en los demás casos.
+Los segmentos que cruzan el plano cercano conservan el proyector
+de perspectiva. La geometría guardada tiene sus propios extremos.
+La regresión coteja la forma y el orden de los tramos en planta y
+perspectiva junto al antimeridiano y cuenta las proyecciones por
+vértice y por segmento.
+
+Se comparó con `030876e` usando las mismas respuestas BMW E19,
+64 rótulos lineales candidatos en 2D y 177 en 3D. En 23 poses
+instrumentadas por vista, las llamadas al proyector de segmentos
+pasaron de 4.967 y 11.947 a cero en esta muestra. El caso de
+regresión que cruza el plano cercano conserva una llamada.
+Coincidieron los seis cuadros de 1042 × 468, incluidos los
+fotogramas intermedios del fundido.
+
+| Vista | Rótulos p50 | Rótulos p95 |
+| --- | ---: | ---: |
+| València 2D | 1,95 → 1,92 ms | 4,68 → 3,87 ms |
+| València 3D | 1,39 → 1,39 ms | 4,37 → 3,79 ms |
+
+Se midieron 180 poses por vista en Windows con Node 8.16.2,
+alternando el orden de las dos versiones. Un control A/A mostró
+variación entre muestras. La mediana sigue prácticamente igual.
+La reducción de llamadas es exacta para las poses instrumentadas.
+Las 951 pruebas del emulador y la carga con Node 8.16.2 pasaron.
+Falta comprobar la cadencia y el coste de la MGU. El cuadro
+mantiene su camino de dibujo.

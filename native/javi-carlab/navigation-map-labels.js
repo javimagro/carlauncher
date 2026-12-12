@@ -242,6 +242,52 @@ function gentleSections(segments, minLength, maxDeviation, anchor, margin, strai
     return longest;
 }
 
+function streetSegmentReader(points, projection, box) {
+    if (!projection.groundInto || projection.near === undefined) {
+        let from = projection.ground(points[0]);
+        return point => {
+            const to = projection.ground(point), segment = projection.segment(from, to);
+            from = to;
+            return segment && clipSegment(segment[0], segment[1], box);
+        };
+    }
+
+    const { near, groundInto } = projection, right = box.x + box.w, bottom = box.y + box.h;
+    const behind = 16;
+    function outcode(ground, screen) {
+        if (ground[1] > near) return behind;
+        const x = screen[0], y = screen[1];
+        return (x < box.x ? 1 : x > right ? 2 : 0) | (y < box.y ? 4 : y > bottom ? 8 : 0);
+    }
+    let from = [0, 0], spare = [0, 0], first = [0, 0], last = [0, 0], savedFirst;
+    groundInto(points[0], from, first);
+    let fromCode = outcode(from, first);
+    return point => {
+        groundInto(point, spare, last);
+        const toCode = outcode(spare, last), flags = fromCode | toCode;
+        let result, savedLast;
+        if (!(fromCode & toCode)) {
+            if (!flags) {
+                savedLast = [last[0], last[1]];
+                result = [savedFirst || [first[0], first[1]], savedLast];
+            } else if (flags & behind) {
+                const clipped = projection.segment(from, spare);
+                result = clipped && clipSegment(clipped[0], clipped[1], box);
+            } else result = clipSegment(first, last, box);
+        }
+        // Ground and screen coordinates are scratch space. Saved runs keep
+        // their own endpoints, shared by adjacent in-view segments.
+        const reusedGround = from, reusedScreen = first;
+        from = spare;
+        spare = reusedGround;
+        first = last;
+        last = reusedScreen;
+        savedFirst = savedLast;
+        fromCode = toCode;
+        return result;
+    };
+}
+
 function streetSections(points, projection, box, minLength,
     { maxDeviation = 0, maxRunDeviation, anchor, margin, keepCurves = false } = {}) {
     const longest = [], segments = maxDeviation ? [] : null, vertices = maxRunDeviation ? [] : null;
@@ -261,12 +307,11 @@ function streetSections(points, projection, box, minLength,
         return !vertices || vertices.every(([px, py]) =>
             Math.abs(ux * (py - start[1]) - uy * (px - start[0])) <= maxRunDeviation * total);
     }
-    let from = projection.ground(points[0]), run, straightCoversPath = true;
+    const readSegment = streetSegmentReader(points, projection, box);
+    let run, straightCoversPath = true;
     for (let i = 1; i < points.length; i++) {
-        const to = projection.ground(points[i]), segment = projection.segment(from, to);
-        const next = segment && clipSegment(segment[0], segment[1], box);
+        const next = readSegment(points[i]);
         if (segments) segments.push(next);
-        from = to;
         if (next && run && joins(run, next)) {
             run[1] = next[1];
             if (vertices) vertices.push(next[1]);
