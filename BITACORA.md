@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Pantalla del teléfono antes del aviso de llamada
+
+- Al recibir primero el aviso de capa cubierta del renderer, el Motor cerraba TDT y borraba el canal. La prueba invierte el orden de las señales y reproduce que la sintonización queda perdida al volver de la llamada.
+- TDT guarda provisionalmente el directo si el renderer cubre la capa. Solo lo restaura al regresar si BMW confirmó la llamada durante esa transición. La prueba conserva el cierre al volver de una superposición sin llamada y la cancelación si se abandona el launcher. Falta repetir el orden de eventos con el i4.
+
 ## 2026-12-12 · Cesión de audio a Android Auto
 
 - La selección de la vista Android Auto suspendía radar, pero la sesión seguía publicando el nivel normal de Radio IP o TDT aunque AudioManager anunciase una ruta `AndroidAutoMedia` activa. El mezclador podía conservar el foco de medios de la aplicación.

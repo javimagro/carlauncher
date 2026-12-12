@@ -424,7 +424,9 @@ module.exports = function createSession(gpu, options) {
         reportScreen(reason);
         panel.resetInput();
         radio.update(Date.now(), false);
-        if (cockpitInCall || (shown && nativeCall)) tdt.pauseForCall();
+        const call = cockpitInCall || (shown && nativeCall);
+        // The renderer can see the new native layer before Hmi8 or the OAP reports a call.
+        if (call || reason === 'renderer-covered') tdt.pauseForCall(call);
         else tdt.back();
         tdt.update(Date.now(), false);
         photos.prune();
@@ -601,6 +603,7 @@ module.exports = function createSession(gpu, options) {
         audioInterruptions(value) {
             // Only a confirmed telephone state can end an active call.
             if (value && typeof value.call === 'boolean') nativeCall = value.call;
+            if (nativeCall) tdt.confirmCallInterruption();
             const now = Date.now();
             rememberRoutes(value, now);
             updateAudio(now);
@@ -659,7 +662,10 @@ module.exports = function createSession(gpu, options) {
             if (!on) pendingNativeRadio = undefined;
             const wasInCall = cockpitInCall;
             cockpitInCall = !on && callOverlay === true;
-            if (cockpitInCall && options.audioPolicy) publishAudio({ callOverlay: true });
+            if (cockpitInCall) {
+                tdt.confirmCallInterruption();
+                if (options.audioPolicy) publishAudio({ callOverlay: true });
+            }
             if (shown === on) {
                 if (!on && !nativePage && nativeCoverTimeout) {
                     endNativeCover();

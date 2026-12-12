@@ -502,20 +502,26 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
 
     let countryLoaded = false;
     if (fixture) { readCountry(); countryLoaded = true; }
+    function confirmCallInterruption() {
+        if (channelBeforeCall) channelBeforeCall.confirmed = true;
+    }
     return {
         state, selected, program, playerStart, overlayVisible, back,
-        pauseForCall() {
+        pauseForCall(confirmed) {
+            if (confirmed) confirmCallInterruption();
             if (state.mode !== 'player') return;
             const channel = selected();
             const resume = channel && prefs.audioMode === 'live' &&
                 (state.playback === 'playing' || waitingForVideo(state.playback));
             back();
-            if (resume) channelBeforeCall = channel.id;
+            if (resume) channelBeforeCall = { id: channel.id, confirmed };
         },
+        confirmCallInterruption,
         resumeAfterCall() {
-            if (channelBeforeCall === undefined) return;
+            if (!channelBeforeCall) return;
             const channel = selected();
-            const resume = state.mode === 'browse' && prefs.audioMode === 'live' && channel && channel.id === channelBeforeCall;
+            const resume = channelBeforeCall.confirmed && state.mode === 'browse' && prefs.audioMode === 'live' &&
+                channel && channel.id === channelBeforeCall.id;
             channelBeforeCall = undefined;
             if (resume) play();
         },

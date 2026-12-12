@@ -1795,16 +1795,49 @@ test('live media survives card swipes and TDT resumes after a telephone overlay'
     assert.equal(audioPolicy.snapshot().programme, 'tv');
     assert.equal(audioPolicy.snapshot().media, 1);
 
+    gpu.emit('state', { onScreen: false, covered: true });
+    assert.equal(tvStops, 2, 'the renderer can hide the layer before the OAP reports a call');
+    gpu.emit('state', { onScreen: true, covered: false });
+    session.show(true);
+    tick();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(tvStarts, 2, 'a brief cover without a call leaves the TDT player closed');
+    await tuneTdt();
+
+    gpu.emit('state', { onScreen: false, covered: true });
+    assert.equal(tvStops, 3);
+    session.show(false, false, true, true);
+    session.audioInterruptions({ call: true, navigation: false });
+    session.audioInterruptions({ call: false, navigation: false });
+    gpu.emit('state', { onScreen: true, covered: false });
+    session.show(true);
+    gpu.emit('state', { onScreen: true, covered: false });
+    tick();
+    await new Promise(resolve => setImmediate(resolve));
+    tick();
+    assert.equal(tvStarts, 4, 'TDT resumes even when the telephone context arrives after the renderer cover');
+
+    gpu.emit('state', { onScreen: false, covered: true });
+    assert.equal(tvStops, 4);
+    session.audioInterruptions({ call: true, navigation: false });
+    session.audioInterruptions({ call: false, navigation: false });
+    gpu.emit('state', { onScreen: true, covered: false });
+    session.show(true);
+    tick();
+    await new Promise(resolve => setImmediate(resolve));
+    tick();
+    assert.equal(tvStarts, 5, 'the OAP can confirm a call before the launcher loses its context');
+
     session.show(false, false, true);
-    assert.equal(tvStops, 2);
+    assert.equal(tvStops, 5);
     session.show(false);
     session.show(true);
     gpu.emit('state', { onScreen: true });
     tick();
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(tvStarts, 2, 'leaving the launcher from the call cancels the retune');
+    assert.equal(tvStarts, 5, 'leaving the launcher from the call cancels the retune');
     await tuneTdt();
-    assert.equal(tvStarts, 3);
+    assert.equal(tvStarts, 6);
 
     swipe(-1);
     swipe(-1);
@@ -1815,7 +1848,7 @@ test('live media survives card swipes and TDT resumes after a telephone overlay'
     tick();
     assert.equal(audioPolicy.snapshot().programme, 'radio');
     assert.equal(radioStarts, 2);
-    assert.equal(tvStops, 3);
+    assert.equal(tvStops, 6);
     session.show(false);
     assert.equal(radioStops, 2, 'leaving the launcher releases audio');
 });
