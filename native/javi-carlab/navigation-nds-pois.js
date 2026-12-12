@@ -25,6 +25,11 @@ function maritimeKind(name) {
     if (/^(?:real |reial )?club (?:nautic[oa]?|maritim[oa]?|de mar|de regatas)\b/.test(place)) return 'nautical-club';
 }
 
+function isFortification(name) {
+    return /^(?:castillo|castell)\s+\S/i.test(name) &&
+        !/\b(?:ayuntamiento|ajuntament)\b/i.test(name);
+}
+
 function outdoorKind(name) {
     const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     if (/^(?:(?:parque|parc) (?:natural|regional|nacional|reg\.|nac\.)|reserva natural)(?:\s|$)/.test(place)) return 'reserve';
@@ -138,6 +143,7 @@ function decodePois(buffer, keys, member) {
                 const tile = buffer.readUInt32LE(at + 12), link = buffer.readUInt32LE(at + 16);
                 if (tile >= 0x20000000 && tile < 0x40000000 && link < 32768) point.exitAccess = { tile, id: link };
             }
+            if ((category === 21060 || category === 21090) && isFortification(name)) point.fortification = true;
             const scenic = category === 21090 && scenicKind(name);
             if (scenic) point.scenic = scenic;
             const maritime = category === 20070 && maritimeKind(name);
@@ -163,20 +169,23 @@ function poiCell(point) {
         Math.floor(point.latitude / (degrees * cellSize)));
 }
 
-function mergeExhibitionAliases(points) {
-    const titles = new Map();
+function mergeCulturalAliases(points) {
+    const exhibitions = new Map(), castles = new Map();
     const title = point => point.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
     for (const point of points) {
-        if (point.category !== 21010) continue;
+        const index = point.category === 21010 ? exhibitions : point.category === 21060 && point.fortification ? castles : undefined;
+        if (!index) continue;
         const key = title(point);
-        if (!titles.has(key)) titles.set(key, []);
-        titles.get(key).push(point);
+        if (!index.has(key)) index.set(key, []);
+        index.get(key).push(point);
     }
-    if (!titles.size) return points;
+    if (!exhibitions.size && !castles.size) return points;
     return points.filter(point => {
         if (point.category !== 21060 && point.category !== 21070 && point.category !== 21090) return true;
-        const nearby = titles.get(title(point));
-        return !nearby || nearby.filter(site => distance(site, point) <= 70).length !== 1;
+        const key = title(point), exhibits = exhibitions.get(key);
+        if (exhibits && exhibits.filter(site => distance(site, point) <= 70).length === 1) return false;
+        const monuments = point.category === 21090 && point.fortification && castles.get(key);
+        return !monuments || monuments.filter(site => distance(site, point) <= 60).length !== 1;
     });
 }
 
@@ -189,7 +198,7 @@ function nearestPois(points, centre) {
         return Math.hypot(point.latitude * 1e6 - centre[0], longitudeDelta * longitudeWeight) -
             localPoiStyle(point).priority * 180;
     };
-    const ranked = mergeExhibitionAliases(points).map(point => ({ point, score: score(point) }))
+    const ranked = mergeCulturalAliases(points).map(point => ({ point, score: score(point) }))
         .sort((a, b) => a.score - b.score || (a.point.id < b.point.id ? -1 : 1));
     for (const { point } of ranked) {
         const category = point.scenic ? localPoiStyle(point).glyph : point.category;

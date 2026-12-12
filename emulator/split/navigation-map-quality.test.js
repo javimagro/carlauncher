@@ -2509,6 +2509,38 @@ test('BMW exhibition sites replace only unambiguous nearby catalogue records wit
     assert.ok(nearestPois(records.concat(museum, second), centre).some(point => point.id === 'landmark'));
 });
 
+test('BMW castles get a distinct marker and a named duplicate yields to the nearby monument', () => {
+    const { decodePois, nearestPois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { markers } = require('../../native/javi-carlab/navigation-scene');
+    const castle = 'Castillo del Papa Luna';
+    const entries = [[castle, 21060, .01], [castle, 21090, .01038], [castle, 21090, .0117],
+        ['Castell de la Plana Ayuntamiento', 21060, .012], [castle, 19030, .01], ['Castell de Forna', 21090, .013]];
+    const payload = Buffer.concat(entries.map(([name, category, latitude], index) => {
+        const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
+        record.writeUInt32LE(index + 1, 0);
+        record.writeUInt32LE(12 + bytes.length, 4);
+        record.writeUInt32LE(category, 8);
+        record.writeInt32LE(Math.round(.01 / 360 * 2 ** 32), 12);
+        record.writeInt32LE(Math.round(latitude / 360 * 2 ** 32), 16);
+        bytes.copy(record, 20);
+        return record;
+    }));
+    const key = tileId(13, 0, 0), places = decodePois(payload, [key], 'heritage.NDS').get(key);
+    assert.deepEqual(places.map(point => !!point.fortification), [true, true, true, false, true]);
+    const [main, alias, homonym, townHall, forna] = places;
+    const centre = [10000, 10000], visible = nearestPois(places, centre);
+    assert.deepEqual(new Set(visible), new Set([main, homonym, townHall, forna]));
+    assert.deepEqual(nearestPois([alias], centre), [alias], 'keep the BMW secondary point if the monument is outside the returned cells');
+    const ambiguous = { ...main, id: 'another-monument', latitude: .0106 };
+    assert.ok(nearestPois([main, ambiguous, alias], centre).includes(alias));
+
+    const state = { panel: 'none', camera: { zoom: 15.65 } };
+    assert.deepEqual(markers(state, visible).map(point => [point.glyph, point.categoryLabel]),
+        [['castle', 'Castillo'], ['castle', 'Castillo'], ['castle', 'Castillo']]);
+    assert.deepEqual(markers({ ...state, camera: { zoom: 15.29 } }, visible), []);
+    assert.deepEqual(markers({ ...state, preferences: { 'poi-landmark': false } }, visible), []);
+});
+
 test('BMW activity areas have their own markers and share the title with the corresponding surface', () => {
     const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');

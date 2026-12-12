@@ -698,7 +698,7 @@ function createMapLabels() {
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
             const park = marker.glyph === 'park';
             const industry = marker.glyph === 'industry';
-            const namedSite = marker.scenic || marker.maritime || park || industry;
+            const namedSite = marker.scenic || marker.maritime || park || industry || marker.glyph === 'castle';
             const id = 'poi:' + marker.id;
             const opacity = labelOpacity(id, zoom, namedSite ? 15.65 : 16) * (marker.opacity === undefined ? 1 : marker.opacity);
             if (!priority || !opacity || !inside(x, y, 0)) continue;

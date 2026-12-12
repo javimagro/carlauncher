@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · castillos del catálogo BMW
+
+- El mapa identifica los castillos con nombre explícito en las categorías BMW de monumentos y lugares de interés. Los distingue con un icono de almenas y conserva el filtro de lugares de interés. En la muestra de Peñíscola, la selección conserva el registro de monumento entre dos puntos del mismo castillo. Se compararon Dénia, Sagunt, Peñíscola y Forna en el simulador con el lector BMW. Pasaron 942 pruebas y la carga con Node 8.16.2. Queda comprobar la presentación en la MGU. [Datos y capturas](MAP_RENDERING_QUALITY_TRACKER.md#castillos-en-el-mapa-principal).
+
 ## Mapa principal · descarte temprano de vías en perspectiva
 
 - La caja que envuelve la vista 3D dejaba pasar carreteras de las esquinas de terreno que quedan fuera del panel. El dibujante comprueba esas cajas contra el perímetro real antes de proyectar los vértices. Con la misma geometría BMW, las 1.600 poses comparadas emiten las mismas órdenes viarias. Se proyectaron entre un 31 % y un 35 % menos de vértices en las tres vistas 3D medidas. La captura completa de la V-30 coincide píxel a píxel. Pasaron 941 pruebas del emulador y cargaron ambos módulos con Node 8.16.2. Queda medir el efecto en la MGU. [Medición y límites](MAP_RENDERING_QUALITY_TRACKER.md#descarte-temprano-de-vías-en-perspectiva).

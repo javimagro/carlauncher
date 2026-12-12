@@ -187,12 +187,14 @@ const outdoorPoiStyles = {
     garden: { type: 'poi', glyph: 'park', label: 'Jardín', min: 16.4, priority: 57 },
     reserve: { type: 'poi', glyph: 'park', label: 'Espacio natural protegido', min: 15.1, priority: 66 }
 };
+const fortificationPoi = { type: 'poi', filter: 'landmark', glyph: 'castle', label: 'Castillo', min: 15.65, priority: 71 };
 const industrialPoi = { type: 'poi', filter: 'poi', glyph: 'industry', label: 'Polígono industrial', min: 16.25, priority: 52 };
 const businessPoi = Object.assign({}, industrialPoi, { label: 'Parque empresarial' });
 function localPoiStyle(point) {
     if (point.category === 11020) return point.roadside === 'service' ? serviceAreaPoi :
         point.roadside === 'rest' ? restAreaPoi : roadsidePoi;
     if (point.category === 219 && typeof point.exitNumber === 'string') return point.exitNumber ? exitPoi : unnamedExitPoi;
+    if (point.fortification) return fortificationPoi;
     if (point.category === 20030) return outdoorPoiStyles[point.outdoor];
     if (point.category === 15020) return point.activity === 'industry' ? industrialPoi :
         point.activity === 'business' ? businessPoi : undefined;
@@ -211,7 +213,7 @@ function localPoiFilter(style) {
 const localPoiColors = {
     chargers: ['#136A4A', '#8FDCB7'], fuel: ['#23665E', '#91D6D0'], parking: ['#2F5782', '#A1CAFA'],
     hospital: ['#98374D', '#F6A9B6'], transport: ['#3E527F', '#B4C7F4'],
-    landmark: ['#695438', '#E4C698'], sport: ['#3D6447', '#ABD1AE'], shopping: ['#765333', '#E5C199'],
+    landmark: ['#695438', '#E4C698'], castle: ['#695438', '#E4C698'], sport: ['#3D6447', '#ABD1AE'], shopping: ['#765333', '#E5C199'],
     library: ['#315D70', '#A3CAD5'], culture: ['#784C72', '#D5B0CC'],
     'town-hall': ['#514773', '#C9BCE8'], industry: ['#455269', '#BCCBDF'],
     beach: ['#216775', '#9CDCE7'], viewpoint: ['#684C80', '#D6BCEB'],

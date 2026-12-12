@@ -75,6 +75,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | POI 21090 con denominación explícita de playa, cala o mirador | Puntos costeros y panorámicos de la categoría de interés general | Sombrilla o prismáticos con rótulo y ficha propios |
 | POI 15060 y 21080 | Bibliotecas, auditorios y centros de actividad cultural, contrastados con guías municipales | Libro o escenario, nombre BMW, coordenadas y ficha local a escala urbana |
 | POI 20030 con denominación de parque, jardín o espacio protegido | Colección mixta BMW con jardines urbanos, parques naturales, playas y otros lugares de ocio | Árbol verde y ficha local para los parques identificables. Los espacios protegidos aparecen a escala de barrio y los urbanos a escala de calle |
+| POI 21060 y 21090 con denominación explícita de castillo | Monumentos y lugares de interés cotejados con las guías de Dénia, Sagunt, Peñíscola y Forna | Almenas, rótulo y ficha local, con un único registro por coincidencia inequívoca |
 | POI 15100 | Sedes municipales del catálogo BMW, incluidos los ayuntamientos de Dénia, València y Pedreguer | Edificio con bandera a escala de barrio, nombre del catálogo y ficha local |
 
 ## Hallazgos de firmware y cobertura
@@ -5415,6 +5416,45 @@ corresponden a generación de órdenes en el PC. Queda medir el impacto sobre
 la CPU y la presentación en la MGU. Capturas locales de las familias
 `industrial-cabezo-beaza-dia-*`, `industrial-son-oms-noche-*` e
 `industrial-marratxi-dia-*`.
+
+### Castillos en el mapa principal
+
+El miembro BMW `NHE19EI9.NDS` contiene 27 entradas con nombre que
+empieza por «Castell» o «Castillo» entre las categorías 21060 y 21090.
+Una identifica el ayuntamiento de Castelló y conserva el tipo
+anterior. La coincidencia de categoría y denominación explícita limita
+la regla a 26 candidatos de patrimonio en la muestra. El catálogo
+mezcla nombres parecidos en restaurantes y alojamientos de otras
+categorías, que quedan fuera de la regla.
+
+| Lugar cotejado | Categoría e identificador BMW | Comparación con `e0aa392` |
+| --- | --- | --- |
+| Castell de Dénia | `21060`, `1207960712` | Icono y rótulo de día a 16,3 y en perspectiva nocturna a 16,4 |
+| Castillo del Papa Luna | `21060`, `167778145`; `21090`, `167778146` | Dos registros BMW con el mismo nombre separados unos 42 m. El mapa conserva el de monumento y distingue el icono del museo contiguo |
+| Castell de Sagunt | `21060`, `402723077` | Icono específico a 16,35 |
+| Castell de Forna | `21090`, `1208007450` | El icono aparece a 16,5. El registro secundario sigue visible cuando no hay uno de monumento |
+
+Se usaron las referencias públicas para verificar qué son esos
+lugares. El nombre, la categoría y las coordenadas del mapa vienen
+del miembro BMW. [Dénia](https://denia.net/que-visitar/castillo-de-denia/) ·
+[Peñíscola](https://castillodepeniscola.dipcas.es/es/exposiciones/public/ver?id=8) ·
+[Sagunt](https://www.comunitatvalenciana.com/es/valencia/sagunt-sagunto/monumentos/castillo-de-sagunto) ·
+[Forna](https://www.comunitatvalenciana.com/va/alacant-alicante/latzubia).
+
+El icono llega a opacidad completa a zoom 15,65, conserva el filtro
+«Lugares de interés» y usa la paleta patrimonial en ambos temas.
+El punto 21090 se omite si coincide en nombre con exactamente un
+monumento a 60 m o menos. La regresión reproduce la coincidencia,
+el homónimo distante, el punto alternativo que llega solo y la
+ambigüedad entre dos monumentos. La ficha local se abrió por toque
+sobre el icono de Dénia y se cerró con el botón de vuelta.
+
+Se inspeccionaron las capturas `comparativa-denia-castillo.png`,
+`comparativa-denia-castillo-noche.png` y la ficha. Las cinco escenas
+usan el lector nativo de BMWLauncher y la misma cámara en ambas
+versiones. Pasaron 942 pruebas del emulador y cargaron los cuatro
+módulos JS modificados con Node 8.16.2. Pendiente comprobar la
+legibilidad y el toque en la MGU.
 
 ### El recorte del terreno en perspectiva
 
