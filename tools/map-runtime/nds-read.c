@@ -445,6 +445,13 @@ static int read_pois(sqlite3 *db, int count, char **args, enum poi_query query) 
     // Keep the cultural entries in dense city cells for distance ranking in the map worker.
     const char *culture_sql = POI_BY_CELL
         "AND catId IN (15060,21080) ORDER BY mortonCode,poiId LIMIT 48";
+    // A dense cell can fill the general budget before reaching its monuments.
+    // Rank the extra anchors by category and 8-by-8 Morton subcell so one site
+    // with many monuments does not exhaust the cell's additional budget.
+    const char *landmarks_sql = POI_BY_CELL
+        "AND catId IN (21060,21090) AND poiId NOT IN (SELECT poiId FROM (" POI_GENERAL ")) "
+        "ORDER BY ROW_NUMBER() OVER (PARTITION BY mortonCode >> 30,catId ORDER BY mortonCode,poiId),"
+        "mortonCode,poiId LIMIT 128";
     const char *exhibitions_sql = POI_BY_CELL
         "AND catId=21010 ORDER BY mortonCode,poiId LIMIT 12";
     const char *town_halls_sql = POI_BY_CELL
@@ -464,6 +471,7 @@ static int read_pois(sqlite3 *db, int count, char **args, enum poi_query query) 
         POI_CELL POI_EXITS;
     sqlite3_stmt *rows = NULL, *commercial = NULL, *commercial_access = NULL, *leisure = NULL, *outdoors = NULL;
     sqlite3_stmt *culture = NULL, *exhibitions = NULL, *town_halls = NULL, *activity = NULL, *rail = NULL, *exits = NULL, *areas = NULL;
+    sqlite3_stmt *landmarks = NULL;
     int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, culture_sql, -1, &culture, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, exhibitions_sql, -1, &exhibitions, NULL) == SQLITE_OK &&
@@ -501,6 +509,8 @@ static int read_pois(sqlite3 *db, int count, char **args, enum poi_query query) 
     }
     if (ok && commercial && query >= COMMERCIAL_ACCESS_POIS)
         ok = sqlite3_prepare_v2(db, commercial_access_sql, -1, &commercial_access, NULL) == SQLITE_OK;
+    if (ok && query == PROTECTED_SITE_POIS)
+        ok = sqlite3_prepare_v2(db, landmarks_sql, -1, &landmarks, NULL) == SQLITE_OK;
     size_t written = 0;
     for (int i = 0; ok && i < count; ++i) {
         char *end, *next;
@@ -523,8 +533,10 @@ static int read_pois(sqlite3 *db, int count, char **args, enum poi_query query) 
             write_poi_cell(outdoors, low, high, &written) &&
             write_poi_cell(town_halls, low, high, &written) &&
             write_poi_cell(activity, low, high, &written) &&
-            (!commercial_access || write_poi_cell(commercial_access, low, high, &written));
+            (!commercial_access || write_poi_cell(commercial_access, low, high, &written)) &&
+            (!landmarks || write_poi_cell(landmarks, low, high, &written));
     }
+    sqlite3_finalize(landmarks);
     sqlite3_finalize(exits);
     sqlite3_finalize(areas);
     sqlite3_finalize(culture);

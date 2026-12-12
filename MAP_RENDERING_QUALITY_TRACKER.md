@@ -7414,4 +7414,44 @@ está a 45 m o menos y el emparejamiento es único en ambos sentidos.
 Los castillos conservan su radio de 60 m y los miradores quedan fuera
 del emparejamiento. Pasaron cuatro regresiones de POI y la carga del
 módulo con Node 8.16.2. En la tesela urbana ensayada hay fichas que
-siguen sin llegar al mapa por el límite del lector NDS.
+seguían sin llegar al mapa por el límite del lector NDS.
+
+En Ciutat Vella el cupo general de 128 registros por tesela se agotaba
+antes de llegar a ambas fichas del Palacio del Almirante. La consulta
+del mapa principal admite hasta 128 fichas adicionales por tesela de
+nivel 13 de las categorías 21060 y 21090. Alterna por categoría y por
+subcelda Morton de una cuadrícula de 8 × 8, y excluye las ya leídas en
+el cupo general. El orden, los registros y el protocolo anteriores se
+conservan. El trabajador sigue limitando la selección final a 112 POI.
+
+En cinco teselas E19 los paquetes previos se conservaron byte a byte.
+Las dos teselas densas de València pasaron de 164 y 181 registros a 232
+y 309. Las otras tres teselas, en Peníscola, Dénia y València, dieron
+paquetes idénticos. Con el lector Windows y el trabajador en Node
+8.16.2, las dos fichas del Palacio (41,6 m de separación) llegan del
+catálogo y el mapa selecciona un solo monumento. Las capturas diurna
+y nocturna de Ciutat Vella también muestran la Catedral y otros
+monumentos que faltaban en los mismos encuadres.
+
+Los Baños del Almirante siguen con la categoría 15060 e icono 36 que
+les asigna BMW. En el miembro examinado carecen de otra categoría
+y de un vínculo a una ficha de monumento. Las fichas de Palacio y
+Baños del Almirante de título compuesto se sitúan a unos 650 m y no
+justifican mover o reclasificar el punto. El inventario municipal
+corrobora que son unos baños históricos. La aplicación solo usa el
+catálogo BMW. [Inventario de Cultural València](https://cultural.valencia.es/es/monument/banys-de-lalmirall/).
+
+En 24 pares de lecturas con 12 teselas de València, tras ocho pares
+de calentamiento y con orden alterno, la mediana de la llamada al
+lector completo en Windows fue 75,94 → 77,10 ms y el p95 fue
+107,03 → 108,34 ms. El paquete pasó de 47.746 a 57.091 bytes. Las
+medidas incluyen el arranque del proceso y no acreditan el coste en
+la unidad. Se revisaron las capturas locales de ambos temas, con la
+misma escala, posición y geometría.
+
+Se compiló con el NDK 28.2.13676358 y avisos como errores. El ELF
+x86-64 usa /lib/ld-linux-x86-64.so.2 y GLIBC hasta 2.14. Su SHA-256
+es 450fbc7e00543b6a6335b9063b7eb6afa3d3346e7616f52fff87b56b1ca192a9.
+QEMU con Linux y glibc 2.27 leyó las dos fichas y la de los Baños una
+vez cada una. Pasaron 979 pruebas de JavaScript. Falta comprobar la
+presentación y la cadencia en la MGU.

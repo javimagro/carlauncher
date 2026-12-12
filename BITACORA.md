@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · monumentos de zonas urbanas
+
+- El lector de cartografía BMW amplía la cobertura de monumentos de teselas densas. Los registros anteriores se conservan y el mapa unifica las fichas turísticas cercanas si coinciden de forma única con el monumento. En Ciutat Vella se recuperaron el Palacio del Almirante y la Catedral de València. Se comprobaron los datos locales con Node 8.16.2 y el lector Linux en QEMU. [Comparación y medidas](MAP_RENDERING_QUALITY_TRACKER.md#fichas-turísticas-duplicadas-del-mapa-principal).
+
 ## Mapa principal · desplazamiento lateral de los pines
 
 - Los pines desplazados conservan su posición de pantalla válida y vuelven gradualmente a su anclaje BMW cuando pueden recorrer el hueco. En cuatro trazas pasaron de 12 a 4 saltos de al menos 8 píxeles. Coincidieron los pines y su orden en los 3.920 cuadros. [Medidas y captura](MAP_RENDERING_QUALITY_TRACKER.md#desplazamiento-lateral-de-los-pines-al-mover-el-mapa).

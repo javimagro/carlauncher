@@ -52,6 +52,13 @@ de museos. Antes de ordenar por distancia, el trabajador reúne las
 referencias de catálogo con el mismo título cuando hay un único
 recinto de exposición de ese nombre a 70 metros o menos.
 
+El comando de POI del mapa principal añade hasta 128 fichas 21060 y
+21090 por tesela, distribuidas por categoría y subcelda espacial. Excluye
+los registros ya incluidos en la consulta general. Al ordenar por
+distancia, el trabajador reúne la ficha 21090 con la del monumento
+cuando el título normalizado y la proximidad identifican un único par.
+[Lectura y deduplicación de monumentos](MAP_RENDERING_QUALITY_TRACKER.md#fichas-turísticas-duplicadas-del-mapa-principal).
+
 Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
 
 El mapa principal solicita `nds-read map-pois-with-protected-sites`.
