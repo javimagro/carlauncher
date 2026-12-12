@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.94 · Encuadre y toque de Android Auto en iDrive
+
+En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.94**. Con un puente anterior compatible, el motor entrega el vídeo al renderizador con la proporción exacta del panel. Así el vídeo y el toque usan juntos todo el ancho, incluida la barra izquierda de aplicaciones. Para volver atrás, instala la app y el motor 0.2.93. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.94).
+
 ## 0.2.93 · Android Auto sin bandas laterales
 
 En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.93**. Android Auto rellena el ancho del panel cuando iDrive aún tiene cargado un puente anterior compatible. Dibujo y toque comparten el encuadre. El puente 1.0.9 llena el panel con escala uniforme. Para volver atrás, instala la app y el motor 0.2.92. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.93).

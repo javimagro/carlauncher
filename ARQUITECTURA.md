@@ -42,7 +42,7 @@ El puente local de navegación confirma recepción por identificador mediante `r
 
 ## Transiciones de navegación y avisos
 
-El ciclo de dibujo de la sesión anima las dos vistas del panel durante un máximo de 280 ms. Ajustes, Cargadores y la ficha se deslizan horizontalmente. La navegación usa fundido. La ficha conserva el estado de cámara e itinerario al entrar. La vista saliente cede la entrada mientras se compone su último estado visible. Los avisos de radar del mapa BMW usan una revelación vertical de 230 ms en su espacio calculado. El recorte de Android Auto mantiene coherentes el vídeo y el toque. Un perfil antiguo confirmado puede ocupar el ancho del panel con un ajuste horizontal acotado y el toque usa ese mismo rectángulo. Al ocultar la app se liberan las transiciones y sus recursos.
+El ciclo de dibujo de la sesión anima las dos vistas del panel durante un máximo de 280 ms. Ajustes, Cargadores y la ficha se deslizan horizontalmente. La navegación usa fundido. La ficha conserva el estado de cámara e itinerario al entrar. La vista saliente cede la entrada mientras se compone su último estado visible. Los avisos de radar del mapa BMW usan una revelación vertical de 230 ms en su espacio calculado. El recorte de Android Auto mantiene coherentes el vídeo y el toque. Un perfil antiguo confirmado escala el vídeo al panel antes de registrar el búfer. La composición VIDEO conserva su proporción y el toque usa el rectángulo del vídeo presentado. Al ocultar la app se liberan las transiciones y sus recursos.
 
 ## Límites del asistente y de las imágenes
 

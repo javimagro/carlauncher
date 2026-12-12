@@ -11,28 +11,28 @@ const profiles = Object.freeze({
 });
 const previousCrop = {
     'javi-aa-format/1.0.8': {
-        normal: { x: 290, y: 210, w: 1340, h: 660, width: 938, height: 462 },
-        alto: { x: 304, y: 184, w: 1312, h: 712, width: 984, height: 534 }
+        normal: { x: 290, y: 210, w: 1340, h: 660 },
+        alto: { x: 304, y: 184, w: 1312, h: 712 }
     },
     'javi-aa-format/1.0.7': {
-        normal: { x: 328, y: 228, w: 1264, h: 624, width: 948, height: 468 },
-        alto: { x: 330, y: 198, w: 1260, h: 684, width: 840, height: 456 }
+        normal: { x: 328, y: 228, w: 1264, h: 624 },
+        alto: { x: 330, y: 198, w: 1260, h: 684 }
     },
     'javi-aa-format/1.0.5': {
-        normal: { x: 270, y: 200, w: 1380, h: 680, width: 966, height: 476 },
-        alto: { x: 276, y: 168, w: 1368, h: 744, width: 912, height: 496 }
+        normal: { x: 270, y: 200, w: 1380, h: 680 },
+        alto: { x: 276, y: 168, w: 1368, h: 744 }
     },
     'javi-aa-format/1.0.4': {
-        normal: { x: 230, y: 180, w: 1460, h: 720, width: 1022, height: 504 },
-        alto: { x: 224, y: 140, w: 1472, h: 800, width: 920, height: 500 }
+        normal: { x: 230, y: 180, w: 1460, h: 720 },
+        alto: { x: 224, y: 140, w: 1472, h: 800 }
     },
     'javi-aa-format/1.0.3': {
-        normal: { x: 156, y: 144, w: 1608, h: 792, width: 1072, height: 528 },
-        alto: { x: 162, y: 106, w: 1596, h: 868, width: 1026, height: 558 }
+        normal: { x: 156, y: 144, w: 1608, h: 792 },
+        alto: { x: 162, y: 106, w: 1596, h: 868 }
     },
     'javi-aa-format/1.0.2': {
-        normal: { x: 96, y: 114, w: 1728, h: 852, width: 1152, height: 568 },
-        alto: { x: 94, y: 70, w: 1730, h: 940, width: 1038, height: 564 }
+        normal: { x: 96, y: 114, w: 1728, h: 852 },
+        alto: { x: 94, y: 70, w: 1730, h: 940 }
     }
 };
 previousCrop['javi-aa-format/1.0.6'] = previousCrop['javi-aa-format/1.0.7'];
@@ -367,6 +367,7 @@ function createFormat(options) {
                 if (state.phase === 'active' && state.epoch === epoch && state.generation === generation &&
                     !state.uncertain && state.dirty === 1 && baseline(state) && state.setStartedNs === setStartedNs) {
                     const previous = previousCrop[bridgeMarker];
+                    // Keep the new panel's buffer size even if the native crop uses older margins.
                     const confirmed = Object.assign({}, profile, { setStartedNs });
                     if (previous) Object.assign(confirmed, previous[selected], { fillWidth: true });
                     pending.resolve(Object.freeze(confirmed));
