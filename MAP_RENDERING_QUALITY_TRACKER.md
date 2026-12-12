@@ -1,5 +1,42 @@
 # Calidad del mapa principal de BMWLauncher
 
+## Descarte de vías por grupos fuera de pantalla
+
+Con la cartografía BMW y el perfilador del PC, el trazado de vías, la
+proyección y la prueba de sus límites concentraron el 42,9 % de las
+muestras en Orriols y el 31,0 % en el centro de València. El peso de
+colocar los nombres fue del 10,2 % y el 21,7 %, respectivamente. El perfil
+incluye trabajo del propio inspector y orienta la búsqueda, sin atribuir
+a los nombres de barrio las variaciones de tiempo entre pasadas.
+
+Cada clase y altura de la red vial conserva su orden de pintado. En
+grupos grandes se calcula una caja por cada 32 vías contiguas al preparar
+la geometría. Si la caja queda fuera del área de dibujo ampliada, se
+omite el grupo. Si toca esa área, se conserva la comprobación de cada
+vía. Los grupos con límites ausentes y las cajas que cruzan el límite
+del mundo mantienen el descarte conservador. El cuadro utiliza otras
+funciones del módulo y sigue su propio recorrido.
+
+Se comparó solo el tiempo de generar las órdenes de carretera con
+Node 8.16.2. Ambas variantes recibieron la misma ventana BMW y las mismas
+poses; el orden de ejecución se alternó por fotograma. Coincidieron byte a
+byte las órdenes de vías de superficie, puentes y túneles en las 300
+poses medidas por escena. También coincidieron los PNG completos de las
+tres vistas, obtenidos en ejecuciones separadas.
+
+| Escena BMW | Mediana antes → después (ms) | p95 antes → después (ms) |
+| --- | ---: | ---: |
+| Orriols, día, 2D | 3,781 → 3,743 | 5,539 → 5,554 |
+| Centro de València, noche, 2D | 2,693 → 2,623 | 13,857 → 9,928 |
+| Enlace V-30, día, perspectiva | 5,386 → 5,418 | 17,630 → 15,985 |
+
+La mediana se mantuvo próxima a la referencia en las tres vistas. El p95
+mejoró en dos en esta pasada. El dibujo completo presentó variación entre
+ejecuciones independientes en el PC. Sigue pendiente medir el tiempo de
+presentación, el coste al renovar ventanas y el uso de memoria en la MGU.
+La regresión con el antimeridiano prueba un grupo descartable, un tramo
+visible que cruza el límite y otro sin límites, manteniendo el orden.
+
 ## Alcance y referencia
 
 Se trabaja en la MGU/iDrive 8 de BMWLauncher. El rediseño se aplica al navegador principal. La composición,

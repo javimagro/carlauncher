@@ -390,6 +390,33 @@ test('tilted road culling preserves crossing strokes and wrapped geometry before
     }
 });
 
+test('road batches keep the painting order and a crossing at the antimeridian', () => {
+    const area = { x: 82, y: 68, w: 940, h: 352 };
+    const projection = cameraProjection({ latitude: 0, longitude: 179.9999, zoom: 17.5,
+        pitch: 62, bearing: 49, perspective: true, streetView: true, viewport: area });
+    const road = (from, to) => {
+        const points = [from, to].map(pixels => {
+            const [x, y] = projection.toWorld(pixels).map(value => value / projection.scale);
+            return { mercator: [(x + 256) % 256, y] };
+        });
+        const [[x, y], [u, v]] = points.map(point => point.mercator);
+        return { kind: 'local', points, bounds: [Math.min(x, u), Math.min(y, v), Math.max(x, u), Math.max(y, v)] };
+    };
+    const crossing = road([150, 260], [920, 260]);
+    const withoutBounds = road([540, 180], [570, 360]);
+    delete withoutBounds.bounds;
+    assert.ok(crossing.bounds[2] - crossing.bounds[0] >= 128);
+    const distant = Array.from({ length: 64 }, (_, index) => road([-400, 200 + index], [-300, 210 + index]));
+    const draw = roads => {
+        const recording = new Recorder(1042, 468);
+        assert.ok(drawMapRoads(recording, area, projection, roads, roadStyles(17.5, day)));
+        return recording.words();
+    };
+    const visible = draw([crossing, withoutBounds]);
+    assert.notDeepEqual(visible, draw([withoutBounds, crossing]));
+    assert.deepEqual(draw([...distant.slice(0, 40), crossing, ...distant.slice(40), withoutBounds]), visible);
+});
+
 test('BMW lowest-ranked access lines fade in locally without changing the cockpit road class', () => {
     const fields = [[0, 8], [1, 8], [1, 8], [2, 16]];
     for (const attr of [0xc180, 0xf000]) fields.push([0, 1], [1, 1], [attr, 17],

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · descarte de vías por grupos
+
+- El perfil de Orriols situó el mayor coste en dibujar y proyectar carreteras. Se descartan bloques completos cuando quedan fuera del panel y se conserva la comprobación individual cuando se acercan al borde. La comparación emparejada en Node 8.16.2 conservó las órdenes de vía en 900 poses BMW y las tres capturas completas. El p95 del dibujo vial mejoró en dos de las tres escenas medidas. Queda pendiente medir en la MGU. [Método y resultados](MAP_RENDERING_QUALITY_TRACKER.md#descarte-de-vías-por-grupos-fuera-de-pantalla).
+
 ## Mapa principal · nombres BMW de barrios y zonas locales
 
 - El lector recupera 336 nombres con posición del tipo `0x0015` de E19 y usa sus referencias BMD ya leídas para distinguir escalas. Las capturas muestran barrios de València y Alicante. Las vistas de ciudad y de calle usadas como control coinciden con la referencia. Pasaron 965 pruebas y el lector Linux se comprobó en QEMU. [Formato, cotejo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-barrios-y-zonas-locales).

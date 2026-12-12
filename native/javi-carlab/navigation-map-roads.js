@@ -8,6 +8,8 @@ const { Recorder, pack } = require('./vendor/kit_record');
 const roadsByKind = new WeakMap();
 const arrowAnchors = new WeakMap();
 const fillRecorders = new WeakMap();
+const strokeBounds = new WeakMap();
+const strokeBatchSize = 32;
 const directionOrder = ['trunk', 'arterial', 'collector', 'linked', 'local', 'service'];
 const continuationCosine = -.93;
 const bridgeCasingScale = 1.18;
@@ -141,6 +143,26 @@ function structureJoins(structures, surface, tunnel = false) {
     });
 }
 
+function indexStrokeBounds(lines) {
+    if (lines.length < 2 * strokeBatchSize) return;
+    const batches = [];
+    for (let start = 0; start < lines.length; start += strokeBatchSize) {
+        const bounds = [Infinity, Infinity, -Infinity, -Infinity];
+        const end = Math.min(start + strokeBatchSize, lines.length);
+        let complete = true;
+        for (let i = start; i < end; i++) {
+            const box = lines[i].bounds;
+            if (!box) { complete = false; break; }
+            bounds[0] = Math.min(bounds[0], box[0]);
+            bounds[1] = Math.min(bounds[1], box[1]);
+            bounds[2] = Math.max(bounds[2], box[2]);
+            bounds[3] = Math.max(bounds[3], box[3]);
+        }
+        batches.push(complete ? bounds : undefined);
+    }
+    strokeBounds.set(lines, batches);
+}
+
 function groupedRoads(roads) {
     let cached = roadsByKind.get(roads);
     if (!cached) {
@@ -159,6 +181,7 @@ function groupedRoads(roads) {
         const caps = mouths.length ? new Map() : undefined;
         for (const mouth of mouths) for (const [road, end] of mouth.approaches)
             caps.set(road, (caps.get(road) || 0) | end);
+        for (const kinds of groups) if (kinds) for (const lines of Object.values(kinds)) indexStrokeBounds(lines);
         cached = { groups, directed, bridges: structureJoins(groups[2], groups[1]), mouths, caps };
         roadsByKind.set(roads, cached);
     }
@@ -306,7 +329,15 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, underground
         const casing = recording && outline ? pack(outline) : outline;
         const casingWidth = casing ? Math.min(2, style.edge * casingScale) : 0;
         const minScale = style.minScale;
-        for (const road of lines) {
+        const batches = strokeBounds.get(lines);
+        for (let roadIndex = 0; roadIndex < lines.length; roadIndex++) {
+            // Skip a batch only if all of its roads miss the padded viewport.
+            // Adjacent batches retain the input order for joined strokes.
+            if (batches && roadIndex % strokeBatchSize === 0 && !overlaps(batches[roadIndex / strokeBatchSize])) {
+                roadIndex += strokeBatchSize - 1;
+                continue;
+            }
+            const road = lines[roadIndex];
             if (road.points.length < 2 || !overlaps(road.bounds)) continue;
             const flat = caps && !Array.isArray(fill) && caps.get(road);
             let previousCode = vertex(road.points[0], previousGround, previousScreen);
