@@ -1247,6 +1247,40 @@ test('regional water and protected names use their BMW surfaces and a reservoir 
     }
 });
 
+test('BMW bays label verified coastal water without drifting to other parts of the sea', () => {
+    const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
+    const box = { x: 0, y: 0, w: 800, h: 300 };
+    const camera = { latitude: 39.9, longitude: 3.1, zoom: 12.85, viewport: box };
+    const projection = cameraProjection(camera);
+    const ground = point => projection.toWorld(point).map(value => value / projection.scale);
+    const area = (kind, left, right) => ({ kind, points: [[left, 22], [right, 22], [left, 265], [right, 265]]
+        .map(point => ({ mercator: ground(point) })) });
+    const terrain = [area('coastalWater', 55, 390), area('sea', 400, 525), area('water', 600, 800)];
+    const named = (name, x) => ({ name, ...geo(...ground([x, 165]), 0) });
+    const bay = named('Badia de prova', 205);
+    const gulf = named('Golfo de prueba', 275);
+    const town = { ...named('Badia Gran', 234), kind: 'settlement' };
+    const openSea = named('Bahía de prueba', 470);
+    const lake = named('Golfo interior de prueba', 690);
+    const club = named('Golf de prueba', 200);
+    const features = [bay, gulf, town, openSea, lake, club];
+    const prepared = matchSurfaceNames(features, [{ level: 13, terrain }]);
+    assert.ok(prepared[0].surface && prepared[0].surface.coastal);
+    assert.ok(prepared[1].surface && prepared[1].surface.coastal);
+    assert.deepEqual(prepared.slice(2), features.slice(2));
+    const anchor = projection.screen(bay);
+    const positions = [...surfacePositions(prepared[0].surface, anchor, projection, box, 130, 25)];
+    assert.ok(positions.length > 1);
+    assert.ok(positions.every(([x, y]) => Math.hypot(x - anchor[0], y - anchor[1]) <= 70));
+    assert.deepEqual([...surfacePositions(prepared[0].surface, undefined, projection, box, 130, 25)], []);
+    const engine = createMapLabels(), cv = new Recorder(800, 300), drawn = new Map();
+    cv.text = (text,x,y,size,color) => drawn.set(text, color);
+    engine.draw(cv, prepared, [], box, projection, camera.zoom, false, []);
+    assert.equal(drawn.get(bay.name), day.label.water);
+    assert.equal(drawn.has(openSea.name), false);
+    engine.clear();
+});
+
 test('industrial names enter at district scale only with their BMW industrial mesh', () => {
     const { matchSurfaceNames } = require('../../native/javi-carlab/navigation-surface-labels');
     const box = { x: 0, y: 0, w: 680, h: 240 };

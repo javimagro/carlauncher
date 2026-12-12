@@ -1,5 +1,61 @@
 # Calidad del mapa principal de BMWLauncher
 
+## Nombres de bahías y golfos
+
+En Europe JOY E19, los registros BMW de nombre 000e contienen el texto
+y el anclaje de Badia de Palma (160167), Badia de Pollença (160168),
+Badia d'Alcúdia (160169), Golfo de Mazarrón (160170), Badia de Fornells
+(160179) y Badia de Sant Antoni (160205). Los seis anclajes caen sobre
+agua costera BMD 0x99 en niveles 9, 11 y 13. Badia Gran (162394) cae
+sobre tierra y tejido urbano. La verificación geográfica independiente
+identifica varias de esas zonas marítimas.
+[Inventario de masas de agua de Baleares](https://apps.caib.es/sites/aigua/f/415106#page=7) ·
+[Cartografía del Ayuntamiento de Mazarrón](https://www.mazarron.es/export/sites/mazarron/es/infraestructuras-y-urbanismo/planes/.content/documentos/19_09_2025_MOD_PUNTUAL_REPARCELACION_FARO/MODIFICACION-PUNTUAL-DEL-PROYECTO-DE-REPARCELACION-DEL-FARO.pdf#page=86).
+
+El mapa principal trata el nombre como rótulo de agua si el anclaje
+BMW cae dentro de una malla costera explícita. Usa el contraste y la
+escala de los nombres de agua, a partir de zoom 12,4 con fundido. La
+caja completa debe caber en el agua y compartir espacio con el resto
+de etiquetas. El centro del texto puede apartarse hasta 70 píxeles
+del punto para evitar un obstáculo. Es un margen de presentación.
+La malla de agua puede abarcar dos bahías vecinas y no delimita cada
+topónimo por separado. Los nombres de localidades, el mar inferido
+de una tesela y los lagos conservan su tratamiento anterior.
+
+En la reproducción de 1042 × 468 con el auxiliar NDS real y la
+misma cámara que en la referencia `1f0036c`, aparecen Palma,
+Pollença, Alcúdia y Mazarrón. Los cambios se limitan a una caja en
+cada captura, con 1.349, 1.693, 1.573 y 1.729 píxeles cambiados,
+respectivamente. Se incluyen temas día y noche y vista en planta
+e inclinada. Sant Antoni conserva la imagen de referencia, al
+no haber una posición admisible para el texto en ese encuadre.
+Los controles de Badia Gran y Mar Menor coinciden píxel a píxel.
+La regresión valida la clase de malla requerida, el margen de
+colocación, las exclusiones y la tinta de agua. Pasaron 970
+pruebas y el módulo carga en Node 8.16.2. Falta comprobar la
+legibilidad en la unidad.
+
+### Cumbres y puertos de montaña
+
+El ELF NavigationBasic original de SHA-256
+`6c58158c13a7d6fe641319a46550b29553209c03572b7c45a52c1be12c8490f5`
+contiene el perfil `mountain.naming` en `0x1adc2cd`. El
+desensamblado de `0x1365c39` a `0x1365c46` vincula
+`ePOINT_MOUNTAIN_PEAK` con `0x7d5`. La tabla de estilo
+de `0x252bd00` enlaza ese identificador con `mountainPeak`.
+Otra familia de funciones etiqueta la categoría
+`POICAT_MOUNTAIN_PASS_SUMMIT` con `0x57` en `0xa8e477`
+y con `0x59` en `0xa8ea63`. Son enumeraciones de dibujo
+y catálogo interno. No se ha establecido la correspondencia con los
+campos de NDS `catId`, `iconSetId` o `catIconSetId`.
+En E19, E35 y EAA no hay coincidencias con el código de dibujo
+2005 en esos tres campos. Tampoco se verificó un tipo de registro
+de punto que contenga una cumbre con nombre. Los prefijos por sí
+solos producirían errores como tratar la localidad Puig d'en Valls
+como una cumbre. La siguiente prueba es seguir la tabla de
+conversión de clases hasta su decodificador y comprobar una
+tesela con el anclaje de una cumbre conocida.
+
 ## Continuidad de los espacios protegidos al leer una tesela
 
 Al combinar los archivos regionales de una tesela, el lector indicaba

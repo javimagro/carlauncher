@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · nombres de bahías y golfos
+
+- Los nombres BMW de bahías y golfos se dibujan sobre mallas verificadas de agua costera. El rótulo queda cerca del punto con nombre y la caja entera debe caber en el agua. Confirmados cuatro encuadres con cartografía real en el simulador y 970 pruebas. El firmware identifica las cumbres, pero su correspondencia con los puntos NDS de las muestras queda pendiente. [Cotejo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-bahías-y-golfos).
+
 ## Mapa principal · continuidad de los puntos de espacios protegidos
 
 - Una lectura parcial de varios miembros podía dar por confirmada o descartar una reserva con información de terreno incompleta. El auxiliar aplaza esa decisión y la interfaz conserva solo los pines confirmados de los mismos puntos. El ensayo con l'Albufera reprodujo el fallo y la recuperación con el auxiliar real. Coincidieron seis capturas y pasaron 969 pruebas. [Cotejo y prueba pendiente](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-de-los-espacios-protegidos-al-leer-una-tesela).

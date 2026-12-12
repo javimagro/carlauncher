@@ -5,11 +5,13 @@ const { world } = require('./navigation-map');
 const waterKinds = new Set(['water', 'canal', 'coastalWater']);
 const greenKinds = new Set(['park', 'woodland', 'protected', 'recreation', 'golfCourse']);
 const waterName = /^(?:(?:l['’])?(?:mar|lago|laguna|embalse|embassament|estany|albufera|pantano|pantà|canal)|s['’]albufera)(?:\s|$)/i;
+const coastalName = /^(?:badia|bah[ií]a|golfo)\s/i;
 const reservoirName = /^(?:embalse|embassament|pantano|pantà)\s+(?:del?\s+|d['’])(.+)$/i;
 const greenName = /^(?:(?:antiguos?\s+)?jard(?:[ií]n(?:es|s)?|[ií])|parc|parque)\s/i;
 const industrialName = /^(?:(?:pol[ií]gono?|parque|parc)\s+(?:industrial|empresarial|tecnol[oòó]gic[oa]?)\b|p\.\s*i\.\s)/i;
 const protectedName = /^(?:sierra|serra)\s+(?:del?\s+|d['’])/i;
 const maxSurfaceVertices = 4096;
+const coastalAnchorRadius = 70;
 
 function relativePoint([x, y], [centreX, centreY]) {
     return [(x - centreX + 384) % 256 - 128, y - centreY];
@@ -108,21 +110,21 @@ function matchSurfaceNames(features, tiles) {
     }
     const matched = features.map(feature => {
         if (feature.kind) return feature;
-        const protectedArea = protectedName.test(feature.name);
-        const meshes = waterName.test(feature.name) ? water :
+        const protectedArea = protectedName.test(feature.name), coastal = coastalName.test(feature.name);
+        const meshes = coastal || waterName.test(feature.name) ? water :
             industrialName.test(feature.name) ? industrial : protectedArea || greenName.test(feature.name) ? green : null;
         if (!meshes || !meshes.length) return feature;
         const point = world(feature, 0);
         // Prefer the finest covering mesh. Terrain arrives ordered by level.
         for (let i = meshes.length - 1; i >= 0; i--) {
             const mesh = meshes[i];
-            if (protectedArea && mesh.kind !== 'protected') continue;
+            if (protectedArea && mesh.kind !== 'protected' || coastal && mesh.kind !== 'coastalWater') continue;
             if (!containsSurface(mesh, point)) continue;
             if (meshes === industrial) return Object.assign({}, feature, { surface: { kind: 'industrial' } });
             const reservoir = meshes === water && reservoirName.exec(feature.name);
             return Object.assign({}, feature, {
                 surface: { kind: meshes === water ? 'water' : mesh.kind === 'protected' ? 'protected' : 'green',
-                    points: connectedPoints(mesh, meshes, indices, components),
+                    points: connectedPoints(mesh, meshes, indices, components), coastal,
                     reservoir: reservoir ? reservoir[1].normalize('NFC').toLowerCase() : undefined }
             });
         }
@@ -278,6 +280,7 @@ function projectSurface(points, projection) {
 }
 
 function* surfacePositions(surface, anchor, projection, box, width, height, retained) {
+    if (surface.coastal && !anchor) return;
     if (!surface.points) {
         // The industrial mesh verifies the native point. Adjacent parcels can
         // share its BMD class without sharing its name.
@@ -338,6 +341,9 @@ function* surfacePositions(surface, anchor, projection, box, width, height, reta
     }
     function* fitting(positions) {
         for (const [x, y, angle] of positions.sort((a, b) => distance(a) - distance(b))) {
+            // Coastal strips often span several named features. Keep the
+            // label near the native named point within the verified water.
+            if (surface.coastal && Math.hypot(x - anchor[0], y - anchor[1]) > coastalAnchorRadius) continue;
             if (coversLabel(triangles, x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight)) yield [x, y, angle];
         }
     }
