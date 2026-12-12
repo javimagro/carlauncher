@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · desplazamiento lateral de los pines
+
+- Los pines desplazados conservan su posición de pantalla válida y vuelven gradualmente a su anclaje BMW cuando pueden recorrer el hueco. En cuatro trazas pasaron de 12 a 4 saltos de al menos 8 píxeles. Coincidieron los pines y su orden en los 3.920 cuadros. [Medidas y captura](MAP_RENDERING_QUALITY_TRACKER.md#desplazamiento-lateral-de-los-pines-al-mover-el-mapa).
+
 ## Mapa principal · selección de pines durante la carga
 
 - El toque selecciona el pin que se dibujó en el último cuadro del mapa principal. Antes de abrir la ficha se vuelve a comprobar que corresponda al mismo punto BMW. La reproducción de Ciutat Vella corrigió el cruce entre la ficha de la Real Academia de Cultura y la de la Fonoteca Municipal. [Prueba y captura](MAP_RENDERING_QUALITY_TRACKER.md#selección-del-punto-dibujado-en-el-mapa-principal).

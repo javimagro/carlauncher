@@ -1,5 +1,37 @@
 # Calidad del mapa principal de BMWLauncher
 
+## Desplazamiento lateral de los pines al mover el mapa
+
+El ajuste lateral de los puntos de interés se elegía desde cero en
+cada cuadro. Al abrirse un hueco, un pin ya visible podía volver de
+golpe a su anclaje o saltar entre dos desplazamientos que seguían
+siendo válidos. El mapa principal conserva el desplazamiento del
+último cuadro mientras el anclaje y los metadatos de colocación del
+punto sigan siendo compatibles. Vuelve gradualmente al anclaje cuando
+se despeja el recorrido completo. Si se ocupa la posición previa,
+busca el punto libre más próximo dentro de su margen de 52 píxeles.
+Conserva las reglas de separación y la prioridad de los controles.
+
+El avance lateral se limita a 0,18 píxeles lógicos por ms con un
+máximo de 5,94 por cuadro. La regresión incluye una obstrucción
+entre dos extremos libres, una actualización tras 900 ms de pantalla
+en reposo y la aparición de un control sobre la posición anterior.
+Se verifica que el anclaje conserva las coordenadas del POI y que el
+desplazamiento desaparece al limpiar la colocación. Las zonas
+táctiles proceden del cuadro que utiliza la posición animada.
+
+Se repitieron 3.920 cuadros en Node 8.16.2 con datos BMW de Ciutat
+Vella, Bonaire, Dénia y el enlace de la V-30. En cada cuadro se
+conservaron exactamente los puntos visibles y su orden. Los cambios
+laterales de al menos 8 píxeles bajaron de 12 a 4. Los cuatro saltos
+de vuelta al anclaje se convirtieron en deslizamientos. Los cuatro
+saltos restantes se dieron al quedar ocupada la posición anterior.
+El p95 del paso aislado de colocación subió entre 0,02 y 0,06 ms en
+el PC. La comparativa `comparativa-deslizamiento-pin-bmw.png` muestra
+los Baños del Almirante, en el mismo encuadre 32 ms después de
+despejarse el anclaje. Pasaron 978 pruebas en serie y la sintaxis y
+carga en Node 8.16.2. Queda medir la presentación en la MGU.
+
 ## Selección del punto dibujado en el mapa principal
 
 Al tocar un punto, la interfaz volvía a calcular los pines con los

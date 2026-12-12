@@ -214,7 +214,9 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                 cv.noclip();
             }
             cv.clip(box.x, box.y, box.w, box.h);
-            markers = scene.placedMarkers(s, view.screen, ui.tiles.localPois && ui.tiles.localPois(), overlays);
+            const localPois = ui.tiles.localPois && ui.tiles.localPois();
+            markers = ui.placeMapMarkers ? ui.placeMapMarkers(view.screen, localPois, overlays, now) :
+                scene.placedMarkers(s, view.screen, localPois, overlays);
             if (status.ready && ui.mapLabels) {
                 const obstacles = markers.map(({ marker, x, y, lifted }) => {
                     const top = lifted ? 54 : marker.glyph === 'motorway-exit' ? scene.motorwayExitHeight : 24;

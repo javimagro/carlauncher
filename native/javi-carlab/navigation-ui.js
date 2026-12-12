@@ -46,6 +46,7 @@ function createNavigationUI(options, invalidate) {
     const tiles = options.createNavigationMap ? options.createNavigationMap(invalidate) : createMap();
     const course = options.createNavigationMap && createCourse();
     const positionMotion = createPositionMotion();
+    const markerPlacement = scene.createMarkerPlacement();
     const deadReckoning = createDeadReckoning();
     let estimatedMotion = false;
     const state = { panel: 'none', query: '', cursor: 0, searchKind: 'text', keyboard: false, keyboardNumbers: false, focus: -1, offset: 0, buttons: [],
@@ -168,6 +169,7 @@ function createNavigationUI(options, invalidate) {
         if (state.panel !== panel) {
             zoomMotion = centerMotion = undefined;
             drawnMap = undefined;
+            markerPlacement.clear();
             manualPanelCamera = false;
             state.stack.push({ panel: state.panel, keyboard: state.keyboard, searchKind: state.searchKind,
                 offset: state.offset, focus: state.focus, camera: state.camera, follow: state.follow, routePage: state.routePage, routeFocus: state.routeFocus, addingStop: state.addingStop });
@@ -683,7 +685,11 @@ function createNavigationUI(options, invalidate) {
     const mapLabels = require('./navigation-map-labels').createMapLabels();
     const api = {
         state, tiles, routeLayer, mapLabels, activate, controller, syncCamera, setGuidanceSetting,
+        placeMapMarkers(screen, localPois, overlays, now) {
+            return markerPlacement.place(state, screen, localPois, overlays, options.navigationClock ? options.navigationClock() : now);
+        },
         setDrawnMap(overlays, placements) {
+            if (!placements) markerPlacement.clear();
             drawnMap = { overlays, panel: state.panel, keyboard: state.keyboard,
                 points: state.panel === 'none' && placements ? scene.markerHits(state, placements) : [] };
         },
@@ -719,7 +725,7 @@ function createNavigationUI(options, invalidate) {
                 bearing: state.orientation === 'north' ? 0 : state.bearing || 0 }), now);
         },
         animating: (now = Date.now()) => !!zoomMotion || !!centerMotion || movingView || positionMotion.moving() || estimatedMotion ||
-            drawerMotion.moving() || mapLabels.moving(now) || !!(tiles.animating && tiles.animating(now)),
+            markerPlacement.moving() || drawerMotion.moving() || mapLabels.moving(now) || !!(tiles.animating && tiles.animating(now)),
         canRecenter: () => !!state.mapLocation && (!state.follow || !autoScale),
         mapWaitElapsed(now, status = tiles.status()) {
             if (!course || !on || closed || state.panel !== 'none' || status.ready || (state.camera && !status.loading)) {
@@ -758,6 +764,7 @@ function createNavigationUI(options, invalidate) {
             if (!visible || !nav.points.length && !nav.preview) routeLayer.clear();
             if (!visible) {
                 drawnMap = undefined;
+                markerPlacement.clear();
                 mapLabels.clear(); zoomMotion = centerMotion = mapWaitSince = acceptedSpeed = undefined;
                 drawerMotion.reset(); prunePictures(); positionMotion.reset(); deadReckoning.reset(); state.drivingDetailReduction = 0;
             }
@@ -930,6 +937,7 @@ function createNavigationUI(options, invalidate) {
             routeLayer.clear(); mapLabels.clear();
             zoomMotion = centerMotion = mapWaitSince = undefined;
             drawnMap = undefined;
+            markerPlacement.clear();
             movingView = false; viewAt = acceptedSpeed = undefined; state.drivingDetailReduction = 0;
             positionMotion.reset(); manualPanelCamera = false;
             gesture = null; knob = undefined; press = false; tilt = undefined; state.assistantEditor = null;
@@ -947,6 +955,7 @@ function createNavigationUI(options, invalidate) {
         close() {
             if (!closed) {
                 drawnMap = undefined;
+                markerPlacement.clear();
                 releaseDetail(); releasePoint(); clearPicture(); closed = true; drawerMotion.reset(); prunePictures(); routeLayer.clear(); mapLabels.clear(); releaseIcons(); tiles.close();
                 if (saving || saveAgain) closeWrite = new Promise(resolve => { finishClose = resolve; });
             }

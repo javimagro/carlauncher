@@ -2846,6 +2846,43 @@ test('named sites keep their ground position when their icon must clear a charge
     }
 });
 
+test('a displaced map pin slides home and keeps clear of a control that covers its path', () => {
+    const { createMarkerPlacement } = require('../../native/javi-carlab/navigation-scene');
+    const state = { panel: 'none', camera: { zoom: 16.9 } };
+    const charger = { id: 'm:charge', category: 13000, latitude: 39.47, longitude: -.48 };
+    const site = { id: 'm:shop', category: 17020, latitude: 39.471, longitude: -.483 };
+    const placement = createMarkerPlacement();
+    let chargerX = 724;
+    const screen = point => point.category === 13000 ? [chargerX, 176] : [724, 181];
+    const pin = (now, overlays = []) => placement.place(state, screen, [charger, site], overlays, now)
+        .find(item => item.marker.id === site.id);
+    assert.equal(pin(1000).x, 672);
+    chargerX = 780;
+    const crossing = { x: 697, y: 145, w: 2, h: 60 };
+    assert.equal(pin(1032, [crossing]).x, 672, 'the two clear endpoints do not make a clear path');
+    assert.equal(placement.moving(), false);
+
+    const halfway = pin(1932);
+    assert.ok(halfway.x > 672 && halfway.x < 684, 'an idle screen keeps the previous offset until it can slide');
+    assert.equal(halfway.anchorX, 724);
+    assert.ok(placement.moving());
+
+    const control = { x: 699, y: 145, w: 40, h: 60 };
+    assert.ok(pin(1964, [control]).x <= control.x - 22);
+    assert.equal(placement.moving(), false);
+
+    let previous = pin(1996).x;
+    for (let now = 2028; now <= 2316; now += 32) {
+        const x = pin(now).x;
+        assert.ok(x >= previous && x - previous < 12);
+        previous = x;
+    }
+    assert.equal(previous, 724);
+    assert.equal(placement.moving(), false);
+    placement.clear();
+    assert.equal(pin(2500).x, 724);
+});
+
 test('a commercial label can use a clear side of its pin', t => {
     const labels = createMapLabels();
     t.after(() => labels.clear());

@@ -9,8 +9,10 @@ const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longi
 const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
 const poiTypes = { charger: 'Cargadores', parking: 'Aparcamientos', fuel: 'Gasolineras', poi: 'Otros puntos de BMW' };
 const noPoints = [];
-const siteOffsets = [-32, 32, -52, 52];
+const siteShiftLimit = 52, siteShiftPerMs = .18;
+const siteOffsets = [-32, 32, -siteShiftLimit, siteShiftLimit];
 const offsetSiteGlyphs = new Set(['shopping', 'amusement-park', 'harbor', 'library', 'culture', 'industry', 'service-area', 'rest-area']);
+const pinHalfWidth = 22, pinSpacingX = 43, pinSpacingY = 54;
 const motorwayExitHeight = 32;
 const accessZoom = { parking: 17.8, airport: 17.5, hospital: 17.5, shopping: 17.8 };
 const accessLabels = { parking: 'Acceso al aparcamiento', airport: 'Acceso al aeropuerto', hospital: 'Acceso al centro sanitario',
@@ -193,7 +195,51 @@ function localMarker(result, style = localPoiStyle(result)) {
 function markerTop(marker, lifted) {
     return lifted ? 52 : marker.glyph === 'motorway-exit' ? motorwayExitHeight : 22;
 }
-function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
+function canShift(marker) { return marker.ambient && (marker.guidedExit || offsetSiteGlyphs.has(marker.glyph)); }
+
+function slidePin(anchorX, y, top, previousX, box, overlays, vehicle, scale, placed, motion) {
+    const min = Math.max(box.x + pinHalfWidth, anchorX - siteShiftLimit);
+    const max = Math.min(box.x + box.w - pinHalfWidth, anchorX + siteShiftLimit);
+    const blocks = [];
+    // Keep a fraction of a pixel outside the rectangle when testing its edge.
+    const block = (left, right) => blocks.push([left - .01, right + .01]);
+    for (const { x, y: topEdge, w, h } of overlays) {
+        if (y + pinHalfWidth > topEdge && y - top < topEdge + h) block(x - pinHalfWidth, x + w + pinHalfWidth);
+    }
+    if (vehicle && Math.abs(y - vehicle[1]) < 32 + 20 * scale) {
+        const radius = 20 + 20 * scale;
+        block(vehicle[0] - radius, vehicle[0] + radius);
+    }
+    for (const pin of placed) {
+        if (Math.abs(y - pin.y) < pinSpacingY) block(pin.x - pinSpacingX, pin.x + pinSpacingX);
+    }
+    const clamp = x => Math.max(min, Math.min(max, x));
+    const free = x => !blocks.some(([left, right]) => x > left && x < right);
+    const clearPath = x => !blocks.some(([left, right]) => left < Math.max(x, anchorX) && right > Math.min(x, anchorX));
+    const start = clamp(previousX);
+    if (free(start)) {
+        // Keep the offset until the entire return to the geographic anchor fits.
+        if (!clearPath(start)) return start;
+        const delta = anchorX - start;
+        if (Math.abs(delta) <= motion.step) return anchorX;
+        motion.moving = true;
+        return start + Math.sign(delta) * motion.step;
+    }
+    // A new obstruction can leave no continuous path from the previous pin.
+    // Use the nearest legal edge, retaining the current side when possible.
+    let best, distance = Infinity;
+    function consider(x) {
+        x = clamp(x);
+        const gap = Math.abs(x - previousX);
+        if (gap < distance && free(x)) { best = x; distance = gap; }
+    }
+    consider(min); consider(max);
+    for (const [left, right] of blocks) { consider(left); consider(right); }
+    if (best !== undefined && best !== anchorX && clearPath(best)) motion.moving = true;
+    return best;
+}
+
+function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s), motion) {
     const box = layout.viewport(s), placed = [], raised = [];
     const vehicle = s.panel === 'none' && s.visualLocation ? screen(s.visualLocation) : null;
     const markerScale = navigationMarkerScale(s.orientation);
@@ -216,14 +262,14 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
         const point = screen(marker);
         if (!point) continue;
         const [anchorX, y] = point;
-        const inside = x => x >= box.x + 22 && x <= box.x + box.w - 22;
-        if (!inside(anchorX) || y < box.y + 22 || y > box.y + box.h - 22) continue;
+        const inside = x => x >= box.x + pinHalfWidth && x <= box.x + box.w - pinHalfWidth;
+        if (!inside(anchorX) || y < box.y + pinHalfWidth || y > box.y + box.h - pinHalfWidth) continue;
         let x = anchorX;
         const exit = marker.glyph === 'motorway-exit';
         const lifted = !exit && s.camera.perspective && (marker.ambient || ['charge', 'parking'].includes(marker.kind)) && y >= box.y + 52;
         const top = markerTop(marker, lifted);
-        const covered = x => overlays.some(o => x + 22 > o.x && x - 22 < o.x + o.w &&
-            y + 22 > o.y && y - top < o.y + o.h);
+        const covered = x => overlays.some(o => x + pinHalfWidth > o.x && x - pinHalfWidth < o.x + o.w &&
+            y + pinHalfWidth > o.y && y - top < o.y + o.h);
         const glyphKey = marker.secondaryAccess ? marker.glyph + '-access' : marker.glyph;
         const glyphCount = perGlyph.get(glyphKey) || 0;
         if (marker.ambient) {
@@ -231,9 +277,17 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
             if (exit && marker.exitNumber && numberedExits.has(marker.name)) continue;
             const clear = x => inside(x) && !covered(x) &&
                 !(vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale) &&
-                !placed.some(p => Math.abs(x - p.x) < 43 && Math.abs(y - p.y) < 54);
-            if (!clear(x)) {
-                if (!marker.guidedExit && !offsetSiteGlyphs.has(marker.glyph)) continue;
+                !placed.some(p => Math.abs(x - p.x) < pinSpacingX && Math.abs(y - p.y) < pinSpacingY);
+            const clearAnchor = clear(anchorX), shiftable = canShift(marker);
+            const prior = shiftable && motion && motion.previous.get(marker.action);
+            if (prior && prior.marker.latitude === marker.latitude && prior.marker.longitude === marker.longitude &&
+                prior.marker.glyph === marker.glyph && Math.hypot(anchorX - (prior.anchorX === undefined ? prior.x : prior.anchorX), y - prior.y) <= 96 &&
+                (prior.anchorX !== undefined || !clearAnchor)) {
+                const offset = prior.anchorX === undefined ? 0 : prior.x - prior.anchorX;
+                x = slidePin(anchorX, y, top, anchorX + offset, box, overlays, vehicle, markerScale, placed, motion);
+                if (x === undefined || !clear(x)) continue;
+            } else if (!clearAnchor) {
+                if (!shiftable) continue;
                 const offset = siteOffsets.find(dx => clear(anchorX + dx));
                 if (offset === undefined) continue;
                 x += offset;
@@ -252,6 +306,28 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
     }
     return placed;
 }
+
+function createMarkerPlacement() {
+    let previous = new Map(), lastAt, moving = false;
+    function clear() { previous.clear(); lastAt = undefined; moving = false; }
+    function place(s, screen, localPois, overlays, now) {
+        if (s.panel !== 'none' || !Number.isFinite(now)) {
+            clear();
+            return placedMarkers(s, screen, localPois, overlays);
+        }
+        const elapsed = now - lastAt;
+        if (elapsed < 0) clear();
+        const motion = { previous, step: siteShiftPerMs * Math.max(0, Math.min(33, elapsed || 0)), moving: false };
+        const placed = placedMarkers(s, screen, localPois, overlays, motion);
+        previous = new Map();
+        for (const pin of placed) if (canShift(pin.marker)) previous.set(pin.marker.action, pin);
+        lastAt = now;
+        moving = motion.moving;
+        return placed;
+    }
+    return { place, clear, moving: () => moving };
+}
+
 function markerHits(s, placements) {
     return placements
         .filter(p => p.marker.action && (p.marker.opacity === undefined || p.marker.opacity >= .35))
@@ -265,4 +341,5 @@ function markerHits(s, placements) {
 function hits(s, localPois, overlays) {
     return s.camera ? markerHits(s, placedMarkers(s, cameraProjection(s.camera).screen, localPois, overlays)) : [];
 }
-module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, localMarker, markers, placedMarkers, markerHits, hits, switching, poiTypes, motorwayExitHeight, detailReduction };
+module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, localMarker, markers, placedMarkers,
+    createMarkerPlacement, markerHits, hits, switching, poiTypes, motorwayExitHeight, detailReduction };

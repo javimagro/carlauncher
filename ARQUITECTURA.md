@@ -39,6 +39,13 @@ y la posición BMW del punto antes de solicitar su ficha. Los datos que
 llegan entre cuadros se pueden seleccionar después de dibujarlos.
 [Prueba de selección](MAP_RENDERING_QUALITY_TRACKER.md#selección-del-punto-dibujado-en-el-mapa-principal).
 
+Los pines que admiten un desplazamiento lateral conservan su última
+posición válida respecto al anclaje BMW. Vuelven a ese anclaje con el
+reloj de dibujo cuando el recorrido queda libre. La colocación sigue
+respetando los controles, el vehículo y la prioridad de los otros
+pines. El estado se libera al ocultar el mapa o cambiar de panel.
+[Comparación de recorridos](MAP_RENDERING_QUALITY_TRACKER.md#desplazamiento-lateral-de-los-pines-al-mover-el-mapa).
+
 El lector dedica doce registros por tesela a la categoría BMW 21010 de
 museos y salas de exposiciones. Presenta esa categoría en el filtro
 de museos. Antes de ordenar por distancia, el trabajador reúne las
