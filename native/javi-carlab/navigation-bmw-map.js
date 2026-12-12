@@ -390,10 +390,14 @@ function createBmwMap(invalidate, start) {
             if (!ids.includes(parent)) ids.push(parent);
             return ids;
         }, []) : undefined;
+        const box = camera.viewport || map;
+        const poiFocus = poiKeys && poiKeys.length ?
+            geo(...projection.toWorld([box.x + box.w / 2, box.y + box.h / 2]), camera.zoom) : undefined;
+        const poiCentre = poiFocus && [poiFocus.latitude, poiFocus.longitude].map(value => Math.round(value * 1e6));
         source.update(tiles, now, { landCover: true, viewRoads: true, names: detailed, progressiveTerrain: active,
             viewPriority, viewZoom: camera.zoom,
             regionalPlaces: detailed && camera.zoom < placeLabels.municipality.min - labelZoomBand,
-            roadNameCentre, poiKeys, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetNameReadZoom,
+            roadNameCentre, poiKeys, poiCentre, roadNumbersOnly: !!roadNameCentre && camera.zoom < streetNameReadZoom,
             models, modelCamera, modelView: models ? modelView : undefined,
             relief: detailed && camera.perspective ? reliefKeys(tiles, zoom) : undefined });
     }

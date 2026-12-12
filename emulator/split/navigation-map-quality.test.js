@@ -2789,6 +2789,69 @@ test('commercial places merge nearby aliases without removing a separate place w
     assert.ok(!markers({ ...scene, camera: { zoom: 14.8 } }, points).some(point => point.glyph === 'shopping'));
 });
 
+test('panning within the loaded map reranks POIs independently of roads and rejects obsolete rows', t => {
+    const { EventEmitter } = require('node:events');
+    const { nearestPois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const { tileId } = require('../../native/javi-carlab/cockpit-nds-tiles');
+    const key = tileId(13, 0, 0), east = tileId(13, 1, 0);
+    const child = new EventEmitter(), requests = [];
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const place = (id, longitude) => ({ id, name: id, category: 21060, latitude: .01, longitude });
+    const target = place('East monument', .0106);
+    const crowded = Array.from({ length: 13 }, (_, i) => place('West ' + i, .0096 + i * .00001)).concat(target);
+    const layers = centre => ({ viewRoads: true, names: true, roadNameCentre: [10000, 10000],
+        poiKeys: [key], poiCentre: centre });
+    const respond = (request, payload, version = 'v1') => child.emit('message', { seq: request.seq, version, ...payload });
+
+    loader.update([key], 0, layers([10000, 10600]));
+    const original = requests[0];
+    respond(original, { tiles: [[key, [], []]] });
+    respond(original, { mapNames: [], localPois: nearestPois(crowded, original.poiCentre || original.roadNameCentre) });
+    assert.equal(loader.localPois()[0], target, 'coarse road ranking must not hide the visible monument');
+    assert.ok(!nearestPois(crowded, original.roadNameCentre).includes(target));
+    const baseRevision = loader.baseRevision();
+
+    loader.update([key], 400, layers([10000, 10700]));
+    assert.equal(requests.length, 1, 'small motion does not requery the names or POIs');
+    loader.update([key], 800, layers([10000, 9700]));
+    const refresh = requests[1];
+    assert.deepEqual(refresh, { seq: original.seq + 1, keys: [], poisOnly: true, baseSeq: original.seq, version: 'v1',
+        poiCentre: [10000, 9700] });
+    loader.update([key], 1700, layers([10000, 9500]));
+    assert.equal(requests.length, 2, 'at most one lightweight request is in flight');
+    respond(refresh, { poiRefresh: true, baseSeq: original.seq, localPois: nearestPois(crowded, refresh.poiCentre) });
+    assert.ok(!loader.localPois().includes(target));
+    assert.equal(loader.baseRevision(), baseRevision);
+
+    loader.update([key], 1850, layers([10000, 10600]));
+    const stale = requests[2];
+    assert.equal(stale.poisOnly, true);
+    loader.update([east], 2100, { ...layers([10000, 10600]), poiKeys: [east] });
+    const next = requests[3];
+    assert.equal(next.poisOnly, undefined);
+    const held = loader.localPois();
+    respond(stale, { poiRefresh: true, baseSeq: original.seq, localPois: [] });
+    assert.strictEqual(loader.localPois(), held, 'keeps the previous points until the new window is confirmed');
+    respond(next, { tiles: [[east, [], []]] }, 'v2');
+    respond(next, { mapNames: [], localPois: [target] }, 'v2');
+    respond(stale, { poiRefresh: true, baseSeq: original.seq, localPois: [] });
+    assert.deepEqual(loader.localPois(), [target], 'a late result cannot clear a new product');
+
+    const westView = { ...layers([10000, 9700]), poiKeys: [east] };
+    loader.update([east], 3150, westView);
+    const stalled = requests[4];
+    assert.equal(stalled.poisOnly, true);
+    loader.update([east], 5500, westView);
+    loader.update([east], 8000, westView);
+    assert.equal(requests.length, 5, 'a stalled worker cannot accumulate POI refresh messages');
+    respond(stalled, { poiRefresh: true, baseSeq: next.seq, localPois: [] }, 'v2');
+    assert.deepEqual(loader.localPois(), [target]);
+});
+
 test('local POIs from a reused cell survive a full cache while the next cells are loaded', async () => {
     const { createLocalPoiSource } = require('../../native/javi-carlab/navigation-nds-pois');
     const requests = [];

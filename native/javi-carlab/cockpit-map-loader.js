@@ -12,6 +12,8 @@ const maxRoadNames = 768;
 const maxWaterNames = 96;
 const maxNameOwners = 144;
 const maxCachedVertices = 114000;
+const poiRefreshDistanceMicrodegrees = 250;
+const poiRefreshInterval = 750;
 
 function retainNames(cache, entries, capacity) {
     if (!Array.isArray(entries)) return false;
@@ -176,6 +178,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let modelPending, modelView, attemptedModelView, modelSignature, modelsLimited = false;
     let modelRevision = 0, nextModelAt = 0;
     const roadNames = new Map(), waterNames = new Map(), nameOwners = new Map();
+    let poiPending, placedPoiCentre, nextPoiAt = 0;
     let localPois = [], namesOwner, nameRevision = 0, junctionPoints = new Map(), routingJunctions = new Map();
     let routingOwner, routingNameOwner, routingRevision, confirmedRoutingWindow, routing = [], routingCrossings = [];
     let budgetedRoads = new Set(), roadCoverage = new Map(), nextRoadAt = 0;
@@ -341,7 +344,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         const previous = child;
         child = namesOwner = routingOwner = routingNameOwner = undefined;
         if (pending) clearTimeout(pending.timeout);
-        pending = undefined;
+        pending = poiPending = placedPoiCentre = undefined;
+        nextPoiAt = 0;
         finishModelRequest();
         if (previous) previous.kill();
         if (!keepTiles) {
@@ -377,6 +381,28 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             retryAt = 0;
             baseChanged();
         }
+    }
+
+    function acceptPois(message, centre, at) {
+        let points = Array.isArray(message.localPois) ? message.localPois : [];
+        const incomplete = message.incompletePoiKeys, poiKeys = details.poiKeys;
+        const unread = poiKeys && Array.isArray(incomplete) && incomplete.length <= poiKeys.length ?
+            new Set(incomplete.filter(key => poiKeys.includes(key))) : undefined;
+        const protectedSites = poiKeys && Array.isArray(message.pendingProtectedSites) &&
+            message.pendingProtectedSites.length ? new Set(message.pendingProtectedSites) : undefined;
+        if (unread && unread.size || protectedSites) {
+            loadedUntil = Math.min(loadedUntil, at + 5000);
+            const { poiCell, nearestPois } = require('./navigation-nds-pois');
+            const received = new Set(points.map(point => point.id));
+            const retained = localPois.filter(point => {
+                if (received.has(point.id)) return false;
+                const cell = poiCell(point);
+                return unread && unread.has(cell) ||
+                    protectedSites && point.outdoor === 'reserve' && protectedSites.has(point.id) && poiKeys.includes(cell);
+            });
+            if (retained.length) points = nearestPois(points.concat(retained), centre);
+        }
+        localPois = points;
     }
 
     function open(now) {
@@ -449,28 +475,32 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const nextJunctions = updateJunctionPoints(junctionPoints, message.labelJunctions);
                     if (streetsChanged || waterChanged) nameRevision++;
                     junctionPoints = nextJunctions;
-                    let points = Array.isArray(message.localPois) ? message.localPois : [];
-                    const incomplete = message.incompletePoiKeys, poiKeys = details.poiKeys;
-                    const unread = poiKeys && Array.isArray(incomplete) && incomplete.length <= poiKeys.length ?
-                        new Set(incomplete.filter(key => poiKeys.includes(key))) : undefined;
-                    const protectedSites = poiKeys && Array.isArray(message.pendingProtectedSites) &&
-                        message.pendingProtectedSites.length ? new Set(message.pendingProtectedSites) : undefined;
-                    if (unread && unread.size || protectedSites) {
-                        loadedUntil = Math.min(loadedUntil, namesOwner.now + 5000);
-                        const { poiCell, nearestPois } = require('./navigation-nds-pois');
-                        const received = new Set(points.map(point => point.id));
-                        const retained = localPois.filter(point => {
-                            if (received.has(point.id)) return false;
-                            const cell = poiCell(point);
-                            return unread && unread.has(cell) ||
-                                protectedSites && point.outdoor === 'reserve' && protectedSites.has(point.id) && poiKeys.includes(cell);
-                        });
-                        if (retained.length) points = nearestPois(points.concat(retained), details.roadNameCentre);
-                    }
-                    localPois = points;
+                    const completed = namesOwner;
+                    acceptPois(message, completed.poiCentre || details.roadNameCentre, completed.now);
+                    placedPoiCentre = completed.poiCentre;
+                    poiPending = undefined;
                     namesSeq = message.seq;
                     onChange();
                 }
+                return;
+            }
+            if (message.poiRefresh === true) {
+                if (!poiPending || message.seq !== poiPending.seq) return;
+                const completed = poiPending;
+                poiPending = undefined;
+                if (completed.key !== wanted || message.baseSeq !== namesSeq || message.baseSeq !== completed.baseSeq ||
+                    message.version !== version) return;
+                // The worker has moved on from this source. Its next full result will supply another centre.
+                if (!Array.isArray(message.localPois)) {
+                    placedPoiCentre = undefined;
+                    return;
+                }
+                const previous = localPois;
+                acceptPois(message, completed.centre, completed.now);
+                placedPoiCentre = completed.centre;
+                if (previous.length === localPois.length && previous.every((point, index) => point.id === localPois[index].id))
+                    localPois = previous;
+                else onChange();
                 return;
             }
             if (message.modelRefresh === true) {
@@ -627,7 +657,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         const seq = ++sequence;
         pending = { seq, key: wanted, now, terrainOnly: !!fill, models: details.models, modelView: details.modelView, relief: details.relief,
             viewRoads: details.viewRoads, roadWindow: details.viewRoads ? ids.join(',') : undefined,
-            names: details.names, viewPriority: details.viewPriority,
+            names: details.names, viewPriority: details.viewPriority, poiCentre: details.poiCentre,
             progressiveTerrain: details.progressiveTerrain,
             lineKinds: details.viewPriority && visibleLineKinds(details.viewZoom), timeout: setTimeout(() => {
             if (fill) { pending = undefined; return; }
@@ -671,6 +701,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (details.roadNameCentre) message.roadNameCentre = details.roadNameCentre;
         if (details.roadNumbersOnly) message.roadNumbersOnly = true;
         if (details.poiKeys) message.poiKeys = details.poiKeys;
+        if (details.poiCentre) message.poiCentre = details.poiCentre;
         if (details.relief) {
             message.relief = details.relief;
             if (reliefSignature !== undefined) message.knownRelief = { version, signature: reliefSignature };
@@ -731,6 +762,25 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         });
     }
 
+    function requestPois(now) {
+        if (poiPending) {
+            if (now >= poiPending.until) poiPending = placedPoiCentre = undefined;
+            return;
+        }
+        const centre = details.poiCentre;
+        if (!child || !centre || !placedPoiCentre || !namesOwner || namesOwner.seq !== namesSeq || namesOwner.key !== wanted ||
+            pending || loaded !== wanted || now < nextPoiAt) return;
+        const dx = (centre[1] - placedPoiCentre[1] + 540e6) % 360e6 - 180e6;
+        if (Math.hypot(centre[0] - placedPoiCentre[0], dx * Math.cos(centre[0] * Math.PI / 180e6)) <
+            poiRefreshDistanceMicrodegrees) return;
+        const seq = ++sequence;
+        nextPoiAt = now + poiRefreshInterval;
+        poiPending = { seq, key: wanted, baseSeq: namesSeq, centre, now, until: now + 2200 };
+        child.send({ seq, keys: [], poisOnly: true, baseSeq: namesSeq, version, poiCentre: centre }, error => {
+            if (error && poiPending && poiPending.seq === seq) poiPending = undefined;
+        });
+    }
+
     function update(ids, now, layers = {}) {
         const key = ids.slice().sort((a, b) => a - b).join(',') + (layers.models ? ':models' : '') + (layers.landCover ? ':cover' : '') +
             (layers.regionalPlaces ? ':regional-places' : layers.names ? ':names' : '') +
@@ -740,6 +790,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             (layers.viewRoads ? ':view-roads' : '') + (layers.relief ? ':relief:' + layers.relief.slice().sort((a, b) => a - b).join(',') : '');
         if (key !== wanted) {
             wanted = key;
+            poiPending = undefined;
             cancelTerrainFill();
             terrainFilledKey = undefined;
             attemptedModelView = undefined;
@@ -752,6 +803,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         request(ids, now);
         requestModels(ids, now);
         requestRoads(ids, now);
+        requestPois(now);
     }
 
     function selectTiles(ids, field, minimumLevel, includeAncestors) {
@@ -994,6 +1046,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             });
         },
         hideView() {
+            poiPending = undefined;
             cancelTerrainFill();
             if (pending) pending.progressiveTerrain = false;
             if (modelPending) {

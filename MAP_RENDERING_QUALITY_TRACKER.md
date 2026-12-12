@@ -7441,8 +7441,8 @@ de pantalla y las colisiones podían ocultar el pin. El cotejo de las
 dos fichas prueba la lectura y deduplicación, no que aparezca en
 cualquier encuadre.
 
-El suplemento recupera también \`Banys de l'Almirall\` (21060, icono 80).
-BMW tiene otra ficha, \`Baños del Almirante\` (15060, icono 36), a 2,4 m
+El suplemento recupera también `Banys de l'Almirall` (21060, icono 80).
+BMW tiene otra ficha, `Baños del Almirante` (15060, icono 36), a 2,4 m
 y sobre el mismo enlace, sin relación explícita entre ambas fichas.
 La coincidencia de nombre normalizado no cubre nombres traducidos.
 La vista de ensayo muestra ambos anclajes y el toque sobre el
@@ -7465,3 +7465,45 @@ es 450fbc7e00543b6a6335b9063b7eb6afa3d3346e7616f52fff87b56b1ca192a9.
 QEMU con Linux y glibc 2.27 leyó las dos fichas y la de los Baños una
 vez cada una. Pasaron 979 pruebas de JavaScript. Falta comprobar la
 presentación y la cadencia en la MGU.
+
+### Candidatos de POI al desplazar el mapa principal
+
+El trabajador compartía el centro redondeado de los nombres de calles
+con la selección de puntos de interés. En la escena de Ciutat Vella,
+el redondeo desplazaba el centro de POI unos 110 m. El Palacio del
+Almirante podía quedar fuera del cupo de su categoría aunque estuviese
+dentro de la cartografía que el lector devolvía.
+
+El centro de POI se obtiene proyectando el centro útil de la cámara
+sobre el suelo. La búsqueda de las calles conserva su resolución.
+El trabajador retiene solo los candidatos validados de la ventana
+vigente y los reordena en memoria al variar el encuadre unos 28 m, con
+un intervalo mínimo de 750 ms. La actualización lleva el identificador
+de ventana y la versión de la cartografía. Una respuesta atrasada se
+descarta. Si el trabajador no responde, se conserva la selección hasta
+recibir una ventana completa, sin acumular solicitudes.
+
+En una reproducción con el lector real de cartografía BMW en
+Ciutat Vella, ocho posiciones de cámara por tema produjeron dos
+peticiones completas de POI por pasada en ambas versiones. El Palacio
+pasó de aparecer en cero de 16 listas de candidatos a aparecer en 15.
+La primera lectura nocturna aún no había llegado al capturar el
+fotograma. El Palacio siguió fuera del conjunto dibujado por los
+límites existentes de pantalla. Se inspeccionaron las capturas
+diurnas y nocturnas y una escena inclinada de 64°. En la diurna
+apareció la Casa de la Baronesa de Alacuás y cambió la selección de
+los pines cercanos a las calles del Milagro y Avellanas. Los pines
+añadidos conservan las coordenadas del catálogo.
+
+En 32 actualizaciones de la ventana de ensayo, tras ocho de
+calentamiento, el IPC entre dos procesos Node 8.16.2 en Windows
+dio 3,87 ms de mediana, 21,78 ms de p95 y 29,28 ms de máximo.
+Cada respuesta llevó entre 16.735 y 16.788 bytes de POI y ninguna
+tesela de geometría. Incluye la clasificación y la transferencia
+local. Se mantiene el límite de 112 candidatos. Queda medir el
+coste y la continuidad en la MGU.
+
+La regresión falla con el centro de la versión anterior y pasa
+con el centro propio. También comprueba un movimiento corto,
+la ausencia de una segunda petición completa, una respuesta de
+otra ventana y un trabajador que deja de responder.

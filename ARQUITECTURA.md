@@ -59,6 +59,14 @@ distancia, el trabajador reúne la ficha 21090 con la del monumento
 cuando el título normalizado y la proximidad identifican un único par.
 [Lectura y deduplicación de monumentos](MAP_RENDERING_QUALITY_TRACKER.md#fichas-turísticas-duplicadas-del-mapa-principal).
 
+La selección de POI se centra en el suelo visible bajo el centro del
+panel. El trabajador guarda los candidatos validados de la ventana
+actual. Si el encuadre se desplaza dentro de ella, devuelve un nuevo
+orden sin volver a leer el catálogo, las calles o el terreno. La
+selección usa la misma generación y versión de cartografía que la
+ventana. El centro de búsqueda de nombres de calles conserva su
+propia resolución. [Reproducción y medidas](MAP_RENDERING_QUALITY_TRACKER.md#candidatos-de-poi-al-desplazar-el-mapa-principal).
+
 Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
 
 El mapa principal solicita `nds-read map-pois-with-protected-sites`.

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · selección de puntos según el encuadre
+
+- Los POI se priorizan desde el centro visible del mapa y el desplazamiento sobre las mismas teselas solo reordena los candidatos ya disponibles. En la reproducción de Ciutat Vella, el Palacio del Almirante pasó de quedar fuera a entrar en 15 de 16 listas, sujeto al límite de pines dibujados. [Capturas, resultados y límites](MAP_RENDERING_QUALITY_TRACKER.md#candidatos-de-poi-al-desplazar-el-mapa-principal).
+
 ## Mapa principal · monumentos de zonas urbanas
 
 - El lector de cartografía BMW amplía la cobertura de monumentos de teselas densas. Los registros anteriores se conservan y el mapa unifica las fichas turísticas cercanas si coinciden de forma única con el monumento. En Ciutat Vella se recuperaron el Palacio del Almirante y la Catedral de València. Se comprobaron los datos locales con Node 8.16.2 y el lector Linux en QEMU. [Comparación y medidas](MAP_RENDERING_QUALITY_TRACKER.md#fichas-turísticas-duplicadas-del-mapa-principal).
