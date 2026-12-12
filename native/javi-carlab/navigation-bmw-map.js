@@ -300,7 +300,8 @@ function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
     const terrainScratch = { ground: [0, 0], vertices: [], screen: [], clipGround: [[0, 0], [0, 0], [0, 0]] };
     let vegetation = createVegetation();
-    let groundRecording, roadRecording, groundReady, groundRenderKey, roadRenderKey, recordedReduction, ferryPixels;
+    let groundRecording, roadRecording, buildingRecording, tunnelRecording, hasVolumes;
+    let groundReady, groundRenderKey, roadRenderKey, recordedReduction, ferryPixels;
     let rawModels, acceptedModels, recordedBuildings, recordedFade, referenceModelCamera, setModelAlpha, setReplacementAlpha;
     let buildings = [], modelView = 0, presentation = createModelPresentation();
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
@@ -321,6 +322,7 @@ function createBmwMap(invalidate, start) {
         surveyedBounds = undefined;
         nextReadAt = 0;
         groundRecording = roadRecording = groundReady = groundRenderKey = roadRenderKey = recordedReduction = ferryPixels = undefined;
+        buildingRecording = tunnelRecording = hasVolumes = undefined;
         rawModels = acceptedModels = recordedBuildings = recordedFade = referenceModelCamera = setModelAlpha = setReplacementAlpha = undefined;
         buildings = [];
         presentation = createModelPresentation();
@@ -449,6 +451,7 @@ function createBmwMap(invalidate, start) {
                 const boundedProjection = Object.assign({ overlaps: boundsIntersection(projection, window) }, projection);
                 if (groundChanged) {
                     setModelAlpha = setReplacementAlpha = undefined;
+                    hasVolumes = false;
                     if (groundRecording) groundRecording.reset();
                     else groundRecording = new Recorder(map.x + map.w, map.y + map.h);
                     groundRecording.clip(area.x, area.y, area.w, area.h);
@@ -466,8 +469,15 @@ function createBmwMap(invalidate, start) {
                     const channels = canalStyle(zoom, colors);
                     const canals = channels && drawMapWatercourses(groundRecording, area, boundedProjection,
                         source.canals(tiles), channels, 'canalLine');
+                    if (showModels && camera.perspective) {
+                        if (buildingRecording) buildingRecording.reset();
+                        else buildingRecording = new Recorder(groundRecording.w, groundRecording.h);
+                        recordModels(buildingRecording, colors.buildings, false, modelFrame);
+                        hasVolumes = !!setModelAlpha;
+                    }
                     const tracks = railwayStyle(zoom, colors);
-                    const railways = tracks && drawMapDashedLines(groundRecording, area, boundedProjection, source.railways(tiles), tracks);
+                    const railways = tracks && drawMapDashedLines(hasVolumes ? buildingRecording : groundRecording,
+                        area, boundedProjection, source.railways(tiles), tracks);
                     ferryPixels = undefined;
                     drawMapDashedLines(groundRecording, area, boundedProjection, source.ferries(tiles), ferryStyle(zoom, colors),
                         (x0, y0, x1, y1, width) => {
@@ -480,15 +490,18 @@ function createBmwMap(invalidate, start) {
                 }
                 if (roadRecording) roadRecording.reset();
                 else roadRecording = new Recorder(map.x + map.w, map.y + map.h);
+                if (hasVolumes) {
+                    if (tunnelRecording) tunnelRecording.reset();
+                    else tunnelRecording = new Recorder(roadRecording.w, roadRecording.h, { initialWords: 1024 });
+                }
                 const styles = roadStyles(zoom, colors, reduction);
                 const crossings = source.crossings();
                 const directionInk = roadDirectionStyle(zoom, colors);
-                const roads = drawMapRoads(roadRecording, area, boundedProjection, source.roads(tiles), styles, crossings, directionInk) ||
-                    drawMapRoads(roadRecording, area, boundedProjection, source.roads(tiles, true), styles, crossings, directionInk);
+                const underground = hasVolumes ? tunnelRecording : roadRecording;
+                const roads = drawMapRoads(roadRecording, area, boundedProjection, source.roads(tiles), styles, crossings, directionInk, underground) ||
+                    drawMapRoads(roadRecording, area, boundedProjection, source.roads(tiles, true), styles, crossings, directionInk, underground);
                 ready = groundReady || roads;
-                if (camera.perspective) setModelAlpha = setReplacementAlpha = undefined;
                 if (ready && camera.perspective) {
-                    if (showModels) recordModels(roadRecording, colors.buildings, false, modelFrame);
                     // The far ground gets a soft atmospheric tint. The route,
                     // vehicle and controls are drawn afterwards at full contrast.
                     const tint = colors.distance.slice();
@@ -506,8 +519,13 @@ function createBmwMap(invalidate, start) {
                     modelFrame.opacity);
                 if (setReplacementAlpha) setReplacementAlpha(modelFrame.changedOpacity);
                 hasDrawnMap = true;
-                // Both recordings share the clip opened by the terrain and closed after the roads.
+                // The terrain opens the clip and the roads close it. Surface
+                // transport stays visible above buildings, underground links below.
                 cv.append(groundRecording);
+                if (hasVolumes) {
+                    cv.append(tunnelRecording);
+                    cv.append(buildingRecording);
+                }
                 cv.append(roadRecording);
                 source.terrainDrawn();
             }

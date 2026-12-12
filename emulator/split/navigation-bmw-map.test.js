@@ -2086,6 +2086,49 @@ test('BMW map draws first and fades the verified roofs on arrival and across zoo
     }
 });
 
+test('BMW perspective composes overhead road and railway strokes above models and tunnels below them', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const camera = { ...location, zoom: streetZoom, perspective: true };
+    const cv = new Recorder(1960, 520);
+    const { packModelMeshes } = require('../../native/javi-carlab/navigation-model-packet');
+    const east = Math.round(location.longitude / degrees), north = Math.round(location.latitude / degrees);
+    const models = packModelMeshes([{ points: [[east, north, 1700], [east + 3000, north, 1700], [east, north + 3000, 1700]],
+        indices: [0, 1, 2] }]);
+    const lines = [
+        ['collector', 40410000, -3700300, 40410000, -3699700, ['', '', 'tunnel']],
+        ['rail', 40410035, -3700300, 40410035, -3699700],
+        ['local', 40410070, -3700300, 40410070, -3699700],
+        ['highway', 40410100, -3700300, 40410100, -3699700, ['', '', 'bridge']]
+    ];
+    engine.update(camera, true, 0);
+    const first = child.requests[0];
+    child.emit('message', { seq: first.seq, version: 'test', tiles: [[first.keys[0], lines, []]] });
+    engine.draw(cv, false, 1);
+    engine.update(camera, true, 300);
+    const detail = child.requests.at(-1);
+    child.emit('message', { seq: detail.seq, version: 'test', tiles: [], models });
+    engine.draw(cv.reset(), false, 310);
+    engine.draw(cv.reset(), false, 550);
+
+    const style = styles.roadStyles(camera.zoom, styles.day);
+    const layerColors = [style.collector.tunnel.ink, [232, 237, 239, 255], styles.railwayStyle(camera.zoom, styles.day).ink,
+        style.local.ink, style.highway.ink];
+    function checkLayerOrder() {
+        const order = layerColors.map(color => cv.words().indexOf(pack(color)));
+        assert.ok(order.every(offset => offset >= 0), 'all five layers contribute commands');
+        assert.deepEqual(order, order.slice().sort((a, b) => a - b));
+    }
+    checkLayerOrder();
+    const triangles = t.mock.method(Recorder.prototype, 'solidTriangles');
+    child.emit('message', { seq: detail.seq, version: 'test', routingRoads: [['trunk', 40410135, -3700300, 40410135, -3699700]],
+        routingRevision: 1 });
+    engine.draw(cv.reset(), false, 560);
+    checkLayerOrder();
+    assert.ok(cv.words().includes(pack(style.trunk.ink)), 'the supplemental road reaches the renderer');
+    assert.equal(triangles.mock.callCount(), 0, 'Routing updates reuse the recording of visible buildings');
+});
+
 test('BMW model refresh retains identical geometry and fades only the replacement', (t) => {
     const child = worker(), bmw = createBmwMap(() => {}, () => child);
     t.after(() => bmw.close());

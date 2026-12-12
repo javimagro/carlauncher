@@ -515,13 +515,13 @@ function drawRoadDirections(cv, area, projection, roads, styles, ink) {
     }
 }
 
-function drawMapRoads(cv, area, projection, roads, styles, crossings, directionInk) {
+function drawMapRoads(cv, area, projection, roads, styles, crossings, directionInk, tunnelCanvas = cv) {
     const { groups: [below, surface, above], directed, bridges, mouths, caps } = groupedRoads(roads);
     const strokeArea = roadStrokeArea(area, styles);
     const visibleBounds = roadBoundsInView(projection, strokeArea);
-    const tunnel = below && drawMapStrokes(cv, strokeArea, projection, below, styles, roadOrder, true, 1, undefined,
+    const tunnel = below && drawMapStrokes(tunnelCanvas, strokeArea, projection, below, styles, roadOrder, true, 1, undefined,
         visibleBounds, area);
-    if (tunnel) drawTunnelMouths(cv, strokeArea, projection, mouths, styles);
+    if (tunnel) drawTunnelMouths(tunnelCanvas, strokeArea, projection, mouths, styles);
     const ground = surface && drawMapStrokes(cv, strokeArea, projection, surface, styles, roadOrder, false, 1, caps,
         visibleBounds, area);
     if (ground && directionInk) drawRoadDirections(cv, area, projection, directed, styles, directionInk);

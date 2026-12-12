@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · calles y ferrocarril junto a edificios 3D
+
+- Las fachadas se dibujaban después de las carreteras y podían tapar tramos enteros. Las vías subterráneas quedan debajo de los edificios. El ferrocarril, las calles y los puentes quedan encima. Cinco escenas BMW comprobaron el resultado, con dos controles idénticos píxel a píxel. [Capturas, orden y medida](MAP_RENDERING_QUALITY_TRACKER.md#carreteras-visibles-junto-a-edificios-con-volumen).
+
 ## Mapa principal · recorte de fachadas al acercar
 
 - Una cara de un edificio 3D desaparecía completa si uno de sus vértices cruzaba el plano de recorte cercano. Ahora se conserva su parte visible. Siete capturas con modelos BMW reprodujeron el cambio. Las órdenes de los 1.680 cuadros de control coincidieron. [Capturas, reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#fachadas-que-cruzan-el-plano-de-recorte-de-la-cámara).

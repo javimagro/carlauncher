@@ -5462,8 +5462,8 @@ Las mallas con altura siguen una curva entre 16,25 y 16,8, con un fundido
 de 240 ms al llegar el primer conjunto válido. La lectura opcional sigue
 activándose a 16,25. Una vez activa, se mantiene hasta 15,975 para que un
 pequeño vaivén no alterne la solicitud. Se preservan la altura, el orden
-de profundidad y la composición anterior, con las cubiertas bajo las
-calles en 2D y las mallas completas sobre ellas en 3D. A cámara quieta
+de profundidad y, en este ensayo, la composición anterior de cubiertas
+y mallas. A cámara quieta
 varía el valor de una orden ALPHA y se reutiliza el resto del fotograma.
 El valor se restablece al salir de la capa. [Protocolo de Renderer 0.6.32](https://github.com/robertnisipeanu/mgu-store/blob/4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d/native/mgu-render/PROTOCOL.md#draw-ops).
 
@@ -5514,6 +5514,41 @@ Mercat Central en perspectiva pasó de 2,746 a 3,116 ms. El coste medido
 corresponde solo al PC y a la generación de órdenes. Pasaron 963 pruebas
 y la carga de los dos módulos con Node 8.16.2. Falta medir el coste y
 observar la continuidad visual al acercar y girar en la MGU.
+
+#### Carreteras visibles junto a edificios con volumen
+
+En la vista inclinada, las mallas BMW se dibujaban después de la red
+vial. Una fachada podía ocultar una calle o un tramo de vía férrea
+aunque el mapa hubiese recibido y proyectado toda su geometría.
+
+El mapa abre el recorte con el terreno y lo cierra al terminar la red.
+Cuando hay volumen visible, intercala los túneles debajo de los
+edificios y pinta el ferrocarril, los contornos, los rellenos y los
+puentes encima. Los cruces entre los trazos viales mantienen el orden
+según su topología. El fundido de los edificios actualiza su grabación
+sin recalcular sus caras. Una respuesta suplementaria de Routing
+reutiliza esa grabación y solo actualiza los trazos viales.
+
+La regresión transmite al mapa un túnel, un modelo, un ferrocarril,
+una calle y un puente. En `801e1c1` falla el orden y con la corrección
+verifica las cinco capas. Una respuesta posterior añade otra vía y el
+mapa la dibuja sin volver a proyectar el modelo. Las pruebas anteriores
+siguen cubriendo las transiciones de opacidad de las cubiertas y el
+reemplazo de un edificio.
+
+Se compararon cinco escenas con `Capturar-MapaCentral.js`, el lector
+de producción y E19 con sus modelos LME. En Alicante, 3.111 píxeles
+recuperaron un color exacto del relleno, contorno o ferrocarril que
+antes quedaba tapado. En Benidorm y València también se recuperaron
+trazos. Los controles en planta y en Orriols sin modelos coincidieron
+píxel a píxel. Las cinco parejas conservaron la calibración, los
+recuentos del lector y la distribución de palabras enviadas por cuadro.
+
+En 60 cuadros de movimiento por escena con Node 24 en PC, el p95 de
+generación de órdenes pasó de 4,03 a 5,01 ms en Alicante y de 15,70 a
+15,88 ms en el centro de València. Pasaron 964 pruebas y la carga de
+los dos módulos instalados con Node 8.16.2. Falta medir la presentación
+y la cadencia en la MGU.
 
 ### Nombres de polígonos y parques empresariales
 

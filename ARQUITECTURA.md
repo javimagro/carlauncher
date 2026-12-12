@@ -9,6 +9,13 @@ el identificador de la tesela que lo solicitó, incluso cuando varias
 teselas comparten un patrón. El cuadro utiliza su orden habitual
 `nds-read tiles` y conserva su caché separada por modo de lectura.
 
+Si hay edificios con volumen visibles, el mapa principal compone el
+terreno, las vías subterráneas, los edificios, el ferrocarril y la red
+de superficie en ese orden. Los cruces y pasos elevados conservan su
+orden topológico dentro del dibujo de carreteras. Una actualización de
+Routing vuelve a componer los trazos viales con la grabación de los
+edificios ya disponible. [Orden y verificación](MAP_RENDERING_QUALITY_TRACKER.md#carreteras-visibles-junto-a-edificios-con-volumen).
+
 ## POI del mapa principal
 
 El lector dedica doce registros por tesela a la categoría BMW 21010 de
