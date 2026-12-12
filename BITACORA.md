@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · perfil de CPU reproducible
+
+- El capturador admite un perfil por escena con la cartografía BMW en memoria. Guarda por separado la CPU del proceso y el tiempo por pose. En la V-30 destacó el dibujo de vías y su proyección, y en Ciutat Vella el terreno y la colocación de rótulos. Las mediciones del ajuste experimental en Node 8.16.2 variaron entre pasadas, así que se conserva el dibujante anterior. [Reproducción y límites](MAP_RENDERING_QUALITY_TRACKER.md#perfil-del-dibujo-con-la-cámara-en-movimiento).
+
 ## Mapa principal · comparativa de la revisión integrada
 
 - Se repitieron 14 escenarios con el candidato 56e82b9 y la referencia histórica 3ab06c7. Las parejas coinciden en los tres puntos de calibración. El informe local contiene las 28 capturas, los tiempos de PC y los cuatro controles sin cobertura de la muestra. El marcador normal coincide píxel a píxel con 0.2.82 y la variante de posición estimada con la de 0.2.85. [Informe reproducible y alcance](MAP_RENDERING_QUALITY_TRACKER.md#repetición-integrada-de-la-validación-visual).

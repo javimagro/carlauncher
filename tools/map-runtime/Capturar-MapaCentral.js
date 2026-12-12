@@ -6,11 +6,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { fork } = require('node:child_process');
+const { Session } = require('node:inspector/promises');
 const { performance } = require('node:perf_hooks');
 const { setTimeout: sleep } = require('node:timers/promises');
 
-const [catalog, binary, input, output, checkout = process.cwd()] = process.argv.slice(2);
-if (!output) throw Error('Uso: node Capturar-MapaCentral.js BASE_NDS LECTOR ESCENAS_JSON SALIDA [CHECKOUT]');
+const args = process.argv.slice(2);
+const profileDraw = args.at(-1) === '--profile';
+if (profileDraw) args.pop();
+const [catalog, binary, input, output, checkout = process.cwd()] = args;
+if (!output || args.length > 5)
+    throw Error('Uso: node Capturar-MapaCentral.js BASE_NDS LECTOR ESCENAS_JSON SALIDA [CHECKOUT] [--profile]');
+const measurement = profileDraw ? { warmup: 100, frames: 280, sampleIntervalUs: 250 } : { warmup: 12, frames: 60 };
 const root = path.resolve(checkout), runtime = path.join(root, 'native/javi-carlab');
 const use = name => require(path.join(runtime, name));
 const { Recorder, play } = require(path.join(root, 'emulator/split/software-renderer.js'));
@@ -19,11 +25,12 @@ const scenes = JSON.parse(fs.readFileSync(input, 'utf8').replace(/^\uFEFF/, ''))
 assert(Array.isArray(scenes) && scenes.length > 0 && scenes.length <= 40, 'Se esperan entre 1 y 40 escenas');
 const ids = new Set();
 for (const scene of scenes) {
-    const { id, latitude, longitude, zoom, pitch, bearing, speed, theme, route } = scene;
+    const { id, latitude, longitude, zoom, pitch, bearing, speed, theme, route, minimumReplies = 1 } = scene;
     assert(typeof id === 'string' && /^[a-z0-9-]+$/.test(id) && !ids.has(id), 'ID de escena inválido o repetido');
     assert([latitude, longitude, zoom, pitch, bearing, speed].every(Number.isFinite) &&
         Math.abs(latitude) <= 85 && Math.abs(longitude) <= 180 && zoom >= 7 && zoom <= 19.2 &&
         pitch >= 0 && pitch <= 71 && speed >= 0 && speed <= 250 && ['day', 'night'].includes(theme), id);
+    assert(Number.isInteger(minimumReplies) && minimumReplies >= 1 && minimumReplies <= 64, id + ' mínimo de respuestas inválido');
     if (route !== undefined) assert(Array.isArray(route) && route.length >= 2 && route.length <= 12000 &&
         route.every(point => point && Number.isFinite(point.latitude) && Math.abs(point.latitude) <= 85 &&
             Number.isFinite(point.longitude) && Math.abs(point.longitude) <= 180), id + ' trazado inválido');
@@ -50,7 +57,7 @@ function distribution(values) {
 }
 
 async function capture(scene) {
-    const { id, latitude, longitude, zoom, pitch, bearing, speed, theme, missing, route } = scene;
+    const { id, latitude, longitude, zoom, pitch, bearing, speed, theme, missing, route, minimumReplies = 1 } = scene;
     const location = { latitude, longitude }, vehicle = { location, speed, bearing };
     const camera = { ...location, zoom, pitch, bearing, perspective: pitch > 0, streetView: pitch > 0, viewport };
     const nav = { state: route ? 'active' : 'inactive', theme, points: route || [], destinations: [], segments: [] };
@@ -60,7 +67,7 @@ async function capture(scene) {
     const ui = createNavigationUI({ createNavigationMap: onChange => {
         tiles = createBmwMap(onChange, () => {
             const child = fork(path.join(runtime, 'cockpit-nds-worker.js'), [path.resolve(catalog), path.resolve(binary)],
-                { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+                { execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
             child.on('message', message => {
                 lastResponse = performance.now();
                 replies++;
@@ -75,12 +82,12 @@ async function capture(scene) {
         // fixed replay camera can schedule map reads in this comparison.
         return Object.assign({}, tiles, { update() {} });
     } }, () => {});
-    const frame = pose => {
+    const frame = (pose, at = Date.now()) => {
         Object.assign(ui.state, { camera: pose, nav, orientation: pitch > 0 ? 'perspective' : 'heading',
             follow: true, visualLocation: location, mapLocation: location, bearing, theme });
         tiles.update(pose, true);
         recorder.reset();
-        drawNavigation(recorder, nav, vehicle, 1, Date.now(), ui);
+        drawNavigation(recorder, nav, vehicle, 1, at, ui);
     };
     try {
         for (;;) {
@@ -88,8 +95,9 @@ async function capture(scene) {
             frame(camera);
             const now = performance.now(), { ready, loading } = ui.tiles.status();
             if (ready && firstMap === undefined) firstMap = now - start;
-            if (replies && now - start >= (missing ? 1800 : 3900) && now - lastResponse >= 800 && (ready || !loading)) break;
-            if (now - start > 14000) throw Error(id + ' no se estabiliza');
+            if (replies >= minimumReplies && now - start >= (missing ? 1800 : 3900) &&
+                now - lastResponse >= 800 && (ready || !loading)) break;
+            if (now - start > 14000) throw Error(`${id} no se estabiliza (${replies}/${minimumReplies} respuestas mínimas)`);
             await sleep(45);
         }
         const status = ui.tiles.status();
@@ -103,21 +111,41 @@ async function capture(scene) {
         }
         fs.writeFileSync(path.join(output, id + '.png'), crop.png(4));
         const elapsed = [], words = [];
+        let processCpuMs;
         if (!missing) {
-            for (let i = 0; i < 72; i++) {
-                const before = performance.now();
-                frame({ ...camera, longitude: longitude + Math.sin(i / 16) * .00012, bearing: bearing + i / 30 });
-                if (i >= 12) {
+            // Advance the presentation clock by the same amount in both checkouts.
+            const replayStart = Date.now();
+            const poseAt = i => ({ ...camera, longitude: longitude + Math.sin(i / 16) * .00012, bearing: bearing + i / 30 });
+            for (let i = 0; i < measurement.warmup; i++) frame(poseAt(i), replayStart + i * 16);
+            const session = profileDraw ? new Session() : undefined;
+            try {
+                if (session) {
+                    session.connect();
+                    await session.post('Profiler.enable');
+                    await session.post('Profiler.setSamplingInterval', { interval: measurement.sampleIntervalUs });
+                    await session.post('Profiler.start');
+                }
+                const cpuStart = process.cpuUsage();
+                for (let i = measurement.warmup; i < measurement.warmup + measurement.frames; i++) {
+                    const before = performance.now();
+                    frame(poseAt(i), replayStart + i * 16);
                     elapsed.push(performance.now() - before);
                     words.push(recorder.words().length);
                 }
-            }
+                const { user, system } = process.cpuUsage(cpuStart);
+                processCpuMs = +((user + system) / 1000).toFixed(3);
+                if (session) {
+                    const { profile } = await session.post('Profiler.stop');
+                    fs.writeFileSync(path.join(output, id + '.cpuprofile'), JSON.stringify(profile));
+                }
+            } finally { if (session) session.disconnect(); }
         }
         const measure = cameraProjection(camera);
         const calibration = [measure.screen(location), measure.screen({ latitude: latitude + .0002, longitude }),
             measure.screen({ latitude, longitude: longitude + .0002 })];
         return { id, ready: status.ready, issue: status.issue, firstMapMs: firstMap && +firstMap.toFixed(1), replies,
-            receivedRoads, receivedMeshes, calibration, routePoints: nav.points.length, cpuFrameMs: elapsed.length ? distribution(elapsed) : undefined,
+            receivedRoads, receivedMeshes, calibration, routePoints: nav.points.length, processCpuMs,
+            cpuFrameMs: elapsed.length ? distribution(elapsed) : undefined,
             words: words.length ? distribution(words) : undefined };
     } finally { ui.close(); }
 }
@@ -131,6 +159,6 @@ async function main() {
         console.log(JSON.stringify(row));
     }
     fs.writeFileSync(path.join(output, 'medicion.json'),
-        JSON.stringify({ node: process.version, viewport, box, scenes: data }, null, 2));
+        JSON.stringify({ node: process.version, viewport, box, measurement, scenes: data }, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

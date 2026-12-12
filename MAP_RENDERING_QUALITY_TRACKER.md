@@ -6407,3 +6407,37 @@ en Android Auto en una misma toma, la cobertura BMW del i4
 en las cuatro zonas de Madrid y las mediciones de estabilidad,
 rendimiento y presentación de la MGU. El trabajo se limita
 al mapa principal.
+
+### Perfil del dibujo con la cámara en movimiento
+
+`Capturar-MapaCentral.js` acepta `--profile`. Tras la captura y
+100 poses de calentamiento guarda un `.cpuprofile` por escena,
+mientras genera las órdenes de las 280 poses siguientes. Registra
+el tiempo de CPU acumulado del proceso y los percentiles de tiempo
+transcurrido por pose por separado. El muestreo se activa solo en la
+fase de dibujo. Para comparar tiempos sin la sobrecarga del perfilador
+se ejecuta el modo de captura normal. En ambos modos, el reloj de
+presentación avanza 16 ms entre poses, con independencia de lo que
+tarde el PC en generarlas.
+
+```powershell
+node tools/map-runtime/Capturar-MapaCentral.js CATALOGO_NDS LECTOR_NDS ESCENAS_JSON SALIDA CHECKOUT --profile
+```
+
+Puede fijarse `minimumReplies` en la escena si ya se conoce el número
+de respuestas esperado para ese catálogo, cámara y lector. En el enlace
+de la V-30 y en Ciutat Vella se fijaron seis. En las primeras pasadas
+de la AP-7 y Ciutat Vella, algunas capturas se tomaron con cuatro
+respuestas y otras con seis, con distinto volumen de órdenes.
+Una comparación de rendimiento requiere comprobar también que se está
+dibujando el mismo contenido.
+
+En la primera ejecución con 63f4582 y Node 24.12.0, el dibujo de vías más
+su proyección sumó el 35,6 % de las muestras del perfil en la V-30.
+En Ciutat Vella destacaron el terreno (11,6 %) y la colocación de rótulos
+(7,7 %). Se ensayó evitar lecturas repetidas en la conversión de vértices
+y en el recorte de vías. En Node 8.16.2 el resultado varió entre escenas
+y pasadas. Se conserva el código de dibujo probado anteriormente.
+El perfil abarca la generación de órdenes del mapa principal en el PC.
+La transferencia, el compositor y la presentación en la MGU quedan
+pendientes de medir.
