@@ -1,5 +1,37 @@
 # Calidad del mapa principal de BMWLauncher
 
+## Reaparición de un rótulo en otro tramo de la calle
+
+Al recuperar espacio durante su fundido de salida, un rótulo
+heredaba la opacidad anterior por el ID de la calle. Podía
+reaparecer casi opaco en una posición muy alejada dentro del
+panel. El dibujante reproyecta el anclaje geográfico de salida
+con la cámara vigente. Si la nueva colocación está a un máximo
+de 25 píxeles, continúa el fundido. Si está más lejos, usa la
+transición de entrada de 160 ms desde transparente. El criterio
+de 25 píxeles es el que ya se usa al recolocar un rótulo visible.
+
+Se repitieron 270 secuencias con nombres y geometrías de BMW E19
+en Ciutat Vella, Dénia, València en planta y perspectiva y Xàbia.
+Se variaron giro, escala, nivel de detalle y ocupación por paneles.
+En Node 8.16.2, las 1.051 reapariciones observadas conservaron
+posición, rotación y orden respecto a la referencia 1c9020c.
+834 continuaron el fundido cercano y 217 arrancaron desde
+transparente al volver en otro tramo. La distancia máxima
+detectada fue de 442,5 píxeles en un rótulo de la calle Carlos
+Sentí. El caso cercano y el cambio de posición con un panel
+quedan cubiertos por pruebas del emulador. La presentación y
+la legibilidad durante la marcha se deben cotejar en el i4.
+
+En el encuadre de 1042 × 468 del paseo del Saladar, el texto
+recupera espacio a 42,6 píxeles de la posición anterior. En el
+primer cuadro cambian 864 píxeles del rótulo y, a los 80 ms, 806.
+A los 161 ms, los dos cuadros coinciden píxel a píxel. Las
+capturas de comparación usan el mismo fondo BMW y la misma
+cámara, con la reducción de detalle alternada en el simulador.
+Pasaron las 972 pruebas en serie y la comprobación de sintaxis
+y carga en Node 8.16.2.
+
 ## Condiciones de vehículos y clasificación de caminos
 
 El ELF BMW `libnav_ndslib.so`, SHA-256

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · transición de los nombres al recuperar espacio
+
+- Una calle podía recuperar la opacidad de su rótulo anterior al reaparecer en otro tramo. El mapa reproyecta la posición anterior y solo continúa desde la opacidad visible cuando el nuevo rótulo queda cerca. El replay con datos BMW comprobó 1.051 reapariciones. [Escenas y evidencia](MAP_RENDERING_QUALITY_TRACKER.md#reaparición-de-un-rótulo-en-otro-tramo-de-la-calle).
+
 ## Mapa principal · condiciones BMW de paso por tipo de vehículo
 
 - El inspector local lee los grupos de guiado con la condición de vehículo y coteja sus índices de enlace. El valor predominante aparece en vías para coches y no identificó ningún camino peatonal o ciclista en las ocho ventanas de contraste. Se documentó la distinción entre el campo en disco y los enumerados internos de los manejadores. [Censo y límites](MAP_RENDERING_QUALITY_TRACKER.md#condiciones-de-vehículos-y-clasificación-de-caminos).

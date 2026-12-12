@@ -2155,6 +2155,39 @@ test('secondary names fade out along the map after a detail change and yield imm
     assert.equal(frame(4281, 0).alpha, 1);
 });
 
+test('a returning street resumes its fade only near the position it was leaving', () => {
+    const box = { x: 0, y: 0, w: 600, h: 440 };
+    const camera = { latitude: 40, longitude: -3, zoom: 15.59, viewport: box };
+    const projection = cameraProjection(camera);
+    const points = [[-20, 100], [262, 100], [262, 328], [564, 328]].map(point => geo(...projection.toWorld(point), camera.zoom));
+    const street = { id: 'm:returning', kind: 'collector', text: 'Ronda del ensayo', points };
+    const engine = createMapLabels(), cv = new Recorder(600, 440);
+    let alpha = 1, seen;
+    cv.textWidth = text => text.length * 7;
+    cv.alpha = value => { alpha = value; };
+    cv.text = (text, x, y, size, color) => {
+        if (color === day.label.muted) seen = { x, y, alpha };
+    };
+    function frame(now, detailReduction, obstacles = [], pose = camera) {
+        seen = undefined;
+        engine.drawFrame(cv, { features: [], roads: [], box, projection: cameraProjection(pose), camera: pose,
+            markers: [], obstacles, dark: false, streets: [street], detailReduction, now });
+        return seen;
+    }
+    const original = frame(1000, 0);
+    assert.ok(original.y > 270 && original.alpha === 1);
+    frame(1040, 1);
+    assert.equal(frame(1120, 1).alpha, .5);
+    const shifted = { ...camera, longitude: camera.longitude + .00008 };
+    const obstacle = [{ x: 225, y: 134, w: 375, h: 306 }];
+    assert.equal(frame(1120, 0, obstacle, shifted), undefined, 'a distant replacement starts transparent');
+    const incoming = frame(1200, 0, obstacle, shifted);
+    assert.ok(incoming.y < 145);
+    assert.equal(incoming.alpha, .5);
+    assert.equal(frame(1281, 0, obstacle, shifted).alpha, 1);
+    engine.clear();
+});
+
 test('a retiring street with an unrelated namesake still fades out along its own geometry', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const camera = { latitude: 39.48, longitude: -.37, zoom: 16.9, viewport: box };

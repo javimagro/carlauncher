@@ -996,7 +996,11 @@ function createMapLabels() {
                             }
                         } else if (hasPresentedLabels) {
                             fadeAt = now;
-                            const returning = lastFrame && lastFrame.retiring.find(entry => entry.item.id === id);
+                            const returning = lastFrame && lastFrame.retiring.find(entry => {
+                                if (entry.item.id !== id) return false;
+                                const prior = projection.screen({ mercator: entry.departureWorld });
+                                return prior && Math.hypot(x - prior[0], y - prior[1]) <= relocationDistance;
+                            });
                             if (returning) fadeFrom = Math.min(1, transitionAlpha(returning, now) * returning.opacity /
                                 ((item.opacity === undefined ? 1 : item.opacity) * edgeOpacity));
                         }
