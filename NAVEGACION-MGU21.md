@@ -570,6 +570,29 @@ se repite tras recalcular y con una incidencia BMW visible. La toma se
 guarda fuera del repositorio. Falta realizarla en el i4 antes de conectar
 una capa de tráfico al dibujante.
 
+#### Capturas del visualizador de tráfico
+
+El mismo verificador admite el objeto `TrafficWidget` si la captura
+declara `source` con ese valor. En `before` y `after`, sustituir `query`
+por la respuesta completa `trafficLineForActiveGuidedRoute`. Usar
+`itemIndex` en vez de `uid` para seleccionar el flujo dentro de `items`
+en ambas lecturas. El rango debe mantener sus valores en ambas tomas.
+El coche debe estar parado. Los dos objetos `MapElementActiveRoute`
+de los extremos deben aportar `distanceCCPToFinalDestination` además
+de su distancia al destino. Conservar la identidad y generación de
+la ruta antes y después.
+
+Se comparan las diferencias de ambos extremos con respecto al coche
+en cada sistema de referencia. El verificador devuelve los errores
+de las dos orientaciones posibles y rechaza los intervalos si la
+posición o el horizonte varían más que la tolerancia. La longitud y
+la distancia restante se comprueban también contra la polilínea.
+Las hipótesis conservan su independencia de `GuidanceEventList`.
+La captura de ensayo usa geometría BMW y valores de flujo
+construidos. Queda contrastar una incidencia visible del mismo
+guiado con ambos extremos y repetir con parada y tras recalcular.
+El resultado se guarda en el PC sin publicar la captura.
+
 ### Muestras íntegras del i4 · 03-12-2026
 
 Por ENET y SSH de solo lectura se identificó la base activa `AMD_ECE_101072139_3_00`. Se copiaron localmente los dos miembros NHE más pequeños. Su SHA-256 coincide con el calculado en el i4. Las copias y el pseudocódigo de análisis se conservan fuera del repositorio.

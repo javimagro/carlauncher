@@ -5971,3 +5971,35 @@ de los trazos y el trabajo de proyección aumenta al recuperar esa
 franja. Los tiempos se midieron antes de transferir o presentar en
 la MGU. Pasaron las 945 pruebas del emulador y la carga en Node
 8.16.2. Falta comparar la cadencia y los bordes físicos en el i4.
+
+
+### Anclaje del tráfico de TrafficWidget
+
+El catálogo MGU21 de SHA-256
+`a892d3143d75477fe573718beec33e837f7ac6a64a900dbb122ce20660ab2f61`
+declara el getter 1 y el evento 0x8001 de
+`TrafficWidget.trafficLineForActiveGuidedRoute`. Cada flujo trae sus
+dos distancias al horizonte y la línea incluye la distancia del
+coche al mismo horizonte. En NavController original de SHA-256
+`f504557e86b7dbe49527008cf23ca4e7e834afb0027f2689cc22515299f7f400`,
+la tabla virtual de `WidgetController` lleva a `0x1c67010`. Esta
+rutina llama a `0x1c668b0`. El desensamblado compara con cero los dos
+`Float` de la cabecera de línea en `0x1c668f4` y `0x1c668fe`.
+La rama de línea no válida inicializa los dos campos a −1.
+El diagnóstico de `0x1d36300` imprime los dos límites del flujo.
+Estos resultados verifican el estado no válido y la posición de los
+campos. La orientación y el alcance geográfico requieren una toma
+del guiado.
+
+`Verificar-TraficoRuta.js` añade un modo independiente para
+`TrafficWidget`. Usa un flujo estable, dos posiciones del mapa BMW,
+la polilínea exportada y la distancia BMW del coche a un destino
+común. Compara los dos sentidos posibles del horizonte y exige
+coherencia de longitud y distancia restante. Las regresiones
+abarcan ambos sentidos, cambio de flujo, movimiento y desplazamiento
+del intervalo. El control de València usa 10 vértices BMW y un flujo
+de ensayo de 394,52 m. El error local fue de 0,38 m y el máximo de
+distancia restante fue de 0,56 m. Se verificó el contrato contra el
+catálogo y pasaron las 947 pruebas del emulador. Solo cambia el
+verificador de PC. El mapa pintará intervalos cuando se confirme
+su referencia con tráfico real del mismo guiado en el i4.

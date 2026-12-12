@@ -157,6 +157,22 @@ assert.strictEqual(member(anchor, 'tripSegmentId'), ns + 'NavigationDataTypes.Tr
 assert.strictEqual(member(anchor, 'distanceToFinalDestination'), distanceType);
 assert.strictEqual(member(anchor, 'distanceToNextDestination'), distanceType);
 assert.strictEqual(member(distanceType, 'rawLengthMeter'), 'Double');
+assert.strictEqual(member(anchor, 'distanceCCPToFinalDestination'), distanceType);
+const widget = catalog.interfaces[ns + 'trafficwidget.TrafficWidget'].fields.trafficLineForActiveGuidedRoute;
+const wt = ns + 'TrafficWidgetDataTypes.';
+assert.deepStrictEqual([widget.getter.id, widget.notifier.id, widget.notifier.eventgroups], [1, 0x8001, [1]]);
+assert.strictEqual(widget.dataRef, wt + 'TrafficLine');
+assert.strictEqual(member(wt + 'TrafficLine', 'items'), wt + 'TrafficItem');
+assert.strictEqual(member(wt + 'TrafficItem', 'trafficFlow'), wt + 'TrafficFlow');
+for (const name of ['ccpDistanceToHorizont', 'length'])
+    assert.strictEqual(member(wt + 'TrafficLine', name), 'Float');
+for (const name of ['startDistanceToHorizont', 'endDistanceToHorizont'])
+    assert.strictEqual(member(wt + 'TrafficFlow', name), 'Float');
+assert.strictEqual(member(wt + 'TrafficFlow', 'levelOfService'), ns + 'TrafficDataTypes.LevelOfService');
+assert.deepStrictEqual(types[ns + 'TrafficDataTypes.LevelOfService'].items, {
+    TRAFFIC_FLOW_UNKNOWN: 1, FREE_TRAFFIC_FLOW: 2, HEAVY_TRAFFIC: 3, SLOW_TRAFFIC: 4, QUEUING_TRAFFIC: 5,
+    STATIONARY_TRAFFIC: 6, NO_TRAFFIC_FLOW: 7
+});
 const export2 = catalog.interfaces[services.trips.name].methods.exportActiveRoute;
 assert.deepStrictEqual(export2.inputs.map(p => [p.name, p.dataRef]),
     [['referencingMethod', ns + 'RoutingTypes.ReferencingMethod'], ['encodingDistance', distanceType]]);

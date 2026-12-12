@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · cotejo de intervalos de tráfico respecto al horizonte
+
+- El verificador local ya acepta `TrafficWidget` y comprueba los dos extremos contra la posición BMW del coche y la ruta exportada. Conserva el método anterior de `GuidanceEventList`. El catálogo confirma los campos y el desensamblado comprueba que el firmware descarta la línea con valores negativos. En el ensayo con geometría BMW de València y tráfico de control, el error de longitud fue de 0,38 m. Queda contrastar una captura del i4. [Formato de captura](NAVEGACION-MGU21.md#capturas-del-visualizador-de-tráfico).
+
 ## Mapa principal · continuidad de calzadas en el borde
 
 - El descarte por eje cortaba una calzada antes de que terminara de salir del panel. El mapa principal conserva el grosor y el contorno visibles y aplica el recorte gráfico al trazo completo. Se comprobó en la AP-7 en Ondara y la V-30 en el PC. Pasaron 945 pruebas y la carga con Node 8.16.2. Queda medir el coste y la presentación en la MGU. [Capturas, prueba y tiempos](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-trazo-en-los-bordes).

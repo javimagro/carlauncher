@@ -77,3 +77,59 @@ test('a consistent BMW length alone cannot establish alignment with the exported
     assert.equal(result.intervals[0].errors['destino-final-inicio'].supported, true);
     assert.deepEqual(result.supported, []);
 });
+
+
+function fromWidget() {
+    const data = capture();
+    data.source = 'TrafficWidget';
+    const [range] = data.anchors;
+    range.itemIndex = 1;
+    delete range.uid;
+    const ccp = range.start.distanceToFinalDestination.rawLengthMeter + 50;
+    range.start.distanceCCPToFinalDestination = { rawLengthMeter: ccp };
+    range.end.distanceCCPToFinalDestination = { rawLengthMeter: ccp };
+    const horizon = 240, length = data.before.query.viewContent[0].eventsInView[0].trafficFlowItem.length;
+    const flow = { startDistanceToHorizont: horizon - 50, endDistanceToHorizont: horizon - 50 - length,
+        levelOfService: 'QUEUING_TRAFFIC' };
+    const line = { items: [{ trafficEvent: {} }, { trafficFlow: flow }], ccpDistanceToHorizont: horizon, length: 600 };
+    for (const snapshot of [data.before, data.after]) {
+        delete snapshot.query;
+        snapshot.trafficLineForActiveGuidedRoute = JSON.parse(JSON.stringify(line));
+    }
+    return data;
+}
+
+test('the traffic widget is calibrated against the car and both ends of a BMW route segment', () => {
+    const data = fromWidget();
+    const result = compareCapture(data);
+    assert.deepEqual(result.supported, ['horizonte-distancia-restante']);
+    assert.equal(result.intervals[0].lengthErrorMetres, 0);
+    assert.equal(result.intervals[0].remainingErrorMetres, 0);
+
+    for (const snapshot of [data.before, data.after]) {
+        const line = snapshot.trafficLineForActiveGuidedRoute, flow = line.items[1].trafficFlow;
+        flow.startDistanceToHorizont = 2 * line.ccpDistanceToHorizont - flow.startDistanceToHorizont;
+        flow.endDistanceToHorizont = 2 * line.ccpDistanceToHorizont - flow.endDistanceToHorizont;
+    }
+    assert.deepEqual(compareCapture(data).supported, ['horizonte-distancia-creciente']);
+
+    const flow = data.after.trafficLineForActiveGuidedRoute.items[1].trafficFlow;
+    flow.levelOfService = 'STATIONARY_TRAFFIC';
+    assert.throws(() => compareCapture(data), /El flujo cambió/);
+});
+
+test('the traffic widget rejects movement and a reused range with mismatched distance', () => {
+    const moved = fromWidget();
+    moved.anchors[0].end.distanceCCPToFinalDestination.rawLengthMeter -= 30;
+    assert.throws(() => compareCapture(moved), /posición BMW del coche cambió/);
+
+    const differentRange = fromWidget();
+    for (const snapshot of [differentRange.before, differentRange.after]) {
+        const flow = snapshot.trafficLineForActiveGuidedRoute.items[1].trafficFlow;
+        flow.startDistanceToHorizont += 22;
+        flow.endDistanceToHorizont += 22;
+    }
+    const result = compareCapture(differentRange);
+    assert.equal(result.intervals[0].lengthErrorMetres, 0);
+    assert.deepEqual(result.supported, []);
+});

@@ -49,7 +49,7 @@ function anchor(route, routeIdentifier, element, tolerance) {
     for (let i = progress.index; i < route.length; i++)
         remaining += (i === progress.index ? 1 - progress.fraction : 1) * distance(route[i - 1], route[i]);
     return { remaining, final: metre(element.distanceToFinalDestination), next: metre(element.distanceToNextDestination),
-        segment: element.tripSegmentId };
+        ccp: metre(element.distanceCCPToFinalDestination), segment: element.tripSegmentId };
 }
 
 function compareBasis(errors, name, start, end, flow, tolerance) {
@@ -61,6 +61,52 @@ function compareBasis(errors, name, start, end, flow, tolerance) {
     errors[name + '-fin'] = { errorMetres: round(endError), supported: endError <= tolerance };
 }
 
+function widget(snapshot) {
+    const line = snapshot.trafficLineForActiveGuidedRoute;
+    if (!line || !Array.isArray(line.items) || !nonNegative(line.ccpDistanceToHorizont) ||
+        !nonNegative(line.length) || !line.length) throw Error('Falta una línea válida de TrafficWidget');
+    return line;
+}
+
+function readWidgetFlow(line, index) {
+    const item = line.items[index], flow = item && item.trafficFlow;
+    if (!flow || !nonNegative(flow.startDistanceToHorizont) || !nonNegative(flow.endDistanceToHorizont) ||
+        flow.startDistanceToHorizont === flow.endDistanceToHorizont ||
+        ![2, 3, 4, 5, 6, 7, 'FREE_TRAFFIC_FLOW', 'HEAVY_TRAFFIC', 'SLOW_TRAFFIC',
+            'QUEUING_TRAFFIC', 'STATIONARY_TRAFFIC', 'NO_TRAFFIC_FLOW'].includes(flow.levelOfService))
+        throw Error('Falta un tramo válido de TrafficWidget');
+    return flow;
+}
+
+function compareWidget(first, last, index, start, end, tolerance) {
+    const flow = readWidgetFlow(first, index), after = readWidgetFlow(last, index);
+    if (!isDeepStrictEqual(flow, after)) throw Error('El flujo cambió durante la captura');
+    if (!nonNegative(start.ccp) || !nonNegative(end.ccp)) throw Error('Falta la distancia BMW del coche al destino final');
+    if (Math.abs(start.ccp - end.ccp) > tolerance || Math.abs(first.ccpDistanceToHorizont - last.ccpDistanceToHorizont) > tolerance ||
+        Math.abs(first.length - last.length) > tolerance) throw Error('La posición BMW del coche cambió o cambió el horizonte');
+    const beforeVehicle = flow.startDistanceToHorizont - first.ccpDistanceToHorizont;
+    const afterVehicle = flow.endDistanceToHorizont - last.ccpDistanceToHorizont;
+    const measuredStart = start.final - start.ccp, measuredEnd = end.final - end.ccp;
+    const errors = {};
+    for (const [name, sign] of [['horizonte-distancia-restante', 1], ['horizonte-distancia-creciente', -1]]) {
+        const error = Math.max(Math.abs(sign * beforeVehicle - measuredStart), Math.abs(sign * afterVehicle - measuredEnd));
+        errors[name] = { errorMetres: round(error), supported: error <= tolerance };
+    }
+    return { length: Math.abs(flow.startDistanceToHorizont - flow.endDistanceToHorizont), errors };
+}
+
+function compareGuidanceEvents(first, last, id, start, end, tolerance) {
+    const flow = readFlow(first, id), current = readFlow(last, id);
+    if (flow.distanceToDestination !== current.distanceToDestination || flow.length !== current.length ||
+        flow.flowStatus !== current.flowStatus || !isDeepStrictEqual(flow.sourceId, current.sourceId))
+        throw Error('El flujo cambió durante la captura');
+    const errors = {};
+    compareBasis(errors, 'destino-final', start.final, end.final, flow, tolerance);
+    if (Number.isSafeInteger(start.segment) && start.segment === end.segment)
+        compareBasis(errors, 'próxima-parada', start.next, end.next, flow, tolerance);
+    return { length: flow.length, errors };
+}
+
 function compareCapture(capture, tolerance = 12) {
     if (!Number.isFinite(tolerance) || tolerance <= 0) throw Error('La tolerancia debe ser positiva');
     const { before, after, anchors } = capture || {};
@@ -69,28 +115,24 @@ function compareCapture(capture, tolerance = 12) {
         before.encodedRoute !== after.encodedRoute) throw Error('El guiado cambió durante la captura');
     if (!Array.isArray(anchors) || !anchors.length) throw Error('Faltan extremos de tráfico observados en el mapa BMW');
     const route = routeGeometry(before.encodedRoute, before.finalDestination);
-    const first = flows(before.query), last = flows(after.query), ids = new Set();
+    const usingWidget = capture.source === 'TrafficWidget';
+    const first = usingWidget ? widget(before) : flows(before.query);
+    const last = usingWidget ? widget(after) : flows(after.query);
+    const ids = new Set();
     const intervals = anchors.map(observed => {
-        const id = flowId(observed.uid);
-        if (id === undefined || ids.has(id)) throw Error('Identificador de tráfico ausente o repetido');
+        const id = usingWidget ? observed.itemIndex : flowId(observed.uid);
+        if (id === undefined || usingWidget && (!Number.isSafeInteger(id) || id < 0) || ids.has(id))
+            throw Error('Identificador de tráfico ausente o repetido');
         ids.add(id);
-        const flow = readFlow(first, id), current = readFlow(last, id);
-        if (flow.distanceToDestination !== current.distanceToDestination || flow.length !== current.length ||
-            flow.flowStatus !== current.flowStatus || !isDeepStrictEqual(flow.sourceId, current.sourceId))
-            throw Error('El flujo cambió durante la captura');
-
         const start = anchor(route, before.routeIdentifier, observed.start, tolerance);
         const end = anchor(route, before.routeIdentifier, observed.end, tolerance);
         const geometryLength = start.remaining - end.remaining;
         if (geometryLength <= 0 || start.final <= end.final) throw Error('Extremos de tráfico invertidos o coincidentes');
-        const lengthError = Math.max(Math.abs(geometryLength - flow.length),
-            Math.abs(geometryLength - (start.final - end.final)));
+        const { length, errors } = usingWidget ? compareWidget(first, last, id, start, end, tolerance) :
+            compareGuidanceEvents(first, last, id, start, end, tolerance);
+        const lengthError = Math.max(Math.abs(geometryLength - length), Math.abs(geometryLength - (start.final - end.final)));
         const remainingError = Math.max(Math.abs(start.remaining - start.final), Math.abs(end.remaining - end.final));
-        const errors = {};
-        compareBasis(errors, 'destino-final', start.final, end.final, flow, tolerance);
-        if (Number.isSafeInteger(start.segment) && start.segment === end.segment)
-            compareBasis(errors, 'próxima-parada', start.next, end.next, flow, tolerance);
-        return { lengthMetres: round(flow.length), geometryLengthMetres: round(geometryLength),
+        return { lengthMetres: round(length), geometryLengthMetres: round(geometryLength),
             lengthErrorMetres: round(lengthError), remainingErrorMetres: round(remainingError), errors,
             supported: Math.max(lengthError, remainingError) <= tolerance ?
                 Object.keys(errors).filter(key => errors[key].supported) : [] };
