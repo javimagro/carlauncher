@@ -929,7 +929,13 @@ async function packagedAssistant(t, programme, capture) {
         assert(!(await anySpeechCapture(value => value < -12000)),
             'muted media samples stay out of speech and never replay');
     }
-    return { assistant, sent, policy, waitFor, recorded, anySpeechCapture, verifyFreshMedia,
+    async function startVoice() {
+        receive = undefined;
+        assert(assistant.toggleVoice());
+        await waitFor(() => receive, 'the first microphone samples start the provider connection');
+        receive({ type: 'ready' });
+    }
+    return { assistant, sent, policy, waitFor, recorded, anySpeechCapture, verifyFreshMedia, startVoice,
         receive(event) { receive(event); } };
 }
 
@@ -967,13 +973,12 @@ for (const programme of ['radio', 'tv']) {
 
 test('packaged live audio cuts interrupted speech, keeps the microphone active and holds radio mute',
     { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
-        const { assistant, receive, sent, policy, waitFor, anySpeechCapture, verifyFreshMedia } =
+        const { assistant, receive, sent, policy, waitFor, anySpeechCapture, verifyFreshMedia, startVoice } =
             await packagedAssistant(t, 'radio');
         const capturedMic = message => message.op === 'pcm' &&
             Buffer.from(message.data, 'base64').readInt16LE(0) === 700;
 
-        assert(assistant.toggleVoice());
-        receive({ type: 'ready' });
+        await startVoice();
         await waitFor(() => sent.some(capturedMic), 'the capture worker forwards synthetic microphone PCM');
         const uninterruptedMs = 1400;
         const oldVoice = Buffer.concat([assistantPcm(7000, uninterruptedMs), assistantPcm(14500, 400)]);
@@ -1020,23 +1025,20 @@ test('the live audio worker releases an exclusive microphone before another conv
                 setTimeout(() => fs.rmSync(device, { force: true }), 275);
             });
         `;
-        const { assistant, receive, sent, policy, waitFor } = await packagedAssistant(t, 'radio', {
+        const { assistant, sent, policy, waitFor, startVoice } = await packagedAssistant(t, 'radio', {
             command: process.execPath, args: ['-e', command, lock]
         });
-        function start() {
-            assert(assistant.toggleVoice());
-            receive({ type: 'ready' });
-        }
         const isPcm = message => message.op === 'pcm';
-        start();
+        await startVoice();
         await waitFor(() => sent.some(isPcm), 'the first capture owns the synthetic device');
         const firstOwner = await fs.readFile(lock, 'utf8');
 
         assert.equal(assistant.toggleVoice(), false);
         const firstSessionLength = sent.length;
-        start();
+        const starting = startVoice();
         assert.equal(assistant.state.indicator, 'connecting');
         assert.equal(policy.snapshot().media, 0);
+        await starting;
         await waitFor(() => sent.slice(firstSessionLength).some(isPcm), 'the second conversation captures after the first exits');
         assert.notEqual(await fs.readFile(lock, 'utf8'), firstOwner);
         assert.equal(assistant.state.indicator, 'listening');
@@ -1452,8 +1454,8 @@ async function launcherAudio(t, { audioPolicy, assistantAudio } = {}) {
             receive = emit;
             return { send(message) { sent.push(message); }, close() { events.push('session closed'); } };
         },
-        assistantAudioFactory: assistantAudio ? undefined : () => ({
-            listen() { events.push('microphone opened'); }, close() { events.push('microphone closed'); }
+        assistantAudioFactory: assistantAudio ? undefined : (options, emit) => ({
+            listen() { events.push('microphone opened'); emit({ type: 'capture-ready' }); }, close() { events.push('microphone closed'); }
         })
     });
     t.after(() => session.close());
@@ -1469,6 +1471,7 @@ async function launcherAudio(t, { audioPolicy, assistantAudio } = {}) {
         if (!assistantAudio) t.mock.timers.tick(40);
     }
     return { gpu, session, policy, events, sent, confirm, tapMicrophone,
+        providerConnected: () => !!receive,
         providerReady: () => receive({ type: 'ready' }), providerEvent: event => receive(event) };
 }
 
@@ -1509,6 +1512,7 @@ test('a native call cuts the packaged voice and microphone until radio returns w
         await waitFor(async () => hasSamples(await recorded(0), value => value < -9000), 'radio is playing before the call');
 
         ui.tapMicrophone();
+        await waitFor(ui.providerConnected, 'microphone PCM opens the simulated provider');
         ui.providerReady();
         const isPcm = message => message.op === 'pcm';
         await waitFor(() => ui.sent.some(isPcm), 'the capture worker forwards microphone samples');
@@ -1649,7 +1653,7 @@ test('the map microphone waits for the renderer to confirm the visible layer', a
     assert.deepEqual(ui.events, []);
     ui.confirm();
     ui.tapMicrophone();
-    assert.deepEqual(ui.events, ['connected']);
+    assert.deepEqual(ui.events, ['microphone opened', 'connected']);
 });
 
 test('launcher visibility, native calls and navigation govern audio and the microphone', async t => {
@@ -1658,7 +1662,7 @@ test('launcher visibility, native calls and navigation govern audio and the micr
     assert.equal(ui.policy.snapshot().media, 1);
     ui.tapMicrophone(); ui.providerReady();
     assert.equal(ui.policy.snapshot().media, 0);
-    assert.deepEqual(ui.events.slice(-1), ['microphone opened']);
+    assert.deepEqual(ui.events.slice(-2), ['microphone opened', 'connected']);
 
     ui.session.audioInterruptions({ call: true, navigation: false, projectionSpeech: false });
     assert.equal(ui.policy.snapshot().output, false);
@@ -1738,8 +1742,8 @@ test('native navigation interrupts an active assistant microphone and prevents a
             event = emit;
             return { close() {}, send() {} };
         },
-        assistantAudioFactory() {
-            return { listen() { started++; }, close() { closed++; } };
+        assistantAudioFactory(options, emit) {
+            return { listen() { started++; emit({ type: 'capture-ready' }); }, close() { closed++; } };
         }
     }, () => {}, () => {});
     t.after(async () => { assistant.close(); await fs.rm(folder, { recursive: true, force: true }); });

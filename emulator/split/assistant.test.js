@@ -40,7 +40,7 @@ test('the map microphone keeps one live conversation through long speech, interr
             return { send(event) { sent.push(event); }, close() { calls.push('close'); } };
         }, assistantAudioFactory(options, callback) {
             audioEvent = callback;
-            return { listen() { calls.push('listen'); }, pcm() { calls.push('pcm'); },
+            return { listen() { calls.push('listen'); callback({ type: 'capture-ready' }); }, pcm() { calls.push('pcm'); },
                 finish(id) { drainId = id; calls.push('finish'); }, interrupt(id) { interrupted = id; calls.push('interrupt'); }, close() {} };
         } }, async () => ({}));
     const ui = createNavigationUI({}, () => {});
@@ -100,7 +100,7 @@ for (const provider of ['openai', 'gemini']) {
                 receive = emit;
                 return { send(message) { if (message.op === 'pcm') forwarded++; }, close() { shutdowns++; } };
             },
-            assistantAudioFactory(options, emit) { microphone = emit; return { listen() {}, close() {} }; }
+            assistantAudioFactory(options, emit) { microphone = emit; return { listen() { emit({ type: 'capture-ready' }); }, close() {} }; }
         }, () => {});
         t.after(() => assistant.close());
         await assistant.ready;
@@ -129,9 +129,9 @@ test('a new conversation waits for microphone release and a call cancels the pen
             receive = emit;
             return { send(message) { sent.push(message.op); }, close() {} };
         },
-        assistantAudioFactory() {
+        assistantAudioFactory(options, emit) {
             return {
-                listen() { captures++; },
+                listen() { captures++; emit({ type: 'capture-ready' }); },
                 close() { return new Promise(resolve => releases.push(resolve)); }
             };
         }
@@ -143,8 +143,9 @@ test('a new conversation waits for microphone release and a call cancels the pen
     await assistant.ready;
     assistant.setVisible(true);
     function open() {
+        receive = undefined;
         assert(assistant.toggleVoice());
-        receive({ type: 'ready' });
+        if (receive) receive({ type: 'ready' });
     }
     open();
     assert.equal(captures, 1);
@@ -156,6 +157,7 @@ test('a new conversation waits for microphone release and a call cancels the pen
 
     releases[0]();
     await settle();
+    receive({ type: 'ready' });
     assert.equal(assistant.state.indicator, 'listening');
     assert.equal(captures, 2);
     assert.deepEqual(sent, ['listen', 'listen']);
@@ -170,6 +172,50 @@ test('a new conversation waits for microphone release and a call cancels the pen
     assistant.setAudioBlocked(false);
     open();
     assert.equal(captures, 3, 'a new press is required after the call');
+});
+
+test('capture failure, timeout and a call before the first samples make no provider connection', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+    const config = createConfig();
+    await config.update({ key: fakeKey });
+    let input, receive, connections = 0, closedCapture = 0;
+    const sent = [];
+    const assistant = createAssistant({ config, assistantNow: Date.now, assistantAudio: { capture: {}, playback: {} },
+        assistantAudioFactory(options, emit) {
+            input = emit;
+            return { listen() {}, close() { closedCapture++; } };
+        }, assistantConnect(credentials, emit) {
+            connections++;
+            receive = emit;
+            return { send(message) { sent.push(message.op); }, close() {} };
+        }
+    }, () => {});
+    t.after(() => assistant.close());
+    await assistant.ready;
+    assistant.setVisible(true);
+
+    assert(assistant.toggleVoice());
+    input({ type: 'capture-end', samples: 0 });
+    assert.match(assistant.state.message, /no se pudo recibir el micrófono/i);
+    assert(assistant.toggleVoice());
+    t.mock.timers.tick(5000);
+    assert.equal(assistant.state.busy, false);
+    assert(assistant.toggleVoice());
+    assistant.setAudioBlocked(true);
+    input({ type: 'capture-ready' });
+    assert.equal(connections, 0);
+    assert.equal(closedCapture, 3);
+
+    assistant.setAudioBlocked(false);
+    assert(assistant.toggleVoice());
+    input({ type: 'capture-ready' });
+    input({ type: 'capture-ready' });
+    input({ type: 'capture', data: 'AAAA' });
+    assert.equal(connections, 1);
+    assert.deepEqual(sent, []);
+    receive({ type: 'ready' });
+    input({ type: 'capture', data: 'AAAA' });
+    assert.deepEqual(sent, ['listen', 'pcm']);
 });
 
 test('missing wrapping key or corrupted ciphertext never silently overwrites existing credentials', async () => {
@@ -194,21 +240,21 @@ test('the assistant waits for the native sample to release before opening the mi
     };
     const assistant = createAssistant({ config, tdtPlayback: { nativeAudio: sample }, assistantAudio: { capture: {}, playback: {} },
         assistantConnect(credentials, emit) { receive = emit; return { send() {}, close() {} }; },
-        assistantAudioFactory() { return { listen() { captures++; }, close() {} }; }
+        assistantAudioFactory(options, emit) { return { listen() { captures++; emit({ type: 'capture-ready' }); }, close() {} }; }
     }, () => {});
     t.after(() => assistant.close());
     await assistant.ready;
     assistant.setVisible(true);
     assert(assistant.toggleVoice());
-    receive({ type: 'ready' });
+    assert.equal(receive, undefined);
     assert.equal(captures, 0);
     assert(release);
     release();
+    receive({ type: 'ready' });
     assert.equal(captures, 1);
     assert.equal(assistant.state.indicator, 'listening');
     assistant.toggleVoice();
     assert(assistant.toggleVoice());
-    receive({ type: 'ready' });
     assistant.setAudioBlocked(true);
     assert.equal(release, undefined);
     assert.equal(captures, 1);
@@ -710,7 +756,7 @@ test('live voice stops on hiding and an unavailable MGU microphone never opens a
     assert(!unavailable.state.message.startsWith('OpenAI'));
     assert.equal(unavailable.toggleVoice(), false); assert.equal(peers, 0); unavailable.close();
     const a = createAssistant(Object.assign({}, options, { assistantAudio: { capture: { command: 'fixture' }, playback: {} },
-        assistantAudioFactory(o, cb) { audioEvents = cb; return { listen() {}, pcm() {}, finish() {}, close() { audioClosed++; } }; } }), async () => ({}));
+        assistantAudioFactory(o, cb) { audioEvents = cb; return { listen() { cb({ type: 'capture-ready' }); }, pcm() {}, finish() {}, close() { audioClosed++; } }; } }), async () => ({}));
     await a.ready; a.setVisible(true); assert(a.listen()); receives({ type: 'ready' }); assert.equal(a.state.status, 'listening');
     audioEvents({ type: 'capture', data: 'AA==' }); assert.equal(sent[sent.length - 1].op, 'pcm');
     receives({ type: 'speech-end' }); assert.equal(a.state.status, 'thinking');

@@ -111,6 +111,7 @@ function createAudio(options, emit, dependencies) {
                 if (captureTail.length) buffer = Buffer.concat([captureTail, buffer]);
                 const length = buffer.length - buffer.length % 2;
                 captureTail = length < buffer.length ? Buffer.from(buffer.slice(length)) : Buffer.alloc(0);
+                if (length && !captureBytes) emit({ type: 'capture-ready' });
                 // Both IPC peers accept at most 64,000 base64 characters (48 kB PCM16).
                 for (let offset = 0; offset < length; offset += 48000) {
                     const part = buffer.slice(offset, Math.min(offset + 48000, length));
