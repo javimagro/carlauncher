@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.100 · Tarjetas, ajustes y guiado BMW
+
+En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.100**. Radio IP muestra hasta cinco emisoras y Noticias alinea el texto con la foto. Tiempo recoloca las condiciones y TV amplía las filas de canales. Los ajustes del asistente muestran cinco voces por página. Gasolineras, Cargadores y Servicios de carretera se controlan por separado. El guiado BMW recupera el trazado tras una exportación bloqueada o un informe parcial de llegada. Queda comprobar la corrección del trazado en el i4. Para volver atrás, instala la app y el motor 0.2.99. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.100)
+
 ## 0.2.99 · Tiempo y navegación
 
 En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.99**. Tiempo alterna horas y días desde una pestaña derecha y usa los iconos meteorológicos del cockpit con el mismo tamaño visible. La navegación recupera el seguimiento al cerrar un panel. El buscador y los recientes son un 10 % más estrechos. La llegada ocupa 62 píxeles de alto y los botones verticales conservan su tamaño. Para volver atrás, instala la app y el motor 0.2.98. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.99)
