@@ -6332,3 +6332,69 @@ sus posiciones anteriores. Pasaron 957 pruebas, incluida la
 regresión para un cruce cerca del borde, y la carga con
 Node 8.16.2. La legibilidad y el coste en el i4 siguen
 pendientes de comprobar.
+
+### Repetición integrada de la validación visual
+
+Se repitieron 14 escenas con la referencia histórica 3ab06c7
+y el candidato 56e82b9 usando la misma muestra BMW E19. Cada
+revisión se ejecutó con su lector de PC y las dos usaron
+Node 24.12.0. Coinciden los tres puntos de calibración de cada
+pareja a la precisión de las mediciones. La cámara se fija
+para comparar el dibujo. En 3ab06c7 el control manual de la
+interfaz limitaba el zoom a 18. El ensayo inyecta el encuadre de
+19,2 en ambas revisiones para comparar esa escena.
+
+Comparar-CapturasMapaCentral.js genera un HTML autónomo con
+las 28 capturas, metadatos de escena y tiempos. Comprueba los
+tamaños lógicos, la cobertura esperada y los tres anclajes con
+tolerancia de 0,01 píxeles. En el control negativo rechazó
+un desplazamiento de 0,05 píxeles. Se guardó la salida fuera
+del repositorio.
+
+```powershell
+node tools/map-runtime/Comparar-CapturasMapaCentral.js RUTA_CAPTURAS_REFERENCIA RUTA_CAPTURAS_CANDIDATO RUTA_ESCENAS_JSON RUTA_INFORME_HTML
+```
+
+| Escena | Qué se comprobó en la revisión integrada | Primer mapa en PC, referencia → candidato (ms) | p95 de preparación en PC, referencia → candidato (ms) |
+| --- | --- | ---: | ---: |
+| Puerto de Dénia | Costa, accesos, ferris y nombres | 579 → 688 | 10,33 → 4,72 |
+| Casco de Xàbia | Calles y rótulos de noche en perspectiva | 475 → 375 | 4,53 → 5,74 |
+| Fuente del Jarro | Zona de actividad y puntos de interés | 488 → 490 | 2,02 → 1,62 |
+| Sierra Espuña | Zona protegida, relieve visual y vías de montaña | 485 → 381 | 6,67 → 4,12 |
+| L’Albufera | Agua, costa y encuadre regional de noche | 454 → 560 | 31,08 → 5,81 |
+| Orriols | Calles a escala de barrio | 517 → 344 | 0,72 → 0,86 |
+| Ciutat Vella | Calles y plantas de edificios en el zoom 19,2 | 348 → 420 | 0,80 → 6,57 |
+| AP-7 en Ondara | Dos calzadas y signos a velocidad reproducida | 421 → 953 | 9,34 → 8,60 |
+| Enlace de Ondara con trazado | Trazado de nueve puntos BMW y panel de llegada | 343 → 446 | 1,56 → 3,95 |
+| Enlace de la V-30 | Ramales, cruces y entorno vial en perspectiva | 386 → 700 | 1,92 → 8,44 |
+
+Los tiempos incluyen las órdenes de la interfaz y del mapa en
+el PC. Excluyen el transporte, la composición y la presentación
+de la MGU. Ciutat Vella y la V-30 pasan de una cobertura de
+red ausente o parcial a mostrar más callejero. El mayor coste
+de ambas escenas requiere la comprobación en la unidad.
+El recorrido de Ondara reproduce geometría, sin obtener una
+ruta o un ETA desde el vehículo.
+
+Las cuatro escenas de Pedrezuela, Colmenar Viejo, Madrid y
+la A-1 conservan el mensaje «Mapa BMW no disponible en esta
+zona». Son controles de ausencia de cartografía de la muestra,
+no una medida de cobertura de la MGU.
+
+La comparación del marcador se hizo por separado del
+rediseño histórico. Sesenta rasterizaciones del marcador
+normal coinciden píxel a píxel con e3b65c8 (0.2.82).
+Sesenta rasterizaciones de la flecha gris durante la
+estimación coinciden con 7aac9e6 (0.2.85). Se cruzaron tres
+orientaciones, cinco rumbos, dos temas y dos posiciones,
+incluido el anclaje fraccionario. Con estas referencias
+reproducibles, el límite de zoom 19,2 y la escala próxima
+18,2 conservan sus valores. La comparación con el binario
+histórico 0.2.81 muestra el aspecto de esa revisión y usa
+un encuadre de ensayo común, con sus controles antiguos.
+
+Quedan por acreditar la comparación con BMW y Google Maps
+en Android Auto en una misma toma, la cobertura BMW del i4
+en las cuatro zonas de Madrid y las mediciones de estabilidad,
+rendimiento y presentación de la MGU. El trabajo se limita
+al mapa principal.

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · comparativa de la revisión integrada
+
+- Se repitieron 14 escenarios con el candidato 56e82b9 y la referencia histórica 3ab06c7. Las parejas coinciden en los tres puntos de calibración. El informe local contiene las 28 capturas, los tiempos de PC y los cuatro controles sin cobertura de la muestra. El marcador normal coincide píxel a píxel con 0.2.82 y la variante de posición estimada con la de 0.2.85. [Informe reproducible y alcance](MAP_RENDERING_QUALITY_TRACKER.md#repetición-integrada-de-la-validación-visual).
+
 ## Mapa principal · separación de rótulos junto al borde
 
 - En Dénia, el borde inferior recortaba las posiciones que despejaban un cruce de la calle Marqués de Campo. Cuando un nombre cubre el margen del cruce, se prueba una separación adicional de seis píxeles en el mismo lado de la vía. En la trayectoria de 180 poses quedaron libres los 21 márgenes que antes cubría el texto. Pasaron 957 pruebas. [Reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#separación-lateral-de-rótulos-en-un-cruce).
