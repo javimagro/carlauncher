@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · coste de preparar el callejero
+
+- El cotejo de las vías BMD con Routing indexaba todo el mapa de fondo. Ahora indexa solo la zona donde el detalle puede coincidir con una vía base. En la V‑30 pasó de 46.974 a 10.055 celdas y el p95 de preparación en el PC pasó de 148,95 a 90,39 ms con Node 8.16.2. Se conservaron los 2.096 tramos, los ocho cruces y los fotogramas de las tres escenas. Pasaron 954 pruebas. [Muestras y tiempos](MAP_RENDERING_QUALITY_TRACKER.md#índice-espacial-del-mapa-base-para-routing).
+
 ## Mapa principal · continuidad del callejero al desplazar la vista
 
 - Al cruzar a otra ventana, el límite de cuatro celdas de Routing podía dejar fuera una que seguía visible. El auxiliar reutiliza hasta dos celdas completas de la caché en la ventana actual. En reproducciones de Xàbia, Orriols y la V‑30 volvieron los tramos de la tesela que seguía en pantalla. El límite de lecturas nuevas se conserva. Pasaron 954 pruebas y se verificó la comunicación con el auxiliar Node 8.16.2. [Reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-callejero-al-desplazar-la-vista).

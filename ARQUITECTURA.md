@@ -413,6 +413,10 @@ caché. Añade hasta dos celdas completas del área visible. Las celdas
 primarias conservan su prioridad y comparten el límite total de
 10.000 vértices del suplemento. Se conserva el tope de 46.000
 vértices de caché y de trabajo adicional por selección.
+Para cotejar duplicados, el auxiliar indexa los segmentos BMD dentro
+de la envolvente del suplemento y las celdas vecinas necesarias.
+Conserva el muestreo, la distancia, la orientación y la comprobación
+de estructura del cotejo exacto.
 Si llega una respuesta parcial para la misma secuencia ordenada de
 teselas, la vista mantiene el callejero y los cruces ya confirmados.
 El orden forma parte de la selección porque el auxiliar lee hasta

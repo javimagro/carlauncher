@@ -278,6 +278,20 @@ const parallelCosineSquared = Math.pow(Math.cos(18 * Math.PI / 180), 2);
 function uncoveredRoads(bmd, routing, latitude) {
     if (!bmd.length || !routing.length) return routing;
     const longitudeScale = metresPerDegree * Math.cos(latitude * Math.PI / 180);
+    let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+    for (const road of routing) for (const point of road.points) {
+        west = Math.min(west, point.longitude);
+        east = Math.max(east, point.longitude);
+        south = Math.min(south, point.latitude);
+        north = Math.max(north, point.latitude);
+    }
+    // A sample stays inside the bounds of its road. Pad before rounding
+    // and keep the neighbouring cells searched by present().
+    const rounding = 1e-6;
+    const minX = (Math.floor((west * longitudeScale - rounding) / cellSize) - 1) * cellSize;
+    const maxX = (Math.floor((east * longitudeScale + rounding) / cellSize) + 2) * cellSize;
+    const minY = (Math.floor((south * metresPerDegree - rounding) / cellSize) - 1) * cellSize;
+    const maxY = (Math.floor((north * metresPerDegree + rounding) / cellSize) + 2) * cellSize;
     const cells = new Map();
     const segments = (road, visit) => {
         let previous = road.points[0];
@@ -297,13 +311,17 @@ function uncoveredRoads(bmd, routing, latitude) {
         if (road.kind === 'rail' || road.kind === 'watercourse' || road.kind === 'canalLine' ||
             road.kind === 'road' || road.kind === 'ferry') continue;
         segments(road, (x, y, dx, dy, length2) => {
-            const segment = { x, y, dx, dy, length2, structure: road.structure };
+            const endX = x + dx, endY = y + dy;
+            if (Math.max(x, endX) < minX - rounding || Math.min(x, endX) >= maxX + rounding ||
+                Math.max(y, endY) < minY - rounding || Math.min(y, endY) >= maxY + rounding) return false;
             const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / cellSize);
             if (steps > 512) return false;
+            const segment = { x, y, dx, dy, length2, structure: road.structure };
             let last;
             for (let i = 0; i <= steps; i++) {
-                const key = cellKey(Math.floor((x + dx * i / steps) / cellSize),
-                    Math.floor((y + dy * i / steps) / cellSize));
+                const baseX = x + dx * i / steps, baseY = y + dy * i / steps;
+                if (baseX < minX || baseX >= maxX || baseY < minY || baseY >= maxY) continue;
+                const key = cellKey(Math.floor(baseX / cellSize), Math.floor(baseY / cellSize));
                 if (key === last) continue;
                 let values = cells.get(key);
                 if (!values) { values = []; cells.set(key, values); }

@@ -6199,3 +6199,37 @@ coste y la cadencia visible en la MGU.
 
 Pasaron 954 pruebas del emulador y se verificó sintaxis y carga
 de los módulos instalados con Node 8.16.2.
+
+### Índice espacial del mapa base para Routing
+
+El perfil del auxiliar en la V‑30 concentró la preparación en el
+cotejo de vías BMD con Routing. La ventana BMD puede ser bastante
+más grande que la región cubierta por las teselas de detalle. El
+índice se limita a la envolvente de los puntos Routing redondeada
+a celdas de 32 m más las celdas vecinas de consulta. Conserva el
+muestreo de segmentos y los límites de distancia, orientación
+y estructura. Las vías se envían en el mismo orden y con el
+mismo presupuesto.
+
+La regresión cubre vías paralelas a ambos lados de un borde y
+tramos diagonales próximos a una esquina. También se compararon
+2.000 tramos generados, con ambos sentidos, cinco latitudes y
+distintos desplazamientos, contra la revisión 9bcceda en Node 8.16.2.
+
+La medición alternó 30 muestras por implementación después de 12
+de calentamiento con Node 8.16.2 en el PC. Cada par usó las mismas
+teselas y conservó el detalle de la vista anterior. Los tiempos se
+refieren al empaquetado del suplemento. Excluyen las lecturas,
+el envío IPC, la composición y la presentación en la unidad.
+
+| Escena | Celdas del índice antes → ahora | Referencias antes → ahora | p50 (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Xàbia | 24.613 → 2.989 | 43.813 → 6.086 | 25,88 → 17,24 | 44,26 → 34,81 |
+| Orriols | 13.509 → 9.243 | 27.599 → 18.862 | 34,84 → 35,42 | 55,41 → 57,71 |
+| V‑30 | 46.974 → 10.055 | 98.292 → 21.300 | 82,65 → 57,08 | 148,95 → 90,39 |
+
+Los registros suplementarios, los cruces, las órdenes de dibujo y
+todos los píxeles coincidieron en seis capturas. La V‑30 mantuvo
+2.096 tramos y ocho cruces. Se verificaron los módulos con Node 8.16.2
+y pasaron 954 pruebas del emulador. La cadencia, la carga del auxiliar
+y el uso de memoria en la MGU siguen pendientes de medición física.

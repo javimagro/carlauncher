@@ -298,4 +298,15 @@ test('supplements streets absent from BMD and preserves parallel roads and diffe
     const bridge = route(10, 0, 30, 0, 'bridge');
     assert.deepEqual(uncoveredRoads(existing, [same, parallel, cross, bridge], midpoint),
         [parallel, cross, bridge]);
+
+    // Points on either side of an index edge are still compared by their actual distance.
+    const vertical = route(-32.8, -80, -32.8, 80);
+    const acrossCell = route(-31.1, 55, -31.1, -65);
+    const outsideTolerance = route(-30.5, 55, -30.5, -65);
+    assert.deepEqual(uncoveredRoads([vertical], [acrossCell, outsideTolerance], midpoint), [outsideTolerance]);
+
+    const diagonal = route(-80, -80, 80, 80);
+    const acrossCorner = route(70, 72.8, -70, -67.2);
+    const outsideCorner = route(70, 73.3, -70, -66.7);
+    assert.deepEqual(uncoveredRoads([diagonal], [acrossCorner, outsideCorner], midpoint), [outsideCorner]);
 });
