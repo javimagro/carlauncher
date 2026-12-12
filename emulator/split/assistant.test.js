@@ -157,6 +157,53 @@ test('Gemini interim transcription keeps one interrupted conversation open until
     assert.equal(assistant.state.status, 'idle');
 });
 
+test('a failed voice output preserves microphone and text, then the next turn can play again', async t => {
+    const config = createConfig();
+    await config.update({ key: fakeKey });
+    let receive, microphone, shutdowns = 0, resets = 0;
+    const commands = [], playback = [];
+    const assistant = createAssistant({ config, assistantAudio: { capture: {}, playback: {} },
+        assistantConnect(credentials, emit) {
+            receive = emit;
+            return { send(message) { commands.push(message.op); }, close() { shutdowns++; } };
+        }, assistantAudioFactory(options, emit) {
+            microphone = emit;
+            return { listen() { emit({ type: 'capture-ready' }); }, pcm(data) { playback.push(data); },
+                finish() {}, interrupt() {}, resetOutput() { resets++; }, close() {} };
+        }
+    }, () => {});
+    t.after(() => assistant.close());
+    await assistant.ready;
+    assistant.setVisible(true);
+    assert(assistant.toggleVoice());
+    receive({ type: 'ready' });
+    receive({ type: 'speech-end' });
+    receive({ type: 'audio', data: 'AAAA' });
+    microphone({ type: 'audio-status', failed: true, message: 'Salida de voz no disponible' });
+    receive({ type: 'audio', data: 'AQEB' });
+    receive({ type: 'text', text: 'Primera respuesta' });
+    microphone({ type: 'capture', data: 'AAAA' });
+    assert.equal(shutdowns, 0);
+    assert.deepEqual(commands, ['listen', 'pcm']);
+    assert.deepEqual(playback, ['AAAA']);
+    assert.equal(assistant.state.answer, 'Primera respuesta');
+    assert.match(assistant.state.message, /salida de voz/i);
+    receive({ type: 'turn' });
+    assert.equal(resets, 1);
+    assert.equal(assistant.state.indicator, 'listening');
+    receive({ type: 'speech-end' });
+    receive({ type: 'audio', data: 'AgIC' });
+    assert.deepEqual(playback, ['AAAA', 'AgIC']);
+    receive({ type: 'speech-start' });
+    microphone({ type: 'audio-status', failed: true, message: 'Salida de voz no disponible' });
+    assert.equal(shutdowns, 0, 'a late playback failure during the interruption keeps the microphone active');
+    assert.equal(resets, 2);
+    assert.match(assistant.state.message, /salida de voz/i);
+    microphone({ type: 'capture-end', samples: 480 });
+    assert.equal(shutdowns, 1);
+    assert.match(assistant.state.message, /micrófono/i);
+});
+
 test('a new conversation waits for microphone release and a call cancels the pending capture', async t => {
     const config = createConfig();
     await config.update({ key: fakeKey });
@@ -860,6 +907,37 @@ test('closing audio reaps a converter and microphone that ignore graceful termin
     await until(() => peers.every((p) => p.exitCode !== null));
     assert.equal(peers.length, 2); assert(peers.every((p) => p.signals.includes('SIGKILL')));
     assert(!events.some((e) => e.type === 'capture-end'));
+});
+
+test('resetting the voice output after an error reopens its converter without replacing the microphone', t => {
+    const { EventEmitter } = require('node:events'), { PassThrough } = require('node:stream');
+    const { createAudio } = require('../../native/javi-carlab/assistant-audio');
+    const peers = [], events = [];
+    function spawn(command) {
+        const peer = Object.assign(new EventEmitter(), { command, exitCode: null,
+            stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+        peer.kill = () => { peer.exitCode = 0; setImmediate(() => peer.emit('close', 0)); };
+        peers.push(peer);
+        return peer;
+    }
+    const audio = createAudio({ ffmpeg: 'converter', playback: { command: 'output', args: [] },
+        capture: { command: 'capture', args: [] } }, event => events.push(event), { spawn });
+    t.after(() => audio.close());
+    audio.listen();
+    peers[0].stdout.write(Buffer.alloc(480));
+    audio.pcm('AAAA');
+    peers[1].emit('error', new Error('test output failure'));
+    assert(events.some(event => event.type === 'audio-status' && event.failed));
+    audio.pcm('AQEB');
+    assert.deepEqual(peers.map(peer => peer.command), ['capture', 'converter']);
+    peers[0].stdout.write(Buffer.alloc(480));
+    assert.equal(events.filter(event => event.type === 'capture').length, 2);
+    audio.resetOutput();
+    audio.pcm('AgIC');
+    assert.deepEqual(peers.map(peer => peer.command), ['capture', 'converter', 'converter']);
+    assert.deepEqual(peers[2].stdin.read(), Buffer.from('AgIC', 'base64'));
+    assert.equal(peers[0].exitCode, null);
+    assert(!events.some(event => event.type === 'capture-end'));
 });
 
 test('assistant waits for BMW media focus before opening PCM and releases it when stopped', async () => {

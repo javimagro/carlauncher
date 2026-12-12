@@ -15,6 +15,7 @@ const errors = { AUTH: 'API key rechazada o sin permiso para el modelo. Revísal
     PROTOCOL: 'El proveedor ha devuelto una respuesta incompatible.',
     NO_CAPTURE: 'El micrófono del coche no está disponible para BMWLauncher.',
     AUDIO_OUTPUT: 'Salida de voz no disponible en este entorno.',
+    AUDIO_WORKER: 'Se ha cerrado el audio del asistente. Vuelve a pulsar para reintentar.',
     SETUP_TIMEOUT: 'El asistente no ha respondido. Comprueba la conexión.', NETWORK: 'Sin conexión para el asistente.',
     NETWORK_OR_AUTH: 'No se pudo conectar. Revisa internet y la API key.', CONFIG: 'Configura primero la API key.',
     DISCONNECTED: 'La conexión del asistente se ha cerrado.', IDLE_TIMEOUT: 'Sesión cerrada por inactividad.',
@@ -57,6 +58,11 @@ function createAssistant(options, execute, invalidate) {
         state.busy = voiceSession;
         if (voiceSession) waitForSpeech();
     }
+    function resetFailedPlayback() {
+        if (!outputFailed || !audio) return;
+        audio.resetOutput();
+        outputFailed = false;
+    }
     function checkSilence() {
         if (!voiceSession || state.status !== 'listening') return;
         const remaining = 10000 - (now() - speechAt);
@@ -76,6 +82,7 @@ function createAssistant(options, execute, invalidate) {
     }
     function interruptSpeech() {
         requests.clear();
+        resetFailedPlayback();
         if (audio && outputPending) {
             const id = ++interruptionId;
             if (outputItem) interruptedItems.set(id, outputItem);
@@ -100,7 +107,7 @@ function createAssistant(options, execute, invalidate) {
             retryAt[state.config.provider] = now() + delay;
         }
         const provider = state.config.provider === 'gemini' ? 'Gemini' : 'OpenAI';
-        const localAudio = ['NO_CAPTURE', 'AUDIO_OUTPUT', 'MICROPHONE'].includes(code);
+        const localAudio = ['NO_CAPTURE', 'AUDIO_OUTPUT', 'AUDIO_WORKER', 'MICROPHONE'].includes(code);
         const http = /^HTTP_(\d{3})$/.exec(code || '');
         state.status = 'error';
         const severity = localAudio || ['CONFIG', 'NETWORK', 'SETUP_TIMEOUT', 'DISCONNECTED', 'IDLE_TIMEOUT'].includes(code)
@@ -166,6 +173,7 @@ function createAssistant(options, execute, invalidate) {
         else if (event.type === 'input') state.input = ((state.input === 'Petición por voz' ? '' : state.input) + event.text).slice(-1000);
         else if (event.type === 'turn') {
             clearTimeout(turnTimer);
+            if (voiceSession) resetFailedPlayback();
             state.busy = outputPending || voiceSession;
             state.status = 'ready';
             if (outputPending) {
@@ -242,12 +250,15 @@ function createAssistant(options, execute, invalidate) {
                 return;
             } else if (event.type === 'audio-error' || event.type === 'audio-status' && event.failed) {
                 state.audio = '';
-                if (voiceSession && (!providerListening || state.status === 'listening')) { fail('MICROPHONE'); return; }
+                if (event.type === 'audio-error' && voiceSession) { fail('AUDIO_WORKER'); return; }
                 outputFailed = true;
-                stopAudio();
+                const nextTurn = state.status === 'ready' || state.status === 'listening';
+                if (!voiceSession) stopAudio();
                 finishOutput();
-                if (voiceSession) fail('AUDIO_OUTPUT');
-                else inform(event.message, 'warning');
+                if (voiceSession && nextTurn) resetFailedPlayback();
+                else if (voiceSession) state.indicator = 'processing';
+                inform(event.message || errors.AUDIO_OUTPUT, 'warning');
+                return;
             } else if (event.type === 'audio-status') {
                 state.audio = event.message;
                 if (event.finished && outputPending && event.id === drainId) finishOutput();

@@ -18,7 +18,7 @@ function createAudio(options, emit, dependencies) {
         force.unref(); peer.once('close', () => clearTimeout(force));
     }
     function stopOutput() {
-        clearInterval(timer); timer = null; chunks = []; bytes = 0;
+        clearInterval(timer); timer = null; chunks = []; bytes = inputQueued = 0;
         const output = sink; sink = null;
         const old = converter; converter = null;
         if (output) output.close();
@@ -80,6 +80,7 @@ function createAudio(options, emit, dependencies) {
     }
     return {
         finish(id) { if (converter && !finishing) { drainId = id; finishing = true; converter.stdin.end(); } },
+        resetOutput() { failed = false; },
         interrupt(id) {
             const report = sink && sink.deviceClock();
             const playedMs = report ? Math.max(0, Math.floor(report.time)) : 0;
@@ -92,7 +93,9 @@ function createAudio(options, emit, dependencies) {
             if (!converter) return;
             const pcm = Buffer.from(data, 'base64');
             if (inputQueued + pcm.length > 384000) { outputError(); return; }
-            inputQueued += pcm.length; converter.stdin.write(pcm, () => { inputQueued -= pcm.length; });
+            const process = converter;
+            inputQueued += pcm.length;
+            process.stdin.write(pcm, () => { if (converter === process) inputQueued -= pcm.length; });
         },
         listen() {
             if (stopped) return;
@@ -148,6 +151,7 @@ function isolatedAudio(options, emit) {
     }
     send({ op: 'start', options });
     return { close, finish(id) { send({ op: 'finish', id }); }, interrupt(id) { send({ op: 'interrupt', id }); },
+        resetOutput() { send({ op: 'reset-output' }); },
         pcm(data) { send({ op: 'pcm', data }); }, listen() { send({ op: 'listen' }); } };
 }
 if (require.main === module) {
@@ -170,6 +174,7 @@ if (require.main === module) {
         else if (audio && m.op === 'pcm') audio.pcm(m.data);
         else if (audio && m.op === 'listen') audio.listen();
         else if (audio && m.op === 'finish') audio.finish(m.id);
+        else if (audio && m.op === 'reset-output') audio.resetOutput();
         else if (audio && m.op === 'interrupt') audio.interrupt(m.id);
     });
     process.on('disconnect', shutdown);

@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Fallo de salida durante una conversación
+
+- Al fallar el conversor o la salida PCM, el asistente cerraba también el micrófono y el WebSocket. Un fallo tardío durante una interrupción podía aparecer como un error del micrófono.
+- El cliente conserva la captura y la respuesta escrita cuando falla la reproducción. Descarta los fragmentos de audio de esa respuesta y permite abrir de nuevo la salida para el siguiente turno. Un fallo de captura conserva su propio mensaje. Las pruebas simulan la pérdida del conversor, comprueban que se reutiliza el micrófono y verifican que el siguiente turno vuelve a admitir PCM. Queda probar la salida y la captura físicas en el i4.
+
 ## 2026-12-12 · Voz detectada entre la interrupción de Gemini y el evento de actividad
 
 - La secuencia simulada con `interrupted` y transcripción provisional, sin `ACTIVITY_START`, cerraba la escucha al cumplirse diez segundos a pesar de que Gemini seguía transcribiendo la voz del usuario.
