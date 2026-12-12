@@ -181,7 +181,8 @@ function serve(socketPath, config, launch = spawn, report = () => {}, record) {
             if (sink && sink.isReady() && sink.canWrite()) {
                 if (readyAt === undefined) readyAt = clock();
                 if (recoveryAttempts && clock() - readyAt >= 5000) recoveryAttempts = 0;
-                const frame = mix.render();
+                const tv = peers.get('tv');
+                const frame = mix.render(clock(), tv && tv.drain);
                 if (frame) {
                     const { media, mediaFrames, foreground, voiceFrames } = mix.snapshot();
                     if (record) paddedFrames += block / 4 - Math.max(mediaFrames, voiceFrames);

@@ -6,6 +6,8 @@ const frameBytes = 4;
 const block = 3840; // 20 ms of PCM16LE stereo at 48 kHz.
 const outputGain = 1.30;
 const radarGain = 1.25, radarProgrammeGain = 0.125;
+// TDT refills its PCM outlet every 50 ms. Give a partial block one refill.
+const partialTvWait = 60;
 const peak = 32767, knee = 24576;
 const peakSlope = (peak - knee) / (peak * outputGain - knee);
 const limit = { radio: 8 * block, tv: 8 * block, assistant: 45 * block, radar: 12 * block };
@@ -51,17 +53,23 @@ function createMix() {
         buffers.set(name, Buffer.alloc(block));
     }
     let policy = { output: false, media: 0, assistant: false, radar: false };
-    let gain = 0, snapshot = {};
+    let gain = 0, snapshot = {}, partialTvAt;
     function allowed(name) {
         if (name === 'radar' || name === 'assistant') return policy.output && policy[name];
         return policy.output && policy.media > 0 && name === policy.programme;
     }
-    function render() {
+    function render(now, drainingTv) {
         if (!policy.output) return null;
         const voice = queues.get('assistant'), radar = queues.get('radar');
         const foreground = voice.size() >= frameBytes && allowed('assistant') ? 'assistant' :
             radar.size() >= frameBytes && allowed('radar') ? 'radar' : null;
         const media = policy.programme;
+        const tvBytes = media === 'tv' ? queues.get(media).size() : 0;
+        if (!foreground && !drainingTv && tvBytes > 0 && tvBytes < block && Number.isFinite(now)) {
+            if (partialTvAt === undefined) partialTvAt = now;
+            if (now - partialTvAt < partialTvWait) return null;
+        }
+        partialTvAt = undefined;
         const mediaBuffer = buffers.get(media), foregroundBuffer = buffers.get(foreground);
         const mediaBytes = media && allowed(media) ? queues.get(media).take(mediaBuffer) : 0;
         const voiceBytes = foreground ? queues.get(foreground).take(foregroundBuffer) : 0;
@@ -91,12 +99,13 @@ function createMix() {
     }
     return {
         update(state) {
+            if (state.programme !== policy.programme || !state.output || !state.media) partialTvAt = undefined;
             policy = state;
             for (const [name, queue] of queues) if (!allowed(name)) queue.clear();
             if (!policy.output || policy.media === 0) gain = 0;
         },
         push(name, chunk) { return !allowed(name) || queues.get(name).push(chunk); },
-        remove(name) { queues.get(name).clear(); },
+        remove(name) { queues.get(name).clear(); if (name === 'tv') partialTvAt = undefined; },
         size(name) { return queues.get(name).size(); },
         render,
         snapshot: () => snapshot
