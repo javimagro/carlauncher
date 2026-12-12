@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Cesión de audio a Android Auto
+
+- La selección de la vista Android Auto suspendía radar, pero la sesión seguía publicando el nivel normal de Radio IP o TDT aunque AudioManager anunciase una ruta `AndroidAutoMedia` activa. El mezclador podía conservar el foco de medios de la aplicación.
+- El OAP transmite el estado de esa ruta junto con las rutas de voz. Mientras Android Auto está seleccionado, una conexión multimedia activa silencia la salida propia y libera su foco. La selección de Radio IP recupera la vista BMW. Las regresiones cubren la transición, la pérdida de confirmación, el cierre de Android Auto y la selección desde MEDIA mientras iDrive aún comunica la ruta anterior. Falta probar que el firmware anuncia la transición a tiempo en el i4.
+
 ## 2026-12-12 · Reapertura única de una salida PCM lenta
 
 - La traza del i4 separa la apertura de Radio de 36.004 tramas aceptadas/s y la limpia de 47.999. En la primera se mantuvo el búfer lleno y se reprodujo el corte. Otra prueba física observó unas 98 esperas de escritura por segundo durante las aperturas lentas. Una llamada y algunos cambios de fuente devolvieron el sonido limpio al renovar la ruta.

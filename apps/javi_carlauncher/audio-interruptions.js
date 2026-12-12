@@ -9,6 +9,7 @@ const outputs = new Set(['SpeechNavigationTTSSource', 'Navigation', 'ITS_Navi_Ge
     'ITS_Navi_Prioritized', 'CarplayNavigation']);
 const projectionGuidance = new Set(['AndroidAutoGuidance']);
 const projectionVoice = new Set(['AndroidAutoVoice']);
+const projectionMedia = new Set(['AndroidAutoMedia']);
 const sampleSources = new Set(['OAPGenericMedia']);
 const radioTypes = new Set([1, 2, 4, 'TUNER_FM', 'TUNER_PRESETS', 'TUNER_RADIO']);
 const connecting = new Set([1, 2, 3, 'CS_CONNECTING', 'CS_CONNECTED', 'CS_DISCONNECTING']);
@@ -43,7 +44,7 @@ function navigationState(list, ids) {
 
 function observeInterruptions(builders, emit) {
     const clock = Date.now, expiry = 3000, readTimeout = 3000;
-    let closed = false, navIds, projectedGuidanceIds, projectedVoiceIds, sampleIds;
+    let closed = false, navIds, projectedGuidanceIds, projectedVoiceIds, projectedMediaIds, sampleIds;
     let sourceTypes, sourcesAt = -Infinity;
     const states = { call: { at: 0, value: null }, navigation: { at: 0, value: null },
         radio: { at: 0, value: null } };
@@ -59,7 +60,8 @@ function observeInterruptions(builders, emit) {
         const speech = recent('navigation');
         const report = { state: 'interruptions', call: recent('call'),
             navigation: speech ? speech.navigation : null,
-            projectionSpeech: speech ? speech.projectionSpeech : null };
+            projectionSpeech: speech ? speech.projectionSpeech : null,
+            projectionMedia: speech ? speech.projectionMedia : null };
         const radio = recent('radio');
         if (typeof radio === 'boolean') {
             report.builtinRadio = radio;
@@ -82,7 +84,7 @@ function observeInterruptions(builders, emit) {
         if (closed) { await dispose(); return; }
         if (key === 'navigation') {
             namesAt = -Infinity;
-            navIds = projectedGuidanceIds = projectedVoiceIds = sampleIds = null;
+            navIds = projectedGuidanceIds = projectedVoiceIds = projectedMediaIds = sampleIds = null;
         } else if (key === 'radio') {
             sourceTypes = null;
             sourcesAt = -Infinity;
@@ -146,13 +148,14 @@ function observeInterruptions(builders, emit) {
     let namesAt = -Infinity;
     function navigation(proxy, active) {
         const now = clock();
-        const discover = now - namesAt > (navIds && projectedGuidanceIds ? 30000 : 4000) ?
+        const discover = now - namesAt > (navIds && projectedGuidanceIds && projectedMediaIds ? 30000 : 4000) ?
             proxy.getListMainSources({}).then(result => {
                 if (!active()) return;
                 namesAt = now;
                 navIds = navigationSources(result);
                 projectedGuidanceIds = navigationSources(result, projectionGuidance);
                 projectedVoiceIds = navigationSources(result, projectionVoice);
+                projectedMediaIds = navigationSources(result, projectionMedia);
                 sampleIds = navigationSources(result, sampleSources);
             }) :
             Promise.resolve();
@@ -166,7 +169,8 @@ function observeInterruptions(builders, emit) {
         }
         const sampleRoute = sampleIds && Array.isArray(list) && list.every(row => row && Number.isInteger(row.sourceID))
             ? list.some(row => sampleIds.has(row.sourceID)) : null;
-        return { navigation: navigationState(list, navIds), projectionSpeech, sampleRoute };
+        return { navigation: navigationState(list, navIds), projectionSpeech,
+            projectionMedia: navigationState(list, projectedMediaIds), sampleRoute };
     }
     async function readSource(proxy, active) {
         const id = await proxy.activeSourceId.getValue();

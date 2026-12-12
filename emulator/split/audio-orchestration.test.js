@@ -1552,7 +1552,8 @@ test('native read-only observer derives calls and selected navigation sources, a
         assert(Number.isFinite(sampleRouteAt));
         assert.equal(builtinRadio, false);
         assert(Number.isFinite(builtinRadioAt));
-        assert.deepEqual(first, { state: 'interruptions', call: true, navigation: true, projectionSpeech: false, sampleRoute: false });
+        assert.deepEqual(first, { state: 'interruptions', call: true, navigation: true, projectionSpeech: false,
+            projectionMedia: false, sampleRoute: false });
         subscriptions.call('DISCONNECTED');
         const media = { sourceID: 273, connectionState: 2 };
         subscriptions.nav([media]);
@@ -1560,7 +1561,8 @@ test('native read-only observer derives calls and selected navigation sources, a
         assert(mediaAt >= sampleRouteAt);
         assert.equal(other, false);
         assert(otherAt <= mediaAt);
-        assert.deepEqual(next, { state: 'interruptions', call: false, navigation: false, projectionSpeech: false, sampleRoute: false });
+        assert.deepEqual(next, { state: 'interruptions', call: false, navigation: false, projectionSpeech: false,
+            projectionMedia: true, sampleRoute: false });
         subscriptions.nav([media, { sourceID: 1046, connectionState: 'CS_DISCONNECTING' }]);
         assert.equal(messages.at(-1).sampleRoute, true);
         subscriptions.nav([media]);
@@ -1824,8 +1826,9 @@ test('iDrive radio selection starts Radio IP only on the confirmed launcher laye
     const { layout } = require('../../native/javi-carlab/aa-view');
     const gpu = Object.assign(new EventEmitter(), { place() {}, claim() {}, frame() {}, show() {}, close() {} });
     const stations = [], projection = [];
+    const policy = createAudioPolicy(() => {});
     const session = createSession(gpu, { fixture: { news: [] }, area: () => ({ scale: 1 }),
-        audioPolicy: createAudioPolicy(() => {}),
+        audioPolicy: policy,
         aa: {
             ready() {}, frame() {}, status: () => ({ state: 'waiting-connection' }),
             setVisible(value) { projection.push(value); }, close() {}
@@ -1835,7 +1838,7 @@ test('iDrive radio selection starts Radio IP only on the confirmed launcher laye
     });
     t.after(() => session.close());
     const source = (builtinRadio, builtinRadioAt = Date.now()) => session.audioInterruptions({
-        call: false, navigation: false, builtinRadio, builtinRadioAt
+        call: false, navigation: false, projectionMedia: true, builtinRadio, builtinRadioAt
     });
     const tap = box => {
         for (const phase of ['down', 'up']) gpu.emit('touch', phase, box.x + box.w / 2, box.y + box.h / 2);
@@ -1848,6 +1851,7 @@ test('iDrive radio selection starts Radio IP only on the confirmed launcher laye
     gpu.emit('state', { onScreen: true });
     t.mock.timers.tick(100);
     assert.deepEqual(projection, [true]);
+    assert.equal(policy.snapshot().output, false, 'the active native media route owns the audio in Android Auto');
     source(true);
     assert.deepEqual(stations, [], 'a source selected before the layer was confirmed stays native');
 
@@ -1860,6 +1864,7 @@ test('iDrive radio selection starts Radio IP only on the confirmed launcher laye
     assert.deepEqual(projection, [true], 'an older Hmi8 read does not claim the source');
     session.confirmNativeRadio(Date.now());
     assert.deepEqual(projection, [true, false]);
+    assert.equal(policy.snapshot().media, 1, 'the tuner selection retakes audio even while the old media route is still reported');
     source(true);
     assert.deepEqual(stations, ['saved'], 'a new tuner selection retakes audio once');
 
@@ -1884,7 +1889,7 @@ test('iDrive radio selection starts Radio IP only on the confirmed launcher laye
     assert.deepEqual(stations, ['saved', 'saved', 'saved']);
 });
 
-test('selecting Android Auto silences queued radar before drawing the next frame', async t => {
+test('Android Auto suspends queued radar and yields the media focus only while projection audio is active', async t => {
     const { layout } = require('../../native/javi-carlab/aa-view');
     const ui = await launcherAudio(t);
     ui.confirm();
@@ -1897,8 +1902,16 @@ test('selecting Android Auto silences queued radar before drawing the next frame
     tap(layout.aa);
     assert.equal(ui.policy.snapshot().radar, false);
     assert.equal(ui.policy.snapshot().media, 1);
+    ui.session.audioInterruptions({ navigation: false, projectionSpeech: false, projectionMedia: true });
+    assert.equal(ui.policy.snapshot().output, false, 'Android Auto media takes priority over Radio IP and TDT');
+    ui.session.audioInterruptions({ navigation: false, projectionSpeech: false });
+    assert.equal(ui.policy.snapshot().output, false, 'a lost observation does not reclaim the audio');
+    ui.session.audioInterruptions({ navigation: false, projectionSpeech: false, projectionMedia: false });
+    assert.equal(ui.policy.snapshot().media, 1, 'direct media resumes when BMW confirms the end of projected audio');
+    ui.session.audioInterruptions({ navigation: false, projectionSpeech: false, projectionMedia: true });
     tap(layout.settings);
-    tap(layout.bmw);
+    tap(layout.radio);
+    assert.equal(ui.policy.snapshot().media, 1, 'an explicit return to Radio IP leaves the projection');
     assert.equal(ui.policy.snapshot().radar, true);
 });
 

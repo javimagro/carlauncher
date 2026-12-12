@@ -122,22 +122,23 @@ module.exports = function createSession(gpu, options) {
         if (options.audioPolicy) updateAudio(Date.now());
     });
     navigationUi.assistant = assistant;
-    let nativeCall = false, nativeSpeechAt, builtinRadio, pendingNativeRadio;
-    let nativeSpeech = { navigation: null, projectionSpeech: null };
+    let nativeCall = false, nativeRoutesAt, builtinRadio, pendingNativeRadio;
+    let nativeRoutes = { navigation: null, projectionSpeech: null, projectionMedia: null };
     const sampleAudio = options.tdtPlayback && options.tdtPlayback.nativeAudio;
-    function rememberSpeech(value, now) {
+    function rememberRoutes(value, now) {
         function observed(next, previous) {
             if (typeof next === 'boolean') return next;
             return previous === true ? true : null;
         }
-        nativeSpeech = {
-            navigation: observed(value && value.navigation, nativeSpeech.navigation),
-            projectionSpeech: observed(value && value.projectionSpeech, nativeSpeech.projectionSpeech)
+        nativeRoutes = {
+            navigation: observed(value && value.navigation, nativeRoutes.navigation),
+            projectionSpeech: observed(value && value.projectionSpeech, nativeRoutes.projectionSpeech),
+            projectionMedia: observed(value && value.projectionMedia, nativeRoutes.projectionMedia)
         };
-        nativeSpeechAt = value ? now : undefined;
+        nativeRoutesAt = value ? now : undefined;
     }
-    function speechExpired(now) {
-        return nativeSpeechAt !== undefined && (now < nativeSpeechAt || now - nativeSpeechAt > 2500);
+    function routesExpired(now) {
+        return nativeRoutesAt !== undefined && (now < nativeRoutesAt || now - nativeRoutesAt > 2500);
     }
     function publishAudio(state, now = Date.now()) {
         const policy = options.audioPolicy.update(state);
@@ -146,19 +147,22 @@ module.exports = function createSession(gpu, options) {
     }
     function updateAudio(now) {
         if (!options.audioPolicy) return null;
-        if (speechExpired(now)) rememberSpeech(null);
+        if (routesExpired(now)) rememberRoutes(null);
         const currentCall = cockpitInCall || nativeCall;
-        const voicing = nativeSpeech.navigation === true || nativeSpeech.projectionSpeech === true;
-        assistant.setAudioBlocked(currentCall || voicing);
+        const voicing = nativeRoutes.navigation === true || nativeRoutes.projectionSpeech === true;
+        const projected = aa.state.source === 'aa';
+        const interrupted = currentCall || voicing || (projected && nativeRoutes.projectionMedia === true);
+        assistant.setAudioBlocked(interrupted);
         const assistantActive = !!assistant.state.indicator || assistant.state.busy;
-        if ((currentCall || voicing || assistantActive) && tdt.nativeSamplePlaying()) tdt.back();
+        if ((interrupted || assistantActive) && tdt.nativeSamplePlaying()) tdt.back();
         return publishAudio({
             visible: shown && onScreen && confirmedOnScreen,
             programme,
             callOverlay: cockpitInCall, call: nativeCall,
-            navigation: nativeSpeech.navigation, projectionSpeech: nativeSpeech.projectionSpeech,
+            navigation: nativeRoutes.navigation, projectionSpeech: nativeRoutes.projectionSpeech,
+            projectionMedia: nativeRoutes.projectionMedia,
             guiding: !!data.navigation && data.navigation.state === 'active',
-            projected: aa.state.source === 'aa', assistant: assistantActive,
+            projected, assistant: assistantActive,
             nativeSample: tdt.nativeSamplePlaying() || !!(sampleAudio && sampleAudio.engaged())
         }, now);
     }
@@ -529,7 +533,7 @@ module.exports = function createSession(gpu, options) {
             if (following && !data.toast) notify(following.message, following.severity, now);
             dirty = true;
         }
-        if (options.audioPolicy && speechExpired(now)) updateAudio(now);
+        if (options.audioPolicy && routesExpired(now)) updateAudio(now);
         const radioCard = cards[1], radioX = viewport.x + radioCard.x - panel.position();
         const tdtSelected = cards[panel.state.selected].id === 'tdtworld';
         radio.update(now, radioX < viewport.x + viewport.w && radioX + radioCard.w > viewport.x, confirmedOnScreen);
@@ -598,7 +602,7 @@ module.exports = function createSession(gpu, options) {
             // Only a confirmed telephone state can end an active call.
             if (value && typeof value.call === 'boolean') nativeCall = value.call;
             const now = Date.now();
-            rememberSpeech(value, now);
+            rememberRoutes(value, now);
             updateAudio(now);
             const selected = value && value.builtinRadio;
             const selectedAt = value && value.builtinRadioAt;
