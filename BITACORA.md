@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · lectura del índice europeo
+
+- El auxiliar convierte los bloques de `map-index` sin dividir cada fila en un array ni volver a resolver el nombre del mismo miembro. Con Node 8.16.2, procesar el índice europeo de ensayo pasó de 208 a 117 ms de mediana en el PC. Coincidieron los 77.965 rectángulos válidos y los 115 miembros. [Equivalencia y medidas](MAP_RENDERING_QUALITY_TRACKER.md#carga-javascript-del-índice-europeo).
+
 ## Mapa principal · llegada de calles y edificios
 
 - La primera entrega de detalle separa carreteras y edificios. Con la lectura de edificios retenida, el mapa principal recibe el detalle y muestra nombres y pines. Los edificios se incorporan con el fundido existente. En el replay de Mestalla, la mediana desde el dibujo del mapa base hasta la respuesta de detalle pasó de 292 a 130 ms en PC. La primera selección de edificios llegó más tarde y las capturas finales coincidieron. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#primera-entrega-de-calles-y-edificios).

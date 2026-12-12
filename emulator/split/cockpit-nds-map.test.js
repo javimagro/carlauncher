@@ -757,6 +757,36 @@ test('the main map loads late regions from the compact index and keeps the separ
     ]);
 });
 
+test('grouped catalog rows preserve signed detail tiles, coverage across the date line and member ownership', async t => {
+    const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
+    const { tmpdir } = require('node:os');
+    const { join, basename } = require('node:path');
+    const root = await mkdtemp(join(tmpdir(), 'bmw-grouped-index-'));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    const product = join(root, 'AMD_TEST'), dir = join(product, 'ME__');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(product, 'ROOT.NDS'), '');
+    await writeFile(join(dir, '0ME__TEST.NDS'), '');
+    const east = tileId(15, 32767, 6600), west = tileId(15, -32768, 6600), absent = tileId(15, -32768, 6601);
+    assert(east < 0 && west < 0);
+    const index = Buffer.from([
+        '@file:ME__/E35/NHE35EI9.NDS', `15\t${east}\t2\t1`, `13\t${absent}\t1\t1`,
+        '@file:../E33/NHE33EI9.NDS', `15\t${absent}\t1\t1`, `15\t${absent}\t1`,
+        `15\t${absent}\t1\t1\thttps://example.invalid/map.NDS`,
+        `15\t${west}\t1\t1\tEAA/NHEAAEI9.NDS`
+    ].join('\r\n'));
+    const requests = [];
+    const read = createSource({ root, exec: (_, args, options, done) => {
+        if (args[0] === 'map-index') return done(null, index);
+        assert.equal(args[0], 'map-tiles');
+        requests.push([basename(args[1]), args.slice(2)]);
+        return done(null, Buffer.alloc(0));
+    } });
+    const result = await read([west, absent], { viewRoads: true });
+    assert.deepEqual(requests, [['NHE35EI9.NDS', [String(west)]], ['NHEAAEI9.NDS', [String(west)]]]);
+    assert.equal(result.incomplete, false);
+});
+
 test('the main map keeps complete tiles from a stopped reader and retries only the unfinished one', async t => {
     const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
     const { tmpdir } = require('node:os');

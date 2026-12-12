@@ -31,6 +31,13 @@ El mapa usa ese nivel y sus colisiones para colocar los rótulos de
 barrio. `map-names` conserva su protocolo anterior y el trabajador lo
 admite con lectores que aún carezcan del comando ampliado. [Cotejo y escala](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-barrios-y-zonas-locales).
 
+El mapa principal analiza el índice agrupado `map-index` en el auxiliar.
+Resuelve el archivo regional al encontrar su cabecera y añade los
+rectángulos por nivel. Registra el nombre del archivo al cambiar de
+miembro. La selección de teselas utiliza los rectángulos del catálogo
+BMW y admite los solapes entre miembros. El formato de filas con URI
+se lee mediante el adaptador anterior. [Cobertura y medidas](MAP_RENDERING_QUALITY_TRACKER.md#carga-javascript-del-índice-europeo).
+
 La primera lectura detallada del mapa principal entrega las vías y el
 terreno sin esperar a la selección inicial de edificios. Los edificios
 se solicitan por el canal de actualización de modelos de la ventana

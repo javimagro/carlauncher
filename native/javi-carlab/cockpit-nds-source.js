@@ -33,6 +33,11 @@ function product(root) {
     return { dir, file, version: file + ':' + info.mtimeMs + ':' + info.size };
 }
 
+function indexMemberPath(dir, uri) {
+    const valid = /^(?:file:)?(?:ME__\/)?(E[0-9A-Z]{2}\/NHE[0-9A-Z]{5}\.NDS)$/.exec(uri || '');
+    return valid && path.join(dir, valid[1]);
+}
+
 function readIndex(buffer, dir) {
     const rows = [], paths = new Map();
     let member;
@@ -40,13 +45,51 @@ function readIndex(buffer, dir) {
         if (line[0] === '@') { member = line.slice(1); continue; }
         const [l, id, w, h, uri = member] = line.split('\t');
         const level = Number(l), key = Number(id), width = Number(w), height = Number(h);
-        if (!paths.has(uri)) {
-            const valid = /^(?:file:)?(?:ME__\/)?(E[0-9A-Z]{2}\/NHE[0-9A-Z]{5}\.NDS)$/.exec(uri || '');
-            paths.set(uri, valid && path.join(dir, valid[1]));
-        }
+        if (!paths.has(uri)) paths.set(uri, indexMemberPath(dir, uri));
         const file = paths.get(uri);
         if (!levels.includes(level) || !Number.isInteger(key) || !file ||
             !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) continue;
+        const tile = tileOrigin(key);
+        if (tile.level === level) rows.push({ tile, width, height, file });
+    }
+    if (!rows.length) throw Error('NDS tile index');
+    return rows;
+}
+
+function readMapIndex(buffer, dir) {
+    const text = buffer.toString('utf8').trim();
+    if (text.charCodeAt(0) !== 64) return readIndex(buffer, dir);
+    const rows = [];
+    let member;
+    for (let start = 0, next; start < text.length; start = next) {
+        const newline = text.indexOf('\n', start);
+        let end = newline < 0 ? text.length : newline;
+        next = end + 1;
+        if (text.charCodeAt(end - 1) === 13) end--;
+        if (text.charCodeAt(start) === 64) {
+            member = indexMemberPath(dir, text.slice(start + 1, end));
+            continue;
+        }
+        // The grouped reader sends one URI for the whole run of rectangles.
+        const line = text.slice(start, end);
+        const levelEnd = line.indexOf('\t');
+        if (levelEnd < 0) continue;
+        const keyEnd = line.indexOf('\t', levelEnd + 1);
+        if (keyEnd < 0) continue;
+        const widthEnd = line.indexOf('\t', keyEnd + 1);
+        if (widthEnd < 0) continue;
+        const fourthTab = line.indexOf('\t', widthEnd + 1);
+        let file = member;
+        if (fourthTab >= 0) {
+            const uriEnd = line.indexOf('\t', fourthTab + 1);
+            file = indexMemberPath(dir, line.slice(fourthTab + 1, uriEnd < 0 ? line.length : uriEnd));
+        }
+        if (!file) continue;
+        const level = Number(line.slice(0, levelEnd)), key = Number(line.slice(levelEnd + 1, keyEnd));
+        const width = Number(line.slice(keyEnd + 1, widthEnd));
+        const height = Number(line.slice(widthEnd + 1, fourthTab < 0 ? line.length : fourthTab));
+        if (!levels.includes(level) || !Number.isInteger(key) || !Number.isInteger(width) || !Number.isInteger(height) ||
+            width < 1 || height < 1) continue;
         const tile = tileOrigin(key);
         if (tile.level === level) rows.push({ tile, width, height, file });
     }
@@ -284,9 +327,14 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             if (!catalog || catalog.mainMap !== windowedRoads || catalog.version !== info.version) {
                 clearRouting();
                 const result = await run([windowedRoads ? 'map-index' : 'index', info.file]);
-                const rows = readIndex(result, info.dir), byLevel = new Map(), members = new Map();
+                const rows = windowedRoads ? readMapIndex(result, info.dir) : readIndex(result, info.dir);
+                const byLevel = new Map(), members = new Map();
+                let previousFile;
                 for (const row of rows) {
-                    members.set(path.basename(row.file), row.file);
+                    if (row.file !== previousFile) {
+                        members.set(path.basename(row.file), row.file);
+                        previousFile = row.file;
+                    }
                     if (windowedRoads) {
                         const level = row.tile.level;
                         if (!byLevel.has(level)) byLevel.set(level, []);

@@ -7839,3 +7839,45 @@ giro durante la lectura, fallo transitorio, confirmación de las mallas
 en caché y reintento de edificios sin renovar calles.
 Pasaron las 988 pruebas del emulador y la comprobación de sintaxis y
 carga de los cuatro módulos instalados con Node 8.16.2.
+
+### Carga JavaScript del índice europeo
+
+Se instrumentó la apertura del catálogo, el comando nativo `map-index`,
+el análisis del índice, la selección de miembros, la lectura y el
+descodificado BMD, el empaquetado y el primer dibujo. El catálogo
+reconstruido del ensayo europeo entrega 1.641.157 bytes. En una pasada
+con Node 8.16.2, leer ese índice con el binario ocupó 246 ms y convertirlo
+a las estructuras JavaScript ocupó 413 ms. En la misma escena de
+Mestalla con el catálogo regional de 462 filas, convertirlo ocupó 4 ms.
+Ambos catálogos de ensayo usaron el mismo miembro E19.
+
+El código recorría todo el texto por líneas, creaba un array por cada
+fila y extraía el nombre de archivo durante el registro de cada
+rectángulo, incluso cuando el archivo anterior era el mismo. El nuevo
+lector de `map-index` usa la cabecera de grupo para obtener el miembro
+una vez. Lee los cuatro campos numéricos de cada fila y actualiza el
+registro de nombres de archivo al cambiar de miembro. Las filas con URI
+siguen usando la misma validación de ruta del árbol NDS.
+
+Se compararon los 77.965 rectángulos compatibles y los 115 miembros del
+catálogo reconstruido, con sus coordenadas, dimensiones, archivo y
+orden. Coincidió también la selección de miembros en Madrid,
+Pedrezuela, València, Dénia, París, Roma, Praga, Varsovia y Reikiavik.
+La prueba sintética cubre una tesela 15 con signo, un rectángulo que
+cruza el meridiano 180, encabezados inválidos y separadores CRLF. Un
+encabezado rechazado retira su miembro anterior.
+
+| Etapa medida en PC con Node 8.16.2, seis pasadas intercaladas por variante | Referencia | Candidato |
+| --- | ---: | ---: |
+| Análisis y agrupación del mismo índice, ensayo aislado | 207,6 ms | 117,4 ms |
+| Análisis y agrupación durante el arranque en el simulador | 342,6 ms | 190,4 ms |
+
+El primer dibujo completo varió entre pasadas. El tiempo del comando
+nativo, la carga BMD y la puesta en marcha del trabajador se incluyen en
+ese total. Los resultados acreditan la reducción de la etapa JavaScript.
+Queda evaluar el tiempo del arranque completo en la MGU.
+
+Las tres capturas de 1.042 × 468 del Turia y Mestalla de día y
+Mestalla nocturna en perspectiva coincidieron píxel a píxel. Pasaron
+las 989 pruebas del emulador y la comprobación de sintaxis y carga
+con Node 8.16.2.
