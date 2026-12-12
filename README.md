@@ -2,7 +2,7 @@
 
 ## 0.2.89 · Destinos recientes y Tiempo
 
-En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.89**. Los destinos recientes bajo el buscador del mapa se dibujan como filas planas. La tarjeta Tiempo muestra un icono actual más grande, desplaza la temperatura a la derecha y amplía los datos de precipitación y viento. Para volver atrás, instala la app y el motor 0.2.88. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.89).
+En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.89**. Los destinos recientes bajo el buscador del mapa se dibujan como filas planas. La tarjeta Tiempo amplía el icono actual, centra la sensación y las máximas y mínimas debajo y reserva la derecha para la temperatura y las lecturas ampliadas de precipitación y viento. Para volver atrás, instala la app y el motor 0.2.88. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.89).
 
 ## 0.2.88 · Android Auto y avisos de radar
 

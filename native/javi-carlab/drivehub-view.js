@@ -379,15 +379,15 @@ function forecastRow(cv, art, left, top, width, entries, daily) {
 }
 
 function weatherSummary(cv, x, y, w, h, data, art, state, now) {
-    const current = x + 171, metricWidth = 172, metrics = x + w - 18 - metricWidth;
-    const currentWidth = metrics - current - 12;
-    function value(label, left, baseline, size, width, ink = primary) {
-        cv.text(label, left, y + baseline, Math.min(size, size * width / cv.textWidth(label, size)), ink);
+    const iconCenter = x + 98, current = x + 183;
+    const metricWidth = 172, metrics = x + w - 18 - metricWidth;
+    function value(label, left, baseline, size, width, ink = primary, opts) {
+        cv.text(label, left, y + baseline, Math.min(size, size * width / cv.textWidth(label, size, opts)), ink, opts);
     }
-    conditionIcon(cv, art, x + 91, y + 104, 132, data.cockpitIcon, data.kind);
-    value(temperature(data.temp), current, 112, 56, currentWidth);
-    value('Sensación ' + temperature(data.feels), current, 140, 16, currentWidth);
-    value('Máx. ' + temperature(data.high) + ' · Mín. ' + temperature(data.low), current, 162, 15, currentWidth, secondary);
+    conditionIcon(cv, art, iconCenter, y + 108, 160, data.cockpitIcon, data.kind);
+    value(temperature(data.temp), current, 123, 46, metrics - current - 12);
+    value('Sensación ' + temperature(data.feels), iconCenter, 194, 16, 160, primary, centered);
+    value('Máx. ' + temperature(data.high) + ' · Mín. ' + temperature(data.low), iconCenter, 215, 15, 160, secondary, centered);
     cv.text('Precipitación', metrics, y + 62, 19, secondary);
     value(number(data.probability) + '% · ' + number(data.rain, 1) + ' mm', metrics, 91, 26, metricWidth);
     cv.text('Viento', metrics, y + 127, 19, secondary);

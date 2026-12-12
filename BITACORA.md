@@ -3,7 +3,7 @@
 ## 2026-12-12 · Recientes del mapa y cabecera de Tiempo
 
 - Los destinos bajo el buscador del mapa principal pierden el recuadro y el relieve individual. Conservan el icono, el texto, la distancia y el área táctil. El foco usa el punto de los controles planos.
-- En Tiempo, el icono actual pasa de 87 a 132 píxeles lógicos y la temperatura se desplaza a la derecha. Crecen las lecturas de precipitación y viento. El texto se ajusta al ancho disponible para conservar las unidades y la dirección.
+- En Tiempo, el icono actual pasa de 87 a 160 píxeles lógicos. La sensación, la máxima y la mínima se centran debajo. La temperatura se desplaza a la derecha y se dibuja a 46 píxeles. Crecen las lecturas de precipitación y viento. El texto se ajusta al ancho disponible para conservar las unidades y la dirección.
 - Capturas revisadas a 1960 × 520 y 1960 × 572. El deslizamiento de la previsión se comprobó con `node tools/Previsualizar-Tiempo.js`. La suite del emulador dio 919 aprobadas y 3 omitidas para Linux. Los módulos cargaron en Node 8.16.2. Queda la comprobación en el i4.
 
 ## 2026-12-11 · Avisos de radar solo en el mapa BMW

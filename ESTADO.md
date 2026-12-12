@@ -3,7 +3,7 @@
 ## Versión de prueba 0.2.89
 
 - Los recientes del mapa principal comparten la superficie del panel. Se conservan el icono, el nombre, la distancia y las áreas táctiles.
-- El icono actual de Tiempo crece de 87 a 132 píxeles lógicos y la temperatura se desplaza a la derecha. Se amplían la precipitación y el viento y se adapta el tamaño del texto para mostrar los valores completos.
+- El icono actual de Tiempo pasa de 87 a 160 píxeles lógicos. La sensación y las máximas y mínimas se centran debajo, con la temperatura a la derecha en un tamaño más discreto. Se amplían la precipitación y el viento y se adapta el tamaño del texto para mostrar los valores completos.
 - Se han comprobado las capturas de ambos cambios en el emulador a 1960 × 520 y 1960 × 572.
 
 ## Versión de prueba 0.2.88
