@@ -543,6 +543,17 @@ test('marks only verified tunnel mouths and keeps their side walls below the sur
     const narrow = roadStyles(11, day);
     assert.ok(!draw([tunnel, surface], narrow).some(call => Array.isArray(call) && call[4] <= 1.7));
 
+    const recorder = new Recorder(area.w, area.h), expected = new Recorder(area.w, area.h);
+    for (const style of [styles, narrow, styles]) {
+        expected.reset();
+        for (const call of draw([tunnel, surface], style)) {
+            if (Array.isArray(call)) expected.line(...call);
+            else expected.quad(call.points, call.color);
+        }
+        drawMapRoads(recorder.reset(), area, projection, [tunnel, surface], style);
+        assert.deepEqual(recorder.words(), expected.words(), 'flat caps and strokes keep their order when the buffer is reused');
+    }
+
     const { Canvas, rgba } = require('../../native/javi-carlab/vendor/kit_canvas');
     const colorBeyondMouth = road => {
         const canvas = new Canvas(area.w, area.h);

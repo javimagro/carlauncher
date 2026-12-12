@@ -7,9 +7,7 @@ const { Recorder, pack } = require('./vendor/kit_record');
 
 const roadsByKind = new WeakMap();
 const arrowAnchors = new WeakMap();
-// Reuse fills during camera motion, for the lifetime of the map recorder.
-// Flat tunnel caps still need double precision before recording.
-const pendingFills = new WeakMap();
+const fillRecorders = new WeakMap();
 const directionOrder = ['trunk', 'arterial', 'collector', 'linked', 'local', 'service'];
 const continuationCosine = -.93;
 const bridgeCasingScale = 1.18;
@@ -222,15 +220,23 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, underground
     // arrays or repeating the perspective divide for their shared vertex.
     let previousGround = [0, 0], nextGround = [0, 0], previousScreen = [0, 0], nextScreen = [0, 0];
     const recording = cv instanceof Recorder;
-    let deferred, used = 0;
+    let fills = cv, commands;
     if (order.some(kind => styles[kind] && styles[kind].casing)) {
-        deferred = recording ? pendingFills.get(cv) : [];
-        if (!deferred) {
-            deferred = new Float64Array(6 * 256);
-            pendingFills.set(cv, deferred);
+        if (recording) {
+            fills = fillRecorders.get(cv);
+            if (!fills) {
+                fills = new Recorder(cv.w, cv.h, { initialWords: 2048 });
+                fillRecorders.set(cv, fills);
+            }
+            fills.reset();
+        } else {
+            commands = [];
+            fills = {
+                line(...args) { commands.push(['line', args]); },
+                quad(...args) { commands.push(['quad', args]); }
+            };
         }
     }
-    const deferredCaps = caps && deferred && [];
     let visibleRoads = false;
     for (const kind of order) {
         const style = styles[kind], lines = groups[kind];
@@ -268,19 +274,8 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, underground
                             if (cut) drawFlatCapStroke(cv, a, b, outer, color, cut);
                             else cv.line(a[0], a[1], b[0], b[1], outer, color);
                         }
-                        if (deferred) {
-                            if (recording && used === deferred.length) {
-                                const next = new Float64Array(used * 2);
-                                next.set(deferred);
-                                deferred = next;
-                                pendingFills.set(cv, deferred);
-                            }
-                            if (cut) deferredCaps.push(used, cut);
-                            deferred[used++] = a[0]; deferred[used++] = a[1];
-                            deferred[used++] = b[0]; deferred[used++] = b[1];
-                            deferred[used++] = width; deferred[used++] = ink;
-                        } else if (cut) drawFlatCapStroke(cv, a, b, width, ink, cut);
-                        else cv.line(a[0], a[1], b[0], b[1], width, ink);
+                        if (cut) drawFlatCapStroke(fills, a, b, width, ink, cut);
+                        else fills.line(a[0], a[1], b[0], b[1], width, ink);
                         visibleRoads = true;
                     }
                 }
@@ -292,16 +287,8 @@ function drawMapStrokes(cv, area, projection, groups, styles, order, underground
         }
     }
     // At the same level, draw the whole outline before any fills.
-    let capIndex = 0;
-    for (let i = 0; i < used; i += 6) {
-        const cut = deferredCaps && deferredCaps[capIndex] === i && deferredCaps[capIndex + 1];
-        if (cut) {
-            drawFlatCapStroke(cv, [deferred[i], deferred[i + 1]], [deferred[i + 2], deferred[i + 3]],
-                deferred[i + 4], deferred[i + 5], cut);
-            capIndex += 2;
-        }
-        else cv.line(deferred[i], deferred[i + 1], deferred[i + 2], deferred[i + 3], deferred[i + 4], deferred[i + 5]);
-    }
+    if (fills !== cv && recording) cv.append(fills);
+    if (commands) for (const [method, args] of commands) cv[method](...args);
     return visibleRoads;
 }
 

@@ -95,7 +95,7 @@ class Recorder {
     constructor(w, h, opts) {
         this.w = w | 0; this.h = h | 0;
         this.textScale = (opts && opts.textScale) || 1;
-        this.buf = new ArrayBuffer(65536);
+        this.buf = new ArrayBuffer(opts && opts.initialWords ? opts.initialWords * 4 : 65536);
         this.f = new Float32Array(this.buf);
         this.u = new Uint32Array(this.buf);
         this.n = 0;

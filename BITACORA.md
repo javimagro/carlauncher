@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · búfer de rellenos viarios
+
+- Los rellenos se graban directamente y se añaden después de los contornos. El búfer de la V-30 pasó de 384 a 256 KiB y el de la AP-7 de 384 a 128 KiB. Las órdenes de carreteras coinciden en 1.200 poses con cartografía real, incluida la captura íntegra de la V-30. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#memoria-para-contornos-y-rellenos-de-carretera).
+
 ## Mapa principal · rótulos bilingües y comparación de cartografía
 
 - Se eliminó el doble rótulo de Jávea con variantes y referencias del catálogo BMW. Se comprobaron 12 pares bilingües confirmados, 7.100 nombres primarios sin cambios y la captura nocturna antes y después. El ensayo repetible comparó diez vistas con la misma cámara, incluidas AP-7, V-30 y Ciutat Vella a zoom 19,2. Pasaron 939 pruebas y la carga en Node 8.16.2. Quedan la presentación en la MGU y las zonas sin cobertura en la muestra. [Evidencia comparativa](MAP_RENDERING_QUALITY_TRACKER.md#comparación-reproducible-del-mapa-principal).

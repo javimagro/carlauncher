@@ -4445,6 +4445,42 @@ tema y una escena hasta el zoom máximo 19,2. Pasaron 841 pruebas,
 la carga con Node 8.16.2 y el contraste de las diez interfaces.
 Queda medir CPU, transferencia y presentación en la MGU.
 
+#### Memoria para contornos y rellenos de carretera
+
+La descomposición del enlace de la V-30 registró 86.026 palabras en
+la capa de vías, 85.925 de ellas en órdenes LINE. El terreno y los
+trazos auxiliares emitieron 13.676 palabras. Reutilizar la proyección
+de vértices compartidos evitó 2.332 de 13.060 llamadas. En ese primer
+ensayo, la mediana de la capa de vías aumentó de 7,67 a 8,67 ms.
+Se descartó esa caché.
+
+Para pintar los contornos antes de los rellenos, se guardaban
+coordenadas y color en Float64Array y después se convertían a órdenes.
+Ahora se graban los rellenos en su formato de salida de 32 bits. Se
+reutiliza un grabador auxiliar con una capacidad inicial de 8 KiB.
+El recorte, el cálculo de las bocas de túnel y las posiciones y anchos
+se resuelven con la misma precisión antes de empaquetar cada primitiva.
+Se mantiene el orden de las capas y de las órdenes dentro de cada una.
+
+Comparación alternada con 99c22ad en Node 8.16.2. Se usaron las mismas
+vías BMW y se comprobaron las órdenes palabra a palabra en 300 poses
+por escena. La captura completa de la V-30 coincide antes y después,
+también en su SHA-256. Las reservas se midieron en los búferes de
+relleno mantenidos por el proceso. Los tiempos se refieren a generación
+de órdenes de la capa y del mapa en PC, con teselas ya leídas.
+
+| Escena | Búfer de relleno antes → ahora (KiB) | p95 vías antes → ahora (ms) | p95 mapa antes → ahora (ms) |
+| --- | ---: | ---: | ---: |
+| l'Albufera | 192 → 64 | 2,43 → 2,49 | 7,97 → 10,17 |
+| Ciutat Vella, zoom 19,2 | 12 → 8 | 0,72 → 0,80 | 5,77 → 5,07 |
+| AP-7 en Ondara | 384 → 128 | 5,51 → 5,65 | 13,68 → 13,18 |
+| Enlace V-30 | 384 → 256 | 9,17 → 8,98 | 22,97 → 21,89 |
+
+El ahorro demostrado es de memoria para la preparación de órdenes.
+El tamaño de las órdenes enviadas se conserva. Los tiempos varían
+según el encuadre y no acreditan una mejora general de latencia.
+Pasaron las 939 pruebas y la carga con Node 8.16.2. Queda medir el compositor y el uso de memoria del proceso en la MGU.
+
 ### Red vial al girar dentro de la misma ventana
 
 El conjunto de teselas solicitadas puede conservarse al girar
