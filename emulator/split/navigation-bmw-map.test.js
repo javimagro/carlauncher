@@ -389,6 +389,47 @@ test('supplemental BMW geometry is optional and a delayed reply cannot replace t
     } finally { loader.close(); }
 });
 
+test('Routing names retain their own junctions when the base names arrive later', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const { labelJunctions } = require('../../native/javi-carlab/navigation-road-crossings');
+    const { world } = require('../../native/javi-carlab/navigation-map');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const key = 629101684, ids = [key], flags = { viewRoads: true, names: true };
+    const main = ['local', 39474000, -380000, 39474000, -379600, 39474000, -379350, 39474000, -379000, ['m:1']];
+    const adjacent = ['local', 39474000, -379600, 39474500, -379600];
+    const branch = ['local', 39474000, -379350, 39474500, -379350, ['', '', '', 'm:owner']];
+    const base = [[key, [main, adjacent], []]];
+    const mapNames = { mapNames: [], roadNames: [['m:1', 'Calle Norte']], labelJunctions: [[39474000, -379600]] };
+    const routingNames = { routingNames: [['m:2', 'Calle Este']], nameOwners: [['m:owner', ['m:2', '']]],
+        routingLabelJunctions: [[39474000, -379350]] };
+    const send = (payload, version = 'v1', seq = child.requests.at(-1).seq) =>
+        child.emit('message', { seq, version, ...payload });
+
+    loader.update(ids, 0, flags);
+    const first = child.requests.at(-1).seq;
+    send({ tiles: base });
+    send({ routingRoads: [branch] });
+    send(routingNames);
+    send(mapNames);
+    const positions = (text) => loader.namedRoads(ids, true).find(road => road.text === text).junctions
+        .map(point => point.mercator);
+    const point = longitude => world({ latitude: 39.474, longitude }, 0);
+    assert.deepEqual(positions('Calle Norte'), [point(-.3796), point(-.37935)]);
+    assert.deepEqual(positions('Calle Este'), [point(-.37935)]);
+    assert.deepEqual(labelJunctions(base.concat([[0, [branch]]]), ['m:2'], [39474000, -379350],
+        new Map([['m:owner', 'm:2']])), routingNames.routingLabelJunctions,
+        'the junction follows the name resolved from the neighbouring tile');
+
+    loader.update(ids, 62000, flags);
+    send({ tiles: base }, 'v2');
+    send(mapNames, 'v2');
+    send({ routingRoads: [] }, 'v2');
+    send(routingNames, 'v1', first);
+    assert.deepEqual(positions('Calle Norte'), [point(-.3796)]);
+    assert.equal(loader.namedRoads(ids, true).some(road => road.text === 'Calle Este'), false);
+});
+
 test('the same map window retries incomplete Routing and accepts confirmed empty coverage', t => {
     const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
     const child = worker(), loader = createMapLoader({ start: () => child });

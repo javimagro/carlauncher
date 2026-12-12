@@ -6261,3 +6261,39 @@ inferior pintada sobre la superior al aplanar un cruce confirmado.
 Se comprobó sintaxis y carga con Node 8.16.2. Los recortes
 detalle-cruce-v30-inclinado-* se guardaron fuera del repositorio.
 La presentación en la unidad sigue pendiente.
+
+### Espacio de lectura en cruces del callejero complementario
+
+El primer paquete de nombres calculaba los cruces solo sobre
+las vías BMD. Los cruces que aparecen al incorporar Routing
+no influían en los rótulos. La respuesta de nombres de Routing
+aplica la misma regla de extremos coincidentes y tres brazos
+diferenciados al conjunto de líneas que se dibuja. También
+reconoce un nombre mediante la referencia de su tesela de origen.
+
+Se envían hasta 384 puntos adicionales y se combinan con el
+paquete BMD para la colocación. Se mantiene la exclusión de
+estructuras y cruces con una separación de nivel verificada.
+El cliente acepta los dos paquetes en cualquier orden para la
+misma selección. La prueba cubre un nombre por referencia
+vecina, la llegada tardía de BMD y el cambio de producto.
+
+El auxiliar de producción con Node 8.16.2 y el lector nativo
+de Windows transmitió los cruces del producto BMW E19. Se
+eligió un encuadre por zona para examinar los márgenes nuevos.
+Son 180 poses por encuadre con el mismo conjunto de rótulos
+disponibles y la misma geometría antes y después.
+
+| Escena | Cruces añadidos | Nombres afectados en la ventana | Apariciones en los márgenes añadidos | Apariciones totales |
+| --- | ---: | ---: | ---: | ---: |
+| Ciutat Vella | 121 | 73 | 174 → 0 | 308 → 306 |
+| Orriols | 18 | 7 | 144 → 0 | 360 → 360 |
+| Dénia | 14 | 16 | 21 → 21 | 2.043 → 2.043 |
+| Lorca | 39 | 20 | 112 → 0 | 404 → 394 |
+
+Las capturas del mapa base con rótulos muestran el movimiento
+de Calle Serranos, Grupo San Rafael y Calle del Caballero.
+En el PC con Node 24, el p95 de incorporación de cruces en el
+auxiliar estuvo entre 2,02 y 3,19 ms por paquete en estos casos.
+Las 956 pruebas pasaron y se verificó sintaxis y carga con
+Node 8.16.2. Falta medir la presentación y la legibilidad en el i4.

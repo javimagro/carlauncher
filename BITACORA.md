@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · rótulos junto a cruces de Routing
+
+- El auxiliar incorpora los cruces del callejero complementario a la colocación de rótulos, incluidos los nombres que BMW enlaza desde otra tesela. En Ciutat Vella aportó 121 cruces adicionales y, en un recorrido controlado, las cajas de texto dejaron de cubrir esos márgenes. En Dénia se conservó el resultado anterior. Pasaron 956 pruebas. [Capturas, recuento y prueba con Node 8.16.2](MAP_RENDERING_QUALITY_TRACKER.md#espacio-de-lectura-en-cruces-del-callejero-complementario).
+
 ## Mapa principal · orden de vías en los cruces en perspectiva
 
 - El ángulo proyectado podía ocultar la separación de un cruce ya confirmado por BMW. La vista usa la perspectiva para ajustar la longitud del contorno local y conserva el orden topológico. En la reproducción de la V‑30 quedó visible en 81 de 81 orientaciones, frente a 30 en la referencia. Pasaron 955 pruebas y la carga con Node 8.16.2. [Reproducción y capturas](MAP_RENDERING_QUALITY_TRACKER.md#cruces-a-distinta-altura-con-la-cámara-inclinada).

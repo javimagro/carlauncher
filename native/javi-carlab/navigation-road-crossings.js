@@ -265,7 +265,7 @@ function registeredCrossings(roads, hints, surface) {
 
 const maxLabelJunctions = 384;
 
-function labelJunctions(tiles, requestedNames, centre) {
+function labelJunctions(tiles, requestedNames, centre, ownerNames) {
     if (!centre || !requestedNames.length) return [];
     const roads = [], wanted = new Set(requestedNames), vertices = new Map();
     const meridian = east => east === 180000000 ? -180000000 : east;
@@ -278,7 +278,7 @@ function labelJunctions(tiles, requestedNames, centre) {
         if (metadata[2] || !streetKinds.has(line[0])) continue;
         const last = line.length - (metadata.length ? 3 : 2);
         roads.push([line, last]);
-        if (!wanted.has(metadata[0])) continue;
+        if (!wanted.has(metadata[0] || ownerNames && ownerNames.get(metadata[3]))) continue;
         for (let i = 1; i <= last; i += 2) {
             const lat = line[i], lon = meridian(line[i + 1]);
             let column = vertices.get(lon);
@@ -318,8 +318,9 @@ function labelJunctions(tiles, requestedNames, centre) {
         .sort((a, b) => distance(a) - distance(b)).slice(0, maxLabelJunctions);
 }
 
-function placeStreetJunctions(names, points, crossings, vertexKey) {
+function placeStreetJunctions(names, points, crossings, vertexKey, routingPoints = empty) {
     const index = new Map(points);
+    for (const [key, point] of routingPoints) index.set(key, point);
     for (const hit of crossings) index.delete(vertexKey({ mercator: world(hit.upper.points[1], 0) }));
     if (!index.size) return names;
     return names.map(road => {

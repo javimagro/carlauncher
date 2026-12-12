@@ -417,6 +417,11 @@ Para cotejar duplicados, el auxiliar indexa los segmentos BMD dentro
 de la envolvente del suplemento y las celdas vecinas necesarias.
 Conserva el muestreo, la distancia, la orientación y la comprobación
 de estructura del cotejo exacto.
+La respuesta de nombres de Routing añade los cruces próximos a sus
+vías nombradas. Los deduce de los extremos exactos y los brazos
+de las líneas visibles BMD y Routing. El cliente conserva junto a
+ellos la respuesta de nombres BMD y excluye las separaciones de
+nivel verificadas al colocar el texto.
 Si llega una respuesta parcial para la misma secuencia ordenada de
 teselas, la vista mantiene el callejero y los cruces ya confirmados.
 El orden forma parte de la selección porque el auxiliar lee hasta
