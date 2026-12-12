@@ -1,5 +1,11 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.89
+
+- Los recientes del mapa principal comparten la superficie del panel. Se conservan el icono, el nombre, la distancia y las áreas táctiles.
+- El icono actual de Tiempo crece de 87 a 132 píxeles lógicos y la temperatura se desplaza a la derecha. Se amplían la precipitación y el viento y se adapta el tamaño del texto para mostrar los valores completos.
+- Se han comprobado las capturas de ambos cambios en el emulador a 1960 × 520 y 1960 × 572.
+
 ## Versión de prueba 0.2.88
 
 - Android Auto negocia una imagen útil de 1038 × 464 en el perfil normal y 1038 × 516 en el alto. La entrada táctil sigue el mismo rectángulo que la imagen.
