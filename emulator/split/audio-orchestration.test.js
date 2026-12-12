@@ -14,7 +14,7 @@ const { createAudioPolicy } = require('../../native/javi-carlab/audio-policy');
 const { createAudioOrchestrator } = require('../../native/javi-carlab/audio-orchestrator');
 const { createMix, block } = require('../../native/javi-carlab/audio-mix');
 const createOutlet = require('../../native/javi-carlab/audio-outlet');
-const { serve } = require('../../native/javi-carlab/audio-mixer');
+const { serve, startPlaybackClock } = require('../../native/javi-carlab/audio-mixer');
 const { createChime } = require('../../native/javi-carlab/road-alert-sound');
 const { createRoadAlerts } = require('../../native/javi-carlab/road-alerts');
 const { indexRegion, detect } = require('../../native/javi-carlab/road-alert-detector');
@@ -150,6 +150,31 @@ test('only the selected programme plays while the other decoder is still sending
     mix.push('radio', pcm(16000));
     assert(mix.render().readInt16LE(block - 2) > 4000);
     assert(!mix.push('assistant', Buffer.alloc(46 * block)));
+});
+
+test('the playback clock keeps its rate when the timer fires late and limits catch-up after a stall', () => {
+    let now = 0, pending, elapsed = 0;
+    const stop = startPlaybackClock(() => { elapsed += 20; }, () => now, (tick, delay) => {
+        pending = { tick, delay };
+        return pending;
+    }, timer => {
+        assert.equal(timer, pending);
+        pending = null;
+    });
+    function tick(late) {
+        now += pending.delay + late;
+        pending.tick();
+    }
+    for (let i = 0; i < 50; i++) tick(2);
+    assert.equal(elapsed, 1000);
+    assert.equal(now, 1002, 'regular timer lateness does not accumulate');
+
+    tick(200);
+    assert.equal(pending.delay, 1);
+    tick(0);
+    assert.equal(pending.delay, 19, 'a long pause allows only one immediate refill');
+    stop();
+    assert.equal(pending, null);
 });
 
 test('two IPC PCM producers share one device and a call retires it', async (t) => {

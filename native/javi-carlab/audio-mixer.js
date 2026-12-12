@@ -16,11 +16,26 @@ const clockSources = ['tv', 'assistant'];
 const silentBlock = Buffer.alloc(block);
 const cueDrainTimeout = 1200;
 
+function startPlaybackClock(pump, clock, schedule = setTimeout, cancel = clearTimeout) {
+    const interval = block / 192;
+    let due = clock() + interval;
+    let timer = schedule(tick, interval);
+    function tick() {
+        const now = clock();
+        // Keep the cadence through timer jitter. After a long stall, allow one
+        // immediate refill and resume the normal rate.
+        due = Math.max(due + interval, now);
+        timer = schedule(tick, Math.max(1, Math.ceil(due - now)));
+        pump();
+    }
+    return () => cancel(timer);
+}
+
 function serve(socketPath, config, launch = spawn, report = () => {}) {
     const peers = new Map(), sockets = new Set(), mix = createMix();
     let clockInput;
     let policy = { output: false, media: 0, assistant: false, radar: false };
-    let sink, previous, device, deviceClosed, idle = 0, failed = false, closed = false, timer;
+    let sink, previous, device, deviceClosed, idle = 0, failed = false, closed = false, stopClock;
     let recoveryAttempts = 0, retryAt = 0, readyAt, failedAt = 0, lastReportAt = -Infinity;
     let frames = 0, playbackRanges = [], lastCue;
     function resetClock() {
@@ -284,7 +299,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         start(ready) {
             server.listen(socketPath, () => {
                 if (process.platform !== 'win32') fs.chmodSync(socketPath, 0o600);
-                timer = setInterval(pump, block / 192);
+                stopClock = startPlaybackClock(pump, clock);
                 ready();
             });
         },
@@ -293,7 +308,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         close() {
             if (closed) return previous;
             closed = true;
-            clearInterval(timer);
+            if (stopClock) stopClock();
             for (const socket of sockets) socket.destroy();
             server.close();
             retire();
@@ -330,4 +345,4 @@ if (require.main === module) {
     process.once('SIGTERM', close);
 }
 
-module.exports = { serve };
+module.exports = { serve, startPlaybackClock };
