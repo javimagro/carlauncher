@@ -450,6 +450,15 @@ siguen siendo válidas la proyección y la composición de las vías, el
 mapa también reutiliza la grabación de carreteras y túneles.
 [Evidencia](MAP_RENDERING_QUALITY_TRACKER.md#renovaciones-de-la-misma-geometría).
 
+En el mapa principal, el auxiliar puede sustituir un anillo BMD por
+su trazado Routing completo. Exige continuidad en el sentido de
+circulación y correspondencia geométrica en ambas direcciones.
+La misma revisión transporta los arcos nuevos y las geometrías
+BMD exactas que reemplazan. El cliente aplica ambas a la vez al
+seleccionar las vías del panel. Si un reemplazo no cabe completo,
+se conserva el tratamiento normal de sus tramos.
+[Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#selección-de-un-solo-anillo-bmw).
+
 Si una lectura indica que faltan líneas de una celda local, el mapa
 principal conserva la red completa del padre más próximo que atraviese
 esa celda. Dentro de ese padre usa una única representación de las vías

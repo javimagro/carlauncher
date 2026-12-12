@@ -885,7 +885,7 @@ test('BMW ferries retain their geometry and names independently of the terrestri
     assert.deepEqual([palette.kind, inline.kind], ['ferry', 'ferry']);
     assert.notEqual(street.kind, 'ferry');
     assert.ok(decodeRoads(raw, fine).every(line => line.kind !== 'ferry'));
-    assert.deepEqual(packRouting([], new Map([[fine, [inline]]]), [fine]), []);
+    assert.deepEqual(packRouting([], new Map([[fine, [inline]]]), [fine]).records, []);
 
     const requests = [], child = new EventEmitter();
     child.send = value => requests.push(value);
@@ -1089,7 +1089,7 @@ test('the regional view draws a coarse BMW road once and falls back where covera
         assert.deepEqual(regionalFallback(regionalKeys, snapshot, floor), regionalKeys.slice(-1),
             'a missing member only triggers the fallback in its own region');
     }
-    assert.deepEqual(packRouting(source, new Map([[westDetail, [{ ...line, kind: 'local' }]]]), [westDetail]).map(road => road[0]), ['local']);
+    assert.deepEqual(packRouting(source, new Map([[westDetail, [{ ...line, kind: 'local' }]]]), [westDetail]).records.map(road => road[0]), ['local']);
     const kind = ids => loader.roads(ids).map(road => road.kind).sort();
     assert.deepEqual(kind(keys), ['highway', 'trunk']);
     assert.deepEqual(kind([westDetail, eastDetail]), ['arterial', 'highway']);
@@ -1100,6 +1100,54 @@ test('the regional view draws a coarse BMW road once and falls back where covera
     drawMapRoads({ line: (...args) => calls.push(args) }, area, projection, loader.roads(keys), styles);
     assert.ok(calls.some(args => args[5] === styles.trunk.ink));
     assert.ok(calls.every(args => args[5] !== styles.arterial.ink));
+});
+
+test('a complete detailed BMW loop replaces its matching base ring and preserves the approach', t => {
+    const parent = tileId(11, 0, 0), fine = tileId(13, 0, 0);
+    const line = (vertices, other) => ({ kind: 'local', ...other,
+        points: vertices.map(([x, y]) => ({ longitude: (3000 + x) / 1e6, latitude: (3000 + y) / 1e6 })) });
+    const west = [-140, 0], north = [0, 140], east = [140, 0], south = [0, -140];
+    const base = [
+        line([west, north, east]), line([west, south, east]), line([east, [800, 0]])
+    ];
+    const route = (vertices, oneWay = 1) => line(vertices, { loopCandidate: true, oneWay });
+    const detailed = [
+        route([west, [-83, 85], north]), route([north, [82, 83], east]),
+        route([south, [82, -83], east], -1), route([south, [-83, -85], west])
+    ];
+    const tiles = [[parent, { roads: base, terrain: [] }]];
+    const packDetail = roads => packRouting(tiles, new Map([[fine, roads]]), [fine]);
+    const expectedBase = pack(tiles, [fine])[0][1];
+    const { records, replaced } = packDetail(detailed.concat(base[2]));
+    assert.equal(records.length, detailed.length);
+    assert.deepEqual(replaced, expectedBase.slice(0, 2));
+    assert.deepEqual(packDetail(detailed.slice(1)).replaced, [], 'an open chain does not remove a base arc');
+    assert.deepEqual(packDetail(detailed.concat(route([north, [0, 620]]))).replaced, [], 'a fork makes the direction ambiguous');
+    assert.deepEqual(packDetail(detailed.map(road => ({ ...road, structure: 'bridge' }))).replaced, [],
+        'elevated links do not replace the street below');
+
+    const child = new EventEmitter(), requests = [], ids = [fine];
+    child.kill = () => {};
+    child.send = request => requests.push(request);
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const refresh = (now, settings) => {
+        loader.update(ids, now, { viewRoads: true, ...settings });
+        child.emit('message', { seq: requests.at(-1).seq, tiles: [[parent, expectedBase, []]], version: 'v' });
+    };
+    const send = message => child.emit('message', { seq: requests.at(-1).seq, version: 'v', ...message });
+    refresh(0, {});
+    assert.equal(loader.roads(ids).length, 3);
+    send({ routingRoads: records, routingReplaced: replaced, routingRevision: 1 });
+    const complete = loader.roads(ids);
+    assert.equal(complete.length, 5);
+    assert.equal(complete[0].points.length, 2, 'the approach remains, including its endpoint at the ring');
+    refresh(1000, { names: true });
+    send({ routingRoads: records.slice(1), routingIncomplete: true, routingRevision: 2 });
+    assert.equal(loader.roads(ids).length, complete.length, 'retain the confirmed ring during an incomplete refresh');
+    refresh(6500, { names: true });
+    send({ routingRoads: [], routingRevision: 3 });
+    assert.equal(loader.roads(ids).length, 3, 'restore both base arcs when replacement is removed');
 });
 
 test('BMW regional canals keep their own geometry and never cover nearby roads', t => {
@@ -1117,7 +1165,7 @@ test('BMW regional canals keep their own geometry and never cover nearby roads',
     assert.equal(street.kind, 'local');
     assert.equal(canal.kind, 'canalLine');
     assert.deepEqual(decodeRoads(raw, parent).map(road => road.kind), ['local', 'road']);
-    assert.deepEqual(packRouting([[parent, { roads: [canal] }]], new Map([[parent, [street]]]), [parent]).map(line => line[0]), ['local']);
+    assert.deepEqual(packRouting([[parent, { roads: [canal] }]], new Map([[parent, [street]]]), [parent]).records.map(line => line[0]), ['local']);
 
     const child = new EventEmitter(), requests = [], calls = [];
     child.kill = () => {};

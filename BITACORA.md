@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · continuidad de glorietas
+
+- En Campanar se dibuja un solo anillo BMW a partir de sus cinco arcos detallados. Se conservan las vías de acceso. La captura nocturna del sur de València y la vista inclinada de Orriols coinciden píxel a píxel con la referencia. [Selección, comparativa y comprobaciones](MAP_RENDERING_QUALITY_TRACKER.md#selección-de-un-solo-anillo-bmw).
+
 ## Mapa principal · diagnóstico de glorietas superpuestas
 
 - En Campanar se dibujan a la vez fragmentos de dos anillos de BMW. Comprobar los extremos de los tramos recuperó geometría, pero dejó los huecos entre ambos trazados. [Evidencia de la reproducción y ensayo descartado](MAP_RENDERING_QUALITY_TRACKER.md#glorietas-superpuestas-al-mezclar-bmd-y-routing).

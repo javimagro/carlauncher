@@ -249,6 +249,7 @@ function decodeRoutingRoads(id, topology, auxiliary, nameLayer, levelLayer) {
             // Only local shapes have both directed endpoints verified against the base link.
             const oneWay = road.kind !== 'ferry' && oneWayDirection(words[i]);
             if (oneWay) road.oneWay = oneWay;
+            if (oneWay && (words[i] >>> 9 & 15) === 2) road.loopCandidate = true;
             if (marks && road.kind !== 'ferry') {
                 const local = Array.from(marks.points).filter(([index]) => index > 0 && index + 1 < points.length);
                 if (local.length) road.levelPoints = local;
@@ -274,6 +275,123 @@ const cellSize = 32;
 const cellStride = 0x100000;
 const duplicateDistance = 2.2;
 const parallelCosineSquared = Math.pow(Math.cos(18 * Math.PI / 180), 2);
+const loopTolerance = 4.5;
+const loopCellSize = 160;
+
+function endpoint(point) { return point.latitude + ':' + point.longitude; }
+
+// Use the attribute as a search hint. A link on its own is not a roundabout.
+function directedLoops(roads) {
+    const outgoing = new Map(), incoming = new Map();
+    for (const road of roads) {
+        if (!road.loopCandidate || road.structure) continue;
+        const ends = road.oneWay === 1 ? [0, road.points.length - 1] : [road.points.length - 1, 0];
+        const start = endpoint(road.points[ends[0]]), finish = endpoint(road.points[ends[1]]);
+        outgoing.set(start, outgoing.has(start) ? null : { road, finish });
+        incoming.set(finish, (incoming.get(finish) || 0) + 1);
+    }
+    const loops = [], seen = new Set();
+    for (const start of outgoing.keys()) {
+        const ring = [];
+        let end = start;
+        while (!seen.has(end) && ring.length < 24 && incoming.get(end) === 1) {
+            seen.add(end);
+            const edge = outgoing.get(end);
+            if (!edge) break;
+            ring.push(edge.road);
+            end = edge.finish;
+        }
+        if (ring.length && end === start && ring.every(road => road.kind === ring[0].kind)) loops.push(ring);
+    }
+    return loops;
+}
+
+function loopBounds(lines, scale, open = false) {
+    let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
+    let vertices = 0;
+    for (const line of lines) {
+        vertices += line.points.length;
+        if (vertices > 128) return undefined;
+        for (const point of line.points) {
+            const x = point.longitude * scale, y = point.latitude * metresPerDegree;
+            left = Math.min(left, x); right = Math.max(right, x);
+            bottom = Math.min(bottom, y); top = Math.max(top, y);
+        }
+    }
+    return (open || vertices >= 5 && right - left >= 8 && top - bottom >= 8) &&
+        right - left <= 140 && top - bottom <= 140 ?
+        [left, bottom, right, top] : undefined;
+}
+
+function loopSegments(lines, scale, origin) {
+    const segments = [];
+    for (const line of lines) {
+        let x, y;
+        for (const point of line.points) {
+            const nextX = point.longitude * scale - origin[0], nextY = point.latitude * metresPerDegree - origin[1];
+            if (x !== undefined && (x !== nextX || y !== nextY))
+                segments.push([x, y, nextX - x, nextY - y]);
+            x = nextX; y = nextY;
+        }
+    }
+    return segments;
+}
+
+function followsLoop(source, target, tolerance) {
+    return source.every(([x, y, dx, dy]) => [0, 0.5, 1].every(fraction => target.some(([tx, ty, du, dv]) => {
+        const east = x + dx * fraction - tx, north = y + dy * fraction - ty;
+        const t = Math.max(0, Math.min(1, (east * du + north * dv) / (du * du + dv * dv)));
+        const u = east - t * du, v = north - t * dv;
+        return u * u + v * v <= tolerance * tolerance;
+    })));
+}
+
+function matchingRoadLoops(bmd, routing, latitude) {
+    const scale = metresPerDegree * Math.cos(latitude * Math.PI / 180);
+    const loops = directedLoops(routing).map(roads => ({ roads, bounds: loopBounds(roads, scale) }))
+        .filter(loop => loop.bounds);
+    if (!loops.length) return [];
+    const candidates = new Map(), byEnds = new Map(), matches = new Map();
+    const cell = (x, y) => x * cellStride + y;
+    for (const loop of loops) {
+        const [left, bottom, right, top] = loop.bounds;
+        const endX = Math.floor((right + loopTolerance) / loopCellSize), endY = Math.floor((top + loopTolerance) / loopCellSize);
+        for (let x = Math.floor((left - loopTolerance) / loopCellSize); x <= endX; x++)
+            for (let y = Math.floor((bottom - loopTolerance) / loopCellSize); y <= endY; y++) {
+                const key = cell(x, y);
+                if (!candidates.has(key)) candidates.set(key, []);
+                candidates.get(key).push(loop);
+            }
+    }
+    for (const [id, roads] of bmd) for (const road of roads) {
+        if (road.structure) continue;
+        const point = road.points[0], x = point.longitude * scale, y = point.latitude * metresPerDegree;
+        const nearby = candidates.get(cell(Math.floor(x / loopCellSize), Math.floor(y / loopCellSize)));
+        if (!nearby || !nearby.some(loop => loop.roads[0].kind === road.kind && x >= loop.bounds[0] - loopTolerance &&
+            x <= loop.bounds[2] + loopTolerance && y >= loop.bounds[1] - loopTolerance && y <= loop.bounds[3] + loopTolerance)) continue;
+        if (!loopBounds([road], scale, true)) continue;
+        const start = endpoint(point), finish = endpoint(road.points[road.points.length - 1]);
+        const key = id + ':' + road.kind + ':' + (start < finish ? start + ':' + finish : finish + ':' + start);
+        if (!byEnds.has(key)) byEnds.set(key, []);
+        const pair = byEnds.get(key);
+        if (pair.length < 3) pair.push({ road, closed: start === finish, nearby });
+    }
+    for (const entries of byEnds.values()) {
+        if (!(entries.length === 2 && !entries[0].closed || entries.length === 1 && entries[0].closed)) continue;
+        const base = entries.map(entry => entry.road), bounds = loopBounds(base, scale);
+        if (!bounds) continue;
+        const eligible = entries[0].nearby.filter(({ roads, bounds: fine }) => {
+            if (roads[0].kind !== base[0].kind || !bounds.every((value, i) => Math.abs(value - fine[i]) <= loopTolerance))
+                return false;
+            const coarse = loopSegments(base, scale, fine), precise = loopSegments(roads, scale, fine);
+            return followsLoop(coarse, precise, loopTolerance) && followsLoop(precise, coarse, loopTolerance);
+        });
+        for (const { roads } of eligible) {
+            matches.set(roads, eligible.length === 1 && !matches.has(roads) ? base : null);
+        }
+    }
+    return Array.from(matches, ([roads, base]) => base && { roads, base }).filter(Boolean);
+}
 
 function uncoveredRoads(bmd, routing, latitude) {
     if (!bmd.length || !routing.length) return routing;
@@ -457,4 +575,4 @@ function createRoutingNameSource(run) {
     };
 }
 
-module.exports = { decodeRoutingRoads, uncoveredRoads, readRoutingReply, createRoutingNameSource };
+module.exports = { decodeRoutingRoads, uncoveredRoads, matchingRoadLoops, readRoutingReply, createRoutingNameSource };

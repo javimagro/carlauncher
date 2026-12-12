@@ -6,7 +6,7 @@ const { createSource } = require('./cockpit-nds-source');
 const { tileOrigin, tileParents, tileCorners, buildingTerrainKinds, detailedTerrainKinds, terrainPacketBudget } = require('./cockpit-nds-tiles');
 const { amusementParkSurfaces, confirmAmusementParks, confirmProtectedSites, maxCells, nearestPois } = require('./navigation-nds-pois');
 const { visibleLineKinds } = require('./map-style');
-const { uncoveredRoads } = require('./navigation-nds-routing');
+const { uncoveredRoads, matchingRoadLoops } = require('./navigation-nds-routing');
 const { levelCrossings, labelJunctions } = require('./navigation-road-crossings');
 const { maxReliefTiles } = require('./navigation-nds-relief');
 
@@ -330,16 +330,29 @@ function regionalFallback(keys, result, regionalLevel = 9) {
 }
 
 function packRouting(tiles, routing, keys) {
-    if (!routing.size) return [];
+    const records = [], replaced = [];
+    if (!routing.size) return { records, replaced };
     const window = viewBounds(keys);
     const visible = line => touchesWindow(line, window);
-    const baseline = [].concat(...tiles.filter(([id]) => tileOrigin(id).level >= 11)
-        .map(([, tile]) => tile.roads.filter(visible)));
+    const baseEntries = tiles.filter(([id]) => tileOrigin(id).level >= 11)
+        .map(([id, tile]) => [id, tile.roads.filter(visible)]);
+    const baseline = [].concat(...baseEntries.map(([, roads]) => roads));
     // The BMD maritime layer already supplies these links across the visible window.
     const detailed = [].concat(...Array.from(routing.values(), lines => lines.filter(line => line.kind !== 'ferry' && visible(line))));
-    const uncovered = uncoveredRoads(baseline, detailed, (window.north + window.south) / 2);
+    const latitude = (window.north + window.south) / 2;
+    const retained = new Set();
+    let loopBudget = 768;
+    for (const { roads, base } of matchingRoadLoops(baseEntries, detailed, latitude)) {
+        const cost = roads.concat(base).reduce((sum, road) => sum + road.points.length, 0);
+        if (cost > loopBudget) continue;
+        loopBudget -= cost;
+        for (const road of roads) retained.add(road);
+        for (const road of base) replaced.push(coordinates(road));
+    }
+    // Reserve room for the whole loop before advertising its replacement.
+    const uncovered = Array.from(retained).concat(uncoveredRoads(baseline, detailed.filter(road => !retained.has(road)), latitude));
     let budget = 10000;
-    const records = [], indices = new Map();
+    const indices = new Map();
     for (const line of uncovered) {
         const record = coordinates(line);
         const metadata = record[record.length - 1];
@@ -357,7 +370,7 @@ function packRouting(tiles, routing, keys) {
         records.push(record);
         budget -= line.points.length;
     }
-    return records;
+    return { records, replaced };
 }
 
 function validCentre(centre) {
@@ -468,12 +481,15 @@ if (require.main === module && typeof process.send === 'function') {
                 Array.from(geometry).every(([id, roads], index) => previousCells[index] === id &&
                     packedRouting.geometry.get(id) === roads);
             const signature = result.version + ':' + keys.join(',');
-            if (!packedRouting || signature !== packedRouting.signature || !unchangedRoads || !unchangedGeometry)
-                packedRouting = { signature, revision: seq, tiles: result.tiles, geometry, roads: packRouting(result.tiles, geometry, keys),
-                    crossings: levelCrossings(geometry, viewBounds(keys)) };
+            if (!packedRouting || signature !== packedRouting.signature || !unchangedRoads || !unchangedGeometry) {
+                const { records, replaced } = packRouting(result.tiles, geometry, keys);
+                packedRouting = { signature, revision: seq, tiles: result.tiles, geometry,
+                    roads: records, replaced, crossings: levelCrossings(geometry, viewBounds(keys)) };
+            }
             const response = { seq, version: result.version, routingRevision: packedRouting.revision, routingIncomplete: incomplete };
             if (knownRouting === packedRouting.revision) response.routingUnchanged = true;
-            else Object.assign(response, { routingRoads: packedRouting.roads, crossings: packedRouting.crossings });
+            else Object.assign(response, { routingRoads: packedRouting.roads, routingReplaced: packedRouting.replaced,
+                crossings: packedRouting.crossings });
             process.send(response);
             if (centre) {
                 const records = [[0, packedRouting.roads]];
@@ -499,7 +515,9 @@ if (require.main === module && typeof process.send === 'function') {
             catch (_) { /* Use any verified BMD geometry. */ }
             if (!current()) return;
             if (route && route.geometry.size) {
-                payload.previewRoads = packRouting(result.tiles, route.geometry, request.keys);
+                const { records, replaced } = packRouting(result.tiles, route.geometry, request.keys);
+                payload.previewRoads = records;
+                payload.routingReplaced = replaced;
                 payload.crossings = levelCrossings(route.geometry, viewBounds(request.keys));
             }
             process.send(payload);

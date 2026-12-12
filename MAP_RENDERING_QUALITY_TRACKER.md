@@ -8123,3 +8123,33 @@ Las capturas locales `glorietas-extremos-antes` y
 `tools/map-runtime/Capturar-MapaCentral.js`, la misma lectura BMW
 y `replay-glorietas-extremos.json`. Los datos originales y las
 capturas permanecen fuera del repositorio.
+
+### Selección de un solo anillo BMW
+
+El auxiliar del mapa principal usa el valor Routing 2 para localizar
+candidatos. Comprueba que los enlaces de un solo sentido cierran un
+ciclo sin bifurcaciones. Busca en cada tesela un anillo BMD de la misma
+clase a partir de una línea cerrada o de dos arcos con extremos comunes.
+La coincidencia exige proximidad de contornos en ambos sentidos, con
+un máximo de 4,5 m para los vértices y los puntos medios comprobados.
+Las coincidencias ambiguas y las estructuras a distinta altura quedan
+fuera. El auxiliar reserva hasta 768 vértices entre trazados de detalle
+y referencias BMD, dentro del presupuesto de 10.000 vértices de Routing.
+
+El paquete lleva en la misma revisión el anillo fino completo y la
+identidad geométrica exacta de cada arco BMD reemplazado. La selección
+normal de la base conserva los accesos, el resto de vías y las capas de
+suelo. Una respuesta parcial de la misma ventana conserva la elección
+confirmada. Al retirar el paquete Routing vuelven los arcos de la base.
+La sustitución solo se aplica al panel principal. La cota de zoom sigue
+en 19,2 y la flecha del vehículo conserva su dibujo.
+
+Se repitieron los tres encuadres de 1.042 × 468 de
+`replay-glorietas-extremos.json`. En Campanar entran dos tramos de
+Routing que el cotejo anterior eliminaba y se retiran los dos arcos
+BMD. Los huecos triangulares desaparecen y quedan visibles los accesos.
+Las capturas del sur de València y de Orriols coinciden píxel a píxel.
+La comparativa local usa `glorietas-extremos-antes` y
+`glorietas-un-anillo-final`. La regresión prueba un anillo completo,
+una cadena abierta, una bifurcación, un paso elevado y la retirada del
+reemplazo. Queda validar la presentación en la MGU.

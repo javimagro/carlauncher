@@ -79,6 +79,29 @@ function unpack(line, includeBounds, shared) {
     return feature;
 }
 
+function roadKey(road) {
+    const points = road.points;
+    return road.kind + ':' + points.length + ':' + endpointKey(points[0]) + ':' + endpointKey(points[points.length - 1]);
+}
+
+function replacedRoads(records) {
+    const byKey = new Map();
+    if (!Array.isArray(records)) return byKey;
+    for (const record of records) {
+        const road = unpack(record, false), key = roadKey(road);
+        if (!byKey.has(key)) byKey.set(key, []);
+        byKey.get(key).push(road);
+    }
+    return byKey;
+}
+
+function hidesRoad(road, replacements) {
+    if (road.structure) return false;
+    const candidates = replacements.get(roadKey(road));
+    return candidates && candidates.some(other => road.points.every(({ mercator }, i) =>
+        mercator[0] === other.points[i].mercator[0] && mercator[1] === other.points[i].mercator[1]));
+}
+
 function visibleRoad({ kind }) {
     return kind !== 'road' && kind !== 'rail' && kind !== 'watercourse' &&
         kind !== 'canalLine' && kind !== 'minorAccess' && kind !== 'ferry';
@@ -182,6 +205,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let poiPending, placedPoiCentre, nextPoiAt = 0;
     let localPois = [], namesOwner, nameRevision = 0, junctionPoints = new Map(), routingJunctions = new Map();
     let routingOwner, routingNameOwner, routingRevision, confirmedRoutingWindow, routing = [], routingCrossings = [];
+    let routingReplaced = new Map();
     let budgetedRoads = new Set(), roadCoverage = new Map(), nextRoadAt = 0;
     let terrainFill, terrainFilledKey;
     let missingLineTiles = new Set();
@@ -376,6 +400,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             routingJunctions.clear();
             localPois = [];
             routing = [];
+            routingReplaced = new Map();
             routingCrossings = [];
             mainLineSelections.clear();
             mainNames = mainJunctionNames = undefined;
@@ -459,6 +484,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         const crossings = Array.isArray(message.crossings) ? message.crossings : [];
                         const changed = routing.length || message.routingRoads.length || routingCrossings.length || crossings.length;
                         routing = message.routingRoads.map(line => unpack(line, true));
+                        routingReplaced = routing.length ? replacedRoads(message.routingReplaced) : new Map();
                         routingCrossings = crossings;
                         if (!routing.length && routingJunctions.size) routingJunctions = new Map();
                         if (changed) { revision++; onChange(); }
@@ -610,6 +636,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     routingJunctions.clear();
                     localPois = [];
                     routing = [];
+                    routingReplaced = new Map();
                     routingCrossings = [];
                     mainLineSelections.clear();
                     mainNames = mainJunctionNames = undefined;
@@ -620,6 +647,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 }
                 if (preview && Array.isArray(message.previewRoads)) {
                     routing = message.previewRoads.map(line => unpack(line, true));
+                    routingReplaced = routing.length ? replacedRoads(message.routingReplaced) : new Map();
                     routingCrossings = Array.isArray(message.crossings) ? message.crossings : [];
                     geometryChanged = true;
                 }
@@ -1032,13 +1060,15 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         const cached = view(ids), key = includeAncestors ? 'ancestors' : field;
         if (cached[key]) return cached[key];
         const layers = selectLines(ids, field, minimumLevel, includeAncestors).map(tile => tile[field]);
-        if (field === 'roads' && routing.length && details.viewRoads && ids.some(id => tileOrigin(id).level >= 13))
-            layers.push(routing);
+        const showRouting = field === 'roads' && routing.length && details.viewRoads && ids.some(id => tileOrigin(id).level >= 13);
+        if (showRouting) layers.push(routing);
         // A terrain or view update can retain the same line arrays in the same order.
         const previous = details.viewRoads && mainLineSelections.get(key);
         if (previous && sameItems(previous.layers, layers)) cached[key] = previous.lines;
         else {
-            const lines = [].concat(...layers);
+            const lines = showRouting && routingReplaced.size ?
+                [].concat(...layers.slice(0, -1)).filter(road => !hidesRoad(road, routingReplaced)).concat(routing) :
+                [].concat(...layers);
             // Share the dash phase across unambiguous endpoints of the same ferry reference.
             cached[key] = field === 'ferries' ? joinNamedRoads(lines, ferry => ferry.nameKey) : lines;
             if (details.viewRoads) mainLineSelections.set(key, { layers, lines: cached[key] });
