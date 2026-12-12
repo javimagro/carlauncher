@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Captura antes de conectar con el proveedor
+
+- Una entrada configurada que fallaba podía abrir primero la sesión del proveedor y abortar al fallar ALSA. El trabajador de audio anuncia la disponibilidad al recibir la primera trama PCM completa. El asistente espera esa señal antes de conectar y empieza a enviar PCM tras la confirmación del proveedor. Mientras se abre la sesión se descartan las muestras. La espera de captura está acotada a cinco segundos desde su arranque.
+- Las pruebas verifican cero conexiones ante fallo, falta de muestras o llamada durante el arranque. También comprueban que los avisos tardíos no reabren la voz, que una nueva conversación espera a que se libere el micrófono y que la escucha se conserva durante las interrupciones de la respuesta. En `9db8f28` pasaron 943 pruebas en Windows, con diez casos Linux omitidos. Pasaron además 42 pruebas del banco Linux, la carga con Node 8.16.2 y el empaquetado Store de la 0.2.93. Falta validar la ruta PCM real del i4. [Banco de audio Linux](https://github.com/javimagro/carlauncher/actions/runs/48957216559)
+
 ## 2026-12-12 · Comparativa en el i4 con la 0.2.92
 
 - El usuario instaló la 0.2.92 durante el ensayo. Se retiró el Motor temporal de la 0.2.90 y se verificó la 0.2.92 original. El usuario reprodujo los cortes también con esa versión. Sobre la 0.2.92 se cargó una copia con el reloj monotónico, el cierre ordenado y la traza, conservando el nuevo relevo de fuentes al sintonizar.
