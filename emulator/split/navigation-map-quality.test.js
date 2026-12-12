@@ -977,8 +977,9 @@ test('BMW water references follow the original line and reserve one label for co
         const bits = fields.map(([value, n]) => value.toString(2).padStart(n, '0')).join('');
         return Buffer.from(bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g).map(b => parseInt(b, 2)));
     }
-    const trace = packedBits([[0, 8], [1, 8], [16, 8], [1, 16], [0, 1], [2, 4], [0, 13], [0, 13], [3, 4], [5, 4], [0, 4]]);
-    const ranges = Buffer.from([0, 1, 0, 9, 0, 9]);
+    const shape = [[0, 1], [2, 4], [0, 13], [0, 13], [3, 4], [5, 4], [0, 4]];
+    const trace = packedBits([[0, 8], [2, 8], [2, 8], [1, 16], ...shape, [16, 8], [1, 16], ...shape]);
+    const ranges = Buffer.from([0, 1, 0, 9, 0, 10]);
     const offset = 13 + trace.length + ranges.length;
     const header = Buffer.alloc(13);
     header[0] = 0x4a;
@@ -986,11 +987,15 @@ test('BMW water references follow the original line and reserve one label for co
     header.writeUInt32BE(13 + trace.length, 5);
     header.writeUInt32BE(offset, 9);
     const attributes = packedBits([[1, 8], [1, 8], [0x96, 16], [8, 4], [offset + 9, 32]]);
-    const blob = Buffer.concat([header, trace, ranges, attributes, Buffer.from([0, 64, 0, 9, 0, 0, 0, 64])]);
+    const blob = Buffer.concat([header, trace, ranges, attributes, Buffer.from([0, 64, 0, 10, 0, 0, 0, 64])]);
     const tile = tileId(13, 0, 0);
-    const [decoded] = decodeRoads(blob, tile, undefined, true);
+    const lines = decodeRoads(blob, tile, undefined, true);
+    assert.deepEqual(lines.map(line => line.kind), ['watercourse'], 'unclassified geometry must not become a street');
+    const [decoded] = lines;
     assert.equal(decoded.nameId, 64);
-    assert.equal(decodeRoads(blob, tile)[0].nameId, undefined);
+    const legacy = decodeRoads(blob, tile);
+    assert.deepEqual(legacy.map(line => line.kind), ['road', 'road']);
+    assert.equal(legacy[1].nameId, undefined);
 
     const child = new EventEmitter();
     child.kill = () => {};

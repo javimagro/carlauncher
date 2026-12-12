@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · fronteras y clases lineales
+
+- El motor original tiene clases de dibujo para fronteras. El cotejo de tres miembros BMW y las piezas locales de E16 todavía no aporta su geometría comprobada. El lector principal ya omite los tipos lineales desconocidos y conserva el ordinal de las líneas identificadas. La regresión reproduce la calle falsa en la referencia y conserva el nombre del río con la corrección. [Formatos, censo y alcance](MAP_RENDERING_QUALITY_TRACKER.md#fronteras-y-tipos-lineales-sin-clasificar).
+
 ## Mapa principal · nombres de espacios protegidos
 
 - Los puntos BMW con nombre ambiguo ya pueden presentarse como espacios protegidos si tienen un vínculo de lugar confirmado y su anclaje queda dentro de la malla BMD. Se confirmaron 17 anclajes de seis espacios. El simulador mostró l'Albufera con el punto principal y con uno alternativo. El ELF comprobó ambos registros en QEMU Linux. [Cotejo, capturas y medición](MAP_RENDERING_QUALITY_TRACKER.md#espacios-protegidos-identificados-por-su-malla-bmw).

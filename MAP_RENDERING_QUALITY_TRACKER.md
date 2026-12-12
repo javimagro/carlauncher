@@ -1,5 +1,53 @@
 # Calidad del mapa principal de BMWLauncher
 
+## Fronteras y tipos lineales sin clasificar
+
+En `NavigationBasic` original de SHA-256
+`6c58158c13a7d6fe641319a46550b29553209c03572b7c45a52c1be12c8490f5`,
+REA identificó el ELF x86-64. El proveedor profundo no estaba habilitado
+para ese formato en Windows. Los bytes ELF y sus relocaciones localizan
+`line.countryborder` en `0x1adef12`, referenciado desde `0x252a9e8`.
+Las entradas `0x252b690` y `0x252b6a0` asocian los códigos de estilo
+`0x3fa` y `0x3fb` a `border0` y `border1`. La función `0x1364a0a`
+asocia `0x411` a `eLINE_SPECIAL_ADMIN_REGION_BORDER` y `0x451` a
+`eLINE_SEA_BORDER_COUNTRY`. Son identificadores de dibujo del motor.
+La asociación con el código de capa de una tesela NDS sigue por verificar.
+
+El censo de E19 resolvió las 10.627 filas, incluidas 2.927 referencias
+a patrones. Sumando las otras 297 teselas íntegras E35 y EAA, en el grupo
+lineal `0x20` solo se observaron los tipos `1`, `5`, `16` y `18`. Se
+conserva la distinción existente entre vías, ferris, ferrocarril, cursos
+de agua y canales. Las tablas `trafficZonePolygonTable` de los tres
+miembros GPE comprobados están vacías. La jerarquía administrativa y las
+capas de presentación son conceptos distintos en NDS.
+[Descripción de capas de NDS](https://nds-association.org/nds-live-open-source-data-map-devlopment/).
+
+El índice de ensayo europeo señala `EZ_/OMEZ_EI9.NDS` para los
+encuadres regionales de El Pertús y Fuentes de Oñoro. También señala
+`E2B/NHE2BEI9.NDS` y `E14/NHE14EI9.NDS` a mayor detalle,
+respectivamente. Ninguna de las tres copias locales del ZIP contiene
+una copia verificable de esos miembros. Para E16, que también figura
+en El Pertús al nivel 7, se verificó la segunda de sus 21 piezas con
+el SHA-1 del manifiesto. Se recuperaron 540 marcos Zstd de 65.536 bytes
+entre los números de página candidatos 163 y 703. Todas sus páginas
+SQLite eran hojas de índice. El prefijo con el índice ZV del miembro
+y las filas BMD de la zona siguen ausentes. Los encuadres de frontera
+quedan identificados para el cotejo cuando haya una muestra completa.
+
+El lector principal daba el estilo de calle genérica a cualquier
+tipo lineal desconocido. Se reprodujo con un bloque de ensayo junto a
+un río. Ahora consume sus bits dentro del presupuesto de la tesela,
+omite la geometría y conserva su ordinal para resolver el nombre del
+río. El lector del cuadro conserva su interpretación. El cambio evita
+categorizar como calle una capa que el mapa principal todavía no sabe
+identificar.
+
+Coincidieron píxel a píxel tres comparaciones con cartografía BMW
+en el PC. Cubren la vista regional de l'Albufera, el norte del mismo
+parque de noche y la vista urbana de Palma. También coincidió la
+distribución de palabras de órdenes de los tres ensayos de cámara.
+Pasaron 968 pruebas y se comprobó sintaxis y carga en Node 8.16.2.
+
 ## Descarte de vías por grupos fuera de pantalla
 
 Con la cartografía BMW y el perfilador del PC, el trazado de vías, la

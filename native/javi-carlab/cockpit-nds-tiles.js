@@ -183,8 +183,9 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
     for (let layer = 0; layer < layers; layer++) {
         const type = read(8), lines = read(16);
         for (let line = 0; line < lines; line++) {
+            const feature = ordinal++;
             if (read(1)) read(8);
-            let kind = mainMap && auxiliaryLines[type] || 'road', structure, oneWay;
+            let kind = mainMap ? auxiliaryLines[type] : 'road', structure, oneWay;
             if (type === 1) {
                 const attributes = read(1) ? read(17) : references[var15()];
                 // The BMD road hierarchy occupies the high bits of the same
@@ -201,7 +202,14 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
             vertices += count;
             if (!count || count > 2048 || vertices > maxVertices) throw Error('BMD vertices');
             let east = signed(13), north = signed(13);
-            const bits = read(4) + 1, coordinates = [];
+            const bits = read(4) + 1;
+            if (!kind) {
+                // Unclassified linear layers still occupy a feature ordinal.
+                // Consume their geometry without presenting it as a street.
+                group.skip((count - 1) * bits * 2);
+                continue;
+            }
+            const coordinates = [];
 
             for (let i = 0; i < count; i++) {
                 if (i) { east += signed(bits); north += signed(bits); }
@@ -213,9 +221,8 @@ function decodeRoads(blob, id, maxVertices = 24000, mainMap = false) {
                 if (structure) path.structure = structure;
                 if (oneWay) path.oneWay = oneWay;
                 paths.push(path);
-                if (ordinals) ordinals.push(type === 1 || type === 16 || type === 18 ? ordinal : -1);
+                if (ordinals) ordinals.push(type === 1 || type === 16 || type === 18 ? feature : -1);
             }
-            ordinal++;
         }
     }
     group.end();

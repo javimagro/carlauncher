@@ -9,6 +9,12 @@ el identificador de la tesela que lo solicitó, incluso cuando varias
 teselas comparten un patrón. El cuadro utiliza su orden habitual
 `nds-read tiles` y conserva su caché separada por modo de lectura.
 
+El mapa principal dibuja los tipos de línea BMD identificados en el
+catálogo. El lector salta la geometría de los demás tipos dentro de
+los límites del bloque y cuenta su presencia para resolver los IDs y
+los nombres de las líneas siguientes.
+[Cotejo de tipos](MAP_RENDERING_QUALITY_TRACKER.md#fronteras-y-tipos-lineales-sin-clasificar).
+
 Si hay edificios con volumen visibles, el mapa principal compone el
 terreno, las vías subterráneas, los edificios, el ferrocarril y la red
 de superficie en ese orden. Los cruces y pasos elevados conservan su
