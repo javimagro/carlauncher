@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · carga al cambiar de zona
+
+- Un salto fuera del área consultada esperaba el intervalo de lectura y podía mostrar «Mapa BMW no disponible» antes de enviar la consulta. La ventana se prepara ahora en el mismo cuadro si no se solapa con la anterior. Con cartografía BMW de Dénia y Palma se comprobó el aviso de carga, la imagen tras completar la lectura y el retorno inmediato a teselas en caché. Pasaron 937 pruebas. Queda medir la presentación en la MGU. [Ensayo](MAP_RENDERING_QUALITY_TRACKER.md#cambio-de-encuadre-fuera-de-la-cobertura-consultada).
+
 ## Mapa principal · salida de rótulos en los bordes
 
 - Los nombres de vías y los escudos se atenúan en los últimos 18 píxeles lógicos antes del margen del mapa. La opacidad usa la caja completa del rótulo, incluso si está girado. Se comprobó el desplazamiento sobre cartografía BMW en Orriols y pasaron 936 pruebas. Queda validar la lectura en la MGU. [Ensayo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#atenuación-de-los-nombres-de-vías-en-los-bordes).

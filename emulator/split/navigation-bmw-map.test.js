@@ -69,6 +69,37 @@ test('the main map requests the whole regional view before its detailed fallback
     assert.ok(child.requests.at(-1).keys.every(key => tileOrigin(key).level === 11));
 });
 
+test('a map jump outside the current view asks for BMW tiles immediately and keeps nearby pans batched', t => {
+    const child = worker(), engine = createBmwMap(() => {}, () => child);
+    t.after(() => engine.close());
+    const from = { ...location, zoom: 16, viewport: map }, next = { ...from, latitude: 38.84, longitude: .1057 };
+    const cv = new Recorder(1960, 520);
+    engine.update(from, true, 1000);
+    deliver(child);
+    engine.draw(cv, false, 1001);
+    assert.equal(engine.status().ready, true);
+
+    engine.update({ ...from, longitude: from.longitude + .00001 }, true, 1020);
+    assert.equal(child.requests.length, 1, 'nearby camera updates still share a read window');
+
+    engine.update(next, true, 1040);
+    engine.draw(cv.reset(), false, 1040);
+    assert.equal(child.requests.length, 2, 'a distant view must not wait for the local pan throttle');
+    assert.equal(engine.status().loading, true);
+    assert.equal(engine.status().ready, false);
+    const request = child.requests.at(-1), key = request.keys[0];
+    const [nw, ne, sw] = tileCorners(key);
+    const raw = points => points.flatMap(point => [Math.round(point.latitude * 1e6), Math.round(point.longitude * 1e6)]);
+    child.emit('message', { seq: request.seq, version: 'test',
+        tiles: [[key, [], [['land', ...raw([nw, ne, sw])]]]] });
+    engine.draw(cv.reset(), false, 1050);
+    assert.equal(engine.status().ready, true);
+
+    engine.update(from, true, 1080);
+    engine.draw(cv.reset(), false, 1080);
+    assert.equal(engine.status().ready, true, 'returning to cached coverage needs no waiting frame');
+});
+
 test('a long route overview uses level-seven BMW coverage and falls back without drawing duplicate roads', t => {
     const child = worker(), engine = createBmwMap(() => {}, () => child);
     t.after(() => engine.close());

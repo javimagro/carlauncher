@@ -305,6 +305,7 @@ function createBmwMap(invalidate, start) {
     let buildings = [], modelView = 0, presentation = createModelPresentation();
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
     let camera, projection, window, level, windowKey, tileKey, tiles, viewPriority, priorityKey, renderKey, nextReadAt = 0, active = false;
+    let surveyedBounds;
     let ready = false, hasDrawnMap = false, regional = false;
     function signature(c) {
         const [x, y] = world(c, c.zoom);
@@ -317,6 +318,7 @@ function createBmwMap(invalidate, start) {
         vegetation = createVegetation();
         active = ready = hasDrawnMap = regional = false;
         windowKey = tileKey = renderKey = tiles = viewPriority = priorityKey = window = projection = undefined;
+        surveyedBounds = undefined;
         nextReadAt = 0;
         groundRecording = roadRecording = groundReady = recordedReduction = ferryPixels = undefined;
         rawModels = acceptedModels = recordedBuildings = recordedFade = referenceModelCamera = setModelAlpha = setReplacementAlpha = undefined;
@@ -332,12 +334,15 @@ function createBmwMap(invalidate, start) {
             window = coverage(projection);
             windowKey = key;
         }
-        if (now < nextReadAt) return;
+        // Coalesce nearby pans, but submit a distant recenter to the worker in this frame.
+        if (now < nextReadAt && (key === tileKey || boundsIntersection(projection, window)(surveyedBounds))) return;
         const zoom = widestZoom === undefined ? camera.zoom : widestZoom;
         const survey = zoom === camera.zoom ? camera : Object.assign({}, camera, { zoom });
         const nextTileKey = signature(survey);
         if (tileKey !== nextTileKey) {
             const { left, right, top, bottom } = survey === camera ? window : coverage(cameraProjection(survey));
+            const scale = Math.pow(2, zoom);
+            surveyedBounds = [left / scale, top / scale, right / scale, bottom / scale];
             const centre = geo((left + right) / 2, (top + bottom) / 2, zoom);
             level = mapDetailLevel(zoom, level);
             const w = right - left, h = bottom - top;

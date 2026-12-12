@@ -4311,6 +4311,38 @@ noche. Pasaron 936 pruebas. La regresión mide nombre, escudo,
 salida completa del campo y contraste de la maniobra. Sigue
 pendiente el paso en movimiento en la MGU.
 
+#### Cambio de encuadre fuera de la cobertura consultada
+
+La cámara se actualizaba antes de que venciera el intervalo de 250 ms
+para consultar teselas. Si el encuadre no intersectaba la vista
+anterior, el mapa ya tenía la nueva proyección pero aún consultaba las
+teselas de la zona de origen. Sin una petición activa, el panel
+indicaba que la zona no estaba disponible. Un regreso a una zona
+presente en caché esperaba el mismo intervalo.
+
+El mapa principal recuerda el área consultada en coordenadas Mercator.
+Si el encuadre nuevo queda fuera de ella, actualiza en el acto las
+teselas seleccionadas y solicita la ventana al trabajador. Los
+encuadres que se solapan siguen agrupando lecturas y el trabajador
+mantiene una petición activa. Un regreso puede usar los datos en
+caché en el mismo cuadro.
+
+En Node 8.16.2 con el catálogo de ensayo BMW E19 se reprodujo
+un cambio de Dénia a Palma a zoom 15,8. La petición empezó a los
+234 ms en la referencia y en el primer cuadro con el cambio.
+En esa ejecución, el primer mapa disponible llegó a los 735 y
+464 ms, respectivamente. Una vez recibida toda la cobertura, las
+imágenes de Palma coincidieron píxel a píxel. Al volver a Dénia
+25 ms después de actualizar la cobertura de Palma, la referencia
+dejó el mapa sin dibujar durante la espera y el candidato dibujó
+el contenido en caché. Se guardó la captura
+`recentrado-denia-palma-despues-regreso.png`.
+
+Pasaron 937 pruebas y la carga del módulo en Node 8.16.2.
+La regresión comprueba el movimiento cercano, el salto con carga
+y el retorno inmediato a teselas cacheadas. Las latencias del PC
+no miden el Renderer del i4.
+
 ### Coste del dibujo en panorámicas densas
 
 El perfil de V8 de Node 8.16.2 toma 5.578 muestras al generar
