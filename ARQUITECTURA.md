@@ -407,6 +407,12 @@ hasta cuatro teselas de nivel 13. Se conservan las vías BMD y se comprueba
 la proximidad, la orientación y la altura de los tramos adicionales
 antes de enviarlos con un presupuesto independiente. La respuesta se
 aplica únicamente a la ventana y el producto cartográfico vigentes.
+Si al mover la cámara queda visible una celda de Routing que ya no
+está entre las cuatro primarias, el auxiliar puede reutilizarla de la
+caché. Añade hasta dos celdas completas del área visible. Las celdas
+primarias conservan su prioridad y comparten el límite total de
+10.000 vértices del suplemento. Se conserva el tope de 46.000
+vértices de caché y de trabajo adicional por selección.
 Si llega una respuesta parcial para la misma secuencia ordenada de
 teselas, la vista mantiene el callejero y los cruces ya confirmados.
 El orden forma parte de la selección porque el auxiliar lee hasta

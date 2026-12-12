@@ -146,6 +146,54 @@ test('a failed Routing member refresh retains its last geometry and completes th
     assert.equal(empty.incomplete, false);
 });
 
+test('a pan keeps visible Routing cells already read without adding disk queries or keeping hidden cells', async t => {
+    const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
+    const { tmpdir } = require('node:os');
+    const { join } = require('node:path');
+    const { createSource } = require('../../native/javi-carlab/cockpit-nds-source');
+    const { tileId } = require('../../native/javi-carlab/cockpit-nds-tiles');
+    const root = await mkdtemp(join(tmpdir(), 'bmw-routing-visible-panes-'));
+    t.after(() => rm(root, { force: true, recursive: true }));
+    const db = join(root, 'AMD_TEST'), directory = join(db, 'ME__');
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(db, 'ROOT.NDS'), '');
+    await writeFile(join(directory, '0ME__TEST.NDS'), '');
+
+    const [a, b, c, d, e, f, g, different] = Array.from({ length: 8 }, (_, i) => tileId(13, -20 + i, 1796));
+    const index = Buffer.from('13\t' + a + '\t8\t1\tE19/NHE19EI9.NDS\n');
+    const frame = key => {
+        const header = Buffer.alloc(20);
+        header.writeUInt32LE(key, 0);
+        header.writeUInt32LE(12 + topology.length + geometry.length, 4);
+        header.writeUInt32LE(topology.length, 8);
+        header.writeUInt32LE(geometry.length, 12);
+        return Buffer.concat([header, topology, geometry]);
+    };
+    const queries = [];
+    const read = createSource({ root, exec: (_, args, options, done) => {
+        if (args[0] === 'map-index') return done(null, index);
+        if (args[0] === 'map-tiles') return done(null, Buffer.alloc(0));
+        assert.equal(args[0], 'routing-with-levels');
+        const requested = args.slice(2).map(Number);
+        queries.push(requested);
+        done(null, Buffer.concat(requested.map(frame)));
+    } });
+    const first = [e, f, g, a], next = [a, b, c, d, e, f, g];
+    const { version } = await read(first, { viewRoads: true });
+    const previous = await read.routing(first, version, first);
+    assert.deepEqual([...previous.geometry.keys()], first);
+    const retained = await read.routing(next, version, [b, f, e, g, different]);
+    assert.deepEqual([...retained.geometry.keys()], [a, b, c, d, f, e]);
+    assert.strictEqual(retained.geometry.get(f), previous.geometry.get(f));
+    assert.deepEqual(queries, [first, [b, c, d]]);
+
+    const moved = await read.routing(next, version, [a, g, different]);
+    assert.deepEqual([...moved.geometry.keys()], [a, b, c, d, g]);
+    const noPreference = await read.routing(next, version);
+    assert.deepEqual([...noPreference.geometry.keys()], [a, b, c, d]);
+    assert.equal(queries.length, 2);
+});
+
 test('The routing layer does not classify verified ferry links as terrestrial roads', () => {
     const maritime = sections(Buffer.from([0xe2, 0]), Buffer.alloc(0), [
         bytes([1, 8], [0x61c0, 17], [0, 7]), ...topologyGroups.slice(1)

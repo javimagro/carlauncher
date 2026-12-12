@@ -13,6 +13,9 @@ const { readRoutingReply, createRoutingNameSource } = require('./navigation-nds-
 const carMaps = '/mnt/dataro/hddata/nav/database/active';
 const maxBytes = 8 * 1024 * 1024;
 const maxTilesPerRead = 72;
+const maxRoutingReadCells = 4;
+const maxRoutingRetainedCells = 2;
+const routingCachePointLimit = 46000;
 const levels = [7, 9, 11, 13, 15];
 
 function product(root) {
@@ -133,6 +136,12 @@ function ancestors(keys) {
     return all;
 }
 
+function routingCell(key) {
+    const parents = tileParents(key, 13);
+    const parent = parents[parents.length - 1];
+    return tileOrigin(parent).level === 13 ? parent : undefined;
+}
+
 function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-read'), now = Date.now, exec = execFile } = {}) {
     let catalog, nextCheck = 0, cachedPoints = 0, landCover = false, windowedRoads = false;
     const cache = new Map();
@@ -150,12 +159,12 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
     }
     const readModels = createModelSource(run);
     const readRelief = createReliefSource(run);
-    async function readRouting(keys, at) {
+    async function readRouting(keys, at, visibleKeys) {
         const wanted = new Set();
         for (const key of keys) {
-            const parent = tileParents(key, 13).find(id => tileOrigin(id).level === 13);
+            const parent = routingCell(key);
             if (parent !== undefined) wanted.add(parent);
-            if (wanted.size === 4) break;
+            if (wanted.size === maxRoutingReadCells) break;
         }
         const missing = new Map(), geometry = new Map();
         let incomplete = false;
@@ -203,7 +212,26 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             if (roads.length) geometry.set(key, roads);
             incomplete = incomplete || retry;
         }
-        while (routingCache.size > 12 || routingPoints > 46000) {
+        if (wanted.size && Array.isArray(visibleKeys)) {
+            const requested = new Set(keys);
+            let remaining = routingCachePointLimit, retained = 0;
+            for (const key of wanted) remaining -= routingCache.get(key).points;
+            for (const key of visibleKeys) {
+                if (!requested.has(key)) continue;
+                const cell = routingCell(key);
+                if (cell === undefined || wanted.has(cell) || geometry.has(cell)) continue;
+                const entry = routingCache.get(cell);
+                if (!entry || entry.incomplete || !entry.roads.length || entry.points > remaining) continue;
+                // Keep the part of the previous view that is still on screen.
+                // New reads retain their priority and share the existing packet budget.
+                geometry.set(cell, entry.roads);
+                remaining -= entry.points;
+                routingCache.delete(cell);
+                routingCache.set(cell, entry);
+                if (++retained === maxRoutingRetainedCells) break;
+            }
+        }
+        while (routingCache.size > 12 || routingPoints > routingCachePointLimit) {
             const key = routingCache.keys().next().value;
             routingPoints -= routingCache.get(key).points;
             routingCache.delete(key);
@@ -346,8 +374,8 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         const selection = await readModels(keys, memberRequests(ancestors(keys), owner.rows).files.keys(), version, camera);
         if (owner === catalog) return selection;
     };
-    read.routing = (keys, version) =>
-        catalog && catalog.version === version ? readRouting(keys, now()) : Promise.resolve();
+    read.routing = (keys, version, visibleKeys) =>
+        catalog && catalog.version === version ? readRouting(keys, now(), visibleKeys) : Promise.resolve();
     const routingNameRefs = createRoutingNameSource(run);
     read.routingNameRefs = (aliases, version, current) => {
         const owner = catalog;

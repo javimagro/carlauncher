@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · continuidad del callejero al desplazar la vista
+
+- Al cruzar a otra ventana, el límite de cuatro celdas de Routing podía dejar fuera una que seguía visible. El auxiliar reutiliza hasta dos celdas completas de la caché en la ventana actual. En reproducciones de Xàbia, Orriols y la V‑30 volvieron los tramos de la tesela que seguía en pantalla. El límite de lecturas nuevas se conserva. Pasaron 954 pruebas y se verificó la comunicación con el auxiliar Node 8.16.2. [Reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-callejero-al-desplazar-la-vista).
+
 ## Mapa principal · continuidad del callejero de Routing
 
 - Una respuesta de Routing con algunas teselas válidas sustituía todo el callejero de la ventana y borraba los tramos de las teselas pendientes. Se conservan las vías y cruces ya confirmados para la misma selección y se reintenta a los cinco segundos. En Ciutat Vella, al omitir una tesela E19, la versión anterior cambió 33.721 píxeles de día y 34.077 de noche. Con la corrección ambos cuadros coincidieron con la red completa. Pasaron 953 pruebas y la carga con Node 8.16.2. [Reproducción y alcance](MAP_RENDERING_QUALITY_TRACKER.md#conservación-del-callejero-al-renovar-routing).

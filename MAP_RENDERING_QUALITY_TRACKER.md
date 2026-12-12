@@ -414,7 +414,7 @@ comprobar.
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Densidad en movimiento | Validada visualmente en PC con cartografía BMW y velocidad simulada | Comparaciones a escala fija para rótulos, pines y contraste de vías menores. En parado coinciden píxel a píxel. En marcha pierden protagonismo los elementos secundarios. Falta validación en el i4. |
 | Continuidad de nombres entre ventanas | Reproducida y corregida en PC | La consulta parcial del mismo producto conserva nombres y escudos de vías que siguen en pantalla. El límite de caché y el cambio de producto se comprobaron por separado. Pendiente presentación en la MGU. |
-| Continuidad de las calles de Routing | Validada visualmente en PC con cartografía BMW y fallo inyectado | Se conservan los miembros válidos y la red confirmada de la misma ventana. En Ciutat Vella coincide píxel a píxel incluso si temporalmente falta una tesela. Pendiente presentación en la MGU. |
+| Continuidad de las calles de Routing | Validada en PC con cartografía BMW | Una lectura parcial de la misma ventana conserva la red confirmada. Al desplazar la vista se reutilizan celdas completas que siguen visibles. Evidencia en Ciutat Vella, Xàbia, Orriols y la V‑30. Pendiente presentación en la MGU. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
 | Continuidad del terreno al acercar el mapa | Reproducida y corregida en PC | La caché conserva la cobertura válida al estrechar la ventana y al pasar del itinerario al seguimiento. Pendiente la cadencia en la MGU. |
 | Tráfico real y alternativa | Resumen validado en simulador y catálogo, pendiente en el i4 | La tarjeta distingue retención y atasco cuando `Routing2` los comunica para el tramo activo. La asociación de los intervalos al trazado y las geometrías alternativas siguen pendientes. |
@@ -6155,3 +6155,47 @@ el fallo del almacenamiento y la presentación en la MGU siguen
 pendientes de comprobar en el i4.
 
 Pasaron 953 pruebas del emulador, sintaxis y carga con Node 8.16.2.
+
+### Continuidad del callejero al desplazar la vista
+
+La pantalla central elige hasta cuatro celdas de nivel 13 para las
+lecturas de Routing. Tras desplazar la cámara entre 60 y 155 m en
+E19, la ventana siguiente podía solaparse con una de las celdas
+que salía de esa selección. El mapa dejaba de representarla aunque
+todavía intersectaba el panel. El fallo se reprodujo al renovar la
+vista, sin omitir ni dañar los datos del lector nativo.
+
+El proceso auxiliar puede reutilizar hasta dos celdas visibles y
+completas del mismo producto. Se añaden después de las cuatro
+primarias y se descartan al salir de la vista. Se conserva el
+presupuesto de 10.000 vértices enviados y el de 46.000 vértices
+de caché. Si la selección primaria supera ese presupuesto de
+trabajo, no se añade ninguna celda. La regresión mide las consultas,
+el orden, el tope y la exclusión de celdas fuera de la vista.
+
+Se recorrieron dos poses por zona con el auxiliar de producción
+en Node 8.16.2 y el lector nativo de Windows. La prueba comparó
+el segundo encuadre con y sin la caché anterior.
+
+| Escena | Zoom | Tramos suplementarios sin la celda → con la celda | Celda reutilizada |
+| --- | ---: | ---: | ---: |
+| Xàbia | 14,2 | 365 → 906 | 539535415 |
+| Orriols | 15 | 2.194 → 2.428 | 629101858 |
+| V‑30 | 15 | 1.931 → 2.096 | 629101683 |
+
+En las tres escenas, ambas variantes solicitaron cuatro teselas
+al arrancar y solo una al mover la cámara. El primer fotograma
+coincidió. En el encuadre desplazado cambiaron 1.150 píxeles de día
+y 1.140 de noche en Xàbia, 810 y 847 en Orriols y 1.097 y 1.091 en
+la V‑30. Las capturas del mapa base se guardaron fuera del repositorio.
+
+Con 24 muestras alternadas por revisión en Node 24, el p95 de
+empaquetado del suplemento en el PC pasó de 73,75 a 78,61 ms en
+Xàbia, de 82,70 a 86,69 ms en Orriols y de 444,16 a 562,63 ms en
+la V‑30. Son tiempos de preparación en el auxiliar, sin E/S,
+IPC ni dibujo. La V‑30 es el siguiente caso para perfilar el coste
+de cruzar la tesela retenida con la red BMD. Queda por medir el
+coste y la cadencia visible en la MGU.
+
+Pasaron 954 pruebas del emulador y se verificó sintaxis y carga
+de los módulos instalados con Node 8.16.2.

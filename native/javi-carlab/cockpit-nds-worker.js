@@ -453,8 +453,8 @@ if (require.main === module && typeof process.send === 'function') {
         const request = nextRouting;
         nextRouting = undefined;
         try {
-            const { seq, keys, result, centre, numbersOnly, knownRouting } = request;
-            const routeTiles = await read.routing(keys, result.version);
+            const { seq, keys, result, centre, numbersOnly, knownRouting, viewPriority } = request;
+            const routeTiles = await read.routing(keys, result.version, viewPriority);
             if (!routeTiles || !process.connected || seq !== latest) return;
             const { geometry, incomplete } = routeTiles;
             if (!geometry.size && incomplete) {
@@ -463,8 +463,10 @@ if (require.main === module && typeof process.send === 'function') {
             }
             const unchangedRoads = packedRouting && packedRouting.tiles.length === result.tiles.length &&
                 result.tiles.every(([id, tile], i) => id === packedRouting.tiles[i][0] && tile === packedRouting.tiles[i][1]);
-            const unchangedGeometry = packedRouting && packedRouting.geometry.size === geometry.size &&
-                Array.from(geometry).every(([id, roads]) => packedRouting.geometry.get(id) === roads);
+            const previousCells = packedRouting && Array.from(packedRouting.geometry.keys());
+            const unchangedGeometry = previousCells && previousCells.length === geometry.size &&
+                Array.from(geometry).every(([id, roads], index) => previousCells[index] === id &&
+                    packedRouting.geometry.get(id) === roads);
             const signature = result.version + ':' + keys.join(',');
             if (!packedRouting || signature !== packedRouting.signature || !unchangedRoads || !unchangedGeometry)
                 packedRouting = { signature, revision: seq, tiles: result.tiles, geometry, roads: packRouting(result.tiles, geometry, keys),
@@ -600,7 +602,7 @@ if (require.main === module && typeof process.send === 'function') {
             modelPayload(result, request.modelPackets), reliefPayload(result, request.knownRelief), progress));
             nextRouting = viewRoads && request.keys.some(key => tileOrigin(key).level >= 13) ?
                 { seq: request.seq, keys: request.keys, result, centre, numbersOnly: request.roadNumbersOnly === true,
-                    knownRouting: request.knownRouting } : undefined;
+                    knownRouting: request.knownRouting, viewPriority: request.viewPriority } : undefined;
             sendRouting();
             if (request.names === true && process.connected) {
                 const poiKeys = centre && Array.isArray(request.poiKeys) && request.poiKeys.length <= maxCells ?
