@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Reapertura única de una salida PCM lenta
+
+- La traza del i4 separa la apertura de Radio de 36.004 tramas aceptadas/s y la limpia de 47.999. En la primera se mantuvo el búfer lleno y se reprodujo el corte. Otra prueba física observó unas 98 esperas de escritura por segundo durante las aperturas lentas. Una llamada y algunos cambios de fuente devolvieron el sonido limpio al renovar la ruta.
+- El mezclador renueva una vez la salida y la concesión del directo cuando se juntan ritmo bajo, cola ALSA ocupada y esperas de escritura durante cuatro segundos. La prueba simula una salida sana con contrapresión, otra a 36.000 tramas/s y una reapertura que sigue lenta. El directo conserva su decodificador y la política excluye el sonido prioritario de esta renovación. Queda medir cuánto tarda la renovación y si recupera el ritmo en el i4.
+
 ## 2026-12-12 · Desbordamientos en la cola compartida
 
 - En 11,1 s de Radio IP con cortes, la traza 0.2.92 registró 532.480 tramas de entrada, 418.560 tramas en los bloques del mezclador y el mismo número de tramas en cola al inicio y al final. La diferencia deja un mínimo de 113.920 tramas de entrada descartadas. Esa revisión carecía de un contador del motivo del descarte.

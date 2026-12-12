@@ -85,7 +85,7 @@ function createAudioOrchestrator(base, config, log, launch = fork) {
                 latest = policy.snapshot();
                 restrictions = null;
                 flush();
-            } else if (/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout)$/.test(value.status)) {
+            } else if (/^audio-(focus-(lost|read|error)|alsa|open|unavailable|format|write|pipe|stall|timeout|slow-device)$/.test(value.status)) {
                 log.warn('BMWLauncher: salida de audio: ' + value.status);
             }
         });

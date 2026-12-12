@@ -1313,6 +1313,67 @@ async function checkMediaRecovery(t, failDevice) {
 test('media resumes after native focus loss without replaying what arrived during backoff', t => checkMediaRecovery(t, false));
 test('media resumes after a stalled PCM helper without closing the producer or replaying old audio', t => checkMediaRecovery(t, true));
 
+test('a persistently slow and full PCM device renews its lease once without stopping the stream', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-slow-device-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-slow-device-' + randomUUID() : path.join(folder, 'a.sock');
+    const devices = [], reports = [];
+    let activeLeases = 0, rate = 48000, radio;
+    const mixer = serve(address, { bmwFocus: true, handshake: true, createFocus() {
+        return {
+            start() { assert.equal(++activeLeases, 1); return Promise.resolve(); },
+            close() { activeLeases--; return Promise.resolve(); }
+        };
+    } }, () => {
+        const device = Object.assign(new EventEmitter(), { exitCode: null, frames: 0,
+            stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+        let nativeMs = 1000, waits = 0;
+        device.stdin.on('data', bytes => {
+            const frames = bytes.length / 4;
+            device.frames += frames;
+            nativeMs += frames * 1000 / rate;
+            waits += 2;
+            const report = `pcm ${device.frames} ${Math.min(3072, device.frames)}\n` +
+                `alsa ${device.frames} ${waits} 0 3 ${Math.floor(nativeMs)}\n`;
+            setImmediate(() => { if (device.exitCode === null) device.stdout.write(report); });
+        });
+        device.kill = () => {
+            if (device.exitCode === null) { device.exitCode = 0; setImmediate(() => device.emit('close', 0)); }
+        };
+        devices.push(device);
+        setImmediate(() => device.stdout.write('ready\n'));
+        return device;
+    }, status => reports.push(status));
+    t.after(async () => {
+        if (radio) radio.kill();
+        await mixer.close();
+        await fs.rm(folder, { recursive: true, force: true });
+    });
+    await new Promise((resolve, reject) => {
+        mixer.onError(reject);
+        mixer.start(resolve);
+    });
+    radio = createOutlet({ path: address, source: 'radio' });
+    await once(radio.stdout, 'data');
+    createAudioPolicy(value => mixer.update(value)).update({ visible: true, navigation: false });
+    async function feedUntil(predicate) {
+        const deadline = Date.now() + 7000;
+        while (!predicate() && Date.now() < deadline) {
+            radio.stdin.write(pcm(8000));
+            await delay(20);
+        }
+        assert(predicate());
+    }
+    await feedUntil(() => devices[0] && devices[0].frames >= 48000 * 4.2);
+    assert.deepEqual(reports, [], 'write contention at the expected rate must not renew the device');
+    rate = 36000;
+    await feedUntil(() => devices.length === 2);
+    assert.deepEqual(reports, ['audio-slow-device']);
+    assert.equal(devices[0].exitCode, 0);
+    await feedUntil(() => devices[1].frames >= 36000 * 4.2);
+    assert.equal(devices.length, 2, 'persistent slowness cannot restart the same stream again');
+    assert.equal(radio.exitCode, null, 'the producer stays connected across renewal');
+});
+
 test('a current radar gong can use the next device opening during media backoff', async t => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-radar-retry-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-radar-retry-' + randomUUID() : path.join(folder, 'a.sock');

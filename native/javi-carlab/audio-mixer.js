@@ -15,6 +15,7 @@ const isCue = name => cueSources.includes(name);
 const clockSources = ['tv', 'assistant'];
 const silentBlock = Buffer.alloc(block);
 const cueDrainTimeout = 1200;
+const deviceRateWindow = 4000;
 
 function startPlaybackClock(pump, clock, schedule = setTimeout, cancel = clearTimeout) {
     const interval = block / 192;
@@ -38,6 +39,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}, record) {
     let sink, previous, device, deviceClosed, idle = 0, failed = false, closed = false, stopClock;
     let recoveryAttempts = 0, retryAt = 0, readyAt, failedAt = 0, lastReportAt = -Infinity;
     let frames = 0, playbackRanges = [], lastCue;
+    let rateSample;
     let generation = 0, lastSampleAt = -Infinity, ticks = 0, blockedTicks = 0, paddedFrames = 0;
     const received = { radio: 0, tv: 0 };
     function sample() {
@@ -56,6 +58,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}, record) {
     }
     function resetClock() {
         playbackRanges = [];
+        rateSample = undefined;
         for (const name of cueSources) {
             const cue = peers.get(name);
             if (!cue || !cue.deviceEnd) continue;
@@ -76,8 +79,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}, record) {
         const peer = range.peer;
         peer.played = Math.max(peer.played, range.origin + Math.min(range.end, played) - range.start);
     }
-    function playbackClock() {
-        const device = sink && sink.stats();
+    function playbackClock(device) {
         if (!device || device.lastDeviceFrames === null) return;
         const played = device.lastDeviceFrames - device.lastDeviceDelayFrames;
         for (const name of cueSources) {
@@ -118,6 +120,31 @@ function serve(socketPath, config, launch = spawn, report = () => {}, record) {
             released.then(() => { if (previous === released) previous = null; });
         }
     }
+    function renewSlowDevice(stats) {
+        const programme = peers.get(policy.programme);
+        const sample = stats && stats.alsa;
+        if (!config.bmwFocus || !programme || programme.done || programme.drain || programme.renewedDevice ||
+            policy.media !== 1 || policy.navigation || cueSources.some(name => peers.has(name) && !peers.get(name).done) ||
+            !sample || sample.state !== 3 || sample.nativeMs < 0 || !(stats.lastDeviceDelayFrames >= 2048) ||
+            sample.frames - stats.lastDeviceFrames > 4800) {
+            rateSample = undefined;
+            return false;
+        }
+        if (!rateSample || sample.nativeMs < rateSample.nativeMs) rateSample = sample;
+        const elapsed = sample.nativeMs - rateSample.nativeMs;
+        if (elapsed < deviceRateWindow) return false;
+        const rate = (sample.frames - rateSample.frames) * 1000 / elapsed;
+        const waits = (sample.eagain - rateSample.eagain) * 1000 / elapsed;
+        rateSample = sample;
+        // The slow openings in the i4 accepted about 36,000 frames/s with
+        // sustained write contention. Keep the stream live during one renewal.
+        if (!(rate > 0 && rate < 43000 && waits >= 20)) return false;
+        programme.renewedDevice = true;
+        mix.remove(policy.programme);
+        retire();
+        report('audio-slow-device');
+        return true;
+    }
     function flushOutput() {
         if (!sink || !frames) return;
         // The native helper also buffers PCM after the mix queue has emptied.
@@ -152,8 +179,10 @@ function serve(socketPath, config, launch = spawn, report = () => {}, record) {
     }
     function pump() {
         if (!policy.output || failed || clock() < retryAt) return;
+        const stats = sink && sink.stats();
+        if (renewSlowDevice(stats)) return;
         const hasPCM = sources.some(name => mix.size(name) >= 4);
-        playbackClock();
+        playbackClock(stats);
         if (!hasPCM) {
             const awaitingCue = cueSources.some(name => {
                 const cue = peers.get(name);
