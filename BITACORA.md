@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Radio IP desde el selector MEDIA
+
+- Al elegir Radio en el selector MEDIA del coche después de Android Auto sonaba el sintonizador BMW. El OAP de Radio IP no observaba la selección de medios. El observador recupera los permisos de lectura de `MediaSource` de 036.010.004 y reconoce el sintonizador por el tipo anunciado.
+- El Motor tramita el cambio una vez tras leer un contexto Hmi8 posterior a la selección y confirmar que sigue en la capa del launcher. Reabre la última emisora IP por el foco multimedia existente. El selector de pantalla del launcher añade una acción Radio IP.
+- La regresión reproduce la transición desde Android Auto, una lectura de contexto anterior, la salida antes de confirmación y un cambio realizado fuera del launcher. Queda comprobar en el i4 el contexto que anuncia iDrive al usar MEDIA y la conmutación audible de la fuente.
+
 ## 2026-12-12 · TDT tras la pantalla del teléfono
 
 - Si la pantalla del teléfono retiraba la capa, la sesión cerraba el vídeo igual que al salir del launcher. El reproductor de Radio IP conservaba su petición de reproducción, pero TDT perdía el canal en directo que debía reabrir. La regresión simula la llamada con la capa visible, la retirada de la capa y su retorno antes de colgar. El canal no volvía.

@@ -102,7 +102,8 @@ function createRadioUI(options, invalidate) {
         if (!preferencesTouched && Array.isArray(pref.filters))
             state.filters = filters.filter(filter => pref.filters.includes(filter));
         state.station = stations.find(s => s.id === pref.last) || stations[0] || null;
-        requested = !!state.station && options.autoStartRadio === true && (!options.mayAutoStartRadio || options.mayAutoStartRadio());
+        requested = !!state.station && (requested ||
+            options.autoStartRadio === true && (!options.mayAutoStartRadio || options.mayAutoStartRadio()));
         state.loading = false;
         cache = null; clamp(); syncPlayback(); invalidate();
     }, () => {
@@ -184,10 +185,16 @@ function createRadioUI(options, invalidate) {
         if (!state.station || !allowed || closed) return;
         endAssistant({ status: 'cancelled' });
         if (requested) { requested = false; stop('paused'); }
-        else {
-            if (options.requestRadioPlayback) options.requestRadioPlayback();
-            state.message = ''; requested = true; syncPlayback();
-        }
+        else resumePlayback();
+    }
+
+    function resumePlayback(reconnect) {
+        if (closed) return;
+        if (options.requestRadioPlayback) options.requestRadioPlayback();
+        if (reconnect && requested) stop('paused');
+        state.message = '';
+        requested = true;
+        syncPlayback();
     }
 
     function yieldPlayback() {
@@ -295,7 +302,7 @@ function createRadioUI(options, invalidate) {
 
     return { state, rows, favorite, levels, stationImage: s => s && images.get(s.id),
         programme: guide.programme, update, open, back, rotate, tilt, filter, setFilters, toggleFavorite, allStations, adjacent, skip, togglePlayback,
-        yieldPlayback, wantsPlayback: () => requested || state.loading && options.autoStartRadio === true,
+        resumePlayback, yieldPlayback, wantsPlayback: () => requested || state.loading && options.autoStartRadio === true,
         playNamed(name, alive) {
             if (closed || !alive() || !allowed || !stations.length)
                 return Promise.resolve({ status: 'unavailable', message: 'Radio IP no disponible' });

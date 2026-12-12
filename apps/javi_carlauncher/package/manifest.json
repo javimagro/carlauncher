@@ -406,6 +406,15 @@
         "aggregatedCallState": "rs"
       }
     },
+    "de.bmw.infotainment.entertainment.mediasource.MediaSource": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "sources": "r",
+        "activeSourceId": "rs"
+      }
+    },
     "org.genivi.am.commandinterface.CommandControl": {
       "attributes": {
         "listOfMainConnections": "rs"

@@ -215,6 +215,8 @@ La tarjeta muestra las tres próximas horas en una fila con margen lateral. Un t
 
 La política de audio de la capa central está en `audio-policy.js`. Las conexiones nativas de voz y el estado agregado de llamada se observan por el OAP. El auxiliar `audio-mixer.js` recibe PCM de Radio, TDT, asistente y radar por un socket privado. La sesión elige qué decodificador puede entregar PCM a partir de la última petición de reproducción, con Radio como fuente de arranque. Cambiar de tarjeta mantiene el reproductor mientras la capa siga confirmada. El mezclador posee el único foco de medios de la reproducción ordinaria y aplica las prioridades de voz y radar. La ruta de diagnóstico de TDT tiene exclusividad y se cede al primer evento de voz o llamada. [Prioridades, señales y pruebas](AUDIO-MGU21.md)
 
+Al cambiar a una fuente de radio de iDrive, el OAP comunica la selección observada mediante `MediaSource`. La sesión reanuda Radio IP si la capa seguía confirmada y el sondeo de contexto iniciado tras la selección confirma que BMWLauncher sigue abierto. El cambio usa la concesión temporal de medios y la configuración de emisora existente. Fuera de la capa, iDrive gestiona su propia radio.
+
 ### DriveHub, Radio y TDTWorld
 
 Cada actualización de Tiempo posee sus descargas de pronóstico y localidad. Se cancelan juntas al perder el último consumidor o quedar obsoleta la posición. El relay DASH reutiliza la selección del MPD solo para la primera lectura de cada pista en el arranque. Las siguientes consultas de pista vuelven a la fuente en directo. [Mediciones y escenarios](AUDITORIA-CONCURRENCIA-MGU21-2026-12.md)

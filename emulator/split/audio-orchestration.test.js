@@ -1396,6 +1396,14 @@ test('native read-only observer derives calls and selected navigation sources, a
         if (name.endsWith('.ConnectivityAggregator')) {
             return { aggregatedCallState: attribute('call', 'DISCONNECTED'), shutdown() { cancelled++; } };
         }
+        if (name.endsWith('.MediaSource')) {
+            return {
+                sources: attribute('sources', [{ sourceId: 'aa', playerType: 'AA' },
+                    { sourceId: 'fm', playerType: 'TUNER_RADIO' }]),
+                activeSourceId: attribute('media', 'aa'),
+                shutdown() { cancelled++; }
+            };
+        }
         assert(name.endsWith('.CommandControl'));
         return {
             listOfMainConnections: attribute('nav', []),
@@ -1408,14 +1416,18 @@ test('native read-only observer derives calls and selected navigation sources, a
         await delay(0);
         subscriptions.nav([{ sourceID: 993, connectionState: 2 }]);
         subscriptions.call('ACTIVE');
-        const { sampleRouteAt, ...first } = messages.at(-1);
+        const { sampleRouteAt, builtinRadio, builtinRadioAt, ...first } = messages.at(-1);
         assert(Number.isFinite(sampleRouteAt));
+        assert.equal(builtinRadio, false);
+        assert(Number.isFinite(builtinRadioAt));
         assert.deepEqual(first, { state: 'interruptions', call: true, navigation: true, projectionSpeech: false, sampleRoute: false });
         subscriptions.call('DISCONNECTED');
         const media = { sourceID: 273, connectionState: 2 };
         subscriptions.nav([media]);
-        const { sampleRouteAt: mediaAt, ...next } = messages.at(-1);
+        const { sampleRouteAt: mediaAt, builtinRadio: other, builtinRadioAt: otherAt, ...next } = messages.at(-1);
         assert(mediaAt >= sampleRouteAt);
+        assert.equal(other, false);
+        assert(otherAt <= mediaAt);
         assert.deepEqual(next, { state: 'interruptions', call: false, navigation: false, projectionSpeech: false, sampleRoute: false });
         subscriptions.nav([media, { sourceID: 1046, connectionState: 'CS_DISCONNECTING' }]);
         assert.equal(messages.at(-1).sampleRoute, true);
@@ -1429,9 +1441,13 @@ test('native read-only observer derives calls and selected navigation sources, a
         assert.equal(messages.at(-1).projectionSpeech, true);
         subscriptions.nav([media, { sourceID: 274, connectionState: 'CS_UNKNOWN' }]);
         assert.equal(messages.at(-1).projectionSpeech, null);
+        subscriptions.media('fm');
+        assert.equal(messages.at(-1).builtinRadio, true);
+        subscriptions.media('unknown-source');
+        assert.equal(messages.at(-1).builtinRadio, undefined);
     } finally { await monitor.close(); }
-    assert.equal(cancelled, 2);
-    assert.deepEqual(unsubscribed.sort(), ['call', 'nav']);
+    assert.equal(cancelled, 3);
+    assert.deepEqual(unsubscribed.sort(), ['call', 'media', 'nav']);
     const last = messages.length;
     subscriptions.call('DIALING');
     assert.equal(messages.length, last);
@@ -1660,6 +1676,72 @@ test('live media survives card swipes and TDT resumes after a telephone overlay'
     assert.equal(tvStops, 3);
     session.show(false);
     assert.equal(radioStops, 2, 'leaving the launcher releases audio');
+});
+
+test('iDrive radio selection starts Radio IP only on the confirmed launcher layer', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+    const createSession = require('../../native/javi-carlab/drivehub-session');
+    const { layout } = require('../../native/javi-carlab/aa-view');
+    const gpu = Object.assign(new EventEmitter(), { place() {}, claim() {}, frame() {}, show() {}, close() {} });
+    const stations = [], projection = [];
+    const session = createSession(gpu, { fixture: { news: [] }, area: () => ({ scale: 1 }),
+        audioPolicy: createAudioPolicy(() => {}),
+        aa: {
+            ready() {}, frame() {}, status: () => ({ state: 'waiting-connection' }),
+            setVisible(value) { projection.push(value); }, close() {}
+        },
+        radioCatalog: () => [{ id: 'saved', name: 'Radio de prueba', groups: [] }],
+        radioPlayer: { play(station, update) { stations.push(station.id); update('playing'); }, stop() {} }
+    });
+    t.after(() => session.close());
+    const source = (builtinRadio, builtinRadioAt = Date.now()) => session.audioInterruptions({
+        call: false, navigation: false, builtinRadio, builtinRadioAt
+    });
+    const tap = box => {
+        for (const phase of ['down', 'up']) gpu.emit('touch', phase, box.x + box.w / 2, box.y + box.h / 2);
+    };
+    gpu.emit('ready', {}, { touch: true, video: true });
+    session.show(true);
+    await new Promise(resolve => setImmediate(resolve));
+    source(false);
+    source(true);
+    gpu.emit('state', { onScreen: true });
+    t.mock.timers.tick(100);
+    assert.deepEqual(projection, [true]);
+    source(true);
+    assert.deepEqual(stations, [], 'a source selected before the layer was confirmed stays native');
+
+    source(false);
+    source(true, Date.now() - 1500);
+    assert.deepEqual(stations, [], 'a late source observation must not reclaim the sound');
+    source(false);
+    source(true);
+    session.confirmNativeRadio(Date.now() - 1);
+    assert.deepEqual(projection, [true], 'an older Hmi8 read does not claim the source');
+    session.confirmNativeRadio(Date.now());
+    assert.deepEqual(projection, [true, false]);
+    source(true);
+    assert.deepEqual(stations, ['saved'], 'a new tuner selection retakes audio once');
+
+    source(false);
+    source(true);
+    session.show(false);
+    session.confirmNativeRadio(Date.now());
+    assert.deepEqual(stations, ['saved'], 'leaving before the context reply cancels the retune');
+    source(false);
+    source(true);
+    session.confirmNativeRadio(Date.now());
+    assert.deepEqual(stations, ['saved'], 'choosing radio in the native UI never starts Radio IP');
+
+    session.show(true);
+    gpu.emit('state', { onScreen: true });
+    t.mock.timers.tick(100);
+    tap(layout.settings);
+    tap(layout.aa);
+    tap(layout.settings);
+    tap(layout.radio);
+    assert.equal(projection.at(-1), false);
+    assert.deepEqual(stations, ['saved', 'saved', 'saved']);
 });
 
 test('selecting Android Auto silences queued radar before drawing the next frame', async t => {

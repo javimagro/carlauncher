@@ -287,13 +287,16 @@ test('an alternate stream is selected after decoder failure and confirms only on
     } finally { await player.close(); }
 });
 
-test('radio IP modules and assets are shipped and the OAP has no tuner or MediaSource permission', async () => {
+test('radio IP is packaged and the OAP can only observe the native media source', async () => {
     const root = path.join(__dirname, '../..');
     const native = require('../../native/javi-carlab/component.json');
     const oap = require('../../apps/javi_carlauncher/mgu-app.json');
     assert(!oap.modules.some(name => name.startsWith('radio')));
-    const manifest = await fs.readFile(path.join(root, 'apps/javi_carlauncher/package/manifest.json'), 'utf8');
-    assert(!/TunerFmAmDab|entertainment\.mediasource\.MediaSource/.test(manifest));
+    const { proxies } = JSON.parse(await fs.readFile(path.join(root, 'apps/javi_carlauncher/package/manifest.json'), 'utf8'));
+    assert(!Object.keys(proxies).some(name => name.includes('TunerFmAmDab')));
+    assert.deepEqual(proxies['de.bmw.infotainment.entertainment.mediasource.MediaSource'], {
+        instances: ['1'], attributes: { sources: 'r', activeSourceId: 'rs' }
+    });
     for (const name of ['radio-catalog.js', 'radio-catalog.json.gz', 'radio-logos.bin', 'radio-guide.js', 'radio-player.js',
         'radio-stream.js', 'radio-ui.js', 'radio-view.js']) {
         assert(native.files.some(file => file.path === name && file.from === name));

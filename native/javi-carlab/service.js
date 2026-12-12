@@ -261,7 +261,7 @@ const navigation = listen('/run/javi-carlab/navigation.sock', session.navigation
 
 const audio = listen('/run/javi-carlab/audio.sock', message => {
     if (message && message.state === 'interruptions') {
-        session.audioInterruptions(message);
+        if (session.audioInterruptions(message) && !polling) schedulePoll(0);
         bmwAudio.sampleRoute(message.sampleRoute, message.sampleRouteAt);
     } else bmwAudio.receive(message);
 }, (err) => console.warn('BMWLauncher: audio BMW: ' + err.code), nativeAudio.consume, () => {
@@ -411,6 +411,7 @@ async function poll() {
         const id = installed.applet;
         const generation = coverGeneration;
         if (rendererCovered) return;
+        const contextRequestedAt = Date.now();
         const context = parseContext(await request('ctx'));
         if (generation !== coverGeneration) return;
         // A reply already in flight before CLOSED cannot confirm that tap.
@@ -492,6 +493,7 @@ async function poll() {
         launcherContextVisible = visible || callOverlay;
         launcherVisible = visible;
         session.show(visible, enteringLauncher, callOverlay);
+        if (visible && screenConfirmed) session.confirmNativeRadio(contextRequestedAt);
         nativeReturnUntil = 0;
         if (!visible) climateTouchUntil = 0;
         renewController();

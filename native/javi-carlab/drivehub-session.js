@@ -41,7 +41,7 @@ module.exports = function createSession(gpu, options) {
     let nativeCoverTimeout;
     let waitingForNativeReturn = false;
     let touchAvailable = false;
-    let confirmedOnScreen = false;
+    let confirmedOnScreen = false, confirmedAt;
     let mapGesture, pendingPanel, nextToast;
     let closing;
     let screenPending = !!options.screenFile;
@@ -55,7 +55,10 @@ module.exports = function createSession(gpu, options) {
         }
     }), () => { dirty = true; });
     const preconditioning = createPreconditioningUI(options.preconditioningCommand, () => { dirty = true; }, notify);
-    const aa = createAAUI(options.aa, () => { dirty = true; }, mode => screenSelected(mode, true),
+    const aa = createAAUI(options.aa, () => { dirty = true; }, mode => {
+        if (mode === 'radio') selectRadio(aa.state.source === 'aa');
+        else screenSelected(mode, true);
+    },
         options.diagnostics ? 'diagnostics' : undefined, options.onAAList, deferPanelOpening);
     let lastFrame = 0;
     let lastArticle;
@@ -119,7 +122,7 @@ module.exports = function createSession(gpu, options) {
         if (options.audioPolicy) updateAudio(Date.now());
     });
     navigationUi.assistant = assistant;
-    let nativeCall = false, nativeSpeechAt;
+    let nativeCall = false, nativeSpeechAt, builtinRadio, pendingNativeRadio;
     let nativeSpeech = { navigation: null, projectionSpeech: null };
     const sampleAudio = options.tdtPlayback && options.tdtPlayback.nativeAudio;
     function rememberSpeech(value, now) {
@@ -170,6 +173,15 @@ module.exports = function createSession(gpu, options) {
 
     function setScreen(mode, save) {
         if (aa.select(mode)) screenSelected(mode, save);
+    }
+
+    function selectRadio(reconnect) {
+        if (!shown || !confirmedOnScreen || waitingForNativeReturn) return;
+        pendingNativeRadio = undefined;
+        if (aa.state.source !== 'bmw') setScreen('bmw', true);
+        panel.selectCard(cards.findIndex(card => card.id === 'radio'));
+        radio.back();
+        radio.resumePlayback(reconnect);
     }
 
     function goHome(held) {
@@ -444,7 +456,10 @@ module.exports = function createSession(gpu, options) {
         dismissedByTouch = false;
         endTouchRecovery();
         endNativeCover();
-        if (!confirmedOnScreen) dirty = true;
+        if (!confirmedOnScreen) {
+            confirmedAt = Date.now();
+            dirty = true;
+        }
         onScreen = confirmedOnScreen = true;
         aa.update(touchAvailable && !!area, data.diagnostics || (screenPending && !screenChosen));
         reportScreen();
@@ -594,7 +609,23 @@ module.exports = function createSession(gpu, options) {
             const now = Date.now();
             rememberSpeech(value, now);
             updateAudio(now);
+            const selected = value && value.builtinRadio;
+            const selectedAt = value && value.builtinRadioAt;
+            const changedToRadio = builtinRadio === false && selected === true;
+            builtinRadio = typeof selected === 'boolean' ? selected : undefined;
+            if (selected !== true || nativeCall || cockpitInCall) pendingNativeRadio = undefined;
+            if (changedToRadio && shown && confirmedOnScreen && !nativeCall && !cockpitInCall &&
+                Number.isFinite(selectedAt) && selectedAt >= confirmedAt &&
+                now >= selectedAt && now - selectedAt < 1500) pendingNativeRadio = selectedAt;
             dirty = true;
+            return changedToRadio && pendingNativeRadio !== undefined;
+        },
+        confirmNativeRadio(contextRequestedAt) {
+            if (pendingNativeRadio === undefined || contextRequestedAt < pendingNativeRadio) return;
+            const at = pendingNativeRadio;
+            pendingNativeRadio = undefined;
+            // A new Hmi8 context read must postdate the native source change.
+            if (confirmedOnScreen && at >= confirmedAt && Date.now() - at < 1500) selectRadio(true);
         },
         setController(status) {
             if (data.controllerStatus !== status) { data.controllerStatus = status; dirty = true; }
@@ -630,6 +661,7 @@ module.exports = function createSession(gpu, options) {
         controller(event) { if (shown && confirmedOnScreen && touchAvailable && !canGrab && !waitingForNativeReturn) controller(event); },
         show(on, enteringLauncher, callOverlay, nativePage) {
             if (closing) return;
+            if (!on) pendingNativeRadio = undefined;
             const wasInCall = cockpitInCall;
             cockpitInCall = !on && callOverlay === true;
             if (cockpitInCall && options.audioPolicy) publishAudio({ callOverlay: true });

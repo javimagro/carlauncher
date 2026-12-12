@@ -4,11 +4,13 @@
 // unrelated SOME/IP instance IDs of the TTS sources.
 const command = 'org.genivi.am.commandinterface.CommandControl';
 const telephony = 'de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator';
+const mediaSource = 'de.bmw.infotainment.entertainment.mediasource.MediaSource';
 const outputs = new Set(['SpeechNavigationTTSSource', 'Navigation', 'ITS_Navi_General',
     'ITS_Navi_Prioritized', 'CarplayNavigation']);
 const projectionGuidance = new Set(['AndroidAutoGuidance']);
 const projectionVoice = new Set(['AndroidAutoVoice']);
 const sampleSources = new Set(['OAPGenericMedia']);
+const radioTypes = new Set([1, 2, 4, 'TUNER_FM', 'TUNER_PRESETS', 'TUNER_RADIO']);
 const connecting = new Set([1, 2, 3, 'CS_CONNECTING', 'CS_CONNECTED', 'CS_DISCONNECTING']);
 const inactive = new Set([4, 5, 'CS_DISCONNECTED', 'CS_SUSPENDED']);
 const activeCalls = new Set([1, 2, 3, 4, 'INCOMING', 'ACTIVE', 'DIALING', 'HELD']);
@@ -42,7 +44,9 @@ function navigationState(list, ids) {
 function observeInterruptions(builders, emit) {
     const clock = Date.now, expiry = 3000, readTimeout = 3000;
     let closed = false, navIds, projectedGuidanceIds, projectedVoiceIds, sampleIds;
-    const states = { call: { at: 0, value: null }, navigation: { at: 0, value: null } };
+    let sourceTypes, sourcesAt = -Infinity;
+    const states = { call: { at: 0, value: null }, navigation: { at: 0, value: null },
+        radio: { at: 0, value: null } };
     const cleanup = new Set();
     function record(key, value) { states[key] = { value, at: clock() }; }
     function publish() {
@@ -56,6 +60,11 @@ function observeInterruptions(builders, emit) {
         const report = { state: 'interruptions', call: recent('call'),
             navigation: speech ? speech.navigation : null,
             projectionSpeech: speech ? speech.projectionSpeech : null };
+        const radio = recent('radio');
+        if (typeof radio === 'boolean') {
+            report.builtinRadio = radio;
+            report.builtinRadioAt = states.radio.at;
+        }
         if (speech && typeof speech.sampleRoute === 'boolean') {
             report.sampleRoute = speech.sampleRoute;
             report.sampleRouteAt = states.navigation.at;
@@ -74,6 +83,11 @@ function observeInterruptions(builders, emit) {
         if (key === 'navigation') {
             namesAt = -Infinity;
             navIds = projectedGuidanceIds = projectedVoiceIds = sampleIds = null;
+        } else if (key === 'radio') {
+            sourceTypes = null;
+            sourcesAt = -Infinity;
+            record('radio', null);
+            publish();
         }
         const attribute = proxy[field];
         let timer, deadline, revision = 0, reading = false, subscription, stopping;
@@ -147,6 +161,25 @@ function observeInterruptions(builders, emit) {
             ? list.some(row => sampleIds.has(row.sourceID)) : null;
         return { navigation: navigationState(list, navIds), projectionSpeech, sampleRoute };
     }
+    async function readSource(proxy, active) {
+        const id = await proxy.activeSourceId.getValue();
+        if (!active()) return null;
+        const now = clock();
+        const age = now - sourcesAt;
+        if (age >= 30000 || (age >= 2000 && (!sourceTypes || !sourceTypes.has(id)))) {
+            const listed = await proxy.sources.getValue();
+            if (!active()) return null;
+            sourceTypes = Array.isArray(listed) && listed.length <= 64 ? new Map(listed.filter(row =>
+                row && typeof row.sourceId === 'string' && row.sourceId.length <= 200 &&
+                (typeof row.playerType === 'string' || Number.isInteger(row.playerType)))
+                .map(row => [row.sourceId, radioTypes.has(row.playerType)])) : null;
+            sourcesAt = now;
+        }
+        return id;
+    }
+    function radioSelected(id) {
+        return sourceTypes && sourceTypes.has(id) ? sourceTypes.get(id) : null;
+    }
 
     function start(create) {
         let timer;
@@ -163,6 +196,7 @@ function observeInterruptions(builders, emit) {
     const heartbeat = setInterval(publish, 750);
     start(retry => watch(telephony, 'aggregatedCallState', 'call', proxy => proxy.aggregatedCallState.getValue(), callState, retry));
     start(retry => watch(command, 'listOfMainConnections', 'navigation', navigation, speechState, retry));
+    start(retry => watch(mediaSource, 'activeSourceId', 'radio', readSource, radioSelected, retry));
     return {
         close() {
             if (closed) return Promise.resolve();

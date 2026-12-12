@@ -321,7 +321,7 @@ test('AA uses the whole left panel and the same settings dialog opens from all t
     assert(!draws.some(x => x[0] === 'text'), 'playing AA has no BMW header or Datos overlay');
     tap(f.ui, layout.settings); drawSettings(cv, f.ui); drawMenu(cv, f.ui, true);
     assert.deepEqual(draws.filter(x => x[0] === 'text').map(x => x[1]),
-        ['Ajustes de pantalla', 'Android Auto', 'BMW', 'Datos del coche']);
+        ['Ajustes de pantalla', 'Android Auto', 'BMW', 'Datos del coche', 'Radio IP']);
     tap(f.ui, layout.bmw); assert.equal(f.ui.state.source, 'bmw'); assert.deepEqual(f.calls.filter(x => x[0] === 'visible'), [['visible', true], ['visible', false]]);
     f.ui.update(true, false); choose(f.ui, 'diagnostics'); assert.equal(f.ui.state.source, 'diagnostics');
     f.ui.update(true, true); choose(f.ui, 'aa'); assert.equal(f.ui.state.source, 'aa');
