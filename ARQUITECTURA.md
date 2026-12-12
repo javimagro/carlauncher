@@ -73,6 +73,13 @@ selección usa la misma generación y versión de cartografía que la
 ventana. El centro de búsqueda de nombres de calles conserva su
 propia resolución. [Reproducción y medidas](MAP_RENDERING_QUALITY_TRACKER.md#candidatos-de-poi-al-desplazar-el-mapa-principal).
 
+El mapa principal puede solicitar monumentos del mismo enlace
+BMW que una ficha cultural con título de edificio. Solo el
+emparejamiento bilingüe, próximo y único en ambos sentidos sustituye
+la ficha con categoría de biblioteca por la de monumento. La
+consulta es acotada y reutiliza su caché por versión de cartografía.
+[Datos y controles](MAP_RENDERING_QUALITY_TRACKER.md#fichas-culturales-bilingües-en-un-mismo-acceso-bmw).
+
 Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
 
 El mapa principal solicita `nds-read map-pois-with-protected-sites`.

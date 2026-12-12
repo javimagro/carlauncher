@@ -7447,8 +7447,8 @@ y sobre el mismo enlace, sin relación explícita entre ambas fichas.
 La coincidencia de nombre normalizado no cubre nombres traducidos.
 La vista de ensayo muestra ambos anclajes y el toque sobre el
 monumento abre la ficha BMW en valenciano. Se conserva la categoría
-original de la ficha castellana hasta tener una regla que diferencie
-alias de instalaciones distintas de un mismo edificio. Las fichas
+original de la ficha castellana en ese ensayo. El cotejo posterior
+usa el enlace y el título para distinguir el alias. [Comprobación de fichas bilingües](#fichas-culturales-bilingües-en-un-mismo-acceso-bmw). Las fichas
 de título compuesto están a unos 650 m del punto. [Inventario de Cultural València](https://cultural.valencia.es/es/monument/banys-de-lalmirall/).
 
 En 24 pares de lecturas con 12 teselas de València, tras ocho pares
@@ -7550,3 +7550,59 @@ normal de otras categorías. Las capturas inclinadas de control de
 Ciutat Vella y Peníscola coinciden píxel a píxel. Pasaron 982 pruebas
 y la carga de los módulos cambiados con Node 8.16.2. Falta comprobar
 la legibilidad y la cadencia en la MGU.
+
+### Fichas culturales bilingües en un mismo acceso BMW
+
+El catálogo E19 identifica Banys de l'Almirall y Baños del Almirante
+a 2,4 m y sobre el mismo enlace vial. Casa Rocas y Casa de les
+Roques coinciden en coordenadas y enlace. El catálogo asigna la
+categoría 21060 a la ficha de monumento y 15060 a la otra ficha de
+ambos lugares. El Ayuntamiento describe ambos pares como los
+mismos lugares. [Baños del Almirante](https://cultural.valencia.es/monument/banys-de-lalmirall/).
+[Casa de les Roques](https://cultural.valencia.es/museu/museu-del-corpus-casa-de-les-roques/).
+
+El enlace y la coordenada por sí solos no identifican un lugar. En
+tres miembros JOY se compararon las categorías 15060 y 21060 que
+comparten un enlace único. Los doce pares encontrados estaban en
+E19. Entre ellos están la ficha de la biblioteca Carles Ros y la
+de la Casa Vestuario, con coordenadas idénticas y usos distintos.
+El directorio municipal también documenta el traslado de la
+biblioteca. La aplicación conserva ambas fichas del catálogo.
+[Nota del Ayuntamiento sobre la biblioteca](https://www.valencia.es/es/-/biblioteca-carles-ros).
+
+El presupuesto anterior de la tesela dejaba fuera Casa Rocas
+aunque conservaba la referencia que figuraba como biblioteca. El
+nuevo comando opcional consulta un máximo de 24 titulares por
+miembro y lee hasta ocho candidatos de monumento con el mismo
+enlace BMW. Si un enlace tiene más, se descarta la consulta para
+ese titular. La selección exige coordenadas en las teselas pedidas,
+distancia de hasta 5 m, un título completo equivalente con términos
+castellanos y valencianos y una sola coincidencia en ambos sentidos.
+Una coincidencia literal en dos categorías no acredita por sí sola
+un alias bilingüe. Se conservan el identificador, nombre y categoría
+del monumento BMW. La lista general mantiene su paquete anterior.
+
+Sin el nuevo comando, ante un paquete inválido o sin coincidencia,
+las dos fichas permanecen. La comprobación no usa servicios
+externos. El mapa conserva hasta 96 consultas resueltas por
+versión de cartografía. En dos lotes de 24 lecturas locales de tres
+IDs, con ocho de calentamiento, la mediana varió de 40,00 a 63,31 ms
+y el p95 de 49,81 a 88,34 ms. Incluye abrir el lector Windows y el
+miembro comprimido. El
+paquete de control tuvo 103 bytes. Dos lecturas consecutivas de
+la misma ventana con Node 8.16.2 confirmaron una sola consulta
+adicional con el lector compatible.
+
+Se cotejaron las capturas del mapa principal de día y de noche.
+Desaparece el pin duplicado con icono de biblioteca junto a los
+Baños. La ficha de Casa Rocas llega al trabajador y se puede
+seleccionar en ambos temas. Se conserva la geometría BMW de la
+ventana. Pasaron 983 pruebas y la carga con Node 8.16.2.
+
+El auxiliar se compiló con el NDK 28.2.13676358 y avisos como
+errores. Es ELF x86-64, con /lib/ld-linux-x86-64.so.2 y GLIBC
+hasta 2.14. SHA-256
+2678382598d5ce9d7399c9d7cc569e50349eb6e39b3a0029309344e86c03b638.
+En Linux con glibc 2.27 y QEMU se verificaron los dos pares y el
+control de Carles Ros. Queda medir el primer mapa y comprobar la
+presentación en la MGU.

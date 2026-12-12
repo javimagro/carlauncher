@@ -3152,6 +3152,68 @@ test('a generic BMW tourist pin yields only to a unique matching landmark nearby
     assert.deepEqual(visible(anchor, alias, anotherInformation), new Set([anchor, alias, anotherInformation]));
 });
 
+test('bilingual cultural pins merge only when BMW confirms one common access link', async () => {
+    const { createLocalPoiSource } = require('../../native/javi-carlab/navigation-nds-pois');
+    const member = 'fixture.NDS', cell = tileId(13, 0, 0);
+    const files = new Map([[member, [cell]]]);
+    const records = [
+        [1, 15060, "Baños del Mirador", 1500], [2, 21060, "Banys del Mirador", 1520],
+        [3, 15060, "Biblioteca Municipal Casa del Mirador", 1510],
+        [4, 15060, "Casa de les Roques", 2500], [5, 21060, "Casa de Las Rocas", 2530],
+        [6, 15060, "Baños del Raval", 3200], [7, 21060, "Banys del Raval", 3205],
+        [8, 21060, "Banys del Raval", 3210],
+        [9, 15060, "Casa de la Seda", 4000], [10, 21060, "Casa de la Seda", 4015],
+        [11, 15060, "Baños de la Plaza", 5000], [13, 15060, "Baños del Raval", 3202]
+    ];
+    const payload = Buffer.concat(records.map(([id, category, name, x]) => {
+        const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
+        record.writeUInt32LE(id, 0);
+        record.writeUInt32LE(12 + bytes.length, 4);
+        record.writeUInt32LE(category, 8);
+        record.writeInt32LE(x, 12);
+        record.writeInt32LE(1, 16);
+        bytes.copy(record, 20);
+        return record;
+    }));
+    const sameAccess = (alias, monument, name, x) => {
+        const bytes = Buffer.from(name), record = Buffer.alloc(20 + bytes.length);
+        record.writeUInt32LE(alias, 0);
+        record.writeUInt32LE(12 + bytes.length, 4);
+        record.writeUInt32LE(monument, 8);
+        record.writeInt32LE(x, 12);
+        record.writeInt32LE(1, 16);
+        bytes.copy(record, 20);
+        return record;
+    };
+    const requests = [];
+    let supported = true, malformed = false;
+    const source = createLocalPoiSource(async ([command, file, ...args]) => {
+        if (command === 'map-pois-with-protected-sites') return payload;
+        assert.equal(command, 'poi-cultural-sites');
+        assert.equal(file, member);
+        requests.push(args.map(Number).sort((a, b) => a - b));
+        if (!supported) throw Object.assign(new Error('unsupported command'), { code: 1 });
+        return Buffer.concat([
+            sameAccess(malformed ? 99 : 1, 2, 'Banys del Mirador', 1520),
+            sameAccess(6, 7, 'Banys del Raval', 3205), sameAccess(6, 8, 'Banys del Raval', 3210),
+            sameAccess(9, 10, 'Casa de la Seda', 4015),
+            sameAccess(11, 12, 'Banys de la Plaza', 5030), sameAccess(13, 7, 'Banys del Raval', 3205)
+        ]);
+    });
+    const check = result => new Set(result.points.map(p => Number(p.id.split(':')[1])));
+    const expected = new Set(records.filter(([id]) => id !== 1 && id !== 11).map(row => row[0]).concat(12));
+    assert.deepEqual(check(await source(files, 'first')), expected);
+    assert.deepEqual(check(await source(files, 'first')), expected);
+    assert.deepEqual(requests, [[1, 4, 6, 9, 11, 13]], 'a city window reuses already verified links');
+    supported = false;
+    assert.ok(check(await source(files, 'second')).has(1), 'older readers keep both source entries');
+    assert.equal(requests.length, 2, 'a new product cannot use the access link cache of the previous one');
+    supported = malformed = true;
+    assert.ok(check(await source(files, 'second')).has(1), 'a foreign ID invalidates a link packet');
+    malformed = false;
+    assert.deepEqual(check(await source(files, 'second')), expected, 'a failed read does not cache unverified links');
+});
+
 test('BMW facilities group linked accesses in overview and preserve independent entrances at street zoom', () => {
     const { decodePois, nearestPois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { placedMarkers } = require('../../native/javi-carlab/navigation-scene');

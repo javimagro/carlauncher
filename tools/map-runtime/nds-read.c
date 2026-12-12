@@ -560,6 +560,46 @@ static int read_pois(sqlite3 *db, int count, char **args, enum poi_query query) 
 #undef POI_CELL
 #undef POI_COLUMNS
 
+static int read_cultural_sites(sqlite3 *db, int count, char **args) {
+    // Match the access link inside this member. Do not select among an incomplete group.
+    const char *sql = "WITH access AS (SELECT min(tileId) tile, min(linkId) link FROM poiLinkAccessTable "
+        "WHERE poiId=?1 AND EXISTS(SELECT 1 FROM poiTable p WHERE p.poiId=?1 AND p.catId=15060) "
+        "HAVING count(*)=1 AND min(tileId) BETWEEN 536870912 AND 1073741823 AND min(linkId) BETWEEN 0 AND 32767), "
+        "sites AS (SELECT p.poiId,p.mortonCode,(SELECT nameString FROM poiNameStringCollTable n WHERE n.poiId=p.poiId "
+        "AND n.nameStringRelationType=6 AND n.nameStringUsageType=2 ORDER BY n.seqNr LIMIT 1) AS name "
+        "FROM access JOIN poiLinkAccessTable a ON a.tileId=access.tile AND a.linkId=access.link "
+        "JOIN poiTable p ON p.poiId=a.poiId AND p.catId=21060 "
+        "WHERE (SELECT count(*) FROM poiLinkAccessTable WHERE poiId=p.poiId)=1 ORDER BY p.poiId LIMIT 9) "
+        "SELECT * FROM sites WHERE (SELECT count(*) FROM sites)<=8";
+    sqlite3_stmt *rows = NULL;
+    int ok = count > 0 && count <= 24 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK;
+    size_t written = 0;
+    for (int i = 0; ok && i < count; ++i) {
+        char *end;
+        long long id = strtoll(args[i], &end, 10);
+        if (end == args[i] || *end || id < 1 || id > UINT32_MAX) { ok = 0; break; }
+        if (sqlite3_bind_int64(rows, 1, id) != SQLITE_OK) { ok = 0; break; }
+        int rc = SQLITE_ERROR;
+        while (ok && (rc = sqlite3_step(rows)) == SQLITE_ROW) {
+            sqlite3_int64 site = sqlite3_column_int64(rows, 0);
+            uint64_t coordinate = (uint64_t)sqlite3_column_int64(rows, 1);
+            const unsigned char *name = sqlite3_column_text(rows, 2);
+            int size = sqlite3_column_bytes(rows, 2);
+            if (site <= 0 || site > UINT32_MAX || !name || size < 1 || size > 200) continue;
+            unsigned char payload[12];
+            put32(payload, (uint32_t)site);
+            put32(payload + 4, morton_axis(coordinate));
+            put32(payload + 8, morton_axis(coordinate >> 1));
+            ok = write_header((uint32_t)id, sizeof(payload) + (size_t)size, &written) &&
+                fwrite(payload, 1, sizeof(payload), stdout) == sizeof(payload) &&
+                fwrite(name, 1, (size_t)size, stdout) == (size_t)size;
+        }
+        ok = ok && rc == SQLITE_DONE && sqlite3_reset(rows) == SQLITE_OK;
+    }
+    sqlite3_finalize(rows);
+    return ok;
+}
+
 static int read_relief(sqlite3 *db, int count, char **args) {
     const char *sql =
         "SELECT t.tileAltitude,t.tilePatternType,t.ndsData,p.ndsData FROM dtmBdamTileTable t "
@@ -633,6 +673,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[1], "map-pois-with-commercial-accesses")) ok = read_pois(db, argc - 3, argv + 3, COMMERCIAL_ACCESS_POIS);
         else if (!strcmp(argv[1], "map-pois-with-site-relations")) ok = read_pois(db, argc - 3, argv + 3, SITE_RELATION_POIS);
         else if (!strcmp(argv[1], "map-pois-with-protected-sites")) ok = read_pois(db, argc - 3, argv + 3, PROTECTED_SITE_POIS);
+        else if (!strcmp(argv[1], "poi-cultural-sites")) ok = read_cultural_sites(db, argc - 3, argv + 3);
         else if (!strcmp(argv[1], "bodies")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT bodyGeometryBlob FROM bodyGeometryBlobTable WHERE blobId=?1", 0);
         else if (argc == 3 && !strcmp(argv[1], "relief-metadata")) ok = read_relief_metadata(db);

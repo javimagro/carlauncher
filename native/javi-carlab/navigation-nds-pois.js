@@ -10,6 +10,8 @@ const { containsSurface } = require('./navigation-surface-labels');
 const degrees = 360 / 0x100000000;
 const cellSize = 1 << 18;
 const maxCells = 12;
+const maxCulturalCandidates = 24, culturalSiteCacheLimit = 96;
+const culturalTerms = new Map([['banys', 'banos'], ['almirall', 'almirante'], ['roques', 'rocas']]);
 const siteRelationCategories = new Set([11030, 11040, 14010, 16020, 17020, 20030]);
 const poiCommands = ['map-pois-with-protected-sites', 'map-pois-with-site-relations', 'map-pois-with-commercial-accesses',
     'map-pois-with-facilities', 'map-pois'];
@@ -277,11 +279,41 @@ function nearestPois(points, centre) {
     return filtered;
 }
 
+function translatedCulturalTitle(name) {
+    const plain = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    if (!/^(?:banys|banos|casa) /.test(plain)) return;
+    const words = plain.split(/[\s'’]+/).filter(word => !/^(?:de|del|dels|el|la|las|les|los|l)$/.test(word));
+    if (words.length >= 2) return { literal: words.join(' '),
+        equivalent: words.map(word => culturalTerms.get(word) || word).join(' ') };
+}
+
+function culturalSitesFromPacket(buffer, requested, member) {
+    const sites = new Map(Array.from(requested.keys(), id => [id, []]));
+    let at = 0;
+    while (at < buffer.length) {
+        if (at + 8 > buffer.length) throw Error('NDS cultural site header');
+        const id = String(buffer.readUInt32LE(at)), size = buffer.readUInt32LE(at + 4);
+        at += 8;
+        const group = sites.get(id);
+        if (!group || group.length >= 8 || size < 13 || size > 212 || at + size > buffer.length)
+            throw Error('NDS cultural site record');
+        const nativeId = buffer.readUInt32LE(at), north = buffer.readInt32LE(at + 8);
+        const name = buffer.toString('utf8', at + 12, at + size).trim();
+        if (!nativeId || name.length > 120 || !name || /[\x00-\x1f\x7f\ufffd]/.test(name) || Math.abs(north) >= 0x40000000)
+            throw Error('NDS cultural site');
+        const pointId = member + ':' + nativeId + ':poi';
+        if (group.some(point => point.id === pointId)) throw Error('NDS repeated cultural site');
+        group.push({ id: pointId, name, category: 21060, latitude: north * degrees, longitude: buffer.readInt32LE(at + 4) * degrees });
+        at += size;
+    }
+    return sites;
+}
+
 function createLocalPoiSource(run) {
-    const cache = new Map();
+    const cache = new Map(), culturalSites = new Map();
     let product;
     return async function read(files, version) {
-        if (product !== version) { cache.clear(); product = version; }
+        if (product !== version) { cache.clear(); culturalSites.clear(); product = version; }
         const byMember = [], incomplete = new Set();
         for (const [file, ids] of files) {
             if (byMember.length >= 3) break;
@@ -337,6 +369,46 @@ function createLocalPoiSource(run) {
                     if (nextStyle && (!previousStyle || nextStyle.priority > previousStyle.priority)) selected.set(item.id, item);
                 }
             }
+        }
+        for (const { file, member, keys } of byMember) {
+            const aliases = new Map();
+            for (const point of selected.values()) {
+                if (point.category !== 15060 || !point.id.startsWith(member + ':')) continue;
+                const title = translatedCulturalTitle(point.name);
+                if (title) aliases.set(point.id.split(':')[1], { point, title });
+                if (aliases.size >= maxCulturalCandidates) break;
+            }
+            if (!aliases.size) continue;
+            const requested = new Map(Array.from(aliases).filter(([, alias]) => !culturalSites.has(alias.point.id)));
+            if (requested.size) {
+                let sites;
+                try {
+                    const bytes = await run(['poi-cultural-sites', file].concat(Array.from(requested.keys())));
+                    sites = culturalSitesFromPacket(bytes, requested, member);
+                } catch (_) {
+                    // Without verifiable native candidates retain the catalogue points.
+                }
+                if (product !== version) return { points: [], incomplete: [] };
+                if (sites) for (const [nativeId, alias] of requested) culturalSites.set(alias.point.id, sites.get(nativeId));
+            }
+            const byMonument = new Map();
+            for (const { point, title } of aliases.values()) {
+                const matches = (culturalSites.get(point.id) || []).filter(site => {
+                    if (!keys.includes(poiCell(site)) || distance(point, site) > 5) return false;
+                    const candidate = translatedCulturalTitle(site.name);
+                    return candidate && candidate.equivalent === title.equivalent && candidate.literal !== title.literal;
+                });
+                for (const monument of matches) {
+                    const unique = matches.length === 1 && !byMonument.has(monument.id);
+                    byMonument.set(monument.id, unique ? { alias: point, monument } : undefined);
+                }
+            }
+            for (const [id, pair] of byMonument) {
+                if (!pair) continue;
+                selected.delete(pair.alias.id);
+                if (!selected.has(id)) selected.set(id, pair.monument);
+            }
+            while (culturalSites.size > culturalSiteCacheLimit) culturalSites.delete(culturalSites.keys().next().value);
         }
         return { points: mergeCommercialAliases(selected.values()), incomplete: Array.from(incomplete) };
     };

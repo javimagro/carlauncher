@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · lugares con dos nombres en BMW
+
+- El lector cruza fichas de biblioteca y monumento de título bilingüe por su enlace BMW. Se recupera el monumento aunque faltase por el cupo de su tesela. En Ciutat Vella se unificaron los Baños del Almirante y la Casa de les Roques. Se comprobaron los datos con el catálogo original, el pin del simulador y el lector Linux en QEMU. [Pruebas y límites](MAP_RENDERING_QUALITY_TRACKER.md#fichas-culturales-bilingües-en-un-mismo-acceso-bmw).
+
 ## Mapa principal · pines en zonas despejadas
 
 - Los pines aprovechan el borde superior donde cabe su altura y el mapa reserva un hueco adicional para monumentos de calle cuando sobran plazas. En Ciutat Vella ya aparece el Palacio del Almirante y se puede abrir su ficha en ambos temas. [Reproducción y medidas](MAP_RENDERING_QUALITY_TRACKER.md#pines-junto-al-borde-superior-y-densidad-de-monumentos).
