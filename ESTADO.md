@@ -1,5 +1,11 @@
 # Estado de BMWLauncher · 12-12-2026
 
+## Versión de prueba 0.2.100
+
+- Radio IP muestra hasta cinco emisoras y Noticias sitúa la foto junto al titular y el resumen. Tiempo reorganiza las lecturas y la previsión de precipitación. TV muestra siete filas de canal más altas.
+- Ajustes separa Gasolineras, Cargadores y Servicios de carretera. La lista del asistente muestra cinco voces y destaca la activa. Los recientes del emulador incluyen visitas simuladas.
+- Las pruebas reproducen la recuperación del trazado BMW si queda pendiente una exportación anterior o falta temporalmente la coordenada de llegada de la misma ruta. La reproducción del síntoma en el i4 sigue pendiente.
+
 ## Versión de prueba 0.2.99
 
 - Tiempo usa la pestaña derecha para alternar entre curva horaria y rangos diarios. Los iconos se normalizan por área visible. El foco de mando y los gestos se han comprobado con entrada simulada.
