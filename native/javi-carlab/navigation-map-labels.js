@@ -791,7 +791,8 @@ function createMapLabels() {
             const namePriority = (marker.priority ? marker.priority * .54 + 14 : priority) - (marker.secondaryAccess ? 8 : 0);
             const titleGroup = site || park || industry ? marker.id :
                 marker.kind === 'parking' || marker.kind === 'poi' ? nearbySite(marker) : undefined;
-            candidates.push({ id, text: marker.name, opacity, priority: site ? 74 : namePriority,
+            const text = marker.mapLabel || marker.name;
+            candidates.push({ id, text, opacity, priority: site ? 74 : namePriority,
                 site: titleGroup, size: 14,
                 p: [x, y + (marker.category ? (lifted ? -64 : 34) : 39)], poi: true,
                 labelPin: marker.glyph === 'shopping' || marker.glyph === 'town-hall' || site || namedSite ?

@@ -2539,6 +2539,50 @@ incluyendo arranque de proceso pasó de 21,3 a 22,2 ms en Bonaire y de 30,2 a 36
 en una ventana de 12 teselas de València. En esta última el p95 pasó de 50,5 a 74,6 ms.
 La lectura se ejecuta en el auxiliar. Queda medir el coste y la cobertura en el i4.
 
+#### Accesos con nombre propio
+
+El registro `469817628` de Bonaire enlaza cinco accesos `17020`
+identificados por «Puerta» o «Entrada». El mismo tipo de relación
+enlaza tiendas y otros puntos del recinto. Se exige un nombre
+explícito junto al vínculo al único recinto superior. Los sufijos
+abreviados de Nueva Condomina y Nuevo Centro carecen de ese cotejo.
+El plano del centro sirve para comprobar el entorno comercial. Los
+nombres y las posiciones del mapa proceden de BMW.
+[Plano de Bonaire](https://bonaire.es/wp-content/uploads/2025/06/BO_Guia-Usuario-2025.pdf#page=8).
+
+`map-pois-with-commercial-accesses` añade hasta ocho accesos por tesela
+al presupuesto separado de recintos. Los lectores anteriores conservan
+las consultas de su versión. En las 363 celdas con registros `17020`
+de NHE19EI9, se conservaron byte a byte los 7.416 registros anteriores,
+con cinco nuevas entradas, todas del mismo recinto. El nuevo ELF
+SHA-256 `835b56b7f3fa3ecde4bd8dcf849cb1e505ab91da5b9efc4e79b9dbb8668e54c7`
+se compiló con el sysroot GLIBC 2.27 y `-Wall -Wextra -Werror`.
+En QEMU Linux recuperó los cinco accesos y el titular de la muestra
+BMW. El requisito máximo de símbolos del ELF sigue en GLIBC 2.14.
+
+El titular conserva su escala. Los accesos entran con la transición
+de zoom hasta 17,8 y compiten en el cupo de marcadores secundarios.
+El nombre breve se usa en el mapa y la ficha conserva el texto BMW.
+Si el titular queda fuera de pantalla, el acceso conserva su punto y
+su ficha. El filtro «Compras» controla el recinto y sus accesos.
+
+Con el lector de producción y las geometrías BMW se comprobaron cuatro
+encuadres. En Bonaire a 16,7 se mantuvo el pin del centro. A 17,92 se
+mostraron Puerta Norte, Entrada Norte y Puerta Sur junto al titular.
+En perspectiva nocturna se seleccionó Entrada Este con el titular
+fuera de pantalla, se abrió su ficha con el nombre completo y se
+volvió al mapa. La panorámica de Bonaire y el control de Orriols
+coincidieron píxel a píxel con la referencia. Pasaron 966 pruebas,
+las seis regresiones relacionadas tras el último ajuste del rótulo y
+la carga de los módulos cambiados con Node 8.16.2. Queda comprobar la
+presentación, la selección y el coste de lectura en la MGU.
+
+En 24 aperturas alternadas de cada consulta en Windows, la mediana
+de la celda de Bonaire pasó de 95,3 a 104,6 ms y el p95 de 157,9 a
+155,3 ms. En 12 celdas, mediana 67,4 → 65,7 ms y p95 118,4 → 98,1 ms.
+Incluyen el arranque del auxiliar. La dispersión entre pasadas impide
+atribuir una mejora global a la consulta nueva.
+
 ### Calles ausentes de la capa de dibujo en Ciutat Vella
 
 En la vista de València a zoom 17,2, seis de los 18 sectores inspeccionados carecían de

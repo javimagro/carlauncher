@@ -347,7 +347,7 @@ static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 h
         } else if (category == 11020 && detail == 1) {
             // A type-0 child POI confirms a service. The record length stays the same.
             category |= UINT32_C(0x40000000);
-        } else if ((category == 11030 || category == 11040 || category == 14010 || category == 16020) &&
+        } else if ((category == 11030 || category == 11040 || category == 14010 || category == 16020 || category == 17020) &&
             detail && detail <= UINT32_MAX) {
             // Same-category type-0 relation from an access to its facility.
             category |= UINT32_C(0x20000000);
@@ -367,7 +367,7 @@ static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 h
 #define POI_COLUMNS \
     "SELECT poiId,catId,mortonCode," \
     "(SELECT nameString FROM poiNameStringCollTable n WHERE n.poiId=p.poiId " \
-    "AND n.nameStringRelationType=6 AND n.nameStringUsageType=2 ORDER BY n.seqNr LIMIT 1) "
+    "AND n.nameStringRelationType=6 AND n.nameStringUsageType=2 ORDER BY n.seqNr LIMIT 1) AS name "
 #define POI_CELL "FROM poiTable p WHERE mortonCode BETWEEN ?1 AND ?2 "
 #define POI_BY_CELL POI_COLUMNS POI_CELL
 #define POI_EXITS "AND catId=219 ORDER BY mortonCode,poiId LIMIT 12"
@@ -379,14 +379,16 @@ static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 h
     "20020,20040,20050,20070,21060,21070,21090) ORDER BY mortonCode LIMIT 128"
 #define POI_GENERAL_FILTER ") visible WHERE catId NOT IN (11020,14050)"
 
-static int read_pois(sqlite3 *db, int count, char **args, int facilities) {
+enum poi_query { LEGACY_POIS, FACILITY_POIS, COMMERCIAL_ACCESS_POIS };
+
+static int read_pois(sqlite3 *db, int count, char **args, enum poi_query query) {
     // Resolve relations only for points already selected within the cell budget.
 #define POI_PARENTS(categories) "SELECT visible.*, CASE WHEN catId IN (" categories ") THEN (" \
         "SELECT CASE WHEN COUNT(DISTINCT r.parentPoiId)=1 THEN MIN(r.parentPoiId) END FROM poiRelationTable r " \
         "JOIN poiTable parent ON parent.poiId=r.parentPoiId AND parent.catId=visible.catId " \
         "WHERE r.childPoiId=visible.poiId AND r.relationType=0 AND r.parentPoiId<>visible.poiId " \
         "AND r.parentPoiId BETWEEN 1 AND 4294967295) END FROM (" POI_GENERAL POI_GENERAL_FILTER
-    const char *parents_sql = facilities ? POI_PARENTS("11030,11040,14010,16020") : POI_PARENTS("11030,11040");
+    const char *parents_sql = query == LEGACY_POIS ? POI_PARENTS("11030,11040") : POI_PARENTS("11030,11040,14010,16020");
 #undef POI_PARENTS
     const char *areas_sql = POI_COLUMNS
         ", EXISTS(SELECT 1 FROM poiRelationTable r JOIN poiTable child ON child.poiId=r.childPoiId "
@@ -398,6 +400,17 @@ static int read_pois(sqlite3 *db, int count, char **args, int facilities) {
         "AND catId=17020 AND EXISTS(SELECT 1 FROM poiRelationTable r WHERE r.parentPoiId=p.poiId AND r.relationType=0) "
         "AND NOT EXISTS(SELECT 1 FROM poiRelationTable r WHERE r.childPoiId=p.poiId AND r.relationType=0) "
         "ORDER BY mortonCode LIMIT 8";
+    // This same relation also links ordinary shops to a site. Include only
+    // named entrances of an unambiguous top-level commercial site.
+    const char *commercial_access_sql = "SELECT * FROM (SELECT entrances.*, ("
+        "SELECT CASE WHEN COUNT(DISTINCT r.parentPoiId)=1 THEN MIN(r.parentPoiId) END FROM poiRelationTable r "
+        "JOIN poiTable parent ON parent.poiId=r.parentPoiId AND parent.catId=17020 "
+        "WHERE r.childPoiId=entrances.poiId AND r.relationType=0 "
+        "AND r.parentPoiId BETWEEN 1 AND 4294967295 AND r.parentPoiId<>entrances.poiId "
+        "AND NOT EXISTS(SELECT 1 FROM poiRelationTable higher WHERE higher.childPoiId=r.parentPoiId AND higher.relationType=0)"
+        ") AS site FROM (" POI_BY_CELL "AND catId=17020) entrances "
+        "WHERE instr(lower(name),'-entrada ')>0 OR instr(lower(name),'-puerta ')>0 OR instr(lower(name),'-acceso ')>0) "
+        "WHERE site IS NOT NULL ORDER BY mortonCode,poiId LIMIT 8";
     // Keep this mixed leisure category separate from the primary POI budget.
     // The map checks membership in the matching BMD surface before labelling it.
     const char *leisure_sql = POI_BY_CELL
@@ -424,7 +437,7 @@ static int read_pois(sqlite3 *db, int count, char **args, int facilities) {
         ", (SELECT CASE WHEN COUNT(*)=1 THEN MIN(tileId*65536+linkId) END FROM poiLinkAccessTable a "
         "WHERE a.poiId=p.poiId AND tileId BETWEEN 536870912 AND 1073741823 AND linkId BETWEEN 0 AND 32767) "
         POI_CELL POI_EXITS;
-    sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL, *outdoors = NULL;
+    sqlite3_stmt *rows = NULL, *commercial = NULL, *commercial_access = NULL, *leisure = NULL, *outdoors = NULL;
     sqlite3_stmt *culture = NULL, *exhibitions = NULL, *town_halls = NULL, *activity = NULL, *rail = NULL, *exits = NULL, *areas = NULL;
     int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, outdoors_sql, -1, &outdoors, NULL) == SQLITE_OK &&
@@ -457,6 +470,8 @@ static int read_pois(sqlite3 *db, int count, char **args, int facilities) {
         sqlite3_finalize(commercial);
         commercial = NULL;
     }
+    if (ok && commercial && query == COMMERCIAL_ACCESS_POIS)
+        ok = sqlite3_prepare_v2(db, commercial_access_sql, -1, &commercial_access, NULL) == SQLITE_OK;
     size_t written = 0;
     for (int i = 0; ok && i < count; ++i) {
         char *end, *next;
@@ -478,7 +493,8 @@ static int read_pois(sqlite3 *db, int count, char **args, int facilities) {
             write_poi_cell(rail, low, high, &written) &&
             write_poi_cell(outdoors, low, high, &written) &&
             write_poi_cell(town_halls, low, high, &written) &&
-            write_poi_cell(activity, low, high, &written);
+            write_poi_cell(activity, low, high, &written) &&
+            (!commercial_access || write_poi_cell(commercial_access, low, high, &written));
     }
     sqlite3_finalize(exits);
     sqlite3_finalize(areas);
@@ -489,6 +505,7 @@ static int read_pois(sqlite3 *db, int count, char **args, int facilities) {
     sqlite3_finalize(rail);
     sqlite3_finalize(outdoors);
     sqlite3_finalize(leisure);
+    sqlite3_finalize(commercial_access);
     sqlite3_finalize(commercial);
     sqlite3_finalize(rows);
     return ok;
@@ -569,8 +586,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[1], "road-names")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT ndsData FROM namedObjectTable WHERE namedObjectId=?1 "
             "AND substr(ndsData,1,2)=x'000b' AND length(ndsData) BETWEEN 24 AND 512", 0);
-        else if (!strcmp(argv[1], "map-pois")) ok = read_pois(db, argc - 3, argv + 3, 0);
-        else if (!strcmp(argv[1], "map-pois-with-facilities")) ok = read_pois(db, argc - 3, argv + 3, 1);
+        else if (!strcmp(argv[1], "map-pois")) ok = read_pois(db, argc - 3, argv + 3, LEGACY_POIS);
+        else if (!strcmp(argv[1], "map-pois-with-facilities")) ok = read_pois(db, argc - 3, argv + 3, FACILITY_POIS);
+        else if (!strcmp(argv[1], "map-pois-with-commercial-accesses")) ok = read_pois(db, argc - 3, argv + 3, COMMERCIAL_ACCESS_POIS);
         else if (!strcmp(argv[1], "bodies")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT bodyGeometryBlob FROM bodyGeometryBlobTable WHERE blobId=?1", 0);
         else if (argc == 3 && !strcmp(argv[1], "relief-metadata")) ok = read_relief_metadata(db);

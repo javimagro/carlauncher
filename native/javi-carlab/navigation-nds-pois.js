@@ -10,7 +10,7 @@ const { containsSurface } = require('./navigation-surface-labels');
 const degrees = 360 / 0x100000000;
 const cellSize = 1 << 18;
 const maxCells = 12;
-const facilityCategories = new Set([11030, 11040, 14010, 16020]);
+const facilityCategories = new Set([11030, 11040, 14010, 16020, 17020]);
 
 function scenicKind(name) {
     const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -163,6 +163,7 @@ function decodePois(buffer, keys, member) {
                     const parent = buffer.readUInt32LE(at + 12);
                     if (!parent || parent === id) throw Error('NDS POI facility parent');
                     point.facilityParent = member + ':' + parent + ':' + style.type;
+                    if (category === 17020) point.mapLabel = name.replace(/^.*-(?=(?:entrada|puerta|acceso) )/i, '');
                 }
                 cell.push(point);
             }
@@ -209,7 +210,7 @@ function nearestPois(points, centre) {
     const ranked = mergeCulturalAliases(points).map(point => ({ point, score: score(point) }))
         .sort((a, b) => a.score - b.score || (a.point.id < b.point.id ? -1 : 1));
     for (const { point } of ranked) {
-        const linkedSiteAccess = point.facilityParent && (point.category === 14010 || point.category === 16020);
+        const linkedSiteAccess = point.facilityParent && point.category !== 11030 && point.category !== 11040;
         const category = point.scenic ? localPoiStyle(point).glyph : linkedSiteAccess ? -point.category : point.category;
         const count = byCategory.get(category) || 0;
         if (count >= 12) continue;
@@ -248,10 +249,13 @@ function createLocalPoiSource(run) {
             let cells;
             try {
                 const args = [file].concat(coordinates);
-                const buffer = await run(['map-pois-with-facilities'].concat(args)).catch(error => {
+                const buffer = await run(['map-pois-with-commercial-accesses'].concat(args)).catch(error => {
                     // A previous reader returns exit status 1 for an unknown command.
                     if (error.code !== 1) throw error;
-                    return run(['map-pois'].concat(args));
+                    return run(['map-pois-with-facilities'].concat(args)).catch(previous => {
+                        if (previous.code !== 1) throw previous;
+                        return run(['map-pois'].concat(args));
+                    });
                 });
                 cells = decodePois(buffer, missing, member);
             }

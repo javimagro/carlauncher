@@ -2815,7 +2815,8 @@ test('BMW facilities group linked accesses in overview and preserve independent 
     const { decodePois, nearestPois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { placedMarkers } = require('../../native/javi-carlab/navigation-scene');
     const packet = (id, parent, category = 11040) => {
-        const name = Buffer.from(parent ? 'Acceso de ensayo' : 'Recinto de ensayo'), offset = parent ? 24 : 20;
+        const title = parent && category === 17020 ? 'Recinto de ensayo-Puerta Norte' : parent ? 'Acceso de ensayo' : 'Recinto de ensayo';
+        const name = Buffer.from(title), offset = parent ? 24 : 20;
         const record = Buffer.alloc(offset + name.length);
         record.writeUInt32LE(id, 0);
         record.writeUInt32LE(record.length - 8, 4);
@@ -2864,6 +2865,19 @@ test('BMW facilities group linked accesses in overview and preserve independent 
         assert.equal(ranked.length, 13);
         assert.ok(ranked.includes(crowded[14]), 'a large facility keeps its place beside its nearest accesses');
     }
+    const commercial = read(packet(1, 3, 17020), packet(2, 3, 17020), packet(3, 0, 17020));
+    const [entrance, secondEntrance, mall] = commercial;
+    assert.deepEqual(place(16.7, [], commercial).map(marker => marker.id), [mall.id]);
+    assert.deepEqual(place(16.7, [], [entrance]), []);
+    assert.deepEqual(place(17.8, [], [entrance, secondEntrance]).map(marker => marker.id), [entrance.id, secondEntrance.id]);
+    const close = place(17.8, [], commercial);
+    assert.deepEqual(close.map(marker => marker.id), [mall.id, entrance.id, secondEntrance.id]);
+    assert.equal(close[1].categoryLabel, 'Acceso al recinto comercial');
+    assert.equal(close[1].action, 'local-poi:' + entrance.id);
+    assert.equal(close[1].name, 'Recinto de ensayo-Puerta Norte');
+    assert.equal(close[1].mapLabel, 'Puerta Norte');
+    assert.deepEqual(placedMarkers({ panel: 'none', camera: { zoom: 18 }, preferences: { 'poi-shopping': false } },
+        screen, commercial), []);
 });
 
 test('main map reads facilities without breaking an installed reader from the previous release', async () => {
@@ -2872,14 +2886,21 @@ test('main map reads facilities without breaking an installed reader from the pr
     const calls = [];
     const read = createLocalPoiSource(async ([command, file, cell]) => {
         calls.push([command, file, cell]);
-        if (command === 'map-pois-with-facilities') throw Object.assign(new Error('unsupported command'), { code: 1 });
+        if (command !== 'map-pois') throw Object.assign(new Error('unsupported command'), { code: 1 });
         return Buffer.alloc(0);
     });
     assert.deepEqual(await read(keys, 'product'), { points: [], incomplete: [] });
     assert.deepEqual(await read(keys, 'product'), { points: [], incomplete: [] });
-    assert.deepEqual(calls, [['map-pois-with-facilities', 'member.NDS', '0:0'], ['map-pois', 'member.NDS', '0:0']]);
-    const timedOut = createLocalPoiSource(async ([command]) => {
+    assert.deepEqual(calls, [['map-pois-with-commercial-accesses', 'member.NDS', '0:0'],
+        ['map-pois-with-facilities', 'member.NDS', '0:0'], ['map-pois', 'member.NDS', '0:0']]);
+    const withFacilities = createLocalPoiSource(async ([command]) => {
+        if (command === 'map-pois-with-commercial-accesses') throw Object.assign(new Error('unsupported command'), { code: 1 });
         assert.equal(command, 'map-pois-with-facilities');
+        return Buffer.alloc(0);
+    });
+    assert.deepEqual(await withFacilities(keys, 'product'), { points: [], incomplete: [] });
+    const timedOut = createLocalPoiSource(async ([command]) => {
+        assert.equal(command, 'map-pois-with-commercial-accesses');
         throw new Error('timeout');
     });
     assert.deepEqual(await timedOut(keys, 'product'), { points: [], incomplete: [tileId(13, 0, 0)] });

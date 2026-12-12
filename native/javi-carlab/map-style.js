@@ -178,6 +178,7 @@ const scenicPoiStyles = {
     cove: { type: 'poi', filter: 'cove', glyph: 'beach', label: 'Cala', min: 15.5, priority: 54 },
     viewpoint: { type: 'poi', glyph: 'viewpoint', label: 'Mirador', min: 15.5, priority: 59 }
 };
+const commercialAccessPoi = Object.assign({}, localPoiStyles[17020], { min: 17.8, priority: 61 });
 const maritimePoiStyles = {
     harbor: { type: 'poi', glyph: 'harbor', label: 'Puerto o marina', min: 15.5, priority: 72 },
     'nautical-club': { type: 'poi', filter: 'nautical-club', glyph: 'harbor', label: 'Club náutico', min: 16.35, priority: 59 }
@@ -199,6 +200,7 @@ const fortificationPoi = { type: 'poi', filter: 'landmark', glyph: 'castle', lab
 const industrialPoi = { type: 'poi', filter: 'poi', glyph: 'industry', label: 'Polígono industrial', min: 16.25, priority: 52 };
 const businessPoi = Object.assign({}, industrialPoi, { label: 'Parque empresarial' });
 function localPoiStyle(point) {
+    if (point.category === 17020 && point.facilityParent) return commercialAccessPoi;
     if (point.category === 11020) return point.roadside === 'service' ? serviceAreaPoi :
         point.roadside === 'rest' ? restAreaPoi : roadsidePoi;
     if (point.category === 219 && typeof point.exitNumber === 'string') return point.exitNumber ? exitPoi : unnamedExitPoi;

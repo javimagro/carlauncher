@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · accesos a recintos comerciales
+
+- El lector distingue los accesos con nombre explícito y vínculo BMW al titular de un recinto. En Bonaire recupera cinco, conserva el recinto en la vista general y muestra las entradas al acercar. El cotejo de 363 celdas conservó los 7.416 registros anteriores. El binario instalado se ejecutó en Linux bajo QEMU con la muestra real. [Datos, renderizado y límites](MAP_RENDERING_QUALITY_TRACKER.md#accesos-con-nombre-propio).
+
 ## Mapa principal · descarte de vías por grupos
 
 - El perfil de Orriols situó el mayor coste en dibujar y proyectar carreteras. Se descartan bloques completos cuando quedan fuera del panel y se conserva la comprobación individual cuando se acercan al borde. La comparación emparejada en Node 8.16.2 conservó las órdenes de vía en 900 poses BMW y las tres capturas completas. El p95 del dibujo vial mejoró en dos de las tres escenas medidas. Queda pendiente medir en la MGU. [Método y resultados](MAP_RENDERING_QUALITY_TRACKER.md#descarte-de-vías-por-grupos-fuera-de-pantalla).

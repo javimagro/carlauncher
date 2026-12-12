@@ -12,8 +12,9 @@ const noPoints = [];
 const siteOffsets = [-32, 32, -52, 52];
 const offsetSiteGlyphs = new Set(['shopping', 'amusement-park', 'harbor', 'library', 'culture', 'industry', 'service-area', 'rest-area']);
 const motorwayExitHeight = 32;
-const accessZoom = { parking: 17.8, airport: 17.5, hospital: 17.5 };
-const accessLabels = { parking: 'Acceso al aparcamiento', airport: 'Acceso al aeropuerto', hospital: 'Acceso al centro sanitario' };
+const accessZoom = { parking: 17.8, airport: 17.5, hospital: 17.5, shopping: 17.8 };
+const accessLabels = { parking: 'Acceso al aparcamiento', airport: 'Acceso al aeropuerto', hospital: 'Acceso al centro sanitario',
+    shopping: 'Acceso al recinto comercial' };
 const poiMatchMetres = 20;
 const poiNames = new Map();
 const maxPoiNames = 256;
