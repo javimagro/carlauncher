@@ -1,5 +1,16 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Ensayo de audio en el i4 por ENET
+
+- El i4 llevaba el Motor 0.2.86 y Node 8.16.2. Se probaron once archivos JavaScript de `7df4df2` sobre una copia de ese Motor. Se cotejaron los hashes antes y después y la sintaxis en la MGU. La app OAP siguió en su revisión instalada.
+- El usuario confirmó Radio IP sin sonido con el vúmetro en movimiento y TDT con vídeo sin sonido. Tras una llamada el vúmetro paró y la radio siguió muda. El Motor registró `audio-timeout`. La TDT seguía recibiendo y presentando vídeo y enviando PCM hacia el mezclador.
+- Se retiró el Motor temporal y se verificó el arranque del original. El usuario reprodujo la falta de sonido con 0.2.86. En esta revisión se observó al auxiliar dos veces en espera de futex antes de confirmar la apertura de SmartX. El registro mostró `audio-timeout` y una pérdida de foco. El auxiliar instalado sí dio `ready` con ALSA `null`.
+- Una sonda de diagnóstico compilada con Zig 0.14.1 para Linux x86-64 y GLIBC 2.17 confirmó que `snd_pcm_open` devolvía y la configuración SmartX quedaba esperando en `snd_pcm_set_params`. Con `null` terminó correctamente. Se retiró la sonda. Tras el reinicio normal autorizado, volvieron Radio y TDT, ambas entrecortadas con el Motor 0.2.86.
+- En la radio, el auxiliar leía entre 174,9 y 186,9 kB/s durante once intervalos de un segundo. Con el reloj monotónico de `99f1de5` el rango fue de 187,7 a 199,6 kB/s en doce intervalos para 192 kB/s nominales. El usuario confirmó Radio IP sin cortes. La muestra de TDT siguió entrecortada y el auxiliar leyó 135,4–153,6 kB/s con esperas de escritura. La cola decodificada conservaba más de 400 kB de PCM y el trabajador no registró descartes ni falta de muestras. No se ha identificado la causa del menor ritmo de SmartX con TDT.
+- La suite completa de `830ba81` registró 936 pruebas correctas y nueve omitidas. Una comprobación de disponibilidad de AA falló con carga y pasó al repetir sus seis pruebas en aislamiento. El reloj añade una regresión determinista para el retraso acumulado y el límite de recuperación. [Banco de audio actualizado](https://github.com/javimagro/carlauncher/actions/runs/48952518959)
+- Las dos entradas físicas de ALSA se anuncian como captura Bluetooth HFP. El perfil SmartX de voz tiene su propio bloqueo y la app sigue sin entrada configurada ni `arecord`. No se capturó audio del habitáculo.
+- La rama se puso al día con `main` en `830ba81`. Conserva los radares en el mapa BMW y refuerza el orden entre locución y alerta. Pasaron 134 pruebas dirigidas en Windows y 40 en Linux. [Banco de audio Linux](https://github.com/javimagro/carlauncher/actions/runs/48951089918)
+
 ## 2026-12-11 · Verificación general de la rama de audio
 
 - En `993d0c4`, `node --test --test-timeout=30000 --test-concurrency=1 emulator/split/*.test.js` ejecutó 939 pruebas en Windows. Pasaron 929, se omitieron nueve de Linux y falló `aa-tdt-lease.test.js` al esperar el arranque de Android Auto antes de comprobar la renovación de su conexión. El fallo se repitió al aislar esa prueba en el directorio de trabajo.
