@@ -7650,3 +7650,35 @@ muestra que el estado de selección actualiza el rótulo incluso con
 la misma cámara, y que un punto ambiental deja de verse por debajo
 de su escala habitual. Pasaron 984 pruebas y los módulos cargaron
 con Node 8.16.2. Queda comprobar la legibilidad y el fundido en el i4.
+
+### Puntos de instalaciones deportivas en teselas densas
+
+En la vista del Jardín del Turia que acompaña a la ficha de Casa Rocas,
+«Estadi de Sofbol-Béisbol» procede de un objeto con nombre de BMW de
+tipo 14. El catálogo E19 contiene además un POI de categoría `20050`
+con el mismo nombre, a 68,6 m del primero. Ambos anclajes caen en
+superficies `recreation` de niveles 11 y 13. El nombre del recinto y
+el punto consultable son dos registros cartográficos distintos.
+
+La consulta general de `tools/map-runtime/nds-read.c` ordena por Morton
+y limita cada tesela de nivel 13 a 128 candidatos antes de devolverlos
+al cliente. El POI del estadio ocupa el puesto 364 de 391 en su tesela.
+El suplemento de monumentos admite las categorías `21060` y `21090`.
+La llamada a `createLocalPoiSource` con las teselas de ambos anclajes,
+el lector de Windows y Node 8.16.2 terminó sin celdas incompletas y
+sin ese POI. El filtro actúa antes de la selección de pines en pantalla.
+
+En E19 se contaron 1.286 POI `20040` y 171 POI `20050`. Se cotejaron
+163 parejas de POI y objeto con el mismo nombre normalizado y a una
+distancia de hasta 250 m. Ambos anclajes cayeron en alguna superficie
+recreativa o de golf en 148 casos, y en superficies recreativas en 131
+casos deportivos. Esto mide la pertenencia por tipo de superficie. La
+pertenencia a un mismo componente conectado requiere otra comprobación.
+
+`poiRelationTable` asocia mediante `relationType=0` un POI `20040` a
+uno `20050` con el mismo nombre en Mestalla y en el Polideportivo El
+Saler. La relación permite distinguir esos pares de instalaciones
+distintas y cercanas. Queda por añadir y probar una lectura acotada de
+ambas categorías y por comprobar la selección de un solo pin cuando
+las dos fichas relacionadas sean visibles. Esta comprobación se hizo
+en PC con cartografía BMW local. La presentación en el i4 sigue pendiente.

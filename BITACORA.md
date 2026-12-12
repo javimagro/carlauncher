@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · cobertura de instalaciones deportivas
+
+- El estadio del Turia tiene un rótulo y un POI distintos en BMW. El lector devuelve el rótulo, pero el POI queda en el puesto 364 de los 391 candidatos de su tesela y la consulta general corta en 128. También se confirmaron dos pares de fichas deportivas relacionadas en BMW, en Mestalla y El Saler. Queda ampliar la lectura y verificar los pines en el simulador y el i4. [Reproducción y datos](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-instalaciones-deportivas-en-teselas-densas).
+
 ## Mapa principal · contraste del punto consultado
 
 - La ficha de un POI local mantiene legibles su pin y su nombre. El ajuste a zoom 16 dejaba antes el rótulo al 50 % aunque terminara la animación. Se verificaron Casa Rocas y los Baños del Almirante en ambos temas y se ajustó la tinta de los POI diurnos. [Capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#contraste-del-punto-seleccionado-en-su-ficha).
