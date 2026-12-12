@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · reutilización del fondo al actualizar Routing
+
+- La llegada de calles de Routing invalidaba también el fondo ya dibujado. Con la misma cámara, el navegador reutiliza el terreno y actualiza las vías. Las órdenes coinciden en 160 comparaciones con paquetes BMW de Ciutat Vella y la V-30. Pasaron 957 pruebas. [Reproducción y recuentos](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-del-fondo-cuando-llega-routing).
+
 ## Mapa principal · perfil de CPU reproducible
 
 - El capturador admite un perfil por escena con la cartografía BMW en memoria. Guarda por separado la CPU del proceso y el tiempo por pose. En la V-30 destacó el dibujo de vías y su proyección, y en Ciutat Vella el terreno y la colocación de rótulos. Las mediciones del ajuste experimental en Node 8.16.2 variaron entre pasadas, así que se conserva el dibujante anterior. [Reproducción y límites](MAP_RENDERING_QUALITY_TRACKER.md#perfil-del-dibujo-con-la-cámara-en-movimiento).

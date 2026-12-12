@@ -6441,3 +6441,34 @@ y pasadas. Se conserva el código de dibujo probado anteriormente.
 El perfil abarca la generación de órdenes del mapa principal en el PC.
 La transferencia, el compositor y la presentación en la MGU quedan
 pendientes de medir.
+
+### Reutilización del fondo cuando llega Routing
+
+La respuesta que añade o sustituye calles de Routing cambiaba la revisión
+general y obligaba a proyectar de nuevo el terreno con la misma cámara.
+El mapa principal conserva el grabador del fondo con su revisión de
+teselas base. Al cambiar solo Routing, actualiza el grabador de vías.
+Al llegar nuevas teselas, relieve o modelos, cambiar la cámara o cambiar
+el tema, el fondo se vuelve a calcular según su propia invalidación.
+
+Se reprodujeron los paquetes recibidos del lector BMW E19 de Ciutat
+Vella y del enlace de la V-30. En cada pareja se alternó el orden de
+ejecución y se mantuvo la cámara al entregar Routing. Las 160 parejas
+de todas las órdenes coincidieron palabra a palabra en los dos temas.
+Con Node 8.16.2, en las 64 poses medidas por escena, las llamadas para
+dibujar tiras de terreno al llegar Routing pasaron de 3.221 a cero en
+Ciutat Vella y de 10.816 a cero en la V-30. El recuento cubre solo la
+actualización de Routing con la cámara ya dibujada.
+
+En la repetición, la mediana de generación de órdenes pasó de 6,004 a
+4,335 ms en Ciutat Vella y de 37,396 a 29,075 ms en la V-30. El p95 de
+la V-30 varió entre pasadas. El resultado reproducido es la proyección
+de terreno que se evita, con el mismo dibujo. Los tiempos se midieron
+en el PC antes del transporte al Renderer.
+
+La regresión del simulador fallaba porque la primera respuesta de
+Routing duplicaba los dos dibujos de terreno de la vista. Comprueba
+también la retirada de las calles complementarias con cobertura vacía
+confirmada y el redibujado del fondo cuando cambia el tema. Pasaron
+957 pruebas. Queda medir el primer fotograma presentado tras una
+respuesta de Routing en la MGU.

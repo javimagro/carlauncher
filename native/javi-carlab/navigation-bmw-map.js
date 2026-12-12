@@ -300,11 +300,11 @@ function createBmwMap(invalidate, start) {
     const source = createMapLoader({ start, onChange: invalidate });
     const terrainScratch = { ground: [0, 0], vertices: [], screen: [], clipGround: [[0, 0], [0, 0], [0, 0]] };
     let vegetation = createVegetation();
-    let groundRecording, roadRecording, groundReady, recordedReduction, ferryPixels;
+    let groundRecording, roadRecording, groundReady, groundRenderKey, roadRenderKey, recordedReduction, ferryPixels;
     let rawModels, acceptedModels, recordedBuildings, recordedFade, referenceModelCamera, setModelAlpha, setReplacementAlpha;
     let buildings = [], modelView = 0, presentation = createModelPresentation();
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
-    let camera, projection, window, level, windowKey, tileKey, tiles, viewPriority, priorityKey, renderKey, nextReadAt = 0, active = false;
+    let camera, projection, window, level, windowKey, tileKey, tiles, viewPriority, priorityKey, nextReadAt = 0, active = false;
     let surveyedBounds;
     let ready = false, hasDrawnMap = false, regional = false;
     function signature(c) {
@@ -317,10 +317,10 @@ function createBmwMap(invalidate, start) {
         terrainScratch.vertices.length = terrainScratch.screen.length = 0;
         vegetation = createVegetation();
         active = ready = hasDrawnMap = regional = false;
-        windowKey = tileKey = renderKey = tiles = viewPriority = priorityKey = window = projection = undefined;
+        windowKey = tileKey = tiles = viewPriority = priorityKey = window = projection = undefined;
         surveyedBounds = undefined;
         nextReadAt = 0;
-        groundRecording = roadRecording = groundReady = recordedReduction = ferryPixels = undefined;
+        groundRecording = roadRecording = groundReady = groundRenderKey = roadRenderKey = recordedReduction = ferryPixels = undefined;
         rawModels = acceptedModels = recordedBuildings = recordedFade = referenceModelCamera = setModelAlpha = setReplacementAlpha = undefined;
         buildings = [];
         presentation = createModelPresentation();
@@ -439,9 +439,12 @@ function createBmwMap(invalidate, start) {
                 if (setReplacementAlpha) setReplacementAlpha(1);
                 recordedFade = setReplacementAlpha = undefined;
             }
-            const key = windowKey + ':' + labelCoverage + ':' + source.revision() + ':' + night;
-            const groundChanged = key !== renderKey || modelFrame.meshes !== recordedBuildings || modelFrame.fading !== recordedFade;
-            if (groundChanged || reduction !== recordedReduction) {
+            const viewKey = windowKey + ':' + labelCoverage + ':' + night;
+            const groundKey = viewKey + ':' + source.baseRevision();
+            const roadKey = viewKey + ':' + source.revision();
+            // Routing adds or removes road strokes without changing the BMD background.
+            const groundChanged = groundKey !== groundRenderKey || modelFrame.meshes !== recordedBuildings || modelFrame.fading !== recordedFade;
+            if (groundChanged || roadKey !== roadRenderKey || reduction !== recordedReduction) {
                 const colors = night ? dark : day, showModels = modelFrame.meshes.length && zoom > buildingZoom;
                 const boundedProjection = Object.assign({ overlaps: boundsIntersection(projection, window) }, projection);
                 if (groundChanged) {
@@ -473,7 +476,7 @@ function createBmwMap(invalidate, start) {
                             ferryPixels.segmentPadding.push(width / 2);
                         });
                     groundReady = terrain || !!ferryPixels || !!railways || !!watercourses || !!canals;
-                    renderKey = key;
+                    groundRenderKey = groundKey;
                 }
                 if (roadRecording) roadRecording.reset();
                 else roadRecording = new Recorder(map.x + map.w, map.y + map.h);
@@ -493,6 +496,7 @@ function createBmwMap(invalidate, start) {
                     roadRecording.fillUnder([[area.x, area.y], [area.x + area.w, area.y]], area.y + area.h * 0.72, tint, area.y);
                 }
                 roadRecording.noclip();
+                roadRenderKey = roadKey;
                 recordedReduction = reduction;
                 recordedBuildings = modelFrame.meshes;
                 recordedFade = modelFrame.fading;

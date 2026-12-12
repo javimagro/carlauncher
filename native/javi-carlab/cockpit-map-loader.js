@@ -141,7 +141,7 @@ function mergeMainTerrain(old, meshes, complete) {
 function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-worker.js'), [],
     { execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }), onChange = () => {} } = {}) {
     let child, pending, sequence = 0, retryAt = 0, loadedUntil = 0;
-    let wanted = '', loaded = '', state = 'waiting', tiles = new Map(), revision = 0;
+    let wanted = '', loaded = '', state = 'waiting', tiles = new Map(), revision = 0, baseRevision = 0;
     let version, cachedVertices = 0, currentKeys = [], latestIds, latestAt;
     let models = [], relief = [], reliefSignature, unpackReliefMeshes, details = {}, mapNames = [], namesSeq = 0;
     let modelPending, modelView, attemptedModelView, modelSignature, modelsLimited = false;
@@ -153,6 +153,11 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let terrainFill, terrainFilledKey;
     let missingLineTiles = new Set();
     const views = new WeakMap();
+
+    function baseChanged() {
+        baseRevision++;
+        revision++;
+    }
 
     function storeTile(id, old, roads, terrain, verifiedTerrainKinds, flags) {
         const sameRoads = old && roads === old.roads;
@@ -244,7 +249,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (!changed) return;
         if (retainNames(waterNames, message.waterNames, maxWaterNames)) nameRevision++;
         trimTiles();
-        revision++;
+        baseChanged();
         onChange();
     }
     function finishModelRequest() {
@@ -284,7 +289,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             if (storeTile(id, old, old ? old.roads : [], terrain, verifiedTerrainKinds,
                 { complete: true, viewRoads: true, coverFallback: cover })) changed = true;
         }
-        if (changed) { trimTiles(); revision++; onChange(); }
+        if (changed) { trimTiles(); baseChanged(); onChange(); }
     }
 
     function releaseTerrain(seq) {
@@ -337,7 +342,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             nextRoadAt = 0;
             state = 'waiting';
             retryAt = 0;
-            revision++;
+            baseChanged();
         }
     }
 
@@ -557,7 +562,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 }
                 const trimmed = trimTiles();
                 state = tiles.size ? 'ready' : 'unavailable';
-                if (!completed.viewRoads || geometryChanged || trimmed) revision++;
+                if (!completed.viewRoads || geometryChanged || trimmed) baseChanged();
                 if (message.terrainPending === true) {
                     if (!stale && completed.progressiveTerrain && !message.incomplete && cachedVertices &&
                         cachedVertices + terrainPacketBudget <= maxCachedVertices && terrainFilledKey !== completed.key)
@@ -946,7 +951,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             if (pending && pending.targets) pending.key = undefined;
         },
         relief: () => relief,
-        status: () => state, loading: () => !!pending, revision: () => revision,
+        status: () => state, loading: () => !!pending, revision: () => revision, baseRevision: () => baseRevision,
         suspend: () => stop(true), close: () => stop(false)
     };
 }

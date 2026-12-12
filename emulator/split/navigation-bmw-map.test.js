@@ -504,11 +504,12 @@ test('a partial Routing packet cannot erase a complete network for the same orde
     assert.equal(loader.roads(ids).length, 1, 'a new product cannot keep old supplementary streets');
 });
 
-test('a same-product name refresh reuses the recorded ground and the confirmed Routing snapshot', t => {
+test('a same-product Routing update redraws roads and reuses the recorded ground', t => {
     const child = worker(), bmw = createBmwMap(() => {}, () => child);
     t.after(() => bmw.close());
     const camera = { ...location, zoom: 17.4, viewport: map }, cv = new Recorder(1100, 536);
     const line = t.mock.method(Recorder.prototype, 'line');
+    const strip = t.mock.method(Recorder.prototype, 'triangleStrip');
     const routing = [['local', 40410000, -3702000, 40410000, -3700800, ['member:135', '']]];
     const send = (request, data, version = 'test') => child.emit('message', { seq: request.seq, version, ...data });
     const baseRoads = [['linked', 40410000, -3703000, 40410000, -3697000]];
@@ -518,10 +519,15 @@ test('a same-product name refresh reuses the recorded ground and the confirmed R
     bmw.update(camera, true, 0);
     const first = child.requests.at(-1);
     sendTiles(first, baseRoads);
+    bmw.draw(cv.reset(), false);
+    const withoutRouting = cv.words().slice(), drawnGround = strip.mock.calls.length;
+    assert.ok(drawnGround > 0);
     send(first, { routingRoads: routing, routingRevision: first.seq });
     bmw.draw(cv.reset(), false);
     const baseline = cv.words().slice(), drawn = line.mock.calls.length;
     assert.ok(drawn > 0);
+    assert.notDeepEqual(baseline, withoutRouting);
+    assert.equal(strip.mock.calls.length, drawnGround, 'late Routing data does not project the same terrain again');
 
     bmw.update(camera, true, 1000);
     const update = child.requests.at(-1);
@@ -543,7 +549,11 @@ test('a same-product name refresh reuses the recorded ground and the confirmed R
     send(renewal, { routingRoads: [], routingRevision: renewal.seq });
     bmw.draw(cv.reset(), false);
     assert.ok(line.mock.calls.length > drawn, 'removing previously confirmed geometry records a new map');
-    assert.notDeepEqual(cv.words(), baseline);
+    assert.deepEqual(cv.words(), withoutRouting);
+    assert.equal(strip.mock.calls.length, drawnGround);
+
+    bmw.draw(cv.reset(), true);
+    assert.ok(strip.mock.calls.length > drawnGround, 'a theme change still redraws the terrain');
 });
 
 test('panning to an uncached map keeps the same request while its initial terrain is still loading', t => {

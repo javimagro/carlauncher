@@ -294,8 +294,10 @@ superficies explícitas que ya han llegado.
 Al renovar una ventana del mapa principal, el auxiliar omite las vías
 BMD que el cliente ya tiene con la misma firma y el mismo producto NDS.
 También puede confirmar la selección vigente del callejero Routing.
-Los nombres se actualizan por su propio camino. El grabador solo cambia
-la revisión de geometría cuando se modifica su contenido.
+Los nombres se actualizan por su propio camino. El lector separa la
+revisión de las teselas base de la revisión general de geometría. Si
+solo cambia Routing, el mapa principal reutiliza las órdenes de terreno,
+relieve y líneas de fondo con la misma cámara y el mismo tema.
 [Evidencia](MAP_RENDERING_QUALITY_TRACKER.md#renovaciones-de-la-misma-geometría).
 
 Si una lectura indica que faltan líneas de una celda local, el mapa
