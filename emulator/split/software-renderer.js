@@ -7,22 +7,46 @@ const Module = require('node:module');
 const path = require('node:path');
 const filename = require.resolve('../../native/javi-carlab/vendor/kit_record');
 const original = fs.readFileSync(filename, 'utf8');
-const pattern = /case OP\.CLIP: clip = \[f\[i\], f\[i \+ 1\], f\[i \+ 2\], f\[i \+ 3\]\]; i \+= 4; break;[^\r\n]*/;
-const flatTriangle = 'if (a === second && a === third) cv.triangle(points, col(a));';
-const playLayer = 'play(L.words, L.soft);';
-if (!pattern.test(original) || !original.includes(flatTriangle) || !original.includes(playLayer)) {
-    throw new Error('Revisar el adaptador gráfico al actualizar kit_record');
+const scissor = `let clip = null, scissored, transformed = false;
+    function flushClip() {
+        if (!clip) return;
+        const [left, top, right, bottom] = clip;
+        if (right <= left || bottom <= top) return;
+        for (let row = top; row < bottom; row++) {
+            const start = (row * real.w + left) * 4, end = (row * real.w + right) * 4;
+            real.d.set(scissored.d.subarray(start, end), start);
+        }
+    }
+    function startClip(x, y, w, h) {
+        flushClip();
+        clip = [Math.max(0, Math.floor(x)), Math.max(0, Math.floor(y)),
+            Math.min(real.w, Math.ceil(x + w)), Math.min(real.h, Math.ceil(y + h))];
+        if (!scissored) scissored = new Canvas(real.w, real.h);
+        scissored.d.set(real.d);
+        if (!transformed) cv = scissored;
+    }`;
+let source = original;
+for (const [pattern, replacement] of [
+    ['let clip = null;', scissor],
+    [/case OP\.CLIP: clip = \[f\[i\], f\[i \+ 1\], f\[i \+ 2\], f\[i \+ 3\]\]; i \+= 4; break;[^\r\n]*/,
+        'case OP.CLIP: startClip(f[i], f[i + 1], f[i + 2], f[i + 3]); i += 4; break;'],
+    ['case OP.NOCLIP: clip = null; break;',
+        'case OP.NOCLIP: flushClip(); clip = null; cv = transformed ? NOP : real; break;'],
+    ['case OP.XF: cv = f[i] > 0 ? NOP : real; i += 3; break;',
+        'case OP.XF: transformed = f[i] > 0; cv = transformed ? NOP : clip ? scissored : real; i += 3; break;'],
+    ['default: return real;', 'default: flushClip(); return real;'],
+    ['void clip;', 'flushClip();'],
+    // Keep the existing rasterization of cached artwork, including the vehicle marker.
+    ['function play(words, real)', 'function play(words, real, cachedLayer)'],
+    ['play(L.words, L.soft);', 'play(L.words, L.soft, true);'],
+    ['if (a === second && a === third) cv.triangle(points, col(a));',
+        'if (a === second && a === third) { const flat = col(a); ' +
+        'if (cachedLayer) cv.triangle(points, flat); else cv.convex(points, flat, () => flat); }']
+]) {
+    const updated = source.replace(pattern, replacement);
+    if (source === updated) throw Error('Revisar el adaptador gráfico al actualizar kit_record');
+    source = updated;
 }
-const source = original.replace(pattern,
-    'case OP.CLIP: clip = [f[i], f[i + 1], f[i + 2], f[i + 3]].map(Math.round); i += 4; cv = new Canvas(real.w, real.h); cv.d.set(real.d); break;')
-    .replace('case OP.NOCLIP: clip = null; break;',
-        'case OP.NOCLIP: if (clip) { const [x, y, w, h] = clip; for (let row = Math.max(0, y); row < Math.min(real.h, y+h); row++) { const start = (row * real.w + Math.max(0,x)) * 4; const end = (row * real.w + Math.min(real.w,x+w)) * 4; real.d.set(cv.d.subarray(start,end),start); } cv = real; clip = null; } break;')
-    // Apply the shared-edge rule to the scene and keep the preview's cached
-    // artwork rasterization, including the vehicle marker.
-    .replace('function play(words, real)', 'function play(words, real, cachedLayer)')
-    .replace(playLayer, 'play(L.words, L.soft, true);')
-    .replace(flatTriangle, 'if (a === second && a === third) { const flat = col(a); ' +
-        'if (cachedLayer) cv.triangle(points, flat); else cv.convex(points, flat, () => flat); }');
 const software = new Module(filename, module);
 software.filename = filename;
 software.paths = Module._nodeModulePaths(path.dirname(filename));

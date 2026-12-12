@@ -4263,6 +4263,34 @@ escudo, una actualización de cámara durante el fundido, la primera
 composición y la entrada inmediata del nombre de la maniobra. Queda
 comprobar la cadencia y legibilidad en la MGU.
 
+#### Cobertura y recorte de las capturas del mapa principal
+
+Las primeras capturas del fundido en Orriols habían usado el
+reproductor genérico de `kit_record`. Se repitió la escena con el
+adaptador `emulator/split/software-renderer.js` y las mismas órdenes
+BMW. En un rectángulo de 50 × 52 píxeles dentro del parque, el
+reproductor genérico devolvía 16 colores de día y 10 de noche. Con
+una sola cobertura por arista, los 2.600 píxeles tienen el mismo
+color en cada tema. Las líneas eran visibles en la captura y
+dependían del reproductor de PC.
+
+El ensayo también puso de manifiesto que el adaptador perdía el
+recorte anterior si llegaba un segundo `CLIP` antes de `NOCLIP`.
+Asimismo descartaba el último rectángulo si seguía activo al
+terminar el cuadro. Ahora conserva lo dibujado antes de reemplazar
+el rectángulo y al finalizar. Los extremos de las coordenadas
+lógicas se convierten con piso para el inicio y techo para el fin,
+como `OP_CLIP` de Renderer 0.6.32 en la revisión `4e4f11c`.
+La regresión usa rectángulos consecutivos, coordenadas fraccionarias,
+un paso de composición en coordenadas físicas y un último recorte
+activo. [Implementación de Renderer](https://github.com/robertnisipeanu/mgu-store/blob/4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d/native/mgu-render/src/gfx.c#L1218-L1229).
+
+Pasaron 935 pruebas. Las capturas regeneradas
+`entrada-rotulos-orriols-raster-corregido-*.png` mantienen los tres
+nombres iniciales y el fundido de los cuatro nuevos. A los 170 ms
+ambas imágenes siguen coincidiendo píxel a píxel en día y noche.
+Esta comprobación corresponde al compositor de PC.
+
 ### Coste del dibujo en panorámicas densas
 
 El perfil de V8 de Node 8.16.2 toma 5.578 muestras al generar

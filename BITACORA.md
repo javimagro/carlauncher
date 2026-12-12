@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · corrección de las capturas de Orriols
+
+- Las aristas del parque venían de reproducir cada triángulo con cobertura parcial en el PC. Se regeneraron las capturas con la regla de cobertura del Renderer y se corrigió el adaptador para conservar el dibujo entre recortes consecutivos y al terminar el cuadro. Las 935 pruebas pasan. [Comparación y alcance](MAP_RENDERING_QUALITY_TRACKER.md#cobertura-y-recorte-de-las-capturas-del-mapa-principal).
+
 ## Mapa principal · entrada progresiva de nombres de vías
 
 - Los nombres y escudos de fondo que llegan después del primer dibujo se muestran con un fundido de 160 ms. En la repetición con cartografía BMW de Orriols se comprobaron cuatro entradas a opacidad intermedia y una imagen final idéntica en día y noche. Pasaron 934 pruebas, incluida la aparición inmediata del nombre del próximo giro. Queda verificar la cadencia en el i4. [Ensayo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#entrada-de-nombres-de-vía-tras-el-primer-dibujo).

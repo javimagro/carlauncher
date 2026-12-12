@@ -2136,6 +2136,27 @@ test('the software preview assigns shared terrain triangle pixels exactly once',
 });
 
 
+test('map captures keep consecutive scissor regions and flush the last active one at frame end', () => {
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const { play } = require('./software-renderer');
+    const cv = new Recorder(12, 8), canvas = new Canvas(12, 8);
+    cv.clear('#101010');
+    cv.clip(1.25, 1.25, 2.1, 2.1);
+    cv.fillRect(0, 0, 12, 8, '#B82020');
+    cv.clip(4.2, .2, 1.4, 2.2);
+    cv.xf(1, 0, 0);
+    cv.fillRect(0, 0, 12, 8, '#FFFFFF');
+    cv.xf();
+    cv.fillRect(0, 0, 12, 8, '#2088CC');
+    play(cv.words(), canvas);
+    const pixel = (x, y) => Array.from(canvas.d.subarray((y * canvas.w + x) * 4, (y * canvas.w + x + 1) * 4));
+    assert.deepEqual(pixel(1, 1), [184, 32, 32, 255]);
+    assert.deepEqual(pixel(3, 3), [184, 32, 32, 255]);
+    assert.deepEqual(pixel(5, 2), [32, 136, 204, 255]);
+    assert.deepEqual(pixel(6, 2), [16, 16, 16, 255]);
+    assert.deepEqual(pixel(4, 3), [16, 16, 16, 255]);
+});
+
 test('NDS POI records retain exact signed coordinates and stay within the requested cells', () => {
     const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
     const longitude = -1.697, latitude = 37.672;
