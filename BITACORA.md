@@ -6,6 +6,11 @@
 - El Motor tramita el cambio una vez tras leer un contexto Hmi8 posterior a la selección y confirmar que sigue en la capa del launcher. Reabre la última emisora IP por el foco multimedia existente. El selector de pantalla del launcher añade una acción Radio IP.
 - La regresión reproduce la transición desde Android Auto, una lectura de contexto anterior, la salida antes de confirmación y un cambio realizado fuera del launcher. Queda comprobar en el i4 el contexto que anuncia iDrive al usar MEDIA y la conmutación audible de la fuente.
 
+### Carga de la prueba sobre 0.2.96
+
+- En `mgu-deploy` (`54c656a`), la decisión de instalación ID8 clasifica la app de prueba como ya instalada si el coche lleva la 0.2.96 oficial. La comprobación invocó `appDecision` con los datos del paquete generado. El Motor compara los manifiestos con sumas de cada fichero y admite un cambio de contenido con el mismo número. Cambiar solo el Motor deja al OAP oficial sin la observación de `MediaSource`.
+- Se empaquetaron las parejas de `0135096` y `6ba68c9` con el lector USB y empaquetador de MGU Store. Se cotejaron los ficheros de origen con Git, los hashes del Motor y el permiso OAP de lectura en la prueba. La restauración del Motor puede usar el artefacto oficial. Para volver a cargar la app con la misma versión hace falta una reinstalación que regenere sus permisos y preserve sus datos. Esa operación sigue pendiente en el coche.
+
 ## 2026-12-12 · TDT tras la pantalla del teléfono
 
 - Si la pantalla del teléfono retiraba la capa, la sesión cerraba el vídeo igual que al salir del launcher. El reproductor de Radio IP conservaba su petición de reproducción, pero TDT perdía el canal en directo que debía reabrir. La regresión simula la llamada con la capa visible, la retirada de la capa y su retorno antes de colgar. El canal no volvía.
