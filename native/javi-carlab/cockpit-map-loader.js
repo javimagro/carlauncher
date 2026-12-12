@@ -748,13 +748,32 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         return Array.from(regions).filter(([id, fallback]) => fallback || held.has(id)).map(([id]) => id);
     }
 
+    function replacePartialRegionalRoads(covered, ids, regionalLevel) {
+        const partial = new Map();
+        for (const id of covered)
+            if (missingLineTiles.has(id) && !tiles.get(id).completeRoads) partial.set(id, 0);
+        if (!partial.size) return;
+        // The next BMD level divides each regional cell into a 4×4 grid.
+        // Replace the whole network together so simplification cannot split a road at a seam.
+        for (const id of ids) {
+            const tile = tiles.get(id);
+            if (!tile || tile.level !== regionalLevel + 2 || !tile.completeRoads || !tile.hasRoadNetwork) continue;
+            const [, parent] = tileParents(id, regionalLevel);
+            if (partial.has(parent)) partial.set(parent, partial.get(parent) + 1);
+        }
+        for (const [id, count] of partial) if (count === 16) covered.delete(id);
+    }
+
     function selectLines(ids, field, minimumLevel, includeAncestors = false) {
         const overview = ids.some(id => tileOrigin(id).level === 7);
         const regionalLevel = overview ? 7 : 9;
         if (overview) minimumLevel = 9;
         let regional = ids.filter(id => tileOrigin(id).level === regionalLevel);
+        const regionalView = regional.length > 0;
         if (!regional.length && details.viewRoads && minimumLevel > 9) regional = cachedRegionalLines(ids, field);
         const covered = new Set(regional.filter(id => hasLines(tiles.get(id), field)));
+        if (regionalView && details.viewRoads && field === 'roads' && missingLineTiles.size)
+            replacePartialRegionalRoads(covered, ids, regionalLevel);
         const detail = regional.length ? ids.filter(id => {
             const parents = tileParents(id, regionalLevel);
             return parents.length > 1 && !covered.has(parents[parents.length - 1]);

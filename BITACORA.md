@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · relevo de una red regional incompleta
+
+- Si el primer resultado regional llega incompleto, el mapa principal puede utilizar sus 16 teselas hijas cuando la red de todas esté confirmada. En la reproducción con cartografía BMW E19 y un fallo inducido se recuperaron 157 tramos principales. El control con lectura íntegra conserva la geometría anterior. Pasaron 933 pruebas y la carga en Node 8.16.2. Queda validar el relevo en el i4. [Método y capturas](MAP_RENDERING_QUALITY_TRACKER.md#relevo-de-una-red-regional-incompleta).
+
 ## Mapa principal · fallo aislado en cobertura regional
 
 - Si un miembro BMW queda pendiente, el mapa principal pide respaldo detallado solo para las celdas que lo necesitan. En una lectura del miembro E19 con un segundo miembro inaccesible, las solicitudes de detalle pasaron de 48 a 12 y se conservaron los 1.987 tramos seleccionados. Regresión de ambos niveles regionales y comprobación con el lector y Node 8.16.2 en PC. Queda validar un cruce entre miembros en la MGU. [Mediciones y método](MAP_RENDERING_QUALITY_TRACKER.md#red-vial-de-la-vista-regional).

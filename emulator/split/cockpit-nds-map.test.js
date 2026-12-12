@@ -896,6 +896,31 @@ test('an unfinished line read never creates a gap in the regional ferry', t => {
     assert.deepEqual(ferry(), ['offshore', 'port'], 'an already complete cached port tile still closes the gap');
 });
 
+test('verified detail can replace a partial regional road network without mixing scales', t => {
+    const worker = new EventEmitter(), requests = [];
+    worker.send = request => requests.push(request);
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const region = tileId(9, -1, 112);
+    const children = Array.from({ length: 16 }, (_, index) => tileId(11, -4 + index % 4, 448 + Math.floor(index / 4)));
+    const ids = [region].concat(children);
+    const coarse = [region, [['trunk', 39400000, -300000, 39400000, -170000, ['regional']]], []];
+    const detail = children.map((id, index) => [id, [['trunk', 39400000, -300000, 39400000, -170000, ['detail-' + index]]], []]);
+    function deliver(at, records, incomplete) {
+        loader.update(ids, at, { viewRoads: true });
+        const reply = { seq: requests.at(-1).seq, tiles: [coarse].concat(records), version: 'test' };
+        if (incomplete.length) Object.assign(reply, { incomplete: true,
+            incompleteTiles: incomplete, incompleteLineTiles: incomplete });
+        worker.emit('message', reply);
+        return loader.roads(ids, true).map(road => road.nameKey);
+    }
+    assert.deepEqual(deliver(1000, detail.slice(0, -1), [region, children.at(-1)]), ['regional']);
+    assert.deepEqual(deliver(7000, detail, [region]), detail.map((_, index) => 'detail-' + index));
+    assert.deepEqual(deliver(13000, detail, []), ['regional']);
+    assert.deepEqual(deliver(74000, detail, [region]), ['regional'], 'a complete cached region outranks its fallback');
+});
+
 test('the ferry dash pattern can cross a verified seam without joining nearby routes', t => {
     const peer = new EventEmitter(), requests = [];
     peer.send = request => requests.push(request);

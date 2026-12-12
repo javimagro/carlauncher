@@ -4004,6 +4004,32 @@ las dos variantes dibujaron 966 y coincidieron píxel a píxel en ambos
 temas. Las medidas cuentan órdenes, sin atribuirles tiempos de GPU
 ni de presentación en la unidad.
 
+#### Relevo de una red regional incompleta
+
+Si un miembro faltaba desde la primera lectura, bastaba con que otro
+aportara alguna carretera a la celda regional para que el mapa
+descartara sus carreteras de detalle. El cargador usa la red detallada
+para una celda regional pendiente cuando las 16 teselas hijas
+solicitadas tienen una red completa. La condición excluye teselas
+recortadas por presupuesto. Todas las carreteras de la celda se
+sustituyen juntas para evitar duplicados y empalmes entre niveles con
+distinta simplificación. Una red regional completa en caché conserva
+su prioridad durante una incidencia posterior.
+
+La reproducción usa la celda BMW `33914704` de nivel 9 y las 16 teselas
+de nivel 11 del miembro E19. Se simula una entrega regional parcial
+retirando parte de sus líneas originales. El mapa de referencia
+selecciona 19 tramos de autovía, troncal o arterial. El candidato
+selecciona 176, con las coordenadas y el orden exactos de una lectura
+completa del detalle. Al entregar la celda regional íntegra, ambas
+implementaciones seleccionan los mismos 116 tramos principales. Los
+recuentos corresponden a la selección geográfica previa al recorte
+de pantalla. Las capturas `relevo-red-regional-*.png` son del dibujo
+de carreteras a zoom 10,4 en el PC, con los estilos diurno y nocturno.
+
+Pasaron 933 pruebas de regresión y la carga del módulo en Node 8.16.2.
+Queda medir este relevo con lecturas reales en la MGU.
+
 #### Continuidad al recibir una ventana incompleta
 
 En Dénia quedó sin leer la tesela de detalle `134384259`. La copia
