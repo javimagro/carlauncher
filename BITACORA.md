@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · fallo aislado en cobertura regional
+
+- Si un miembro BMW queda pendiente, el mapa principal pide respaldo detallado solo para las celdas que lo necesitan. En una lectura del miembro E19 con un segundo miembro inaccesible, las solicitudes de detalle pasaron de 48 a 12 y se conservaron los 1.987 tramos seleccionados. Regresión de ambos niveles regionales y comprobación con el lector y Node 8.16.2 en PC. Queda validar un cruce entre miembros en la MGU. [Mediciones y método](MAP_RENDERING_QUALITY_TRACKER.md#red-vial-de-la-vista-regional).
+
 ## Mapa principal · teselas BMD compartidas
 
 - El lector solo consultaba los datos directos de la tesela. En el miembro BMW del Levante, 2.927 teselas de nivel 13 guardan una referencia a 17 patrones BMD. El mapa principal los resuelve en la base regional y conserva las coordenadas de la tesela solicitada. El cuadro mantiene su lectura habitual.

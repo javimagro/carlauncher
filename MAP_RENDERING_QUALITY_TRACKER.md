@@ -3920,6 +3920,25 @@ duplicar las líneas de nivel 9 y 11 de una misma zona. Las vías
 regionales se excluyen al comprobar el solapamiento con Routing de
 detalle. El cuadro mantiene su selección previa.
 
+En un catálogo con varios miembros, una sola lectura incompleta
+activaba el respaldo detallado para toda la vista. Buena parte de ese
+detalle se descartaba después al componer la red vial regional. El
+trabajador aprovecha ahora la lista de teselas incompletas del lector
+para conservar las regiones ya confirmadas. Ante una respuesta
+incompleta sin esa lista, conserva el respaldo anterior. La regresión
+cubre los niveles regionales 7 y 9.
+
+Se reprodujo la lectura con el miembro BMW E19 y un catálogo local que
+declara un segundo miembro inaccesible para una de cuatro celdas
+regionales. De las 48 teselas detalladas de la ventana, antes se
+pedían las 48 y ahora se piden las 12 de la región afectada.
+Los datos recibidos del lector pasaron de 1.451.904 a 220.244 bytes.
+Los 1.987 tramos seleccionados se mantuvieron en el mismo orden y con
+las mismas coordenadas. Las mallas de las tres regiones sanas se
+mantuvieron idénticas a una lectura sin incidencia. El ensayo se hizo
+en PC con Node 8.16.2. Pasaron 932 pruebas de regresión. Queda validar
+un cruce en la unidad.
+
 Se reprodujeron València, Murcia y Baleares de día y de noche con
 el lector de producción. En València a zoom 10,15, las vías
 principales ocuparon 17 de 32 sectores del encuadre frente a 4 en

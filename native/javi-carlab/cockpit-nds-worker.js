@@ -315,7 +315,9 @@ async function refreshRoads(read, request) {
 
 function regionalFallback(keys, result, regionalLevel = 9) {
     const covered = new Set();
-    if (!result.incomplete) for (const [id, tile] of result.tiles) {
+    const incomplete = result.incomplete && Array.isArray(result.incompleteTiles) && new Set(result.incompleteTiles);
+    if (!result.incomplete || incomplete) for (const [id, tile] of result.tiles) {
+        if (incomplete && incomplete.has(id)) continue;
         const sea = tile.terrain.some(mesh => mesh.kind === 'sea');
         const land = tile.terrain.some(mesh => mesh.kind === 'land') &&
             tile.roads.some(road => road.kind === 'highway' || road.kind === 'trunk' || road.kind === 'arterial');

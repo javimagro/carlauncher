@@ -11,7 +11,7 @@ const { maximumZoom } = require('../../native/javi-carlab/navigation-bmw-map');
 const { Recorder, imageById } = require('../../native/javi-carlab/vendor/kit_record');
 const { roadReferences } = require('../../native/javi-carlab/navigation-nds-road-references');
 const { pack, packRouting, nearbyRoadNames, regionalFallback } = require('../../native/javi-carlab/cockpit-nds-worker');
-const { tileId, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
+const { tileId, tileParents, decodeRoads, decodeTerrain } = require('../../native/javi-carlab/cockpit-nds-tiles');
 const { memberRequests } = require('../../native/javi-carlab/cockpit-nds-source');
 const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
 const { EventEmitter } = require('node:events');
@@ -831,6 +831,16 @@ test('the regional view draws a coarse BMW road once and falls back where covera
     const regionalLand = { tiles: [[west, { roads: [line], terrain: [{ kind: 'land' }] }]] };
     assert.deepEqual(regionalFallback(keys, regionalLand), [eastDetail]);
     assert.deepEqual(regionalFallback(keys, { ...regionalLand, incomplete: true }), [westDetail, eastDetail]);
+    // Both regions have drawable fragments, but only the western member was read in full.
+    const partial = { tiles: regionalLand.tiles.concat([[east, { roads: [], terrain: [{ kind: 'sea' }] }]]),
+        incomplete: true, incompleteTiles: [east] };
+    for (const floor of [7, 9]) {
+        const regionalKeys = floor === 9 ? keys : [west, east].map(id => tileParents(id, floor).pop()).concat(west, east);
+        const snapshot = { ...partial, tiles: partial.tiles.map(([id, tile]) => [tileParents(id, floor).pop(), tile]),
+            incompleteTiles: [tileParents(east, floor).pop()] };
+        assert.deepEqual(regionalFallback(regionalKeys, snapshot, floor), regionalKeys.slice(-1),
+            'a missing member only triggers the fallback in its own region');
+    }
     assert.deepEqual(packRouting(source, new Map([[westDetail, [{ ...line, kind: 'local' }]]]), [westDetail]).map(road => road[0]), ['local']);
     const kind = ids => loader.roads(ids).map(road => road.kind).sort();
     assert.deepEqual(kind(keys), ['highway', 'trunk']);
