@@ -161,7 +161,7 @@ const localPoiStyles = {
     14010: { type: 'poi', glyph: 'airport', label: 'Aeropuerto', min: 14.4, priority: 90 },
     14030: { type: 'poi', glyph: 'bus-station', label: 'Estación de autobuses', min: 16.2, priority: 67 },
     14050: { type: 'poi', filter: 'metro', glyph: 'rail-station', label: 'Estación de cercanías o metro', min: 15.4, priority: 72 },
-    14060: { type: 'poi', glyph: 'ferry', label: 'Terminal de ferris', min: 14.6, priority: 83 },
+    14060: { type: 'poi', glyph: 'ferry', label: 'Terminal de ferris', min: 14.25, priority: 83 },
     14080: { type: 'poi', glyph: 'rail-station', label: 'Estación de ferrocarril', min: 15, priority: 78 },
     15030: { type: 'poi', glyph: 'education', label: 'Universidad', min: 16.4, priority: 65 },
     15060: { type: 'poi', glyph: 'library', label: 'Biblioteca', min: 16.5, priority: 57 },

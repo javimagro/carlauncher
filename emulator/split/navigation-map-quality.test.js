@@ -3563,7 +3563,7 @@ test('BMW points retain their icon and detail during the two-way zoom fade', () 
 
 test('BMW maritime names separate ports and nautical clubs from ferries and aquatic facilities', () => {
     const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
-    const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');
+    const { markers, placedMarkers, markerHits } = require('../../native/javi-carlab/navigation-scene');
     const entries = [
         ['Dénia', 14060], ['Port Esportiu Marina Botafoch', 20070], ['Puerto Deportivo Cartagena', 20070],
         ['Club Nàutic de Dénia', 20070], ['Piscina Coberta Campanar', 20070],
@@ -3586,6 +3586,15 @@ test('BMW maritime names separate ports and nautical clubs from ferries and aqua
     assert.deepEqual(markers({ ...scene, camera: { zoom: 15.8 } }, places).map(point => point.name),
         entries.slice(0, 3).map(([name]) => name));
     assert.deepEqual(markers({ ...scene, preferences: { 'poi-poi': false } }, places), []);
+
+    const coast = { ...scene, camera: { zoom: 14.1 } };
+    const [terminal, ...other] = markers(coast, places);
+    assert.deepEqual(other, []);
+    assert.equal(terminal.glyph, 'ferry', 'the known ferry terminal appears with the coastal network');
+    assert.ok(terminal.opacity > .5 && terminal.opacity < 1, 'it fades in at the regional scale');
+    const accessible = markerHits(coast, placedMarkers(coast, () => [735, 280], places));
+    assert.deepEqual(accessible.map(hit => hit.id), [terminal.action], 'the visible terminal can open its real point card');
+    assert.deepEqual(markers({ ...coast, preferences: { 'poi-ferry': false } }, places), []);
 
     const parking = { id: 'm:parking', category: 11030, name: 'Club Nautico Denia', latitude: 0, longitude: 0 };
     const placed = placedMarkers(scene, () => [735, 280], [parking, places[3]]);

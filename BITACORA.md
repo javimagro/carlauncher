@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · embarque de ferris a escala costera
+
+- Las terminales BMW de categoría 14060 alcanzan su opacidad completa a zoom 14,25. En Dénia el icono de barco aparece junto al muelle a zoom 14,1 y puede abrir su ficha; en Eivissa, a 14,3, la colocación mantiene un solo icono legible. [Cotejo y alcance](MAP_RENDERING_QUALITY_TRACKER.md#terminales-de-ferris-en-el-encuadre-costero).
+
 ## Mapa principal · contraste de los nombres junto al borde
 
 - El nombre recuperado en Orriols seguía viéndose tenue porque el fundido medía la caja de separación entre rótulos. Mide ahora la huella del texto y el halo. En la misma captura BMW, el percentil 95 del contraste de los píxeles oscuros del rótulo pasa de 1,14:1 a 2,77:1. [Capturas, comprobación del fundido y límites](MAP_RENDERING_QUALITY_TRACKER.md#contraste-de-los-nombres-junto-al-borde-del-mapa).

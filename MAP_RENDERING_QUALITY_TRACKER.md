@@ -7997,3 +7997,30 @@ Las 197 pruebas de navegación y calidad del mapa pasaron. Cubren el
 desplazamiento de un nombre por su vía, su fundido hasta salir y el
 margen de escudos y maniobras. El módulo instalado pasó sintaxis y carga
 con Node 8.16.2.
+
+### Terminales de ferris en el encuadre costero
+
+En la reproducción de Dénia, a zoom 14,1, el lector BMW devolvía
+el punto 14060 «Dénia». Se dibujaban las cuatro travesías, pero la
+regla del punto exigía zoom 14,6 para opacidad completa y el icono
+quedaba fuera de su intervalo de entrada. En Eivissa, a zoom 14,3,
+BMW devolvía cuatro registros de terminales, dos llamados
+«Eivissa/Baleària». La colocación dejaba un barco visible al 14 %.
+
+Las terminales BMW 14060 alcanzan su opacidad completa a zoom 14,25.
+A 14,1 el punto de Dénia se dibuja al 57 % y su zona de toque
+apunta a la misma ficha BMW. En Eivissa, el icono que cabía entre
+los puntos próximos se dibuja al 100 %. Ambos usan el filtro
+de transporte y las colisiones existentes. El umbral de lectura
+de POI conserva el perfil de 14,05. Los muelles y el agua
+proceden del mismo terreno BMW.
+
+Se compararon capturas con la misma cartografía y encuadre en
+Dénia de día, en Eivissa de noche y en Paterna como control interior.
+Cada comparación usa la misma selección del lector BMW. En Paterna
+coinciden los 1.042 × 468 píxeles. En Eivissa cambia solo el rectángulo
+del icono. El icono nuevo de Dénia deja sitio al nombre y al
+escudo de carretera. La regresión usa registros de varias categorías
+para comprobar la opacidad, la zona de toque y el filtro de ferris.
+Pasaron las 197 pruebas del mapa principal y la carga del estilo
+con Node 8.16.2. Queda comprobar la presentación en la MGU.
