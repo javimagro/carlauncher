@@ -146,6 +146,20 @@ test('a failed or stalled RHMI resource update leaves the read-only feeds runnin
     await delay(0);
     assert(f.calls.some(([name, value]) => name === 'telemetry' && value === false));
 });
+test('the Android Auto lease keeps FrontCCU active even when RHMI resources stall', async () => {
+    const f = oapFixture();
+    f.state.updateResources = () => new Promise(() => {});
+    f.app.emit('initialized');
+    await delay(0);
+    f.lease(true);
+    await delay(0);
+    assert.deepEqual(f.calls.filter(([name]) => name === 'controller'), [['controller', true]]);
+    assert(!f.calls.some(([name]) => name === 'registerHmiVisible'));
+    f.lease(false);
+    await delay(0);
+    assert.deepEqual(f.calls.filter(([name]) => name === 'controller'), [['controller', true], ['controller', false]]);
+    f.app.emit('shutdown');
+});
 test('repeating the launcher entry during Android Auto keeps the current HMI context', async () => {
     const f = oapFixture(); f.app.emit('initialized'); await delay(10);
     f.state.emit('visible', { visible: true }); await delay(0); f.calls.length = 0;

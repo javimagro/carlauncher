@@ -51,12 +51,13 @@ int bm_parse_command(const char *line, struct bm_command *out) {
                 !number(sequence + 1, sequence + strlen(sequence), &value.update_seq)) return 0;
         } else if (value.kind == BM_CMD_SET) {
             if (!last) return 0;
-            uint32_t vertical, horizontal;
-            if (!strcmp(last + 1, "normal")) { vertical = 210; horizontal = 290; }
-            else if (!strcmp(last + 1, "alto")) { vertical = 184; horizontal = 304; }
+            uint32_t horizontal;
+            if (!strcmp(last + 1, "normal")) horizontal = 290;
+            else if (!strcmp(last + 1, "alto")) horizontal = 304;
             else return 0;
             for (unsigned i = 0; i < 4; ++i) value.insets.present[i] = 1;
-            value.insets.value[0] = value.insets.value[1] = vertical;
+            /* Use the 584 coded rows addressed by the native MAIN touch relay. */
+            value.insets.value[0] = value.insets.value[1] = 248;
             value.insets.value[2] = value.insets.value[3] = horizontal;
         } else if (last) return 0;
         else last = first + strlen(first);

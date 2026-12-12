@@ -1,5 +1,11 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.96
+
+- El puente 1.0.11 conserva las anchuras MAIN de 1340 y 1312 y usa las 584 filas del canal táctil. El vídeo se sigue presentando al tamaño del panel.
+- El i4 mostraba el mapa sin listas y seguía transmitiendo vídeo, con el filtro cargado pero sin conexión activa de FrontCCU ni permiso de captura. El servicio OAP abre el mando a partir de la visibilidad efectiva en cuanto el entorno está preparado, también durante una espera de recursos RHMI.
+- Las pruebas locales cubren el toque de borde a borde en ambos perfiles, la ruta de mando normal, la cesión solo en listas y el toque después de girar el mando. Queda validar la barra, las pulsaciones y el giro con 1.0.11 en el i4.
+
 ## Versión de prueba 0.2.95
 
 - El puente 1.0.10 vuelve a anunciar las áreas MAIN de 1340 × 660 y 1312 × 712 del puente 1.0.8. El búfer que recibe el renderizador sigue siendo 1038 × 464 o 1038 × 516. La vista y el toque usan el mismo encuadre.

@@ -368,7 +368,7 @@ test('AA maps negotiated video corners and centre into the relay from the box it
 test('an older confirmed format draws the full picture and maps touches in both former side bands', () => {
     const f = fixture(), content = layout.content;
     const profile = content.h === 464 ? { x: 290, y: 210, w: 1340, h: 660 } : { x: 304, y: 184, w: 1312, h: 712 };
-    const selected = resolveGeometry({ display: 'MAIN', confirmed: true, fillWidth: true,
+    const selected = resolveGeometry({ display: 'MAIN', confirmed: true, fitPanel: true,
         width: content.w, height: content.h, ...profile });
     f.frame({ id: 8, geometry: selected }); f.ui.update(true, false, true);
     const draws = [];
@@ -516,6 +516,34 @@ test('session routes AA settings to Datos/home without hidden BMW hotspots and r
     gpu.emit('touch', 'up', home.x + 5, home.y + 5);
     assert.equal(exits, 1, 'holding home retains the native exit from the main map');
     gpu.emit('state', { onScreen: false }); assert.deepEqual(f.calls.filter(x => x[0] === 'visible').at(-1), ['visible', false]);
+});
+
+test('OAP rotary browses DriveHub and Android Auto still accepts a tap afterwards', async t => {
+    const createSession = require('../../native/javi-carlab/drivehub-session');
+    const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
+    const f = fixture(), gpu = new EventEmitter(), labels = new Set();
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+    const text = Recorder.prototype.text;
+    t.mock.method(Recorder.prototype, 'text', function (label, ...args) {
+        labels.add(label);
+        return text.call(this, label, ...args);
+    });
+    Object.assign(gpu, { place() {}, claim() {}, show() {}, frame() {}, close() {} });
+    const session = createSession(gpu, { aa: f.adapter, fixture: { news: [] }, area: () => ({ scale: 1 }), useOap: true });
+    t.after(async () => { await session.close(); await f.ui.close(); });
+    gpu.emit('ready', {}, { touch: true, video: true, controller: true });
+    session.show(true);
+    gpu.emit('state', { onScreen: true });
+    t.mock.timers.tick(100);
+    session.controller({ knob: 100, press: 0, tilt: 0 });
+    session.controller({ knob: 103, press: 0, tilt: 0 });
+    t.mock.timers.tick(260);
+    assert(labels.has('NOTICIAS'), 'the rotary event reached the carousel');
+    const x = layout.content.x + layout.content.w / 2, y = layout.content.y + layout.content.h / 2;
+    gpu.emit('touch', 'down', x, y);
+    gpu.emit('touch', 'up', x, y);
+    assert.deepEqual(f.calls.filter(call => call[0] === 'touch').map(call => call[1]), ['down', 'up']);
+    assert(!f.calls.some(call => call[0] === 'controller'));
 });
 
 test('session saves the last selected view and restores Datos without arming Android Auto', async t => {

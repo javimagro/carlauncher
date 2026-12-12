@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Escala vertical del toque y captura del mando de Android Auto
+
+- El usuario confirma la barra izquierda y un desfase hacia arriba que aumenta al bajar. El perfil 1.0.10 anunciaba hasta 712 filas y la ruta táctil las comprimía en las 584 del canal MAIN. Se conservan las anchuras de 1340 y 1312 y se negocian 584 filas desde el origen 248. El motor mantiene el búfer a tamaño del panel y el toque recorre el intervalo vertical completo.
+- En la lectura del i4 con el mapa visible, el detector estaba en estado de mapa, el filtro Hmi8 cargado y el permiso de visibilidad de AA vigente. Los sockets de datos tenían un cliente, pero el del mando solo estaba a la escucha y faltaba el permiso FrontCCU. El OAP activa el mando al confirmar la visibilidad y el arranque del entorno, liberándolo al ocultar. La prueba reproduce un arranque con recursos RHMI bloqueados.
+- Se comprobó el giro en las tarjetas seguido de un toque en AA y la cesión únicamente al detectar listas. Queda la comprobación en el i4 tras instalar el puente 1.0.11.
+
 ## 2026-12-12 · Área panorámica para la barra de Android Auto
 
 - El usuario confirma que Android Auto vuelve a llenar el panel con 0.2.94, pero la barra aparece abajo. Antes se observó a la izquierda usando el puente 1.0.8. La consulta por Tailscale, tras confirmar la nueva huella SSH, verificó el motor 0.2.94 y el puente 1.0.9 cargado.

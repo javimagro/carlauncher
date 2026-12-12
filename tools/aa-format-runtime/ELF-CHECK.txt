@@ -10,7 +10,7 @@ ELF Header:
   Version:                           0x1
   Entry point address:               0x0
   Start of program headers:          64 (bytes into file)
-  Start of section headers:          32376 (bytes into file)
+  Start of section headers:          32344 (bytes into file)
   Flags:                             0x0
   Size of this header:               64 (bytes)
   Size of program headers:           56 (bytes)
@@ -26,12 +26,12 @@ There are 9 program headers, starting at offset 64
 Program Headers:
   Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
   PHDR           0x000040 0x0000000000000040 0x0000000000000040 0x0001f8 0x0001f8 R   0x8
-  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x00298c 0x00298c R   0x1000
-  LOAD           0x002990 0x0000000000003990 0x0000000000003990 0x003f10 0x003f10 R E 0x1000
-  LOAD           0x0068a0 0x00000000000088a0 0x00000000000088a0 0x000410 0x000760 RW  0x1000
-  LOAD           0x006cb0 0x0000000000009cb0 0x0000000000009cb0 0x000000 0x0004a8 RW  0x1000
-  DYNAMIC        0x006998 0x0000000000008998 0x0000000000008998 0x000180 0x000180 RW  0x8
-  GNU_RELRO      0x0068a0 0x00000000000088a0 0x00000000000088a0 0x000410 0x000760 R   0x1
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x00296c 0x00296c R   0x1000
+  LOAD           0x002970 0x0000000000003970 0x0000000000003970 0x003f10 0x003f10 R E 0x1000
+  LOAD           0x006880 0x0000000000008880 0x0000000000008880 0x000410 0x000780 RW  0x1000
+  LOAD           0x006c90 0x0000000000009c90 0x0000000000009c90 0x000000 0x0004a8 RW  0x1000
+  DYNAMIC        0x006978 0x0000000000008978 0x0000000000008978 0x000180 0x000180 RW  0x8
+  GNU_RELRO      0x006880 0x0000000000008880 0x0000000000008880 0x000410 0x000780 R   0x1
   GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x0
   NOTE           0x000238 0x0000000000000238 0x0000000000000238 0x000024 0x000024 R   0x4
 
@@ -47,7 +47,7 @@ Program Headers:
    07
    08     .note.gnu.build-id
    None   .comment .symtab .shstrtab .strtab
-Dynamic section at offset 0x6998 contains 24 entries:
+Dynamic section at offset 0x6978 contains 24 entries:
   Tag                Type         Name/Value
   0x0000000000000001 (NEEDED)     Shared library: [libc.so.6]
   0x0000000000000001 (NEEDED)     Shared library: [libpthread.so.0]
@@ -61,7 +61,7 @@ Dynamic section at offset 0x6998 contains 24 entries:
   0x000000006ffffff9 (RELACOUNT)  32
   0x0000000000000017 (JMPREL)     0xf18
   0x0000000000000002 (PLTRELSZ)   1128 (bytes)
-  0x0000000000000003 (PLTGOT)     0x8b20
+  0x0000000000000003 (PLTGOT)     0x8b00
   0x0000000000000014 (PLTREL)     RELA
   0x0000000000000006 (SYMTAB)     0x260
   0x000000000000000b (SYMENT)     24 (bytes)
@@ -124,7 +124,7 @@ Symbol table '.dynsym' contains 49 entries:
     45: 0000000000000000     0 FUNC    GLOBAL DEFAULT   UND accept4@GLIBC_2.10
     46: 0000000000000000     0 FUNC    GLOBAL DEFAULT   UND recv@GLIBC_2.2.5
     47: 0000000000000000     0 FUNC    GLOBAL DEFAULT   UND getsockopt@GLIBC_2.2.5
-    48: 00000000000051f0   431 FUNC    GLOBAL DEFAULT    12 CinemoCreateAndroidAuto
+    48: 00000000000051d0   431 FUNC    GLOBAL DEFAULT    12 CinemoCreateAndroidAuto
 Version symbols section '.gnu.version' contains 49 entries:
  Addr: 00000000000006f8  Offset: 0x0006f8  Link: 2 (.dynsym)
   000:   0 (*local*)       2 (GLIBC_2.4)     3 (GLIBC_2.2.5)   3 (GLIBC_2.2.5)
