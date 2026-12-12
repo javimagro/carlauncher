@@ -7,7 +7,7 @@ const rearmAfterMs = 15000;
 
 function createRoadAlerts(options, changed) {
     const clock = options.now || Date.now, course = createCourse(), sound = options.chime || createChime(options.audio);
-    let worker, seq = 0, waiting, alarm, candidate, since, lastFix, lastSent, lastRoute, lastMode;
+    let worker, seq = 0, waiting, alarm, candidate, since, lastFix, lastSent, lastRoute;
     let retry = 0, quiet = false, warned, lastSeenWarned, repeat = 0, overspeed = false, latestFix, confirmedAt, deferred;
     let cue, cueErrors = 0, lastSoundError = -Infinity;
     function stopSound() {
@@ -67,15 +67,14 @@ function createRoadAlerts(options, changed) {
         // One gong per approach. A short GPS dropout or renderer cover should
         // not restart the same gong while the car is still near the camera.
         if (warned !== undefined && (now < lastSeenWarned || now - lastSeenWarned >= rearmAfterMs)) warned = undefined;
-        if (mode !== lastMode) { suspend(); lastMode = mode; }
-        if (!mode || !vehicle.location || !(vehicle.speed >= 5) || !Number.isFinite(fixAt) || now < fixAt || now - fixAt > 4000) {
+        if (mode !== 'bmw' || !vehicle.location || !(vehicle.speed >= 5) || !Number.isFinite(fixAt) || now < fixAt || now - fixAt > 4000) {
             if (worker || lastFix !== undefined) suspend();
             return null;
         }
         if (alarm && now - confirmedAt > 4000) clear();
         latestFix = fixAt;
         if (lastFix !== undefined && (fixAt < lastFix || fixAt - lastFix > 4000)) { suspend(); latestFix = fixAt; }
-        const route = mode === 'bmw' && nav && nav.state === 'active' && nav.points.length ? nav.points : null;
+        const route = nav && nav.state === 'active' && nav.points.length ? nav.points : null;
         if (lastRoute !== undefined && lastRoute !== route) { suspend(); latestFix = fixAt; }
         if (lastFix !== fixAt || !waiting && lastSent !== fixAt) {
             const heading = course.update(Object.assign({ at: fixAt }, vehicle.location), vehicle.speed);

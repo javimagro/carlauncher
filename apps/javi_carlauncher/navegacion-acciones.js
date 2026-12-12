@@ -409,8 +409,9 @@ function createActions(builders, options) {
         const point = location(address);
         if (!point) throw new Error('BMW_DESTINATION');
         const id = poiId(row.poiID) || poiId(point.poiID);
+        const isPoi = owner.poi || [2, 'POI'].includes(row.type) || row.type === undefined && id && address.optionPOILocation;
         let poi = owner.poi ? owner.p : null, info = result.detail;
-        if (!poi && id && ([2, 'POI'].includes(row.type) || address.optionPOILocation)) {
+        if (!poi && id && (isPoi || address.optionPOILocation)) {
             try {
                 poi = await proxy('poi');
                 alive(token);
@@ -420,7 +421,7 @@ function createActions(builders, options) {
         alive(token);
         if (owner.destroyed || !rows.some(r => r.key === row.key && rowIdentity(r) === rowIdentity(row))) throw new Error('RESULT_EXPIRED');
         selected = { name: resultLabel(row), address, latitude: point.latitude, longitude: point.longitude, poiId: id };
-        update({ status: 'detail', selected: Object.assign({ id: command.id, type: owner.poi || ([2, 'POI'].includes(row.type) ? 'poi' : 'address'),
+        update({ status: 'detail', selected: Object.assign({ id: command.id, poiId: isPoi ? id : undefined, type: owner.poi || (isPoi ? 'poi' : 'address'),
             metres: metres(row.distanceToEntry || row.distanceToPOI), name: selected.name, latitude: point.latitude, longitude: point.longitude,
             address: Buffer.byteLength(JSON.stringify(address)) <= 24000 ? clone(address) : null,
         }, detailFields(info)) });

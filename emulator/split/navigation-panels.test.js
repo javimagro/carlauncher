@@ -605,7 +605,10 @@ test('a map marker replaces the left itinerary and Back restores its overview th
     r.receive({ status: 'preview', stops: [charger], plan });
     function draw(now) {
         const cv = new Recorder(1960, 520), labels = new Map(), drawText = cv.text.bind(cv);
-        cv.text = (label, x, ...rest) => { labels.set(label, x); return drawText(label, x, ...rest); };
+        cv.text = (label, x, y, size, ...rest) => {
+            if (label !== charger.name || size === 26) labels.set(label, x);
+            return drawText(label, x, y, size, ...rest);
+        };
         paintControls(cv, r.ui, r.nav, now);
         return labels;
     }
@@ -618,17 +621,17 @@ test('a map marker replaces the left itinerary and Back restores its overview th
     draw(1010);
     const moving = draw(1150);
     assert.equal(moving.get('Itinerario'), before.get('Itinerario'));
-    assert(moving.get('Información del lugar') < layout.panel(r.ui.state).x + 69);
+    assert(moving.get(charger.name) < layout.panel(r.ui.state).x + 52);
     assert(r.ui.animating());
     const steady = draw(1290);
     assert(!steady.has('Itinerario'));
-    assert(steady.get('Información del lugar') < layout.viewport(r.ui.state).x);
+    assert.equal(steady.get(charger.name), layout.panel(r.ui.state).x + 52);
     r.tap('point-back');
     draw(1300);
     const returning = draw(1440);
     assert(returning.has('Itinerario'));
-    assert(returning.get('Información del lugar') < steady.get('Información del lugar'));
-    assert.equal(draw(1580).has('Información del lugar'), false);
+    assert(returning.get(charger.name) < steady.get(charger.name));
+    assert.equal(draw(1580).has(charger.name), false);
     assert.deepEqual(r.ui.state.camera, original);
     assert.equal(r.ui.animating(), false);
 });
@@ -757,4 +760,83 @@ test('a sustained low estimate offers a replan and never starts guidance', t => 
     assert.equal(r.sent.length, 0);
     r.ui.update(r.nav, car, true, 37000);
     assert.deepEqual(r.sent.map(c => [c.action, c.reason, c.routeKey]), [['charge-replan', 'low', '2:3']]);
+});
+
+test('charger results and markers only show OSM-confirmed power above the selected limit', async t => {
+    let calls = 0, queried;
+    const places = [
+        { ...results[0], positionState: 'ready' }, { ...results[1], positionState: 'ready' },
+        { ...results[2], positionState: 'ready' }, { ...results[3], positionState: 'unavailable', latitude: undefined }
+    ];
+    const r = rig({ poiRequest: async (url, limit, timeout, owner, form) => {
+        assert.match(url, /overpass/);
+        calls++;
+        const query = new URLSearchParams(form).get('data');
+        queried = (query.match(/nwr\(/g) || []).length;
+        return Buffer.from(JSON.stringify({elements: places.slice(0, 3).map((value, i) => ({
+            type: 'node', id: i + 1, lat: value.latitude, lon: value.longitude,
+            tags: { amenity: 'charging_station', name: value.name, 'socket:type2_combo:output': ['250 kW', '100 kW', ''][i],
+                'charging_station:output': '600 kW' }
+        }))}));
+    } });
+    t.after(() => r.ui.close());
+    assert.equal(calls, 0);
+    r.ui.state.preferences.minPower = 100;
+    r.tap('chargers');
+    r.receive({ results: places, searchPhase: 'finished' });
+    assert.equal(layout.searchResults(r.ui.state).length, 0);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    r.receive({ results: places, searchPhase: 'finished' });
+    assert.equal(calls, 1);
+    assert.equal(queried, 3);
+    assert.deepEqual(layout.searchResults(r.ui.state).map(a => a.id), [places[0].id]);
+    assert.deepEqual(scene.markers(r.ui.state).map(a => a.id), [places[0].id]);
+    assert.match(layout.searchResults(r.ui.state)[0].details[0], /250 kW/);
+    r.tap('result:' + places[0].id);
+    assert.equal(r.sent.at(-1).id, places[0].id);
+});
+test('a map POI opens immediately, then exposes Google reviews and keeps the BMW destination', async t => {
+    const point = { id: '1:8', name: 'Restaurante de prueba', latitude: 40.41, longitude: -3.71, type: 'poi' };
+    const node = [];
+    node[9] = [null, null, point.latitude, point.longitude]; node[10] = '0x1:0x8';
+    node[11] = point.name; node[39] = 'Calle de prueba'; node[78] = 'place-id';
+    const root = []; root[64] = [[null, node]];
+    const review = [];
+    review[1] = [null, null, null, null, [null, null, null, null, null, ['Cliente']]];
+    review[2] = [[5]]; review[2][15] = [['Comida excelente.']];
+    let resolveSearch, queries = 0;
+    const r = rig({ poiRequest: url => {
+        if (url.includes('/search?')) { queries++; return new Promise(resolve => { resolveSearch = resolve; }); }
+        const id = new URL(url).searchParams.get('rpcids');
+        const result = id === 'qv9Egd' ? [null, null, [[review]]] : [];
+        return Promise.resolve(Buffer.from(JSON.stringify([['wrb.fr', id, JSON.stringify(result)]])));
+    } });
+    t.after(() => r.ui.close());
+    r.ui.activate('map-poi:' + point.id);
+    assert.equal(r.sent.at(-1).action, 'select-map-poi');
+    const address = bookmark(point.name, point.latitude).address;
+    const selected = { ...point, address, phone: '960 111 222' };
+    r.receive({ status: 'detail', selected });
+    assert.equal(r.ui.state.panel, 'detail');
+    assert.equal(r.ui.state.placeDetail.phone, '960 111 222');
+    assert.equal(r.ui.state.placeDetail.reviews.length, 0);
+    await new Promise(resolve => setImmediate(resolve));
+    resolveSearch(Buffer.from(JSON.stringify(root)));
+    await new Promise(resolve => setImmediate(resolve));
+    r.receive({ status: 'detail', selected });
+    r.draw();
+    const viewport = layout.placeBody(r.ui.state), before = r.ui.state.placeOffset;
+    const px = viewport.x + viewport.w / 2, py = viewport.y + viewport.h - 18;
+    r.ui.touch('down', px, py); r.ui.touch('move', px, viewport.y + 22); r.ui.touch('up', px, viewport.y + 22);
+    assert(r.ui.state.placeOffset > before);
+    const labels = [], cv = new Recorder(1960, 520), draw = cv.text.bind(cv);
+    cv.text = (value, ...args) => { labels.push(value); return draw(value, ...args); };
+    controls(cv, r.ui, r.nav);
+    assert(labels.includes('Restaurante de prueba'));
+    assert(labels.includes('Reseñas'));
+    assert(labels.includes('Comida excelente.'));
+    assert.equal(r.ui.state.placeDetail.reviews[0].body, 'Comida excelente.');
+    assert.equal(r.ui.state.placeDetail.address, address);
+    assert.equal(queries, 1);
+    assert(!r.sent.some(command => command.action === 'start'));
 });

@@ -2,6 +2,15 @@
 
 ## POI del mapa principal
 
+Las fichas del mapa, la lista de destinos y los puntos del itinerario parten del
+resultado BMW y pueden enriquecerlo bajo demanda. El motor local consulta a
+Google Maps por nombre y coordenadas del establecimiento y a Overpass para
+los cargadores. El cruce exige proximidad y una coincidencia de nombre única,
+con una excepción para un único cargador sin nombre a menos de 25 m.
+El teléfono y la dirección BMW tienen prioridad en la presentación.
+Las fotos reutilizan el cargador y decodificador existentes. Las peticiones
+tienen propietario, límites y caché en memoria. [Detalles y cobertura](NAVEGACION-MGU21.md#información-externa-en-fichas-y-filtro-de-carga)
+
 El lector dedica doce registros por tesela a la categoría BMW 21010 de
 museos y salas de exposiciones. Presenta esa categoría en el filtro
 de museos. Antes de ordenar por distancia, el trabajador reúne las
@@ -33,7 +42,7 @@ El puente local de navegación confirma recepción por identificador mediante `r
 
 ## Transiciones de navegación y avisos
 
-El ciclo de dibujo de la sesión anima las dos vistas del panel durante un máximo de 280 ms. Ajustes, Cargadores y la ficha se deslizan horizontalmente. La navegación usa fundido. La ficha conserva el estado de cámara e itinerario al entrar. La vista saliente cede la entrada mientras se compone su último estado visible. Los avisos de radar usan una revelación vertical de 230 ms en su espacio calculado y el recorte de AA mantiene coherentes el vídeo y el toque. Al ocultar la app se liberan las transiciones y sus recursos.
+El ciclo de dibujo de la sesión anima las dos vistas del panel durante un máximo de 280 ms. Ajustes, Cargadores y la ficha se deslizan horizontalmente. La navegación usa fundido. La ficha conserva el estado de cámara e itinerario al entrar. La vista saliente cede la entrada mientras se compone su último estado visible. Los avisos de radar del mapa BMW usan una revelación vertical de 230 ms en su espacio calculado. El recorte de Android Auto mantiene coherentes el vídeo y el toque. Al ocultar la app se liberan las transiciones y sus recursos.
 
 ## Límites del asistente y de las imágenes
 
@@ -423,7 +432,7 @@ La colocación de rótulos del mapa principal conserva el anclaje en Mercator y 
 
 La cámara central guarda su orientación en las preferencias de BMWLauncher y aplica zoom por velocidad durante el seguimiento. La vista reutiliza la velocidad validada del seguimiento para elevar gradualmente el umbral de visibilidad de nombres secundarios y POI de fondo entre 65 y 110 km/h. El umbral usa el zoom como unidad de visibilidad y conserva el encuadre, la selección de teselas y los marcadores de navegación. La transparencia de los POI se comparte con su rótulo y con las áreas táctiles. La exploración manual utiliza el detalle habitual de su escala. [Mediciones](MAP_RENDERING_QUALITY_TRACKER.md#densidad-según-la-velocidad-de-seguimiento). El cuadro mantiene una interpolación independiente. Una lectura regional incompleta publica la geometría válida sin dar la tesela por completa. Una lectura posterior puede completar sus calles y terreno dentro del mismo producto NDS.
 
-Los dos modos comparten el detector de radares. Lee un catálogo regional en un auxiliar Node 8 separado, con una sola búsqueda pendiente. La sesión visible recibe el aviso y gestiona el reproductor multimedia. En BMW, el cartel se coloca con los límites dibujados de los controles, las tarjetas y los marcadores. En Android Auto, el rectángulo reservado para la proyección se utiliza tanto en el compositor como en la transformación táctil. [Datos, límites y pruebas](RADARES-SERVICIOS-BMW.md)
+El detector de radares está activo cuando la sesión muestra el mapa BMW. Lee un catálogo regional en un auxiliar Node 8 separado, con una sola búsqueda pendiente. El cartel se coloca según los límites dibujados de los controles, las tarjetas y los marcadores. Al cambiar de modo se retira el cartel, se cancela el gong y se cierra la búsqueda pendiente. [Datos, límites y pruebas](RADARES-SERVICIOS-BMW.md)
 
 La investigación previa de una instancia de MapViewerControlExt creó superficies propias de NavigationBasic sin recibir fotogramas. Se conserva como referencia para servicios y capas adicionales del navegador BMW. [Resultados del ensayo](NAVEGACION-MGU21.md#ensayo-temporal-con-bmwlauncher-y-cockpit-visibles).
 

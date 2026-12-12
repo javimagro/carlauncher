@@ -1,5 +1,11 @@
 # Vídeo de Android Auto en MGU21
 
+## Panel izquierdo con barra inferior
+
+El puente 1.0.9 negocia un área útil de **1038 × 464** en el perfil normal y **1038 × 516** en el alto. Las dos dimensiones coinciden con el hueco que deja la barra inferior de BMWLauncher. El vídeo codificado sigue en 1920 × 1080 y el recorte tiene origen par para I420.
+
+La entrada parte del mismo rectángulo que se dibuja. El toque en una proyección negociada se mide desde el origen del contenido y se traduce a las coordenadas del relay MAIN. En el emulador se cotejan esquinas, centro, arrastre y regiones excluidas. La calibración con el teléfono conectado al i4 sigue pendiente.
+
 ## Barra de navegación proyectada
 
 La barra de aplicaciones, micrófono y hora forma parte de la imagen generada por el teléfono. BMWLauncher presenta el fotograma y ajusta los márgenes de MAIN. En el i4 se observó la barra abajo con el área útil de 1168 × 580. Google indica que Android Auto decide la posición según la pantalla y los controles anunciados. Los perfiles validados de BMWLauncher solo negocian márgenes. Un perfil con barra vertical requiere comprobar la composición y las coordenadas del toque con ese teléfono. [Barra de Android Auto](https://developers.google.com/cars/design/android-auto/product-experience/system-ui/nav-bar) · [Configuración del simulador oficial](https://developer.android.com/training/cars/testing/dhu#configure)

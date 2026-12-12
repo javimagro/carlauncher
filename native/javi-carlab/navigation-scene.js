@@ -151,7 +151,7 @@ function markers(s, localPois = noPoints) {
     // Search results can otherwise still contain just a name and a distance.
     if (s.panel === 'none' && s.camera && s.camera.zoom >= 14) {
         const enabled = category => poiVisible(category, s.preferences);
-        const results = s.controls && s.controls.results || [];
+        const results = layout.searchResults(s);
         for (const result of results.filter(p => poiKinds[p.type] && p.positionState === 'ready' && valid(p) && enabled(p.type)).slice(0, 10)) {
             const kind = poiKinds[result.type];
             if (!list.some(p => p.action && p.id === result.id))

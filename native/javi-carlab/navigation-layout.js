@@ -7,11 +7,15 @@ const searchHeight = 52, destinationsTop = 58, destinationRow = 57, destinations
 const toolbarLeft = map.x + 12, toolbarTop = map.y + 8, toolbarInset = 5.1;
 // Carlinkit panel proportions, adapted to the 1038 x 468 logical map surface.
 // Drawing, touch and camera padding share these bounds.
+function isPlacePanel(state) {
+    return state.panel === 'detail' || state.panel === 'map-place' || state.panel === 'route' && !!state.pointCard;
+}
+const placeHeader = 54;
 function panel(state) {
-    const wide = state.keyboard || state.panel === 'detail', assistant = state.panel.indexOf('assistant') === 0;
+    const place = isPlacePanel(state), assistant = state.panel.indexOf('assistant') === 0;
     const y = map.y + 10;
     return { x: map.x + 78, y,
-        w: wide ? 744 : assistant ? 558 : state.panel === 'route' ? 380 : state.panel === 'suggestions' ? 440 : 420,
+        w: place ? map.w - 92 : state.keyboard ? 744 : assistant ? 558 : state.panel === 'route' ? 380 : state.panel === 'suggestions' ? 440 : 420,
         h: state.panel === 'assistant-edit' ? Math.min(190, keyboardBounds().y - y - 12) : map.h - 38 };
 }
 const settingRow = 50;
@@ -44,8 +48,16 @@ function settingsBounds(state) {
 function settingsScroll(state, offset) {
     return Math.max(0, Math.min(settingsHeight - settingsBounds(state).h, offset || 0));
 }
+function placeBody(state) {
+    const b = panel(state);
+    return { x: b.x + 17, y: b.y + placeHeader, w: b.w - 42, h: b.h - placeHeader - 10 };
+}
+function placePhoto(state) {
+    const body = placeBody(state), actionsW = Math.round(body.w * .175);
+    return { w: body.w - actionsW - 13, h: Math.round(panel(state).h * .31), actionsW };
+}
 function viewport(state) {
-    const box = panel(state), inset = state.panel !== 'none' && !state.keyboard ? box.x + box.w + 18 : map.x + 78;
+    const box = panel(state), inset = state.panel !== 'none' && !state.keyboard && !isPlacePanel(state) ? box.x + box.w + 18 : map.x + 78;
     return { x: inset, y: map.y + 64, w: map.x + map.w - 20 - inset, h: map.h - 112 };
 }
 function keyboardBounds() {
@@ -102,11 +114,14 @@ function listBounds(state) {
     const b = panel(state);
     return { x: b.x + 12, y: b.y + 68, w: b.w - 32, h: b.h - 92 };
 }
+function searchResults(state) {
+    return state.chargeSearch ? state.chargeSearch.results : state.controls && state.controls.results || [];
+}
 function visibleResults(state) {
-    const list = state.controls && state.controls.results || [];
+    const list = searchResults(state);
     const offset = Math.max(0, Math.min(state.offset, Math.max(0, list.length - pageSize(state))));
     return list.slice(offset, offset + pageSize(state)).map((item, i) => Object.assign({ number: offset + i + 1 }, item));
 }
-module.exports = { panel, viewport, keyboardBounds, eta, etaTraffic, etaTrafficBounds, recenter, mapOverlays, toolbar, upperStack, pageSize, listBounds, visibleResults, searchWidth,
+module.exports = { panel, isPlacePanel, placeBody, placePhoto, placeHeader, viewport, keyboardBounds, eta, etaTraffic, etaTrafficBounds, recenter, mapOverlays, toolbar, upperStack, pageSize, listBounds, searchResults, visibleResults, searchWidth,
     searchHeight, destinationsTop, destinationRow, destinationsPadding, maneuverHeight,
     settingsItems, settingsBounds, settingsScroll, settingsHeight, minimumPowers, powerAction, powerRows, poiGroupAction };

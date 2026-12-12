@@ -81,6 +81,7 @@ const session = createSession(gpu, {
     tdtDirectory,
     radioFile: path.join(profile, mode === 'live' ? 'BMWLauncher-Radio-IP.json' : 'BMWLauncher-Radio-IP-Demo.json'),
     radioPlayback: mode === 'live' && { ffmpeg, audio: { command: ffplay || 'ffplay', args: playbackArgs } },
+    poiRequest: mode === 'live' && ((url, limit, timeout, owner, form) => download(url, limit, undefined, 0, owner, form)),
     radioGuide: mode === 'live' && ((url, limit, timeout, owner) => download(url, limit, undefined, undefined, owner)),
     tdtMediaset: require(native + 'tdt-mediaset').startMediaset,
     assistantAudio: ffplay && {

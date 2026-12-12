@@ -143,6 +143,52 @@
 - El mezclador asocia las muestras de voz a la posición del dispositivo y descuenta el retardo ALSA. Al interrumpir, el asistente comunica 30 ms y cierra su salida para descartar el búfer. La prueba recorre el asistente, el socket y el mezclador con un dispositivo ALSA simulado. Falta cotejar la latencia perceptible y el eco en el i4.
 - En `a1ab5ea` pasaron 884 pruebas en Windows y se omitieron las tres reservadas a Linux, que se ejecutaron con el auxiliar ALSA empaquetado. Node 8.16.2 cargó los tres módulos modificados y se cotejaron seis ficheros del paquete Motor. [Pruebas de Linux](https://github.com/javimagro/carlauncher/actions/runs/48826615102)
 
+## 2026-12-11 · Avisos de radar solo en el mapa BMW
+
+- El detector y su gong se suspenden al cambiar a Android Auto. La proyección conserva todo su rectángulo y el mezclador descarta el PCM de radar pendiente. Al volver al mapa BMW, el detector espera muestras nuevas de GPS antes de confirmar otro aviso.
+- `node --test --test-timeout=30000 --test-force-exit --test-concurrency=2 emulator/split/*.test.js` completó 919 pruebas y omitió las tres que requieren la salida de audio Linux empaquetada. El encuadre y el toque se comprobaron también en el perfil alto. Se comprobó la carga de la sesión con Node 8.16.2. Pendiente probar el cambio en el i4.
+
+## 2026-12-11 · Encuadre y toque de Android Auto con la barra inferior
+
+- Al quedar la barra debajo del mapa, el panel pasó de 1038 × 512 y 1038 × 564 a 1038 × 464 y 1038 × 516. El formato anterior dejaba unos 96 y 87 píxeles lógicos sin imagen, respectivamente. El mapeo táctil reutilizaba el origen vertical del fotograma codificado y podía desplazar o descartar toques cerca del borde superior.
+- El puente 1.0.9 negocia el tamaño del panel en ambos perfiles. El cliente conserva el recorte correspondiente si Store ha instalado el puente y sigue cargada una versión anterior. Los toques del contenido negociado se traducen desde la imagen visible al relay MAIN. Pendiente cotejar teclado, bordes y arrastres con el teléfono real. [Geometría de Android Auto](ANDROID-AUTO-MGU21.md#panel-izquierdo-con-barra-inferior).
+- Compilación con Zig 0.14.1 para Linux x86-64 y GLIBC 2.17, con avisos como errores. El modelo nativo pasó 421 comprobaciones. Se verificaron la carga en Node 8.16.2, las esquinas y el centro de ambos perfiles y el contrato de empaquetado Store.
+
+## 2026-12-11 · Ficha de lugares con el diseño de Carlinkit
+
+- Se cotejó la ficha con el layout y las capturas de BMWLauncher para
+  Carlinkit. La cabecera fija muestra el nombre y la valoración. La foto
+  panorámica y las acciones preceden al contacto, al horario, a la carga y
+  al resto de secciones en un cuerpo desplazable.
+- El mapa, los resultados y el itinerario comparten el dibujo. El toque y
+  el mando desplazan el cuerpo y el cierre queda separado del control HV.
+  La galería carga las miniaturas al entrar en la vista y libera los
+  recursos al cambiar de ficha. El botón Web lleva a la dirección del
+  establecimiento dentro de la propia ficha.
+- En el emulador MGU se comprobaron Casa Carmela y Tesla Supercharger
+  Aldaia con el umbral de más de 100 kW. Se verificaron la carga de las
+  fotos, el desplazamiento y la lectura de la potencia de 250 kW desde OSM.
+
+## 2026-12-11 · Fichas de puntos de interés y filtro por potencia
+
+- La ficha conserva los datos y la navegación BMW y muestra los datos
+  externos obtenidos al seleccionar el POI. La búsqueda de cargadores agrupa
+  los candidatos y aplica un umbral estricto con potencia por conector en OSM.
+  Una estación sin potencia confirmada queda fuera del filtro.
+- Prueba de red con Node 8.16.2 y las coordenadas BMW. Casa Carmela y Hotel
+  Las Arenas devolvieron teléfono, dirección, tres fotos y tres reseñas cada
+  uno. Casa Carmela devolvió siete días de horarios. Se verificó una imagen
+  JPEG de cada ficha. El nodo OSM de Tesla Supercharger Aldaia confirmó
+  250 kW CCS y horario 24/7, sin tarifa publicada ni plazas libres en directo.
+  [Nodo OSM](https://www.openstreetmap.org/node/12426316169)
+- Las regresiones del emulador cubren coincidencias ambiguas, conservación
+  de contactos BMW y de disponibilidad real, resultados tardíos y filtrado
+  de la lista y sus marcadores. La suite del emulador completó 918 pruebas,
+  con 3 omitidas y 0 fallos. Las comprobaciones específicas de POI pasaron
+  también tras verificar el respeto a los contactos BMW en atributos de texto.
+  Falta validar la salida mediante uplink y la interacción en la MGU física.
+  [Contrato y fuentes](NAVEGACION-MGU21.md#información-externa-en-fichas-y-filtro-de-carga)
+
 ## 2026-12-11 · Cambio de fuente entre radio y TDT
 
 - Con paquetes pendientes de radio y la TDT todavía cargando, el mezclador elegía radio por la disponibilidad de sus muestras. Una regresión con PCM de ambas fuentes reprodujo el cruce al seleccionar la TDT.

@@ -7,6 +7,7 @@ const { mix } = require('./vendor/kit_canvas');
 const { map } = require('./drivehub-state');
 const layout = require('./navigation-layout');
 const scene = require('./navigation-scene');
+const { drawPlacePanel } = require('./navigation-place-panel');
 const { poiGroupState } = require('./map-style');
 const { icon } = require('./navigation-icons');
 const assistantPanel = require('./assistant-panel');
@@ -86,7 +87,7 @@ function searchMessage(data, busy, chargers, parking) {
 function searchVisible(state, nav) {
     return state.panel === 'none' && (nav.state !== 'active' || !nav.instruction);
 }
-function controls(cv, ui, nav, now = Date.now(), part) {
+function controls(cv, ui, nav, now = Date.now(), part, clipPlaceBody) {
     const s = ui.state, data = s.controls || {}, p = palettes[s.theme === 'auto' ? nav.theme === 'day' ? 'day' : 'night' : s.theme];
     const busy = s.pending || data.busy, b = layout.panel(s), x = b.x, y = b.y, w = b.w, h = b.h;
     const day = p === palettes.day;
@@ -201,11 +202,20 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         }
     }
     function list() {
-        const chargers = s.searchKind === 'chargers', parking = s.searchKind === 'parking', results = data.results || [], count = layout.pageSize(s);
+        const chargers = s.searchKind === 'chargers', parking = s.searchKind === 'parking', results = layout.searchResults(s), count = layout.pageSize(s);
+        const filter = s.chargeSearch;
         paging(results.length, count);
+        if (results.length && filter && filter.pending)
+            text('Comprobando más cargadores en OSM…', x + 121, y + h - 20, 15, p.secondary, w - 252);
         if (!results.length) {
             icon(cv, chargers ? 'chargers' : parking ? 'parking' : 'search', x + w / 2, y + 133, p.secondary, p.surface, 1.4);
-            wrap(searchMessage(data, busy, chargers, parking), x + 28, y + 190, w - 56, 21, p.secondary);
+            const limit = filter && filter.threshold + ' kW';
+            const message = filter && filter.hasCandidates && !busy ?
+                filter.pending ? 'Comprobando la potencia en OpenStreetMap…' :
+                    filter.unavailable ? 'No se ha podido completar la comprobación de potencia en OSM' :
+                        'OSM no confirma ningún cargador por encima de ' + limit :
+                searchMessage(data, busy, chargers, parking);
+            wrap(message, x + 28, y + 190, w - 56, 21, p.secondary);
             return;
         }
         results.slice(s.offset, s.offset + count).forEach((item, i) => {
@@ -298,33 +308,6 @@ function controls(cv, ui, nav, now = Date.now(), part) {
                 left + 50, y + 160, full - 68, 20, p.secondary);
         }
     }
-    function detail() {
-        const selected = data.selected || {}, charger = selected.type === 'charger';
-        text(charger ? 'Estación de carga' : 'Información del lugar', x + 20, y + 94, 18, p.secondary);
-        wrap(selected.name, x + 20, y + 128, 450, 28, p.text, 2);
-        const actionX = x + w - 234;
-        button(s.addingStop ? 'add-stop' : 'route', s.addingStop ? 'Añadir a la ruta' : 'Cómo llegar', actionX, y + 76, 214, 54, { primary: true, disabled: busy || !selected.address });
-        const saved = selected.address && s.favorites.some((f) => JSON.stringify(f.address) === JSON.stringify(selected.address));
-        button('save-destination', saved ? 'Quitar de favoritos' : 'Guardar favorito', actionX, y + 140, 214, 50, { disabled: !selected.address, size: 19 });
-        if (!s.addingStop) button('add-stop', 'Añadir parada', actionX, y + 200, 214, 50, { disabled: busy || !(data.stops || []).length });
-        cv.line(x + 20, y + 184, actionX - 24, y + 184, 1, p.line);
-        text('Información', x + 20, y + 218, 21, p.text, 440, true);
-        const details = selected.details || [], pages = Math.ceil(details.length / 3);
-        const page = Math.min(s.detailPage || 0, Math.max(0, pages - 1));
-        if (pages > 1) button('detail-page', 'Detalles ' + (page + 1) + '/' + pages, actionX,
-            y + (s.picture !== undefined ? 402 : 291), 214, 44, { size: 18 });
-        if (s.picture !== undefined) {
-            cv.image(s.picture, actionX, y + 255, 214, 120);
-            if (selected.pictures && selected.pictures.length > 1) button('place-photo',
-                'Foto ' + (s.pictureIndex + 1) + '/' + selected.pictures.length, actionX + 108, y + 333, 106, 42, { size: 17 });
-        } else if (selected.pictures && selected.pictures.length > 1) {
-            button('place-photo', 'Cambiar foto', actionX, y + 349, 214, 44, { size: 18 });
-        }
-        if (details.length) details.slice(page * 3, page * 3 + 3).forEach((v, i) => text(v, x + 20, y + 248 + i * 26, 18, p.secondary, 450));
-        else text('Sin información adicional de BMW', x + 20, y + 248, 18, p.secondary);
-        if (selected.phone) text('Teléfono: ' + selected.phone, x + 20, y + 330, 19, p.text, 460);
-        if (Number.isFinite(selected.latitude)) text(selected.latitude.toFixed(5) + ', ' + selected.longitude.toFixed(5), x + 20, y + 362, 17, p.secondary);
-    }
     function route() {
         const active = !data.plan && nav.state === 'active' && !scene.switching(s);
         const final = active && (nav.destinations || []).find(d => d.final);
@@ -376,33 +359,6 @@ function controls(cv, ui, nav, now = Date.now(), part) {
             else button('start', plan.replacement ? 'Cambiar parada' : 'Iniciar', x + 184, y + h - 62, w - 198, 50,
                 { primary: true, disabled: busy || !data.plan || data.status !== 'preview' });
         }
-    }
-    function routePoint() {
-        const card = s.pointCard, point = card.point, d = card.detail || {};
-        const left = x + 20, wide = w - 40, top = y + 71;
-        const photo = s.picture !== undefined;
-        const label = { origin: 'Origen del trayecto', charge: 'Estación de carga', destination: 'Destino', number: 'Parada intermedia' };
-        const facts = (d.details && d.details.length ? d.details : point.details || []).slice(0, 12);
-        if (d.phone && facts.length < 12) facts.push('Teléfono · ' + d.phone);
-        if (Number.isFinite(point.powerKw) && !facts.some(fact => /\bkw\b/i.test(fact))) facts.unshift('Potencia · ' + point.powerKw + ' kW');
-        const pages = Math.max(1, Math.ceil(facts.length / 4));
-        const page = Math.min(card.page, pages - 1);
-        card.pages = pages;
-        wrap(point.name, left, top + 23, wide, 24, p.text, 2);
-        text(point.categoryLabel || label[point.kind], left, top + 76, 18, p.secondary, wide);
-        if (facts.length) {
-            facts.slice(page * 4, page * 4 + 4).forEach((value, i) =>
-                text(value, left, top + 104 + 24 * i, 18, p.text, wide));
-        } else {
-            const status = card.request && !card.detail || d.status === 'loading' ? 'Consultando detalles en BMW…' :
-                d.status === 'unavailable' ? 'BMW no ha facilitado más detalles' :
-                    point.poiId ? 'Sin información adicional de BMW' : point.latitude.toFixed(5) + ', ' + point.longitude.toFixed(5);
-            text(status, left, top + 104, 18, p.secondary, wide);
-        }
-        if (photo) cv.image(s.picture, left + 52, top + 190, 236, 132);
-        if (pages > 1) button('point-page', 'Detalles ' + (page + 1) + '/' + pages, left, y + h - 63, 135, 44, { size: 17 });
-        if (d.pictures && d.pictures.length > 1) button('place-photo', 'Foto ' + (s.pictureIndex + 1) + '/' + d.pictures.length,
-            left + wide - 115, y + h - 63, 115, 44, { size: 17 });
     }
     function powerOptions(ids, left, top, width, prefix = '') {
         const gap = 8, keyWidth = (width - 3 * gap) / 4;
@@ -547,6 +503,15 @@ function controls(cv, ui, nav, now = Date.now(), part) {
                     a[0] === 'assistant' && !ui.assistant }));
     }
     if (part === 'toolbar') return p;
+    if (layout.isPlacePanel(s)) {
+        const card = s.pointCard;
+        const place = s.placeDetail || (card ? Object.assign({}, card.point, card.detail) : data.selected) || {};
+        drawPlacePanel(cv, s, place, nav.theme, busy, clipPlaceBody || (body => {
+            cv.clip(body.x, body.y, body.w + 18, body.h);
+            return () => cv.noclip();
+        }));
+        return p;
+    }
     if (s.panel === 'none') {
         if (ui.assistant) assistantPanel.drawIndicator(cv, ui.assistant.state, map.x + map.w - 116, map.y + map.h / 2 - 22, now, p);
         if (showSearch) {
@@ -595,18 +560,10 @@ function controls(cv, ui, nav, now = Date.now(), part) {
         keyboard();
     } else {
         const searchTitle = { chargers: 'Estaciones de carga', parking: 'Aparcamientos' }[s.searchKind];
-        const titles = { search: searchTitle || s.query || 'Resultados', detail: 'Información del lugar', route: s.routePage === 'battery' ? 'Batería al llegar' : 'Itinerario', settings: 'Ajustes de navegación', recent: 'Destinos guardados', stop: 'Finalizar navegación' };
+        const titles = { search: searchTitle || s.query || 'Resultados', route: s.routePage === 'battery' ? 'Batería al llegar' : 'Itinerario', settings: 'Ajustes de navegación', recent: 'Destinos guardados', stop: 'Finalizar navegación' };
         Object.assign(titles, { settings: 'Ajustes', 'assistant-settings': 'Configurar asistente', 'assistant-edit': 'Clave API', 'assistant-voices': 'Voces del asistente' });
-        if (s.pointCard && (s.panel === 'route' || s.panel === 'map-place')) {
-            raised(x, y, w, h, 12, p.surface);
-            headerButton('point-back', 'back', x + 10, y + 8, 48);
-            text('Información del lugar', x + 69, y + 39, 23, p.text, w - 91, true);
-            routePoint();
-            return p;
-        }
         header(titles[s.panel] || 'Navegación');
         if (s.panel === 'search') list();
-        else if (s.panel === 'detail') detail();
         else if (s.panel === 'route') route();
         else if (s.panel === 'settings') settings();
         else if (s.panel.indexOf('assistant') === 0 && ui.assistant)
@@ -622,7 +579,7 @@ function controls(cv, ui, nav, now = Date.now(), part) {
 }
 function paintControls(cv, ui, nav, now) {
     const s = ui.state;
-    const detail = s.panel === 'detail' || s.panel === 'route' && !!s.pointCard;
+    const detail = layout.isPlacePanel(s);
     const slide = s.panel === 'settings' || s.panel === 'search' && ['chargers', 'parking'].includes(s.searchKind);
     const variant = s.panel === 'search' ? s.searchKind + ':' + s.keyboard :
         s.panel === 'route' ? detail ? 'point' : s.routePage : s.panel === 'none' ? nav.state === 'active' : '';
@@ -642,7 +599,11 @@ function paintControls(cv, ui, nav, now) {
         const clip = surface(owner.state);
         cv.clip(clip.x, clip.y, clip.w, clip.h);
         cv.alpha(alpha);
-        controls(offset(cv, dx, 0), owner, source, now, 'panel');
+        controls(offset(cv, dx, 0), owner, source, now, 'panel', body => {
+            const start = Math.max(body.x + dx, clip.x), right = Math.min(body.x + body.w + 18 + dx, clip.x + clip.w);
+            cv.clip(start, body.y, Math.max(0, right - start), body.h);
+            return () => cv.clip(clip.x, clip.y, clip.w, clip.h);
+        });
         cv.alpha(1);
         cv.noclip();
     }

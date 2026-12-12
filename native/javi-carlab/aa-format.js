@@ -3,13 +3,17 @@
 // One client owns the MAIN format from acquisition through restoration.
 // The playback worker creates it once its session has focus.
 const base = '/tmp/bmwlauncher-aa-margins-13006';
-const marker = 'javi-aa-format/1.0.8';
+const marker = 'javi-aa-format/1.0.9';
 const statusLimit = 768; // Matches the v3 native server's bounded line buffer.
 const profiles = Object.freeze({
-    normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 290, y: 210, w: 1340, h: 660, width: 938, height: 462 }),
-    alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 304, y: 184, w: 1312, h: 712, width: 984, height: 534 })
+    normal: Object.freeze({ display: 'MAIN', confirmed: true, x: 440, y: 308, w: 1038, h: 464, width: 1038, height: 464 }),
+    alto: Object.freeze({ display: 'MAIN', confirmed: true, x: 440, y: 282, w: 1038, h: 516, width: 1038, height: 516 })
 });
 const previousCrop = {
+    'javi-aa-format/1.0.8': {
+        normal: { x: 290, y: 210, w: 1340, h: 660, width: 938, height: 462 },
+        alto: { x: 304, y: 184, w: 1312, h: 712, width: 984, height: 534 }
+    },
     'javi-aa-format/1.0.7': {
         normal: { x: 328, y: 228, w: 1264, h: 624, width: 948, height: 468 },
         alto: { x: 330, y: 198, w: 1260, h: 684, width: 840, height: 456 }
@@ -373,7 +377,7 @@ function createFormat(options) {
         return pending.promise;
     }
     function reportFuel(fuel) {
-        if (![marker, 'javi-aa-format/1.0.7'].includes(bridgeMarker) || !last || last.phase !== 'active' || !setAccepted ||
+        if (![marker, 'javi-aa-format/1.0.8', 'javi-aa-format/1.0.7'].includes(bridgeMarker) || !last || last.phase !== 'active' || !setAccepted ||
             queued || expected.length > 1 || expected.some(command => command.kind === 'FUEL') ||
             closing || !fuel ||
             !Number.isInteger(fuel.level) || fuel.level < 0 || fuel.level > 100) return false;

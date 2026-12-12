@@ -1,5 +1,16 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.88
+
+- Android Auto negocia una imagen útil de 1038 × 464 en el perfil normal y 1038 × 516 en el alto. La entrada táctil sigue el mismo rectángulo que la imagen.
+- El cartel y el gong de radar se activan solo en el mapa BMW. Se cancela el aviso en curso al pasar a Android Auto.
+- Se ha validado en el emulador. Queda pendiente comprobar el encuadre y los toques con un teléfono conectado al i4.
+
+## Versión de prueba 0.2.87
+
+- Las fichas del mapa y de navegación siguen el diseño de Carlinkit y amplían los puntos de interés de la base BMW con los datos que devuelven Google Maps y OpenStreetMap.
+- En el emulador se comprobó la ficha de Casa Carmela y el Tesla Supercharger de Aldaia con 250 kW al aplicar el filtro de más de 100 kW. La disponibilidad en directo depende de una fuente que la comunique. Queda pendiente la comprobación en el coche.
+
 ## Versión de prueba 0.2.86
 
 - La tarjeta ETA del mapa BMW muestra Llegada, Distancia y Batería en tres columnas. Conserva el tamaño y las zonas táctiles. La batería usa la previsión de BMW cuando está disponible.
