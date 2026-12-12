@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.97
+
+- La casita abre la pantalla principal de iDrive con un toque desde BMWLauncher, Android Auto, Ajustes o Datos. La capa se oculta cuando iDrive cambia de pantalla.
+- Las pruebas locales cubren la transición, el rechazo y la falta de cambio tras aceptar la orden. Queda comprobar la llegada al mapa en el i4.
+
 ## Versión de prueba 0.2.96
 
 - El puente 1.0.11 conserva las anchuras MAIN de 1340 y 1312 y usa las 584 filas del canal táctil. El vídeo se sigue presentando al tamaño del panel.

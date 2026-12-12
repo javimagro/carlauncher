@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Salida directa a la pantalla principal de iDrive
+
+- La pulsación corta de la casita cambiaba vistas internas. La pulsación larga pedía el último contexto de iDrive, que podía ser cualquier pantalla.
+- La casita solicita el Home nativo de Hmi8 con `hmictl open 20000 4`. Cede el mando de inmediato y espera la transición sin restaurar el contexto anterior de Android Auto. [Referencia de destino](https://github.com/IterioDev/car-apps/blob/ffc5569c7306a6e218fe1eedf6ae58d9bdc5bdd6/tools/iteriodev-screencast/menu.js#L28)
+- Las regresiones de emulador cubren el toque desde el mapa, Android Auto, Ajustes y Datos, los gestos cancelados, la confirmación tardía y el error de Hmi8. `node --test --test-timeout=30000 --test-force-exit --test-concurrency=2 emulator/split/*.test.js` pasó 928 casos y omitió 3 de Linux. Pasaron 72 casos dirigidos con el perfil alto y la comprobación de sintaxis en Node 8.16.2. Queda comprobar el mapa de inicio en el i4.
+
 ## 2026-12-12 · Escala vertical del toque y captura del mando de Android Auto
 
 - El usuario confirma la barra izquierda y un desfase hacia arriba que aumenta al bajar. El perfil 1.0.10 anunciaba hasta 712 filas y la ruta táctil las comprimía en las 584 del canal MAIN. Se conservan las anchuras de 1340 y 1312 y se negocian 584 filas desde el origen 248. El motor mantiene el búfer a tamaño del panel y el toque recorre el intervalo vertical completo.

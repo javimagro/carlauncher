@@ -125,19 +125,11 @@ test('the tall session claims the lower toolbar and releases input when hidden o
                 const x = box.x + box.w / 2, y = box.y + box.h / 2;
                 gpu.emit('touch', 'down', x, y); gpu.emit('touch', 'up', x, y);
             };
-            const hold = () => {
-                const x = home.x + home.w / 2, y = home.y + home.h / 2;
-                gpu.emit('touch', 'down', x, y);
-                const clock = Date.now;
-                Date.now = () => clock() + 700;
-                try { gpu.emit('touch', 'up', x, y); } finally { Date.now = clock; }
-            };
-            tap(home); assert.strictEqual(exits, 0); assert.strictEqual(visible, true);
-            hold(); assert.strictEqual(exits, 1); assert.strictEqual(visible, false);
-            hold(); assert.strictEqual(exits, 1);
+            tap(home); assert.strictEqual(exits, 1); assert.strictEqual(visible, false);
+            tap(home); assert.strictEqual(exits, 1);
             session.show(true); gpu.emit('state', { onScreen: false });
-            hold(); assert.strictEqual(exits, 1);
-            gpu.emit('state', { onScreen: true }); hold(); assert.strictEqual(exits, 2);
+            tap(home); assert.strictEqual(exits, 1);
+            gpu.emit('state', { onScreen: true }); tap(home); assert.strictEqual(exits, 2);
         } finally { session.close(); }
     `;
     const result = require('node:child_process').spawnSync(process.execPath, ['-e', script], {
