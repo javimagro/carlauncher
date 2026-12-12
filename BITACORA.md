@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Radio y ajuste final de Tiempo
+
+- Radio retira la fila inferior de reproducción. Emisoras y el corazón quedan arriba. El logo baja 36 píxeles y el vúmetro decorativo baja 42. Aumenta la tipografía del reproductor y de la lista. El toque del logo y el mando siguen controlando la reproducción.
+- Se añadió una comprobación de la alineación de la sensación térmica y las máximas y mínimas con el centro del icono de Tiempo. La prueba comprueba también el hueco vertical y que el valor del viento se vea completo.
+- El comprobador visual de Radio compara la zona izquierda en todas las filas de la pantalla. Antes comparaba también parte del carrusel cuando llegaba a la altura de la barra inferior del mapa. Pasaron 26 pruebas dirigidas y se revisaron las capturas en ambos tamaños de pantalla. Queda la comprobación en el i4.
+
 ## 2026-12-12 · Recientes del mapa y cabecera de Tiempo
 
 - Los destinos bajo el buscador del mapa principal pierden el recuadro y el relieve individual. Conservan el icono, el texto, la distancia y el área táctil. El foco usa el punto de los controles planos.

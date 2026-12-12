@@ -164,6 +164,42 @@ test('cached weather labels its status in the header without overlapping the tow
     assert.ok(labels.some(label => label.value === 'El tiempo no está disponible'));
 });
 
+test('weather keeps the current details centred below its large icon', () => {
+    const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
+    const { drawHome } = require('../../native/javi-carlab/drivehub-view');
+    const { width, height, cards } = require('../../native/javi-carlab/drivehub-state');
+    const cv = new Recorder(width, height), images = [], labels = [];
+    const artwork = { imageId: 1, w: 64, h: 64 };
+    const image = cv.image.bind(cv), text = cv.text.bind(cv);
+    cv.image = (img, x, y, w, h, ...rest) => {
+        if (img === artwork) images.push({ x, y, w, h });
+        return image(img, x, y, w, h, ...rest);
+    };
+    cv.text = (label, x, y, size, ink, opts) => {
+        labels.push({ label, x, y, size, align: opts && opts.align });
+        return text(label, x, y, size, ink, opts);
+    };
+    const weather = { ...parseWeather(JSON.parse(forecast()), 'Madrid'),
+        temp: -7, feels: -12, high: 6, low: -10, wind: 138, direction: 359 };
+    drawHome(cv, { selected: 2, weatherPage: 'summary' }, cards[1].x,
+        { weather, weatherStatus: 'ready', energy: [] },
+        name => name.startsWith('cockpit-weather:') ? artwork : null, 0);
+    const main = images.find(img => img.w === 160);
+    assert(main);
+    const feels = labels.find(line => line.label === 'Sensación -12°');
+    const extremes = labels.find(line => line.label === 'Máx. 6° · Mín. -10°');
+    const temperature = labels.find(line => line.label === '-7°' && line.size === 46);
+    const hours = labels.find(line => line.label === 'Próximas horas');
+    for (const line of [feels, extremes]) {
+        assert.equal(line.align, 'center');
+        assert.equal(line.x, main.x + main.w / 2);
+        assert(line.y - line.size * .75 > main.y + main.h);
+    }
+    assert(feels.y < extremes.y && extremes.y < hours.y);
+    assert(temperature.x > main.x + main.w);
+    assert(labels.some(line => line.label === '138 km/h · 359°'));
+});
+
 test('a failed replacement retains the previous forecast without expiry and retries without storms', async () => {
     let fail = false; const f = setup(() => fail ? Promise.reject(new Error('OFFLINE')) : forecast());
     f.update(); await settle(); fail = true; f.advance(refreshMs); f.update(moved); await settle();

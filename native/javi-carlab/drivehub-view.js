@@ -384,10 +384,10 @@ function weatherSummary(cv, x, y, w, h, data, art, state, now) {
     function value(label, left, baseline, size, width, ink = primary, opts) {
         cv.text(label, left, y + baseline, Math.min(size, size * width / cv.textWidth(label, size, opts)), ink, opts);
     }
-    conditionIcon(cv, art, iconCenter, y + 108, 160, data.cockpitIcon, data.kind);
+    conditionIcon(cv, art, iconCenter, y + 104, 160, data.cockpitIcon, data.kind);
     value(temperature(data.temp), current, 123, 46, metrics - current - 12);
-    value('Sensación ' + temperature(data.feels), iconCenter, 194, 16, 160, primary, centered);
-    value('Máx. ' + temperature(data.high) + ' · Mín. ' + temperature(data.low), iconCenter, 215, 15, 160, secondary, centered);
+    value('Sensación ' + temperature(data.feels), iconCenter, 198, 16, 160, primary, centered);
+    value('Máx. ' + temperature(data.high) + ' · Mín. ' + temperature(data.low), iconCenter, 218, 15, 160, secondary, centered);
     cv.text('Precipitación', metrics, y + 62, 19, secondary);
     value(number(data.probability) + '% · ' + number(data.rain, 1) + ' mm', metrics, 91, 26, metricWidth);
     cv.text('Viento', metrics, y + 127, 19, secondary);
