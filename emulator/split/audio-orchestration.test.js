@@ -1310,6 +1310,53 @@ async function checkMediaRecovery(t, failDevice) {
 test('media resumes after native focus loss without replaying what arrived during backoff', t => checkMediaRecovery(t, false));
 test('media resumes after a stalled PCM helper without closing the producer or replaying old audio', t => checkMediaRecovery(t, true));
 
+test('a current radar gong can use the next device opening during media backoff', async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-radar-retry-'));
+    const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-radar-retry-' + randomUUID() : path.join(folder, 'a.sock');
+    const devices = [], played = [];
+    const mixer = serve(address, { handshake: true }, () => {
+        const device = Object.assign(new EventEmitter(), { exitCode: null,
+            stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+        device.stdin.on('data', frame => played.push(frame.readInt16LE(block - 2)));
+        device.kill = () => {
+            if (device.exitCode === null) { device.exitCode = 0; setImmediate(() => device.emit('close', 0)); }
+        };
+        devices.push(device);
+        setImmediate(() => device.stdout.write('ready\n'));
+        return device;
+    });
+    let radio, radar;
+    t.after(async () => {
+        if (radio) radio.kill();
+        if (radar) radar.kill();
+        await mixer.close();
+        await fs.rm(folder, { recursive: true, force: true });
+    });
+    await new Promise((resolve, reject) => { mixer.onError(reject); mixer.start(resolve); });
+    createAudioPolicy(value => mixer.update(value)).update({ visible: true, navigation: false });
+    radio = createOutlet({ path: address, source: 'radio' });
+    await once(radio.stdout, 'data');
+    radio.stdin.write(pcm(8000));
+    for (let i = 0; i < 80 && !played.length; i++) await delay(15);
+    assert.equal(played.length, 1);
+
+    devices[0].exitCode = 8;
+    devices[0].emit('close', 8);
+    radio.stdin.write(pcm(-32000));
+    await delay(100);
+    assert.equal(devices.length, 1, 'radio keeps its recovery delay');
+    radar = createOutlet({ path: address, source: 'radar' });
+    await once(radar.stdout, 'data');
+    let response = '';
+    radar.stdout.on('data', bytes => { response += bytes; });
+    radar.stdin.write(pcm(9000));
+    for (let i = 0; i < 80 && played.length === 1 && !response.includes('failed'); i++) await delay(15);
+    assert(!response.includes('failed'), 'media retry cannot reject an eligible radar gong');
+    assert.equal(devices.length, 2);
+    assert.equal(played[1], 14625, 'the gong plays without the stale radio samples');
+    assert.equal(radio.exitCode, null);
+});
+
 test('media recovery preserves radio and yields the next attempt to a new assistant turn', async t => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-voice-outage-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-voice-outage-' + randomUUID() : path.join(folder, 'a.sock');

@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Gong durante la recuperación de medios
+
+- Si un radar vigente llegaba mientras Radio IP o TDT esperaba reabrir el dispositivo, el mezclador devolvía un fallo al gong y consumía una de sus oportunidades de aviso. La regresión reproduce la caída del dispositivo y el aviso durante el plazo de espera de la radio.
+- El aviso puede adelantar la apertura pendiente cuando la política autoriza el gong. Se conservan el contador de reintentos, la espera de liberación de la salida y la cancelación ante llamada o locución. La prueba comprueba que la nueva salida recibe el gong, se descarta la radio que llegó durante la espera y su productor sigue conectado. Queda oír la transición en el i4.
+
 ## 2026-12-12 · Inicio del asistente durante la recuperación de medios
 
 - Si una conversación empezaba mientras Radio IP o TDT esperaba un reintento de salida, el mezclador rechazaba el primer bloque de voz por el plazo heredado de los medios. La regresión reproduce la caída del dispositivo PCM y el inicio de otra conversación durante la espera.

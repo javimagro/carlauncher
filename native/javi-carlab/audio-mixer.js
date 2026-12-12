@@ -272,14 +272,18 @@ function serve(socketPath, config, launch = spawn, report = () => {}, record) {
                 if (length > 65536 || length % 4) { socket.destroy(); return; }
                 if (frames.length - at - 4 < length) break;
                 if (isCue(role)) {
-                    if (!policy.output || !policy[role] || clock() < retryAt ||
-                        (failed && clock() - failedAt < 1000)) {
+                    const now = clock();
+                    if (!policy.output || !policy[role] || (role !== 'radar' && now < retryAt) ||
+                        (failed && now - failedAt < 1000)) {
                         peer.done = true;
                         socket.end('failed\n'); return;
                     }
                     // A later cue can request the now-free source even if
                     // no live programme or policy transition reset the sink.
                     failed = false;
+                    // A current gong may use the pending media retry without
+                    // resetting the device's recovery attempt count.
+                    if (role === 'radar') retryAt = 0;
                 }
                 peer.frames += length / 4;
                 if (record && !isCue(role)) received[role] += length / 4;
