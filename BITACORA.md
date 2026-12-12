@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · entrada progresiva de nombres de vías
+
+- Los nombres y escudos de fondo que llegan después del primer dibujo se muestran con un fundido de 160 ms. En la repetición con cartografía BMW de Orriols se comprobaron cuatro entradas a opacidad intermedia y una imagen final idéntica en día y noche. Pasaron 934 pruebas, incluida la aparición inmediata del nombre del próximo giro. Queda verificar la cadencia en el i4. [Ensayo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#entrada-de-nombres-de-vía-tras-el-primer-dibujo).
+
 ## Mapa principal · estabilidad del anclaje de poblaciones
 
 - Si un núcleo faltaba de la respuesta, el mapa olvidaba su preferencia de zoom respecto al municipio homónimo. Ahora recuerda el último anclaje preferido durante la ausencia y respeta los cruces de la banda de zoom. En PC se reprodujo el retorno con los puntos BMW de Silla, San Javier y Alhama de Murcia. Las tres etiquetas recuperaron su posición inicial sin duplicarse. Queda la comprobación en la MGU. [Ensayo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#retorno-del-anclaje-de-población-tras-una-lectura-incompleta).

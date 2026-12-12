@@ -15,7 +15,7 @@ const nearbyPointOffsets = [[0, 0], [0, -21], [0, 21], [-22, 0], [22, 0]];
 const pointOffsets = nearbyPointOffsets.concat([[0, -66], [0, 62]]);
 const angleStep = Math.PI / 12, maxLabelDrift = 3;
 const streetLabelOffset = 13;
-const relocationDistance = 25, relocationDuration = 160, finalFrameGrace = 100;
+const relocationDistance = 25, labelFadeDuration = 160, finalFrameGrace = 100;
 const placePreferenceLimit = 64;
 const streetLabelOffsets = [streetLabelOffset, -streetLabelOffset];
 const worldCircumference = 40075017;
@@ -519,9 +519,11 @@ function createMapLabels() {
     const placePreferences = new Map();
     const images = new Map(), bitmaps = new Map();
     let cached, indexedRoute, routeStroke, indexedFerries, ferryStroke, streetMetrics = new WeakMap(), fadingUntil;
+    let hasPresentedLabels = false;
     function clear() {
         cached = indexedRoute = routeStroke = indexedFerries = ferryStroke = undefined;
         fadingUntil = undefined;
+        hasPresentedLabels = false;
         streetMetrics = new WeakMap();
         previous.clear();
         placePreferences.clear();
@@ -868,13 +870,17 @@ function createMapLabels() {
                             .map(value => value / projection.scale);
                     }
                     if ((lateral || item.surface) && projection.toWorld) label = projection.toWorld([x, y]).map(value => value / projection.scale);
-                    if (item.street && !shield && old && old.label && Number.isFinite(now)) {
-                        const prior = projection.screen({ mercator: old.label });
-                        const relocated = !prior || Math.hypot(x - prior[0], y - prior[1]) > relocationDistance;
-                        fadeAt = relocated ? now : old.fadeAt;
+                    if (item.street && Number.isFinite(now)) {
+                        if (old) {
+                            fadeAt = old.fadeAt;
+                            if (!shield && old.label) {
+                                const prior = projection.screen({ mercator: old.label });
+                                if (!prior || Math.hypot(x - prior[0], y - prior[1]) > relocationDistance) fadeAt = now;
+                            }
+                        } else if (hasPresentedLabels) fadeAt = now;
                     }
                     placed.set(id, { offset: i, anchor, label, fadeAt, rotation });
-                }
+                } else fadeAt = placed.get(id).fadeAt;
                 placements.push({ item, x, y, width, rotation, fadeAt });
                 if (item.nameIds) for (const nameId of item.nameIds) guidedStreetLabels.set(nameId, { x, y });
                 if (item.site) placedSites.add(item.site);
@@ -883,6 +889,7 @@ function createMapLabels() {
             }
         }
         previous = placed;
+        if (placements.length) hasPresentedLabels = true;
         return placements;
     }
     function paint(cv, placements, dark, now) {
@@ -892,8 +899,8 @@ function createMapLabels() {
             const { text, size, shield } = item;
             const ink = item.water ? labels.water : item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
             const elapsed = now - fadeAt;
-            const progress = elapsed >= 0 && elapsed < relocationDuration ? elapsed / relocationDuration : 1;
-            if (progress < 1) fadingUntil = Math.max(fadingUntil || 0, fadeAt + relocationDuration + finalFrameGrace);
+            const progress = elapsed >= 0 && elapsed < labelFadeDuration ? elapsed / labelFadeDuration : 1;
+            if (progress < 1) fadingUntil = Math.max(fadingUntil || 0, fadeAt + labelFadeDuration + finalFrameGrace);
             if (!progress) continue;
             const opacity = item.opacity * progress * progress * (3 - 2 * progress);
             if (opacity < 1) cv.alpha(opacity);
@@ -929,7 +936,7 @@ function createMapLabels() {
         }
     }
     return { draw, drawFrame, clear, guidance,
-        moving: now => now <= fadingUntil && now >= fadingUntil - relocationDuration - finalFrameGrace };
+        moving: now => now <= fadingUntil && now >= fadingUntil - labelFadeDuration - finalFrameGrace };
 }
 
 module.exports = { createMapLabels, currentRoadParts, lineCandidates, streetSections, rectangle, crosses };

@@ -4238,6 +4238,31 @@ un cambio de zoom mientras faltan ambos puntos, un homónimo independiente
 y el caso de los paneles. Pasaron 933 pruebas y la carga en Node 8.16.2.
 Queda comprobar un cambio de cobertura en la MGU.
 
+#### Entrada de nombres de vía tras el primer dibujo
+
+Los nombres y escudos que llegan después del primer dibujo aparecían
+con toda su opacidad en el primer cuadro. Al situar por primera vez
+un nombre de vía de fondo, el mapa principal aplica un fundido de
+160 ms con la misma curva que usa al recolocar un rótulo. El tiempo
+de inicio se conserva si se recalculan las posiciones sin desplazar
+el rótulo a otro tramo. Los escudos repetidos de una misma referencia
+comparten el inicio. La primera composición y los nombres del guiado
+se presentan directamente.
+
+En Orriols se leyó el fondo BMW y se reprodujo la llegada de los datos
+de nombres con un primer lote de 30 líneas y un segundo con las 148
+líneas. Los tres nombres iniciales se mantuvieron a opacidad completa.
+Los cuatro nuevos pasaron de aparecer completos en el primer cuadro
+a una opacidad del 50 % a los 80 ms. A los 170 ms la imagen final
+coincidió píxel a píxel con la referencia en día y noche. El ensayo usa
+el compositor de PC y Node 8.16.2. Las capturas locales
+`entrada-rotulos-orriols-*.png` guardan 0, 80 y 170 ms de ambas versiones.
+
+Pasaron 934 pruebas. La regresión mide la opacidad de un nombre y un
+escudo, una actualización de cámara durante el fundido, la primera
+composición y la entrada inmediata del nombre de la maniobra. Queda
+comprobar la cadencia y legibilidad en la MGU.
+
 ### Coste del dibujo en panorámicas densas
 
 El perfil de V8 de Node 8.16.2 toma 5.578 muestras al generar

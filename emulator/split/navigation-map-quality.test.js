@@ -1760,6 +1760,45 @@ test('a street name fades into a distant alternative while its placement cache s
     engine.clear();
 });
 
+test('street labels and shields arriving later fade without delaying guidance or restarting on a map refresh', () => {
+    const box = { x: 0, y: 0, w: 600, h: 440 };
+    const camera = { latitude: 40, longitude: -3, zoom: 17.5, viewport: box };
+    const projection = cameraProjection(camera);
+    const line = y => [[110, y], [490, y]].map(point => geo(...projection.toWorld(point), camera.zoom));
+    const stable = { id: 'm:stable', kind: 'local', text: 'Calle conocida', points: line(60) };
+    const arriving = { id: 'm:new', kind: 'local', text: 'Calle nueva', points: line(170) };
+    const shield = { id: 'm:shield', kind: 'arterial', text: 'N-332', shield: true, points: line(265) };
+    const next = { id: 'turn', text: 'Calle del giro', points: line(385), next: true };
+    const engine = createMapLabels(), cv = new Recorder(600, 440);
+    let alpha = 1, seen;
+    cv.textWidth = text => text.length * 7;
+    cv.alpha = value => { alpha = value; };
+    cv.text = (text, x, y, size, color) => {
+        if ([day.label.muted, day.label.shieldInk, day.label.route].includes(color)) seen.set(text, alpha);
+    };
+    function frame(now, streets, roads = [], pose = camera) {
+        seen = new Map();
+        engine.drawFrame(cv, { features: [], roads, box, projection: cameraProjection(pose), camera: pose,
+            markers: [], obstacles: [], dark: false, streets, now });
+        return seen;
+    }
+    assert.equal(frame(1000, [stable]).get(stable.text), 1);
+    const streets = [stable, arriving, shield], guidance = [next];
+    const entry = frame(1040, streets, guidance);
+    assert.equal(entry.get(stable.text), 1);
+    assert.equal(entry.get(next.text), 1);
+    assert.equal(entry.has(arriving.text) || entry.has(shield.text), false);
+    assert.equal(engine.moving(1040), true);
+    const midpoint = frame(1120, streets, guidance, { ...camera, longitude: -2.99999 });
+    assert.equal(midpoint.get(arriving.text), .5);
+    assert.equal(midpoint.get(shield.text), .5);
+    const settled = frame(1201, streets, guidance);
+    assert.equal(settled.get(arriving.text), 1);
+    assert.equal(settled.get(shield.text), 1);
+    assert.equal(engine.moving(1201), false);
+    engine.clear();
+});
+
 test('BMW street labels prefer a clear position beside a shared junction and retain a short street name', t => {
     const child = new EventEmitter();
     let request;
