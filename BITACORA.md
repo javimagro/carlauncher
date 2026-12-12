@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · pines en zonas despejadas
+
+- Los pines aprovechan el borde superior donde cabe su altura y el mapa reserva un hueco adicional para monumentos de calle cuando sobran plazas. En Ciutat Vella ya aparece el Palacio del Almirante y se puede abrir su ficha en ambos temas. [Reproducción y medidas](MAP_RENDERING_QUALITY_TRACKER.md#pines-junto-al-borde-superior-y-densidad-de-monumentos).
+
 ## Mapa principal · selección de puntos según el encuadre
 
 - Los POI se priorizan desde el centro visible del mapa y el desplazamiento sobre las mismas teselas solo reordena los candidatos ya disponibles. En la reproducción de Ciutat Vella, el Palacio del Almirante pasó de quedar fuera a entrar en 15 de 16 listas, sujeto al límite de pines dibujados. [Capturas, resultados y límites](MAP_RENDERING_QUALITY_TRACKER.md#candidatos-de-poi-al-desplazar-el-mapa-principal).

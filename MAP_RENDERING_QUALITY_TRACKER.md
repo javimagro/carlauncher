@@ -7507,3 +7507,46 @@ La regresión falla con el centro de la versión anterior y pasa
 con el centro propio. También comprueba un movimiento corto,
 la ausencia de una segunda petición completa, una respuesta de
 otra ventana y un trabajador que deja de responder.
+
+### Pines junto al borde superior y densidad de monumentos
+
+En la traza de dieciséis vistas de Ciutat Vella, el Palacio del
+Almirante llegó como candidato en quince. En siete quedó fuera de
+los límites útiles, en dos lo descartó el margen superior uniforme
+de 54 píxeles y en seis ya había tres pines del mismo símbolo. Las
+dos vistas del margen adicional tenían sitio para el pin plano a
+102,9 px, con un borde de mapa a 68 px. El margen antiguo se aplicaba
+también a los símbolos que no se elevaban.
+
+El filtro usa ahora la altura del símbolo y su zona táctil. Un pin
+plano necesita 22 px por encima del anclaje, una placa de salida
+32 px y un pin elevado 52 px. La comprobación de colisiones con el
+vehículo, paneles y otros pines se aplica después. El mapa en planta
+utiliza el espacio libre sin permitir que el símbolo invada los
+controles. El caso cercano al borde pasa de no tener pin a abrir la
+ficha BMW correcta al tocar el Palacio, de día y de noche.
+
+El mapa admite un cuarto monumento BMW 21060 a escala de calle si
+queda un hueco tras colocar las demás categorías. Comparte las
+colisiones habituales y el límite de doce pines ambientales. El
+cuarto pin entra con fundido de zoom, que llega a la opacidad normal
+en 18,6 si el seguimiento no reduce el detalle. El mapa no crea una
+clasificación de relevancia patrimonial a partir del nombre.
+
+Con el mismo lector BMW, ocho encuadres por tema y carga inicial de
+POI confirmada, el Palacio pasó de 0 a 2 vistas en pantalla. El
+máximo de pines juntos pasó de 6 a 7. Las capturas son de la
+reproducción en PC. La cuarta plaza se ocupó con otros monumentos
+en cuadros donde el Palacio competía por el mismo espacio.
+
+En 256 poses reproducidas con los mismos candidatos y Node 8.16.2
+en Windows se verificó la altura de todos los pines y el máximo de
+densidad. La mediana del cálculo de colocación fue 0,78 → 0,76 ms y
+el p95 de los lotes 1,02 → 1,11 ms. No incluye rasterización, GPU ni
+presentación. Las dos regresiones reproducen el descarte previo y
+comprueban los límites del borde, la exclusión por superposición, la
+zona táctil, el fundido, la reducción en marcha y el respeto al cupo
+normal de otras categorías. Las capturas inclinadas de control de
+Ciutat Vella y Peníscola coinciden píxel a píxel. Pasaron 982 pruebas
+y la carga de los módulos cambiados con Node 8.16.2. Falta comprobar
+la legibilidad y la cadencia en la MGU.

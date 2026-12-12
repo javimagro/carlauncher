@@ -46,6 +46,12 @@ respetando los controles, el vehículo y la prioridad de los otros
 pines. El estado se libera al ocultar el mapa o cambiar de panel.
 [Comparación de recorridos](MAP_RENDERING_QUALITY_TRACKER.md#desplazamiento-lateral-de-los-pines-al-mover-el-mapa).
 
+La colocación comprueba la altura del pin plano, elevado o de
+salida de autovía contra los límites del mapa. En la vista cercana, un
+monumento adicional puede aprovechar un hueco después de colocar los
+pines de otras categorías. Los doce huecos de los pines ambientales siguen siendo
+compartidos. [Cotejo de altura y densidad](MAP_RENDERING_QUALITY_TRACKER.md#pines-junto-al-borde-superior-y-densidad-de-monumentos).
+
 El lector dedica doce registros por tesela a la categoría BMW 21010 de
 museos y salas de exposiciones. Presenta esa categoría en el filtro
 de museos. Antes de ordenar por distancia, el trabajador reúne las

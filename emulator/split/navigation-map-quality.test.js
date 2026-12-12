@@ -2891,6 +2891,67 @@ test('local POIs from a reused cell survive a full cache while the next cells ar
     assert.deepEqual(retry.incomplete, []);
 });
 
+test('map pins can use the clear upper part of the panel when their drawing fits', () => {
+    const { placedMarkers, markerHits } = require('../../native/javi-carlab/navigation-scene');
+    const { viewport } = require('../../native/javi-carlab/navigation-layout');
+    const state = { panel: 'none', camera: { zoom: 18.9 } };
+    const box = viewport(state);
+    const monument = { id: 'm:heritage', name: 'Lugar de ensayo', category: 21060, latitude: 39.475, longitude: -.374 };
+    const exit = { id: 'm:exit', name: 'Salida 8', category: 219, exitNumber: '8', latitude: 39.47, longitude: -.38 };
+    const x = box.x + box.w * .7;
+    const at = (offset, point = monument, overlays = []) =>
+        placedMarkers(state, () => [x, box.y + offset], [point], overlays);
+    assert.deepEqual(at(21), []);
+    const flat = at(34);
+    assert.equal(flat[0] && flat[0].marker.id, monument.id, 'a visible flat pin above the old cutoff is selectable');
+    assert.equal(markerHits(state, flat)[0].y, box.y + 12);
+    const panel = { x: x - 30, y: box.y - 20, w: 60, h: 48 };
+    assert.deepEqual(at(34, monument, [panel]), [], 'a pin intersecting the overlay stays hidden');
+
+    state.camera.perspective = true;
+    assert.deepEqual(at(34), [], 'a raised pin would be clipped in the same position');
+    const lifted = at(52);
+    assert.equal(lifted[0] && lifted[0].lifted, true);
+    assert.equal(markerHits(state, lifted)[0].y, box.y);
+    assert.deepEqual(at(31, exit), []);
+    const sign = at(32, exit);
+    assert.equal(sign[0] && sign[0].marker.id, exit.id, 'the exit only needs the height of its plate');
+    assert.equal(markerHits(state, sign)[0].y, box.y);
+});
+
+test('close street views use an unused pin slot for a monument after other categories', () => {
+    const { placedMarkers, markerHits } = require('../../native/javi-carlab/navigation-scene');
+    const state = { panel: 'none', follow: true, camera: { zoom: 17.9 } };
+    const point = (id, category, x, y = 185) => ({ id, name: id, category, latitude: .01, longitude: 0, x, y });
+    const main = [point('m:1', 21060, 170), point('m:2', 21060, 290), point('m:3', 21060, 410)];
+    const extra = point('m:4', 21060, 530), spare = point('m:5', 21060, 650);
+    const airport = point('m:airport', 14010, 850);
+    const group = main.concat(extra, spare, airport);
+    const place = (points = group) => placedMarkers(state, p => [p.x, p.y], points, []);
+    const ids = result => result.map(pin => pin.marker.id);
+    const ordinary = main.concat(airport).map(p => p.id);
+    assert.deepEqual(ids(place()), ordinary);
+    state.camera.zoom = 18.32;
+    const fading = place();
+    assert.deepEqual(ids(fading), ordinary.concat(extra.id));
+    assert.ok(fading.at(-1).marker.opacity < .35);
+    assert.ok(!markerHits(state, fading).some(hit => hit.marker.id === extra.id));
+
+    state.camera.zoom = 18.9;
+    assert.deepEqual(ids(place()), ordinary.concat(extra.id), 'the additional pin never precedes a different type');
+    const covered = { x: 510, y: 145, w: 40, h: 95 };
+    const valid = placedMarkers(state, p => [p.x, p.y], group, [covered]);
+    assert.deepEqual(ids(valid), ordinary.concat(spare.id), 'an obstructed candidate cannot use the slot');
+
+    const busy = group.concat([13000, 11030, 14030, 15030, 15060, 16020, 20020, 20050].map((category, i) =>
+        point('m:s' + i, category, 170 + i * 105, 320)));
+    const full = place(busy);
+    assert.equal(full.length, 12);
+    assert.ok(!ids(full).includes(extra.id));
+    state.drivingDetailReduction = 1;
+    assert.deepEqual(ids(place()), ordinary, 'driving detail reduction still applies at close zoom');
+});
+
 test('named sites keep their ground position when their icon must clear a charger', () => {
     const { placedMarkers } = require('../../native/javi-carlab/navigation-scene');
     const state = { panel: 'none', camera: { zoom: 16.4 } };

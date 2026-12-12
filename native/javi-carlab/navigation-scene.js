@@ -3,7 +3,7 @@
 const layout = require('./navigation-layout');
 const { navigationMarkerScale } = require('./navigation-vehicle-marker');
 const { fit, cameraProjection } = require('./navigation-map');
-const { localPoiStyle, localPoiFilter, poiVisible, mapPoiQueryZoom, poiZoomFade } = require('./map-style');
+const { localPoiStyle, localPoiFilter, poiVisible, mapPoiQueryZoom, poiZoomFade, landmarkDetailZoom } = require('./map-style');
 const { distance } = require('./navigation-model');
 const valid = (p) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
 const poiKinds = { charger: 'charge', parking: 'parking', fuel: 'fuel', poi: 'poi' };
@@ -13,7 +13,8 @@ const siteShiftLimit = 52, siteShiftPerMs = .18;
 const siteOffsets = [-32, 32, -siteShiftLimit, siteShiftLimit];
 const offsetSiteGlyphs = new Set(['shopping', 'amusement-park', 'harbor', 'library', 'culture', 'industry', 'service-area', 'rest-area']);
 const pinHalfWidth = 22, pinSpacingX = 43, pinSpacingY = 54;
-const motorwayExitHeight = 32;
+const maxAmbientMarkers = 12, maxMarkersPerGlyph = 3;
+const motorwayExitHeight = 32, liftedPinTop = 52;
 const accessZoom = { parking: 17.8, airport: 17.5, hospital: 17.5, shopping: 17.8 };
 const accessLabels = { parking: 'Acceso al aparcamiento', airport: 'Acceso al aeropuerto', hospital: 'Acceso al centro sanitario',
     shopping: 'Acceso al recinto comercial' };
@@ -193,7 +194,7 @@ function localMarker(result, style = localPoiStyle(result)) {
     result.facilityParent ? { categoryLabel: accessLabels[style.glyph] } : undefined);
 }
 function markerTop(marker, lifted) {
-    return lifted ? 52 : marker.glyph === 'motorway-exit' ? motorwayExitHeight : 22;
+    return lifted ? liftedPinTop : marker.glyph === 'motorway-exit' ? motorwayExitHeight : pinHalfWidth;
 }
 function canShift(marker) { return marker.ambient && (marker.guidedExit || offsetSiteGlyphs.has(marker.glyph)); }
 
@@ -251,7 +252,13 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s), m
     // Let each site's primary point take its place first. An alternate point
     // can represent it when the primary point is outside or covered.
     const ordered = alternatives.length ? candidates.filter(marker => !alternate(marker)).concat(alternatives) : candidates;
-    for (let marker of ordered) {
+    const additionalOpacity = s.panel === 'none' && s.camera ?
+        poiOpacity(s.camera.zoom, landmarkDetailZoom, detailReduction(s)) : 0;
+    const additionalLandmarks = [];
+    // Reuse a free slot after the ordinary candidates, preserving their priority.
+    for (let i = 0; i < ordered.length + additionalLandmarks.length; i++) {
+        const firstPass = i < ordered.length;
+        let marker = firstPass ? ordered[i] : additionalLandmarks[i - ordered.length];
         if (marker.outdoorSite && visibleSites.has(marker.outdoorSite)) continue;
         if (marker.facilityParent && visibleSites.has(marker.facilityParent)) {
             const opacity = poiOpacity(s.camera.zoom, accessZoom[marker.glyph], detailReduction(s));
@@ -263,17 +270,27 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s), m
         if (!point) continue;
         const [anchorX, y] = point;
         const inside = x => x >= box.x + pinHalfWidth && x <= box.x + box.w - pinHalfWidth;
-        if (!inside(anchorX) || y < box.y + pinHalfWidth || y > box.y + box.h - pinHalfWidth) continue;
-        let x = anchorX;
         const exit = marker.glyph === 'motorway-exit';
-        const lifted = !exit && s.camera.perspective && (marker.ambient || ['charge', 'parking'].includes(marker.kind)) && y >= box.y + 52;
+        const lifted = !exit && s.camera.perspective && (marker.ambient ||
+            y >= box.y + liftedPinTop && (marker.kind === 'charge' || marker.kind === 'parking'));
         const top = markerTop(marker, lifted);
+        if (!inside(anchorX) || y < box.y + top || y > box.y + box.h - pinHalfWidth) continue;
+        let x = anchorX;
         const covered = x => overlays.some(o => x + pinHalfWidth > o.x && x - pinHalfWidth < o.x + o.w &&
             y + pinHalfWidth > o.y && y - top < o.y + o.h);
         const glyphKey = marker.secondaryAccess ? marker.glyph + '-access' : marker.glyph;
         const glyphCount = perGlyph.get(glyphKey) || 0;
         if (marker.ambient) {
-            if (ambient >= 12 || marker.category && glyphCount >= 3 || y < box.y + 54) continue;
+            if (ambient >= maxAmbientMarkers) continue;
+            if (marker.category && glyphCount >= maxMarkersPerGlyph) {
+                if (!additionalOpacity || marker.category !== 21060 || marker.glyph !== 'landmark' ||
+                    glyphCount !== maxMarkersPerGlyph) continue;
+                if (firstPass) {
+                    additionalLandmarks.push(marker);
+                    continue;
+                }
+                marker = Object.assign({}, marker, { opacity: Math.min(marker.opacity, additionalOpacity) });
+            }
             if (exit && marker.exitNumber && numberedExits.has(marker.name)) continue;
             const clear = x => inside(x) && !covered(x) &&
                 !(vehicle && Math.abs(x - vehicle[0]) < 20 + 20 * markerScale && Math.abs(y - vehicle[1]) < 32 + 20 * markerScale) &&
