@@ -31,11 +31,21 @@ function createRoadAlerts(options, changed) {
         if (alarm) changed();
         alarm = candidate = null; confirmedAt = deferred = undefined; overspeed = false; cueErrors = repeat = 0;
     }
-    function suspend() {
+    function suspend(keepApproach) {
         clearTimeout(waiting); waiting = null;
         const old = worker; worker = null;
         if (old) old.kill();
-        course.reset(); clear();
+        course.reset();
+        if (keepApproach && candidate) {
+            // Retain the original deadline, but require a new detection to
+            // show the alert or play it after the native overlay closes.
+            deferCue(clock(), !!cue);
+            stopSound();
+            if (alarm) changed();
+            alarm = null;
+            confirmedAt = undefined;
+            overspeed = false;
+        } else clear();
         lastFix = lastSent = lastRoute = latestFix = undefined;
     }
     function fail(peer) {
@@ -97,7 +107,7 @@ function createRoadAlerts(options, changed) {
         if (speeding && !overspeed) repeat = 0;
         overspeed = speeding;
         if (quiet) deferCue(now, false);
-        const recent = now - since < 5500 || (deferred !== undefined && now < deferred);
+        const recent = deferred === undefined ? now - since < 5500 : now < deferred;
         // The last confirmed radar can stay visible while the detector checks a new fix.
         if (confirmedAt === fixAt && !quiet && !cue && cueErrors < 2 && now >= repeat &&
             (speeding || warned !== alarm.id && recent)) {

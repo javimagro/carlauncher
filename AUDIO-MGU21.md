@@ -21,6 +21,8 @@ La TV conserva el vídeo mientras el mezclador descarta su PCM durante el silenc
 
 Si la pantalla del teléfono oculta el launcher, TDT guarda el canal en directo que estaba reproduciendo y lo sintoniza de nuevo cuando termina la llamada y el renderer confirma la vuelta a la capa. La llamada también puede confirmarse después de que el renderer haya ocultado la capa. Salir del launcher desde la pantalla del teléfono, volver de una superposición sin llamada o seleccionar otra fuente cancela esa recuperación.
 
+Al cubrirse temporalmente la capa, el detector de radar cierra su auxiliar y mantiene el plazo original del aviso pendiente. Cuando vuelve el mapa, una nueva posición y un nuevo resultado del detector deben confirmar el mismo radar antes de reproducir el gong. Si se ha agotado el plazo del aviso, el panel visual puede seguir apareciendo. Salir del launcher o pasar a Android Auto descarta el aviso pendiente.
+
 ## Señales y transporte
 
 - `ConnectivityAggregator.aggregatedCallState` (45131 v1, instancia 1) aporta el estado agregado del teléfono. La superposición de llamada ya identificada por el motor sirve como señal adicional. Tras confirmar una llamada, el motor mantiene el silencio de las fuentes y el micrófono cerrado durante un fallo de lectura o una desconexión del OAP. Restablece el audio cuando BMW confirma que la llamada ha terminado. Si un ciclo de lectura supera los tres segundos, se cierra el proxy y se reintenta dos segundos después del cierre. Se mantiene un ciclo de lectura pendiente por proxy y se descartan sus mensajes al retirarlo. Al cerrar el observador se retira el proxy aunque esté pendiente la respuesta de la baja de la suscripción.

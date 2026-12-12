@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Gong de radar tras la pantalla del teléfono
+
+- Al cubrirse la capa de BMWLauncher, el detector de radar borraba el plazo del gong pendiente. Tras volver a la capa, el gong interrumpido podía perderse o adquirir una ventana nueva para el mismo radar.
+- Una superposición temporal conserva la aproximación y su plazo. Se libera el proceso detector y se retira el sonido. Al volver, el gong requiere que una posición nueva confirme el mismo radar dentro del plazo anterior. La prueba simula dos superposiciones, conserva el aviso visual tras agotar el plazo y retira el aviso al pasar el radar. Falta validar la secuencia completa en el i4.
+
 ## 2026-12-12 · Pantalla del teléfono antes del aviso de llamada
 
 - Al recibir primero el aviso de capa cubierta del renderer, el Motor cerraba TDT y borraba el canal. La prueba invierte el orden de las señales y reproduce que la sintonización queda perdida al volver de la llamada.

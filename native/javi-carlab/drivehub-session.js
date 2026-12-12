@@ -188,8 +188,8 @@ module.exports = function createSession(gpu, options) {
         radio.resumePlayback(reconnect);
     }
 
-    function suspendRoadAlerts() {
-        roadAlerts.suspend();
+    function suspendRoadAlerts(keepApproach) {
+        roadAlerts.suspend(keepApproach);
         data.roadAlert = null;
         data.radarMotion.reset();
     }
@@ -412,7 +412,8 @@ module.exports = function createSession(gpu, options) {
             if (!cockpitInCall) releaseCockpitFocus();
         }
         data.toast = pendingPanel = nextToast = undefined;
-        suspendRoadAlerts();
+        const call = cockpitInCall || (shown && nativeCall);
+        suspendRoadAlerts(call || reason === 'renderer-covered');
         data.menuMotion.reset();
         confirmedOnScreen = false;
         hideAudio();
@@ -424,7 +425,6 @@ module.exports = function createSession(gpu, options) {
         reportScreen(reason);
         panel.resetInput();
         radio.update(Date.now(), false);
-        const call = cockpitInCall || (shown && nativeCall);
         // The renderer can see the new native layer before Hmi8 or the OAP reports a call.
         if (call || reason === 'renderer-covered') tdt.pauseForCall(call);
         else tdt.back();
@@ -473,7 +473,7 @@ module.exports = function createSession(gpu, options) {
         }, 850);
         onScreen = confirmedOnScreen = false;
         hideAudio();
-        suspendRoadAlerts();
+        suspendRoadAlerts(true);
         data.menuMotion.reset();
         mapGesture = null;
         aa.update(false, data.diagnostics, true);
