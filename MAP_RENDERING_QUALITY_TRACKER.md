@@ -458,8 +458,25 @@ queda abierto al cortar la captura tienen recuentos distintos. Los picos coincid
 se contrastan por sus ventanas de reloj. No se asigna un número de secuencia nativo
 a una llamada del cliente ni se interpreta un cuadro sin callback como pantallazo negro.
 La duración del dibujo del renderer combina trabajo del proceso y entrega al compositor.
-El uso de GPU y memoria, la comparación de versiones y la validación visual requieren
-una sesión real separada.
+
+En la misma ventana se puede tomar una muestra por segundo de CPU y memoria
+residente del launcher y del Renderer. Si se ha identificado el PID del auxiliar
+NDS de esa vista, se puede añadir como tercer proceso. El capturador se ejecuta
+aparte con Node 8.16.2 e indica el intervalo monotónico de cada observación.
+Una toma se acota a entre 2 y 180 segundos.
+
+```sh
+node Medir-RecursosMapa.js 45 "$BMW_PID" "$RENDERER_PID" > mapa-recursos.json
+```
+
+Los PID se toman de los procesos efectivos de la sesión. La CPU se expresa como
+porcentaje de la capacidad total de la unidad durante la toma. El RSS máximo es
+el mayor valor muestreado. Una ausencia o la reutilización del mismo PID corta
+la serie de CPU. El registro contiene contadores y marcas de tiempo, sin nombres
+de proceso ni argumentos. Al comparar dos versiones, repetir el escenario y
+conservar solo la ventana que coincide con las trazas de fotogramas. Las cifras
+abarcan procesos completos. La GPU, las diferencias entre versiones en el i4 y
+la presentación visible siguen pendientes de una sesión real.
 
 En un replay de siete segundos en Windows con Node 8.16.2, la sesión central y el
 lector NDS local produjeron 108 cuadros en siete lotes y 5.495.848 bytes de órdenes.

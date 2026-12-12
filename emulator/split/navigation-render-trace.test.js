@@ -7,6 +7,56 @@ const createSession = require('../../native/javi-carlab/drivehub-session');
 const { createNavigationRenderTrace } = require('../../native/javi-carlab/navigation-render-trace');
 const { layout } = require('../../native/javi-carlab/aa-view');
 const { application, renderer } = require('../../tools/Medir-FotogramasMapa');
+const { sample, summary } = require('../../tools/Medir-RecursosMapa');
+
+const resourceTargets = [{ role: 'BMWLauncher', pid: 23 }, { role: 'Renderer', pid: 24 }];
+
+function resourceReader({ user, system, start, rss, replaced, vanished }) {
+    let statReads = 0;
+    return file => {
+        if (file === '/proc/stat') return 'cpu 101 2 3 400 5 6 7 8 1 4\ncpu0 10 2 3 4 5 6 7 8\n';
+        if (file.startsWith('/proc/24/') || vanished && file.endsWith('/status'))
+            throw Object.assign(Error('Missing'), { code: 'ENOENT' });
+        if (file.endsWith('/status')) return `Name:\tfixture\nVmRSS:\t${rss} kB\n`;
+        const fields = Array(30).fill(0);
+        fields[0] = 'S'; fields[11] = user; fields[12] = system;
+        fields[19] = ++statReads === 2 && replaced ? start + 1 : start;
+        return '23 (worker with ) in name) ' + fields.join(' ');
+    };
+}
+
+test('resource samples exclude guest ticks, omit names and reject PID reuse during a read', () => {
+    const data = { user: 25, system: 7, start: 1234, rss: 4096 };
+    const now = (() => { let time = 10; return () => time++; })();
+    assert.deepEqual(sample(resourceTargets, resourceReader(data), now), {
+        startUs: 10, endUs: 11, total: 532,
+        processes: [{ start: 1234, ticks: 32, rssKiB: 4096 }, null]
+    });
+    assert.deepEqual(sample(resourceTargets, resourceReader({ ...data, replaced: true }), now).processes, [null, null]);
+    assert.deepEqual(sample(resourceTargets, resourceReader({ ...data, vanished: true }), now).processes, [null, null]);
+});
+
+test('resource summary keeps CPU and RSS separate across missing observations and a restarted PID', () => {
+    const value = (start, ticks, rssKiB) => ({ start, ticks, rssKiB });
+    const samples = [
+        { total: 1000, processes: [value(100, 54, 1000), null] },
+        { total: 1100, processes: [value(100, 64, 1300), null] },
+        { total: 1220, processes: [null, null] },
+        { total: 1300, processes: [value(100, 95, 1100), null] },
+        { total: 1400, processes: [value(200, 21, null), null] },
+        { total: 1500, processes: [value(200, 44, 500), null] },
+        { total: 1600, processes: [value(200, 245, 520), null] }
+    ];
+    const [launcher, native] = summary(resourceTargets, samples);
+    assert.equal(launcher.unavailable, 1);
+    assert.deepEqual(launcher.instances, [
+        { start: 100, samples: 3, cpuIntervals: 1, cpuPercentSystem: 10,
+            firstRssKiB: 1000, lastRssKiB: 1100, peakRssKiB: 1300 },
+        { start: 200, samples: 3, cpuIntervals: 1, cpuPercentSystem: 23,
+            firstRssKiB: 500, lastRssKiB: 520, peakRssKiB: 520 }
+    ]);
+    assert.deepEqual(native, { role: 'Renderer', pid: 24, unavailable: 7, instances: [] });
+});
 
 test('BMW map instrumentation measures drawing separately and flushes before the view is hidden', async t => {
     t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · captura de CPU y memoria junto a los fotogramas
+
+- `Medir-RecursosMapa.js` complementa la traza de fotogramas con CPU y RSS por PID. Los ensayos con datos de `/proc` simulados comprobaron los denominadores, la pérdida de un proceso y la reutilización de PID. El comando de captura se ejecutó con Node 8.16.2. Queda usarlo en la MGU junto a la traza gráfica. [Procedimiento](MAP_RENDERING_QUALITY_TRACKER.md#medición-del-mapa-central-en-la-unidad).
+
 ## Mapa principal · reutilización del fondo al actualizar Routing
 
 - La llegada de calles de Routing invalidaba también el fondo ya dibujado. Con la misma cámara, el navegador reutiliza el terreno y actualiza las vías. Las órdenes coinciden en 160 comparaciones con paquetes BMW de Ciutat Vella y la V-30. Pasaron 957 pruebas. [Reproducción y recuentos](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-del-fondo-cuando-llega-routing).
