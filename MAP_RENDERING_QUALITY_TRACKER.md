@@ -8073,3 +8073,31 @@ escudo de carretera. La regresión usa registros de varias categorías
 para comprobar la opacidad, la zona de toque y el filtro de ferris.
 Pasaron las 197 pruebas del mapa principal y la carga del estilo
 con Node 8.16.2. Queda comprobar la presentación en la MGU.
+
+### Huellas pequeñas en perspectiva
+
+Al repetir el encuadre 19,2 de Ciutat Vella con un catálogo que
+contiene `LME19EI9.NDS`, el lector entregó seis registros de modelos
+en la vista en planta. El catálogo anterior contenía `NHE19EI9.NDS`
+con huellas BMD y carecía del miembro de modelos. Las huellas se
+siguen dibujando como superficies y los modelos usan la altura BMW.
+
+En la vista inclinada de València a zoom 16,95, 598 de 3.718 tiras
+de huellas potencialmente visibles ocupaban menos de 9 píxeles
+cuadrados. El dibujante mide el área de cada tira ya proyectada.
+A esa escala, oculta las tiras de hasta 9 píxeles cuadrados y aplica
+un fundido hasta 36. Las demás conservan su opacidad. El efecto se
+reduce progresivamente de zoom 17,7 a 18,2. Las caras que cruzan el
+plano cercano conservan el recorte de detalle. La planta conserva
+la representación que usa para las huellas cercanas.
+
+Se alternaron 80 poses por variante con una única selección de
+cartografía BMW por escena. Se mantuvieron cámara, capas, tamaño
+y reloj de presentación. En perspectiva a 16,95, la mediana de
+palabras por cuadro pasó de 233.380 a 212.557. El p95 de preparación
+en esa pasada de PC fue de 16,70 a 12,54 ms. El máximo varió entre
+23,55 y 38,61 ms, por lo que queda medir la cadencia en la MGU.
+La vista nocturna cercana y la vista en planta de control coincidieron
+píxel a píxel y conservaron el mismo recuento de palabras. La
+regresión cubre los tres tamaños de huella, la vista cercana y la
+planta. Las capturas tienen 1.042 × 468 píxeles lógicos.

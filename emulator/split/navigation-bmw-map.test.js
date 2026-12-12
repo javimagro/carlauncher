@@ -1111,6 +1111,40 @@ test('close BMW views draw native building footprints under the roads in both th
     assert.ok(!cv.words().includes(pack(styles.day.terrain.landmarkFootprint)));
 });
 
+test('tiny BMW footprints fade by projected area in perspective while larger buildings stay opaque', t => {
+    const child = worker(), tiles = createBmwMap(() => {}, () => child);
+    t.after(() => tiles.close());
+    const camera = { ...location, zoom: 17.4, bearing: 0, perspective: true, pitch: 60, viewport: map };
+    tiles.update(camera, true, 1000);
+    const { seq, keys } = child.requests[0];
+    const project = cameraProjection(camera);
+    function footprint(kind, x, size) {
+        const points = [[x, 355], [x + size, 355], [x, 355 + size]];
+        return [kind, ...points.flatMap(point => {
+            const { latitude, longitude } = geo(...project.toWorld(point), camera.zoom);
+            return [Math.round(latitude * 1e6), Math.round(longitude * 1e6)];
+        })];
+    }
+    const ground = ['urban', 40408000, -3702500, 40408000, -3697500, 40412000, -3702500];
+    const meshes = [ground, footprint('buildingFootprint', 540, 2),
+        footprint('commercialFootprint', 580, 6), footprint('landmarkFootprint', 620, 10)];
+    child.emit('message', { seq, version: 'test', tiles: [[keys[0], [], meshes]] });
+    const cv = new Recorder(1960, 520), colors = styles.day.terrain;
+    const painted = kind => Array.from(cv.words()).filter(word => word >>> 8 === pack(colors[kind]) >>> 8);
+    tiles.draw(cv, false);
+    assert.deepEqual(painted('buildingFootprint'), []);
+    const shop = painted('commercialFootprint');
+    assert.ok(shop.length && shop.every(ink => (ink & 255) > 0 && (ink & 255) < 255));
+    assert.deepEqual(painted('landmarkFootprint'), Array(3).fill(pack(colors.landmarkFootprint)));
+
+    for (const detailCamera of [{ ...camera, zoom: 18.4 }, { ...camera, perspective: false, pitch: 0 }]) {
+        tiles.update(detailCamera, true, 1100);
+        tiles.draw(cv.reset(), false);
+        for (const kind of ['buildingFootprint', 'commercialFootprint', 'landmarkFootprint'])
+            assert.deepEqual(painted(kind), Array(3).fill(pack(colors[kind])));
+    }
+});
+
 test('active route traffic reaches the ETA card only for the matching route and a valid delay', t => {
     const ui = createNavigationUI({}, () => {}), model = createNavigation(), cv = new Recorder(1960, 520), labels = [];
     t.after(() => ui.close());

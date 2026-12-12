@@ -24,6 +24,7 @@ const regionalZoomMargin = .18;
 const maximumZoom = 19.2;
 const buildingZoom = 16.25;
 const buildingFadeSpan = .55;
+const footprintMinArea = 9, footprintFullArea = 36;
 const modelFadeMs = 240;
 const streetNameReadZoom = streetLabels.highway.min - labelZoomBand;
 const roadNumberReadZoom = streetLabels.highway.shieldMin - labelZoomBand;
@@ -74,7 +75,18 @@ function orderedTerrain(terrain) {
     return ordered;
 }
 
-function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch) {
+function footprintInk(points, color, minimum, full) {
+    let twiceArea = 0;
+    for (let i = 2; i < points.length; i++) {
+        const a = points[i - 2], b = points[i - 1], c = points[i];
+        twiceArea += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]));
+        if (twiceArea >= 2 * full) return color;
+    }
+    const opacity = smoothFade((twiceArea / 2 - minimum) / (full - minimum));
+    return (color & 0xffffff00) | Math.round((color & 255) * opacity);
+}
+
+function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, perspective, scratch) {
     let visible = false;
     const { groundWorld, near } = projection;
     const left = area.x, right = area.x + area.w, top = area.y, bottom = area.y + area.h;
@@ -191,6 +203,8 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
     }
     if (zoom <= buildingZoom) return visible;
     const screen = [], ground = [0, 0], opacity = Math.min(1, (zoom - buildingZoom) / buildingFadeSpan);
+    const reduction = perspective ? smoothFade((streetZoom - zoom) / .5) : 0;
+    const minimum = footprintMinArea * reduction, full = footprintFullArea * reduction;
     // The projected coordinates can only be reused within this camera frame.
     const frame = {};
     const behind = 16;
@@ -219,7 +233,10 @@ function drawMapTerrain(cv, projection, tiles, vegetation, colors, zoom, scratch
             if (i !== points.length) strip(points, color, true);
             else if (!outside) {
                 screen.length = points.length;
-                cv.triangleStrip(screen, color, area);
+                // Tiny distant strips add noise in the tilted view. Keep the
+                // original silhouette and fade its fill as the whole strip shrinks.
+                const ink = reduction ? footprintInk(screen, color, minimum, full) : color;
+                if (ink & 255) cv.triangleStrip(screen, ink, area);
             }
         }
     }
@@ -468,7 +485,7 @@ function createBmwMap(invalidate, start) {
                     groundRecording.fillRect(area.x, area.y, area.w, area.h,
                         overview ? colors.overviewBackground : colors.terrain.land);
                     const terrain = drawMapTerrain(groundRecording, boundedProjection, groundTiles, vegetation(groundTiles),
-                        colors.terrain, zoom, terrainScratch);
+                        colors.terrain, zoom, camera.perspective, terrainScratch);
                     if (camera.perspective) drawMapRelief(groundRecording, area, projection, source.relief(), colors.relief);
                     if (showModels && !camera.perspective) recordModels(groundRecording, colors.buildings, true, modelFrame);
                     const streamStyle = watercourseStyle(zoom, colors);

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · detalle de edificios en perspectiva
+
+- El mapa suaviza las huellas BMW que se proyectan muy pequeñas al inclinar la cámara. En la vista media de València bajaron un 8,9 % las palabras de dibujo. En vista cercana nocturna y en planta se obtuvo la misma imagen antes y después. [Capturas, medición y límites](MAP_RENDERING_QUALITY_TRACKER.md#huellas-pequeñas-en-perspectiva).
+
 ## Mapa principal · capturas con capas completas
 
 - El capturador admite capas requeridas por escena y el informe exige sus recuentos en las dos revisiones. En Dénia, al retener los POI del auxiliar real, la herramienta anterior guardaba el mapa sin ellos. El nuevo ensayo espera la capa y distingue su ausencia de un fallo de cobertura. [Escenas, comandos y límites](MAP_RENDERING_QUALITY_TRACKER.md#espera-de-capas-por-escena).
