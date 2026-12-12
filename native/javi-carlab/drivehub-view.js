@@ -368,30 +368,30 @@ function forecastRow(cv, art, left, top, width, entries, daily) {
     const column = width / 3;
     entries.forEach((entry, index) => {
         const at = left + (index + 0.5) * column;
-        fit(cv, daily ? entry.label + ' ' + entry.date : entry.time, at, top + 61, 21, column - 8, primary, centered);
-        conditionIcon(cv, art, at, top + 108, 76, entry.icon, entry.kind);
+        fit(cv, daily ? entry.label + ' ' + entry.date : entry.time, at, top + 61, 19, column - 16, primary, centered);
+        conditionIcon(cv, art, at, top + 108, 68, entry.icon, entry.kind);
         const value = daily ? temperature(entry.high) + ' / ' + temperature(entry.low) :
             temperature(entry.temp) + ' · ' + number(entry.probability) + '%';
-        const size = Math.min(22, 22 * (column - 8) / cv.textWidth(value, 22, centered));
-        cv.text(value, at, top + 170, size, primary, centered);
+        const size = Math.min(20, 20 * (column - 16) / cv.textWidth(value, 20, centered));
+        cv.text(value, at, top + 166, size, primary, centered);
     });
 }
 
 function weatherSummary(cv, x, y, w, h, data, art, state, now) {
-    const iconCenter = x + 112, details = x + 262;
-    const detailsWidth = x + w - 24 - details;
+    const iconCenter = x + 99, temperatureCenter = x + 235, details = x + 312;
+    const detailsWidth = x + w - 18 - details;
     function value(label, left, baseline, size, width, ink = primary, opts) {
         cv.text(label, left, y + baseline, Math.min(size, size * width / cv.textWidth(label, size, opts)), ink, opts);
     }
-    conditionIcon(cv, art, iconCenter, y + 112, 160, data.cockpitIcon, data.kind);
-    value('Sensación ' + temperature(data.feels), iconCenter, 216, 18, 194, primary, centered);
-    value('Máx. ' + temperature(data.high) + ' · Mín. ' + temperature(data.low), iconCenter, 239, 17, 194, secondary, centered);
+    conditionIcon(cv, art, iconCenter, y + 108, 128, data.cockpitIcon, data.kind);
+    value('Sensación ' + temperature(data.feels), iconCenter, 198, 18, 174, primary, centered);
+    value('Máx. ' + temperature(data.high) + ' · Mín. ' + temperature(data.low), iconCenter, 220, 17, 174, secondary, centered);
 
-    value(temperature(data.temp), details, 92, 46, detailsWidth);
-    cv.text('Precipitación', details, y + 125, 18, secondary);
-    value(number(data.probability) + '% · ' + number(data.rain, 1) + ' mm', details, 153, 25, detailsWidth);
-    cv.text('Viento', details, y + 186, 18, secondary);
-    value(number(data.wind) + ' km/h · ' + number(data.direction) + '°', details, 214, 25, detailsWidth);
+    value(temperature(data.temp), temperatureCenter, 126, 52, 118, primary, centered);
+    cv.text('Precipitación', details, y + 80, 18, secondary);
+    value(number(data.probability) + '% · ' + number(data.rain, 1) + ' mm', details, 107, 23, detailsWidth);
+    cv.text('Viento', details, y + 141, 18, secondary);
+    value(number(data.wind) + ' km/h · ' + number(data.direction) + '°', details, 168, 23, detailsWidth);
     const solarRight = x + weatherForecast.x + weatherForecast.w;
     sunTime(cv, solarRight - 174, y + h - 25, data.sunrise, true);
     sunTime(cv, solarRight, y + h - 25, data.sunset, false);
