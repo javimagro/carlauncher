@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · reintentos entre miembros BMW
+
+- Al fallar un miembro regional, la lectura de la tesela volvía a consultar los miembros que ya habían respondido. El mapa principal conserva esas respuestas con el presupuesto existente y reintenta solo la parte pendiente. En 24 consultas de nueve teselas junto a Dénia, con E19 real y un segundo miembro ausente en el catálogo de ensayo, E19 pasó de 24 lecturas a una y la geometría devuelta coincidió. El p95 de los reintentos bajó de 68,31 a 33,71 ms en el PC con Node 8.16.2. Pasaron 944 pruebas. El cuadro mantiene su flujo. Queda medirlo en la MGU. [Ensayo y cobertura](MAP_RENDERING_QUALITY_TRACKER.md#reintento-selectivo-de-teselas-entre-miembros).
+
 ## Mapa principal · índice cartográfico europeo
 
 - El lector limitaba el catálogo a 8.192 entradas. El mapa principal carga el índice completo por nivel en el auxiliar. Una muestra reconstruida con 87.248 entradas BMW recuperó las regiones de Roma, Praga y Varsovia y conservó las coberturas de control. El cuadro conserva la lectura anterior. Pasaron 944 pruebas, la carga con Node 8.16.2 y la ejecución del lector Linux en QEMU. El catálogo identifica el miembro de detalle de Madrid, Pedrezuela, Colmenar Viejo y la A-1, que sigue incompleto en el PC. [Datos, mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#índice-europeo-del-mapa-principal).

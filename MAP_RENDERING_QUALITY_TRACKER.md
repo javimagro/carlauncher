@@ -5892,3 +5892,45 @@ sus once fragmentos verificados en las copias disponibles y ambos
 siguen siendo insuficientes para extraer las teselas de esas zonas.
 La validación visual requiere el miembro íntegro o capturas equivalentes
 del i4.
+
+
+### Reintento selectivo de teselas entre miembros
+
+El catálogo contiene un campo binario cuyo tamaño coincide con un
+bit por celda y relleno a cero en las 87.248 filas verificadas. Se
+cotejaron ocho recorridos de esos bits con los identificadores reales
+de E19. Al nivel 13, 1.953 de las 9.389 teselas BMD del miembro
+quedaron fuera de los rectángulos E19 recuperados del prefijo, y cada
+interpretación de bits dejó más teselas fuera. El prefijo del catálogo
+es parcial. Falta acreditar el significado de cada bit y su relación
+con BMD. Se conserva la lectura por rectángulos y nivel padre.
+
+Con una lectura interrumpida o una tesela dañada, el lector principal
+marcaba pendiente la tesela entera y descartaba las respuestas válidas
+de otros miembros. La caché conserva ahora los miembros confirmados,
+incluido el resultado vacío cuando el proceso termina correctamente.
+Comparte los topes de 112 teselas y 95.000 vértices con las entradas
+completas. La tesela combinada sigue incompleta hasta resolver todos
+sus miembros. El cuadro conserva su lector.
+
+La regresión con terreno válido en un miembro y un bloque malformado
+en otro falló con la referencia y pasó con la corrección. Se repitió
+la misma ventana de nueve teselas BMD de nivel 13 cerca de Dénia
+24 veces, con el proceso nativo del PC, E19 real y un catálogo con un
+segundo miembro deliberadamente ausente. La respuesta geométrica fue
+idéntica en cada repetición. Medición de los 23 reintentos calientes
+con Node 8.16.2, fuera de la MGU.
+
+| Métrica | Referencia 5ca5edb | Reintento selectivo |
+| --- | ---: | ---: |
+| Procesos lectores para E19, incluida la primera consulta | 24 | 1 |
+| Procesos lectores para el miembro no disponible | 24 | 24 |
+| Bytes BMD enviados por E19 | 353.280 | 14.720 |
+| Mediana | 64,65 ms | 31,71 ms |
+| p95 | 68,31 ms | 33,71 ms |
+
+Las capturas de El Saler de día y de noche y de Oliva Nova coinciden
+píxel a píxel al repetir el mismo catálogo con sus archivos presentes.
+Pasaron las 944 pruebas del emulador y la comprobación de sintaxis,
+carga y ejecución con Node 8.16.2. Queda registrar esta situación con
+dos miembros activos de la cartografía completa del i4.

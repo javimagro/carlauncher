@@ -77,8 +77,10 @@ function memberRequests(keys, index, useParentIndex) {
         }
         for (const file of matches) {
             if (!files.has(file)) files.set(file, new Set());
-            files.get(file).add(key);
-            associated.set(key, true);
+            const requested = files.get(file);
+            if (requested.has(key)) continue;
+            requested.add(key);
+            associated.set(key, (associated.get(key) || 0) + 1);
         }
     }
     return { files, associated };
@@ -118,6 +120,11 @@ function readTileReply(buffer, requested, landCover, viewRoads, member, interrup
         at += size;
     }
     return results;
+}
+
+function mergeTiles(left, right) {
+    if (!left || !right) return left || right;
+    return { roads: left.roads.concat(right.roads), terrain: left.terrain.concat(right.terrain) };
 }
 
 function ancestors(keys) {
@@ -203,9 +210,16 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         }
         return { geometry, incomplete };
     }
-    function remember(key, tile) {
-        const vertices = tile.roads.concat(tile.terrain).reduce((sum, feature) => sum + feature.points.length, 0);
-        cache.set(key, { tile, vertices });
+    function remember(key, tile, members) {
+        const old = cache.get(key);
+        if (old) { cache.delete(key); cachedPoints -= old.vertices; }
+        let vertices = 0;
+        for (const part of members ? members.values() : [tile]) {
+            if (!part) continue;
+            for (const road of part.roads) vertices += road.points.length;
+            for (const mesh of part.terrain) vertices += mesh.points.length;
+        }
+        cache.set(key, { tile, vertices, members });
         cachedPoints += vertices;
         while (cache.size > 112 || cachedPoints > 95000) {
             const oldest = cache.keys().next().value;
@@ -218,7 +232,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         if (landCover !== !!details.landCover || windowedRoads !== !!details.viewRoads) {
             landCover = !!details.landCover;
             windowedRoads = !!details.viewRoads;
-                cache.clear(); cachedPoints = 0;
+            cache.clear(); cachedPoints = 0;
             clearRouting();
         }
         if (!catalog || catalog.mainMap !== windowedRoads || at >= nextCheck) {
@@ -244,15 +258,26 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         }
         const wanted = ancestors(keys);
         const missing = new Set();
-        const available = new Map();
+        const available = new Map(), verified = new Map();
         for (const key of wanted) {
             const old = cache.get(key);
-            if (old) { cache.delete(key); cache.set(key, old); available.set(key, old.tile); }
-            else missing.add(key);
+            if (old) {
+                cache.delete(key); cache.set(key, old);
+                if (old.members) verified.set(key, old.members);
+                else { available.set(key, old.tile); continue; }
+            }
+            missing.add(key);
         }
         const { files, associated } = memberRequests(missing, catalog.rows, windowedRoads);
         const found = new Map(), incomplete = new Set(), incompleteLines = new Set();
         const command = windowedRoads ? 'map-tiles' : 'tiles';
+        function addTile(id, tile) {
+            if (tile) found.set(id, mergeTiles(found.get(id), tile));
+        }
+        function rememberMember(id, member, tile) {
+            if (!verified.has(id)) verified.set(id, new Map());
+            verified.get(id).set(member, tile);
+        }
         function markUnfinished(batch, reply) {
             for (const key of batch) {
                 if (reply && reply.has(key)) continue;
@@ -261,7 +286,12 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             }
         }
         for (const [member, ids] of files) {
-            const keys = Array.from(ids);
+            const keys = [];
+            for (const id of ids) {
+                const members = verified.get(id);
+                if (members && members.has(member)) addTile(id, members.get(member));
+                else keys.push(id);
+            }
             for (let at = 0; at < keys.length; at += maxTilesPerRead) {
                 const batch = keys.slice(at, at + maxTilesPerRead);
                 try {
@@ -271,24 +301,26 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                     // The native reader writes a separately framed blob for each key.
                     // An interrupted process cannot confirm keys it has not returned.
                     if (packet.interrupted) markUnfinished(batch, reply);
-                    for (const [id, tile] of reply) {
-                        if (tile.terrainIncomplete || tile.linesIncomplete) incomplete.add(id);
-                        if (tile.linesIncomplete) incompleteLines.add(id);
-                        const previous = found.get(id);
-                        if (!previous) found.set(id, tile);
-                        else {
-                            previous.roads = previous.roads.concat(tile.roads);
-                            previous.terrain = previous.terrain.concat(tile.terrain);
+                    for (const id of batch) {
+                        const tile = reply.get(id);
+                        if (tile && (tile.terrainIncomplete || tile.linesIncomplete)) {
+                            incomplete.add(id);
+                            if (tile.linesIncomplete) incompleteLines.add(id);
+                        } else if (windowedRoads && associated.get(id) > 1 && (tile || !packet.interrupted)) {
+                            // A clean EOF also confirms that this member has no such tile.
+                            rememberMember(id, member, tile);
                         }
+                        addTile(id, tile);
                     }
                 } catch (_) { markUnfinished(batch); }
             }
         }
         for (const key of missing) {
-            const tile = associated.has(key) && found.get(key) || { roads: [], terrain: [] };
+            const tile = found.get(key) || { roads: [], terrain: [] };
             if (incomplete.has(key)) {
-                // A tile can straddle two database members. Show the region
-                // that answered and retry the missing member on the next read.
+                // Reuse confirmed members while retrying the other part of the tile.
+                const members = verified.get(key);
+                if (members) remember(key, null, members);
                 if (tile.roads.length || tile.terrain.length) available.set(key, tile);
                 continue;
             }

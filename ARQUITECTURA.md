@@ -410,7 +410,12 @@ El auxiliar del mapa principal carga las coberturas del catálogo europeo
 por nivel. El lector resuelve los miembros una vez por región y agrupa la
 salida por archivo dentro del límite de 8 MiB del transporte. El auxiliar
 reutiliza esa selección por producto y vuelve a delimitar la ventana en
-cada consulta. El cuadro mantiene su lectura de catálogo independiente.
+cada consulta.
+Cuando una tesela combina varios miembros, el auxiliar central retiene
+las respuestas completas en el mismo presupuesto de teselas y vértices.
+Reintenta los miembros pendientes y reconstruye la tesela en el orden
+del índice. Un cambio de producto invalida las respuestas parciales.
+El cuadro mantiene su lectura de catálogo independiente.
 Una respuesta posterior resuelve los identificadores BMW de nombre y escudo
 del callejero adicional a través de la caché regional de textos. Cuando el
 enlace pertenece a otra tesela del mismo miembro, se consulta su bloque de

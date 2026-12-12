@@ -787,12 +787,13 @@ test('a malformed BMD terrain member remains retryable alongside usable terrain 
         header.writeUInt32LE(mesh.length, 4);
         return Buffer.concat([header, mesh]);
     }
-    let recover = false, calls = 0;
+    let recover = false;
+    const calls = [];
     const read = createSource({ root, exec: (_, args, options, done) => {
         if (args[0] === 'map-index' || args[0] === 'index') return done(null, index);
         if (args[0] === 'tiles') return done(null, Buffer.alloc(0));
         assert.equal(args[0], 'map-tiles');
-        calls++;
+        calls.push(basename(args[1]));
         const second = basename(args[1]) === 'NHE20EI9.NDS';
         done(null, frame(second && !recover ? body.subarray(0, -1) : body));
     } });
@@ -807,7 +808,7 @@ test('a malformed BMD terrain member remains retryable alongside usable terrain 
     assert.equal(complete.incompleteTiles, undefined);
     assert.equal(complete.tiles.find(([key]) => key === id)[1].terrain.length, 2);
     await read([id], layers);
-    assert.equal(calls, 4, 'successful combined terrain is cached');
+    assert.deepEqual(calls, ['NHE19EI9.NDS', 'NHE20EI9.NDS', 'NHE20EI9.NDS']);
     const cockpit = await read([id], { landCover: true });
     assert.deepEqual(cockpit.tiles.find(([key]) => key === id)[1].terrain, [],
         'the cockpit keeps the direct reader and does not inherit the main map terrain cache');
