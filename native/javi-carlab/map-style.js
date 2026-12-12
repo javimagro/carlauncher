@@ -2,7 +2,7 @@
 
 // Semantic categories emitted by the BMW BMD decoder, in paint order.
 const terrainOrder = ['sea', 'land', 'protected', 'urban', 'industrialCommercial', 'commercialArea', 'education', 'healthcare',
-    'square', 'woodland', 'park', 'gardenSquare', 'cemetery', 'animalPark', 'recreation', 'amusementPark',
+    'square', 'woodland', 'park', 'gardenSquare', 'cemetery', 'animalPark', 'recreation', 'golfCourse', 'amusementPark',
     'airfield', 'parkingArea', 'runway', 'beach', 'water', 'riverSurface', 'canal', 'coastalWater'];
 const roadOrder = ['minorAccess', 'service', 'road', 'local', 'linked', 'collector', 'arterial', 'trunk', 'highway'];
 // Projected square pixels for invisible and fully opaque vegetation.
@@ -28,7 +28,7 @@ const day = {
         education: '#E8E2ED', healthcare: '#ECDDE1', protected: '#D8E9CC', woodland: '#B3D8B9',
         square: '#DDD9CF', gardenSquare: '#CEE4D1',
         cemetery: '#D6E4D7', animalPark: '#CBE1D6',
-        park: '#C4E4C9', recreation: '#BBDDCB', amusementPark: '#D5E3BF',
+        park: '#C4E4C9', recreation: '#BBDDCB', golfCourse: '#CBDFAF', amusementPark: '#D5E3BF',
         airfield: '#DFE3E8', parkingArea: '#CDD5DA', runway: '#BAC5CE',
         beach: '#F2E5C9', sea: '#A0D4E8', water: '#A8D9EE', riverSurface: '#9DD2E7', canal: '#9CCFE3', coastalWater: '#95CDE4',
         buildingFootprint: '#CFD6D8', commercialFootprint: '#DED7C8', healthcareFootprint: '#D9C6CC',
@@ -51,7 +51,7 @@ const night = {
         education: '#393748', healthcare: '#44363D', protected: '#283D36', woodland: '#214638',
         square: '#343D46', gardenSquare: '#2D483F',
         cemetery: '#34463F', animalPark: '#384F47',
-        park: '#2A5341', recreation: '#31554C', amusementPark: '#3B503C',
+        park: '#2A5341', recreation: '#31554C', golfCourse: '#3D553F', amusementPark: '#3B503C',
         airfield: '#303B47', parkingArea: '#2D3B46', runway: '#465768',
         beach: '#484239', sea: '#173F56', water: '#163B51', riverSurface: '#1B465C', canal: '#214B5F', coastalWater: '#1B4860',
         buildingFootprint: '#364656', commercialFootprint: '#44423B', healthcareFootprint: '#51424C',
@@ -154,7 +154,7 @@ const localPoiStyles = {
     15100: { type: 'poi', filter: 'landmark', glyph: 'town-hall', label: 'Ayuntamiento', min: 16.3, priority: 61 },
     16020: { type: 'poi', glyph: 'hospital', label: 'Centro sanitario', min: 14.9, priority: 89 },
     17020: { type: 'poi', glyph: 'shopping', label: 'Recinto comercial', min: 15.3, priority: 64 },
-    20020: { type: 'poi', filter: 'golf', glyph: 'sport', label: 'Campo de golf', min: 16.7, priority: 51 },
+    20020: { type: 'poi', glyph: 'golf', label: 'Campo de golf', min: 16.7, priority: 51 },
     20040: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 17.1, priority: 49 },
     20050: { type: 'poi', glyph: 'sport', label: 'Instalación deportiva', min: 16.5, priority: 55 },
     20060: { type: 'poi', glyph: 'amusement-park', label: 'Parque de atracciones', min: 15.8, priority: 63 },
@@ -214,7 +214,7 @@ const localPoiColors = {
     chargers: ['#136A4A', '#8FDCB7'], fuel: ['#23665E', '#91D6D0'], parking: ['#2F5782', '#A1CAFA'],
     hospital: ['#98374D', '#F6A9B6'], transport: ['#3E527F', '#B4C7F4'],
     landmark: ['#695438', '#E4C698'], castle: ['#695438', '#E4C698'], sport: ['#3D6447', '#ABD1AE'], shopping: ['#765333', '#E5C199'],
-    library: ['#315D70', '#A3CAD5'], culture: ['#784C72', '#D5B0CC'],
+    golf: ['#48653E', '#BCD9A0'], library: ['#315D70', '#A3CAD5'], culture: ['#784C72', '#D5B0CC'],
     'town-hall': ['#514773', '#C9BCE8'], industry: ['#455269', '#BCCBDF'],
     beach: ['#216775', '#9CDCE7'], viewpoint: ['#684C80', '#D6BCEB'],
     harbor: ['#285F83', '#91CDEF'], 'water-sport': ['#216775', '#9CDCE7'],

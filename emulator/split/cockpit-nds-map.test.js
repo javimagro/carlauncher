@@ -399,11 +399,12 @@ test('BMD terrain distinguishes urban parks, woodland and water and preserves st
     const id = tileId(13, 658, 1633), decoded = decodeTerrain(blob, id);
     assert.deepEqual(decoded.map(mesh => [mesh.kind, mesh.points.length]),
         [['land', 3], ['land', 3], ['urban', 3], ['urban', 3], ['water', 3], ['water', 3]]);
-    const mainLayers = ['park', 'woodland', 'airfield', 'runway', 'protected', 'recreation', 'canal', 'coastalWater'];
+    const layers = ['park', 'woodland', 'airfield', 'runway', 'protected', 'recreation', 'canal', 'coastalWater'];
     assert.deepEqual(decodeTerrain(blob, id, true).slice(decoded.length).map(mesh => [mesh.kind, mesh.points.length]),
-        mainLayers.flatMap(kind => [[kind, 3], [kind, 3]]));
+        layers.flatMap(kind => [[kind, 3], [kind, 3]]));
     assert.deepEqual(decodeTerrain(blob, id, true, true).slice(decoded.length).map(mesh => [mesh.kind, mesh.points.length]),
-        mainLayers.concat('commercialArea', 'industrialCommercial', 'square', 'gardenSquare', 'parkingArea', 'cemetery',
+        layers.map(kind => kind === 'recreation' ? 'golfCourse' : kind)
+            .concat('commercialArea', 'industrialCommercial', 'square', 'gardenSquare', 'parkingArea', 'cemetery',
             'recreation', 'amusementPark', 'animalPark', 'beach', 'riverSurface', 'education', 'healthcare')
             .flatMap(kind => [[kind, 3], [kind, 3]]));
     assert(decoded[1].points[0].longitude > decoded[0].points[2].longitude);

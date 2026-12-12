@@ -241,7 +241,7 @@ const detailedTerrainTypes = {
 };
 const mainTerrainTypes = {
     0x06: 'commercialArea', 0x38: 'industrialCommercial', 0x3a: 'square', 0x3b: 'gardenSquare',
-    0x40: 'parkingArea', 0x53: 'cemetery', 0x54: 'recreation', 0x56: 'amusementPark', 0x61: 'animalPark',
+    0x40: 'parkingArea', 0x53: 'cemetery', 0x54: 'recreation', 0x56: 'amusementPark', 0x59: 'golfCourse', 0x61: 'animalPark',
     0x88: 'beach', 0x96: 'riverSurface', 0xb1: 'education', 0xb3: 'healthcare'
 };
 const buildingTerrainTypes = new Map([
@@ -268,8 +268,8 @@ function decodeTerrain(blob, id, landCover, mainMap = false, roads = []) {
     let vertices = 0;
     for (let layer = 0; layer < layers; layer++) {
         const type = read(8), length = read(16);
-        const cover = landCover ? landCoverTypes[type] || detailedTerrainTypes[type] ||
-            (mainMap ? mainTerrainTypes[type] : undefined) : undefined;
+        const cover = landCover ? landCoverTypes[type] || (mainMap && mainTerrainTypes[type]) ||
+            detailedTerrainTypes[type] : undefined;
         const building = mainMap && level === 15 && buildingTerrainTypes.get(type);
         const kind = building || terrainTypes[type] || cover;
         for (let mesh = 0; mesh < length; mesh++) {

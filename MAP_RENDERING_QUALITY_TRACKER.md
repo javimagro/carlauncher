@@ -36,7 +36,8 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD superficie 0x40 | Dos recintos de aparcamiento en Son Sant Joan, comprobados en niveles 11 y 13 | Relleno gris azulado, bajo los accesos y con el POI de aparcamiento independiente |
 | BMD detalle 0x03, 0x11, 0x1a y 0xb6 | Plantas de hoteles, una terminal, una iglesia y edificios singulares en València y Castellón | Rellenos según uso a escala próxima, sobre el terreno y bajo las calles |
 | POI `catId=219` | Salidas numeradas y sin número con referencia al enlace vial | Placa del número BMW sobre su anclaje, o «Salida» a escala próxima para los registros sin número |
-| BMD 0x54 y 0x59 | Terrenos deportivos y de recreo en la muestra | Verde de instalaciones recreativas |
+| BMD 0x54 | Recintos deportivos, entre ellos Mestalla y el Monte Tossal | Verde de instalaciones recreativas |
+| BMD 0x59 | Superficie de golf comprobada en E19, incluidos El Saler, Oliva Nova y Xàbia | Verde oliva suave con la geometría BMW. Los POI de categoría 20020 llevan una bandera y su nombre |
 | BMD 0x56 | Parques de atracciones y parques acuáticos cotejados con puntos BMW | Verde oliva suave bajo carreteras y zonas de agua |
 | BMD 0x53 y 0x61 | Cementerios y parques de fauna, respectivamente | Dos verdes apagados |
 | BMD 0xb1 y 0xb3 | Campus universitarios y recintos hospitalarios, respectivamente | Gris violáceo y gris rosado |
@@ -836,6 +837,45 @@ comparados. En el replay con Node.js 8.16.2, 120 giros medidos dentro de cada es
 preparación va de 7,58 a 8,42 ms en el aeropuerto y de 3,55 a 4,35 ms en el Mar Menor. Las medidas
 excluyen rasterizado, IPC y presentación. Pasaron 759 pruebas. Queda validar la lectura en la MGU y
 profundizar en la clasificación urbana e identificación de geometrías pequeñas.
+
+### Campos de golf y recintos deportivos
+
+El cotejo inicial agrupó `0x54` y `0x59` como instalaciones
+deportivas. En las mallas `0x59` de los niveles 11 y 13 de
+`NHE19EI9.NDS` caen 62 de las 76 entradas BMW de categoría 20020.
+Son 70 contando los puntos a menos de 0,0005° de la superficie,
+un margen de unas decenas de metros para entradas y casas club.
+Los 24 recintos conectados de mayor área a nivel 13 tienen una
+entrada de golf dentro de ese margen. Los otros dos equipamientos
+`20040` que caen dentro de `0x59` son Spa La Manga Club y Adventure
+Divers, dentro del mismo recinto de La Manga Club. Ninguno de los
+76 puntos de golf cae dentro de `0x54`. En cambio, a nivel 13
+`0x54` contiene 40 puntos de instalaciones deportivas `20040` y
+113 de categoría `20050`.
+
+Se usaron las referencias públicas para contrastar la identidad de
+los campos. Los vértices, nombres y posiciones proceden del miembro
+BMW. [Campo de El Saler](https://paradores.es/es/parador-de-el-saler-0) ·
+[Oliva Nova](https://www.olivanova.com/deporte-ocio-golf) ·
+[Club de Golf Jávea](https://clubdegolfjavea.com/).
+
+El navegador principal usa `#CBDFAF` de día y `#3D553F` de noche
+para `0x59`. El golf y las instalaciones deportivas mantienen sus
+límites y su orden relativo respecto a agua y vías. Los POI de golf
+usan la bandera y el mismo filtro y umbral del catálogo. La
+regresión de decodificación exige que `0x54` siga siendo recreo y
+que `0x59` conserve su tipo anterior en el cuadro.
+
+Se compararon cinco escenas con la misma cámara en ambas versiones.
+En El Saler, a zoom 14,4, 21.080 píxeles pasaron exactamente del
+relleno de recreo al de golf diurno. En Oliva Nova a 16,75 fueron
+123.316 y se inspeccionó la bandera con su rótulo. Xàbia se revisó
+en perspectiva nocturna. Las capturas del control de Mestalla
+coinciden píxel a píxel. Las capturas de El Saler nocturno muestran
+el cambio de relleno y tuvieron distinto número de respuestas
+previas del lector, así que no se usan como prueba del resto de
+capas. Las imágenes se guardaron como `comparativa-golf-*.png` fuera
+del repositorio. Queda verificar percepción en la unidad.
 
 ### Zonas de actividad y recintos comerciales
 
@@ -2755,6 +2795,20 @@ control positivo del censo identificó 353 valores de travesía de tipo
 `0x67` BMD en 162 bloques, todos unidos al identificador de una vía de
 clase 1 con el mismo atributo de travesía en la geometría fija. En
 este producto regional se mantienen las clases acreditadas. [Organización NDS de atributos](https://nds-association.org/nds-map-attributes-and-conditions/).
+
+#### Contraste de firme y accesos con otros miembros BMW
+
+Se repitió el censo en las dos muestras íntegras del producto que
+estaba activo en el i4. `NHE35BC5` y `NHEAABC5` conservan 165 y 129
+directorios BMD reconocidos, con 818 y 732 bloques, respectivamente.
+En esos directorios y en los auxiliares de guiado, ADAS, nombres y
+camión reconocidos no apareció `0x62`. El conteo independiente de
+tipos geométricos encontró 7.221 y 16.557 líneas BMD, todas del tipo
+`1`. El E19 de control dio los cuatro tipos ya conocidos (`1`, `5`,
+`16` y `18`) y ninguna tesela de líneas inválida. El alcance del
+cotejo son esos miembros y los grupos cuyo directorio se entiende.
+Sigue faltando una clasificación de carril bici o firme validada
+para dibujarla como tal.
 
 ### Forma de vía en Routing y en BMD
 

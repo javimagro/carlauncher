@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · campos de golf y recintos deportivos
+
+- El cotejo E19 separa las superficies `0x59` de los recintos deportivos `0x54`. El mapa principal pinta el golf con un verde propio y un pin de bandera. Se comprobó en El Saler, Oliva Nova y Xàbia, de día y de noche. Mestalla coincide píxel a píxel y el decodificador del cuadro conserva su clasificación anterior. Pasaron 943 pruebas y la carga con Node 8.16.2. Queda la revisión en la MGU. [Datos y comparativas](MAP_RENDERING_QUALITY_TRACKER.md#campos-de-golf-y-recintos-deportivos).
+
 ## Mapa principal · aparcamientos y accesos BMW
 
 - El mapa usa las relaciones que BMW publica entre un aparcamiento y sus puntos de acceso. A escala de barrio se muestra un pin y se conserva un acceso visible si el titular está fuera de cuadro o tapado. En detalle reaparecen los accesos con pines más pequeños y sus fichas. Se comprobó con «La Via» en Dénia y Nueva Condomina en Murcia, ficha por toque y lector Linux en QEMU. Pasaron 943 pruebas y la carga con Node 8.16.2. Queda la presentación en la MGU. [Datos, formato y validación](MAP_RENDERING_QUALITY_TRACKER.md#agrupación-de-aparcamientos-y-accesos).

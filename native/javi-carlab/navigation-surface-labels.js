@@ -3,7 +3,7 @@
 const { world } = require('./navigation-map');
 
 const waterKinds = new Set(['water', 'canal', 'coastalWater']);
-const greenKinds = new Set(['park', 'woodland', 'protected', 'recreation']);
+const greenKinds = new Set(['park', 'woodland', 'protected', 'recreation', 'golfCourse']);
 const waterName = /^(?:(?:l['’])?(?:mar|lago|laguna|embalse|embassament|estany|albufera|pantano|pantà|canal)|s['’]albufera)(?:\s|$)/i;
 const reservoirName = /^(?:embalse|embassament|pantano|pantà)\s+(?:del?\s+|d['’])(.+)$/i;
 const greenName = /^(?:(?:antiguos?\s+)?jard(?:[ií]n(?:es|s)?|[ií])|parc|parque)\s/i;
