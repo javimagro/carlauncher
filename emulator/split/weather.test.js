@@ -164,7 +164,7 @@ test('cached weather labels its status in the header without overlapping the tow
     assert.ok(labels.some(label => label.value === 'El tiempo no está disponible'));
 });
 
-test('weather keeps the current details centred below its large icon', () => {
+test('weather separates the current readings, enlarged forecast icons and solar times', () => {
     const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
     const { drawHome } = require('../../native/javi-carlab/drivehub-view');
     const { width, height, cards } = require('../../native/javi-carlab/drivehub-state');
@@ -179,11 +179,15 @@ test('weather keeps the current details centred below its large icon', () => {
         labels.push({ label, x, y, size, align: opts && opts.align });
         return text(label, x, y, size, ink, opts);
     };
-    const weather = { ...parseWeather(JSON.parse(forecast()), 'Madrid'),
-        temp: -7, feels: -12, high: 6, low: -10, wind: 138, direction: 359 };
-    drawHome(cv, { selected: 2, weatherPage: 'summary' }, cards[1].x,
-        { weather, weatherStatus: 'ready', energy: [] },
-        name => name.startsWith('cockpit-weather:') ? artwork : null, 0);
+    const weather = { ...parseWeather(JSON.parse(forecast()), 'San Sebastián de los Reyes'),
+        temp: -7, feels: -12, high: 6, low: -10, wind: 138, direction: 359, rain: 31.7, probability: 100 };
+    const draw = daily => {
+        labels.length = 0; images.length = 0; cv.reset();
+        drawHome(cv, { selected: 2, weatherPage: 'summary', weatherForecastDays: daily }, cards[1].x,
+            { weather, weatherStatus: 'stale', energy: [] },
+            name => name.startsWith('cockpit-weather:') ? artwork : null, 0);
+    };
+    draw(false);
     const main = images.find(img => img.w === 160);
     assert(main);
     const feels = labels.find(line => line.label === 'Sensación -12°');
@@ -195,9 +199,25 @@ test('weather keeps the current details centred below its large icon', () => {
         assert.equal(line.x, main.x + main.w / 2);
         assert(line.y - line.size * .75 > main.y + main.h);
     }
-    assert(feels.y < extremes.y && extremes.y < hours.y);
+    assert(feels.y < extremes.y);
+    assert(hours.y - hours.size - extremes.y >= 18, 'separate current details and forecast heading');
     assert(temperature.x > main.x + main.w);
     assert(labels.some(line => line.label === '138 km/h · 359°'));
+    assert(labels.some(line => line.label === '100% · 31,7 mm'));
+
+    for (const daily of [false, true]) {
+        draw(daily);
+        const icons = images.filter(img => img.w === 76);
+        assert.equal(icons.length, 3);
+        const sunrise = labels.find(line => line.label === 'Salida del sol');
+        for (const icon of icons) {
+            const lines = labels.filter(line => line.x === icon.x + icon.w / 2 && line.align === 'center');
+            assert.equal(lines.length, 2);
+            assert(icon.y - lines[0].y >= 7, 'separate time or day from icon');
+            assert(lines[1].y - lines[1].size * .75 > icon.y + icon.h, 'separate icon and values');
+            assert(sunrise.y - sunrise.size - lines[1].y >= 28, 'separate forecast and solar times');
+        }
+    }
 });
 
 test('a failed replacement retains the previous forecast without expiry and retries without storms', async () => {

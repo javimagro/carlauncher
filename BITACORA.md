@@ -158,6 +158,12 @@
 - El mezclador asocia las muestras de voz a la posición del dispositivo y descuenta el retardo ALSA. Al interrumpir, el asistente comunica 30 ms y cierra su salida para descartar el búfer. La prueba recorre el asistente, el socket y el mezclador con un dispositivo ALSA simulado. Falta cotejar la latencia perceptible y el eco en el i4.
 - En `a1ab5ea` pasaron 884 pruebas en Windows y se omitieron las tres reservadas a Linux, que se ejecutaron con el auxiliar ALSA empaquetado. Node 8.16.2 cargó los tres módulos modificados y se cotejaron seis ficheros del paquete Motor. [Pruebas de Linux](https://github.com/javimagro/carlauncher/actions/runs/48826615102)
 
+## 2026-12-12 · Espacio entre las lecturas de Tiempo
+
+- Los rótulos del tiempo actual llegaban al inicio de la previsión en el perfil normal. Se reservan tres franjas para las lecturas actuales, la previsión y las horas solares. La temperatura, lluvia y viento se agrupan a la derecha y la sensación y las máximas y mínimas quedan debajo del icono principal.
+- El icono actual conserva 160 píxeles lógicos y los de la previsión pasan de 60 a 76. Se retiran los separadores entre columnas. El dibujo y el toque comparten los nuevos límites de la previsión deslizable.
+- Se revisaron las capturas a 1960 × 520 y 1960 × 572, con temperaturas negativas, viento de tres cifras, municipio largo y datos antiguos. Las pruebas dirigidas de Tiempo y DriveHub pasaron 49 casos. Los módulos cargaron en Node 8.16.2. Queda la comprobación en el i4.
+
 ## 2026-12-12 · Radio y ajuste final de Tiempo
 
 - Radio retira la fila inferior de reproducción. Emisoras y el corazón quedan arriba. El logo baja 36 píxeles y el vúmetro decorativo baja 42. Aumenta la tipografía del reproductor y de la lista. El toque del logo y el mando siguen controlando la reproducción.

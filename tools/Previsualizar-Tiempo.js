@@ -22,11 +22,13 @@ const forecast = parseWeather({ current: { time: hours[13], temperature_2m: 18, 
 const night = { ...forecast, kind: 'night', cockpitIcon: 'partly_cloudy_night',
     hours: forecast.hours.map((hour, i) => ({ ...hour, time: (20 + i) + ':00',
         icon: ['clear_night', 'partly_cloudy_night', 'rain'][i] })) };
+const extremes = { ...forecast, name: 'San Sebastián de los Reyes', temp: -7, feels: -12, high: 6, low: -10,
+    wind: 138, direction: 359, probability: 100, rain: 31.7, cockpitIcon: 'snow', kind: 'snow' };
 const art = loadArtwork(); let reference, now = 0;
 const panel = createDriveHub(() => {}, () => now);
 panel.selectCard(2); now = 1000;
 function capture(status, name = status, state = panel.state) {
-    const weather = status === 'night' ? night : forecast;
+    const weather = name === 'extremos' ? extremes : status === 'night' ? night : forecast;
     const data = { weatherStatus: status, weather: ['location', 'loading'].includes(status) ? undefined : weather,
         telemetry: [], diagnostics: true, home: 'ready', energy: [] };
     const cv = new Recorder(width, height), surface = new Canvas(width, height);
@@ -42,6 +44,8 @@ const initial = capture('ready', 'horas');
 for (const status of ['location', 'loading', 'night', 'offline', 'rain']) {
     capture(status, status, { ...panel.state, weatherPage: status === 'rain' ? 'rain' : 'summary' });
 }
+
+capture('stale', 'extremos');
 
 const left = viewport.x + cards[2].x - panel.position();
 const x = left + weatherForecast.x + 45, y = viewport.y + weatherForecast.y + 45;

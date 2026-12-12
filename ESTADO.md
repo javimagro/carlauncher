@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.90
+
+- Tiempo separa el resumen actual, las horas o días previstos y las horas solares. Los iconos de previsión crecen de 60 a 76 píxeles lógicos. La sensación y las máximas y mínimas siguen centradas bajo el icono principal de 160 píxeles.
+- Se comprobaron los dos tamaños del emulador, el gesto que alterna horas y días y un pronóstico antiguo con valores largos. Queda pendiente verlo en el i4.
+
 ## Versión de prueba 0.2.89
 
 - Los recientes del mapa principal comparten la superficie del panel. Se conservan el icono, el nombre, la distancia y las áreas táctiles.
