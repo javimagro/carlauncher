@@ -188,7 +188,7 @@ test('weather separates the current readings, enlarged forecast icons and solar 
             name => name.startsWith('cockpit-weather:') ? artwork : null, 0);
     };
     draw(false);
-    const main = images.find(img => img.w === 160);
+    const main = images.find(img => img.w === 128);
     assert(main);
     const feels = labels.find(line => line.label === 'Sensación -12°');
     const extremes = labels.find(line => line.label === 'Máx. 6° · Mín. -10°');
@@ -201,9 +201,13 @@ test('weather separates the current readings, enlarged forecast icons and solar 
     }
     assert(feels.y < extremes.y);
     assert(hours.y - hours.size - extremes.y >= 18, 'separate current details and forecast heading');
-    assert(temperature.x > main.x + main.w);
-    assert(labels.some(line => line.label === '138 km/h · 359°'));
-    assert(labels.some(line => line.label === '100% · 31,7 mm'));
+    const wind = labels.find(line => line.label === '138 km/h · 359°');
+    const rain = labels.find(line => line.label === '100% · 31,7 mm');
+    const halfTemperature = cv.textWidth(temperature.label, temperature.size) / 2;
+    assert.equal(temperature.align, 'center');
+    assert(temperature.x - halfTemperature > main.x + main.w + 12);
+    assert.equal(wind.x, rain.x);
+    assert(rain.x > temperature.x + halfTemperature + 12);
 
     for (const daily of [false, true]) {
         draw(daily);

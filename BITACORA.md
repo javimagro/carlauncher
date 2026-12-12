@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Tres columnas en la cabecera de Tiempo
+
+- El icono de 160 píxeles ocupaba demasiado espacio en el resumen actual. Pasa a 128 píxeles lógicos. La temperatura tiene su propia columna y los datos de precipitación y viento quedan en el extremo derecho.
+- Las pruebas dirigidas de Tiempo y DriveHub pasaron 49 casos. Se comprobó la carga en Node 8.16.2. Las capturas a 1960 × 520 y 1960 × 572 confirman que caben temperaturas negativas y valores largos de precipitación y viento. Queda pendiente verlo en el i4.
+
 ## 2026-12-12 · Espacio entre las lecturas de Tiempo
 
 - Los rótulos del tiempo actual llegaban al inicio de la previsión en el perfil normal. Se reservan tres franjas para las lecturas actuales, la previsión y las horas solares. La temperatura, lluvia y viento se agrupan a la derecha y la sensación y las máximas y mínimas quedan debajo del icono principal.

@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.91 · Cabecera de Tiempo
+
+En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.91**. Tiempo reduce el icono principal y coloca la temperatura entre el icono y las lecturas de precipitación y viento. Para volver a la versión anterior, instala la app y el motor 0.2.90. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.91).
+
 ## 0.2.90 · Espacio y legibilidad en Tiempo
 
 En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.90**. La tarjeta Tiempo separa las lecturas actuales, la previsión y las horas solares. El icono actual mide 160 píxeles lógicos y los de la previsión, 76. Para volver atrás, instala la app y el motor 0.2.89. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.90).
