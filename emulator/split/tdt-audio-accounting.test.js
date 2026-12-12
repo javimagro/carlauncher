@@ -7,6 +7,7 @@ const { PassThrough } = require('node:stream');
 const { setTimeout: delay } = require('node:timers/promises');
 const playAudio = require('../../native/javi-carlab/tdt-audio');
 const { createPcmQueue, createPcmPlayout } = require('../../native/javi-carlab/tdt-player');
+const { block, createMix } = require('../../native/javi-carlab/audio-mix');
 
 test('PCM accounting preserves stereo frames across odd chunks and distinguishes losses', () => {
     const q = createPcmQueue(16), data = Buffer.from(Array.from({ length: 32 }, (_, i) => i));
@@ -112,6 +113,70 @@ test('live playout follows actual ALSA progress and lets video continue if its r
     assert.ok(playout.time() > position + 350, 'video switches back to monotonic time when ALSA is silent');
     peer.emit('close', 8); peer.stdout.write('pcm 110000 0\n');
     assert.equal(audio.deviceClock(), undefined, 'a retired output cannot steer a new timeline');
+});
+
+test('a slow shared device spends its PCM capacity on TV audio instead of padded blocks', () => {
+    const mix = createMix(), queue = createPcmQueue(2400000);
+    queue.push(Buffer.alloc(2400000));
+    mix.update({ output: true, programme: 'tv', media: 1 });
+    const ranges = [];
+    let wall = 0, submitted = 0, played = 0, accepted = 0, produced = 0, report, origin, previous;
+    let useful = 0, filler = 0;
+    const playout = createPcmPlayout(queue, {
+        isReady: () => true, canWrite: () => true, deviceClock: () => report,
+        write(bytes, end) {
+            produced += bytes.length / 4;
+            origin = end - produced / 48;
+            mix.push('tv', bytes);
+        }
+    }, () => wall, 768000);
+
+    for (wall = 0; wall <= 8000; wall++) {
+        if (wall % 50 === 0) playout.refill();
+        if (wall % 20 === 0 && submitted - accepted < 2560) {
+            const frame = mix.render(wall);
+            if (frame) {
+                const length = mix.snapshot().mediaFrames;
+                ranges.push({ start: submitted, origin: produced - mix.size('tv') / 4 - length, length });
+                submitted += frame.length / 4;
+                if (wall > 2000) {
+                    useful += length;
+                    filler += frame.length / 4 - length;
+                }
+            }
+        }
+        played += Math.min(36, accepted - played);
+        accepted += Math.min(3072 - (accepted - played), submitted - accepted);
+        if (wall % 50 === 0 && produced) {
+            while (ranges.length > 1 && ranges[1].start <= played) previous = ranges.shift();
+            const range = ranges[0];
+            const progress = range && range.start <= played ? range.origin + Math.min(played - range.start, range.length) :
+                previous ? previous.origin + previous.length : 0;
+            report = { wall, time: origin + progress / 48 };
+        }
+    }
+    assert.equal(filler, 0);
+    assert(Math.abs(useful / 6 - 36000) < 200, 'the TV fills the PCM capacity available at the device');
+    assert.equal(queue.stats().overflowBytes, 0);
+    assert.equal(queue.stats().skippedBytes, 0);
+});
+
+test('a short TV tail is released on a real gap, at end of stream or when the radar must play', () => {
+    const mix = createMix(), half = Buffer.alloc(block / 2, 1);
+    mix.update({ output: true, programme: 'tv', media: 1, radar: true });
+    mix.push('tv', half);
+    assert.equal(mix.render(0), null);
+    assert.equal(mix.render(59), null);
+    assert.equal(mix.render(60).length, block);
+    assert.equal(mix.snapshot().mediaFrames, block / 8);
+
+    mix.push('tv', half);
+    assert.equal(mix.render(61, true).length, block);
+    mix.push('tv', half);
+    assert.equal(mix.render(62), null);
+    mix.push('radar', Buffer.alloc(block, 1));
+    assert.equal(mix.render(63).length, block);
+    assert.equal(mix.snapshot().foreground, 'radar');
 });
 
 test('audio preserves PCM during short backpressure and accounts readiness drops', () => {

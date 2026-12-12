@@ -41,7 +41,7 @@ module.exports = function createSession(gpu, options) {
     let nativeCoverTimeout;
     let waitingForNativeReturn = false;
     let touchAvailable = false;
-    let confirmedOnScreen = false;
+    let confirmedOnScreen = false, confirmedAt;
     let mapGesture, pendingPanel, nextToast;
     let closing;
     let screenPending = !!options.screenFile;
@@ -55,7 +55,10 @@ module.exports = function createSession(gpu, options) {
         }
     }), () => { dirty = true; });
     const preconditioning = createPreconditioningUI(options.preconditioningCommand, () => { dirty = true; }, notify);
-    const aa = createAAUI(options.aa, () => { dirty = true; }, mode => screenSelected(mode, true),
+    const aa = createAAUI(options.aa, () => { dirty = true; }, mode => {
+        if (mode === 'radio') selectRadio(aa.state.source === 'aa');
+        else screenSelected(mode, true);
+    },
         options.diagnostics ? 'diagnostics' : undefined, options.onAAList, deferPanelOpening);
     let lastFrame = 0;
     let lastArticle;
@@ -80,7 +83,7 @@ module.exports = function createSession(gpu, options) {
     const tdt = createTdt(Object.assign({}, options, {
         tdtPlayer: player, deferPanelOpening: deferCardPanel,
         requestTdtPlayback: () => selectProgramme('tv'),
-        mayResumeTdt: () => !radio.wantsPlayback()
+        mayResumeTdt: () => !cockpitInCall && !nativeCall && !radio.wantsPlayback()
     }), () => { dirty = true; });
     const radio = createRadioUI(Object.assign({}, options, {
         deferPanelOpening: deferCardPanel, requestRadioPlayback: () => selectProgramme('radio'),
@@ -119,26 +122,49 @@ module.exports = function createSession(gpu, options) {
         if (options.audioPolicy) updateAudio(Date.now());
     });
     navigationUi.assistant = assistant;
-    let nativeAudio = null, nativeAudioAt = 0;
+    let nativeCall = false, nativeRoutesAt, builtinRadio, pendingNativeRadio;
+    let nativeRoutes = { navigation: null, projectionSpeech: null, projectionMedia: null };
     const sampleAudio = options.tdtPlayback && options.tdtPlayback.nativeAudio;
+    function rememberRoutes(value, now) {
+        function observed(next, previous) {
+            if (typeof next === 'boolean') return next;
+            return previous === true ? true : null;
+        }
+        nativeRoutes = {
+            navigation: observed(value && value.navigation, nativeRoutes.navigation),
+            projectionSpeech: observed(value && value.projectionSpeech, nativeRoutes.projectionSpeech),
+            projectionMedia: observed(value && value.projectionMedia, nativeRoutes.projectionMedia)
+        };
+        nativeRoutesAt = value ? now : undefined;
+    }
+    function routesExpired(now) {
+        return nativeRoutesAt !== undefined && (now < nativeRoutesAt || now - nativeRoutesAt > 2500);
+    }
+    function publishAudio(state, now = Date.now()) {
+        const policy = options.audioPolicy.update(state);
+        roadAlerts.setQuiet(!policy.radar, now);
+        return policy;
+    }
     function updateAudio(now) {
         if (!options.audioPolicy) return null;
-        const observed = nativeAudio && now >= nativeAudioAt && now - nativeAudioAt <= 2500 ? nativeAudio : {};
-        const currentCall = cockpitInCall || observed.call === true;
-        const voicing = observed.navigation === true || observed.projectionSpeech === true;
-        assistant.setAudioBlocked(currentCall || voicing);
+        if (routesExpired(now)) rememberRoutes(null);
+        const currentCall = cockpitInCall || nativeCall;
+        const voicing = nativeRoutes.navigation === true || nativeRoutes.projectionSpeech === true;
+        const projected = aa.state.source === 'aa';
+        const interrupted = currentCall || voicing || (projected && nativeRoutes.projectionMedia === true);
+        assistant.setAudioBlocked(interrupted);
         const assistantActive = !!assistant.state.indicator || assistant.state.busy;
-        if ((currentCall || voicing || assistantActive) && tdt.nativeSamplePlaying()) tdt.back();
-        return options.audioPolicy.update({
+        if ((interrupted || assistantActive) && tdt.nativeSamplePlaying()) tdt.back();
+        return publishAudio({
             visible: shown && onScreen && confirmedOnScreen,
             programme,
-            callOverlay: cockpitInCall, call: observed.call === undefined ? null : observed.call,
-            navigation: observed.navigation === undefined ? null : observed.navigation,
-            projectionSpeech: observed.projectionSpeech === undefined ? null : observed.projectionSpeech,
+            callOverlay: cockpitInCall, call: nativeCall,
+            navigation: nativeRoutes.navigation, projectionSpeech: nativeRoutes.projectionSpeech,
+            projectionMedia: nativeRoutes.projectionMedia,
             guiding: !!data.navigation && data.navigation.state === 'active',
-            projected: aa.state.source === 'aa', assistant: assistantActive,
+            projected, assistant: assistantActive,
             nativeSample: tdt.nativeSamplePlaying() || !!(sampleAudio && sampleAudio.engaged())
-        });
+        }, now);
     }
     panel.setArticleCount((data.news || []).length);
     if (screenPending) fs.readFile(options.screenFile, 'utf8', (error, value) => {
@@ -153,8 +179,17 @@ module.exports = function createSession(gpu, options) {
         if (aa.select(mode)) screenSelected(mode, save);
     }
 
-    function suspendRoadAlerts() {
-        roadAlerts.suspend();
+    function selectRadio(reconnect) {
+        if (!shown || !confirmedOnScreen || waitingForNativeReturn) return;
+        pendingNativeRadio = undefined;
+        if (aa.state.source !== 'bmw') setScreen('bmw', true);
+        panel.selectCard(cards.findIndex(card => card.id === 'radio'));
+        radio.back();
+        radio.resumePlayback(reconnect);
+    }
+
+    function suspendRoadAlerts(keepApproach) {
+        roadAlerts.suspend(keepApproach);
         data.roadAlert = null;
         data.radarMotion.reset();
     }
@@ -238,7 +273,7 @@ module.exports = function createSession(gpu, options) {
 
     function hideAudio() {
         assistant.setVisible(false);
-        if (options.audioPolicy) options.audioPolicy.update({ visible: false });
+        if (options.audioPolicy) publishAudio({ visible: false });
         if (tdt.nativeSamplePlaying()) tdt.back();
     }
 
@@ -377,7 +412,8 @@ module.exports = function createSession(gpu, options) {
             if (!cockpitInCall) releaseCockpitFocus();
         }
         data.toast = pendingPanel = nextToast = undefined;
-        suspendRoadAlerts();
+        const call = cockpitInCall || (shown && nativeCall);
+        suspendRoadAlerts(call || reason === 'renderer-covered');
         data.menuMotion.reset();
         confirmedOnScreen = false;
         hideAudio();
@@ -389,6 +425,9 @@ module.exports = function createSession(gpu, options) {
         reportScreen(reason);
         panel.resetInput();
         radio.update(Date.now(), false);
+        // The renderer can see the new native layer before Hmi8 or the OAP reports a call.
+        if (call || reason === 'renderer-covered') tdt.pauseForCall(call);
+        else tdt.back();
         tdt.update(Date.now(), false);
         photos.prune();
     }
@@ -414,7 +453,10 @@ module.exports = function createSession(gpu, options) {
         dismissedByTouch = false;
         endTouchRecovery();
         endNativeCover();
-        if (!confirmedOnScreen) dirty = true;
+        if (!confirmedOnScreen) {
+            confirmedAt = Date.now();
+            dirty = true;
+        }
         onScreen = confirmedOnScreen = true;
         aa.update(touchAvailable && !!area, data.diagnostics || (screenPending && !screenChosen));
         reportScreen();
@@ -431,7 +473,7 @@ module.exports = function createSession(gpu, options) {
         }, 850);
         onScreen = confirmedOnScreen = false;
         hideAudio();
-        suspendRoadAlerts();
+        suspendRoadAlerts(true);
         data.menuMotion.reset();
         mapGesture = null;
         aa.update(false, data.diagnostics, true);
@@ -493,10 +535,11 @@ module.exports = function createSession(gpu, options) {
             if (following && !data.toast) notify(following.message, following.severity, now);
             dirty = true;
         }
-        if (options.audioPolicy && nativeAudio && now - nativeAudioAt > 2500) { nativeAudio = null; updateAudio(now); }
+        if (options.audioPolicy && routesExpired(now)) updateAudio(now);
         const radioCard = cards[1], radioX = viewport.x + radioCard.x - panel.position();
         const tdtSelected = cards[panel.state.selected].id === 'tdtworld';
         radio.update(now, radioX < viewport.x + viewport.w && radioX + radioCard.w > viewport.x, confirmedOnScreen);
+        if (confirmedOnScreen && !nativeCall && programme === 'tv') tdt.resumeAfterCall();
         tdt.update(now, confirmedOnScreen && tdtSelected, confirmedOnScreen && programme === 'tv');
         if (tdtSelected && waitingForVideo(tdt.state.playback) && now - lastFrame >= 66) dirty = true;
         const newsLoading = onScreen && cards[panel.state.selected].id === 'news' && data.photoStatus === 'loading';
@@ -558,14 +601,29 @@ module.exports = function createSession(gpu, options) {
         },
         nativeSampleChanged() { dirty = true; },
         audioInterruptions(value) {
-            nativeAudio = value && {
-                call: typeof value.call === 'boolean' ? value.call : null,
-                navigation: typeof value.navigation === 'boolean' ? value.navigation : null,
-                projectionSpeech: typeof value.projectionSpeech === 'boolean' ? value.projectionSpeech : null
-            };
-            nativeAudioAt = Date.now();
-            updateAudio(nativeAudioAt);
+            // Only a confirmed telephone state can end an active call.
+            if (value && typeof value.call === 'boolean') nativeCall = value.call;
+            if (nativeCall) tdt.confirmCallInterruption();
+            const now = Date.now();
+            rememberRoutes(value, now);
+            updateAudio(now);
+            const selected = value && value.builtinRadio;
+            const selectedAt = value && value.builtinRadioAt;
+            const changedToRadio = builtinRadio === false && selected === true;
+            builtinRadio = typeof selected === 'boolean' ? selected : undefined;
+            if (selected !== true || nativeCall || cockpitInCall) pendingNativeRadio = undefined;
+            if (changedToRadio && shown && confirmedOnScreen && !nativeCall && !cockpitInCall &&
+                Number.isFinite(selectedAt) && selectedAt >= confirmedAt &&
+                now >= selectedAt && now - selectedAt < 1500) pendingNativeRadio = selectedAt;
             dirty = true;
+            return changedToRadio && pendingNativeRadio !== undefined;
+        },
+        confirmNativeRadio(contextRequestedAt) {
+            if (pendingNativeRadio === undefined || contextRequestedAt < pendingNativeRadio) return;
+            const at = pendingNativeRadio;
+            pendingNativeRadio = undefined;
+            // A new Hmi8 context read must postdate the native source change.
+            if (confirmedOnScreen && at >= confirmedAt && Date.now() - at < 1500) selectRadio(true);
         },
         setController(status) {
             if (data.controllerStatus !== status) { data.controllerStatus = status; dirty = true; }
@@ -601,9 +659,13 @@ module.exports = function createSession(gpu, options) {
         controller(event) { if (shown && confirmedOnScreen && touchAvailable && !canGrab && !waitingForNativeReturn) controller(event); },
         show(on, enteringLauncher, callOverlay, nativePage) {
             if (closing) return;
+            if (!on) pendingNativeRadio = undefined;
             const wasInCall = cockpitInCall;
             cockpitInCall = !on && callOverlay === true;
-            if (cockpitInCall && options.audioPolicy) options.audioPolicy.update({ callOverlay: true });
+            if (cockpitInCall) {
+                tdt.confirmCallInterruption();
+                if (options.audioPolicy) publishAudio({ callOverlay: true });
+            }
             if (shown === on) {
                 if (!on && !nativePage && nativeCoverTimeout) {
                     endNativeCover();
@@ -626,6 +688,7 @@ module.exports = function createSession(gpu, options) {
                     else present();
                 }
                 if (wasInCall && !cockpitInCall) {
+                    tdt.back();
                     releaseCockpitFocus();
                     cockpitFocusUntil = 0;
                 }

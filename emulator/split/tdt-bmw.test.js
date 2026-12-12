@@ -167,6 +167,27 @@ test('a rejected play can recover exclusivity from a fresh read without a matchi
     assert(!bridge.engaged());
 });
 
+test('an unconfirmed native release ends the player and holds exclusivity for a new route read', t => {
+    t.mock.timers.enable({ apis: ['Date'], now: 10000 });
+    const events = [];
+    let resumed = false;
+    const bridge = createBridge(() => true);
+    t.after(() => bridge.stop());
+    bridge.receive({ state: 'ready', releaseAck: true });
+    bridge.start(id, samplePath(id), event => events.push(event));
+    bridge.whenReleased(() => { resumed = true; });
+
+    bridge.receive({ id, state: 'release-unconfirmed' });
+    assert.deepEqual(events, [{ id, state: 'error', code: 'release' }]);
+    assert(bridge.engaged());
+    bridge.sampleRoute(false, 9999);
+    bridge.sampleRoute(true, 10001);
+    assert.equal(resumed, false);
+    bridge.sampleRoute(false, 10001);
+    assert(resumed);
+    assert(!bridge.engaged());
+});
+
 test('complete WAV and matching video are prepared before BMW opens them; its clock drives the image', async (t) => {
     const directory = temporary(t), states = [], commands = [];
     let ring, child;
@@ -187,7 +208,15 @@ test('complete WAV and matching video are prepared before BMW opens them; its cl
     p.nativeStatus({ id: play.id, state: 'paused', elapsed: 500 }); await delay(70);
     const bytes = fs.readFileSync(ring), slot = bytes.readUInt32LE(20);
     assert.equal(bytes[64 + slot * 86400], 10);
-    p.stop(); assert.equal(ring, null); assert.deepEqual(fs.readdirSync(directory), []);
+    // The bridge may get the release without the preceding playback status.
+    const bridge = createBridge(() => true);
+    t.after(() => bridge.stop());
+    bridge.receive({ state: 'ready', releaseAck: true });
+    bridge.start(play.id, samplePath(play.id), value => p.nativeStatus(value));
+    bridge.receive({ id: play.id, state: 'released' });
+    assert(states.some(([state]) => state === 'native-ended'));
+    assert.equal(ring, null);
+    assert.deepEqual(fs.readdirSync(directory), []);
     assert(commands.some((c) => c.type === 'native-stop' && c.id === play.id));
 });
 

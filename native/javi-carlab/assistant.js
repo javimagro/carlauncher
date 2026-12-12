@@ -15,6 +15,7 @@ const errors = { AUTH: 'API key rechazada o sin permiso para el modelo. Revísal
     PROTOCOL: 'El proveedor ha devuelto una respuesta incompatible.',
     NO_CAPTURE: 'El micrófono del coche no está disponible para BMWLauncher.',
     AUDIO_OUTPUT: 'Salida de voz no disponible en este entorno.',
+    AUDIO_WORKER: 'Se ha cerrado el audio del asistente. Vuelve a pulsar para reintentar.',
     SETUP_TIMEOUT: 'El asistente no ha respondido. Comprueba la conexión.', NETWORK: 'Sin conexión para el asistente.',
     NETWORK_OR_AUTH: 'No se pudo conectar. Revisa internet y la API key.', CONFIG: 'Configura primero la API key.',
     DISCONNECTED: 'La conexión del asistente se ha cerrado.', IDLE_TIMEOUT: 'Sesión cerrada por inactividad.',
@@ -27,7 +28,8 @@ function createAssistant(options, execute, invalidate) {
     const state = { status: 'idle', message: '', input: '', answer: '', config: config.snapshot(), busy: false, loading: true,
         audio: 'Micrófono y salida de voz pendientes de validar en la MGU', saving: false };
     let client, audio, audioToken, generation = 0, active = false, closed = false, pendingText, turnTimer, cancelSampleWait, queue = Promise.resolve();
-    let outputFailed = false, outputPending = false, voiceSession = false, speechAt = 0, silenceTimer;
+    let outputFailed = false, outputPending = false, voiceSession = false, speechAt = 0, silenceTimer, captureRelease;
+    let voiceCredentials, providerListening = false;
     let outputItem, interruptionId = 0, outputId = 0, drainId, userSpeaking = false;
     const interruptedItems = new Map();
     const seen = new Set(), requests = new Map(), retryAt = Object.create(null);
@@ -42,8 +44,12 @@ function createAssistant(options, execute, invalidate) {
     function stopAudio() {
         outputPending = false; outputItem = null; drainId = undefined; interruptedItems.clear();
         audioToken = null;
-        if (audio) audio.close();
+        const released = audio && audio.close();
         audio = null;
+        if (voiceSession && released && typeof released.then === 'function') {
+            captureRelease = released;
+            released.then(() => { if (captureRelease === released) captureRelease = null; });
+        }
     }
     function finishOutput() {
         outputPending = false; outputItem = null; drainId = undefined;
@@ -51,6 +57,11 @@ function createAssistant(options, execute, invalidate) {
         clearTimeout(turnTimer);
         state.busy = voiceSession;
         if (voiceSession) waitForSpeech();
+    }
+    function resetFailedPlayback() {
+        if (!outputFailed || !audio) return;
+        audio.resetOutput();
+        outputFailed = false;
     }
     function checkSilence() {
         if (!voiceSession || state.status !== 'listening') return;
@@ -71,6 +82,7 @@ function createAssistant(options, execute, invalidate) {
     }
     function interruptSpeech() {
         requests.clear();
+        resetFailedPlayback();
         if (audio && outputPending) {
             const id = ++interruptionId;
             if (outputItem) interruptedItems.set(id, outputItem);
@@ -84,7 +96,8 @@ function createAssistant(options, execute, invalidate) {
         generation++; clearTimeout(turnTimer); clearTimeout(silenceTimer); if (client) client.close(); client = null; pendingText = null;
         if (cancelSampleWait) { cancelSampleWait(); cancelSampleWait = undefined; }
         stopAudio();
-        outputFailed = false; voiceSession = false; userSpeaking = false; speechAt = 0;
+        outputFailed = false; voiceSession = false; providerListening = false; voiceCredentials = undefined;
+        userSpeaking = false; speechAt = 0;
         state.indicator = '';
         state.busy = false; if (state.status !== 'error') state.status = 'idle'; seen.clear(); requests.clear(); queue = Promise.resolve(); invalidate();
     }
@@ -94,7 +107,7 @@ function createAssistant(options, execute, invalidate) {
             retryAt[state.config.provider] = now() + delay;
         }
         const provider = state.config.provider === 'gemini' ? 'Gemini' : 'OpenAI';
-        const localAudio = ['NO_CAPTURE', 'AUDIO_OUTPUT', 'MICROPHONE'].includes(code);
+        const localAudio = ['NO_CAPTURE', 'AUDIO_OUTPUT', 'AUDIO_WORKER', 'MICROPHONE'].includes(code);
         const http = /^HTTP_(\d{3})$/.exec(code || '');
         state.status = 'error';
         const severity = localAudio || ['CONFIG', 'NETWORK', 'SETUP_TIMEOUT', 'DISCONNECTED', 'IDLE_TIMEOUT'].includes(code)
@@ -116,24 +129,39 @@ function createAssistant(options, execute, invalidate) {
         clearTimeout(turnTimer); turnTimer = setTimeout(() => fail('SETUP_TIMEOUT'), 90000);
         client.send({ op: 'text', text }); invalidate();
     }
-    function startReady(epoch) {
+    function afterSampleRelease(epoch, begin) {
         const sample = options.tdtPlayback && options.tdtPlayback.nativeAudio;
-        function begin() {
-            if (epoch !== generation || !active || closed) return;
-            if (voiceSession) beginListening();
-            else {
-                state.status = 'ready';
-                if (pendingText) { const text = pendingText; pendingText = null; sendText(text); }
-            }
-        }
         if (!sample || !sample.engaged()) { begin(); return; }
         state.busy = true;
         turnTimer = setTimeout(() => fail('AUDIO_OUTPUT'), 6000);
-        cancelSampleWait = sample.whenReleased(() => { cancelSampleWait = undefined; begin(); });
+        cancelSampleWait = sample.whenReleased(() => {
+            cancelSampleWait = undefined;
+            if (epoch === generation && active && !closed) begin();
+        });
         invalidate();
+    }
+    function startReady(epoch) {
+        if (voiceSession) {
+            if (audioBlocked || providerListening || !audio || !client) return;
+            waitForSpeech();
+            invalidate();
+            if (epoch === generation && client && audio) {
+                client.send({ op: 'listen' });
+                providerListening = true;
+            }
+            return;
+        }
+        afterSampleRelease(epoch, () => {
+            state.status = 'ready';
+            if (pendingText) { const text = pendingText; pendingText = null; sendText(text); }
+        });
     }
     function receive(event, epoch) {
         if (closed || !active || epoch !== generation) return;
+        if (event.type === 'input-activity') {
+            if (voiceSession && state.status === 'listening') speechAt = now();
+            return;
+        }
         if (event.type === 'error') { fail(event.code, event.retryAfter); return; }
         if (event.type === 'interrupt' && !voiceSession) { stop(); inform('Respuesta interrumpida. Puedes hacer otra petición.'); return; }
         if (voiceSession && (event.type === 'interrupt' || event.type === 'speech-start')) {
@@ -145,6 +173,7 @@ function createAssistant(options, execute, invalidate) {
         else if (event.type === 'input') state.input = ((state.input === 'Petición por voz' ? '' : state.input) + event.text).slice(-1000);
         else if (event.type === 'turn') {
             clearTimeout(turnTimer);
+            if (voiceSession) resetFailedPlayback();
             state.busy = outputPending || voiceSession;
             state.status = 'ready';
             if (outputPending) {
@@ -197,10 +226,19 @@ function createAssistant(options, execute, invalidate) {
         const epoch = generation, token = {}; audioToken = token;
         audio = (options.assistantAudioFactory || isolatedAudio)(options.assistantAudio, (event) => {
             if (epoch !== generation || token !== audioToken || !active || closed) return;
+            if (event.type === 'capture-ready') {
+                if (voiceSession && voiceCredentials) {
+                    const credentials = voiceCredentials;
+                    voiceCredentials = undefined;
+                    clearTimeout(turnTimer);
+                    open(credentials, epoch);
+                }
+                return;
+            }
             if (event.type === 'capture') {
-                if (!client || !voiceSession) return;
+                if (!client || !voiceSession || !providerListening) return;
                 client.send({ op: 'pcm', data: event.data });
-                if (state.status === 'listening' && (event.speaking || userSpeaking)) speechAt = now();
+                if (state.status === 'listening' && userSpeaking) speechAt = now();
                 return;
             }
             if (event.type === 'capture-end') { if (voiceSession) fail('MICROPHONE'); return; }
@@ -212,12 +250,15 @@ function createAssistant(options, execute, invalidate) {
                 return;
             } else if (event.type === 'audio-error' || event.type === 'audio-status' && event.failed) {
                 state.audio = '';
-                if (state.status === 'listening') { fail('MICROPHONE'); return; }
+                if (event.type === 'audio-error' && voiceSession) { fail('AUDIO_WORKER'); return; }
                 outputFailed = true;
-                stopAudio();
+                const nextTurn = state.status === 'ready' || state.status === 'listening';
+                if (!voiceSession) stopAudio();
                 finishOutput();
-                if (voiceSession) fail('AUDIO_OUTPUT');
-                else inform(event.message, 'warning');
+                if (voiceSession && nextTurn) resetFailedPlayback();
+                else if (voiceSession) state.indicator = 'processing';
+                inform(event.message || errors.AUDIO_OUTPUT, 'warning');
+                return;
             } else if (event.type === 'audio-status') {
                 state.audio = event.message;
                 if (event.finished && outputPending && event.id === drainId) finishOutput();
@@ -225,15 +266,20 @@ function createAssistant(options, execute, invalidate) {
             invalidate();
         });
     }
-    function beginListening() {
+    function startCapture(epoch, credentials) {
+        if (epoch !== generation || !active || closed || !voiceSession) return;
         if (audioBlocked) { stop(); return; }
+        if (captureRelease) {
+            captureRelease.then(() => startCapture(epoch, credentials));
+            return;
+        }
         outputFailed = false;
-        ensureAudio(); if (!audio || !client) return;
+        ensureAudio(); if (!audio) { fail('MICROPHONE'); return; }
         state.input = 'Petición por voz'; state.answer = ''; state.message = '';
-        waitForSpeech();
-        invalidate();
-        if (!client || !audio) return;
-        client.send({ op: 'listen' }); audio.listen();
+        voiceCredentials = credentials;
+        clearTimeout(turnTimer);
+        turnTimer = setTimeout(() => fail('MICROPHONE'), 5000);
+        audio.listen();
     }
     function open(credentials, epoch) {
         client = (options.assistantConnect || connect)(Object.assign({}, credentials, { audio: !!(options.assistantAudio && options.assistantAudio.playback), live: voiceSession }), (event) => receive(event, epoch), options.assistantNetwork);
@@ -263,8 +309,10 @@ function createAssistant(options, execute, invalidate) {
             voiceSession = true;
             state.indicator = 'connecting';
             state.status = 'connecting'; state.busy = true; state.message = '';
-            open(credentials, generation);
-            invalidate(); return true;
+            const epoch = generation;
+            invalidate();
+            if (epoch === generation) afterSampleRelease(epoch, () => startCapture(epoch, credentials));
+            return true;
         },
         previewVoice() {
             if (audioBlocked) return false;

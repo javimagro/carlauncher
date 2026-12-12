@@ -154,10 +154,10 @@ function playAudio(pcm, changed, queue, audio, spawn, log, clock, previousFocus)
                     failure('unavailable');
                 } else if (audio.mix && line === 'focus-lost') {
                     failure('focus-lost');
-                } else if (audio.mix && line === 'drained' && draining) {
+                } else if (audio.mix && draining && (line === 'drained' || line === 'unconfirmed' && audio.mix.source === 'assistant')) {
                     const done = draining;
                     release();
-                    done();
+                    done(line === 'drained');
                 } else if (audio.mix && line === 'reset') {
                     deviceReport = undefined;
                     stats.lastDeviceFrames = stats.lastDeviceDelayFrames = null;

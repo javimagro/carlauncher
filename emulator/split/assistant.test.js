@@ -40,7 +40,7 @@ test('the map microphone keeps one live conversation through long speech, interr
             return { send(event) { sent.push(event); }, close() { calls.push('close'); } };
         }, assistantAudioFactory(options, callback) {
             audioEvent = callback;
-            return { listen() { calls.push('listen'); }, pcm() { calls.push('pcm'); },
+            return { listen() { calls.push('listen'); callback({ type: 'capture-ready' }); }, pcm() { calls.push('pcm'); },
                 finish(id) { drainId = id; calls.push('finish'); }, interrupt(id) { interrupted = id; calls.push('interrupt'); }, close() {} };
         } }, async () => ({}));
     const ui = createNavigationUI({}, () => {});
@@ -51,7 +51,7 @@ test('the map microphone keeps one live conversation through long speech, interr
     receive({ type: 'ready' }); assert.equal(assistant.state.indicator, 'listening');
     receive({ type: 'speech-start' });
     for (let i = 0; i < 9; i++) {
-        advance(4000); audioEvent({ type: 'capture', data: 'AAAA', speaking: true });
+        advance(4000); audioEvent({ type: 'capture', data: 'AAAA', speaking: false });
     }
     assert.equal(assistant.state.indicator, 'listening');
     assert.equal(sent.filter(event => event.op === 'pcm').length, 9);
@@ -89,6 +89,220 @@ test('the map microphone keeps one live conversation through long speech, interr
     await assistant.configure({ voice: 'cedar' }); assert.equal(assistant.state.message, '');
 });
 
+for (const provider of ['openai', 'gemini']) {
+    test(provider + ' closes after ten seconds without detected speech even with microphone data', async t => {
+        t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+        const config = createConfig();
+        await config.update({ provider, key: fakeKey });
+        let receive, microphone, shutdowns = 0, forwarded = 0;
+        const assistant = createAssistant({ config, assistantNow: Date.now, assistantAudio: { capture: {}, playback: {} },
+            assistantConnect(credentials, emit) {
+                receive = emit;
+                return { send(message) { if (message.op === 'pcm') forwarded++; }, close() { shutdowns++; } };
+            },
+            assistantAudioFactory(options, emit) { microphone = emit; return { listen() { emit({ type: 'capture-ready' }); }, close() {} }; }
+        }, () => {});
+        t.after(() => assistant.close());
+        await assistant.ready;
+        assistant.setVisible(true);
+        assert(assistant.toggleVoice());
+        receive({ type: 'ready' });
+        for (let i = 0; i < 9; i++) {
+            t.mock.timers.tick(1000);
+            microphone({ type: 'capture', data: 'AQEB', speaking: true });
+        }
+        assert.equal(forwarded, 9);
+        assert.equal(assistant.state.indicator, 'listening');
+        t.mock.timers.tick(1000);
+        assert.equal(shutdowns, 1);
+        assert.equal(assistant.state.status, 'idle');
+    });
+}
+
+test('Gemini interim transcription keeps one interrupted conversation open until ten seconds of silence', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+    const config = createConfig();
+    await config.update({ provider: 'gemini', key: fakeKey });
+    let receive, microphone, shutdowns = 0, connections = 0;
+    const assistant = createAssistant({ config, assistantNow: Date.now, assistantAudio: { capture: {}, playback: {} },
+        assistantConnect(credentials, emit) {
+            connections++;
+            receive = emit;
+            return { send() {}, close() { shutdowns++; } };
+        }, assistantAudioFactory(options, emit) {
+            microphone = emit;
+            return { listen() { emit({ type: 'capture-ready' }); }, close() {} };
+        }
+    }, () => {});
+    t.after(() => assistant.close());
+    await assistant.ready;
+    assistant.setVisible(true);
+    assert(assistant.toggleVoice());
+    receive({ type: 'ready' });
+    receive({ type: 'interrupt' });
+    for (let part = 0; part < 9; part++) {
+        t.mock.timers.tick(4000);
+        microphone({ type: 'capture', data: 'AAAA' });
+        protocol.events('gemini', { serverContent: { interimInputTranscription: { text: 'fragmento ' + part } } }).forEach(receive);
+    }
+    assert.equal(connections, 1);
+    assert.equal(assistant.state.indicator, 'listening');
+    assert.equal(shutdowns, 0);
+    t.mock.timers.tick(9999);
+    protocol.events('gemini', { serverContent: { interimInputTranscription: { text: ' ' } } }).forEach(receive);
+    microphone({ type: 'capture', data: 'AAAA' });
+    assert.equal(assistant.state.indicator, 'listening');
+    t.mock.timers.tick(1);
+    assert.equal(shutdowns, 1);
+    assert.equal(assistant.state.status, 'idle');
+});
+
+test('a failed voice output preserves microphone and text, then the next turn can play again', async t => {
+    const config = createConfig();
+    await config.update({ key: fakeKey });
+    let receive, microphone, shutdowns = 0, resets = 0;
+    const commands = [], playback = [];
+    const assistant = createAssistant({ config, assistantAudio: { capture: {}, playback: {} },
+        assistantConnect(credentials, emit) {
+            receive = emit;
+            return { send(message) { commands.push(message.op); }, close() { shutdowns++; } };
+        }, assistantAudioFactory(options, emit) {
+            microphone = emit;
+            return { listen() { emit({ type: 'capture-ready' }); }, pcm(data) { playback.push(data); },
+                finish() {}, interrupt() {}, resetOutput() { resets++; }, close() {} };
+        }
+    }, () => {});
+    t.after(() => assistant.close());
+    await assistant.ready;
+    assistant.setVisible(true);
+    assert(assistant.toggleVoice());
+    receive({ type: 'ready' });
+    receive({ type: 'speech-end' });
+    receive({ type: 'audio', data: 'AAAA' });
+    microphone({ type: 'audio-status', failed: true, message: 'Salida de voz no disponible' });
+    receive({ type: 'audio', data: 'AQEB' });
+    receive({ type: 'text', text: 'Primera respuesta' });
+    microphone({ type: 'capture', data: 'AAAA' });
+    assert.equal(shutdowns, 0);
+    assert.deepEqual(commands, ['listen', 'pcm']);
+    assert.deepEqual(playback, ['AAAA']);
+    assert.equal(assistant.state.answer, 'Primera respuesta');
+    assert.match(assistant.state.message, /salida de voz/i);
+    receive({ type: 'turn' });
+    assert.equal(resets, 1);
+    assert.equal(assistant.state.indicator, 'listening');
+    receive({ type: 'speech-end' });
+    receive({ type: 'audio', data: 'AgIC' });
+    assert.deepEqual(playback, ['AAAA', 'AgIC']);
+    receive({ type: 'speech-start' });
+    microphone({ type: 'audio-status', failed: true, message: 'Salida de voz no disponible' });
+    assert.equal(shutdowns, 0, 'a late playback failure during the interruption keeps the microphone active');
+    assert.equal(resets, 2);
+    assert.match(assistant.state.message, /salida de voz/i);
+    microphone({ type: 'capture-end', samples: 480 });
+    assert.equal(shutdowns, 1);
+    assert.match(assistant.state.message, /micrófono/i);
+});
+
+test('a new conversation waits for microphone release and a call cancels the pending capture', async t => {
+    const config = createConfig();
+    await config.update({ key: fakeKey });
+    let receive, captures = 0;
+    const sent = [], releases = [];
+    const assistant = createAssistant({ config, assistantAudio: { capture: {}, playback: {} },
+        assistantConnect(credentials, emit) {
+            receive = emit;
+            return { send(message) { sent.push(message.op); }, close() {} };
+        },
+        assistantAudioFactory(options, emit) {
+            return {
+                listen() { captures++; emit({ type: 'capture-ready' }); },
+                close() { return new Promise(resolve => releases.push(resolve)); }
+            };
+        }
+    }, () => {});
+    t.after(() => {
+        assistant.close();
+        releases.forEach(release => release());
+    });
+    await assistant.ready;
+    assistant.setVisible(true);
+    function open() {
+        receive = undefined;
+        assert(assistant.toggleVoice());
+        if (receive) receive({ type: 'ready' });
+    }
+    open();
+    assert.equal(captures, 1);
+    assert.equal(assistant.toggleVoice(), false);
+    open();
+    assert.equal(assistant.state.indicator, 'connecting');
+    assert.equal(captures, 1);
+    assert.deepEqual(sent, ['listen']);
+
+    releases[0]();
+    await settle();
+    receive({ type: 'ready' });
+    assert.equal(assistant.state.indicator, 'listening');
+    assert.equal(captures, 2);
+    assert.deepEqual(sent, ['listen', 'listen']);
+
+    assert.equal(assistant.toggleVoice(), false);
+    open();
+    assistant.setAudioBlocked(true);
+    releases[1]();
+    await settle();
+    assert.equal(captures, 2, 'the waiting session must not reopen the mic during a call');
+    assert.equal(assistant.state.busy, false);
+    assistant.setAudioBlocked(false);
+    open();
+    assert.equal(captures, 3, 'a new press is required after the call');
+});
+
+test('capture failure, timeout and a call before the first samples make no provider connection', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+    const config = createConfig();
+    await config.update({ key: fakeKey });
+    let input, receive, connections = 0, closedCapture = 0;
+    const sent = [];
+    const assistant = createAssistant({ config, assistantNow: Date.now, assistantAudio: { capture: {}, playback: {} },
+        assistantAudioFactory(options, emit) {
+            input = emit;
+            return { listen() {}, close() { closedCapture++; } };
+        }, assistantConnect(credentials, emit) {
+            connections++;
+            receive = emit;
+            return { send(message) { sent.push(message.op); }, close() {} };
+        }
+    }, () => {});
+    t.after(() => assistant.close());
+    await assistant.ready;
+    assistant.setVisible(true);
+
+    assert(assistant.toggleVoice());
+    input({ type: 'capture-end', samples: 0 });
+    assert.match(assistant.state.message, /no se pudo recibir el micrófono/i);
+    assert(assistant.toggleVoice());
+    t.mock.timers.tick(5000);
+    assert.equal(assistant.state.busy, false);
+    assert(assistant.toggleVoice());
+    assistant.setAudioBlocked(true);
+    input({ type: 'capture-ready' });
+    assert.equal(connections, 0);
+    assert.equal(closedCapture, 3);
+
+    assistant.setAudioBlocked(false);
+    assert(assistant.toggleVoice());
+    input({ type: 'capture-ready' });
+    input({ type: 'capture-ready' });
+    input({ type: 'capture', data: 'AAAA' });
+    assert.equal(connections, 1);
+    assert.deepEqual(sent, []);
+    receive({ type: 'ready' });
+    input({ type: 'capture', data: 'AAAA' });
+    assert.deepEqual(sent, ['listen', 'pcm']);
+});
+
 test('missing wrapping key or corrupted ciphertext never silently overwrites existing credentials', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-assistant-corrupt-'));
     try {
@@ -111,21 +325,21 @@ test('the assistant waits for the native sample to release before opening the mi
     };
     const assistant = createAssistant({ config, tdtPlayback: { nativeAudio: sample }, assistantAudio: { capture: {}, playback: {} },
         assistantConnect(credentials, emit) { receive = emit; return { send() {}, close() {} }; },
-        assistantAudioFactory() { return { listen() { captures++; }, close() {} }; }
+        assistantAudioFactory(options, emit) { return { listen() { captures++; emit({ type: 'capture-ready' }); }, close() {} }; }
     }, () => {});
     t.after(() => assistant.close());
     await assistant.ready;
     assistant.setVisible(true);
     assert(assistant.toggleVoice());
-    receive({ type: 'ready' });
+    assert.equal(receive, undefined);
     assert.equal(captures, 0);
     assert(release);
     release();
+    receive({ type: 'ready' });
     assert.equal(captures, 1);
     assert.equal(assistant.state.indicator, 'listening');
     assistant.toggleVoice();
     assert(assistant.toggleVoice());
-    receive({ type: 'ready' });
     assistant.setAudioBlocked(true);
     assert.equal(release, undefined);
     assert.equal(captures, 1);
@@ -519,8 +733,10 @@ for (const provider of ['openai', 'gemini']) {
         const send = value => peer.send(JSON.stringify(value));
         const speech = (started) => send(openai ? { type: 'input_audio_buffer.speech_' + (started ? 'started' : 'stopped') }
             : { voiceActivity: { type: started ? 'ACTIVITY_START' : 'ACTIVITY_END' } });
-        const audio = () => send(openai ? { type: 'response.output_audio.delta', item_id: 'a1', content_index: 0, delta: pcm }
-            : { serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: pcm } }] } } });
+        const response = id => { if (openai) send({ type: 'response.created', response: { id } }); };
+        const audio = (id, data = pcm) => send(openai ? { type: 'response.output_audio.delta', response_id: id,
+            item_id: 'a1', content_index: 0, delta: data }
+            : { serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data } }] } } });
         try {
             await until(() => sent.length === 1);
             if (openai) assert.equal(sent[0].session.audio.input.turn_detection.interrupt_response, true);
@@ -529,23 +745,33 @@ for (const provider of ['openai', 'gemini']) {
             await until(() => received.length === 1);
             assert(session.beginAudio());
             session.audio(bytes);
-            speech(true); speech(false); audio();
+            speech(true); speech(false); response('r1'); audio('r1');
             await until(() => received.some(e => e.type === 'audio'));
             session.audio(bytes);
             await until(() => sent.length === 3);
             sent.slice(1).forEach(message => assert.equal(openai ? message.audio : message.realtimeInput.audio.data, pcm));
 
             speech(true);
-            send(openai ? { type: 'response.done', response: { status: 'cancelled' } }
-                : { serverContent: { interrupted: true, turnComplete: true } });
-            audio(); // Old output still in flight at the moment of interruption.
+            if (!openai) send({ serverContent: { interrupted: true, turnComplete: true } });
+            const stale = Buffer.alloc(480, 2).toString('base64');
+            audio('r1', stale);
             speech(false);
-            audio();
+            if (openai) {
+                audio('r1', stale);
+                send({ type: 'response.done', response: { status: 'cancelled', id: 'r1' } });
+            }
+            response('r2');
+            if (openai) {
+                audio('r1', stale);
+                send({ type: 'response.output_audio_transcript.delta', response_id: 'r1', delta: 'cancelled' });
+            }
+            audio('r2');
             send(openai ? { type: 'response.done', response: { status: 'completed', id: 'r2' } }
                 : { serverContent: { turnComplete: true } });
             await until(() => received.some(e => e.type === 'turn'));
             assert.deepEqual(received.map(event => event.type),
                 ['ready', 'speech-start', 'speech-end', 'audio', 'speech-start', 'speech-end', 'audio', 'turn']);
+            assert.deepEqual(received.filter(event => event.type === 'audio').map(event => event.data), [pcm, pcm]);
             if (openai) {
                 session.truncate('a1', 0, 10);
                 await until(() => sent.length === 4);
@@ -554,6 +780,58 @@ for (const provider of ['openai', 'gemini']) {
         } finally { session.close(); if (peer) peer.terminate(); await new Promise(resolve => server.close(resolve)); }
     });
 }
+
+test('Gemini suppresses the interrupted turn until its final marker while input continues', async () => {
+    const server = new WS.Server({ port: 0, host: '127.0.0.1' });
+    await new Promise(resolve => server.on('listening', resolve));
+    const sent = [], received = [];
+    let peer;
+    server.on('connection', socket => {
+        peer = socket;
+        peer.on('message', data => sent.push(JSON.parse(String(data))));
+    });
+    class LocalSocket extends WS { constructor() { super('ws://127.0.0.1:' + server.address().port); } }
+    const session = start({ provider: 'gemini', voice: 'Kore', key: fakeKey, audio: true, live: true },
+        event => received.push(event), { WebSocket: LocalSocket });
+    const send = value => peer.send(JSON.stringify(value));
+    function audio(data) {
+        send({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data } }] } } });
+    }
+    const original = Buffer.alloc(480, 1).toString('base64');
+    const interrupted = Buffer.alloc(480, 2).toString('base64');
+    const fresh = Buffer.alloc(480, 3).toString('base64');
+    try {
+        await until(() => sent.length === 1);
+        send({ setupComplete: {} });
+        await until(() => received.length === 1);
+        assert(session.beginAudio());
+        audio(original);
+        await until(() => received.some(event => event.type === 'audio'));
+        send({ serverContent: { interrupted: true } });
+        await until(() => received.some(event => event.type === 'interrupt'));
+        session.audio(Buffer.alloc(480));
+        await until(() => sent.length === 2);
+        audio(interrupted);
+        send({ serverContent: { interimInputTranscription: { text: 'sigo hablando' } } });
+        send({ voiceActivity: { type: 'ACTIVITY_END' } });
+        send({ serverContent: { turnComplete: true } });
+        audio(fresh);
+        send({ serverContent: { turnComplete: true } });
+        await until(() => received.some(event => event.data === fresh) && received.at(-1).type === 'turn');
+        assert.deepEqual(received.map(event => event.type),
+            ['ready', 'audio', 'interrupt', 'input-activity', 'speech-end', 'audio', 'turn']);
+        assert.deepEqual(received.find(event => event.type === 'input-activity'), { type: 'input-activity' });
+        assert.deepEqual(received.filter(event => event.type === 'audio').map(event => event.data), [original, fresh]);
+
+        audio(original);
+        await until(() => received.filter(event => event.data === original).length === 2);
+        send({ serverContent: { interrupted: true, turnComplete: true } });
+        audio(fresh);
+        send({ serverContent: { turnComplete: true } });
+        await until(() => received.filter(event => event.data === fresh).length === 2 && received.at(-1).type === 'turn');
+        assert.deepEqual(received.slice(-4).map(event => event.type), ['audio', 'interrupt', 'audio', 'turn']);
+    } finally { session.close(); if (peer) peer.terminate(); await new Promise(resolve => server.close(resolve)); }
+});
 
 test('live voice stops on hiding and an unavailable MGU microphone never opens a cloud session', async () => {
     const config = createConfig(); await config.ready; await config.update({ key: fakeKey });
@@ -566,7 +844,7 @@ test('live voice stops on hiding and an unavailable MGU microphone never opens a
     assert(!unavailable.state.message.startsWith('OpenAI'));
     assert.equal(unavailable.toggleVoice(), false); assert.equal(peers, 0); unavailable.close();
     const a = createAssistant(Object.assign({}, options, { assistantAudio: { capture: { command: 'fixture' }, playback: {} },
-        assistantAudioFactory(o, cb) { audioEvents = cb; return { listen() {}, pcm() {}, finish() {}, close() { audioClosed++; } }; } }), async () => ({}));
+        assistantAudioFactory(o, cb) { audioEvents = cb; return { listen() { cb({ type: 'capture-ready' }); }, pcm() {}, finish() {}, close() { audioClosed++; } }; } }), async () => ({}));
     await a.ready; a.setVisible(true); assert(a.listen()); receives({ type: 'ready' }); assert.equal(a.state.status, 'listening');
     audioEvents({ type: 'capture', data: 'AA==' }); assert.equal(sent[sent.length - 1].op, 'pcm');
     receives({ type: 'speech-end' }); assert.equal(a.state.status, 'thinking');
@@ -629,6 +907,37 @@ test('closing audio reaps a converter and microphone that ignore graceful termin
     await until(() => peers.every((p) => p.exitCode !== null));
     assert.equal(peers.length, 2); assert(peers.every((p) => p.signals.includes('SIGKILL')));
     assert(!events.some((e) => e.type === 'capture-end'));
+});
+
+test('resetting the voice output after an error reopens its converter without replacing the microphone', t => {
+    const { EventEmitter } = require('node:events'), { PassThrough } = require('node:stream');
+    const { createAudio } = require('../../native/javi-carlab/assistant-audio');
+    const peers = [], events = [];
+    function spawn(command) {
+        const peer = Object.assign(new EventEmitter(), { command, exitCode: null,
+            stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+        peer.kill = () => { peer.exitCode = 0; setImmediate(() => peer.emit('close', 0)); };
+        peers.push(peer);
+        return peer;
+    }
+    const audio = createAudio({ ffmpeg: 'converter', playback: { command: 'output', args: [] },
+        capture: { command: 'capture', args: [] } }, event => events.push(event), { spawn });
+    t.after(() => audio.close());
+    audio.listen();
+    peers[0].stdout.write(Buffer.alloc(480));
+    audio.pcm('AAAA');
+    peers[1].emit('error', new Error('test output failure'));
+    assert(events.some(event => event.type === 'audio-status' && event.failed));
+    audio.pcm('AQEB');
+    assert.deepEqual(peers.map(peer => peer.command), ['capture', 'converter']);
+    peers[0].stdout.write(Buffer.alloc(480));
+    assert.equal(events.filter(event => event.type === 'capture').length, 2);
+    audio.resetOutput();
+    audio.pcm('AgIC');
+    assert.deepEqual(peers.map(peer => peer.command), ['capture', 'converter', 'converter']);
+    assert.deepEqual(peers[2].stdin.read(), Buffer.from('AgIC', 'base64'));
+    assert.equal(peers[0].exitCode, null);
+    assert(!events.some(event => event.type === 'capture-end'));
 });
 
 test('assistant waits for BMW media focus before opening PCM and releases it when stopped', async () => {

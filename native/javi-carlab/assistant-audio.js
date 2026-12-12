@@ -3,6 +3,10 @@
 // Runs outside the drawing thread. Native FFmpeg converts PCM; a bounded queue paces ALSA.
 const { spawn, fork } = require('child_process');
 const playAudio = require('./tdt-audio');
+function clock() {
+    const value = process.hrtime();
+    return value[0] * 1000 + value[1] / 1e6;
+}
 function createAudio(options, emit, dependencies) {
     const launch = dependencies && dependencies.spawn || spawn;
     let converter, sink, capture, timer, stopped = false, failed = false, finishing = false, finished = false, bytes = 0, inputQueued = 0, chunks = [], captureBytes = 0, sent = 0, drainId;
@@ -14,7 +18,7 @@ function createAudio(options, emit, dependencies) {
         force.unref(); peer.once('close', () => clearTimeout(force));
     }
     function stopOutput() {
-        clearInterval(timer); timer = null; chunks = []; bytes = 0;
+        clearInterval(timer); timer = null; chunks = []; bytes = inputQueued = 0;
         const output = sink; sink = null;
         const old = converter; converter = null;
         if (output) output.close();
@@ -42,17 +46,20 @@ function createAudio(options, emit, dependencies) {
             if (status === 'audio-focus-wait') emit({ type: 'audio-status', message: 'Esperando la salida multimedia de BMW' });
             else if (status !== 'audio-ready' && status !== 'audio-connecting') outputError();
             else if (status === 'audio-ready') emit({ type: 'audio-status', ready: true, message: 'Voz enviada a la salida multimedia; sonido pendiente de confirmar' });
-        }, queue, Object.assign({}, options.playback, { maxRetries: 0 }), launch, { warn() {} });
+        }, queue, Object.assign({}, options.playback, { maxRetries: 0 }), launch, { warn() {} }, clock);
         if (failed || stopped) { sink.close(); sink = null; return; }
         timer = setInterval(() => {
             if (finished && !bytes) {
                 const drainingSink = sink;
-                function delivered() {
+                function finishPlayback(confirmed) {
                     if (sink !== drainingSink) return;
-                    stopOutput(); emit({ type: 'audio-status', finished: true, id: drainId, message: 'Respuesta entregada a la salida multimedia' });
+                    stopOutput();
+                    const message = confirmed === false ? 'La salida multimedia no confirmó el final de la voz' :
+                        'Respuesta entregada a la salida multimedia';
+                    emit({ type: 'audio-status', finished: true, id: drainId, message });
                 }
-                if ((options.playback.drain || options.playback.mix) && sink) { clearInterval(timer); sink.drain(delivered); }
-                else delivered();
+                if ((options.playback.drain || options.playback.mix) && sink) { clearInterval(timer); sink.drain(finishPlayback); }
+                else finishPlayback();
                 return;
             }
             if (!sink || !sink.stats().ready || sink.stats().blocked || !bytes) return;
@@ -64,7 +71,7 @@ function createAudio(options, emit, dependencies) {
                 head.copy(buffer, offset, 0, length); offset += length; remaining -= length; bytes -= length;
                 if (length === head.length) chunks.shift(); else chunks[0] = head.slice(length);
             }
-            if (buffer.length) { sink.write(buffer); sent += buffer.length; }
+            if (buffer.length) { sent += buffer.length; sink.write(buffer, sent / 192); }
         }, 20);
     }
     function finishCapture() {
@@ -73,9 +80,10 @@ function createAudio(options, emit, dependencies) {
     }
     return {
         finish(id) { if (converter && !finishing) { drainId = id; finishing = true; converter.stdin.end(); } },
+        resetOutput() { failed = false; },
         interrupt(id) {
-            // Pacing at 48 kHz stereo PCM16 gives 192 bytes per millisecond.
-            const playedMs = sink ? Math.floor(sent / 192) : 0;
+            const report = sink && sink.deviceClock();
+            const playedMs = report ? Math.max(0, Math.floor(report.time)) : 0;
             stopOutput();
             emit({ type: 'audio-interrupted', id, playedMs });
         },
@@ -85,7 +93,9 @@ function createAudio(options, emit, dependencies) {
             if (!converter) return;
             const pcm = Buffer.from(data, 'base64');
             if (inputQueued + pcm.length > 384000) { outputError(); return; }
-            inputQueued += pcm.length; converter.stdin.write(pcm, () => { inputQueued -= pcm.length; });
+            const process = converter;
+            inputQueued += pcm.length;
+            process.stdin.write(pcm, () => { if (converter === process) inputQueued -= pcm.length; });
         },
         listen() {
             if (stopped) return;
@@ -104,13 +114,12 @@ function createAudio(options, emit, dependencies) {
                 if (captureTail.length) buffer = Buffer.concat([captureTail, buffer]);
                 const length = buffer.length - buffer.length % 2;
                 captureTail = length < buffer.length ? Buffer.from(buffer.slice(length)) : Buffer.alloc(0);
+                if (length && !captureBytes) emit({ type: 'capture-ready' });
                 // Both IPC peers accept at most 64,000 base64 characters (48 kB PCM16).
                 for (let offset = 0; offset < length; offset += 48000) {
                     const part = buffer.slice(offset, Math.min(offset + 48000, length));
-                    let square = 0, samples = 0;
-                    for (let i = 0; i + 1 < part.length; i += 16) { square += part.readInt16LE(i) ** 2; samples++; }
                     captureBytes += part.length;
-                    emit({ type: 'capture', data: part.toString('base64'), speaking: samples > 0 && square / samples > 90000 });
+                    emit({ type: 'capture', data: part.toString('base64') });
                 }
             });
         },
@@ -118,15 +127,19 @@ function createAudio(options, emit, dependencies) {
     };
 }
 function isolatedAudio(options, emit) {
-    let closed = false, queued = 0;
+    let closed = false, queued = 0, force;
     const worker = fork(__filename, [], { silent: true }); worker.stdout.resume(); worker.stderr.resume();
+    const ended = new Promise(resolve => worker.once('close', () => { clearTimeout(force); resolve(); }));
     function close() {
-        if (closed) return; closed = true;
+        if (closed) return ended;
+        closed = true;
+        if (worker.exitCode !== null || worker.signalCode !== null) return ended;
         // Let the owner reap FFmpeg/ALSA/capture before terminating the IPC process.
         if (worker.connected) worker.send({ op: 'close' }, (error) => { if (error) worker.kill(); });
         else worker.kill();
-        const force = setTimeout(() => { if (worker.exitCode === null) worker.kill('SIGKILL'); }, 1200);
-        force.unref(); worker.once('exit', () => clearTimeout(force));
+        force = setTimeout(() => { if (worker.exitCode === null && worker.signalCode === null) worker.kill('SIGKILL'); }, 1200);
+        force.unref();
+        return ended;
     }
     worker.on('message', (m) => { if (!closed) emit(m); });
     worker.on('error', () => { if (!closed) emit({ type: 'audio-error', message: 'Audio no disponible' }); close(); });
@@ -138,6 +151,7 @@ function isolatedAudio(options, emit) {
     }
     send({ op: 'start', options });
     return { close, finish(id) { send({ op: 'finish', id }); }, interrupt(id) { send({ op: 'interrupt', id }); },
+        resetOutput() { send({ op: 'reset-output' }); },
         pcm(data) { send({ op: 'pcm', data }); }, listen() { send({ op: 'listen' }); } };
 }
 if (require.main === module) {
@@ -160,6 +174,7 @@ if (require.main === module) {
         else if (audio && m.op === 'pcm') audio.pcm(m.data);
         else if (audio && m.op === 'listen') audio.listen();
         else if (audio && m.op === 'finish') audio.finish(m.id);
+        else if (audio && m.op === 'reset-output') audio.resetOutput();
         else if (audio && m.op === 'interrupt') audio.interrupt(m.id);
     });
     process.on('disconnect', shutdown);

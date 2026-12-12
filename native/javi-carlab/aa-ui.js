@@ -93,6 +93,7 @@ function createAAUI(adapter, changed, action, initial, onList = () => {}, deferP
             const open = () => { if (!closed && visible && !state.menu) showMenu(true); };
             if (!deferPanelOpening(open)) open();
         } else if (chosen === 'settings' || chosen === 'close') showMenu(false);
+        else if (chosen === 'radio') { showMenu(false); action(chosen); }
         else if (select(chosen)) action(chosen);
     }
     function actionAt(x, y) {

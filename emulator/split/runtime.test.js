@@ -226,8 +226,9 @@ test('the installed graphics motor loads its startup modules before connecting t
             if (error !== renderer) throw error;
         }
     `;
+    // Give cold subprocesses time to read the installed modules on Windows.
     const result = spawnSync(process.execPath, ['-e', program, path.join(installed, 'service.js')], {
-        encoding: 'utf8', env: { ...process.env, JAVI_DRIVEHUB_TALL: '0' }, timeout: 5000
+        encoding: 'utf8', env: { ...process.env, JAVI_DRIVEHUB_TALL: '0' }, timeout: 15000
     });
     if (result.error) throw result.error;
     assert.equal(result.status, 0, result.stderr);

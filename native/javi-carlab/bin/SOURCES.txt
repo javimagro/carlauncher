@@ -84,11 +84,13 @@ libva.so.1, libva-drm.so.1, libm, libpthread and libc, up to GLIBC_2.27.
 The device provides the VA driver and libraries. Only the pipe protocol is enabled.
 https://github.com/intel/libva/releases/tag/1.8.3
 
-tdt-pcm SHA-256: c9224f601bb00cb8cb557822ea41aa2af056dabb03ff7509e08714597b72d674
-MIT source tools/tdt-runtime/tdt-pcm.c. Built using the Zig 0.14.1 command
-above. Runtime interpreter /lib/ld-linux-x86-64.so.2, libpthread, libc and
-libdl, up to GLIBC_2.17. ALSA is loaded from the device.
-https://github.com/javimagro/carlauncher/actions/runs/47575606030
+tdt-pcm SHA-256: 5790817177396e371e449a9b4688e76a01cbb46b9c154aee0230cf9c2ef1322b
+MIT source tools/tdt-runtime/tdt-pcm.c, SHA-256 (LF):
+f5299c6b7d87ee03d1701e765f53f3cc802e33ddfb901bf9f381e6ef63a64e31
+Built using the Zig 0.14.1 command above. Runtime interpreter
+/lib/ld-linux-x86-64.so.2, libpthread, libc and libdl, up to GLIBC_2.17.
+ALSA is loaded from the device. SIGTERM discards buffered PCM and closes ALSA.
+The optional capture mode emits raw 24 kHz mono PCM16LE for an explicit input.
 
 Radio IP build, 2026-12-11
 FFmpeg n9.0.2 adds Ogg demuxing to the full binary. The upstream source

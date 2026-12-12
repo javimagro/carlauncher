@@ -8,22 +8,44 @@ const rearmAfterMs = 15000;
 function createRoadAlerts(options, changed) {
     const clock = options.now || Date.now, course = createCourse(), sound = options.chime || createChime(options.audio);
     let worker, seq = 0, waiting, alarm, candidate, since, lastFix, lastSent, lastRoute;
-    let retry = 0, audible, warned, lastSeenWarned, repeat = 0, overspeed = false, latestFix, confirmedAt, deferred;
+    let retry = 0, quiet = false, warned, lastSeenWarned, repeat = 0, overspeed = false, latestFix, confirmedAt, deferred;
     let cue, cueErrors = 0, lastSoundError = -Infinity;
     function stopSound() {
         cue = null;
         sound.stop();
+    }
+    function deferCue(now, interrupted) {
+        if (alarm && warned !== alarm.id && deferred === undefined && (interrupted || now - since < 5500))
+            deferred = now + 12000;
+    }
+    function setQuiet(value, now) {
+        if (quiet === value) return;
+        quiet = value;
+        if (quiet && cue) {
+            deferCue(now, true);
+            stopSound();
+        }
     }
     function clear() {
         if (alarm || candidate) stopSound();
         if (alarm) changed();
         alarm = candidate = null; confirmedAt = deferred = undefined; overspeed = false; cueErrors = repeat = 0;
     }
-    function suspend() {
+    function suspend(keepApproach) {
         clearTimeout(waiting); waiting = null;
         const old = worker; worker = null;
         if (old) old.kill();
-        course.reset(); clear();
+        course.reset();
+        if (keepApproach && candidate) {
+            // Retain the original deadline, but require a new detection to
+            // show the alert or play it after the native overlay closes.
+            deferCue(clock(), !!cue);
+            stopSound();
+            if (alarm) changed();
+            alarm = null;
+            confirmedAt = undefined;
+            overspeed = false;
+        } else clear();
         lastFix = lastSent = lastRoute = latestFix = undefined;
     }
     function fail(peer) {
@@ -50,7 +72,8 @@ function createRoadAlerts(options, changed) {
         });
         return peer;
     }
-    function update(mode, vehicle, fixAt, speedAt, nav, quiet, now) {
+    function update(mode, vehicle, fixAt, speedAt, nav, muted, now) {
+        setQuiet(muted, now);
         // One gong per approach. A short GPS dropout or renderer cover should
         // not restart the same gong while the car is still near the camera.
         if (warned !== undefined && (now < lastSeenWarned || now - lastSeenWarned >= rearmAfterMs)) warned = undefined;
@@ -80,15 +103,14 @@ function createRoadAlerts(options, changed) {
         if (!alarm) return null;
         const freshSpeed = Number.isFinite(speedAt) && now >= speedAt && now - speedAt <= 3000;
         const speeding = freshSpeed && Number.isFinite(alarm.limit) && alarm.limit > 0 && vehicle.speed > alarm.limit;
-        const interrupted = quiet && !!cue;
-        if (quiet && audible || overspeed && !speeding) stopSound();
-        audible = !quiet;
+        if (overspeed && !speeding) stopSound();
         if (speeding && !overspeed) repeat = 0;
         overspeed = speeding;
-        if (quiet && warned !== alarm.id && (interrupted || now - since < 5500) && deferred === undefined)
-            deferred = now + 12000;
-        const recent = now - since < 5500 || (deferred !== undefined && now < deferred);
-        if (!quiet && !cue && cueErrors < 2 && now >= repeat && (speeding || warned !== alarm.id && recent)) {
+        if (quiet) deferCue(now, false);
+        const recent = deferred === undefined ? now - since < 5500 : now < deferred;
+        // The last confirmed radar can stay visible while the detector checks a new fix.
+        if (confirmedAt === fixAt && !quiet && !cue && cueErrors < 2 && now >= repeat &&
+            (speeding || warned !== alarm.id && recent)) {
             const attempt = cue = { id: alarm.id };
             const started = sound.play(speeding, outcome => {
                 if (cue !== attempt) return;
@@ -109,6 +131,6 @@ function createRoadAlerts(options, changed) {
         }
         return Object.assign({ speeding, speed: freshSpeed ? Math.round(vehicle.speed) : null }, alarm);
     }
-    return { update, suspend };
+    return { update, setQuiet, suspend };
 }
 module.exports = { createRoadAlerts };

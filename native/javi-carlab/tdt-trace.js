@@ -3,7 +3,7 @@ const fs = require('fs');
 
 // The service's private runtime directory lives in RAM. Keep the recent
 // interval across retunes, and publish a complete snapshot on every rename.
-function createTrace(file, log) {
+function createTrace(file, log, label = 'TDTWorld: diagnóstico') {
     const rows = [];
     let writing = false, dirty = false, warned = false;
     function flush() {
@@ -16,13 +16,12 @@ function createTrace(file, log) {
     }
     function done(err) {
         writing = false;
-        if (err && !warned) log.warn('TDTWorld: diagnóstico: ' + err.code);
+        if (err && !warned) log.warn(label + ': ' + err.code);
         warned = !!err;
         flush();
     }
     return (session, stats, aaUnderlay) => {
-        // stats is assembled by tdt-player/tdt-audio exclusively from counters,
-        // bounded classifications and ALSA codes. No sources or process argv.
+        // Callers supply counters, bounded classifications and ALSA codes.
         rows.push(JSON.stringify({ session, aaUnderlay, stats }));
         if (rows.length > 120) rows.shift();
         dirty = true;

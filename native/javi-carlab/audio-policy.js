@@ -4,14 +4,15 @@ const sources = ['radio', 'tv', 'assistant', 'radar'];
 
 function createAudioPolicy(publish) {
     const state = { visible: false, callOverlay: false, call: null, navigation: null,
-        assistant: false, projected: false, projectionSpeech: null, guiding: false, nativeSample: false,
+        assistant: false, projected: false, projectionSpeech: null, projectionMedia: null, guiding: false, nativeSample: false,
         programme: 'radio' };
     let last;
 
     function snapshot() {
         const call = state.callOverlay || state.call === true;
         const voice = state.navigation === true || state.projectionSpeech === true;
-        const foreground = state.visible && !call && !state.nativeSample;
+        const projectionAudio = state.projected && state.projectionMedia === true;
+        const foreground = state.visible && !call && !state.nativeSample && !projectionAudio;
         return {
             output: foreground,
             programme: state.programme,

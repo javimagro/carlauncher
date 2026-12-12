@@ -85,7 +85,7 @@ async function voiceRig(t, text) {
     let receive, emit, audioInstances = 0;
     const a = createAssistant({ config, assistantNow: () => Date.now(), assistantAudio: { capture: {}, playback: {} },
         assistantConnect(c, cb) { receive = cb; return { send() {}, close() {} }; },
-        assistantAudioFactory(o, cb) { audioInstances++; emit = cb; return { listen() {}, pcm() {}, finish() {}, close() {} }; }
+        assistantAudioFactory(o, cb) { audioInstances++; emit = cb; return { listen() { cb({ type: 'capture-ready' }); }, pcm() {}, finish() {}, close() {} }; }
     }, async () => ({}));
     await a.ready; t.after(() => a.close()); a.setVisible(true);
     if (text) { a.submit('Muéstrame el tiempo'); receive({ type: 'ready' }); receive({ type: 'audio', data: 'AAAA' }); }
@@ -124,7 +124,9 @@ test('microphone chunks preserve PCM across IPC bounds and stay open beyond thir
     const audio = createAudio({ capture: { command: 'fixture', args: [] } }, (e) => events.push(e), { spawn: () => peer });
     audio.listen();
     const pcm = Buffer.alloc(65536, 7);
-    peer.stdout.write(pcm.subarray(0, 65535));
+    peer.stdout.write(pcm.subarray(0, 1));
+    assert.deepEqual(events, []);
+    peer.stdout.write(pcm.subarray(1, 65535));
     t.mock.timers.tick(31000);
     assert(!events.some(e => e.type === 'capture-end'));
     peer.stdout.write(pcm.subarray(65535));
@@ -133,6 +135,8 @@ test('microphone chunks preserve PCM across IPC bounds and stay open beyond thir
     peer.emit('close', 0);
     audio.close();
     const frames = events.filter((e) => e.type === 'capture');
+    assert.equal(events[0].type, 'capture-ready');
+    assert.equal(events.filter(e => e.type === 'capture-ready').length, 1);
     assert(frames.every((e) => e.data.length <= 64000 && Buffer.from(e.data, 'base64').length % 2 === 0));
     assert.deepEqual(Buffer.concat(frames.map((e) => Buffer.from(e.data, 'base64'))), pcm);
     assert.equal(events.find((e) => e.type === 'capture-end').samples, pcm.length / 2);

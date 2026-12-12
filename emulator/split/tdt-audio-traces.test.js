@@ -54,6 +54,50 @@ test('a marked interval separates ALSA throughput, stale reports, sink restarts 
     assert(!JSON.stringify(timeline).includes('private-string'));
 });
 
+test('the device clock measures playback separately from acceptance and pending audio', () => {
+    function row(ms, generation, accepted, delay) {
+        return JSON.stringify({ session: 8, stats: { at: ms, monoMs: ms, attempts: 1,
+            audio: { generation, lastDeviceFrames: accepted, lastDeviceDelayFrames: delay,
+                alsa: { frames: accepted, nativeMs: ms, monoMs: ms, eagain: 0, recoveries: 0 } } } });
+    }
+    const text = [row(0, 1, 8000, 1000), row(1000, 1, 44000, 3000),
+        row(2000, 1, 80000, 3000), row(3000, 1, 80000, 3000), row(4000, 1, 116000, undefined),
+        row(5000, 2, 4000, 0), row(6000, 2, 4200, 200)].join('\n');
+    const { timeline } = analyze(text);
+    assert.deepEqual(timeline.map(s => s.playedFramesPerSecond), [null, 34000, 36000, null, null, null, 0]);
+    assert.equal(timeline[1].acceptedFramesPerSecond, 36000);
+});
+
+test('a shared mixer trace distinguishes a slow PCM device from an empty programme queue', () => {
+    function row(ms, programme, accepted, produced, mixed, queued, padded, blocked, overflow) {
+        return JSON.stringify({ session: 8, stats: { at: ms, monoMs: ms, attempts: programme === 'radio' ? 1 : 2,
+            programme, producerFrames: produced, mixedFrames: mixed, mixerQueuedBytes: queued,
+            ticks: ms / 20, paddedFrames: padded, blockedTicks: blocked, output: true, navigation: false, mixerOverflowFrames: overflow,
+            audio: { generation: programme === 'radio' ? 1 : 2,
+                alsa: { frames: accepted, nativeMs: ms, monoMs: ms, eagain: blocked, recoveries: 0 } } } });
+    }
+    const text = [row(1000, 'radio', 36000, 48000, 36000, 30000, 0, 10, 4500),
+        row(2000, 'radio', 72000, 96000, 72000, 30000, 0, 20, 16500),
+        row(3000, 'tv', 48000, 32000, 48000, 0, 16000, 20, 0),
+        row(4000, 'tv', 96000, 64000, 96000, 0, 32000, 20, 0)].join('\n');
+    const { timeline } = analyze(text);
+    const [, slow, changed, empty] = timeline;
+    assert.equal(slow.acceptedFramesPerSecond, 36000);
+    assert.equal(slow.mixer.producerFramesPerSecond, 48000);
+    assert.equal(slow.mixer.blockedTicks, 10);
+    assert.equal(slow.mixer.paddedFrames, 0);
+    assert.equal(slow.mixer.overflowFrames, 12000);
+    assert(slow.mixer.queuedMs > 0);
+    assert.equal(changed.mixer.producerFramesPerSecond, null);
+    assert.equal(changed.acceptedFramesPerSecond, null);
+    assert.equal(changed.mixer.overflowFrames, null);
+    assert.equal(empty.acceptedFramesPerSecond, 48000);
+    assert.equal(empty.mixer.producerFramesPerSecond, 32000);
+    assert.equal(empty.mixer.blockedTicks, 0);
+    assert.equal(empty.mixer.paddedFrames, 16000);
+    assert.equal(empty.mixer.overflowFrames, 0);
+});
+
 test('the service retains the most recent 120 complete observations across retunes', async t => {
     const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tdt-trace-'));

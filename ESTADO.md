@@ -1,4 +1,10 @@
-# Estado de BMWLauncher · 06-12-2026
+# Estado de BMWLauncher · 12-12-2026
+
+## Versión 0.2.98
+
+- Radio IP y TDT ceden la salida durante las llamadas y el asistente, y se atenúan durante el guiado o el gong. El aviso de radar espera a que acabe la locución y a que una posición nueva confirme el radar.
+- Android Auto usa su salida de audio original. Al elegir Radio desde MEDIA con la capa de BMWLauncher confirmada, la app vuelve a la última emisora IP.
+- Quedan pendientes en el i4 la comprobación audible de estas transiciones, la recuperación del ritmo de SmartX y la validación del micrófono del habitáculo.
 
 ## Versión de prueba 0.2.97
 

@@ -6,7 +6,7 @@ const { icon } = require('./navigation-icons');
 const { fitGeometry } = require('./aa-frame');
 const { offset } = require('./panel-motion');
 const { drawPanelWait, connectionAnimationActive } = require('./panel-wait');
-const menu = { x: map.x + (map.w - 448) / 2, y: map.y + (map.h - 266) / 2, w: 448, h: 266 };
+const menu = { x: map.x + (map.w - 448) / 2, y: map.y + (map.h - 326) / 2, w: 448, h: 326 };
 const layout = {
     settings: settingsButton,
     energyInset: energyBar.x + energyBar.w - home.x + 8,
@@ -15,10 +15,11 @@ const layout = {
     aa: { x: menu.x + 24, y: menu.y + 70, w: menu.w - 48, h: 50 },
     bmw: { x: menu.x + 24, y: menu.y + 130, w: menu.w - 48, h: 50 },
     diagnostics: { x: menu.x + 24, y: menu.y + 190, w: menu.w - 48, h: 50 },
+    radio: { x: menu.x + 24, y: menu.y + 250, w: menu.w - 48, h: 50 },
     close: { x: menu.x + menu.w - 62, y: menu.y + 12, w: 44, h: 44 }
 };
-const menuActions = ['aa', 'bmw', 'diagnostics', 'close'];
-const modeLabels = { aa: 'Android Auto', bmw: 'BMW', diagnostics: 'Datos del coche' };
+const menuActions = ['aa', 'bmw', 'diagnostics', 'radio', 'close'];
+const modeLabels = { aa: 'Android Auto', bmw: 'BMW', diagnostics: 'Datos del coche', radio: 'Radio IP' };
 const loadingTitle = { align: 'center', font: 'bold' };
 const waitTitle = 'Esperando conexión con el teléfono';
 

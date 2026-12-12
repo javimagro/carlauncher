@@ -277,6 +277,8 @@ test('BMW radar defers its gong through navigation and drops it when the camera 
     assert.equal(observe(3700, 34, hit, true).id, 'camera');
     observe(6400, 63, hit, true);
     assert.equal(played, 0);
+    assert.equal(update(9000, 90, false).id, 'camera');
+    assert.equal(played, 0, 'the gong waits for the detector to confirm the new fix');
     assert.equal(observe(9000, 90, hit, false).id, 'camera');
     assert.equal(played, 1, 'plays once even after the original window if still approaching');
     update(9000, 90, false);
@@ -287,9 +289,95 @@ test('BMW radar defers its gong through navigation and drops it when the camera 
     update(20000, 0, true);
     observe(21000, 15, hit, true);
     observe(22700, 34, hit, true);
-    assert.equal(observe(24000, 50, null, true), null);
+    assert.equal(update(24000, 50, false).id, 'later');
+    assert.equal(played, 1, 'speech can finish before the detector says the camera has been passed');
+    assert.equal(observe(24000, 50, null, false), null);
     assert.equal(update(24500, 56, false), null);
     assert.equal(played, 1, 'a deferred alert is cancelled once the camera is no longer relevant');
+});
+
+test('native interruptions cancel the gong before the next frame and preserve its retry budget', t => {
+    let now, peer, stops = 0;
+    const attempts = [], failures = [];
+    const manager = createRoadAlerts({ now: () => now, start() {
+        peer = new EventEmitter();
+        peer.send = message => { peer.seq = message.seq; };
+        peer.kill = () => {};
+        return peer;
+    }, soundError: reason => failures.push(reason), chime: {
+        play(_, done) { attempts.push(done); return true; },
+        stop() { stops++; }
+    } }, () => {});
+    t.after(() => manager.suspend());
+    const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 240 };
+    function tick(at, east, quiet) {
+        now = at;
+        const update = () => manager.update('bmw', { location: xy(east), speed: 40 }, at, at, null, quiet, at);
+        update();
+        if (peer) peer.emit('message', { seq: peer.seq, alert: hit });
+        return update();
+    }
+    function preempt(at) {
+        now = at;
+        const previousStops = stops;
+        manager.setQuiet(true, at);
+        assert.equal(stops, previousStops + 1, 'a policy change cancels the cue without drawing a frame');
+        attempts.at(-1)('output');
+    }
+
+    tick(1000, 0, false);
+    tick(2000, 15, false);
+    tick(3700, 34, false);
+    assert.equal(attempts.length, 1);
+    preempt(3900);
+    tick(5000, 46, true);
+    tick(6800, 64, true);
+    assert.equal(attempts.length, 1);
+    manager.setQuiet(false, 7800);
+    assert.equal(tick(7800, 74, false).id, 'camera');
+    assert.equal(attempts.length, 2, 'the deferred gong still plays after its initial window');
+    preempt(7950);
+    manager.setQuiet(false, 9200);
+    tick(9200, 90, false);
+    assert.equal(attempts.length, 3, 'priority interruptions do not exhaust retries for output failures');
+    attempts[2]('delivered');
+    tick(9400, 92, false);
+    assert.equal(attempts.length, 3);
+    assert.deepEqual(failures, []);
+});
+
+test('a telephone overlay preserves the original deadline of an interrupted radar gong', t => {
+    let now, peer, played = 0;
+    const manager = createRoadAlerts({ now: () => now, start() {
+        peer = new EventEmitter();
+        peer.send = message => { peer.seq = message.seq; };
+        peer.kill = () => {};
+        return peer;
+    }, chime: { play() { played++; return true; }, stop() {} } }, () => {});
+    t.after(() => manager.suspend());
+    const hit = { id: 'camera', kind: 'fixed_speed_camera', limit: 50, metres: 240 };
+    function tick(at, east, alert = hit) {
+        now = at;
+        const update = () => manager.update('bmw', { location: xy(east), speed: 40 }, at, at, null, false, at);
+        update();
+        if (peer) peer.emit('message', { seq: peer.seq, alert });
+        return update();
+    }
+    tick(1000, 0); tick(2000, 15); tick(3700, 34);
+    assert.equal(played, 1);
+    now = 3900;
+    manager.suspend(true);
+    assert.equal(tick(7000, 46), null, 'the old detection does not survive without a new fix and heading');
+    assert.equal(tick(8500, 64).id, hit.id);
+    assert.equal(played, 2, 'the interrupted gong resumes after the fresh detection');
+
+    now = 8700;
+    manager.suspend(true);
+    tick(16000, 82);
+    assert.equal(tick(17700, 102).id, hit.id, 'the expired gong does not remove a valid visual alert');
+    tick(19500, 122);
+    assert.equal(played, 2, 'a second interruption cannot extend the original deadline');
+    assert.equal(tick(21300, 142, null), null);
 });
 
 test('a failed gong retries once while the same radar is ahead and stops after delivery', t => {

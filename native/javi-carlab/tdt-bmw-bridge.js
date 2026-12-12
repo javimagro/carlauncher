@@ -32,10 +32,14 @@ function createBridge(send, changed = () => {}) {
         releasing = undefined;
         idle();
     }
-    function stop(id) {
-        if (!job || (id && job.id !== id)) return;
+    function takeJob() {
         const old = job; job = null;
         clearInterval(old.timer);
+        return old;
+    }
+    function stop(id) {
+        if (!job || (id && job.id !== id)) return;
+        const old = takeJob();
         if (releaseAck) releasing = old.id;
         send(JSON.stringify({ id: old.id, op: 'stop' }) + '\n');
         if (!releasing) idle();
@@ -65,17 +69,23 @@ function createBridge(send, changed = () => {}) {
                 released(message.releasedId);
                 return;
             }
-            if (message.state === 'release-unconfirmed' && message.id && (releasing === message.id || job && job.id === message.id)) {
-                observeAfter = Date.now();
-                return;
-            }
-            if (message.state === 'released') {
+            if (message.state === 'released' || message.state === 'release-unconfirmed') {
+                if (!message.id) return;
+                const confirmed = message.state === 'released';
                 if (job && job.id === message.id) {
-                    clearInterval(job.timer);
-                    job = null;
-                    idle();
+                    const old = takeJob();
+                    if (!confirmed) {
+                        releasing = old.id;
+                        observeAfter = Date.now();
+                    }
+                    // Release may be the only terminal event the player receives.
+                    if (!old.terminal) old.changed(confirmed ? { id: old.id, state: 'ended' } :
+                        { id: old.id, state: 'error', code: 'release' });
+                    if (confirmed) idle();
+                } else if (releasing === message.id) {
+                    if (confirmed) released(message.id);
+                    else observeAfter = Date.now();
                 }
-                released(message.id);
                 return;
             }
             if (!job || message.id !== job.id || !['waiting', 'playing', 'paused', 'ended', 'error'].includes(message.state)) return;
@@ -87,6 +97,7 @@ function createBridge(send, changed = () => {}) {
             }
             if (['route', 'busy', 'connect', 'play', 'connections', 'clock', 'read', 'service'].includes(message.code)) value.code = message.code;
             if (typeof message.result === 'string' && /^[A-Z0-9_]{1,40}$/.test(message.result)) value.result = message.result;
+            if (value.state === 'ended' || value.state === 'error') job.terminal = true;
             job.changed(value);
         },
         disconnected() {

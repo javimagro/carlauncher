@@ -206,8 +206,8 @@ const session = createSession(gpu, {
         ffmpeg: path.join(__dirname, 'bin/ffmpeg'),
         playback: mix && mix.outlet('assistant', mediaOutput),
         // Never select a telephone/emergency capture channel by guesswork. Set only after an ENET validation.
-        capture: process.env.JAVI_ASSISTANT_CAPTURE_DEVICE && fs.existsSync('/usr/bin/arecord') ? {
-            command: '/usr/bin/arecord', args: ['-q', '-D', process.env.JAVI_ASSISTANT_CAPTURE_DEVICE, '-t', 'raw', '-f', 'S16_LE', '-r', '24000', '-c', '1']
+        capture: process.env.JAVI_ASSISTANT_CAPTURE_DEVICE ? {
+            command: path.join(__dirname, 'bin/tdt-pcm'), args: ['--capture', process.env.JAVI_ASSISTANT_CAPTURE_DEVICE]
         } : null
     },
     radarAudio: mix && { ffmpeg: path.join(__dirname, 'bin/ffmpeg'), playback: mix.outlet('radar', mediaOutput) },
@@ -264,7 +264,7 @@ const navigation = listen('/run/javi-carlab/navigation.sock', session.navigation
 
 const audio = listen('/run/javi-carlab/audio.sock', message => {
     if (message && message.state === 'interruptions') {
-        session.audioInterruptions(message);
+        if (session.audioInterruptions(message) && !polling) schedulePoll(0);
         bmwAudio.sampleRoute(message.sampleRoute, message.sampleRouteAt);
     } else bmwAudio.receive(message);
 }, (err) => console.warn('BMWLauncher: audio BMW: ' + err.code), nativeAudio.consume, () => {
@@ -414,6 +414,7 @@ async function poll() {
         const id = installed.applet;
         const generation = coverGeneration;
         if (rendererCovered) return;
+        const contextRequestedAt = Date.now();
         const context = parseContext(await request('ctx'));
         if (generation !== coverGeneration) return;
         // A reply already in flight before CLOSED cannot confirm that tap.
@@ -506,6 +507,8 @@ async function poll() {
         launcherContextVisible = visible || callOverlay;
         launcherVisible = visible;
         session.show(visible, enteringLauncher, callOverlay);
+        if (visible && screenConfirmed && !homeInProgress && !homeRequest && !homeDeadline)
+            session.confirmNativeRadio(contextRequestedAt);
         nativeReturnUntil = 0;
         if (!visible) climateTouchUntil = 0;
         renewController();

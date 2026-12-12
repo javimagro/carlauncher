@@ -51,24 +51,33 @@ function events(provider, message) {
         if (message.type === 'session.updated') out.push({ type: 'ready' });
         if (message.type === 'input_audio_buffer.speech_started') out.push({ type: 'speech-start' });
         if (message.type === 'input_audio_buffer.speech_stopped') out.push({ type: 'speech-end' });
-        if (['response.output_text.delta', 'response.output_audio_transcript.delta'].includes(message.type)) out.push({ type: 'text', text: message.delta });
-        if (message.type === 'response.output_audio.delta') out.push({ type: 'audio', data: message.delta, rate: 24000, item: message.item_id, index: message.content_index });
+        if (message.type === 'response.created' && message.response && typeof message.response.id === 'string')
+            out.push({ type: 'response-start', responseId: message.response.id });
+        const responseId = message.response_id;
+        if (['response.output_text.delta', 'response.output_audio_transcript.delta'].includes(message.type))
+            out.push({ type: 'text', text: message.delta, responseId });
+        if (message.type === 'response.output_audio.delta')
+            out.push({ type: 'audio', data: message.delta, rate: 24000, item: message.item_id, index: message.content_index, responseId });
         if (message.type === 'response.function_call_arguments.done') {
             let args; try { args = JSON.parse(message.arguments); } catch (_) { args = null; }
-            out.push({ type: 'tool', id: message.call_id, name: message.name, args });
+            out.push({ type: 'tool', id: message.call_id, name: message.name, args, responseId });
         }
         if (message.type === 'response.done') {
             const response = message.response;
-            if (response && response.status === 'failed') out.push({ type: 'error', code: providerError(response.status_details && response.status_details.error, 'RESPONSE_FAILED') });
-            else if (response && response.status === 'cancelled') out.push({ type: 'interrupt' });
-            else out.push({ type: 'turn', id: response && response.id });
+            const id = response && response.id;
+            if (response && response.status === 'failed') out.push({ type: 'error',
+                code: providerError(response.status_details && response.status_details.error, 'RESPONSE_FAILED'), responseId: id });
+            else if (response && response.status === 'cancelled') out.push({ type: 'interrupt', responseId: id });
+            else out.push({ type: 'turn', responseId: id });
         }
     } else {
         if (message.setupComplete || message.setup_complete) out.push({ type: 'ready' });
         if (message.voiceActivity && message.voiceActivity.type === 'ACTIVITY_START') out.push({ type: 'speech-start' });
         if (message.voiceActivity && message.voiceActivity.type === 'ACTIVITY_END') out.push({ type: 'speech-end' });
         const content = message.serverContent || {};
-        if (content.interrupted) return out.concat({ type: 'interrupt' });
+        const interim = content.interimInputTranscription;
+        if (interim && typeof interim.text === 'string' && interim.text.trim()) out.push({ type: 'input-activity' });
+        if (content.interrupted) return out.concat({ type: 'interrupt', turnComplete: content.turnComplete === true });
         if (content.outputTranscription && content.outputTranscription.text) out.push({ type: 'text', text: content.outputTranscription.text });
         if (content.inputTranscription && content.inputTranscription.text) out.push({ type: 'input', text: content.inputTranscription.text });
         const parts = content.modelTurn && content.modelTurn.parts || [];
