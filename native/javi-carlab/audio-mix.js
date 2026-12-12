@@ -5,6 +5,7 @@ const { sources } = require('./audio-policy');
 const frameBytes = 4;
 const block = 3840; // 20 ms of PCM16LE stereo at 48 kHz.
 const outputGain = 1.30;
+const radarGain = 1.25, radarProgrammeGain = 0.125;
 const peak = 32767, knee = 24576;
 const peakSlope = (peak - knee) / (peak * outputGain - knee);
 const limit = { radio: 8 * block, tv: 8 * block, assistant: 45 * block, radar: 12 * block };
@@ -66,12 +67,13 @@ function createMix() {
         const voiceBytes = foreground ? queues.get(foreground).take(foregroundBuffer) : 0;
         if (!mediaBytes && !voiceBytes) return null;
         const out = Buffer.alloc(block);
-        const target = foreground === 'assistant' ? 0 : foreground === 'radar' ? Math.min(policy.media, 0.25) : policy.media;
+        const target = foreground === 'assistant' ? 0 :
+            foreground === 'radar' ? Math.min(policy.media, radarProgrammeGain) : policy.media;
         // Attack within one block, release more gently. Calls and microphone
         // close the gate immediately and discard all queued entertainment.
         if (target < gain) gain = target;
         const step = (target - gain) / (block / 2 * 5);
-        const foregroundGain = foreground === 'radar' && mediaBytes ? 0.75 : 1;
+        const foregroundGain = foreground === 'radar' ? radarGain : 1;
         for (let i = 0; i < block; i += 2) {
             gain += step;
             const sample = (i < mediaBytes ? mediaBuffer.readInt16LE(i) * gain : 0) +

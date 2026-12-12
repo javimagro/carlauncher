@@ -111,11 +111,12 @@ test('one compositor attenuates and sums radar with live media, flushes media fo
     mix.push('radio', pcm(12000));
     mix.push('radar', pcm(8000));
     const radar = mix.render();
-    assert.equal(radar.readInt16LE(0), 11700);
+    assert.equal(radar.readInt16LE(0), 14950);
     policy.update({ navigation: true, programme: 'tv' });
     mix.push('radar', pcm(21000));
     mix.push('tv', pcm(12000));
-    assert.equal(mix.render().readInt16LE(0), 3900);
+    assert.equal(mix.render().readInt16LE(0), 1950, 'media rises gradually after the stronger radar duck');
+    assert.equal(mix.snapshot().target, 0.25);
     mix.push('tv', pcm(12000));
     policy.update({ assistant: true, navigation: false });
     mix.push('assistant', pcm(9000));
@@ -222,10 +223,10 @@ test('two IPC PCM producers share one device and a call retires it', async (t) =
     tv.stdout.on('data', bytes => { timing += bytes.toString(); });
     policy.update({ visible: true, navigation: false, programme: 'tv' });
     tv.stdin.write(pcm(8000));
-    radar.stdin.write(pcm(16000));
+    radar.stdin.write(pcm(12000));
     await deadline(() => written.length > 0);
     assert.equal(launched.length, 1);
-    assert.equal(written[0].readInt16LE(0), 15600);
+    assert.equal(written[0].readInt16LE(0), 19500);
     await deadline(() => timing.includes('pcm 960 0\n'));
     let radarReply = '';
     radar.stdout.on('data', bytes => { radarReply += bytes.toString(); });
@@ -466,7 +467,7 @@ test('navigation and cue cancellation discard queued device audio without releas
     radar = createOutlet({ path: address, source: 'radar' });
     await once(radar.stdout, 'data');
     radar.stdin.write(pcm(8000));
-    await deadline(() => samples.includes(10400));
+    await deadline(() => samples.includes(13000));
     radar.kill();
     await deadline(() => devices[1].stopping);
     const count = samples.length;
@@ -1081,12 +1082,12 @@ test('the packaged radar keeps playing and ducks the selected programme across a
             'the radio reaches its normal volume');
         let outcome;
         assert(chime.play(false, result => { outcome = result; }));
-        await waitFor(async () => (await findFrame((media, gong) => Math.abs(media - 7800) <= 2 && gong > 100)) >= 0,
-            'the real bell plays with the radio at 25 percent');
+        await waitFor(async () => (await findFrame((media, gong) => Math.abs(media - 3900) <= 2 && gong > 100)) >= 0,
+            'the real bell plays with the radio at 12.5 percent');
 
         policy.update({ programme: 'tv' });
-        const duckedTv = (media, gong) => Math.abs(media + 5200) <= 2 && gong > 100;
-        await waitFor(async () => (await findFrame(duckedTv)) >= 0, 'the same bell plays over TV at 25 percent');
+        const duckedTv = (media, gong) => Math.abs(media + 2600) <= 2 && gong > 100;
+        await waitFor(async () => (await findFrame(duckedTv)) >= 0, 'the same bell plays over TV at 12.5 percent');
         await waitFor(() => outcome, 'the mixer confirms the end of the bell after changing programmes');
         assert.equal(outcome, 'delivered');
         await waitFor(async () => (await findFrame((media, gong) => media === -20800 && gong < 3)) >= 0,

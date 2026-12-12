@@ -11,7 +11,7 @@ La salida mezclada gana por defecto un 30 % de amplitud, unos 2,3 dB en niveles 
 | Llamada entrante, activa, en espera o superposición del teléfono | Silencio. Descarta el PCM pendiente y libera la salida | Cancela el turno de voz y cierra el micrófono | Espera mientras el radar siga vigente |
 | Locución de navegación detectada | 25 % de amplitud si la salida estaba activa, unos −12 dB. Si falta el foco, espera al final de la locución | Cede el micrófono. La respuesta escrita sigue disponible | Espera al cierre de la ruta de locución |
 | Conversación del asistente activa | Silencio hasta cerrar la sesión | Escucha también durante la respuesta. Cierra la sesión tras diez segundos de silencio en escucha | Espera mientras el radar siga vigente |
-| Aviso de radar en su ventana | 25 % de amplitud durante el aviso | Tiene prioridad si empieza un turno | Se mezcla en la misma salida con margen para evitar saturación |
+| Aviso de radar en su ventana | 12,5 % de amplitud durante el aviso | Tiene prioridad si empieza un turno | El aviso gana un 25 % de amplitud antes del ajuste común y conserva la compresión de picos |
 | Fin de una interrupción | Recuperación progresiva del nivel con los datos actuales | Disponible para el siguiente turno | Un aviso diferido caduca tras 12 s o al perder relevancia |
 
 El mezclador admite el audio de la fuente cuya reproducción se ha pedido. Entrar en la lista de TDT mantiene la radio. Al sintonizar un canal, el mezclador pasa a TDT y descarta las muestras de radio que aún puedan llegar. Al volver a pedir Radio se cierra la TDT. El cambio conserva el foco del dispositivo y permite terminar un aviso que ya se está reproduciendo.

@@ -1,5 +1,13 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Comparativa en el i4 con la 0.2.92
+
+- El usuario instaló la 0.2.92 durante el ensayo. Se retiró el Motor temporal de la 0.2.90 y se verificó la 0.2.92 original. El usuario reprodujo los cortes también con esa versión. Sobre la 0.2.92 se cargó una copia con el reloj monotónico, el cierre ordenado y la traza, conservando el nuevo relevo de fuentes al sintonizar.
+- En la secuencia Radio, TDT y Radio, el usuario oyó cortes en los dos primeros tramos y Radio limpia al final. Las tres aperturas aceptaron 36.004, 36.045 y 47.999 tramas/s. En el primer tramo el productor entregaba 47.971 tramas/s y la cola mantenía 25,6–30,7 kB. Durante TDT había 386–738 kB decodificados en cola y cero lecturas vacías o descartes del trabajador, aunque su entrega al mezclador bajó al seguir el reloj de salida.
+- La llamada real cortó la Radio y esta volvió sola al colgar, sin cortes. Se lanzó un gong por el canal de radar con la Radio activa. El usuario oyó la atenuación y el gong, pero pidió más separación. En la copia temporal faltaba el contador de tramas de voz que espera el mezclador, por lo que la finalización del aviso no quedó confirmada.
+- El ajuste reduce Radio y TDT al 12,5 % durante el gong y sube la ganancia del aviso de 0,75 a 1,25 cuando comparte salida con medios. Se mantiene la compresión de picos. Se perdió ENET antes de cargar el ajuste. El temporizador de la copia de diagnóstico estaba activo para restaurar la 0.2.92 a las 09:18:15 UTC. No se pudo comprobar el resultado tras desconectar.
+- En `a2aead0`, el auxiliar ALSA empaquetado elimina la dependencia de `arecord` para una entrada explícita. Las pruebas Linux verificaron PCM16 mono a 24 kHz, recuperación ante lecturas transitorias y cierre al cancelar. Pasaron 42 pruebas del mezclador. La entrada PCM del habitáculo sigue pendiente de validar y no se activó en el i4. [Banco de audio Linux](https://github.com/javimagro/carlauncher/actions/runs/48955582217)
+
 ## 2026-12-12 · Registro compartido de Radio y TDT
 
 - Para medir el corte sin reemplazar el ejecutable durante la prueba, `JAVI_AUDIO_MIX_TRACE=1` activa la captura acotada del propio mezclador. Quedan registrados productor, cola, tramas mezcladas, silencio de relleno, contrapresión y aceptación real de ALSA por apertura. `Analizar-Audio-TDT.js` permite cotejar las medidas alrededor de la hora de un corte.
