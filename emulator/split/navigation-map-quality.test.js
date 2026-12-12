@@ -298,6 +298,38 @@ test('BMW lowest-ranked access lines fade in locally without changing the cockpi
     }
 });
 
+test('daylight local streets become legible while the casing is still too narrow to draw', () => {
+    const { Canvas, rgba } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const area = { x: 0, y: 0, w: 120, h: 90 };
+    const roads = [{ kind: 'local', points: [{ mercator: [10, 40] }, { mercator: [110, 40] }] }];
+    function project(point, target) {
+        target[0] = point[0]; target[1] = point[1];
+        return target;
+    }
+    function render(style, ground, scale) {
+        const cv = new Canvas(area.w, area.h);
+        cv.clear(ground);
+        drawMapRoads(cv, area, { overlaps: () => true, strokeScale: () => scale, near: Infinity,
+            groundInto: (point, target) => project(point.mercator, target), displayInto: project }, roads, { local: style });
+        return cv.d;
+    }
+    const partial = roadStyles(14.5, day).local, dark = roadStyles(14.5, night).local;
+    assert.equal(partial.tunnel.ink[3], dark.ink[3], 'the ordinary opacity is preserved in the tunnel and at night');
+    const original = { ...partial, ink: [255, 255, 255, partial.tunnel.ink[3]] };
+    const at = (40 * area.w + 60) * 4;
+    for (const scale of [1, .55]) for (const ground of [day.terrain.land, day.terrain.protected]) {
+        const luma = ([r, g, b]) => .2126 * r + .7152 * g + .0722 * b;
+        const terrain = luma(rgba(ground));
+        const before = luma(render(original, ground, scale).subarray(at, at + 4));
+        const after = luma(render(partial, ground, scale).subarray(at, at + 4));
+        assert.ok(after - terrain > before - terrain, 'the narrow stroke has stronger contrast during the daylight fade');
+    }
+    assert.equal(roadStyles(14.3, day).local, undefined);
+    assert.equal(roadStyles(15.15, day).local.ink, day.road.local[0]);
+    const fades = [14.31, 14.5, 14.7, 14.9, 15.15].map(zoom => rgba(roadStyles(zoom, day).local.ink)[3]);
+    assert.deepEqual(fades, fades.slice().sort((a, b) => a - b));
+});
+
 test('perspective reduces distant street weight and keeps the motorway legible', () => {
     const area = { x: 0, y: 0, w: 1050, h: 500 }, zoom = 16.2;
     const projection = Object.assign({ overlaps: () => true }, cameraProjection({

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · contraste de vías locales al entrar en la escala de barrio
+
+- En Sierra Espuña, las vías locales recién visibles se perdían sobre el terreno diurno porque conservaban una opacidad baja y el contorno aún era demasiado fino. La entrada de opacidad del trazo blanco es ahora más rápida y conserva los extremos del intervalo de zoom. En PC la mediana de contraste con el terreno pasó de 1,057 a 1,130 en perspectiva y de 1,072 a 1,171 en planta. Las muestras nocturna y cercana coincidieron píxel a píxel. Pasaron 940 pruebas y cargaron los módulos con Node 8.16.2. Queda la revisión en la MGU. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#contraste-de-vías-locales-al-entrar-en-la-escala-de-barrio).
+
 ## Mapa principal · búfer de rellenos viarios
 
 - Los rellenos se graban directamente y se añaden después de los contornos. El búfer de la V-30 pasó de 384 a 256 KiB y el de la AP-7 de 384 a 128 KiB. Las órdenes de carreteras coinciden en 1.200 poses con cartografía real, incluida la captura íntegra de la V-30. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#memoria-para-contornos-y-rellenos-de-carretera).

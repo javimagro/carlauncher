@@ -276,15 +276,21 @@ function roadStyles(zoom, profile, detailReduction = 0) {
     const underground = tunnelColors(profile);
     for (const kind of roadOrder) {
         const rule = roads[kind], colors = profile.road[kind];
-        const opacity = roadOpacity(rule, zoom) * (1 - unit(detailReduction * (rule.drivingFade || 0)));
+        const visibility = roadOpacity(rule, zoom);
+        if (!visibility) continue;
+        const reduction = 1 - unit(detailReduction * (rule.drivingFade || 0));
+        const unpainted = 1 - visibility;
+        // In daylight a very translucent white street is hard to distinguish
+        // from the light terrain before its casing becomes visible.
+        const opacity = (profile === day && kind === 'local' ? 1 - unpainted ** 3 : visibility) * reduction;
         if (!opacity) continue;
         const width = mainWidth(rule.width, zoom);
         const edge = colors[1] && Math.min(rule.edge, Math.max(0, (width - 1.3) * .27));
-        const tunnel = underground[kind];
+        const tunnel = underground[kind], tunnelOpacity = visibility * reduction;
         styles[kind] = { ink: withOpacity(colors[0], opacity), width, minScale: rule.minScale,
             casing: edge ? withOpacity(colors[1], opacity) : undefined, edge: edge || 0,
-            tunnel: { ink: withOpacity(edge ? tunnel.ink : tunnel.bare, opacity),
-                casing: edge ? withOpacity(tunnel.casing, opacity) : undefined } };
+            tunnel: { ink: withOpacity(edge ? tunnel.ink : tunnel.bare, tunnelOpacity),
+                casing: edge ? withOpacity(tunnel.casing, tunnelOpacity) : undefined } };
     }
     return styles;
 }

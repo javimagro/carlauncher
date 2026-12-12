@@ -4543,6 +4543,37 @@ encuadres y todas las imágenes de noche coincidieron píxel a píxel.
 El ensayo se realizó en PC con Node 8.16.2. Pasaron 937 pruebas.
 Queda observar el contraste diurno en la pantalla del coche.
 
+#### Contraste de vías locales al entrar en la escala de barrio
+
+En Sierra Espuña a zoom 14,5, la capa vial emitía 3.043 trazos en
+perspectiva y 1.544 en planta. Todos eran de clase local. El blanco
+entraba con baja opacidad y el contorno desaparecía por debajo del
+umbral de grosor proyectado. Una prueba con un tono intermedio gris
+mejoró el contraste a distancia, pero lo redujo durante la transición
+al blanco. Se descartó tras comparar Sierra Espuña y la V-30.
+
+La variante final aplica `1 - (1 - t)^3` a la entrada diurna de
+aquellas vías, manteniendo el intervalo de zoom, grosor, color y
+reducción por velocidad. Los túneles y el tema nocturno conservan
+su curva. Las mediciones usan la misma geometría local BMW E19 y
+un panel de 1.042 × 468 píxeles. La razón de contraste se calcula
+frente a una captura equivalente con la capa vial desactivada y se
+resume en los píxeles que cambiaron.
+
+| Escena | Zoom | Mediana antes → después | Percentil 90 antes → después |
+| --- | ---: | ---: | ---: |
+| Sierra Espuña, perspectiva | 14,5 | 1,057 → 1,130 | 1,123 → 1,223 |
+| Sierra Espuña, planta | 14,5 | 1,072 → 1,171 | 1,147 → 1,241 |
+| Orriols | 14,75 | 1,106 → 1,128 | 1,170 → 1,190 |
+| Fuente del Jarro | 14,75 | 1,109 → 1,150 | 1,204 → 1,288 |
+
+Sierra Espuña de noche y las tres vistas más próximas coincidieron
+píxel a píxel, al igual que la V-30. La regresión de dibujo valida el
+contraste sobre suelo claro y protegido, la progresión de opacidad y
+la conservación de túneles y noche. Pasaron 940 pruebas del emulador
+y la carga de los módulos de estilo y dibujo vial con Node 8.16.2.
+Queda la comprobación de contraste en la pantalla de la MGU.
+
 ### Prioridad de las vías visibles en panorámica
 
 El auxiliar agotaba el límite de 40.000 vértices en las primeras
