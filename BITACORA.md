@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Bloques parciales de TDT con la salida PCM lenta
+
+- En el i4, con el canal TDT decodificado por delante, el consumidor aceptaba unas 36.000 tramas/s y el productor entregaba unas 28.000 tramas/s al mezclador. Se reprodujo una pérdida adicional en local usando el reloj de TDT, el mezclador y un consumidor simulado a 36.000 tramas/s. En uno de los escenarios entregaba 28.320 tramas útiles/s y 7.648 de relleno.
+- Al esperar a que el productor complete un bloque, el mismo escenario pasó a 35.968 tramas útiles/s y cero de relleno. La espera se limita a 60 ms desde el primer intento y se cancela ante un final de flujo o un aviso prioritario. En el modelo a 48.000 tramas/s se mantuvieron las 48.000 útiles/s. Falta medir el cambio en el i4 y explicar por qué su salida entra en el estado de 36.000 tramas/s.
+- En `7e65d5f` pasaron 945 pruebas de la suite completa en Windows, con diez casos Linux omitidos. Pasaron las 42 pruebas del banco de audio Linux. Los módulos cargaron en Node 8.16.2 y el empaquetador Store verificó los cinco componentes 0.2.93. [Banco de audio Linux](https://github.com/javimagro/carlauncher/actions/runs/48958015912)
+
 ## 2026-12-12 · Captura antes de conectar con el proveedor
 
 - Una entrada configurada que fallaba podía abrir primero la sesión del proveedor y abortar al fallar ALSA. El trabajador de audio anuncia la disponibilidad al recibir la primera trama PCM completa. El asistente espera esa señal antes de conectar y empieza a enviar PCM tras la confirmación del proveedor. Mientras se abre la sesión se descartan las muestras. La espera de captura está acotada a cinco segundos desde su arranque.
