@@ -491,6 +491,43 @@ if (require.main === module && typeof process.send === 'function') {
             incompletePoiKeys: source.incompletePoiKeys, pendingProtectedSites: source.pendingProtectedSites };
     }
 
+    async function sendPreviewRouting(request, result, payload, current) {
+        readingRouting = true;
+        try {
+            let route;
+            try { route = await read.routing(request.keys, result.version, undefined, result.firstMember); }
+            catch (_) { /* Use any verified BMD geometry. */ }
+            if (!current()) return;
+            if (route && route.geometry.size) {
+                payload.previewRoads = packRouting(result.tiles, route.geometry, request.keys);
+                payload.crossings = levelCrossings(route.geometry, viewBounds(request.keys));
+            }
+            process.send(payload);
+        } catch (_) { /* Optional data must not delay the final base reply. */ }
+        finally { readingRouting = false; if (process.connected) sendRouting(); }
+    }
+
+    function sendBasePreview(request, result, current) {
+        if (!current()) return false;
+        const centre = new Set(tileParents(request.viewPriority[0], 7));
+        const usable = result.tiles.some(([id, tile]) => centre.has(id) &&
+            (tile.terrain.some(mesh => mesh.kind === 'land' || mesh.kind === 'urban') ||
+            tile.roads.some(road => road.kind === 'highway' || road.kind === 'trunk' || road.kind === 'arterial' ||
+                road.kind === 'collector' || road.kind === 'local' || road.kind === 'linked')));
+        if (!usable) return false;
+        try {
+            const tiles = pack(result.tiles, request.keys, request.viewPriority, request.viewZoom);
+            if (!tiles.some(([, roads, terrain]) => roads.length || terrain.length)) return false;
+            const ids = tiles.map(([id]) => id);
+            const payload = { seq: request.seq, version: result.version, basePreview: true, tiles: roadPayload(tiles),
+                incomplete: true, incompleteTiles: ids, incompleteLineTiles: ids };
+            if (result.firstMember && !readingRouting && request.keys.some(key => tileOrigin(key).level >= 13))
+                sendPreviewRouting(request, result, payload, current);
+            else process.send(payload);
+            return true;
+        } catch (_) { return false; }
+    }
+
     async function readPoiSelection(query, current) {
         const { seq, version, poiKeys, poiTerrain, incompleteTerrain, parks } = query;
         let localPois = { points: [], incomplete: [] };
@@ -628,6 +665,7 @@ if (require.main === module && typeof process.send === 'function') {
         terrainSource = poiSource = undefined;
         latest = request.seq;
         nextRoutingNames = undefined;
+        let acceptingPreview = true;
         try {
             const relief = Array.isArray(request.relief) && request.relief.length <= maxReliefTiles &&
                 request.relief.every(key => Number.isInteger(key) && (key | 0) === key) ? request.relief : undefined;
@@ -635,6 +673,15 @@ if (require.main === module && typeof process.send === 'function') {
             const deferModels = viewRoads && request.models === true && request.deferModels === true && !!request.modelCamera;
             const layers = { models: request.models === true && !readingModels && !deferModels,
                 modelCamera: viewRoads ? request.modelCamera : undefined, landCover: request.landCover === true, viewRoads, relief };
+            if (viewRoads && request.previewBase === true && request.progressiveTerrain === true &&
+                Array.isArray(request.viewPriority) && request.keys.includes(request.viewPriority[0])) {
+                let previewSent = false;
+                layers.preview = result => {
+                    if (!previewSent) previewSent = sendBasePreview(request, result,
+                        () => acceptingPreview && process.connected && request.seq === latest);
+                    return previewSent;
+                };
+            }
             const regionalLevel = request.keys.some(key => tileOrigin(key).level === 7) ? 7 : 9;
             const regional = viewRoads && !layers.models && !relief ?
                 request.keys.filter(key => tileOrigin(key).level === regionalLevel) : [];
@@ -644,6 +691,7 @@ if (require.main === module && typeof process.send === 'function') {
                 const detail = regionalFallback(request.keys, result, regionalLevel);
                 if (detail.length) result = await read(regional.concat(detail), layers);
             } else result = await read(request.keys, layers);
+            acceptingPreview = false;
             const terrain = request.knownTerrain && request.knownTerrain.version === result.version ? request.knownTerrain : undefined;
             const progress = viewRoads && request.progressiveTerrain === true && !result.incomplete ? {} : undefined;
             const tiles = pack(result.tiles, viewRoads ? request.keys : undefined, request.viewPriority, request.viewZoom, terrain, progress);
@@ -680,7 +728,7 @@ if (require.main === module && typeof process.send === 'function') {
             }
         } catch (_) {
             if (process.connected) process.send({ seq: request.seq, unavailable: true });
-        } finally { active = false; }
+        } finally { acceptingPreview = false; active = false; }
     });
 }
 

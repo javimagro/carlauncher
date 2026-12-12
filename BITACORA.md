@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · inicio con un miembro regional pendiente
+
+- El mapa puede mostrar calles y suelo BMW ya leídos si se prolonga la consulta del siguiente miembro. Se verificó en Dénia que las calles de Routing del miembro disponible se dibujan durante esa espera. Si solo hay un fondo de suelo, la pantalla mantiene la carga. El auxiliar completa la vista con la misma solicitud. [Reproducción y límites](MAP_RENDERING_QUALITY_TRACKER.md#primer-mapa-con-un-miembro-regional-pendiente).
+
 ## Mapa principal · lectura del índice europeo
 
 - El auxiliar convierte los bloques de `map-index` sin dividir cada fila en un array ni volver a resolver el nombre del mismo miembro. Con Node 8.16.2, procesar el índice europeo de ensayo pasó de 208 a 117 ms de mediana en el PC. Coincidieron los 77.965 rectángulos válidos y los 115 miembros. [Equivalencia y medidas](MAP_RENDERING_QUALITY_TRACKER.md#carga-javascript-del-índice-europeo).

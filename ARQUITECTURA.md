@@ -38,6 +38,16 @@ miembro. La selección de teselas utiliza los rectángulos del catálogo
 BMW y admite los solapes entre miembros. El formato de filas con URI
 se lee mediante el adaptador anterior. [Cobertura y medidas](MAP_RENDERING_QUALITY_TRACKER.md#carga-javascript-del-índice-europeo).
 
+En un arranque visible con la caché vacía, el mapa principal puede
+pintar una primera entrega de geometría BMW mientras queda pendiente
+una lectura regional. El auxiliar exige terreno o calles en la tesela
+central o uno de sus niveles padre y puede añadir calles de Routing
+del miembro disponible. La espera se retira cuando el mapa ya puede
+pintar alguna vía dentro de la pantalla. La entrega lleva la secuencia
+de la solicitud que sigue en curso. El último paquete integra las demás
+teselas y confirma la cobertura y las lecturas opcionales del encuadre.
+[Prueba con un miembro pendiente](MAP_RENDERING_QUALITY_TRACKER.md#primer-mapa-con-un-miembro-regional-pendiente).
+
 La primera lectura detallada del mapa principal entrega las vías y el
 terreno sin esperar a la selección inicial de edificios. Los edificios
 se solicitan por el canal de actualización de modelos de la ventana

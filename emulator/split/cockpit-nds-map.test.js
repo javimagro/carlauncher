@@ -787,6 +787,62 @@ test('grouped catalog rows preserve signed detail tiles, coverage across the dat
     assert.equal(result.incomplete, false);
 });
 
+test('cold map draws an early regional packet and still merges additional geometry as the details open', t => {
+    const child = new EventEmitter(), requests = [];
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const tile = tileId(13, 0, 0);
+    const road = ['local', 1000, 1000, 2000, 2000], addedRoad = ['collector', 5000, 4000, 6000, 6000];
+    const land = ['land', 0, 0, 3000, 0, 3000, 3000], addedLand = ['land', 4000, 4000, 7000, 4000, 7000, 7000];
+    const visible = { viewRoads: true, viewPriority: [tile], progressiveTerrain: true, viewZoom: 16 };
+    const packet = (request, data) => child.emit('message', { seq: request.seq, version: 'v1',
+        incomplete: true, incompleteTiles: [tile], incompleteLineTiles: [tile], ...data });
+    loader.update([tile], 1000, visible);
+    const initial = requests[0];
+    assert.equal(initial.previewBase, true);
+    packet(initial, { basePreview: true, tiles: [[tile, [road], [land]]] });
+    assert.equal(loader.status(), 'ready');
+    assert.equal(loader.loading(), true, 'the regional request still owns its final reply');
+    const earlyRoads = loader.roads([tile]);
+    assert.equal(earlyRoads.length, 1);
+    packet(initial, { basePreview: true, tiles: [[tile, [addedRoad], [addedLand]]] });
+    assert.equal(loader.roads([tile]), earlyRoads, 'a duplicate provisional packet cannot move existing roads');
+    loader.update([tile], 1300, { ...visible, names: true });
+    assert.equal(requests.length, 1);
+    packet(initial, { tiles: [[tile, [road, addedRoad], [land, addedLand]]] });
+    assert.equal(requests.length, 2, 'the detail window can start as soon as the regional read ends');
+    assert.equal(requests[1].names, true);
+    assert.equal(requests[1].previewBase, undefined);
+    assert.deepEqual(loader.roads([tile]).map(line => line.kind), ['local', 'collector']);
+    assert.equal(loader.terrain([tile])[0].terrain.filter(mesh => mesh.kind === 'land').length, 2);
+});
+
+test('cold map discards provisional data after a change of window or visibility', t => {
+    const child = new EventEmitter(), requests = [];
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const west = tileId(13, 0, 0), east = tileId(13, 1, 0);
+    const options = tile => ({ viewRoads: true, viewPriority: [tile], progressiveTerrain: true, viewZoom: 16 });
+    const preview = (request, tile) => child.emit('message', { seq: request.seq, version: 'v1',
+        incomplete: true, basePreview: true, tiles: [[tile, [['local', 1000, 1000, 2000, 2000]], []]] });
+    loader.update([west], 1000, options(west));
+    const outside = requests[0];
+    loader.update([east], 1200, options(east));
+    preview(outside, west);
+    assert.equal(loader.loading(), true);
+    assert.equal(loader.roads([west]).length, 0);
+    child.emit('message', { seq: outside.seq, version: 'v1', tiles: [] });
+    assert.equal(requests.length, 2);
+    loader.hideView();
+    preview(requests[1], east);
+    assert.equal(loader.loading(), true);
+    assert.equal(loader.roads([east]).length, 0);
+});
+
 test('the main map keeps complete tiles from a stopped reader and retries only the unfinished one', async t => {
     const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
     const { tmpdir } = require('node:os');

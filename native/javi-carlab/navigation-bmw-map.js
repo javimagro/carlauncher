@@ -401,6 +401,9 @@ function createBmwMap(invalidate, start) {
             models, modelCamera, modelView: models ? modelView : undefined,
             relief: detailed && camera.perspective ? reliefKeys(tiles, zoom) : undefined });
     }
+    function hasVisibleMap() {
+        return ready && (!source.previewOnly() || roadFrame && roadFrame.visible);
+    }
     function recordModels(recording, palette, roofOnly, modelFrame) {
         const setAlpha = recording.animatableAlpha();
         const change = modelFrame.fading && { meshes: modelFrame.fading };
@@ -423,7 +426,7 @@ function createBmwMap(invalidate, start) {
             if (!active && next.zoom >= minimumOverviewZoom) prepare(next, now);
         },
         animating() {
-            return active && ready && presentation.moving(!!setModelAlpha);
+            return active && hasVisibleMap() && presentation.moving(!!setModelAlpha);
         },
         draw(cv, night, now = Date.now(), reduction = 0) {
             if (!active) return;
@@ -527,7 +530,7 @@ function createBmwMap(invalidate, start) {
                 recordedBuildings = modelFrame.meshes;
                 recordedFade = modelFrame.fading;
             }
-            if (ready) {
+            if (hasVisibleMap()) {
                 if (setModelAlpha) setModelAlpha(smoothFade((zoom - buildingZoom) / buildingFadeSpan) *
                     modelFrame.opacity);
                 if (setReplacementAlpha) setReplacementAlpha(modelFrame.changedOpacity);
@@ -562,8 +565,8 @@ function createBmwMap(invalidate, start) {
             return source.namedRoads(labelTiles, camera.zoom >= labelJunctionZoom).filter(road => overlaps(road.bounds));
         },
         status() {
-            const available = active && ready;
-            const loading = active && !ready && source.loading();
+            const available = active && !!hasVisibleMap();
+            const loading = active && !available && source.loading();
             const issue = available ? undefined : !camera ? 'Esperando posición GPS del coche' :
                 camera.zoom < minimumOverviewZoom ? 'Acerca el mapa para ver la cartografía BMW' :
                     loading ? 'Cargando mapa BMW…' : 'Mapa BMW no disponible en esta zona';

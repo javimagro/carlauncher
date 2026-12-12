@@ -112,7 +112,13 @@ test('a failed Routing member refresh retains its last geometry and completes th
     const readTiles = () => read([key], { viewRoads: true });
     const { version } = await readTiles();
     const available = () => read.routing([key], version);
+    const early = await read.routing([key], version, undefined, join(directory, 'E19', 'NHE19EI9.NDS'));
+    assert.equal(early.geometry.get(key).length, 2);
+    assert.equal(early.incomplete, true);
+    assert.equal(attempts, 1, 'a provisional read uses only the available member');
     const initial = await available();
+    assert.equal(attempts, 2, 'the normal read tries the omitted member without rereading verified roads');
+    assert.equal(initial.geometry.get(key), early.geometry.get(key));
     const first = initial.geometry.get(key);
     assert.equal(first.length, 2);
     assert.equal(initial.incomplete, true);

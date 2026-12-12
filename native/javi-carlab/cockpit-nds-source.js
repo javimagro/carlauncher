@@ -14,6 +14,7 @@ const { readRoutingReply, createRoutingNameSource } = require('./navigation-nds-
 const carMaps = '/mnt/dataro/hddata/nav/database/active';
 const maxBytes = 8 * 1024 * 1024;
 const maxTilesPerRead = 72;
+const basePreviewDelay = 120;
 const maxRoutingReadCells = 4;
 const maxRoutingRetainedCells = 2;
 const routingCachePointLimit = 46000;
@@ -218,7 +219,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
     }
     const readModels = createModelSource(run);
     const readRelief = createReliefSource(run);
-    async function readRouting(keys, at, visibleKeys) {
+    async function readRouting(keys, at, visibleKeys, previewMember) {
         const wanted = new Set();
         for (const key of keys) {
             const parent = routingCell(key);
@@ -241,6 +242,10 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         for (const [member, ids] of files) {
             const pending = new Set(Array.from(ids).filter(key => !missing.get(key).members.has(member)));
             if (!pending.size) continue;
+            if (previewMember && member !== previewMember) {
+                for (const key of pending) failed.add(key);
+                continue;
+            }
             try {
                 const damaged = new Set();
                 const reply = readRoutingReply(await run(['routing-with-levels', member].concat(Array.from(pending, String)), 1100),
@@ -261,12 +266,16 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         }
         for (const [key, { previous, members }] of missing) {
             if (previous) { routingPoints -= previous.points; routingCache.delete(key); }
+            const previewed = !!(previewMember || previous && previous.previewed);
+            const order = previewed ? Array.from(files.keys()).filter(member => members.has(member)) : members.keys();
             const roads = previous && previous.members.size === members.size ?
-                previous.roads : [].concat(...members.values());
+                previous.roads : [].concat(...Array.from(order, member => members.get(member)));
             const points = roads.reduce((sum, road) => sum + road.points.length, 0), retry = failed.has(key);
             // Complete members belong to this immutable product. Retry the
             // unread members without dropping streets already verified.
-            routingCache.set(key, { members, roads, points, incomplete: retry, until: retry ? at + 5000 : Infinity });
+            // The final request can immediately read members omitted from the preview.
+            const until = retry ? at + (previewMember ? 0 : 5000) : Infinity;
+            routingCache.set(key, { members, roads, points, incomplete: retry, until, previewed: retry && previewed });
             routingPoints += points;
             if (roads.length) geometry.set(key, roads);
             incomplete = incomplete || retry;
@@ -380,6 +389,15 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                 }
             }
         }
+        let previewSent = false, firstMember;
+        function sendBasePreview() {
+            const tiles = [];
+            for (const id of wanted) {
+                const tile = available.get(id) || found.get(id);
+                if (tile && (tile.roads.length || tile.terrain.length)) tiles.push([id, tile]);
+            }
+            if (tiles.length) previewSent = details.preview({ version: catalog.version, tiles, firstMember }) === true;
+        }
         for (const [member, ids] of files) {
             const keys = [];
             for (const id of ids) {
@@ -389,11 +407,16 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             }
             for (let at = 0; at < keys.length; at += maxTilesPerRead) {
                 const batch = keys.slice(at, at + maxTilesPerRead);
+                const previewTimer = windowedRoads && typeof details.preview === 'function' && !previewSent &&
+                    (found.size || available.size) ?
+                    setTimeout(sendBasePreview, basePreviewDelay) : undefined;
                 try {
                     const response = await run([command, member].concat(batch.map(String)), undefined, windowedRoads);
                     const packet = windowedRoads ? response : { buffer: response, interrupted: false };
                     const reply = readTileReply(packet.buffer, new Set(batch), landCover, windowedRoads, member,
                         packet.interrupted, catalog.localPlaces);
+                    if (details.preview && !firstMember && Array.from(reply.values()).some(tile => tile.roads.length || tile.terrain.length))
+                        firstMember = member;
                     // The native reader writes a separately framed blob for each key.
                     // An interrupted process cannot confirm keys it has not returned.
                     if (packet.interrupted) markUnfinished(batch, reply);
@@ -410,6 +433,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                         addTile(id, tile);
                     }
                 } catch (_) { markUnfinished(batch); }
+                finally { if (previewTimer) clearTimeout(previewTimer); }
             }
         }
         for (const key of missing) {
@@ -445,8 +469,8 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         const selection = await readModels(keys, memberRequests(ancestors(keys), owner.rows).files.keys(), version, camera, fresh);
         if (fresh()) return selection;
     };
-    read.routing = (keys, version, visibleKeys) =>
-        catalog && catalog.version === version ? readRouting(keys, now(), visibleKeys) : Promise.resolve();
+    read.routing = (keys, version, visibleKeys, previewMember) =>
+        catalog && catalog.version === version ? readRouting(keys, now(), visibleKeys, previewMember) : Promise.resolve();
     const routingNameRefs = createRoutingNameSource(run);
     read.routingNameRefs = (aliases, version, current) => {
         const owner = catalog;

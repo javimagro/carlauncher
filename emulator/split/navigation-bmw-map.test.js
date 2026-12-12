@@ -2181,6 +2181,28 @@ test('perspective foreshortens distant streets and inverts touch with a rotated 
     assert.ok(view.clipTriangle([[0, 0], [1, 0], [0, view.near + 10]]).flat().every(Number.isFinite));
 });
 
+test('a provisional land mask keeps the loading view until visible roads or the final packet arrive', t => {
+    const camera = { ...location, bearing: 0, pitch: 0, zoom: 16.8, perspective: false };
+    const ground = ['land', 40409000, -3702000, 40409000, -3698000, 40411000, -3702000];
+    const road = ['local', 40410000, -3701000, 40410000, -3699000];
+    for (const variant of ['land', 'BMD', 'Routing']) {
+        const child = worker(), local = createBmwMap(() => {}, () => child);
+        t.after(() => local.close());
+        local.update(camera, true, 1000);
+        const request = child.requests[0], tile = request.viewPriority[0];
+        const packet = { seq: request.seq, version: 'test', tiles: [[tile, variant === 'BMD' ? [road] : [], [ground]]] };
+        assert.equal(request.previewBase, true);
+        child.emit('message', { ...packet, basePreview: true, incomplete: true,
+            incompleteTiles: [tile], incompleteLineTiles: [tile], previewRoads: variant === 'Routing' ? [road] : undefined });
+        local.draw(new Recorder(1920, 720), false, 1300);
+        assert.equal(local.status().ready, variant !== 'land');
+        assert.equal(local.status().loading, variant === 'land');
+        child.emit('message', packet);
+        local.draw(new Recorder(1920, 720), false, 2400);
+        assert.equal(local.status().ready, true);
+    }
+});
+
 test('BMW map draws first and fades the verified roofs on arrival and across zoom in both camera modes', (t) => {
     const child = worker(), bmw = createBmwMap(() => {}, () => child);
     t.after(() => bmw.close());

@@ -7881,3 +7881,55 @@ Las tres capturas de 1.042 × 468 del Turia y Mestalla de día y
 Mestalla nocturna en perspectiva coincidieron píxel a píxel. Pasaron
 las 989 pruebas del emulador y la comprobación de sintaxis y carga
 con Node 8.16.2.
+
+### Primer mapa con un miembro regional pendiente
+
+Con el catálogo de ensayo de Dénia, el lector E19 devolvía 14.720
+bytes válidos de nueve teselas. En `216004a`, el trabajador retenía
+esas teselas hasta terminar también la lectura del siguiente miembro.
+El reintento selectivo ya conservaba los datos confirmados y resolvía
+la siguiente carga de forma independiente.
+
+Para el mapa principal visible con la caché vacía, el auxiliar puede
+entregar una sola muestra de la geometría leída. Programa 120 ms al
+esperar una lectura posterior si hay contenido. Cancela el temporizador
+cuando llega la respuesta. Solo empaqueta la muestra si hay calles o
+suelo útil para la tesela prioritaria del centro o un nivel padre.
+El paquete se considera incompleto y conserva el propietario y plazo
+de la solicitud. Cuando termina, se incorporan las teselas restantes
+y se habilitan las lecturas de nombres y puntos. La vista rechaza
+muestras duplicadas y las que llegan después de cambiar de encuadre
+u ocultar el panel.
+
+En el plano de Dénia, el BMD de la primera entrega contenía el suelo
+urbano y vías de ferrocarril fuera del área visible. Las calles del
+centro estaban en Routing. El auxiliar añade las vías de Routing del
+miembro disponible al primer paquete. Reutiliza ese miembro en la
+consulta final y consulta entonces los miembros pendientes. La vista
+retira la espera cuando el compositor ha dibujado alguna vía de la
+primera entrega dentro de la pantalla.
+
+Se usaron el trabajador de producción, Node 8.16.2 y el lector nativo
+Windows. Se retuvo la respuesta del miembro vecino en el escenario de
+Dénia. La primera imagen con calles llegó a los 1.714 ms. La captura
+hecha a los 2.090 ms muestra las calles antes de liberar la respuesta,
+a los 3.082 ms. El retardo de la sonda y las medidas son del PC. Se
+conservaron las calles aunque la primera muestra BMD solo tenía
+suelo visible. Al quedar libre el miembro vecino, se completaron
+los nombres y puntos del encuadre.
+
+Las pruebas de regresión comprueban que una segunda entrega añade
+carreteras y mallas a la primera, incluso si al empezar a pintar se
+pide el detalle. Cubren cambio de ventana, ocultación, muestras
+duplicadas y un fondo sin vías. El test de Routing confirma que la
+consulta final reutiliza el primer miembro y lee el siguiente de
+inmediato. Queda medir el primer mapa con dos miembros reales de la
+cartografía completa en la unidad.
+
+La comprobación de sintaxis y carga pasó con Node 8.16.2. En la suite
+completa pasaron 991 de 992 pruebas. El guardado de ajustes alcanzó
+su plazo bajo la carga del ensayo y la misma prueba pasó al ejecutarla
+por separado, tanto en `216004a` como en el candidato. Unas pasadas
+adicionales del arranque excedieron el plazo del simulador. Se conserva
+la captura válida de Dénia y queda pendiente una comparación repetible
+de los tiempos completos del arranque en el i4.
