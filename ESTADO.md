@@ -1,5 +1,11 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.94
+
+- En el i4 se leyó el motor 0.2.93 y el puente de Android Auto 1.0.8, con un búfer de 984 × 534. El renderizador de iDrive preservaba su proporción y volvía a dejar bandas, mientras el toque se calculaba sobre el ancho completo.
+- El decodificador ajusta la imagen completa a 1038 × 464 o 1038 × 516 antes de enviarla al renderizador. El toque parte del rectángulo que dibuja el renderizador y se proyecta al recorte nativo.
+- Se reprodujeron el encuadre del renderizador y el mapeo táctil en ambos perfiles. Queda probar la versión instalada con la barra izquierda y el teclado en el i4.
+
 ## Versión de prueba 0.2.93
 
 - Android Auto ocupa el panel izquierdo también cuando sigue cargado un puente compatible anterior a 1.0.9. El ajuste horizontal conserva el fotograma entero y usa las coordenadas del rectángulo visible para el toque.

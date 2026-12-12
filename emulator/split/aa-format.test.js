@@ -191,6 +191,8 @@ function assertFullPanel(profile, displayHeight) {
     const box = mapForHeight(displayHeight);
     const picture = resolveGeometry(profile);
     const fit = fitGeometry(box, picture);
+    // MGU's VIDEO command letterboxes the registered buffer to keep its aspect ratio.
+    assert.equal(picture.width * box.h, picture.height * box.w);
     assert.deepEqual([fit.x, fit.y, fit.w, fit.h], [box.x, box.y, box.w, box.h]);
     assert.deepEqual(mapInputPoint(box, box.x, box.y, false, picture),
         { x: profile.x, y: profile.y, contentX: 0, contentY: 0 });

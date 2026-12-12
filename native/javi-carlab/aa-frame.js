@@ -8,13 +8,20 @@ geometry.decodedHeight = geometry.videoHeight * geometry.width / geometry.w;
 Object.freeze(geometry);
 
 const geometryFields = ['x', 'y', 'w', 'h', 'videoWidth', 'videoHeight', 'width', 'height'];
+function supportedAspect(value) {
+    const bufferAspect = value.width * value.h;
+    const sourceAspect = value.height * value.w;
+    // Confirmed legacy profiles can widen the buffer to cover the former side gaps.
+    return bufferAspect === sourceAspect ||
+        (value.fillWidth === true && sourceAspect < bufferAspect && sourceAspect >= bufferAspect * 0.9);
+}
 function validGeometry(value) {
     return !!value && (value.fillWidth === undefined || value.fillWidth === true) &&
         geometryFields.every(key => Number.isInteger(value[key]) && value[key] >= 0 && value[key] % 2 === 0) &&
         value.videoWidth === 1920 && value.videoHeight === 1080 && value.w >= 2 && value.h >= 2 &&
         value.x + value.w <= 1920 && value.y + value.h <= 1080 &&
         value.width >= 2 && value.height >= 2 && value.width <= value.w && value.height <= value.h &&
-        value.width * value.h === value.height * value.w;
+        supportedAspect(value);
 }
 function sameGeometry(a, b) {
     return validGeometry(a) && validGeometry(b) && a.fillWidth === b.fillWidth &&
@@ -40,11 +47,9 @@ function resolveGeometry(profile, nativeCrop) {
 }
 function fitGeometry(rect, value) {
     if (!rect || ![rect.x, rect.y, rect.w, rect.h].every(Number.isFinite) || rect.w <= 0 || rect.h <= 0 || !validGeometry(value)) return null;
-    const scale = Math.min(rect.w / value.w, rect.h / value.h), w = value.w * scale, h = value.h * scale;
-    // Older loaded bridges use the previous panel ratio. Expand that picture
-    // across the small side gaps without trimming the phone's bar or controls.
-    const fillsWidth = rect.w - w < 1 || (value.fillWidth && w >= rect.w * 0.9);
-    if (fillsWidth && rect.h - h < 1) return { x: rect.x, y: rect.y, w: rect.w, h: rect.h, scale };
+    // The renderer fits VIDEO to its registered buffer, which may have a different ratio to the native crop.
+    const scale = Math.min(rect.w / value.width, rect.h / value.height), w = value.width * scale, h = value.height * scale;
+    if (rect.w - w < 1 && rect.h - h < 1) return { x: rect.x, y: rect.y, w: rect.w, h: rect.h, scale };
     return { x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h, scale };
 }
 function mapInputPoint(rect, x, y, clamp, value) {

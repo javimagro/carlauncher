@@ -247,6 +247,16 @@ test('negotiated geometry crops in FFmpeg and publishes only complete matching I
     assert.deepEqual(f.messages.find(m => m.type === 'video').geometry, resolveGeometry(tallProfile()));
 });
 
+test('a legacy MAIN crop is scaled to the current panel before the renderer receives it', t => {
+    const profile = { display: 'MAIN', confirmed: true, fillWidth: true,
+        x: 304, y: 184, w: 1312, h: 712, width: 1038, height: 516 };
+    const f = fixture(t, { geometryProfile: profile });
+    assert.equal(f.decoder.args[f.decoder.args.indexOf('-vf') + 1], 'fps=20,crop=1312:712:304:184,scale=1038:516');
+    assert.deepEqual([f.ring.width, f.ring.height], [1038, 516]);
+    f.decoder.stdout.write(Buffer.alloc(1038 * 516 * 3 / 2, 51));
+    assert.deepEqual(f.messages.find(message => message.type === 'video').geometry, resolveGeometry(profile));
+});
+
 test('worker geometry must match the acquired profile and cannot change after the first frame', t => {
     const c = child(), states = [], videos = [], p = createAAPlayer({ video: (id, file) => videos.push(file) }, { forkProcess: () => c });
     t.after(() => { p.stop(); c.kill(); });
