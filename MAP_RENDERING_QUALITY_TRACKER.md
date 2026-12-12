@@ -4764,9 +4764,8 @@ con toda su opacidad en el primer cuadro. Al situar por primera vez
 un nombre de vía de fondo, el mapa principal aplica un fundido de
 160 ms con la misma curva que usa al recolocar un rótulo. El tiempo
 de inicio se conserva si se recalculan las posiciones sin desplazar
-el rótulo a otro tramo. Los escudos repetidos de una misma referencia
-comparten el inicio. La primera composición y los nombres del guiado
-se presentan directamente.
+el rótulo a otro tramo. La primera composición y los nombres del
+guiado se presentan directamente.
 
 En Orriols se leyó el fondo BMW y se reprodujo la llegada de los datos
 de nombres con un primer lote de 30 líneas y un segundo con las 148
@@ -4781,6 +4780,31 @@ Pasaron 934 pruebas. La regresión mide la opacidad de un nombre y un
 escudo, una actualización de cámara durante el fundido, la primera
 composición y la entrada inmediata del nombre de la maniobra. Queda
 comprobar la cadencia y legibilidad en la MGU.
+
+#### Fundido independiente de escudos repetidos
+
+El fundido de los escudos se guardaba por identificador de carretera.
+Una segunda copia heredaba la opacidad de la primera y podía aparecer
+directamente al 100 %. Si seguía colocada una copia, también se descartaba
+el fundido de salida de las demás. El mapa principal conserva el anclaje
+anterior por carretera para elegir posiciones y asocia cada fundido al
+escudo previo de la misma referencia reproyectado a 25 px o menos. Una
+copia empieza desde la opacidad visible si vuelve al mismo tramo durante
+su retirada. La salida requiere cartografía vigente, espacio libre y la
+misma separación mínima respecto a los escudos activos.
+
+La regresión comprueba entrada, salida, inversión a mitad del fundido y
+desaparición inmediata al retirar la fuente. `node --test --test-concurrency=1
+emulator/split/*.test.js` completó 973 pruebas. La sintaxis y la carga del
+módulo pasaron en Node 8.16.2. Con el lector NDS y la fuente de producción,
+se cotejaron 600 cuadros en Lorca, Elche, Cartagena y Alicante. Las 19
+entradas de escudos repetidos registradas se suavizaron. Se conservó
+también una salida mientras quedaba visible otra copia. Las posiciones
+activas fueron idénticas en ambas versiones. El p95 de este paso en el PC
+con Node 8.16.2 quedó entre 2,65 y 4,86 ms, frente a 2,16–4,28 ms en la
+referencia. La captura local `comparativa-fundido-escudos.png` muestra la
+entrada de un segundo escudo de la A-7 en Lorca. Queda medir la cadencia
+del fundido en el i4 con cambios de cámara y cobertura.
 
 #### Cobertura y recorte de las capturas del mapa principal
 

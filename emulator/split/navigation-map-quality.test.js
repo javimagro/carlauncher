@@ -2525,6 +2525,46 @@ test('one long motorway reference can repeat across the view with space between 
     engine.clear();
 });
 
+test('copies of a road shield fade independently when added and when detail drops', () => {
+    const box = { x: 0, y: 0, w: 1038, h: 512 };
+    const camera = { latitude: 40, longitude: -3, zoom: 15.15, viewport: box };
+    const projection = cameraProjection(camera);
+    const cv = new Recorder(1038, 512), engine = createMapLabels();
+    const road = (kind, x) => ({ id: 'm:43', text: 'N-43', kind, shield: true,
+        points: [[x - 70, 210], [x + 70, 210]].map(point => geo(...projection.toWorld(point), camera.zoom)) });
+    const main = road('trunk', 175), detail = road('collector', 860);
+    let alpha = 1, seen;
+    cv.alpha = value => { alpha = value; };
+    cv.text = (text, x, y, size, color) => {
+        if (color === day.label.shieldInk) seen.set(x < 519 ? 'main' : 'detail', alpha);
+    };
+    cv.textWidth = text => text.length * 7;
+    function frame(now, streets, pose = camera) {
+        seen = new Map();
+        engine.drawFrame(cv, { features: [], roads: [], box, projection: cameraProjection(pose), camera: pose,
+            dark: false, markers: [], obstacles: [], streets, now });
+        return seen;
+    }
+    const both = [main, detail], wide = { ...camera, zoom: 14.55 };
+    const mainOnly = new Map([['main', 1]]);
+    assert.deepEqual(frame(1000, [main]), mainOnly);
+    assert.deepEqual(frame(1040, both), mainOnly);
+    assert.deepEqual(frame(1120, both), new Map([['main', 1], ['detail', .5]]));
+    assert.deepEqual(frame(1200, both), new Map([['main', 1], ['detail', 1]]));
+    assert.deepEqual(frame(1240, both, wide), new Map([['main', 1], ['detail', 1]]));
+    assert.deepEqual(frame(1320, both, wide), new Map([['main', 1], ['detail', .5]]));
+    assert.deepEqual(frame(1401, both, wide), mainOnly);
+
+    assert.deepEqual(frame(1440, both), mainOnly);
+    assert.deepEqual(frame(1520, both), new Map([['main', 1], ['detail', .5]]));
+    assert.deepEqual(frame(1520, both, wide), new Map([['main', 1], ['detail', .5]]));
+    assert.deepEqual(frame(1600, both, wide), new Map([['main', 1], ['detail', .25]]));
+    assert.deepEqual(frame(1600, both), new Map([['main', 1], ['detail', .25]]));
+    assert.deepEqual(frame(1680, both), new Map([['main', 1], ['detail', .625]]));
+    assert.deepEqual(frame(1681, [main]), mainOnly);
+    engine.clear();
+});
+
 test('motorway shields use the available space while close duplicates share a slot', () => {
     const box = { x: 0, y: 0, w: 1038, h: 512 };
     const projection = { ground: p => p, segment: (a, b) => [a, b] };

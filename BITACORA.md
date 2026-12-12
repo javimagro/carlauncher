@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · fundido de escudos repetidos
+
+- Cada copia de una referencia de carretera conserva su propio fundido. La prueba con cartografía BMW recorrió 600 fotogramas de cuatro zonas y verificó 19 entradas que antes aparecían de golpe y una salida mientras seguía visible otra copia. Pasaron 973 pruebas. [Cotejo y captura](MAP_RENDERING_QUALITY_TRACKER.md#fundido-independiente-de-escudos-repetidos).
+
 ## Mapa principal · transición de los nombres al recuperar espacio
 
 - Una calle podía recuperar la opacidad de su rótulo anterior al reaparecer en otro tramo. El mapa reproyecta la posición anterior y solo continúa desde la opacidad visible cuando el nuevo rótulo queda cerca. El replay con datos BMW comprobó 1.051 reapariciones. [Escenas y evidencia](MAP_RENDERING_QUALITY_TRACKER.md#reaparición-de-un-rótulo-en-otro-tramo-de-la-calle).

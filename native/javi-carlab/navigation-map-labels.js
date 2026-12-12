@@ -599,6 +599,20 @@ function reprojectLabel(label, before, projection) {
     return { x: centre[0], y: centre[1], rotation, departureWorld: world, departureDirection: direction };
 }
 
+function projectedShields(frame, projection) {
+    const references = new Map();
+    if (!frame || !frame.projection.toWorld) return references;
+    for (const label of frame.positions) {
+        if (!label.item.street || !label.item.shield) continue;
+        const pose = reprojectLabel(label, frame.projection, projection);
+        if (!pose) continue;
+        const { text } = label.item;
+        if (!references.has(text)) references.set(text, []);
+        references.get(text).push({ label, x: pose.x, y: pose.y });
+    }
+    return references;
+}
+
 function createMapLabels() {
     let previous = new Map(), routeKey, previousRoute, previousStreets, parts = [];
     const placePreferences = new Map();
@@ -885,6 +899,7 @@ function createMapLabels() {
             (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         const layout = occupation(obstacles), roadSpace = occupation([]), placed = new Map(), repeat = new Map();
         const placedSites = new Set(), placedPlaces = new Set(), guidedStreetLabels = new Map(), straightSpace = new Set();
+        let lastShields;
         for (const item of candidates) {
             if (!item.kind && !item.line && !item.poi && placeNames.has(item.text)) continue;
             if (item.site && placedSites.has(item.site) || item.placeGroup && placedPlaces.has(item.placeGroup)) continue;
@@ -977,7 +992,22 @@ function createMapLabels() {
                 repeats.push({ x, y, road });
                 layout.add(shape);
                 if (spacing) roadSpace.add(spacing);
+                const { opacity = 1 } = item;
                 let fadeAt, fadeFrom;
+                // A reference can occupy several stretches of the same road.
+                // Keep its placement anchor by road ID and its fades by stretch.
+                if (canRepeat && hasPresentedLabels && Number.isFinite(now)) {
+                    if (!lastShields) lastShields = projectedShields(lastFrame, projection);
+                    const earlier = lastShields.get(text);
+                    const nearby = earlier && earlier.find(point => closerThan(x, y, point, relocationDistance ** 2));
+                    if (nearby && nearby.label.fadeOutAt === undefined) {
+                        ({ fadeAt, fadeFrom } = nearby.label);
+                    } else {
+                        fadeAt = now;
+                        if (nearby) fadeFrom = Math.min(1, transitionAlpha(nearby.label, now) * nearby.label.opacity /
+                            (opacity * edgeOpacity));
+                    }
+                }
                 if (!placed.has(id)) {
                     let anchor, label;
                     if (item.street && projection.toWorld) {
@@ -985,7 +1015,7 @@ function createMapLabels() {
                             .map(value => value / projection.scale);
                     }
                     if ((lateral || item.surface) && projection.toWorld) label = projection.toWorld([x, y]).map(value => value / projection.scale);
-                    if ((item.street || !item.line) && Number.isFinite(now)) {
+                    if (!canRepeat && (item.street || !item.line) && Number.isFinite(now)) {
                         if (old) {
                             fadeAt = old.fadeAt; fadeFrom = old.fadeFrom;
                             if (!shield && old.label) {
@@ -1006,8 +1036,7 @@ function createMapLabels() {
                         }
                     }
                     placed.set(id, { offset: i, anchor, label, fadeAt, fadeFrom, rotation });
-                } else ({ fadeAt, fadeFrom } = placed.get(id));
-                const { opacity = 1 } = item;
+                }
                 placements.push({ item, x, y, width, rotation, fadeAt, fadeFrom, opacity: opacity * edgeOpacity });
                 if (item.nameIds) for (const nameId of item.nameIds) guidedStreetLabels.set(nameId, { x, y });
                 if (item.site) placedSites.add(item.site);
@@ -1019,11 +1048,12 @@ function createMapLabels() {
             let sources, added = 0;
             for (const old of lastFrame.positions) {
                 if (added === retiringStreetLimit) break;
-                if (!old.item.street || placed.has(old.item.id)) continue;
-                const namesakes = repeat.get(old.item.text), road = old.item.road;
+                const { street, shield, id, text, road } = old.item;
+                if (!street || !shield && placed.has(id)) continue;
+                const namesakes = repeat.get(text);
                 // A replacement on the same road owns the name. A distinct
                 // street can keep fading at its own position if space allows.
-                if (namesakes && namesakes.some(label => !road || !label.road || sameNamedRoad(road, label.road))) continue;
+                if (!shield && namesakes && namesakes.some(label => !road || !label.road || sameNamedRoad(road, label.road))) continue;
                 if (!sources) sources = new Set(streets);
                 // A lost source or different map product cannot leave an old name visible.
                 if (!sources.has(old.item.source)) continue;
@@ -1035,7 +1065,8 @@ function createMapLabels() {
                 const pose = reprojectLabel(old, lastFrame.projection, projection);
                 if (!pose) continue;
                 const { x, y, rotation } = pose;
-                const shape = rectangle(x, y, old.width + (old.item.shield ? 22 : 14), old.item.size + 8, rotation);
+                if (shield && namesakes && namesakes.some(label => closerThan(x, y, label, shieldDistance ** 2))) continue;
+                const shape = rectangle(x, y, old.width + (shield ? 22 : 14), old.item.size + 8, rotation);
                 if (x - shape.ex < box.x + pad || x + shape.ex > right - pad ||
                     y - shape.ey < box.y + pad || y + shape.ey > bottom - pad || layout.occupied(shape) ||
                     routeStroke && routeStroke.occupied(shape)) continue;
