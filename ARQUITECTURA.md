@@ -46,6 +46,13 @@ respetando los controles, el vehículo y la prioridad de los otros
 pines. El estado se libera al ocultar el mapa o cambiar de panel.
 [Comparación de recorridos](MAP_RENDERING_QUALITY_TRACKER.md#desplazamiento-lateral-de-los-pines-al-mover-el-mapa).
 
+El mapa trata el punto de una ficha local como selección explícita.
+Conserva el pin y el rótulo a opacidad de reposo completa con la
+prioridad de selección. La escala de los POI ambientales no condiciona
+su rótulo. El nombre puede quedar a un lado del pin según las
+colisiones, y el fundido de entrada sigue activo.
+[Comprobación de contraste](MAP_RENDERING_QUALITY_TRACKER.md#contraste-del-punto-seleccionado-en-su-ficha).
+
 La colocación comprueba la altura del pin plano, elevado o de
 salida de autovía contra los límites del mapa. En la vista cercana, un
 monumento adicional puede aprovechar un hueco después de colocar los

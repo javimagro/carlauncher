@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · contraste del punto consultado
+
+- La ficha de un POI local mantiene legibles su pin y su nombre. El ajuste a zoom 16 dejaba antes el rótulo al 50 % aunque terminara la animación. Se verificaron Casa Rocas y los Baños del Almirante en ambos temas y se ajustó la tinta de los POI diurnos. [Capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#contraste-del-punto-seleccionado-en-su-ficha).
+
 ## Mapa principal · lugares con dos nombres en BMW
 
 - El lector cruza fichas de biblioteca y monumento de título bilingüe por su enlace BMW. Se recupera el monumento aunque faltase por el cupo de su tesela. En Ciutat Vella se unificaron los Baños del Almirante y la Casa de les Roques. Se comprobaron los datos con el catálogo original, el pin del simulador y el lector Linux en QEMU. [Pruebas y límites](MAP_RENDERING_QUALITY_TRACKER.md#fichas-culturales-bilingües-en-un-mismo-acceso-bmw).

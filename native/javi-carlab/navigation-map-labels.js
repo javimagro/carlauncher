@@ -2,7 +2,7 @@
 
 const { Canvas } = require('./vendor/kit_canvas');
 const { makeImage, dropImage } = require('./vendor/kit_record');
-const { day, night, labelZoomBand, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors } = require('./map-style');
+const { day, night, labelZoomBand, poiLabelStyle, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors } = require('./map-style');
 const { distance } = require('./navigation-model');
 const { world, clipSegment, cameraKey } = require('./navigation-map');
 const { endpointKey } = require('./navigation-map-roads');
@@ -557,7 +557,7 @@ function samePoi(a, b) {
     const p = a.marker, q = b.marker;
     return a.x === b.x && a.y === b.y && a.lifted === b.lifted && p.id === q.id && p.kind === q.kind &&
         p.name === q.name && p.priority === q.priority && p.glyph === q.glyph && !!p.category === !!q.category &&
-        p.latitude === q.latitude && p.longitude === q.longitude && p.opacity === q.opacity;
+        p.latitude === q.latitude && p.longitude === q.longitude && p.opacity === q.opacity && p.selectedPlace === q.selectedPlace;
 }
 
 function harborName(name) {
@@ -790,7 +790,9 @@ function createMapLabels() {
         }
         while (placePreferences.size > placePreferenceLimit) placePreferences.delete(placePreferences.keys().next().value);
         for (const { marker, x, y, lifted } of pois) {
-            if (!marker.ambient || marker.secondaryAccess && marker.kind === 'parking' || marker.glyph === 'motorway-exit' ||
+            const selectedPlace = marker.selectedPlace;
+            if (!marker.ambient || !selectedPlace && marker.secondaryAccess && marker.kind === 'parking' ||
+                marker.glyph === 'motorway-exit' ||
                 typeof marker.name !== 'string' || !marker.name.trim()) continue;
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
             const park = marker.glyph === 'park';
@@ -800,17 +802,18 @@ function createMapLabels() {
                 marker.glyph === 'castle' || marker.glyph === 'golf';
             const siteId = marker.outdoorSite || marker.id;
             const id = 'poi:' + siteId;
-            const opacity = labelOpacity(id, zoom, namedSite ? 15.65 : 16) * (marker.opacity === undefined ? 1 : marker.opacity);
+            const opacity = selectedPlace ? 1 : labelOpacity(id, zoom, namedSite ? poiLabelStyle.namedSiteMin : poiLabelStyle.min) *
+                (marker.opacity === undefined ? 1 : marker.opacity);
             if (!priority || !opacity || !inside(x, y, 0)) continue;
             const site = marker.glyph === 'amusement-park' || marker.glyph === 'harbor';
             const namePriority = (marker.priority ? marker.priority * .54 + 14 : priority) - (marker.secondaryAccess ? 8 : 0);
             const titleGroup = site || park || industry ? siteId :
                 marker.kind === 'parking' || marker.kind === 'poi' ? nearbySite(marker) : undefined;
             const text = marker.mapLabel || marker.name;
-            candidates.push({ id, text, opacity, priority: site ? 74 : namePriority,
-                site: titleGroup, size: 14,
-                p: [x, y + (marker.category ? (lifted ? -64 : 34) : 39)], poi: true,
-                labelPin: marker.glyph === 'shopping' || marker.glyph === 'town-hall' || site || namedSite ?
+            candidates.push({ id, text, opacity, priority: selectedPlace ? poiLabelStyle.selectedPriority : site ? 74 : namePriority,
+                site: titleGroup, size: poiLabelStyle.size,
+                p: [x, y + (marker.category ? (lifted ? -64 : 34) : 39)], poi: true, selectedPlace,
+                labelPin: selectedPlace || marker.glyph === 'shopping' || marker.glyph === 'town-hall' || site || namedSite ?
                     [x, y - (lifted ? 30 : 0)] : undefined });
         }
         for (const road of roads) {
@@ -1090,7 +1093,8 @@ function createMapLabels() {
             const opacity = placement.opacity * transitionAlpha(placement, now);
             if (!opacity) continue;
             const { text, size, shield } = item;
-            const ink = item.water ? labels.water : item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
+            const ink = item.water ? labels.water : item.street ? labels.muted :
+                item.poi && !item.selectedPlace ? labels.poi : item.line ? labels.route : labels.ink;
             if (opacity < 1) cv.alpha(opacity);
             if (shield) {
                 const hue = /^E-/.test(text) ? roadShieldColors.european : /^N-/.test(text) ? roadShieldColors.national :

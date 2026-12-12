@@ -7606,3 +7606,47 @@ hasta 2.14. SHA-256
 En Linux con glibc 2.27 y QEMU se verificaron los dos pares y el
 control de Carles Ros. Queda medir el primer mapa y comprobar la
 presentación en la MGU.
+
+### Contraste del punto seleccionado en su ficha
+
+La cámara de una ficha local se centra a zoom 16. El rótulo normal
+de un POI usa ese valor como centro de su fundido por escala. La
+traza de Casa Rocas y Banys de l'Almirall mostraba opacidad 0,5
+incluso después de más de 700 ms con la ficha abierta. El pin
+también podía conservar la opacidad del instante en que se seleccionó.
+
+La ficha presenta una copia visual del punto a opacidad completa,
+con prioridad sobre nombres secundarios y con posiciones laterales
+si hay espacio. El rótulo conserva la animación de entrada, pero su
+opacidad de reposo ya no depende del umbral de los POI de fondo.
+Las cajas de colisión, el anclaje BMW y el zoom de la ficha se
+conservan. Al cerrar se recuperan los umbrales normales de escala
+y opacidad. Las indicaciones de guiado mantienen su prioridad.
+
+En el tema diurno, la tinta de los POI de fondo pasa de
+`#4C656E` a `#405660`. Contra la huella de edificio singular
+`#CBC7CB`, la razón nominal pasa de 3,70:1 a 4,63:1. Las calles
+conservan su tinta. El punto seleccionado usa la tinta principal,
+que ya estaba en la paleta de cada tema.
+
+Se reprodujeron ambos sitios con el lector BMW y la misma cámara en
+el simulador. Se comparó cada píxel en la dirección de la tinta con
+el fondo del mismo fotograma, sin dibujar ese texto. El percentil 95
+de esos contrastes, en la vista estabilizada, fue el siguiente.
+
+| Vista | Contraste P95 antes → después |
+| --- | ---: |
+| Casa Rocas, mapa diurno | 3,51:1 → 4,19:1 |
+| Casa Rocas, ficha diurna | 1,65:1 → 5,36:1 |
+| Casa Rocas, ficha nocturna | 2,38:1 → 6,87:1 |
+| Banys de l'Almirall, mapa diurno | 3,77:1 → 4,59:1 |
+| Banys de l'Almirall, ficha diurna | 1,55:1 → 5,72:1 |
+| Banys de l'Almirall, ficha nocturna | 2,22:1 → 7,77:1 |
+
+En las fichas, el rótulo nuevo ocupa la posición lateral cuando
+cabe. El mapa nocturno de Casa Rocas con la ficha cerrada coincide
+píxel a píxel. Las capturas son de la composición en PC. La regresión
+muestra que el estado de selección actualiza el rótulo incluso con
+la misma cámara, y que un punto ambiental deja de verse por debajo
+de su escala habitual. Pasaron 984 pruebas y los módulos cargaron
+con Node 8.16.2. Queda comprobar la legibilidad y el fundido en el i4.

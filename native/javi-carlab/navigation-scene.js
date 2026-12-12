@@ -142,7 +142,8 @@ function combinePois(markers, local) {
     return markers.concat(local).filter(point => point.opacity !== 0 && !replaced.has(point));
 }
 function markers(s, localPois = noPoints) {
-    if (s.panel === 'map-place') return s.pointCard ? [s.pointCard.point] : [];
+    if (s.panel === 'map-place') return s.pointCard ?
+        [Object.assign({}, s.pointCard.point, { selectedPlace: true, opacity: 1 })] : [];
     if (s.panel === 'search' && !s.keyboard) return layout.visibleResults(s).filter(valid).map((r) =>
         Object.assign({}, r, { action: 'result:' + r.id, kind: 'number', label: String(r.number) }));
     if (s.panel === 'detail') {

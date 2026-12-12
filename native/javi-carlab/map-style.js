@@ -26,6 +26,7 @@ const roads = {
 // artificial boundary within the same body of water.
 const dayMarine = '#95CDE4';
 const nightMarine = '#1B4860';
+const nightMutedLabel = '#BED0DC';
 const day = {
     overviewBackground: '#DDE5E8',
     terrain: { land: '#F0F1E9', urban: '#E8EBE9', industrialCommercial: '#DEE1E7', commercialArea: '#EEE8DA',
@@ -48,7 +49,7 @@ const day = {
         arterial: ['#D4DFE7', '#9EAFBB'], trunk: ['#C3D1DD', '#90A4B3'], highway: ['#AEBFCC', '#8298A7']
     },
     rail: '#95918C', ferry: '#366683', canalLine: '#73B2C9', roadDirection: '#636F78',
-    label: { ink: '#344956', muted: '#4C656E', water: '#22546C', halo: '#F4F7F4', route: '#155395', shieldInk: '#FFFFFF' }
+    label: { ink: '#344956', muted: '#4C656E', poi: '#405660', water: '#22546C', halo: '#F4F7F4', route: '#155395', shieldInk: '#FFFFFF' }
 };
 const night = {
     overviewBackground: '#17232B',
@@ -72,9 +73,10 @@ const night = {
         arterial: ['#728A9D', '#435B72'], trunk: ['#7E96AA', '#4A647A'], highway: ['#8AA4B8', '#506C81']
     },
     rail: '#827E73', ferry: '#75B2D0', canalLine: '#578EA8', roadDirection: '#D5E2EB',
-    label: { ink: '#DFEBF2', muted: '#BED0DC', water: '#91CBE1', halo: '#22323F', route: '#A9D3FF', shieldInk: '#FFFFFF' }
+    label: { ink: '#DFEBF2', muted: nightMutedLabel, poi: nightMutedLabel, water: '#91CBE1', halo: '#22323F', route: '#A9D3FF', shieldInk: '#FFFFFF' }
 };
 const labelZoomBand = .18;
+const poiLabelStyle = { size: 14, min: 16, namedSiteMin: 15.65, selectedPriority: 108 };
 const overviewCityZoom = 7 - labelZoomBand;
 const placeLabels = {
     municipality: { min: 11.6, max: 16.4, priority: 94, size: 21 },
@@ -357,5 +359,5 @@ function routeStyle(zoom, dark) {
 
 module.exports = { terrainOrder, roadOrder, vegetationFade, roadStyles, railwayStyle, ferryStyle, watercourseStyle, roadDirectionStyle, canalStyle, visibleLineKinds,
     withOpacity, day, night,
-    labelZoomBand, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiFilter, localPoiColor,
+    labelZoomBand, poiLabelStyle, placeLabels, placeLabelStyle, surfaceLabels, streetLabels, roadShieldColors, routeStyle, localPoiStyle, localPoiFilter, localPoiColor,
     poiGroups, poiCategories, poiGroupState, poiVisible, poiZoomFade, landmarkDetailZoom, poiMapZoom, mapPoiQueryZoom };

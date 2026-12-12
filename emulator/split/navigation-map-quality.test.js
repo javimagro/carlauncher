@@ -2298,6 +2298,44 @@ test('place names from a later map response fade in while guidance stays readabl
     assert.equal(frame(1201, [known, received]).get(received.name), 1);
 });
 
+test('the selected map point keeps its label and pin at full opacity at the detail zoom', t => {
+    const { markers } = require('../../native/javi-carlab/navigation-scene');
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 39.48, longitude: -.37, zoom: 16, viewport: box };
+    const projection = cameraProjection(camera);
+    const engine = createMapLabels(), cv = new Recorder(600, 400);
+    t.after(() => engine.clear());
+    const point = { id: 'm:place', name: 'Monumento de ensayo', latitude: 39.48, longitude: -.37,
+        category: 21060, kind: 'poi', glyph: 'landmark', ambient: true, priority: 58, opacity: .4 };
+    const state = { panel: 'map-place', pointCard: { point } };
+    const selection = markers(state)[0];
+    assert.equal(selection.opacity, 1);
+    assert.equal(selection.id, point.id);
+    assert.equal(point.opacity, .4, 'the original copy keeps its background fade when leaving the card');
+    let alpha = 1, seen;
+    cv.alpha = value => { alpha = value; };
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, ink) => { if (text === point.name && ink !== day.label.halo) seen = { alpha, ink }; };
+    function frame(now, marker) {
+        seen = undefined;
+        engine.drawFrame(cv, { features: [], roads: [], box, projection, camera, markers: [{ marker, x: 400, y: 175 }],
+            obstacles: [], dark: false, streets: [], now });
+        return seen;
+    }
+    const ambient = { ...point, opacity: 1 };
+    const background = frame(1000, ambient);
+    assert.ok(Math.abs(background.alpha - .5) < 1e-8);
+    assert.equal(background.ink, day.label.poi);
+    assert.deepEqual(frame(1200, selection), { alpha: 1, ink: day.label.ink },
+        'a state change alone recompiles the label even if the camera and marker opacity match');
+    assert.ok(Math.abs(frame(1400, ambient).alpha - .5) < 1e-8);
+    engine.clear();
+    camera.zoom = 15.6;
+    assert.equal(frame(1600, ambient), undefined, 'an unselected point keeps its ordinary zoom threshold');
+    engine.clear();
+    assert.deepEqual(frame(1700, selection), { alpha: 1, ink: day.label.ink });
+});
+
 test('street labels and shields fade as their full reading box nears the map edge', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const projection = { ground: point => point, segment: (a, b) => [a, b] };
@@ -3011,7 +3049,7 @@ test('a commercial label can use a clear side of its pin', t => {
     const labels = createMapLabels();
     t.after(() => labels.clear());
     const cv = new Recorder(650, 400), drawn = [];
-    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) drawn.push([text, x]); };
+    cv.text = (text, x, y, size, color) => { if (color === day.label.poi) drawn.push([text, x]); };
     cv.textWidth = text => text.length * 7;
     const box = { x: 0, y: 0, w: 650, h: 400 };
     const pin = { marker: { id: 'm:2', category: 17020, kind: 'poi', glyph: 'shopping', name: 'Parque comercial',
@@ -3314,7 +3352,7 @@ test('facility labels keep useful entrance names at street zoom and can move bes
     const labels = createMapLabels();
     t.after(() => labels.clear());
     const drawn = new Map(), cv = new Recorder(800, 430);
-    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) drawn.set(text, { x, y }); };
+    cv.text = (text, x, y, size, color) => { if (color === day.label.poi) drawn.set(text, { x, y }); };
     cv.textWidth = text => text.length * 7;
     const site = { category: 16020, kind: 'poi', glyph: 'hospital', priority: 89, ambient: true };
     const parent = { marker: { ...site, id: 'm:1', name: 'Hospital de Dénia' }, x: 290, y: 180 };
@@ -3585,7 +3623,7 @@ test('a visible park shares one title with its nearby BMW landmark and parking a
     t.after(() => labels.clear());
     const cv = new Recorder(850, 430), drawn = [];
     cv.text = (text, x, y, size, color) => {
-        if (color === day.label.ink || color === day.label.muted) drawn.push([text, x]);
+        if (color === day.label.ink || color === day.label.poi) drawn.push([text, x]);
     };
     cv.textWidth = text => text.length * 7;
     const park = { id: 'm:1', glyph: 'amusement-park', category: 20060, kind: 'poi', priority: 63,
@@ -3611,7 +3649,7 @@ test('a nautical club and its parking share one title while distant names remain
     t.after(() => labels.clear());
     const cv = new Recorder(850, 430), drawn = [];
     cv.text = (text, x, y, size, color) => {
-        if (color === day.label.ink || color === day.label.muted) drawn.push(text);
+        if (color === day.label.poi) drawn.push(text);
     };
     cv.textWidth = text => text.length * 7;
     const club = { id: 'm:1', glyph: 'harbor', category: 20070, maritime: 'nautical-club', kind: 'poi', priority: 59,
