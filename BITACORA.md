@@ -1,5 +1,12 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Distribución de Tiempo y Radio y continuidad de medios
+
+- El icono principal pasa de 128 a 104 píxeles y la temperatura de 52 a 64. Se compactan los textos y la separación de precipitación y viento. Se ajusta la posición vertical de la fila de previsión al espacio entre la cabecera y las horas solares, con el rótulo y su flecha a la misma altura.
+- Se revisaron las capturas del emulador a 1960 × 520 y 1960 × 572 con datos largos. La prueba del carrusel comprueba la posición del rótulo durante la transición y el regreso a las horas. La temperatura y el bloque de precipitación y viento se centran en vertical respecto al icono y sus lecturas inferiores.
+- Radio dibuja el logo a 176 píxeles y la lista centrada entre filtros y Volver. La vista y el toque usan las mismas coordenadas, incluidas las listas de un solo resultado. Se retiran el contador y el texto «Emisoras >». El toque sobre el nombre de la emisora y la pulsación corta del mando abren la lista.
+- Se reprodujo el corte de Radio al entrar en la lista TDT. La selección de la tarjeta se usaba como fuente del mezclador y al salir de TDT se cerraba el reproductor. La sesión cambia la fuente al pedir reproducción y mantiene el directo de TDT fuera de su tarjeta mientras la capa sigue confirmada. La prueba recorre Radio, Noticias y TDT, verifica la vuelta al mismo vídeo y el relevo al reanudar Radio. Se comprobó la carga en Node 8.16.2. Queda pendiente la comprobación en el i4.
+
 ## 2026-12-12 · Tres columnas en la cabecera de Tiempo
 
 - El icono de 160 píxeles ocupaba demasiado espacio en el resumen actual. Pasa a 128 píxeles lógicos. La temperatura aumenta de 46 a 52 píxeles y los datos de precipitación y viento bajan y se dibujan en una columna a la derecha. Los iconos de previsión pasan de 76 a 68 píxeles con textos más pequeños. El bloque de previsión queda centrado entre las condiciones actuales y las horas solares.

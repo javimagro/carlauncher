@@ -49,15 +49,16 @@ function progress(cv, programme, now, x, y, w, size) {
 }
 
 function drawList(cv, x, y, w, h, ui, now) {
-    const state = ui.state, layout = listLayout(w, h), bw = layout.filterWidth;
+    const state = ui.state, rows = ui.rows();
+    const layout = listLayout(w, h, rows.length), bw = layout.filterWidth;
+    const filterY = y + layout.filterTop, filterHeight = layout.filterHeight;
     filters.forEach((type, i) => {
         const left = x + 16 + i * (bw + 5), on = state.filters.includes(type);
-        cv.roundRect(left, y + 48, bw, 52, 7, '#21495c');
-        if (on) cv.roundRect(left + 2, y + 50, bw - 4, 48, 6, '#376c79');
-        if (state.filterFocus === i) cv.strokeRoundRect(left + 1, y + 49, bw - 2, 50, 6, 2, accent);
-        icon(cv, type, left + bw / 2, y + 74, on ? gold : white);
+        cv.roundRect(left, filterY, bw, filterHeight, 7, '#21495c');
+        if (on) cv.roundRect(left + 2, filterY + 2, bw - 4, filterHeight - 4, 6, '#376c79');
+        if (state.filterFocus === i) cv.strokeRoundRect(left + 1, filterY + 1, bw - 2, filterHeight - 2, 6, 2, accent);
+        icon(cv, type, left + bw / 2, filterY + filterHeight / 2, on ? gold : white);
     });
-    const rows = ui.rows();
     rows.slice(state.top, state.top + 4).forEach((station, i) => {
         const at = y + layout.rowTop + i * layout.rowStep, focused = state.filterFocus < 0 && state.index === state.top + i;
         const rowHeight = layout.rowStep - 4, programme = ui.programme(station, now), textWidth = w - 166;
@@ -74,9 +75,9 @@ function drawList(cv, x, y, w, h, ui, now) {
     if (!rows.length) {
         const label = state.loading ? 'Cargando emisoras…' : state.catalogError ? 'Catálogo no disponible' :
             state.filters.includes('favorites') ? 'Sin emisoras favoritas' : 'No hay emisoras en este filtro';
-        fit(cv, label, x + w / 2, y + 230, 20, w - 36, white, center);
+        fit(cv, label, x + w / 2, y + layout.rowTop + 6, 20, w - 36, white, center);
     }
-    fit(cv, state.message || (rows.length + ' emisoras'), x + 18, y + h - 58, 16, w - 36, muted);
+    if (state.message) fit(cv, state.message, x + w / 2, y + layout.back.y - 6, 15, w - 36, muted, center);
     cv.roundRect(x + layout.back.x, y + layout.back.y, layout.back.w, layout.back.h, 6, '#21495c');
     cv.text('Volver', x + w / 2, y + h - 23, 18, white, center);
 }
@@ -97,9 +98,6 @@ function drawRadio(cv, x, y, w, h, ui, now) {
         fit(cv, programme ? programme.name : 'Programación no disponible', x + 24, y + 118, 21, w - 48, muted);
         if (programme) progress(cv, programme, now, x + 24, y + 149, w - 48, 15);
     }
-    const list = layout.list, listX = x + list.x, listY = y + list.y + list.h / 2;
-    cv.text('Emisoras', listX + 5, listY + 6, 19, white, bold);
-    cv.polyline([[listX + 97, listY - 5], [listX + 102, listY], [listX + 97, listY + 5]], 2, muted);
     const artwork = layout.logo;
     logo(cv, ui, station, x + artwork.x, y + artwork.y, artwork.w);
     if (state.status === 'paused') {

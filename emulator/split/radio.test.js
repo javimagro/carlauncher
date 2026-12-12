@@ -61,17 +61,19 @@ test('filter groups combine, favorites are exclusive and the last station and fi
     const radioFile = path.join(dir, 'radio-ip.json');
     const { radio, plays } = setup({ radioFile });
     const w = 386, h = 468;
-    const hit = button => radio.touch(button.x + button.w / 2, button.y + 10, w, h);
     try {
         await until(() => !radio.state.loading);
         radio.update(100, true);
-        hit(playerLayout(w, h).list);
+        radio.touch(35, 75, w, h);
         radio.filter(2); radio.filter(3);
         assert.deepEqual(radio.rows().map(s => s.id), ['two', 'three']);
         radio.toggleFavorite(stations[2]);
         radio.filter(0);
         assert.deepEqual(radio.rows().map(s => s.id), ['three']);
-        radio.touch(w - 45, listLayout(w, h).rowTop + 29, w, h);
+        const layout = listLayout(w, h, radio.rows().length);
+        assert(Math.abs(layout.rowTop - (layout.filterTop + layout.filterHeight) -
+            (layout.back.y - (layout.rowTop + layout.rowStep - 4))) <= 1);
+        radio.touch(w - 45, layout.rowTop + 29, w, h);
         assert.equal(radio.rows().length, 0);
         radio.toggleFavorite(stations[2]);
         radio.press(false);
@@ -105,7 +107,10 @@ test('radio keeps logo playback and relocated actions while the former controls 
     assert.equal(radio.state.status, 'playing');
     tap(layout.favorite);
     assert.equal(radio.favorite(station), true);
-    tap(layout.list);
+    radio.touch(35, 75, w, h);
+    assert.equal(radio.state.mode, 'list');
+    tap(listLayout(w, h, radio.rows().length).back);
+    radio.press(false);
     assert.equal(radio.state.mode, 'list');
     radio.back();
 

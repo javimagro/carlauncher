@@ -53,7 +53,8 @@ function save(file, value) {
     }
 }
 
-function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMediaset, now = Date.now, photo = loadPhoto, deferPanelOpening = () => false }, change) {
+function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMediaset, now = Date.now,
+    photo = loadPhoto, deferPanelOpening = () => false, requestTdtPlayback = () => {}, mayResumeTdt = () => true }, change) {
     const file = (name) => tdtDirectory && path.join(tdtDirectory, 'tdt-' + name);
     const store = loadJson(file('settings.json'), {});
     const prefs = {
@@ -377,6 +378,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
         }
         change();
         if (!tdtPlayer) { state.playback = 'unavailable'; finishOverlay(); change(); return; }
+        requestTdtPlayback();
         let lookup;
         try {
             const mediaset = tdtMediaset && (code => {
@@ -405,7 +407,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
                         savePrefs();
                     }
                 } else if (['error', 'unavailable', 'native-ended'].includes(status)) finishOverlay();
-                change();
+                if (active || status !== 'frame') change();
             }, prefs.audioMode);
         } catch (error) {
             if (request !== tuning) return;
@@ -535,22 +537,26 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
             label, value: [catalog.countries[prefs.country], prefs.seconds ? prefs.seconds + ' s' : 'Oculta', prefs.resume ? 'Sí' : 'No',
                 prefs.audioMode === 'bmw-sample' ? 'Prueba BMW · 30 s' : 'Directo (actual)'][i]
         })),
-        update(time, focused) {
-            if (!focused && (active || state.mode !== 'browse')) {
-                setMode('browse');
-            }
+        update(time, focused, keepLive = false) {
             const wasActive = active;
             active = focused;
-            if (wasActive && !focused) {
-                if (interested()) cancelGuide(); else cancelRefresh();
+            if (!active) {
+                const liveInBackground = keepLive && state.mode === 'player' && prefs.audioMode === 'live';
+                if (!liveInBackground && state.mode !== 'browse') setMode('browse');
+                if (wasActive) {
+                    if (liveInBackground) clearArt();
+                    if (interested()) cancelGuide(); else cancelRefresh();
+                }
+                logos.load(prefs.country, []);
+                return;
             }
-            if (!active) { logos.load(prefs.country, []); return; }
             if (!countryLoaded) { readCountry(); countryLoaded = true; }
             refresh(time);
             if (startup && (state.channels.length || state.status === 'offline')) {
                 startup = false;
                 const last = prefs.last[prefs.country];
-                if (prefs.resume && prefs.audioMode !== 'bmw-sample' && last && selected() && last === selected().id && state.mode === 'browse') play();
+                if (prefs.resume && prefs.audioMode === 'live' && last && selected() && last === selected().id &&
+                    state.mode === 'browse' && mayResumeTdt()) play();
             }
             const visible = overlayVisible(time);
             if (visible !== overlayWasVisible) { overlayWasVisible = visible; change(); }
