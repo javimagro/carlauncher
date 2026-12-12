@@ -204,7 +204,7 @@ function consume(receive) {
     };
 }
 function createNavigation() {
-    let data, receivedAt, geometry = [], encoded, geometryKey, endpointKey, geometryError;
+    let data, receivedAt, geometry = [], encoded, geometryKey, endpointKey, verifiedEndpoint, geometryError;
     let itinerary, itineraryKey, itineraryAt, preview, previewEncoded, previewKey;
     const fresh = now => data && now >= receivedAt && now - receivedAt <= 5000 && now >= data.at && now - data.at <= 5000;
     return {
@@ -240,18 +240,21 @@ function createNavigation() {
             }
             if (!route || staleRoute) {
                 geometry = [];
-                encoded = geometryKey = endpointKey = geometryError = null;
+                encoded = geometryKey = endpointKey = verifiedEndpoint = geometryError = null;
                 return;
             }
             const final = frame.destinations.find((d) => d.final);
             const last = frame.segments[frame.segments.length - 1];
-            const point = final && final.position || (frame.state === 'active' && frame.routeKey === route.key && validPoint(last) ? last : null);
+            const destination = final && final.position || (frame.state === 'active' && frame.routeKey === route.key && validPoint(last) ? last : null);
+            // Some active frames retain arrival time and distance while omitting
+            // the coordinates. Validate a refreshed export against the last
+            // verified endpoint only for the same uninterrupted route.
+            const point = destination || (geometryKey === route.key ? verifiedEndpoint : null);
             const end = point && point.latitude + ':' + point.longitude;
-            if (geometryKey === route.key && encoded === route.encoded &&
-                (endpointKey === end || !end && geometry.length)) return;
+            if (geometryKey === route.key && encoded === route.encoded && endpointKey === end) return;
             geometryKey = route.key; encoded = route.encoded; endpointKey = end;
-            try { geometry = routeGeometry(encoded, point); geometryError = null; }
-            catch (err) { geometry = []; geometryError = err.message; }
+            try { geometry = routeGeometry(encoded, point); verifiedEndpoint = point; geometryError = null; }
+            catch (err) { geometry = []; verifiedEndpoint = null; geometryError = err.message; }
         },
         snapshot(now) {
             if (!fresh(now)) return { state: 'unavailable', points: [], destinations: [], segments: [], theme: 'auto' };

@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Trazado BMW ausente con llegada y maniobra
+
+- Se reprodujeron dos casos con el observador y el modelo reales. Una llamada de exportación que quedaba pendiente bloqueaba las exportaciones posteriores. Una nueva geometría de la misma ruta se descartaba cuando el informe de llegada incluía tiempo y distancia pero omitía las coordenadas del destino.
+- El plazo de la exportación se acota y los resultados tardíos solo se aplican a la petición vigente. Una geometría renovada se valida con el último extremo BMW comprobado de esa misma ruta si el informe parcial lo omite. Un cambio o una invalidación de ruta descarta esa referencia.
+- Pasaron 163 pruebas dirigidas de navegación, mapa BMW y radares. Los módulos instalados cargaron en Node.js 8.16.2. Se revisó el dibujo con geometría de prueba a 1960 × 572. Falta determinar cuál de los casos corresponde al guiado del i4.
+
 ## 2026-12-12 · Ajustes del asistente y filtros de POI
 
 - Los ajustes omiten el identificador de modelo y el editor de clave omite el proveedor. Borrar y Oír voz usan el control de botón común con sus estados de foco y disponibilidad.

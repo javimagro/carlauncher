@@ -92,6 +92,27 @@ test('a replacement route never paints the old route shape or reuses its geometr
     assert.notStrictEqual(model.snapshot(4000).points, model.snapshot(3000).points);
 });
 
+test('refreshing the same BMW route keeps its verified endpoint during a partial arrival update', () => {
+    const model = createNavigation();
+    const publish = packet => consume(f => model.receive(f, f.at))(Buffer.from(JSON.stringify(packet) + '\n'));
+    const original = { ...frame(), routeKey: '1:2' };
+    assert.equal(publish(original), true);
+    const initial = model.snapshot(1000);
+    assert.equal(initial.points.length, 3);
+
+    const refresh = { ...original, at: 2000, route: { ...original.route, at: 2000, encoded: encoded + '??' },
+        destinations: [{ ...original.destinations[0], position: null, seconds: 900 }] };
+    assert.equal(publish(refresh), true);
+    const updated = model.snapshot(2000);
+    assert.equal(updated.destinations[0].seconds, 900);
+    assert.equal(updated.points.length, 4);
+    assert.deepEqual(updated.points[3], end);
+
+    const newRoute = { ...refresh, at: 3000, routeKey: '1:3', route: { ...refresh.route, key: '1:3', at: 3000 } };
+    assert.equal(publish(newRoute), true);
+    assert.equal(model.snapshot(3000).points.length, 0);
+});
+
 test('malformed optional maneuver map hints do not interrupt a BMW maneuver or route', () => {
     const model = createNavigation();
     const read = consume(f => model.receive(f, f.at));
@@ -303,6 +324,41 @@ test('BMW adapter exports only the active route, filters other sessions and rele
     assert.equal(r.timers.every((t) => t.cancelled), true);
     await r.tick(1000); assert.equal(r.calls.length, 1);
 });
+test('an unfinished BMW export invocation cannot block the next route or let the old line reappear', async t => {
+    const r = rig('ACTIVE');
+    t.after(() => r.probe.stop());
+    const oldRoute = r.values.currentRoute;
+    let finish;
+    const unsettled = new Promise(resolve => { finish = resolve; });
+    const calls = [];
+    r.proxies[services.routing.name].exportActiveRoute = (args, deadline) => {
+        calls.push({ args, deadline });
+        return calls.length === 1 ? unsettled : Promise.resolve({ ExportRouteError: 'NO_ERROR' });
+    };
+    await flush();
+    await r.tick(1000);
+    assert.equal(calls.length, 1);
+    r.advance(1000);
+    r.values.currentRoute = { sessionID: 1, routeHandle: 3 };
+    r.callbacks.currentRoute(r.values.currentRoute);
+    r.callbacks.allDestinationsInfo(r.values.allDestinationsInfo);
+    await r.tick(1000);
+    assert.equal(calls.length, 2);
+    const event = { exportSuccess: true, referencingMethod: 'POLYLINE', encodedRoute: encoded };
+    r.callbacks.exported({ ...event, routeIdentifier: oldRoute });
+    assert.equal(r.probe.snapshot().route, null);
+    r.callbacks.exported({ ...event, routeIdentifier: r.values.currentRoute });
+    finish({ ExportRouteError: 'ERROR' });
+    await flush();
+    const packet = r.probe.snapshot();
+    assert.equal(packet.routeStatus, 'ready');
+    assert.equal(packet.route.key, '1:3');
+    assert(calls.every(call => call.args.referencingMethod === 'POLYLINE' && call.deadline > 0 && call.deadline < 15000));
+    const model = createNavigation();
+    model.receive(packet, packet.at);
+    assert.equal(model.snapshot(packet.at).points.length, 3);
+});
+
 test('active route survives failed re-exports and a temporary gap in BMW arrival data', async t => {
     const r = rig('ACTIVE');
     t.after(() => r.probe.stop());

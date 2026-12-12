@@ -19,6 +19,7 @@ const services = {
     light: { name: 'de.bmw.infotainment.vehicle.Vehicle', instance: '1', attributes: ['statusDayNightChangeOver'] }
 };
 const instance = 'Main_Instance';
+const exportMethodTimeout = 8000, exportEventTimeout = 15000;
 const routeKey = (r) => r && Number.isInteger(r.sessionID) && Number.isInteger(r.routeHandle)
     ? r.sessionID + ':' + r.routeHandle : null;
 const active = (s) => s === 2 || s === 'ACTIVE';
@@ -78,7 +79,7 @@ function createProbe(builders, options) {
     const subscriptions = [];
     const timers = [];
     const connections = {};
-    let stopped = false, route, request, exported, routing, exporting = false, lastAttempt = -Infinity, routeStatus = 'waiting', automaticTheme;
+    let stopped = false, route, request, exported, routing, lastAttempt = -Infinity, routeStatus = 'waiting', automaticTheme;
     let waitingTrafficRoute;
     const safe = (fn) => Promise.resolve().then(fn).catch(() => undefined);
     const dispose = (p) => {
@@ -147,7 +148,7 @@ function createProbe(builders, options) {
         energy.invalidateTraffic();
     }
     function exportedRoute(event) {
-        if (!event || stopped || !request || now() - request.at > 15000 || !active(fresh('guidanceState')) ||
+        if (!event || stopped || !request || now() - request.at > exportEventTimeout || !active(fresh('guidanceState')) ||
             routeKey(event.routeIdentifier) !== request.key || request.key !== routeKey(fresh('currentRoute'))) return;
         if (event.referencingMethod !== 3 && event.referencingMethod !== 'POLYLINE') return;
         const obsolete = request.obsolete;
@@ -165,14 +166,16 @@ function createProbe(builders, options) {
         routeStatus = 'ready';
     }
     async function exportRoute() {
-        if (stopped || exporting || !routing || !active(fresh('guidanceState')) || !routeKey(fresh('currentRoute'))) return;
-        if (request && now() - request.at <= 15000) return;
+        if (stopped || !routing || !active(fresh('guidanceState')) || !routeKey(fresh('currentRoute'))) return;
+        // The outstanding route request owns the event window. A method reply
+        // for an older handle must not block the new route or change its status.
+        if (request && now() - request.at <= exportEventTimeout) return;
         if (request) { request = null; routeStatus = 'timeout'; }
         if (now() - lastAttempt < 20000) return;
         const pending = { key: routeKey(route), at: now() };
-        request = pending; lastAttempt = now(); exporting = true; routeStatus = exported ? 'ready' : 'loading';
+        request = pending; lastAttempt = now(); routeStatus = exported ? 'ready' : 'loading';
         try {
-            const result = await routing.exportActiveRoute({ referencingMethod: 'POLYLINE' });
+            const result = await routing.exportActiveRoute({ referencingMethod: 'POLYLINE' }, exportMethodTimeout);
             if (stopped || request !== pending) return;
             const verdict = result && typeof result === 'object' ? result.ExportRouteError : result;
             // Some SDK versions resolve void and report success only through routeExported.
@@ -180,7 +183,6 @@ function createProbe(builders, options) {
                 request = null; routeStatus = 'unavailable';
             }
         } catch (_) { if (!stopped && request === pending) { request = null; routeStatus = 'unavailable'; } }
-        finally { exporting = false; }
     }
     async function connect(key) {
         const connection = connections[key] || (connections[key] = { pending: false, ready: false, retryAt: 0 });
