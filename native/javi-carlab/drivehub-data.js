@@ -9,6 +9,7 @@ const download = require('./drivehub-network.js');
 const sax = require('./vendor/sax.js');
 const { makeImage, dropImage } = require('./vendor/kit_record.js');
 const { createWeather } = require('./weather-location.js');
+const { newsPhotoSize } = require('./drivehub-state.js');
 
 const feeds = [
     ['EL PAÍS', 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada'],
@@ -423,13 +424,14 @@ function createData({ cacheFile, fixture, get = download, photo = loadPhoto, now
             if (data.photoStatus === 'loading') { photoRequest++; photoUrl = undefined; data.photoStatus = 'unavailable'; }
         },
         showPhoto(url) {
-            if (closed || fixture || url === photoUrl) return;
+            if (closed || (fixture && !fixture.newsPhoto) || url === photoUrl) return;
             photoUrl = url;
             const request = ++photoRequest;
             if (data.photo) { dropImage(data.photo); data.photo = null; }
             data.photoStatus = url ? 'loading' : 'unavailable';
             if (!url) return;
-            photo(url, get, 528, 297, false, () => !closed && request === photoRequest).then((image) => {
+            photo(url, fixture ? fixture.newsPhoto : get, newsPhotoSize.width, newsPhotoSize.height, false,
+                () => !closed && request === photoRequest).then((image) => {
                 if (closed || request !== photoRequest) { dropImage(image); return; }
                 data.photo = image;
                 data.photoStatus = 'ready';

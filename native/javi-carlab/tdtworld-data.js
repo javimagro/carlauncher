@@ -41,4 +41,4 @@ function previewChannels(country) {
     return listings.map((entry, index) => Object.assign({ id: 'preview-' + country + '-' + index, sources: [] }, entry));
 }
 
-module.exports = { previewChannels, visibleChannels: 8 };
+module.exports = { previewChannels, visibleChannels: 7 };

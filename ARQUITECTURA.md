@@ -32,7 +32,7 @@ de proximidad BMW conserva el identificador de dibujo y de toque del punto NDS.
 El identificador OAP se utiliza al abrir la ficha. La selección directa de
 un resultado de búsqueda mantiene su prioridad.
 
-En Ajustes, la sección Puntos de interés reúne las categorías del mapa BMW en ocho grupos. Un cambio de grupo guarda todas sus categorías en una sola operación. Si los ajustes restaurados combinan categorías visibles y ocultas dentro de un grupo, su interruptor muestra un estado parcial hasta que se pulse o deslice. Cada categoría conserva su icono, etiqueta, área táctil y reglas de escala en el mapa principal. Las respuestas de la MGU sin categoría específica quedan bajo «Otros puntos de BMW». Si se identifica una coincidencia única con un POI local desactivado, tampoco se dibuja el duplicado.
+En Ajustes, Gasolineras, Cargadores y Servicios de carretera se controlan por separado. Servicios de carretera agrupa aparcamientos, áreas de descanso y salidas. Un cambio de grupo guarda todas sus categorías en una sola operación. Si los ajustes restaurados combinan categorías visibles y ocultas dentro de un grupo, su interruptor muestra un estado parcial hasta que se pulse o deslice. Cada categoría conserva su icono, etiqueta, área táctil y reglas de escala en el mapa principal. Las respuestas de la MGU sin categoría específica quedan bajo «Otros puntos de BMW». Si se identifica una coincidencia única con un POI local desactivado, tampoco se dibuja el duplicado.
 
 ## Capa del cuadro y órdenes de navegación desde 0.2.77
 

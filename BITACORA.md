@@ -1,5 +1,21 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Ajustes del asistente y filtros de POI
+
+- Los ajustes omiten el identificador de modelo y el editor de clave omite el proveedor. Borrar y Oír voz usan el control de botón común con sus estados de foco y disponibilidad.
+- La lista de voces usa un borde interior y enmarca toda la fila de la voz activa. El foco conserva su punto y Anterior y Siguiente usan el control de botón común.
+- La lista aprovecha la altura del panel para mostrar cinco voces por página. Los botones se sitúan en la parte inferior. La prueba recorre ambas páginas y comprueba su altura y límites.
+- El simulador con datos de prueba precarga tres visitas y una posición simulada en Madrid. Los destinos y sus distancias aparecen debajo del buscador del mapa. El historial de prueba se guarda en un archivo propio.
+- Gasolineras, Cargadores y Servicios de carretera tienen interruptores propios. Se conservan las preferencias guardadas por categoría. La prueba conmuta los tres controles y comprueba los marcadores visibles tras cada pulsación.
+- Pasaron 66 pruebas de navegación y asistente. Los módulos cargan en Node.js 8.16.2. Se revisaron las capturas a 1960 × 572.
+
+## 2026-12-12 · Radio IP, Noticias, Tiempo y lista de TV
+
+- Radio IP muestra hasta cinco emisoras. La flecha de cabecera devuelve al reproductor mediante toque o pulsación del mando. El foco de la fila y la emisora activa tienen resaltados distintos.
+- Noticias conserva la cabecera común. El contador sigue al artículo visible. La fuente, el titular y el resumen quedan alineados arriba con la foto del medio. El simulador con datos de prueba carga una foto local de Nicolas Vigier, CC0, para el primer artículo. [Foto de referencia](https://commons.wikimedia.org/wiki/File:Madrid_(39198052734).jpg)
+- Tiempo coloca el estado debajo de la ilustración y agrupa precipitación y viento debajo de las máximas y mínimas. Recupera la línea de cabecera y da más espacio al gráfico por horas de precipitación. TV muestra siete canales con filas, nombres y programación más grandes.
+- Se ejecutaron 63 pruebas de Tiempo, Radio IP y DriveHub y se cargaron los módulos con Node.js 8.16.2. Se revisó el simulador a 1960 × 572. El mando físico queda pendiente de comprobar en el coche.
+
 ## 2026-12-12 · Tiempo, navegación y medios reales en el emulador
 
 - Atrás restauraba la cámara previa aunque estuviese desplazada. Cerrar podía dejar el encuadre del panel saliente. Al volver al mapa resolvemos ambos con el seguimiento del coche y la animación existente de Centrar. Los retornos entre paneles conservan su propio encuadre.

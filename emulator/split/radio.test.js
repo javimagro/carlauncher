@@ -71,8 +71,8 @@ test('filter groups combine, favorites are exclusive and the last station and fi
         radio.filter(0);
         assert.deepEqual(radio.rows().map(s => s.id), ['three']);
         const layout = listLayout(w, h, radio.rows().length);
-        assert(Math.abs(layout.rowTop - (layout.filterTop + layout.filterHeight) -
-            (layout.back.y - (layout.rowTop + layout.rowStep - 4))) <= 1);
+        assert(Math.abs(layout.rowTop - layout.rowsStart -
+            (layout.rowsEnd - (layout.rowTop + layout.rowStep))) <= 1);
         radio.touch(w - 45, layout.rowTop + 29, w, h);
         assert.equal(radio.rows().length, 0);
         radio.toggleFavorite(stations[2]);
@@ -121,6 +121,32 @@ test('radio keeps logo playback and relocated actions while the former controls 
     radio.skip(1);
     assert.notEqual(radio.state.station, station);
     assert.equal(plays.length, 3);
+});
+
+test('radio exposes the fifth row and scrolls the sixth into focus, then returns through the header arrow', async t => {
+    const catalog = stations.concat(stations.map(s => ({ ...s, id: s.id + '-2' })));
+    const { radio, plays } = setup({ radioCatalog: () => catalog });
+    t.after(() => radio.close());
+    await until(() => !radio.state.loading);
+    radio.update(100, true);
+    radio.open();
+    assert.deepEqual(radio.visibleStations(), catalog.slice(0, 5));
+    for (let i = 0; i < 4; i++) radio.rotate(1);
+    assert.equal(radio.state.index, 4);
+    assert.equal(radio.state.top, 0);
+    radio.rotate(1);
+    assert.equal(radio.state.index, 5);
+    assert.deepEqual(radio.visibleStations(), catalog.slice(1));
+    const w = 386, h = 512, layout = listLayout(w, h, catalog.length);
+    radio.touch(w - 43, layout.rowTop + 4.5 * layout.rowStep, w, h);
+    assert(radio.favorite(catalog[5]));
+    assert.equal(plays.length, 0);
+    for (let i = 0; i < 5; i++) radio.rotate(-1);
+    radio.tilt(-1);
+    radio.tilt(-1);
+    radio.press(false);
+    assert.equal(radio.state.mode, 'playing');
+    assert.equal(plays.length, 0);
 });
 
 test('radio starts only when eligible, plays across cards, and ignores cancelled generations', async () => {

@@ -755,7 +755,8 @@ test('settings sections scroll together and switches accept a tap or a horizonta
     }
     assert.equal(r.ui.state.panel, 'settings');
     scrollTo('Puntos de interés');
-    const road = poiGroups[0], roadId = layout.poiGroupAction + road.id;
+    const road = poiGroups.find(group => group.id === 'road'), roadId = layout.poiGroupAction + road.id;
+    const fuelId = layout.poiGroupAction + 'fuel', chargerId = layout.poiGroupAction + 'charger';
     r.ui.state.preferences['poi-parking-covered'] = false;
     assert.equal(poiGroupState(road, r.ui.state.preferences), 'mixed');
     r.tap(roadId);
@@ -785,11 +786,20 @@ test('settings sections scroll together and switches accept a tap or a horizonta
     assert(lastFilter && lastFilter.y + lastFilter.h <= body.y + body.h);
     Object.assign(r.ui.state, { panel: 'none', mapPois: [
         { ...origin, id: 'one', type: 'parking' }, { ...origin, id: 'two', type: 'charger' },
-        { ...origin, id: 'three', type: 'poi' }
+        { ...origin, id: 'three', type: 'poi' }, { ...origin, id: 'four', type: 'fuel' }
     ] });
+    const markerIds = () => scene.markers(r.ui.state).map(m => m.id);
+    assert.deepEqual(markerIds(), ['two', 'three', 'four']);
+    r.ui.activate(fuelId);
+    assert.deepEqual(markerIds(), ['two', 'three']);
+    r.ui.activate(chargerId);
     assert.deepEqual(scene.markers(r.ui.state).map(m => m.id), ['three']);
     r.ui.activate(roadId);
-    assert.deepEqual(scene.markers(r.ui.state).map(m => m.id), ['one', 'two', 'three']);
+    assert.deepEqual(markerIds(), ['one', 'three']);
+    r.ui.activate(fuelId);
+    assert.deepEqual(markerIds(), ['one', 'three', 'four']);
+    r.ui.activate(chargerId);
+    assert.deepEqual(markerIds(), ['one', 'two', 'three', 'four']);
 });
 
 test('a sustained low estimate offers a replan and never starts guidance', t => {
