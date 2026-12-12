@@ -1,5 +1,11 @@
 # Estado de BMWLauncher · 12-12-2026
 
+## Versión de prueba 0.2.99
+
+- Tiempo usa la pestaña derecha para alternar entre curva horaria y rangos diarios. Los iconos se normalizan por área visible. El foco de mando y los gestos se han comprobado con entrada simulada.
+- La cámara vuelve al coche al salir de un panel del mapa. El buscador y los destinos recientes de la vista principal tienen 378 píxeles de ancho. Durante el guiado, la barra vertical conserva su tamaño y el panel de llegada muestra valores e iconos en 62 píxeles de alto.
+- El emulador puede usar noticias y fotos reales, decodificar la radio para animar el vúmetro y mostrar vídeo de TDT sin salida de audio. Queda validar el recentrado y el tamaño en el i4.
+
 ## Versión 0.2.98
 
 - Radio IP y TDT ceden la salida durante las llamadas y el asistente, y se atenúan durante el guiado o el gong. El aviso de radar espera a que acabe la locución y a que una posición nueva confirme el radar.

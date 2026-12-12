@@ -1,5 +1,13 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Tiempo, navegación y medios reales en el emulador
+
+- Atrás restauraba la cámara previa aunque estuviese desplazada. Cerrar podía dejar el encuadre del panel saliente. Al volver al mapa resolvemos ambos con el seguimiento del coche y la animación existente de Centrar. Los retornos entre paneles conservan su propio encuadre.
+- La barra de búsqueda y la lista de destinos rápidos comparten 378 píxeles lógicos, frente a los 420 anteriores. La geometría de foco, toque y exclusión de rótulos usa el mismo ancho.
+- El panel de llegada reducía los botones verticales durante el guiado. Pasa de 150 a 62 píxeles de alto, con valores e iconos, y deja los botones en 60 × 60 en ambos estados. El aviso de tráfico queda encima sin tapar la fila de acciones.
+- `--drivehub --live --mute` usa las fuentes reales sin abrir la salida de audio. Radio espera PCM antes de mostrar «En directo» y animar el vúmetro. Noticias y TDT conservan sus peticiones reales. El reproductor de TV decodifica vídeo sin la salida PCM del navegador en este modo.
+- Tiempo conserva la cabecera y la localidad. Una pestaña alterna las horas y los días. La pulsación larga pone el foco en la pestaña, la corta confirma y Atrás retira el foco. La curva y las barras utilizan los datos del proveedor. Los nueve iconos se ajustan por su área visible.
+
 ## 2026-12-12 · Fallo de salida durante una conversación
 
 - Al fallar el conversor o la salida PCM, el asistente cerraba también el micrófono y el WebSocket. Un fallo tardío durante una interrupción podía aparecer como un error del micrófono.

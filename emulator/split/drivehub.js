@@ -3,7 +3,8 @@
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
-const [socket, store, mode, telemetry] = process.argv.slice(2);
+const [socket, store, mode, telemetry, output] = process.argv.slice(2);
+const live = mode === 'live', muted = output === 'muted';
 const native = '../../native/javi-carlab/';
 const record = require(native + 'vendor/kit_record.js');
 const createSession = require(native + 'drivehub-session.js');
@@ -15,8 +16,11 @@ const ffmpeg = process.env.JAVI_TDT_FFMPEG || 'ffmpeg';
 const ffplay = process.env.JAVI_ASSISTANT_FFPLAY;
 const microphone = process.env.JAVI_ASSISTANT_PC_MIC;
 const playbackArgs = ['-nodisp', '-autoexit', '-loglevel', 'error', '-f', 's16le', '-ar', '48000', '-ch_layout', 'stereo', '-i', 'pipe:0'];
+const radioAudio = muted
+    ? { monitorOnly: true }
+    : { command: ffplay || 'ffplay', args: playbackArgs };
 const download = require(native + 'drivehub-network');
-const tdtDirectory = path.join(profile, mode === 'live' ? 'BMWLauncher-TDT' : 'BMWLauncher-TDT-Demo');
+const tdtDirectory = path.join(profile, live ? 'BMWLauncher-TDT' : 'BMWLauncher-TDT-Demo');
 fs.mkdirSync(tdtDirectory, { recursive: true });
 
 const fixture = {
@@ -24,9 +28,9 @@ const fixture = {
         name: 'Madrid', temp: 13, feels: 11, high: 13, low: 11, probability: 100, rain: 0.8,
         wind: 18, direction: 175, sunrise: '07:56', sunset: '17:59', kind: 'rain', cockpitIcon: 'rain',
         days: [
-            { label: 'Mié.', date: '11/11', icon: 'rain', high: 13, low: 11 },
-            { label: 'Jue.', date: '12/11', icon: 'cloudy', high: 14, low: 8 },
-            { label: 'Vie.', date: '13/11', icon: 'clear_day', high: 16, low: 7 }
+            { label: 'Mié.', date: '11/11', icon: 'rain', high: 13, low: 11, probability: 100 },
+            { label: 'Jue.', date: '12/11', icon: 'cloudy', high: 14, low: 8, probability: 65 },
+            { label: 'Vie.', date: '13/11', icon: 'clear_day', high: 16, low: 7, probability: 20 }
         ],
         hours: [
             { time: '16:00', temp: 12, probability: 100, kind: 'rain' },
@@ -75,21 +79,22 @@ function reportNavigation() {
 }
 const session = createSession(gpu, {
     diagnostics: telemetry === 'telemetry',
-    fixture: mode === 'live' ? undefined : fixture,
+    fixture: live ? undefined : fixture,
     assistantDirectory: path.join(profile, 'BMWLauncher-Assistant'),
     navigationFile: path.join(profile, 'BMWLauncher-Navigation.json'),
     tdtDirectory,
-    radioFile: path.join(profile, mode === 'live' ? 'BMWLauncher-Radio-IP.json' : 'BMWLauncher-Radio-IP-Demo.json'),
-    radioPlayback: mode === 'live' && { ffmpeg, audio: { command: ffplay || 'ffplay', args: playbackArgs } },
-    poiRequest: mode === 'live' && ((url, limit, timeout, owner, form) => download(url, limit, undefined, 0, owner, form)),
-    radioGuide: mode === 'live' && ((url, limit, timeout, owner) => download(url, limit, undefined, undefined, owner)),
+    radioFile: path.join(profile, live ? 'BMWLauncher-Radio-IP.json' : 'BMWLauncher-Radio-IP-Demo.json'),
+    autoStartRadio: live,
+    radioPlayback: live && { ffmpeg, audio: radioAudio },
+    poiRequest: live && ((url, limit, timeout, owner, form) => download(url, limit, undefined, 0, owner, form)),
+    radioGuide: live && ((url, limit, timeout, owner) => download(url, limit, undefined, undefined, owner)),
     tdtMediaset: require(native + 'tdt-mediaset').startMediaset,
     assistantAudio: ffplay && {
         ffmpeg,
         playback: { command: ffplay, drain: true, args: playbackArgs },
         capture: microphone && { command: ffmpeg, args: ['-loglevel', 'error', '-f', 'dshow', '-i', 'audio=' + microphone, '-ar', '24000', '-ac', '1', '-f', 's16le', 'pipe:1'] }
     },
-    tdtPlayback: mode === 'live' ? require('./tdt-browser-audio').playback(ffmpeg, (message, done) => {
+    tdtPlayback: live && !muted ? require('./tdt-browser-audio').playback(ffmpeg, (message, done) => {
         if (process.connected) process.send(message, done);
         else done();
     }) : { ffmpeg, preview: true },

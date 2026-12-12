@@ -388,6 +388,7 @@ module.exports = function createSession(gpu, options) {
             }
             if (aa.state.menu && aa.state.source !== 'aa') aa.dismiss();
             else if (tdtSelected) tdt.back();
+            else panel.back();
             return;
         }
         if (aa.controller(event)) {
@@ -401,7 +402,7 @@ module.exports = function createSession(gpu, options) {
             navigationUi.controller(event);
         } else {
             navigationUi.trackInput(event);
-            panel.controller(event, !!(options.aaListOwnsRotary && options.aaListOwnsRotary()));
+            panel.controller(event, !!(options.aaListOwnsRotary && options.aaListOwnsRotary()), !!data.weather);
         }
     }
     gpu.on('ccu', (event) => { if (shown && onScreen && canGrab && !waitingForNativeReturn) controller(event); });
@@ -656,7 +657,10 @@ module.exports = function createSession(gpu, options) {
             dirty = true;
         },
         trackController(event) { panel.trackInput(event); navigationUi.trackInput(event); aa.trackInput(event); },
-        controller(event) { if (shown && confirmedOnScreen && touchAvailable && !canGrab && !waitingForNativeReturn) controller(event); },
+        controller(event) {
+            // In the emulator, Back is delivered separately from the renderer's rotary input.
+            if (shown && confirmedOnScreen && touchAvailable && (!canGrab || event.back) && !waitingForNativeReturn) controller(event);
+        },
         show(on, enteringLauncher, callOverlay, nativePage) {
             if (closing) return;
             if (!on) pendingNativeRadio = undefined;

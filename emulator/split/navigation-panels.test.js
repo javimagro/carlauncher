@@ -97,8 +97,14 @@ test('the compass keeps its base fixed and both tips aligned as the map crosses 
     assert.equal(r.ui.state.camera.bearing, 0);
 });
 
-test('ETA shows CarLauncher actions and reads arrival time and zero battery from the BMW route', (t) => {
+test('compact ETA keeps fixed toolbar geometry, real readings and touchable actions', (t) => {
     const r = rig(); t.after(() => r.ui.close());
+    const toolbarIds = ['settings', 'audio', 'chargers', 'recent', 'orientation', 'assistant'];
+    const toolbarButtons = () => r.ui.state.buttons.filter(b => toolbarIds.includes(b.id))
+        .map(({ id, x, y, w, h }) => ({ id, x, y, w, h }));
+    r.draw();
+    const inactiveToolbar = toolbarButtons();
+    assert.equal(inactiveToolbar.length, 6);
     Object.assign(r.nav, { state: 'active', at: new Date(2026, 0, 1, 23, 36).getTime(),
         destinations: [{ final: true, metres: 92000, seconds: 3960 }], energy: { source: 'bmw', destinationSoc: 0 } });
     r.receive({});
@@ -109,31 +115,25 @@ test('ETA shows CarLauncher actions and reads arrival time and zero battery from
     const eta = layout.eta();
     const actions = r.ui.state.buttons.filter((b) => b.x >= eta.x && b.x < eta.x + eta.w &&
         b.y >= eta.y && b.y < eta.y + eta.h);
-    assert.deepEqual([eta.w, eta.h], [334, 150]);
-    assert.deepEqual(actions.map(({ id, x, y, w, h }) => [id, Math.round(x - eta.x), y - eta.y, Math.round(w), h]),
-        [['stop', 19, 96, 94, 46], ['add-stop-search', 123, 96, 94, 46], ['route-panel', 228, 96, 94, 46]]);
-    assert(actions.every((b) => b.x + b.w <= eta.x + eta.w && b.y + b.h <= eta.y + eta.h));
-    const toolbar = layout.toolbar(true);
-    assert.equal(eta.x, toolbar.x + toolbar.inset);
+    assert.deepEqual([eta.w, eta.h], [510, 62]);
+    assert.deepEqual(actions.map(button => button.id), ['stop', 'add-stop-search', 'route-panel']);
+    assert(actions.every(b => b.w >= 44 && b.h >= 44 && b.x + b.w <= eta.x + eta.w && b.y + b.h <= eta.y + eta.h));
+    assert.deepEqual(toolbarButtons(), inactiveToolbar);
     const assistant = r.ui.state.buttons.find(b => b.id === 'assistant');
-    assert(assistant.y + assistant.h < eta.y);
-    assert.equal(labels.get('1 h y 6 min')[2], 31);
-    const headings = ['Llegada', 'Distancia', 'Batería'];
+    assert(eta.y - assistant.y - assistant.h >= 8);
+    const headings = ['Tiempo', 'Llegada', 'Distancia', 'Batería'];
     function checkColumns(values) {
-        const [arrival, distance, battery] = headings.map(label => labels.get(label));
-        const columns = [arrival, distance, battery];
-        assert(arrival[0] < distance[0] && distance[0] < battery[0]);
-        assert(columns.every(([, y]) => y === arrival[1]));
-        assert(arrival[1] - labels.get('1 h y 6 min')[1] === 30);
-        const valueY = labels.get(values[0])[1];
-        values.forEach((value, i) => {
-            const [x, y, size, , options] = labels.get(value);
-            assert(y === valueY && y > arrival[1]);
-            assert(x >= columns[i][0]);
-            const right = i < 2 ? columns[i + 1][0] - 8 : eta.x + eta.w - 12;
+        assert(headings.every(label => !labels.has(label)));
+        const positions = values.map(value => labels.get(value));
+        for (const [i, value] of values.entries()) {
+            const [x, y, size, , options] = positions[i];
+            const right = i < 2 ? positions[i + 1][0] - 27 : actions[0].x - 7;
+            assert(y > eta.y && y < eta.y + eta.h);
             assert(x + cv.textWidth(value, size, options) <= right);
-        });
-        for (const label of headings.concat(values, ['1 h y 6 min'])) assert.equal(labels.get(label)[4].font, undefined);
+        }
+        const remaining = labels.get('1 h y 6 min');
+        assert.equal(remaining[0], positions[0][0]);
+        assert(remaining[1] > positions[0][1] && remaining[1] < eta.y + eta.h);
     }
     checkColumns(['00:42', '92 km', '0 %']);
     r.nav.destinations[0].metres = 50000000;
@@ -169,7 +169,7 @@ test('ETA shows CarLauncher actions and reads arrival time and zero battery from
     assert.equal(r.sent[1].action, 'itinerary');
 });
 
-test('Traffic bubble overlaps the top-right of ETA and leaves the arrival readings clear', (t) => {
+test('Traffic bubble sits above ETA and leaves the readings and actions clear', (t) => {
     const r = rig(); t.after(() => r.ui.close());
     const eta = layout.eta(), badge = layout.etaTraffic(), cv = new Recorder(1960, 520), labels = new Map();
     const text = cv.text.bind(cv), triangle = cv.triangle.bind(cv), amber = [];
@@ -202,11 +202,10 @@ test('Traffic bubble overlaps the top-right of ETA and leaves the arrival readin
             assert(delayX >= badge.x + 17);
             assert(delayX + cv.textWidth(delay, size, font) <= badge.x + badge.w - 16);
             assert(amber.length === 1 && amber[0].every(([x]) => x <= labelX - 10));
-            assert(badge.x > eta.x + eta.w * .65 && badge.x < eta.x + eta.w);
-            assert(badge.x + badge.w > eta.x + eta.w + 45);
-            assert(badge.y < eta.y && badge.y + badge.h > eta.y + 24);
-            assert(badge.x - 6 - (time[0] + cv.textWidth('1 h y 6 min', time[2])) >= 16);
-            assert(eta.y + 55 - (badge.y + badge.h + 12) >= 7);
+            assert(badge.x > layout.toolbar().x + layout.toolbar().size);
+            assert(badge.x + badge.w < eta.x + eta.w);
+            const badgeBounds = layout.etaTrafficBounds();
+            assert(eta.y - badgeBounds.y - badgeBounds.h >= 4);
         }
     }
 });
@@ -371,7 +370,11 @@ test('the main search shows three saved places and prepares the selected route w
     const first = byId('suggestion:0');
     assert(dots.some(([x, y]) => x === first.x + 5 && y === first.y + first.h / 2));
     assert.equal(byId('search').x + byId('search').w, byId('search-voice').x);
-    assert.equal(byId('search').w + byId('search-voice').w, layout.searchWidth);
+    const overlay = layout.upperStack(r.ui.state, r.nav);
+    assert.equal(overlay.w, 378);
+    assert.equal(byId('search').w + byId('search-voice').w, overlay.w);
+    assert.equal(first.x + first.w + 5, byId('search').x + overlay.w);
+    assert.equal(layout.upperStack(r.ui.state, { state: 'active', instruction: {} }).w, 420);
     assert(byId('suggestion:0').y > byId('search').y + byId('search').h);
     assert(byId('orientation').x < byId('search').x);
     assert(byId('assistant').x < byId('search').x);
@@ -517,10 +520,11 @@ test('busy actions keep their search kind and the map recentres after a pan', ()
     r.ui.activate('chargers'); assert.equal(r.ui.state.searchKind, 'text'); assert.equal(r.sent.length, 1);
     r.receive(); r.ui.tiles.status = () => ({ ready: true }); r.tap('close');
     assert.equal(r.ui.state.panel, 'none');
+    r.draw();
     const view = layout.viewport(r.ui.state);
-    r.ui.touch('down', view.x + 180, view.y + 200);
-    r.ui.touch('move', view.x + 250, view.y + 200);
-    r.ui.touch('up', view.x + 250, view.y + 200);
+    r.ui.touch('down', view.x + 550, view.y + 200);
+    r.ui.touch('move', view.x + 620, view.y + 200);
+    r.ui.touch('up', view.x + 620, view.y + 200);
     assert.equal(r.ui.state.follow, false);
     const start = r.ui.state.camera.longitude;
     r.tap('center');
@@ -655,6 +659,24 @@ test('a map marker replaces the left itinerary and Back restores its overview th
     assert.equal(draw(1580).has(charger.name), false);
     assert.deepEqual(r.ui.state.camera, original);
     assert.equal(r.ui.animating(), false);
+});
+
+test('returning from Ajustes or Cargadores restores follow and centres the map', t => {
+    const r = rig(); t.after(() => r.ui.close());
+    for (const [panel, action] of [['settings', 'back'], ['chargers', 'close']]) {
+        r.ui.state.camera = { ...r.ui.state.camera, longitude: -3.72 };
+        r.ui.state.follow = false;
+        r.ui.activate(panel);
+        if (panel === 'chargers') r.receive();
+        assert.notEqual(r.ui.state.panel, 'none');
+        r.ui.activate(action);
+        assert.equal(r.ui.state.panel, 'none');
+        assert.equal(r.ui.state.follow, true);
+        r.ui.update(r.nav, { location: origin }, true, 1000);
+        r.ui.update(r.nav, { location: origin }, true, 1650);
+        assert.equal(r.ui.state.camera.longitude, origin.longitude);
+        assert.equal(r.ui.state.camera.latitude, origin.latitude);
+    }
 });
 
 test('settings slide horizontally and the navigation pane fades at its resting coordinate', t => {

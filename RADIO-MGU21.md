@@ -32,6 +32,6 @@ $env:JAVI_DRIVEHUB_TALL='1'
 node tools/Previsualizar-Radio.js
 ```
 
-Las capturas usan logos reales y una programación de prueba. El simulador en modo `--live` permite probar audio en el PC mediante `ffmpeg` y `ffplay` en la ruta o las variables `JAVI_TDT_FFMPEG` y `JAVI_ASSISTANT_FFPLAY`. Se debe validar en el i4 el sonido y el volumen, el retorno a la fuente anterior, las llamadas y los avisos, y el traspaso entre Radio y TDT. Una escritura PCM en el proceso receptor solo acredita la entrega de PCM.
+Las capturas usan logos reales y una programación de prueba. El simulador en modo `--live` permite probar audio en el PC mediante `ffmpeg` y `ffplay` en la ruta o las variables `JAVI_TDT_FFMPEG` y `JAVI_ASSISTANT_FFPLAY`. Con `--live --mute` el emulador confirma la recepción de PCM y permite ver el estado y la animación sin abrir ningún dispositivo de salida. Se debe validar en el i4 el sonido y el volumen, el retorno a la fuente anterior, las llamadas y los avisos, y el traspaso entre Radio y TDT. Una escritura PCM en el proceso receptor solo acredita la entrega de PCM.
 
 Para volver a FM/DAB, reinstala BMWLauncher y su Motor gráfico de la versión anterior. Los favoritos guardados por esa versión siguen en `radio.json`.
