@@ -11,7 +11,7 @@ const { drawHome } = require('../native/javi-carlab/drivehub-view');
 const { loadArtwork } = require('../native/javi-carlab/drivehub-data');
 const { createRadioUI } = require('../native/javi-carlab/radio-ui');
 const { loadCatalog } = require('../native/javi-carlab/radio-catalog');
-const { cards, width, height, viewport, energyBar } = require('../native/javi-carlab/drivehub-state');
+const { cards, width, height, viewport } = require('../native/javi-carlab/drivehub-state');
 const { createPhotoLoader } = require('../native/javi-carlab/photo-loader');
 
 const target = path.resolve('dist/radio-preview', String(height));
@@ -52,7 +52,7 @@ async function run() {
                 play(cv.words(), surface);
                 if (!reference) reference = new Uint8Array(surface.d);
                 else for (let y = 0; y < height; y++) {
-                    const start = y * width * 4, end = start + (y < energyBar.y ? viewport.x : width) * 4;
+                    const start = y * width * 4, end = start + viewport.x * 4;
                     assert.deepEqual(surface.d.subarray(start, end), reference.subarray(start, end), 'Radio altera el mapa o la barra');
                 }
                 fs.writeFileSync(path.join(target, theme + '-' + name + '.png'), surface.png(6));

@@ -10,16 +10,12 @@ const { createRadioGuide } = require('./radio-guide');
 
 const filters = ['favorites', 'popular', 'music', 'sports'];
 
-function controls(w, h) {
-    const keys = ['previous', 'play', 'next', 'list', 'favorite'];
-    const widths = [48, 50, 48, w - 242, 48];
-    let x = 16;
-    const buttons = {};
-    keys.forEach((key, index) => {
-        buttons[key] = { x, y: h - 54, w: widths[index], h: 44 };
-        x += widths[index] + 4;
-    });
-    return buttons;
+function playerLayout(w, h) {
+    return {
+        logo: { x: (w - 144) / 2, y: Math.round(h / 2) - 30, w: 144, h: 144 },
+        favorite: { x: w - 64, y: 48, w: 44, h: 44 },
+        list: { x: w - 140, y: 169, w: 116, h: 42 }
+    };
 }
 
 function listLayout(w, h) {
@@ -329,12 +325,9 @@ function createRadioUI(options, invalidate) {
                     else select(station);
                 }
             } else {
-                const button = controls(w, h);
-                if (contains(button.previous, x, y)) skip(-1);
-                else if (contains(button.next, x, y)) skip(1);
-                else if (contains(button.favorite, x, y)) toggleFavorite(state.station);
-                else if (contains(button.play, x, y) || contains({ x: (w - 144) / 2, y: h / 2 - 66, w: 144, h: 144 }, x, y))
-                    togglePlayback();
+                const layout = playerLayout(w, h);
+                if (contains(layout.favorite, x, y)) toggleFavorite(state.station);
+                else if (contains(layout.logo, x, y)) togglePlayback();
                 else open();
             }
         },
@@ -350,4 +343,4 @@ function createRadioUI(options, invalidate) {
     };
 }
 
-module.exports = { createRadioUI, filters, controls, listLayout };
+module.exports = { createRadioUI, filters, playerLayout, listLayout };
