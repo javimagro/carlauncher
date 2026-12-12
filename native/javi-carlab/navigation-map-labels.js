@@ -17,6 +17,7 @@ const angleStep = Math.PI / 12, maxLabelDrift = 3;
 const streetLabelOffset = 13;
 const relocationDistance = 25, labelFadeDuration = 160, finalFrameGrace = 100;
 const streetEdgeFade = 18, retiringStreetLimit = 12;
+const labelHaloWidth = 6, labelHaloHeight = 7;
 const placePreferenceLimit = 64;
 const streetLabelOffsets = [streetLabelOffset, -streetLabelOffset];
 const worldCircumference = 40075017;
@@ -27,6 +28,21 @@ function rectangle(x, y, w, h, angle = 0) {
     const cos = Math.cos(angle), sin = Math.sin(angle), a = w / 2, b = h / 2;
     return { x, y, a, b, cos, sin, ex: Math.abs(cos) * a + Math.abs(sin) * b,
         ey: Math.abs(sin) * a + Math.abs(cos) * b };
+}
+
+function labelClearance(shape, width, size, streetName, box, right, bottom) {
+    const { x, y, cos, sin, ex, ey } = shape;
+    const horizontal = Math.min(x - box.x, right - x);
+    const vertical = Math.min(y - box.y, bottom - y);
+    const readingRoom = Math.min(horizontal - ex, vertical - ey) - 7;
+    if (!streetName || readingRoom >= streetEdgeFade) return readingRoom;
+
+    // The full reading box still separates labels when computing collisions.
+    // Fade against the smaller footprint that can actually paint at the edge.
+    const halfWidth = (width + labelHaloWidth) / 2, halfHeight = (size + labelHaloHeight) / 2;
+    const c = Math.abs(cos), s = Math.abs(sin);
+    return Math.min(horizontal - c * halfWidth - s * halfHeight,
+        vertical - s * halfWidth - c * halfHeight) - 2;
 }
 
 function crosses(left, right) {
@@ -456,7 +472,7 @@ function haloText(cv, text, x, y, size, ink, halo) {
 
 function labelBitmap(text, width, size, ink, halo) {
     const factor = 2;
-    const canvas = new Canvas(Math.ceil((width + 6) * factor), Math.ceil((size + 7) * factor));
+    const canvas = new Canvas(Math.ceil((width + labelHaloWidth) * factor), Math.ceil((size + labelHaloHeight) * factor));
     const { w, h, d } = canvas;
     haloText(canvas, text, w / 2, h / 2, size * factor, ink, halo);
     const glyphs = new Uint32Array(d.buffer, d.byteOffset, w * h);
@@ -704,7 +720,7 @@ function createMapLabels() {
             ferryStroke = ferryPixels && strokeOccupation(ferryPixels);
         }
         const shieldDistance = 320 - 70 * Math.max(0, Math.min(1, (zoom - 14) / 2));
-        const pad = 7, right = box.x + box.w, bottom = box.y + box.h;
+        const right = box.x + box.w, bottom = box.y + box.h;
         const inside = (x, y, margin) => x >= box.x + margin && x <= right - margin &&
             y >= box.y + margin && y <= bottom - margin;
         const municipalities = new Map(), placeNames = new Set(), localAliases = new Map();
@@ -985,8 +1001,7 @@ function createMapLabels() {
                 if (repeats && repeats.some(p => closerThan(x, y, p, distanceSquare) &&
                     (!road || !p.road || sameNamedRoad(road, p.road)))) continue;
                 const shape = rectangle(x, y, width + (shield ? 22 : 14), size + 8, rotation);
-                const edgeDistance = Math.min(x - shape.ex - box.x, right - x - shape.ex,
-                    y - shape.ey - box.y, bottom - y - shape.ey) - pad;
+                const edgeDistance = labelClearance(shape, width, size, item.street && !shield, box, right, bottom);
                 if (!(edgeDistance >= 0)) continue;
                 const edgeOpacity = item.street && edgeDistance < streetEdgeFade ? smoothFade(edgeDistance / streetEdgeFade) : 1;
                 if (!edgeOpacity) continue;
@@ -1088,9 +1103,8 @@ function createMapLabels() {
                 const { x, y, rotation } = pose;
                 if (shield && namesakes && namesakes.some(label => closerThan(x, y, label, shieldDistance ** 2))) continue;
                 const shape = rectangle(x, y, old.width + (shield ? 22 : 14), old.item.size + 8, rotation);
-                if (x - shape.ex < box.x + pad || x + shape.ex > right - pad ||
-                    y - shape.ey < box.y + pad || y + shape.ey > bottom - pad || layout.occupied(shape) ||
-                    routeStroke && routeStroke.occupied(shape)) continue;
+                if (labelClearance(shape, old.width, old.item.size, !shield, box, right, bottom) < 0 ||
+                    layout.occupied(shape) || routeStroke && routeStroke.occupied(shape)) continue;
                 layout.add(shape);
                 placements.push(Object.assign({}, old, pose, { opacity, fadeOutAt }));
                 added++;

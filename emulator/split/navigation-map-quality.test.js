@@ -2370,7 +2370,7 @@ test('the selected map point keeps its label and pin at full opacity at the deta
     assert.deepEqual(frame(1700, selection), { alpha: 1, ink: day.label.ink });
 });
 
-test('street labels and shields fade as their full reading box nears the map edge', () => {
+test('street names remain readable near the edge and fade out before clipping', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const projection = { ground: point => point, segment: (a, b) => [a, b] };
     const cv = new Recorder(600, 400), engine = createMapLabels();
@@ -2389,9 +2389,11 @@ test('street labels and shields fade as their full reading box nears the map edg
         return seen;
     }
     assert.deepEqual(frame(340, false), [1]);
-    assert.deepEqual(frame(386, false), [.5]);
-    assert.deepEqual(frame(394, false).map(value => Math.round(value * 255)), [2]);
-    assert.deepEqual(frame(396, false), []);
+    const [near, closer, edge] = [386, 394, 400].map(y => frame(y, false)[0]);
+    assert.ok(near > .85 && near < 1, 'collision padding does not dim a readable name');
+    assert.ok(closer > .2 && closer < near, 'a label entering the visible edge fades continuously');
+    assert.ok(edge > 0 && edge < .01, 'a name about to leave has almost no visible ink');
+    assert.deepEqual(frame(401, false), []);
     assert.deepEqual(frame(373, true), [.5]);
     assert.deepEqual(frame(383, true), []);
     assert.deepEqual(frame(386, false, true), [1], 'a maneuver label still retains full opacity');
@@ -2540,7 +2542,9 @@ test('a street label can slide along the same road near the clipped edge', () =>
         engine.draw(cv, [], [], box, projection, camera.zoom, false, [], [], [street]);
     }
     assert.equal(centers.length, 2);
-    assert.ok(centers[1] > 69 && centers[1] < centers[0] - 60, 'stay close to the last anchor and inside the clip');
+    const inkHalfWidth = (cv.textWidth(street.text, 14) + 6) / 2;
+    assert.ok(centers[1] > box.x + inkHalfWidth && centers[1] < centers[0] - 60,
+        'stay close to the last anchor and keep the text and halo inside the clip');
     engine.clear();
 });
 

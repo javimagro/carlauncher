@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · contraste de los nombres junto al borde
+
+- El nombre recuperado en Orriols seguía viéndose tenue porque el fundido medía la caja de separación entre rótulos. Mide ahora la huella del texto y el halo. En la misma captura BMW, el percentil 95 del contraste de los píxeles oscuros del rótulo pasa de 1,14:1 a 2,77:1. [Capturas, comprobación del fundido y límites](MAP_RENDERING_QUALITY_TRACKER.md#contraste-de-los-nombres-junto-al-borde-del-mapa).
+
 ## Mapa principal · rótulos en el borde inferior
 
 - El nombre de un camino en Orriols estaba disponible en los datos BMW, pero el mapa lo descartaba al medir el tramo dentro del encuadre de cámara. En la vista libre y durante el guiado, los rótulos pueden usar el espacio visible hasta el borde inferior del mapa. La tarjeta de llegada y el resto de avisos siguen teniendo prioridad. [Capturas, reproducción y límites](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-en-el-borde-inferior-del-mapa-principal).

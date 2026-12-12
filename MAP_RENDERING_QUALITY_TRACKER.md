@@ -7968,3 +7968,32 @@ en los tamaños estándar y alto. Comprueba el dibujo en la franja
 inferior, el espacio de la tarjeta de llegada y la vuelta a la zona
 reducida al abrir Ajustes. Queda comprobar la lectura y las
 transiciones en marcha en el i4.
+
+### Contraste de los nombres junto al borde del mapa
+
+En Orriols, el nombre Camino de Alqueria de Albors aparecía en
+9df1411 a zoom 17,35. El texto y el halo terminaban a unos 21 píxeles
+del límite inferior. La regla de fundido medía la caja de colisión
+más el margen de otros rótulos y calculaba solo 3,69 píxeles libres.
+Desplazar el mismo nombre al mejor punto alternativo daba 5,41
+píxeles según esa regla. Ambas posiciones quedaban tenues.
+
+Los nombres de vías calculan el espacio disponible para el texto y su
+halo con una envolvente conservadora del bitmap girado. Se reserva un
+margen adicional de 2 píxeles. La caja que modela las colisiones sigue
+dando el mismo espacio al resto de elementos. Continúa el fundido de
+18 píxeles y la comprobación de encaje durante la salida. Los escudos
+y las etiquetas ajenas a las calles conservan su caja de lectura.
+
+En las capturas locales de 1.042 × 468 de Orriols, los cambios están
+dentro de la zona del rótulo. El contraste se calcula frente al mismo
+fondo BMW sin el nombre. En los 1.130 píxeles oscurecidos por el texto,
+la mediana pasa de 1,07:1 a 1,52:1 y el percentil 95, de 1,14:1 a
+2,77:1. Se revisó también el mismo encuadre de noche. Las capturas son
+del compositor de PC. El contraste físico en la pantalla central del i4
+queda pendiente.
+
+Las 197 pruebas de navegación y calidad del mapa pasaron. Cubren el
+desplazamiento de un nombre por su vía, su fundido hasta salir y el
+margen de escudos y maniobras. El módulo instalado pasó sintaxis y carga
+con Node 8.16.2.
