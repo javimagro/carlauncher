@@ -11,16 +11,20 @@ const { createRadioGuide } = require('./radio-guide');
 const filters = ['favorites', 'popular', 'music', 'sports'];
 
 function playerLayout(w, h) {
+    const logoSize = 176;
     return {
-        logo: { x: (w - 144) / 2, y: Math.round(h / 2) - 30, w: 144, h: 144 },
-        favorite: { x: w - 64, y: 48, w: 44, h: 44 },
-        list: { x: w - 140, y: 169, w: 116, h: 42 }
+        logo: { x: (w - logoSize) / 2, y: Math.round(h / 2) + 18 - logoSize / 2, w: logoSize, h: logoSize },
+        favorite: { x: w - 64, y: 48, w: 44, h: 44 }
     };
 }
 
-function listLayout(w, h) {
-    return { filterWidth: (w - 47) / 4, rowTop: 112, rowStep: Math.min(84, Math.floor((h - 174) / 4)),
-        back: { x: 16, y: h - 47, w: w - 32, h: 34 } };
+function listLayout(w, h, rowCount) {
+    const filterTop = 48, filterHeight = 52, filterBottom = filterTop + filterHeight;
+    const back = { x: 16, y: h - 47, w: w - 32, h: 34 };
+    const rowStep = Math.min(84, Math.floor((back.y - filterBottom - 44) / 4));
+    const listHeight = rowCount ? Math.min(4, rowCount) * rowStep - 4 : 0;
+    const rowTop = Math.round((filterBottom + back.y - listHeight) / 2);
+    return { filterWidth: (w - 47) / 4, filterTop, filterHeight, rowTop, rowStep, back };
 }
 
 function createRadioUI(options, invalidate) {
@@ -98,7 +102,7 @@ function createRadioUI(options, invalidate) {
         if (!preferencesTouched && Array.isArray(pref.filters))
             state.filters = filters.filter(filter => pref.filters.includes(filter));
         state.station = stations.find(s => s.id === pref.last) || stations[0] || null;
-        requested = !!state.station && options.autoStartRadio === true;
+        requested = !!state.station && options.autoStartRadio === true && (!options.mayAutoStartRadio || options.mayAutoStartRadio());
         state.loading = false;
         cache = null; clamp(); syncPlayback(); invalidate();
     }, () => {
@@ -168,6 +172,7 @@ function createRadioUI(options, invalidate) {
     }
     function tune(s) {
         if (!s || !allowed || closed) return;
+        if (options.requestRadioPlayback) options.requestRadioPlayback();
         stop('idle');
         state.station = s;
         state.mode = 'playing';
@@ -179,8 +184,19 @@ function createRadioUI(options, invalidate) {
         if (!state.station || !allowed || closed) return;
         endAssistant({ status: 'cancelled' });
         if (requested) { requested = false; stop('paused'); }
-        else { state.message = ''; requested = true; syncPlayback(); }
+        else {
+            if (options.requestRadioPlayback) options.requestRadioPlayback();
+            state.message = ''; requested = true; syncPlayback();
+        }
     }
+
+    function yieldPlayback() {
+        if (!requested) return;
+        requested = false;
+        endAssistant({ status: 'cancelled' });
+        stop('paused');
+    }
+
     function adjacent(delta) {
         const list = rows();
         if (!list.length) return;
@@ -279,6 +295,7 @@ function createRadioUI(options, invalidate) {
 
     return { state, rows, favorite, levels, stationImage: s => s && images.get(s.id),
         programme: guide.programme, update, open, back, rotate, tilt, filter, setFilters, toggleFavorite, allStations, adjacent, skip, togglePlayback,
+        yieldPlayback, wantsPlayback: () => requested || state.loading && options.autoStartRadio === true,
         playNamed(name, alive) {
             if (closed || !alive() || !allowed || !stations.length)
                 return Promise.resolve({ status: 'unavailable', message: 'Radio IP no disponible' });
@@ -311,14 +328,15 @@ function createRadioUI(options, invalidate) {
             state.filterFocus = -1;
             if (swipe) { rotate(swipe); return; }
             if (state.mode === 'list') {
-                const layout = listLayout(w, h), step = layout.filterWidth + 5;
+                const stations = rows();
+                const layout = listLayout(w, h, stations.length), step = layout.filterWidth + 5;
                 const index = Math.floor((x - 16) / step);
-                if (index >= 0 && index < filters.length && y >= 48 && y < 100 &&
+                if (index >= 0 && index < filters.length && y >= layout.filterTop && y < layout.filterTop + layout.filterHeight &&
                     (x - 16) % step < layout.filterWidth) { filter(index); return; }
                 if (contains(layout.back, x, y)) { back(); return; }
                 const at = y - layout.rowTop, row = Math.floor(at / layout.rowStep);
                 if (x >= 16 && x < w - 16 && row >= 0 && row < 4 && at % layout.rowStep < layout.rowStep - 4) {
-                    const station = rows()[state.top + row];
+                    const station = stations[state.top + row];
                     if (!station) return;
                     state.index = state.top + row;
                     if (station && x >= w - 68) toggleFavorite(station);

@@ -1539,22 +1539,89 @@ test('a native call cuts the packaged voice and microphone until radio returns w
         assert.deepEqual(ui.events, ['connected', 'session closed']);
     });
 
-test('the launcher hands media from radio to TV and back on carousel selection', async t => {
-    const ui = await launcherAudio(t);
-    ui.confirm();
-    const rotate = knob => ui.session.controller({ knob, press: 0, tilt: 0 });
-    assert.equal(ui.policy.snapshot().programme, 'radio');
-    rotate(10);
-    rotate(14);
-    t.mock.timers.tick(100);
-    assert.equal(ui.policy.snapshot().programme, 'tv');
+test('the playing source survives card swipes and yields only when the other source starts', async (t) => {
+    const createSession = require('../../native/javi-carlab/drivehub-session');
+    const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
+    const { cards, viewport } = require('../../native/javi-carlab/drivehub-state');
+    const { playerLayout } = require('../../native/javi-carlab/radio-ui');
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+    const gpu = new EventEmitter();
+    Object.assign(gpu, { place() {}, claim() {}, show() {}, close() {}, frame() {} });
+    let radioStarts = 0, radioStops = 0, radioRunning = false, tvStarts = 0, tvStops = 0, tvRunning = false;
+    let pictureDraws = 0;
+    const source = { id: 21 };
+    const video = Recorder.prototype.video;
+    t.mock.method(Recorder.prototype, 'video', function (id, ...args) {
+        if (id === source.id) pictureDraws++;
+        return video.call(this, id, ...args);
+    });
+    const audioPolicy = createAudioPolicy(() => {});
+    const fixture = { news: [], tdtChannels: [{ id: 'tv', name: 'TV de prueba', sources: ['https://tv.invalid/live'] }] };
+    const session = createSession(gpu, { area: () => ({ scale: 1 }), fixture, audioPolicy,
+        autoStartRadio: true,
+        radioCatalog: () => [{ id: 'one', name: 'Radio de prueba', groups: [] }],
+        radioPlayer: {
+            play(station, change) { radioStarts++; radioRunning = true; change('playing'); },
+            stop() { if (radioRunning) radioStops++; radioRunning = false; }
+        },
+        tdtPlayer: {
+            ready() {},
+            start(sources, change) { tvStarts++; tvRunning = true; change('playing'); },
+            stop() { if (tvRunning) tvStops++; tvRunning = false; },
+            frame: () => tvRunning ? source : undefined
+        }
+    });
+    t.after(() => session.close());
+    gpu.emit('ready', {}, { touch: true });
+    session.show(true);
+    gpu.emit('state', { onScreen: true });
+    await new Promise(resolve => setImmediate(resolve));
+    const tick = () => t.mock.timers.tick(400);
+    const swipe = direction => {
+        const first = viewport.x + (direction > 0 ? 640 : 200);
+        const last = viewport.x + (direction > 0 ? 200 : 640);
+        gpu.emit('touch', 'down', first, 220);
+        gpu.emit('touch', 'move', last, 220);
+        gpu.emit('touch', 'up', last, 220);
+        tick();
+    };
+    tick();
+    assert.equal(radioStarts, 1);
+    swipe(1);
+    swipe(1);
+    swipe(1);
+    assert.equal(audioPolicy.snapshot().programme, 'radio');
+    assert.equal(radioStops, 0, 'browsing TDT keeps radio');
 
-    const { viewport } = require('../../native/javi-carlab/drivehub-state');
-    const y = viewport.y + viewport.h / 2;
-    ui.gpu.emit('touch', 'down', viewport.x + 100, y);
-    ui.gpu.emit('touch', 'up', viewport.x + 200, y);
-    t.mock.timers.tick(100);
-    assert.equal(ui.policy.snapshot().programme, 'radio');
+    session.controller({ knob: 20, press: 0, tilt: 0 });
+    session.controller({ knob: 20, press: 1, tilt: 0 });
+    session.controller({ knob: 20, press: 0, tilt: 0 });
+    await new Promise(resolve => setImmediate(resolve));
+    tick();
+    assert.equal(audioPolicy.snapshot().programme, 'tv');
+    assert.equal(tvStarts, 1);
+    assert.equal(radioStops, 1);
+
+    swipe(-1);
+    assert.equal(audioPolicy.snapshot().programme, 'tv');
+    assert.equal(tvStops, 0, 'leaving the TV card keeps its player');
+    const framesInNews = pictureDraws;
+    swipe(1);
+    assert(pictureDraws > framesInNews, 'returning draws the same video source');
+    assert.equal(tvStarts, 1, 'there is no retune on return');
+
+    swipe(-1);
+    swipe(-1);
+    const logo = playerLayout(cards[1].w, viewport.h).logo;
+    const x = viewport.x + logo.x + logo.w / 2, y = viewport.y + logo.y + logo.h / 2;
+    gpu.emit('touch', 'down', x, y);
+    gpu.emit('touch', 'up', x, y);
+    tick();
+    assert.equal(audioPolicy.snapshot().programme, 'radio');
+    assert.equal(radioStarts, 2);
+    assert.equal(tvStops, 1);
+    session.show(false);
+    assert.equal(radioStops, 2, 'leaving the launcher releases audio');
 });
 
 test('selecting Android Auto silences queued radar before drawing the next frame', async t => {

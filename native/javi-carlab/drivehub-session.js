@@ -67,9 +67,25 @@ module.exports = function createSession(gpu, options) {
     let cockpitFocusUntil = 0;
     let cockpitFocusSent = false;
     let cockpitInCall = false;
-    const player = options.tdtPlayback && (options.tdtPlayback.preview ? createPlayer : createIsolatedPlayer)(gpu, options.tdtPlayback);
-    const tdt = createTdt(Object.assign({}, options, { tdtPlayer: player, deferPanelOpening: deferCardPanel }), () => { dirty = true; });
-    const radio = createRadioUI(Object.assign({}, options, { deferPanelOpening: deferCardPanel }), () => { dirty = true; });
+    const player = options.tdtPlayer || (options.tdtPlayback &&
+        (options.tdtPlayback.preview ? createPlayer : createIsolatedPlayer)(gpu, options.tdtPlayback));
+    let programme = 'radio';
+    function selectProgramme(source) {
+        if (programme === source) return;
+        programme = source;
+        if (options.audioPolicy) options.audioPolicy.update({ programme });
+        if (source === 'radio') tdt.back();
+        else radio.yieldPlayback();
+    }
+    const tdt = createTdt(Object.assign({}, options, {
+        tdtPlayer: player, deferPanelOpening: deferCardPanel,
+        requestTdtPlayback: () => selectProgramme('tv'),
+        mayResumeTdt: () => !radio.wantsPlayback()
+    }), () => { dirty = true; });
+    const radio = createRadioUI(Object.assign({}, options, {
+        deferPanelOpening: deferCardPanel, requestRadioPlayback: () => selectProgramme('radio'),
+        mayAutoStartRadio: () => programme === 'radio'
+    }), () => { dirty = true; });
     const panel = createDriveHub(() => { dirty = true; }, Date.now, tdt, radio);
     const provider = createData(options, (field) => {
         if (field === 'news') {
@@ -135,7 +151,7 @@ module.exports = function createSession(gpu, options) {
         if ((currentCall || voicing || assistantActive) && tdt.nativeSamplePlaying()) tdt.back();
         return publishAudio({
             visible: shown && onScreen && confirmedOnScreen,
-            programme: cards[panel.state.selected].id === 'tdtworld' ? 'tv' : 'radio',
+            programme,
             callOverlay: cockpitInCall, call: nativeCall,
             navigation: nativeSpeech.navigation, projectionSpeech: nativeSpeech.projectionSpeech,
             guiding: !!data.navigation && data.navigation.state === 'active',
@@ -508,10 +524,8 @@ module.exports = function createSession(gpu, options) {
         if (options.audioPolicy && speechExpired(now)) updateAudio(now);
         const radioCard = cards[1], radioX = viewport.x + radioCard.x - panel.position();
         const tdtSelected = cards[panel.state.selected].id === 'tdtworld';
-        if (!tdtSelected) tdt.update(now, false);
-        radio.update(now, onScreen && radioX < viewport.x + viewport.w && radioX + radioCard.w > viewport.x,
-            onScreen && confirmedOnScreen && !tdtSelected);
-        if (tdtSelected) tdt.update(now, confirmedOnScreen);
+        radio.update(now, radioX < viewport.x + viewport.w && radioX + radioCard.w > viewport.x, confirmedOnScreen);
+        tdt.update(now, confirmedOnScreen && tdtSelected, confirmedOnScreen && programme === 'tv');
         if (tdtSelected && waitingForVideo(tdt.state.playback) && now - lastFrame >= 66) dirty = true;
         const newsLoading = onScreen && cards[panel.state.selected].id === 'news' && data.photoStatus === 'loading';
         const voiceIndicator = onScreen && !data.diagnostics && navigationUi.state.panel === 'none' && assistant.state.indicator;

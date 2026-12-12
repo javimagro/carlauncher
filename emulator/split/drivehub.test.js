@@ -190,7 +190,7 @@ test('tapping only the visible forecast slides the days in from above and return
         return labels;
     };
 
-    const top = viewport.y + weatherForecast.y + 24;
+    const top = viewport.y + weatherForecast.y + 25;
     assert.deepEqual(rows(), { 'Próximas horas': top });
     assert.equal(columnText.length, 6);
     for (let index = 0; index < columnText.length; index += 2)
