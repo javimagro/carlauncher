@@ -6003,3 +6003,30 @@ distancia restante fue de 0,56 m. Se verificó el contrato contra el
 catálogo y pasaron las 947 pruebas del emulador. Solo cambia el
 verificador de PC. El mapa pintará intervalos cuando se confirme
 su referencia con tráfico real del mismo guiado en el i4.
+
+
+### El nombre de la calle ante los avisos del mapa
+
+Al bajar para esquivar la burbuja de tráfico, la placa de la calle
+conservaba el ancho calculado para la posición de arriba. En una
+reproducción diurna de València, 64 píxeles de la placa quedaban
+por debajo del panel de llegada. Un aviso nocturno de radar tapaba
+89 píxeles en otro encuadre. En ambos casos desaparecía el principio
+del texto.
+
+El cálculo usa las cajas de la maniobra, retención, ETA, radar y
+controles. Evalúa el ancho disponible bajo el coche y al pasar el
+borde de cada caja. Si un nombre legible cabe en la zona próxima,
+se conserva la proximidad al vehículo incluso si hay más espacio
+lejos. El texto se acorta por caracteres completos cuando el
+espacio lo requiere. La caja final incluye su sombra para el
+cálculo de ocupación de etiquetas y POI.
+
+Las capturas del mapa principal usan cartografía BMW E19 de València
+y estados simulados de guiado y avisos. Conservan la misma cámara en
+cada pareja. La placa sigue centrada y deja 10 píxeles junto al ETA
+y 11 junto al radar. No se mueven los avisos ni el icono del coche.
+Pasaron las 948 pruebas y la carga con Node 8.16.2. Se repitieron
+las cuatro comprobaciones del rótulo y los avisos a 1960 × 520
+y 1960 × 572. Las capturas están fuera del repositorio. Falta
+observar las transiciones en la MGU.

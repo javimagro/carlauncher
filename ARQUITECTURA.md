@@ -448,6 +448,11 @@ Las sesiones OAP de búsqueda, cálculo y detalle tienen propietarios independie
 
 La colocación de rótulos del mapa principal conserva el anclaje en Mercator y reserva el espacio real de lectura. El auxiliar NDS incluye un conjunto acotado de vértices compartidos con los nombres de la ventana. La interfaz prefiere las colocaciones que despejan esas intersecciones y conserva la colocación legible cuando no hay alternativa. Solo se usa en el mapa principal. Una obstrucción puede habilitar otro lado de la vía o un tramo suavemente curvo. Cuando la alternativa válida queda lejos de la posición anterior, el rótulo recupera opacidad con el reloj de presentación y reutiliza su colocación si la cámara permanece quieta. [Contraste en PC](MAP_RENDERING_QUALITY_TRACKER.md#alternativas-en-curvas-y-reubicación-de-nombres).
 
+La placa de la calle actual se centra bajo el vehículo. Reutiliza
+las cajas de avisos y controles de la vista central y recalcula su
+ancho en cada posición candidata. La ocupación de los POI y rótulos
+incluye la placa ya ajustada y su sombra.
+
 Los rótulos lineales usan la dirección proyectada para sus anclajes.
 El paso de rotación del bitmap depende del ancho del texto. La
 rotación previa se reutiliza mientras su error en los extremos

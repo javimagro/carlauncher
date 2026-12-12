@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · nombre de la calle junto al ETA y al radar
+
+- El nombre situado bajo el coche conservaba el ancho de la posición anterior al bajar para esquivar la burbuja de retención. El ETA o el aviso de radar podían tapar el principio del rótulo. El mapa principal ajusta posición y ancho con los mismos límites que reserva para las etiquetas y los POI. Las capturas de València dejaron 10 y 11 píxeles de margen en los dos casos reproducidos. Pasaron 948 pruebas y cuatro comprobaciones de interacción en cada tamaño del emulador. [Comparación y alcance](MAP_RENDERING_QUALITY_TRACKER.md#el-nombre-de-la-calle-ante-los-avisos-del-mapa).
+
 ## Mapa principal · cotejo de intervalos de tráfico respecto al horizonte
 
 - El verificador local ya acepta `TrafficWidget` y comprueba los dos extremos contra la posición BMW del coche y la ruta exportada. Conserva el método anterior de `GuidanceEventList`. El catálogo confirma los campos y el desensamblado comprueba que el firmware descarta la línea con valores negativos. En el ensayo con geometría BMW de València y tráfico de control, el error de longitud fue de 0,38 m. Queda contrastar una captura del i4. [Formato de captura](NAVEGACION-MGU21.md#capturas-del-visualizador-de-tráfico).

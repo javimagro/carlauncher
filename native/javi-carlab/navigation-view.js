@@ -36,24 +36,53 @@ const compassSouth = {
     light: ['#F7FBFF', '#EAF2F9', '#A9BACB'],
     shade: ['#E1ECF5', '#A5B6C8', '#667C92']
 };
-function currentRoadLabel(cv, road, car, markerScale, traffic) {
-    const [x, y] = car, height = 33, pad = 13, font = 19, eta = layout.eta();
+function currentRoadLabel(cv, road, car, markerScale, overlays) {
+    const [x, y] = car, height = 33, pad = 13, font = 19;
     const bottom = map.y + map.h - height - 10;
-    let top = Math.min(y + 21 * markerScale + 4, bottom);
-    const left = top < eta.y + eta.h && top + height > eta.y ? eta.x + eta.w + 8 : map.x + 10;
-    const limit = Math.min(390, 2 * Math.min(x - left, map.x + map.w - 12 - x));
-    if (limit < pad * 2 + 22) return;
-    const textLimit = limit - pad * 2;
-    let label = road;
-    while (label.length > 1 && cv.textWidth(label, font, roadFont) > textLimit)
-        label = label.replace(/…$/, '').slice(0, -1) + '…';
-    const width = Math.min(limit, Math.ceil(cv.textWidth(label, font, roadFont)) + pad * 2);
-    if (traffic) {
-        const bounds = layout.etaTrafficBounds(), shadowBottom = bounds.y + bounds.h;
-        if (top < shadowBottom && top + height > bounds.y && x - width / 2 < bounds.x + bounds.w &&
-            x + width / 2 > bounds.x) top = Math.min(bottom, shadowBottom + 6);
+    const preferred = Math.max(map.y + 10, Math.min(y + 21 * markerScale + 4, bottom));
+    const maxWidth = Math.min(390, 2 * Math.min(x - map.x - 10, map.x + map.w - 12 - x));
+    const minimumWidth = pad * 2 + 22;
+    if (maxWidth < minimumWidth) return;
+
+    const measure = label => Math.ceil(cv.textWidth(label, font, roadFont)) + pad * 2;
+    const fullWidth = measure(road), wanted = Math.min(maxWidth, fullWidth);
+    const slots = [preferred], gap = 6;
+    for (const obstacle of overlays) {
+        const freeTop = obstacle.y + obstacle.h + gap;
+        if (freeTop > preferred && freeTop <= bottom &&
+            x + wanted / 2 > obstacle.x - gap && x - wanted / 2 < obstacle.x + obstacle.w + gap) slots.push(freeTop);
     }
-    return { x: x - width / 2, y: top, w: width, h: height, label, font };
+    slots.sort((a, b) => a - b);
+    let at = preferred, limit = 0;
+    for (const top of slots) {
+        // Keep a readable label near its marker even when a wider slot exists
+        // much farther down. Use a distant slot only if the near ones fail.
+        if (top - preferred > height * 3 && limit >= minimumWidth) break;
+        let half = wanted / 2;
+        for (const obstacle of overlays) {
+            if (top >= obstacle.y + obstacle.h + gap || top + height + 2 <= obstacle.y - gap) continue;
+            // Keep the label centred. Its usable radius stops at the near side
+            // of each control, including the space for the label's shadow.
+            half = Math.min(half, Math.max(obstacle.x - x, x - obstacle.x - obstacle.w) - gap);
+        }
+        if (half * 2 > limit) { at = top; limit = half * 2; }
+        if (limit === wanted) break;
+    }
+    if (limit < minimumWidth) return;
+
+    let label = road, width = fullWidth;
+    if (width > limit) {
+        const letters = Array.from(road.replace(/…$/, ''));
+        let low = 0, high = letters.length;
+        while (low < high) {
+            const middle = Math.ceil((low + high) / 2);
+            if (measure(letters.slice(0, middle).join('') + '…') <= limit) low = middle;
+            else high = middle - 1;
+        }
+        label = letters.slice(0, low).join('') + '…';
+        width = measure(label);
+    }
+    return { x: x - width / 2, y: at, w: width, h: height, label, font };
 }
 function button(cv, box, label, colors) {
     cv.roundRect(box.x, box.y, box.w, box.h, 8, colors.surface);
@@ -171,8 +200,11 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
         if (view) {
             const box = layout.viewport(s);
             if (guiding && s.follow && nav.currentRoad && car) {
-                currentRoad = currentRoadLabel(cv, nav.currentRoad, car, markerScale, nav.traffic);
-                if (currentRoad) overlays.push(currentRoad);
+                currentRoad = currentRoadLabel(cv, nav.currentRoad, car, markerScale, overlays);
+                if (currentRoad) {
+                    const { x, y, w, h } = currentRoad;
+                    overlays.push({ x, y, w, h: h + 2 });
+                }
             }
             if (route.length && !(s.panel === 'search' && !s.keyboard) && s.panel !== 'detail') {
                 const routeClip = guiding ? map : box;

@@ -1566,14 +1566,66 @@ test('a long street name stays visible under the car beside the floating traffic
         traffic: { status: 'heavy', detail: 'queue', delaySeconds: 420 } };
     ui.update(active, { location }, true, 1000);
     Object.assign(ui.state.camera, { perspective: false, streetView: false, pitch: 0 });
-    const [carX] = cameraProjection(ui.state.camera).screen(ui.state.visualLocation);
-    const cv = new Recorder(1960, 520), text = cv.text.bind(cv);
+    const [carX, carY] = cameraProjection(ui.state.camera).screen(ui.state.visualLocation);
+    const cv = new Recorder(1960, 572), text = cv.text.bind(cv);
     let street;
-    cv.text = (label, ...args) => { if (label.startsWith('Avenida de la Constitución')) street = args; return text(label, ...args); };
+    cv.text = (label, ...args) => {
+        if (label.startsWith('Avenida de la')) street = [label, ...args];
+        return text(label, ...args);
+    };
     drawNavigation(cv, active, { location }, 1, 1000, ui);
-    const badge = require('../../native/javi-carlab/navigation-layout').etaTraffic();
-    assert.equal(street[0], carX);
-    assert(street[1] - 23 > badge.y + badge.h + 12);
+    assert.ok(street, 'a long street may be shortened to stay legible near the car');
+    const [label, x, baseline, size, , font] = street;
+    const half = (Math.ceil(cv.textWidth(label, size, font)) + 26) / 2;
+    const badge = require('../../native/javi-carlab/navigation-layout').etaTrafficBounds();
+    assert.equal(x, carX);
+    assert.ok(baseline - 23 > carY);
+    assert.ok(baseline - 23 >= badge.y + badge.h || x - half >= badge.x + badge.w);
+});
+
+test('the current street pill avoids ETA and radar after fitting it under the vehicle', t => {
+    const navLayout = require('../../native/javi-carlab/navigation-layout');
+    const { bmwBox, bmwRadarBounds } = require('../../native/javi-carlab/road-alert-view');
+    const { navigationMarkerScale } = require('../../native/javi-carlab/navigation-vehicle-marker');
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }) }) }, () => {});
+    t.after(() => ui.close());
+    ui.state.orientation = 'heading';
+    const name = 'Avenida de la Constitución de Andalucía y de los Descubrimientos';
+    const active = { ...nav, state: 'active', currentRoad: name, instruction: { kind: 'turn', metres: 250 } };
+    const vehicle = { location, speed: 0 };
+    const offset = 21 * navigationMarkerScale('heading') + 4;
+    function frame(nav, x, y, radar) {
+        ui.update(nav, vehicle, true, 1000);
+        const camera = { ...ui.state.camera, perspective: false, streetView: false, pitch: 0, viewport: { ...map } };
+        const position = geo(...cameraProjection(camera).toWorld([x, y]), camera.zoom);
+        Object.assign(ui.state, { camera, visualLocation: position, mapLocation: position, follow: true });
+        const cv = new Recorder(1960, 572), text = cv.text.bind(cv);
+        let write;
+        cv.text = (label, ...args) => {
+            if (label.startsWith('Avenida de')) write = [label, ...args];
+            return text(label, ...args);
+        };
+        drawNavigation(cv, nav, vehicle, 1, 1000, ui, radar);
+        assert.ok(write, 'there is room to show a readable part of the street');
+        const [label, centre, baseline, size, , font] = write;
+        assert.ok(Math.abs(centre - x) < .001, 'the street remains centred under the vehicle');
+        const half = (Math.ceil(cv.textWidth(label, size, font)) + 26) / 2;
+        return { left: centre - half, right: centre + half, top: baseline - 23, bottom: baseline + 10 };
+    }
+    const eta = navLayout.eta();
+    const traffic = { ...active, traffic: { status: 'heavy', detail: 'queue', delaySeconds: 420 } };
+    const underTraffic = frame(traffic, eta.x + eta.w + 130, eta.y - 38 - offset);
+    const badge = navLayout.etaTrafficBounds();
+    assert.ok(underTraffic.top >= badge.y + badge.h || underTraffic.left >= badge.x + badge.w);
+    assert.ok(underTraffic.bottom <= eta.y || underTraffic.left >= eta.x + eta.w,
+        'moving the street past the traffic badge must recalculate the gap next to ETA');
+
+    const radar = bmwRadarBounds(bmwBox(ui, active));
+    const underRadar = frame(active, radar.x + radar.w + 105, radar.y + 26 - offset, radar);
+    assert.ok(underRadar.top >= radar.y + radar.h || underRadar.left >= radar.x + radar.w,
+        'the radar panel must not paint over the current street');
+    assert.ok(underRadar.top <= radar.y + 27, 'a readable label beside the radar stays close to the vehicle');
 });
 
 test('BMW traffic stays on ETA while the radar reserves its own space for drawing and touch', t => {
