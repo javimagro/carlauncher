@@ -228,22 +228,29 @@ function confirmProtectedSites(points, tiles, incompleteTerrain) {
 }
 
 function mergeCulturalAliases(points) {
-    const exhibitions = new Map(), castles = new Map();
+    const exhibitions = new Map(), landmarks = new Map(), information = new Map();
     const title = point => point.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
     for (const point of points) {
-        const index = point.category === 21010 ? exhibitions : point.category === 21060 && point.fortification ? castles : undefined;
+        const index = point.category === 21010 ? exhibitions : point.category === 21060 ? landmarks :
+            point.category === 21090 && !point.scenic ? information : undefined;
         if (!index) continue;
         const key = title(point);
         if (!index.has(key)) index.set(key, []);
         index.get(key).push(point);
     }
-    if (!exhibitions.size && !castles.size) return points;
+    if (!exhibitions.size && !landmarks.size) return points;
+    const nearLandmark = (site, alias) => (!alias.fortification || site.fortification) &&
+        distance(site, alias) <= (alias.fortification ? 60 : 45);
     return points.filter(point => {
         if (point.category !== 21060 && point.category !== 21070 && point.category !== 21090) return true;
         const key = title(point), exhibits = exhibitions.get(key);
         if (exhibits && exhibits.filter(site => distance(site, point) <= 70).length === 1) return false;
-        const monuments = point.category === 21090 && point.fortification && castles.get(key);
-        return !monuments || monuments.filter(site => distance(site, point) <= 60).length !== 1;
+        if (point.category !== 21090 || point.scenic) return true;
+        const sites = landmarks.get(key);
+        if (!sites) return true;
+        const matches = sites.filter(site => nearLandmark(site, point));
+        // Keep separate pins when either side has more than one candidate.
+        return matches.length !== 1 || information.get(key).some(alias => alias !== point && nearLandmark(matches[0], alias));
     });
 }
 

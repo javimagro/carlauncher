@@ -3007,6 +3007,27 @@ test('BMW castles get a distinct marker and a named duplicate yields to the near
     assert.deepEqual(markers({ ...state, preferences: { 'poi-landmark': false } }, visible), []);
 });
 
+test('a generic BMW tourist pin yields only to a unique matching landmark nearby', () => {
+    const { nearestPois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const anchor = { id: 'm:landmark', name: 'Palácio del Ensayo', category: 21060, latitude: .01, longitude: 0 };
+    const alias = { ...anchor, id: 'm:information', name: 'Palacio del Ensayo', category: 21090, latitude: .01037 };
+    const centre = [10000, 0];
+    const visible = (...points) => new Set(nearestPois(points, centre));
+    assert.deepEqual(visible(alias, anchor), new Set([anchor]));
+    assert.deepEqual(visible(alias), new Set([alias]), 'retains the available anchor when detail is missing');
+    const remote = { ...alias, id: 'm:remote', latitude: .01048 };
+    assert.deepEqual(visible(anchor, alias, remote), new Set([anchor, remote]));
+    const distinct = { ...alias, id: 'm:unrelated', name: 'Palacio vecino' };
+    const viewpoint = { ...alias, id: 'm:viewpoint', scenic: 'viewpoint' };
+    const library = { ...alias, id: 'm:library', category: 15060 };
+    assert.deepEqual(visible(anchor, alias, distinct, viewpoint, library), new Set([anchor, distinct, viewpoint, library]));
+
+    const anotherLandmark = { ...anchor, id: 'm:other-landmark', latitude: .01055 };
+    assert.deepEqual(visible(anchor, alias, anotherLandmark), new Set([anchor, alias, anotherLandmark]));
+    const anotherInformation = { ...alias, id: 'm:other-information', latitude: .0098 };
+    assert.deepEqual(visible(anchor, alias, anotherInformation), new Set([anchor, alias, anotherInformation]));
+});
+
 test('BMW facilities group linked accesses in overview and preserve independent entrances at street zoom', () => {
     const { decodePois, nearestPois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { placedMarkers } = require('../../native/javi-carlab/navigation-scene');
