@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · nombres BMW de barrios y zonas locales
+
+- El lector recupera 336 nombres con posición del tipo `0x0015` de E19 y usa sus referencias BMD ya leídas para distinguir escalas. Las capturas muestran barrios de València y Alicante. Las vistas de ciudad y de calle usadas como control coinciden con la referencia. Pasaron 965 pruebas y el lector Linux se comprobó en QEMU. [Formato, cotejo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-barrios-y-zonas-locales).
+
 ## Mapa principal · calles y ferrocarril junto a edificios 3D
 
 - Las fachadas se dibujaban después de las carreteras y podían tapar tramos enteros. Las vías subterráneas quedan debajo de los edificios. El ferrocarril, las calles y los puentes quedan encima. Cinco escenas BMW comprobaron el resultado, con dos controles idénticos píxel a píxel. [Capturas, orden y medida](MAP_RENDERING_QUALITY_TRACKER.md#carreteras-visibles-junto-a-edificios-con-volumen).

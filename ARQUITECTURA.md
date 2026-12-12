@@ -16,6 +16,15 @@ orden topológico dentro del dibujo de carreteras. Una actualización de
 Routing vuelve a componer los trazos viales con la grabación de los
 edificios ya disponible. [Orden y verificación](MAP_RENDERING_QUALITY_TRACKER.md#carreteras-visibles-junto-a-edificios-con-volumen).
 
+## Nombres de barrios del mapa principal
+
+El trabajador lee los objetos de nombres `0x0015` del catálogo BMW. Al
+decodificar las teselas de nivel 11 y 13 ya solicitadas para el mapa,
+conserva el menor nivel con referencia a cada nombre del mismo miembro.
+El mapa usa ese nivel y sus colisiones para colocar los rótulos de
+barrio. `map-names` conserva su protocolo anterior y el trabajador lo
+admite con lectores que aún carezcan del comando ampliado. [Cotejo y escala](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-barrios-y-zonas-locales).
+
 ## POI del mapa principal
 
 El lector dedica doce registros por tesela a la categoría BMW 21010 de

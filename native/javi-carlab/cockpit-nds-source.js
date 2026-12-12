@@ -3,11 +3,12 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { tileOrigin, tileParents, decodeRoads, decodeTerrain } = require('./cockpit-nds-tiles');
+const { tileOrigin, tileParents, bmdGroup, decodeRoads, decodeTerrain } = require('./cockpit-nds-tiles');
 const { createLocalPoiSource } = require('./navigation-nds-pois');
 const { createModelSource } = require('./navigation-nds-model-source');
 const { createReliefSource } = require('./navigation-nds-relief');
 const { createMapNameSource, createRoadNameSource } = require('./navigation-nds-names');
+const { placeReferences } = require('./navigation-nds-road-references');
 const { readRoutingReply, createRoutingNameSource } = require('./navigation-nds-routing');
 
 const carMaps = '/mnt/dataro/hddata/nav/database/active';
@@ -16,6 +17,7 @@ const maxTilesPerRead = 72;
 const maxRoutingReadCells = 4;
 const maxRoutingRetainedCells = 2;
 const routingCachePointLimit = 46000;
+const localPlaceRankLimit = 4096;
 const levels = [7, 9, 11, 13, 15];
 
 function product(root) {
@@ -89,8 +91,9 @@ function memberRequests(keys, index, useParentIndex) {
     return { files, associated };
 }
 
-function readTileReply(buffer, requested, landCover, viewRoads, member, interrupted) {
+function readTileReply(buffer, requested, landCover, viewRoads, member, interrupted, localPlaces) {
     const results = new Map();
+    const region = viewRoads && path.basename(member);
     let at = 0;
     while (at < buffer.length) {
         if (buffer.length - at < 8) {
@@ -109,7 +112,6 @@ function readTileReply(buffer, requested, landCover, viewRoads, member, interrup
         try {
             tile.roads = decodeRoads(blob, key, viewRoads ? 80000 : undefined, viewRoads);
             if (viewRoads) {
-                const region = path.basename(member);
                 for (const road of tile.roads) {
                     if (road.nameId) road.nameKey = region + ':' + road.nameId;
                     if (road.numberId) road.numberKey = region + ':' + road.numberId;
@@ -118,6 +120,20 @@ function readTileReply(buffer, requested, landCover, viewRoads, member, interrup
         } catch (_) { tile.linesIncomplete = viewRoads; }
         try { tile.terrain = decodeTerrain(blob, key, landCover, viewRoads, tile.roads); }
         catch (_) { tile.terrainIncomplete = viewRoads; }
+        const level = viewRoads && tileOrigin(key).level;
+        if (level === 11 || level === 13) {
+            try {
+                // The tile is already in memory. Keep the coarsest local
+                // occurrence of each named point without reading BMD again.
+                const points = placeReferences(blob, bmdGroup(blob, 2), bmdGroup(blob, 1));
+                for (const id of points.keys()) {
+                    const name = region + ':' + id, previous = localPlaces.get(name);
+                    if (previous !== undefined) localPlaces.delete(name);
+                    localPlaces.set(name, previous === undefined ? level : Math.min(level, previous));
+                }
+                while (localPlaces.size > localPlaceRankLimit) localPlaces.delete(localPlaces.keys().next().value);
+            } catch (_) { /* A missing rank keeps the default local zoom. */ }
+        }
 
         results.set(key, tile);
         at += size;
@@ -278,7 +294,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                     }
                 }
                 catalog = { version: info.version, dir: info.dir, mainMap: windowedRoads,
-                    rows: windowedRoads ? byLevel : rows, members };
+                    rows: windowedRoads ? byLevel : rows, members, localPlaces: new Map() };
                 cache.clear();
                 cachedPoints = 0;
             }
@@ -325,7 +341,8 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                 try {
                     const response = await run([command, member].concat(batch.map(String)), undefined, windowedRoads);
                     const packet = windowedRoads ? response : { buffer: response, interrupted: false };
-                    const reply = readTileReply(packet.buffer, new Set(batch), landCover, windowedRoads, member, packet.interrupted);
+                    const reply = readTileReply(packet.buffer, new Set(batch), landCover, windowedRoads, member,
+                        packet.interrupted, catalog.localPlaces);
                     // The native reader writes a separately framed blob for each key.
                     // An interrupted process cannot confirm keys it has not returned.
                     if (packet.interrupted) markUnfinished(batch, reply);
@@ -388,7 +405,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         if (!owner || version !== owner.version) return [];
         if (!readNames) readNames = createMapNameSource(run);
         return readNames(keys, memberRequests(ancestors(keys), owner.rows).files.keys(), version,
-            () => owner === catalog && current(), regionalPlaces);
+            () => owner === catalog && current(), regionalPlaces, owner.localPlaces);
     };
     read.landmarkNames = (keys, version) => readNames && catalog && version === catalog.version ?
         readNames.landmarks(keys, version) : [];

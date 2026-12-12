@@ -62,6 +62,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | BMD 0xb2 en nivel 15 | Planta simplificada de instalaciones hospitalarias, contrastada con edificios de Catastro | Silueta gris rosada bajo las calles a escala urbana |
 | LME / DTM | Triángulos XYZ y relieve validado, cobertura regional | Techo de planta real en 2D o malla completa en 3D, sombra de relieve |
 | namedObjectTable 0009, 000a y 000e | Municipio, núcleo y punto con nombre, respectivamente | Nombre regional, nombre local y punto de detalle, con jerarquía según zoom |
+| namedObjectTable 0015 y BMD 0x96, destino 9 | Nombres y anclajes de barrios y zonas locales. Las referencias en niveles 11 y 13 aportan la escala | Rótulo de barrio con prioridad y tamaño propios. Se retira gradualmente al entrar en la escala de calle |
 | BMD grupos 0x02 y 0x01, atributo 0x96, destino 9 | Identificador de punto → objeto con nombre del mismo miembro | El primer nivel BMD con referencia al municipio determina su prioridad regional |
 | BMD grupos 0x02 y 0x01, atributo 0xac, destino 9 | Clase comprobada de población vinculada al mismo punto que su nombre BMW | Tamaño y prioridad entre municipios en el mapa principal |
 | BMD grupos 0x04 y 0x01, atributo 0x96, y objeto 000b | ID exacto de línea → ID de nombre → texto local | Calle alineada a la vía por clase, zoom y espacio disponible |
@@ -4319,6 +4320,49 @@ sitúa CFormOfWayReceiver en 0xb6dcf4. Su constructor en 0xb6ddec y su
 consumidor en 0xb3150d recorren los selectores 1, 0x4f, 6 y 0x3e. Es el
 contrato del receptor de navegación. Falta demostrar su vínculo con las
 líneas de dibujo BMD para usarlo en ramales o accesos del mapa.
+
+#### Nombres de barrios y zonas locales
+
+El miembro E19 contiene 336 objetos `0x0015` que el lector anterior
+omitía. Se verificaron tres variantes de colección, de uno a tres
+nombres, y sus coordenadas NDS. En el área de cotejo de València hubo
+83 puntos BMW. De ellos, 82 caían en los polígonos municipales de
+barrios y 78 coincidían también por el nombre o por una variante.
+Entre los cuatro restantes están «Orriols» frente a «Els Orriols» y
+otras diferencias de grafía. Solo cuatro nombres coincidían con el
+distrito que contiene el punto. El tipo BMW también abarca zonas
+locales sin categoría administrativa acreditada. El nombre primario
+y su anclaje se leen del catálogo BMW. Los límites municipales solo
+se usaron en el cotejo. [Barrios del Ajuntament de València](https://opendata.vlci.valencia.es/es/dataset/barris-barrios) · [Distritos del Ajuntament de València](https://opendata.vlci.valencia.es/dataset/districtes-distritos).
+
+El atributo BMD `0x96`, destino 9, enlaza 313 de esos nombres por ID
+dentro de su miembro. En 101 casos el primer nivel es 11 y en 212 es
+13. El trabajador anota el nivel más amplio al leer la tesela para el
+mapa, con una caché de 4.096 referencias por producto. El nivel 11
+entra en torno a zoom 14,45, el 13 a 15,3 y, si falta el enlace, se
+emplea 15,65. Se aplica el fundido de escala de los demás rótulos y se
+retiran en torno a 17,9. La prioridad del barrio queda por debajo de
+municipios y núcleos. Se aplican las colisiones y la distancia para
+nombres repetidos del motor existente.
+
+El lector amplía `map-names-with-neighbourhoods` con hasta 1.024
+registros `0x0015` por miembro. En E19, la respuesta pasó de 329.009 a
+343.709 bytes. El comando anterior devolvió los mismos bytes en E19,
+E35 y EAA. E35 y EAA carecían de este tipo en las muestras examinadas.
+Funcionó con GLIBC 2.27 en QEMU y el ELF conserva como máximo símbolos
+GLIBC 2.14. El SHA-256 de `nds-read` es
+`d323513046f771628aa836c31b05618300eedbb9c78099c56c24c97533e3070a`.
+
+Con el auxiliar de producción y la muestra BMW, se vieron Benicalap,
+Torrefiel, Sant Llorenç y Camino de Vera a zoom 14,84. Gran Vía y Sant
+Francesc aparecieron de noche a zoom 15,65. En Alicante se vieron
+Carolinas Bajas y Mercado a zoom 15,53. Los controles de València a
+zoom 13,55 y Orriols a 18,2 coincidieron píxel a píxel con `f3f8911`.
+Pasaron 965 pruebas y la sintaxis y carga de los módulos cambiados
+con Node 8.16.2. En la repetición aislada de 60 cuadros por escena,
+el p95 de generación de órdenes pasó de 7,89 a 10,33 ms en el norte
+de València y de 7,00 a 6,39 ms en el centro. La medida es del PC.
+Queda comprobar la densidad y la cadencia al conducir en la MGU.
 
 #### Alternativa al cubrir el anclaje de una población
 

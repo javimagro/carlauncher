@@ -735,7 +735,7 @@ function createMapLabels() {
                 size: style.size, kind: feature.kind, surface: feature.surface, water: feature.surface && feature.surface.kind === 'water',
                 parent: feature.kind === 'settlement' ? feature.region + ':' + feature.parent : undefined };
             if (!feature.kind || feature.kind === 'landmark') candidate.site = nearbySite(feature);
-            if (feature.kind) placeNames.add(feature.name);
+            if (feature.kind && feature.kind !== 'neighbourhood') placeNames.add(feature.name);
             if (feature.kind === 'municipality') municipalities.set(id, candidate);
             if (feature.kind === 'settlement' && feature.alternateName) {
                 const alias = feature.region + ':' + feature.alternateName;

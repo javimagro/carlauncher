@@ -5,7 +5,7 @@ const { tileId, tileOrigin, tileParents, bmdGroup } = require('./cockpit-nds-til
 const { placeReferences } = require('./navigation-nds-road-references');
 
 const maxRegions = 3;
-const maxNames = 16384;
+const maxNames = 17408;
 const maxRankTiles = 128;
 const rankBatchSize = 32;
 const sectorDegrees = 180 / 512;
@@ -39,6 +39,23 @@ function placeAlias(blob, lengthAt, end, name) {
     if (alias && alias !== name && alias.length <= 72 && !/[\u0000-\u001f\u007f\ufffd]/.test(alias)) return alias;
 }
 
+function neighbourhoodOffset(blob) {
+    if (blob[14] !== 0 || !blob[17] || !blob[18]) return 0;
+    const end = blob.length - 1;
+    let at = 19 + blob[18];
+    if (blob[15] === 0x30 && blob[16] === 0) return at === end ? 18 : 0;
+    if (blob[16] !== 0x30 || blob[15] !== 0x50 && blob[15] !== 0x70) return 0;
+    const entries = blob[15] === 0x50 ? 1 : 2;
+    // Validate the name collection but keep the canonical text used by BMW.
+    for (let i = 0; i < entries; i++) {
+        if (at + 5 >= end || blob[at + 2] !== 0 || !blob[at + 3] || !blob[at + 4]) return 0;
+        const tag = blob.readUInt16BE(at);
+        if (i ? tag !== 0x4100 && tag !== 0x40c0 : tag !== 0xc100 && tag !== 0xc0c0) return 0;
+        at += 5 + blob[at + 4];
+    }
+    return at === end ? 18 : 0;
+}
+
 function decodeNames(buffer, landmarks) {
     const sectors = new Map();
     let at = 0, count = 0;
@@ -56,6 +73,9 @@ function decodeNames(buffer, landmarks) {
             lengthAt = placeOffset(blob);
             parent = blob.readUInt32BE(15) >>> 2;
             if (!lengthAt || !blob[lengthAt - 1] || !parent || parent === id) continue;
+        } else if (type === 21) {
+            lengthAt = neighbourhoodOffset(blob);
+            if (!lengthAt) continue;
         } else {
             // The verified landmark layout has just one UTF-8 entry.
             if (type !== 14 || blob[14] !== 0 || blob[15] !== 48 || blob[16] !== 0 ||
@@ -76,7 +96,8 @@ function decodeNames(buffer, landmarks) {
             Object.assign(item, { kind: type === 9 ? 'municipality' : 'settlement', id, parent });
             const alias = placeAlias(blob, lengthAt, end, name);
             if (alias) item.alternateName = alias;
-        } else if (landmarks) { item.id = id; landmarks.set(id, name); }
+        } else if (type === 21) Object.assign(item, { kind: 'neighbourhood', id });
+        else if (landmarks) { item.id = id; landmarks.set(id, name); }
         list.push(item);
     }
     return sectors;
@@ -134,7 +155,7 @@ async function rankedPlaces(run, file, keys, cache, current) {
 function createMapNameSource(run) {
     const members = new Map();
     let product;
-    async function read(keys, files, version, current = () => true, regionalPlaces = false) {
+    async function read(keys, files, version, current = () => true, regionalPlaces = false, localRanks) {
         if (product !== version) { members.clear(); product = version; }
         const wanted = new Map();
         let overview = false;
@@ -161,7 +182,13 @@ function createMapNameSource(run) {
             let entry = members.get(file);
             if (!entry || entry.retry && entry.retry < now) {
                 const landmarks = new Map();
-                try { entry = { sectors: decodeNames(await run(['map-names', file], 3500), landmarks), landmarks, ranks: new Map() }; }
+                try {
+                    const bytes = await run(['map-names-with-neighbourhoods', file], 3500).catch(error => {
+                        if (error.code !== 1) throw error;
+                        return run(['map-names', file], 3500);
+                    });
+                    entry = { sectors: decodeNames(bytes, landmarks), landmarks, ranks: new Map() };
+                }
                 catch (_) { entry = { retry: now + 60000 }; }
                 if (product !== version) return [];
             }
@@ -184,9 +211,10 @@ function createMapNameSource(run) {
                     if (!areas.some(({ unit, x, y }) => Math.floor(item.longitude / unit) === x &&
                         Math.floor(item.latitude / unit) === y)) continue;
                     const rank = item.kind === 'municipality' ? ranks.get(item.id) : undefined;
-                    const placeLevel = rank && rank.level;
+                    const neighbourhood = item.kind === 'neighbourhood';
+                    const placeLevel = neighbourhood ? localRanks && localRanks.get(region + ':' + item.id) : rank && rank.level;
                     const populationClass = rank && Number.isInteger(rank.population) ? rank.population : undefined;
-                    if (regionalPlaces && placeLevel === undefined) continue;
+                    if (regionalPlaces && (neighbourhood || placeLevel === undefined)) continue;
                     const key = (item.kind || '') + ':' + item.name + ':' +
                         Math.round(item.latitude * 10000) + ':' + Math.round(item.longitude * 10000);
                     const known = names.get(key);

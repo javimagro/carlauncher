@@ -75,7 +75,12 @@ const overviewCityZoom = 7 - labelZoomBand;
 const placeLabels = {
     municipality: { min: 11.6, max: 16.4, priority: 94, size: 21 },
     settlement: { min: 14.1, max: Infinity, priority: 83, size: 17 },
+    neighbourhood: { min: 15.65, max: 17.9, priority: 74, size: 15, drivingReduction: .4 },
     landmark: { min: 14.5, max: Infinity, priority: 68, size: 15, drivingReduction: .55 }
+};
+const neighbourhoodLabels = {
+    11: Object.assign({}, placeLabels.neighbourhood, { min: 14.45, priority: 79, size: 16 }),
+    13: Object.assign({}, placeLabels.neighbourhood, { min: 15.3, priority: 76 })
 };
 const regionalPlaceLabels = {
     3: { min: overviewCityZoom, max: 16.4, priority: 112, size: 25 },
@@ -94,6 +99,7 @@ for (const level of Object.keys(regionalPlaceLabels)) {
     }));
 }
 function placeLabelStyle(kind, level, populationClass) {
+    if (kind === 'neighbourhood') return neighbourhoodLabels[level] || placeLabels.neighbourhood;
     const ranked = kind === 'municipality' && regionalPlaceLabels[level];
     if (ranked) return regionalPopulationLabels[level][populationClass] || ranked;
     return placeLabels[kind || 'landmark'];

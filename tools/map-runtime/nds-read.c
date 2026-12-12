@@ -267,30 +267,35 @@ static int read_trees(sqlite3 *db) {
     return ok && rc == SQLITE_DONE;
 }
 
-static int read_map_names(sqlite3 *db) {
+static int read_map_names(sqlite3 *db, int neighbourhoods) {
     /* Keep independent budgets so a dense set of landmarks cannot starve the
      * municipality and settlement hierarchy. The worker decodes both later. */
     const char *sql = "SELECT namedObjectId,ndsData FROM namedObjectTable "
         "WHERE CASE substr(ndsData,1,2) "
         "WHEN x'000e' THEN length(ndsData) BETWEEN 21 AND 160 "
         "WHEN x'0009' THEN length(ndsData) BETWEEN 24 AND 512 "
-        "WHEN x'000a' THEN length(ndsData) BETWEEN 24 AND 512 END";
+        "WHEN x'000a' THEN length(ndsData) BETWEEN 24 AND 512 "
+        "WHEN x'0015' THEN ?1 AND length(ndsData) BETWEEN 21 AND 512 END";
     sqlite3_stmt *rows = NULL;
-    int ok = sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK, rc = SQLITE_ERROR;
+    int ok = sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK &&
+        sqlite3_bind_int(rows, 1, neighbourhoods) == SQLITE_OK, rc = SQLITE_ERROR;
     size_t written = 0;
-    unsigned counts[2] = {0, 0};
+    const unsigned limits[3] = {8192, 8192, neighbourhoods ? 1024 : 0};
+    unsigned counts[3] = {0, 0, 0};
+    int full = 0;
     if (ok) while ((rc = sqlite3_step(rows)) == SQLITE_ROW) {
         const unsigned char *blob = sqlite3_column_blob(rows, 1);
         sqlite3_int64 id = sqlite3_column_int64(rows, 0);
         if (!blob || id <= 0 || id > UINT32_MAX) { ok = 0; break; }
-        unsigned *count = &counts[blob[1] == 14];
-        if (*count >= 8192) continue;
+        const unsigned group = blob[1] == 21 ? 2 : blob[1] == 14;
+        if (counts[group] >= limits[group]) continue;
         if (!write_blob(rows, 1, (uint32_t)id, &written)) { ok = 0; break; }
-        ++*count;
-        if (counts[0] == 8192 && counts[1] == 8192) break;
+        ++counts[group];
+        full = counts[0] == limits[0] && counts[1] == limits[1] && counts[2] == limits[2];
+        if (full) break;
     }
     sqlite3_finalize(rows);
-    return ok && (rc == SQLITE_DONE || (counts[0] == 8192 && counts[1] == 8192));
+    return ok && (rc == SQLITE_DONE || full);
 }
 
 static int read_relief_metadata(sqlite3 *db) {
@@ -559,7 +564,8 @@ int main(int argc, char **argv) {
             "SELECT a.nameAttributeLayer FROM routingAuxTileTable a JOIN routingTileTable m USING(id,versionId) "
             "WHERE a.id=?1 AND length(a.nameAttributeLayer) BETWEEN 2 AND 524288", 0);
         else if (argc == 3 && !strcmp(argv[1], "trees")) ok = read_trees(db);
-        else if (argc == 3 && !strcmp(argv[1], "map-names")) ok = read_map_names(db);
+        else if (argc == 3 && !strcmp(argv[1], "map-names")) ok = read_map_names(db, 0);
+        else if (argc == 3 && !strcmp(argv[1], "map-names-with-neighbourhoods")) ok = read_map_names(db, 1);
         else if (!strcmp(argv[1], "road-names")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT ndsData FROM namedObjectTable WHERE namedObjectId=?1 "
             "AND substr(ndsData,1,2)=x'000b' AND length(ndsData) BETWEEN 24 AND 512", 0);

@@ -23,7 +23,11 @@ function namedPoint(latitude, longitude, name, { type = 14, id = 42, parent = 0,
     const entry = Buffer.from(name);
     let framing = Buffer.from([0, 48, 0, 22, entry.length]);
     const tail = [Buffer.from([0])];
-    if (type !== 14) {
+    if (type === 21 && alternative) {
+        const alias = Buffer.from(alternative);
+        framing = Buffer.from([0, 0x50, 0x30, 22, entry.length]);
+        tail.unshift(Buffer.from([0xc1, 0, 0, 33, alias.length]), alias);
+    } else if (type !== 14 && type !== 21) {
         const ref = Buffer.alloc(4);
         ref.writeUInt32BE(parent * 4);
         const collection = alternative ? [5, 3, 0, 22, entry.length] : [3, 0, 22, entry.length];
@@ -79,6 +83,43 @@ test('BMW municipalities and their local places use the proper anchors at each m
     assert.deepEqual(drawn(16), [{ text: 'Población', x: 260, size: 17 }, { text: 'Parque', x: 380, size: 15 }]);
     assert.equal(drawn(15.45)[0].x, 260);
     engine.clear();
+});
+
+test('BMW neighbourhood names use local BMD levels and leave room for streets at close zoom', async t => {
+    const coarse = namedPoint(39.49, -.36, 'Barrio central', { type: 21, id: 64 });
+    const fine = namedPoint(39.50, -.36, 'Barrio del este', { type: 21, id: 65, alternative: 'Barri de l’est' });
+    const unranked = namedPoint(39.51, -.36, 'Barrio contiguo', { type: 21, id: 66 });
+    const damaged = Buffer.from(fine);
+    damaged.writeUInt32LE(67, 0);
+    damaged[damaged.length - 2 - Buffer.byteLength('Barri de l’est')] += 1;
+    assert.equal(decodeNames(damaged).size, 0);
+    const bytes = Buffer.concat([coarse, fine, unranked]);
+    const source = createMapNameSource(async ([method]) =>
+        method === 'map-names-with-neighbourhoods' ? bytes : Buffer.alloc(0));
+    const key = tileId(9, -2, 112), members = ['first.NDS'];
+    const ranks = new Map([['first.NDS:64', 11], ['first.NDS:65', 13], ['other.NDS:66', 11]]);
+    const places = await source([key], members, 'version', () => true, false, ranks);
+    assert.deepEqual(places.map(f => [f.name, f.kind, f.placeLevel]), [
+        ['Barrio central', 'neighbourhood', 11], ['Barrio del este', 'neighbourhood', 13], ['Barrio contiguo', 'neighbourhood', undefined]
+    ]);
+    assert.ok(Math.abs(places[1].latitude - 39.50) < 1e-6 && Math.abs(places[1].longitude + .36) < 1e-6);
+    assert.deepEqual(await source([key], members, 'version', () => true, true, ranks), []);
+
+    const engine = createMapLabels(), cv = new Recorder(850, 420), labels = [];
+    t.after(() => engine.clear());
+    cv.text = (text, x, y, size, color) => { if (color === day.label.ink) labels.push([text, size]); };
+    cv.textWidth = text => text.length * 7;
+    const view = { screen: f => [180 + places.indexOf(f) * 240, 150] };
+    const draw = zoom => {
+        labels.length = 0;
+        engine.draw(cv, places, [], { x: 0, y: 0, w: 850, h: 420 }, view, zoom, false, []);
+        return labels.slice().sort();
+    };
+    assert.deepEqual(draw(14.1), []);
+    assert.deepEqual(draw(14.8), [['Barrio central', 16]]);
+    assert.deepEqual(draw(15.42), [['Barrio central', 16], ['Barrio del este', 15]]);
+    assert.deepEqual(draw(16.0), [['Barrio central', 16], ['Barrio contiguo', 15], ['Barrio del este', 15]]);
+    assert.deepEqual(draw(18.2), []);
 });
 
 test('a BMW town uses the other anchor when its preferred label is covered and keeps its zoom preference', () => {
@@ -180,7 +221,7 @@ test('regional municipalities use the coarsest BMW reference and its optional po
     const source = createMapNameSource(async ([method, file, ...ids]) => {
         calls.push([method, file]);
         if (replace) active = false;
-        if (method === 'map-names') return file === 'other.NDS' ? names('Otra ciudad', 64) :
+        if (method === 'map-names-with-neighbourhoods') return file === 'other.NDS' ? names('Otra ciudad', 64) :
             Buffer.concat([names('Ciudad', 64), names('Villa', 65), names('Sin nivel', 66),
                 namedPoint(.82, .88, 'Cabecera de comarca', { type: 9, id: 67, parent: 10 })]);
         assert.ok(ids.includes(String(city)));
@@ -208,7 +249,7 @@ test('regional municipalities use the coarsest BMW reference and its optional po
     assert.equal(calls.length, 8, 'a different map product cannot reuse name ranks');
     replace = true;
     assert.deepEqual(await source([key], files, 'three', () => active), []);
-    assert.deepEqual(calls.slice(8), [['map-names', 'first.NDS']], 'a newer viewport prevents further reads');
+    assert.deepEqual(calls.slice(8), [['map-names-with-neighbourhoods', 'first.NDS']], 'a newer viewport prevents further reads');
 
     const drawn = [], cv = new Recorder(600, 400), engine = createMapLabels();
     cv.text = (text, x, y, size, color) => { if (color === day.label.ink) drawn.push([text, size]); };
@@ -249,14 +290,15 @@ test('a water line resolves its BMW landmark by member and ID even outside the n
     const key = tileId(9, 0, 0), calls = [];
     const source = createMapNameSource(async ([method, file]) => {
         calls.push(method);
-        assert.equal(method, 'map-names');
+        if (file === 'other.NDS' && method === 'map-names-with-neighbourhoods')
+            throw Object.assign(new Error('unsupported command'), { code: 1 });
         return namedPoint(1, 1, file === 'first.NDS' ? 'Río de prueba' : 'Canal de prueba', { id: 64 });
     });
     assert.deepEqual(await source([key], ['first.NDS', 'other.NDS'], 'one'), []);
     assert.deepEqual(source.landmarks(['other.NDS:64', 'first.NDS:64', 'third.NDS:64'], 'one'),
         [['other.NDS:64', 'Canal de prueba'], ['first.NDS:64', 'Río de prueba']]);
     assert.deepEqual(source.landmarks(['first.NDS:64'], 'two'), []);
-    assert.deepEqual(calls, ['map-names', 'map-names']);
+    assert.deepEqual(calls, ['map-names-with-neighbourhoods', 'map-names-with-neighbourhoods', 'map-names']);
 });
 
 test('casings in a mixed-class crossing are all painted before the fills', () => {
