@@ -175,7 +175,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let wanted = '', loaded = '', state = 'waiting', tiles = new Map(), revision = 0, baseRevision = 0;
     let version, cachedVertices = 0, currentKeys = [], latestIds, latestAt;
     let models = [], relief = [], reliefSignature, unpackReliefMeshes, details = {}, mapNames = [], namesSeq = 0, poiSeq = 0;
-    let modelPending, modelView, attemptedModelView, modelSignature, modelsLimited = false;
+    let modelPending, modelView, attemptedModelView, modelSignature, deferredModelWindow, modelsLimited = false;
+    let modelRetryAt = 0;
     let modelRevision = 0, nextModelAt = 0;
     const roadNames = new Map(), waterNames = new Map(), nameOwners = new Map();
     let poiPending, placedPoiCentre, nextPoiAt = 0;
@@ -291,8 +292,17 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         modelPending = undefined;
     }
 
+    function retryDeferredModels(request) {
+        if (request.initial && request.key === wanted && deferredModelWindow === wanted)
+            modelRetryAt = latestAt + 5000;
+    }
+
+    function usesCachedModels(message) {
+        return message.modelsUnchanged === true && modelSignature !== undefined && message.modelSignature === modelSignature;
+    }
+
     function acceptModels(message, view) {
-        if (message.modelsUnchanged === true && modelSignature !== undefined && message.modelSignature === modelSignature) {
+        if (usesCachedModels(message)) {
             modelView = view;
             modelsLimited = message.modelsLimited === true;
             return false;
@@ -347,6 +357,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         pending = poiPending = placedPoiCentre = undefined;
         nextPoiAt = 0;
         finishModelRequest();
+        deferredModelWindow = undefined;
+        modelRetryAt = 0;
         if (previous) previous.kill();
         if (!keepTiles) {
             tiles = new Map();
@@ -522,7 +534,14 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 const completed = modelPending;
                 finishModelRequest();
                 if (completed.key === wanted && loaded === wanted && message.version === version &&
-                    completed.modelView === details.modelView && acceptModels(message, completed.modelView)) onChange();
+                    completed.modelView === details.modelView) {
+                    if (completed.initial) {
+                        if (!message.modelsIncomplete && (Array.isArray(message.models) || usesCachedModels(message)))
+                            deferredModelWindow = undefined;
+                        else retryDeferredModels(completed);
+                    }
+                    if (acceptModels(message, completed.modelView)) onChange();
+                }
                 return;
             }
             if (!pending || message.seq !== pending.seq) return;
@@ -569,8 +588,9 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     tiles.clear();
                     cachedVertices = 0;
                     models = [];
-                    modelView = attemptedModelView = modelSignature = undefined;
+                    modelView = attemptedModelView = modelSignature = deferredModelWindow = undefined;
                     modelsLimited = false;
+                    modelRetryAt = 0;
                     finishModelRequest();
                     relief = [];
                     reliefSignature = undefined;
@@ -589,7 +609,16 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     namesSeq = poiSeq = 0;
                     version = message.version;
                 }
-                if (!stale && completed.models) acceptModels(message, completed.modelView);
+                if (!stale && completed.models) {
+                    if (completed.deferModels && message.modelsDeferred === true) {
+                        deferredModelWindow = completed.key;
+                        attemptedModelView = undefined;
+                        modelRetryAt = 0;
+                    } else {
+                        deferredModelWindow = undefined;
+                        acceptModels(message, completed.modelView);
+                    }
+                }
                 if (!stale && completed.relief && !message.reliefIncomplete && Array.isArray(message.relief) &&
                     (reliefSignature === undefined || message.reliefSignature !== reliefSignature)) {
                     if (!unpackReliefMeshes) unpackReliefMeshes = require('./navigation-relief-packet').unpackReliefMeshes;
@@ -669,7 +698,9 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (fill) terrainFilledKey = wanted;
         terrainFill = undefined;
         const seq = ++sequence;
-        pending = { seq, key: wanted, now, terrainOnly: !!fill, models: details.models, modelView: details.modelView, relief: details.relief,
+        const deferModels = !fill && details.viewRoads && details.models && !!details.modelCamera && modelSignature === undefined;
+        pending = { seq, key: wanted, now, terrainOnly: !!fill, models: details.models, modelView: details.modelView, deferModels,
+            relief: details.relief,
             viewRoads: details.viewRoads, roadWindow: details.viewRoads ? ids.join(',') : undefined,
             names: details.names, viewPriority: details.viewPriority, poiCentre: details.poiCentre,
             progressiveTerrain: details.progressiveTerrain,
@@ -687,6 +718,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             if (details.modelCamera) {
                 message.modelCamera = details.modelCamera;
                 message.modelPackets = true;
+                if (deferModels) message.deferModels = true;
             }
         }
         if (details.landCover) message.landCover = true;
@@ -767,15 +799,25 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
 
     function requestModels(ids, now) {
         const { modelCamera, modelView: view } = details;
-        if (!child || pending || modelPending || wanted !== loaded || !modelsLimited ||
-            !modelCamera || view === undefined || view === modelView || view === attemptedModelView ||
-            now < nextModelAt) return;
+        const initial = deferredModelWindow !== undefined && deferredModelWindow === wanted;
+        if (!child || pending && !(initial && pending.terrainOnly) || modelPending || wanted !== loaded ||
+            !modelCamera || view === undefined || now < nextModelAt) return;
+        if (!initial && (!modelsLimited || view === modelView)) return;
+        const retry = initial && modelRetryAt > 0 && now >= modelRetryAt;
+        if (view === attemptedModelView && !retry) return;
         const seq = ++sequence;
         attemptedModelView = view;
+        modelRetryAt = 0;
         nextModelAt = now + 800;
-        modelPending = { seq, key: wanted, modelView: view, timeout: setTimeout(finishModelRequest, 2200) };
+        function fail() {
+            if (!modelPending || modelPending.seq !== seq) return;
+            retryDeferredModels(modelPending);
+            finishModelRequest();
+        }
+        // The first selection still has the budget of the combined geometry request.
+        modelPending = { seq, key: wanted, modelView: view, initial, timeout: setTimeout(fail, initial ? 6500 : 2200) };
         child.send({ seq, keys: ids, version, modelsOnly: true, modelPackets: true, modelCamera, modelSignature }, error => {
-            if (error && modelPending && modelPending.seq === seq) finishModelRequest();
+            if (error) fail();
         });
     }
 
@@ -808,6 +850,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         if (key !== wanted) {
             wanted = key;
             poiPending = undefined;
+            deferredModelWindow = undefined;
+            modelRetryAt = 0;
             cancelTerrainFill();
             terrainFilledKey = undefined;
             attemptedModelView = undefined;

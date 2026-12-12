@@ -680,6 +680,59 @@ test('BMW relief survives a label refresh or an incomplete read and expires with
     assert.deepEqual(update(9000, { names: true }).knownRelief, { version: 'v2', signature: '' });
 });
 
+test('the first detailed roads stay visible while the deferred buildings are read and retried', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const keys = [629101684], elsewhere = [629101700];
+    const road = ['arterial', 40410000, -3703000, 40410000, -3697000];
+    const update = (modelView, now, ids = keys) => loader.update(ids, now, {
+        viewRoads: true, models: true, modelCamera: { ...location, bearing: modelView * 25, pitch: 65, zoom: 17 }, modelView
+    });
+    const geometry = (request, payload) => child.emit('message', {
+        seq: request.seq, version: 'v1', tiles: [[request.keys[0], [road], []]], ...payload
+    });
+    const model = (request, payload) => child.emit('message', { seq: request.seq, version: 'v1', modelRefresh: true, ...payload });
+
+    update(1, 1000);
+    const original = child.requests.at(-1);
+    assert.equal(original.deferModels, true);
+    geometry(original, { modelsDeferred: true });
+    assert.equal(loader.roads(keys).length, 1);
+    assert.deepEqual(loader.models(), []);
+    update(1, 1300);
+    const initial = child.requests.at(-1);
+    assert.equal(initial.modelsOnly, true);
+    assert.equal(initial.modelCamera.bearing, 25);
+    update(2, 1700);
+    assert.equal(child.requests.at(-1), initial, 'the source keeps at most one building read in flight');
+    model(initial, { models: [{ id: 'obsolete' }], modelSignature: 'obsolete' });
+    assert.deepEqual(loader.models(), []);
+    update(2, 2300);
+    const active = child.requests.at(-1);
+    assert.equal(active.modelCamera.bearing, 50);
+    model(active, {});
+    update(2, 7299);
+    assert.equal(child.requests.at(-1), active, 'a failed request does not retry each frame');
+    update(2, 7300);
+    const retry = child.requests.at(-1), revision = loader.revision();
+    assert.equal(retry.modelsOnly, true, 'retrying buildings does not reload the roads');
+    assert.equal(loader.roads(keys).length, 1);
+    const models = [{ id: 'building' }];
+    model(retry, { models, modelSignature: 'buildings', modelsIncomplete: true, modelsLimited: false });
+    assert.equal(loader.models(), models);
+    assert.equal(loader.revision(), revision);
+    update(2, 12300);
+    const confirm = child.requests.at(-1);
+    assert.notEqual(confirm, retry);
+    assert.equal(confirm.modelSignature, 'buildings');
+    model(confirm, { modelsUnchanged: true, modelSignature: 'buildings', modelsLimited: false });
+    update(2, 17500);
+    assert.equal(child.requests.at(-1), confirm, 'a completed read can confirm the same selection without retrying again');
+    update(3, 18000, elsewhere);
+    assert.equal(child.requests.at(-1).deferModels, undefined, 'the loaded branch can reuse its initial model state');
+});
+
 test('a change of model view refreshes only the limited 3D selection and rejects an obsolete reply', t => {
     const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
     const child = worker(), loader = createMapLoader({ start: () => child });

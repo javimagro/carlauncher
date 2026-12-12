@@ -600,9 +600,11 @@ if (require.main === module && typeof process.send === 'function') {
             const response = { seq: request.seq, version: request.version, modelRefresh: true };
             if (!active && !readingModels) {
                 readingModels = true;
+                const owner = latest;
+                const current = () => process.connected && owner === latest;
                 try {
-                    const selection = await read.models(request.keys, request.version, request.modelCamera);
-                    Object.assign(response, modelPayload(selection, request.modelPackets, request.modelSignature));
+                    const selection = await read.models(request.keys, request.version, request.modelCamera, current);
+                    if (current()) Object.assign(response, modelPayload(selection, request.modelPackets, request.modelSignature));
                 }
                 catch (_) { /* A missing optional model leaves the existing selection in use. */ }
                 finally { readingModels = false; }
@@ -630,7 +632,8 @@ if (require.main === module && typeof process.send === 'function') {
             const relief = Array.isArray(request.relief) && request.relief.length <= maxReliefTiles &&
                 request.relief.every(key => Number.isInteger(key) && (key | 0) === key) ? request.relief : undefined;
             const viewRoads = request.viewRoads === true;
-            const layers = { models: request.models === true && !readingModels,
+            const deferModels = viewRoads && request.models === true && request.deferModels === true && !!request.modelCamera;
+            const layers = { models: request.models === true && !readingModels && !deferModels,
                 modelCamera: viewRoads ? request.modelCamera : undefined, landCover: request.landCover === true, viewRoads, relief };
             const regionalLevel = request.keys.some(key => tileOrigin(key).level === 7) ? 7 : 9;
             const regional = viewRoads && !layers.models && !relief ?
@@ -651,7 +654,7 @@ if (require.main === module && typeof process.send === 'function') {
             if (process.connected) process.send(Object.assign({ seq: request.seq,
                 tiles: viewRoads ? roadPayload(tiles, knownRoads) : tiles, version: result.version,
                 incomplete: result.incomplete, incompleteTiles: result.incompleteTiles,
-                incompleteLineTiles: result.incompleteLineTiles },
+                incompleteLineTiles: result.incompleteLineTiles, modelsDeferred: deferModels || undefined },
             modelPayload(result, request.modelPackets), reliefPayload(result, request.knownRelief), progress));
             const roadTiles = centre && !request.roadNumbersOnly ? tiles.map(([id, lines]) => [id, lines]) : undefined;
             nextRouting = viewRoads && request.keys.some(key => tileOrigin(key).level >= 13) ?

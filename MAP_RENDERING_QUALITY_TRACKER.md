@@ -6623,10 +6623,10 @@ pequeños desplazamientos y giros. Excluye la rasterización del PNG, el
 transporte al renderer y la presentación. El recuento de caminos y mallas
 describe lo recibido del auxiliar y puede incluir geometría de respaldo
 y mensajes sucesivos. El tiempo del primer mapa incluye arranque del
-auxiliar y carga local. `stages` registra la primera geometría recibida,
-los primeros nombres de lugares y calles y los primeros POI. Estos
-hitos son de recepción en el PC. `firstMapMs` marca el primer dibujo
-que declara listo el mapa.
+auxiliar y carga local. `stages` registra la geometría inicial, el mensaje
+que confirma la primera ventana detallada, los primeros modelos, los
+primeros nombres y los primeros POI. Estos hitos son de recepción en el
+PC. `firstMapMs` marca el primer dibujo que declara listo el mapa.
 
 #### Resultado del lote comparativo
 
@@ -7787,3 +7787,55 @@ píxel a píxel al terminar ambas cargas. Pasaron 987 pruebas mediante
 `node --test --test-concurrency=1 emulator/split/*.test.js`, y la
 comprobación de sintaxis y carga con Node 8.16.2. Quedan la presentación
 física de las dos entregas y el tiempo del primer dibujo en el i4.
+
+### Primera entrega de calles y edificios
+
+La vista inicial de `navigation-bmw-map.js` pide el mapa base antes
+de activar `hasDrawnMap`. En el siguiente encuadre se habilitan el
+detalle, los nombres, los puntos de interés y la primera selección de
+edificios a la escala que corresponde. En `2b49061`, `createSource`
+esperaba las mallas de edificios antes de devolver esa segunda
+geometría. Solo después se podían leer los nombres y los POI.
+
+La sonda en PC retuvo la respuesta `bodies` del lector unos 850 ms sin
+cambiar sus datos. En el trabajador de producción, con BMW E19 y Node
+8.16.2, la referencia dibujó el mapa base antes de esa consulta. La
+respuesta de detalle, los nombres y los pines llegaron después de
+liberar `bodies`. Con la corrección, la geometría detallada y sus dos
+lecturas opcionales llegaron mientras los edificios seguían pendientes.
+Las mallas llegaron después, para la misma cámara y producto BMW.
+
+El cambio se aplica a la primera selección de modelos del mapa
+principal. El cliente solicita primero el detalle y utiliza después el
+canal de actualización de edificios. Una lectura incompleta deja las
+calles y los modelos válidos ya dibujados y reintenta la selección de
+edificios con un intervalo acotado. Una respuesta de otra ventana se
+rechaza antes de decodificar su malla o al recibir el paquete si el
+encuadre ya cambió. La carga combinada sigue disponible para clientes
+anteriores. El fundido y el orden de composición de los edificios
+son los mismos.
+
+En cuatro pasadas por variante, intercaladas y con la misma cartografía
+y lector en Mestalla, se midió el lapso desde el primer dibujo del
+mapa base hasta que se recibió cada paquete. Las cifras son medianas
+del PC con la caché del sistema caliente.
+
+| Entrega | Referencia | Candidato |
+| --- | ---: | ---: |
+| Primera respuesta de detalle | 292 ms | 130 ms |
+| Nombres de lugares y calles | 652 ms | 508 ms |
+| Puntos de interés | 494 ms | 324 ms |
+| Selección inicial de edificios | 292 ms | 640 ms |
+
+La espera del mapa de detalle baja a cambio de que los primeros
+edificios lleguen después. El tiempo previo al mapa base varió entre
+pasadas. Queda por comprobar en la unidad el tiempo entre abrir la
+pantalla y presentar ese mapa.
+
+Al terminar de cargar, las tres capturas de 1.042 × 468 coincidieron
+píxel a píxel. Las escenas fueron Turia y Mestalla de día en 2D y
+Mestalla de noche con perspectiva. Las pruebas de secuencia cubren
+giro durante la lectura, fallo transitorio, confirmación de las mallas
+en caché y reintento de edificios sin renovar calles.
+Pasaron las 988 pruebas del emulador y la comprobación de sintaxis y
+carga de los cuatro módulos instalados con Node 8.16.2.

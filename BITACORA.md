@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · llegada de calles y edificios
+
+- La primera entrega de detalle separa carreteras y edificios. Con la lectura de edificios retenida, el mapa principal recibe el detalle y muestra nombres y pines. Los edificios se incorporan con el fundido existente. En el replay de Mestalla, la mediana desde el dibujo del mapa base hasta la respuesta de detalle pasó de 292 a 130 ms en PC. La primera selección de edificios llegó más tarde y las capturas finales coincidieron. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#primera-entrega-de-calles-y-edificios).
+
 ## Mapa principal · llegada de nombres y puntos de interés
 
 - El mapa puede mostrar calles con nombre aunque la lectura de POI siga pendiente. Si los pines llegan primero, aparecen y su selección se ajusta al encuadre sin esperar a los nombres. Cada respuesta se comprueba contra la ventana y el producto BMW de origen. Se verificaron ambos órdenes usando el auxiliar real con Node 8.16.2 y cartografía BMW en el PC. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#entrega-independiente-de-nombres-y-puntos).

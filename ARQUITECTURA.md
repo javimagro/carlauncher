@@ -31,6 +31,13 @@ El mapa usa ese nivel y sus colisiones para colocar los rótulos de
 barrio. `map-names` conserva su protocolo anterior y el trabajador lo
 admite con lectores que aún carezcan del comando ampliado. [Cotejo y escala](MAP_RENDERING_QUALITY_TRACKER.md#nombres-de-barrios-y-zonas-locales).
 
+La primera lectura detallada del mapa principal entrega las vías y el
+terreno sin esperar a la selección inicial de edificios. Los edificios
+se solicitan por el canal de actualización de modelos de la ventana
+vigente y conservan el fundido. Un fallo de esos datos solo reintenta
+los modelos. Las respuestas obsoletas de la lectura de edificios se
+descartan antes de decodificar. [Prueba del detalle y edificios](MAP_RENDERING_QUALITY_TRACKER.md#primera-entrega-de-calles-y-edificios).
+
 ## POI del mapa principal
 
 La vista conserva las zonas táctiles de los pines del último cuadro

@@ -64,7 +64,7 @@ async function capture(scene) {
     const recorder = new Recorder(width, height);
     const start = performance.now();
     let lastResponse = start, replies = 0, poiReplies = 0, receivedRoads = 0, receivedMeshes = 0, firstMap, tiles;
-    const stages = {};
+    const stages = {}, detailRequests = new Set();
     const observe = (name, value) => {
         if (value && stages[name] === undefined) stages[name] = +(lastResponse - start).toFixed(1);
     };
@@ -72,12 +72,20 @@ async function capture(scene) {
         tiles = createBmwMap(onChange, () => {
             const child = fork(path.join(runtime, 'cockpit-nds-worker.js'), [path.resolve(catalog), path.resolve(binary)],
                 { execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+            const send = child.send;
+            child.send = function(message, ...args) {
+                if (message.names && !message.terrainOnly) detailRequests.add(message.seq);
+                return send.call(this, message, ...args);
+            };
             child.on('message', message => {
                 lastResponse = performance.now();
                 replies++;
                 if (message.poiData === true) poiReplies++;
-                observe('firstGeometryMs', !message.terrainOnly && message.tiles &&
-                    message.tiles.some(([, roads, meshes]) => roads.length || meshes.length));
+                const geometry = !message.terrainOnly && message.tiles && message.tiles.some(([, roads, meshes]) =>
+                    roads.length || meshes.length);
+                observe('firstGeometryMs', geometry);
+                observe('firstDetailReplyMs', !message.terrainOnly && Array.isArray(message.tiles) && detailRequests.has(message.seq));
+                observe('firstModelsMs', message.models && message.models.length);
                 observe('firstPlaceNamesMs', message.mapNames && message.mapNames.length);
                 observe('firstStreetNamesMs', message.roadNames && message.roadNames.length);
                 observe('firstPoisMs', message.localPois && message.localPois.length);

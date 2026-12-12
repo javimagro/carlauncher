@@ -390,11 +390,12 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         }
         return Object.assign(status, modelSelection, relief);
     }
-    read.models = async (keys, version, camera) => {
+    read.models = async (keys, version, camera, current = () => true) => {
         const owner = catalog;
-        if (!owner || owner.version !== version) return;
-        const selection = await readModels(keys, memberRequests(ancestors(keys), owner.rows).files.keys(), version, camera);
-        if (owner === catalog) return selection;
+        if (!owner || owner.version !== version || !current()) return;
+        const fresh = () => owner === catalog && current();
+        const selection = await readModels(keys, memberRequests(ancestors(keys), owner.rows).files.keys(), version, camera, fresh);
+        if (fresh()) return selection;
     };
     read.routing = (keys, version, visibleKeys) =>
         catalog && catalog.version === version ? readRouting(keys, now(), visibleKeys) : Promise.resolve();

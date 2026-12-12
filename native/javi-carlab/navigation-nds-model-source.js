@@ -75,9 +75,10 @@ function createModelSource(run) {
     const bodies = new Map();
     let catalogVersion;
 
-    async function modelFiles(directory) {
+    async function modelFiles(directory, fresh) {
         if (!directoryFiles.has(directory)) {
             const names = await new Promise(resolve => fs.readdir(directory, (error, files) => resolve(error ? [] : files)));
+            if (!fresh()) return [];
             // MCE carries city models. LME carries individual landmark models.
             const files = names.filter(name => /^(?:MC|LM)E[0-9A-Z]{5}\.NDS$/.test(name))
                 .sort((a, b) => b.localeCompare(a)).slice(0, 2).map(name => path.join(directory, name));
@@ -87,10 +88,12 @@ function createModelSource(run) {
         return directoryFiles.get(directory);
     }
 
-    async function leaves(file, read) {
+    async function leaves(file, read, fresh) {
         const cached = trees.get(file);
         if (cached) return cached;
-        const records = readRecords(await read(['trees', file]));
+        const bytes = await read(['trees', file]);
+        if (!fresh()) return [];
+        const records = readRecords(bytes);
         const entries = [];
         for (const blob of records.values()) {
             try { entries.push(...decodeSpatialTree(blob).slice(0, 4096 - entries.length)); }
@@ -102,25 +105,29 @@ function createModelSource(run) {
         return entries;
     }
 
-    async function loadBodies(file, refs, read) {
+    async function loadBodies(file, refs, read, fresh) {
         const ids = Array.from(new Set(refs.map(ref => ref.body)));
         const missing = ids.filter(id => !bodies.has(file + ':' + id));
         if (!missing.length) return;
         // Keep compressed bodies. Decode each body only once per viewport.
-        const records = readRecords(await read(['bodies', file].concat(missing.map(String))));
+        const bytes = await read(['bodies', file].concat(missing.map(String)));
+        if (!fresh()) return;
+        const records = readRecords(bytes);
         for (const [id, blob] of records) {
             if (bodies.size >= 10) bodies.delete(bodies.keys().next().value);
             bodies.set(file + ':' + id, blob);
         }
     }
 
-    return async function readModels(keys, members, version, camera) {
+    return async function readModels(keys, members, version, camera, current = () => true) {
+        if (!current()) return;
         if (version !== catalogVersion) {
             catalogVersion = version;
             directoryFiles.clear();
             trees.clear();
             bodies.clear();
         }
+        const fresh = () => version === catalogVersion && current();
         const deadline = Date.now() + 1500;
         function read(args) {
             const timeLeft = deadline - Date.now();
@@ -132,14 +139,19 @@ function createModelSource(run) {
         const models = [], selectedIds = [];
         let faceBudget = 4400, vertexBudget = 7200, modelsLimited = false, modelsIncomplete = false;
         for (const dir of directories) {
-            for (const file of await modelFiles(dir)) {
+            const files = await modelFiles(dir, fresh);
+            if (!fresh()) return;
+            for (const file of files) {
                 try {
-                    const selected = modelLeaves(await leaves(file, read), windows, view);
+                    const entries = await leaves(file, read, fresh);
+                    if (!fresh()) return;
+                    const selected = modelLeaves(entries, windows, view);
                     if (!selected.length) continue;
                     const references = selected.reduce((all, leaf) => all.concat(leaf.references), []);
                     if (references.length > 8) modelsLimited = true;
                     const refs = references.slice(0, 8);
-                    await loadBodies(file, refs, read);
+                    await loadBodies(file, refs, read, fresh);
+                    if (!fresh()) return;
                     const decoded = new Map(), used = new Set();
                     for (const leaf of selected) {
                         for (const ref of leaf.references) {
@@ -168,7 +180,10 @@ function createModelSource(run) {
                             }
                         }
                     }
-                } catch (_) { modelsIncomplete = true; }
+                } catch (_) {
+                    if (!fresh()) return;
+                    modelsIncomplete = true;
+                }
             }
         }
         return { models, modelsLimited, modelsIncomplete, modelSignature: selectedIds.sort().join('|') };

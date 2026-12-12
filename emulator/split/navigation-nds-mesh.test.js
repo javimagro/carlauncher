@@ -102,6 +102,26 @@ test('visible BMW model bodies take priority over prefetched models when the que
     assert.equal(modelsLimited, true);
     assert.equal(requested[0], 9);
     assert.ok(models.some(model => model.points[0][0] === origin[0]), 'the visible model is included without enlarging the budget');
+
+    let notified, resume, current = true, bodyReads = 0;
+    const began = new Promise(resolve => { notified = resolve; });
+    const retained = new Promise(resolve => { resume = resolve; });
+    const guarded = createModelSource(async args => {
+        if (args[0] === 'bodies' && ++bodyReads === 1) {
+            notified();
+            await retained;
+        }
+        return run(args);
+    });
+    const request = () => guarded([tileId(13, x, y)], [path.join(dir, 'NHE19EI9.NDS')], 'test', camera, () => current);
+    const stale = request();
+    await began;
+    current = false;
+    resume();
+    assert.equal(await stale, undefined, 'a stale viewport discards the body packet before reading it');
+    current = true;
+    assert.deepEqual((await request()).models, models);
+    assert.equal(bodyReads, 2, 'the fresh viewport reads its body rather than using a discarded packet');
 });
 
 test('map draws shaded elevated faces at their geographic position', () => {
