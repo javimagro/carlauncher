@@ -7,6 +7,7 @@ const net = require('node:net');
 const path = require('node:path');
 const home = process.argv.includes('--drivehub');
 const live = process.argv.includes('--live');
+const muted = process.argv.includes('--mute');
 if (home && process.argv.includes('--tall')) process.env.JAVI_DRIVEHUB_TALL = '1';
 const [requestedPort, kitPath, storePath] = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
 const { width, height } = home ? require('../../native/javi-carlab/drivehub-state') : require('../launcher-view');
@@ -33,7 +34,7 @@ const renderer = {
 const names = new Map([['javi_carlauncher_preview', 'launcher'], ['javi_panel_radio_demo', 'panel']]);
 const layers = new Map();
 const viewers = new Set();
-const tdtAudio = home && live && require('./tdt-browser-audio').listeners();
+const tdtAudio = home && live && !muted && require('./tdt-browser-audio').listeners();
 let homeSession;
 let gesture;
 let knob = 0;
@@ -192,7 +193,7 @@ const web = http.createServer(async (req, res) => {
                 touch(input.phase, input.x, input.y);
             } else if (home && input.back === true && homeSession?.connected) {
                 homeSession.send('back');
-            } else if ([-1, 0, 1].includes(input.turn) && typeof input.press === 'boolean'
+            } else if ([-1, 0, 1].includes(input.turn) && (typeof input.press === 'boolean' || home && input.press === 2)
                 && [undefined, 0, 1, 2, 4, 5, 7, 8, 10, 11].includes(input.tilt)) {
                 wheel(input.turn, input.press, input.tilt || 0);
             } else {
@@ -230,7 +231,8 @@ web.listen(port, '127.0.0.1', () => {
     daemon.listen(pipe, () => {
         if (home) {
             const launcher = homeSession = fork(path.join(__dirname, 'drivehub.js'), [
-                pipe, store, live ? 'live' : 'fixture', process.argv.includes('--telemetry') ? 'telemetry' : ''
+                pipe, store, live ? 'live' : 'fixture', process.argv.includes('--telemetry') ? 'telemetry' : '',
+                muted ? 'muted' : ''
             ], tdtAudio ? { serialization: 'advanced' } : {});
             if (tdtAudio) launcher.on('message', message => tdtAudio.publish(message));
             launcher.on('exit', (code) => process.exit(code || 1));

@@ -116,11 +116,16 @@ function createNavigationUI(options, invalidate) {
         if (card.request && options.navigationCommand)
             options.navigationCommand({ action: 'release-point-detail', request: card.request });
     }
+    function recenterMap() {
+        if (!state.follow && state.camera && state.mapLocation) centerMotion = { from: world(state.camera, 0) };
+        state.follow = true;
+    }
     function closeLocalPoint() {
         releasePoint();
         const previous = state.stack.pop();
         if (previous) Object.assign(state, previous);
         else state.panel = 'none';
+        if (state.panel === 'none') recenterMap();
         syncCamera(true);
     }
     function showPoint(id) {
@@ -478,6 +483,7 @@ function createNavigationUI(options, invalidate) {
             })) return;
         }
         if (id === 'point-card') return;
+        const previousPanel = state.panel;
         if (id === 'point-back' || id === 'point-close' || id === 'back' && state.pointCard) {
             const card = state.pointCard;
             if (!card) return;
@@ -619,8 +625,7 @@ function createNavigationUI(options, invalidate) {
         else if (id === 'center') {
             presentRequest = 0;
             state.panel = 'none'; state.stack = []; state.keyboard = false;
-            if (!state.follow && state.camera && state.mapLocation) centerMotion = { from: world(state.camera, 0) };
-            state.follow = true;
+            recenterMap();
             autoScale = true;
         }
         else if (id === 'orientation') {
@@ -645,6 +650,7 @@ function createNavigationUI(options, invalidate) {
             ['erase', 'clear', 'cursor-left', 'cursor-right', 'numbers', 'arrival-up', 'arrival-down', 'zoom-in', 'zoom-out', 'orientation', 'theme', 'save-destination'].includes(id);
         state.focus = keepFocus ? id : id === 'back' ? state.focus :
             ['search', 'add-stop-search'].includes(id) && state.panel === 'suggestions' ? 'query' : -1;
+        if (previousPanel !== 'none' && state.panel === 'none' && (id === 'back' || id === 'close')) recenterMap();
         syncCamera();
         invalidate();
     }

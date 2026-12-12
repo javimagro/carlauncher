@@ -5,13 +5,13 @@ const { Recorder, play } = require('../emulator/split/software-renderer');
 const { Canvas } = require('../native/javi-carlab/vendor/kit_canvas');
 const { drawHome } = require('../native/javi-carlab/drivehub-view');
 const { loadArtwork, parseWeather } = require('../native/javi-carlab/drivehub-data');
-const { createDriveHub, cards, viewport, weatherForecast, width, height } = require('../native/javi-carlab/drivehub-state');
+const { createDriveHub, cards, viewport, weatherForecastTab, weatherForecast, width, height } = require('../native/javi-carlab/drivehub-state');
 const out = path.resolve(height === 572 ? 'dist/weather-scroll-preview-tall' : 'dist/weather-scroll-preview'); fs.mkdirSync(out, { recursive: true });
 const days = Array.from({ length: 7 }, (_, i) => '2026-11-' + (13 + i));
 const hours = days.flatMap(day => Array.from({ length: 24 }, (_, i) => day + 'T' + String(i).padStart(2, '0') + ':00'));
 const forecast = parseWeather({ current: { time: hours[13], temperature_2m: 18, apparent_temperature: 17, weather_code: 2, is_day: 1,
     precipitation: .2, wind_speed_10m: 12, wind_direction_10m: 225 },
-    hourly: { time: hours, temperature_2m: hours.map((_, i) => i % 4 + 16),
+    hourly: { time: hours, temperature_2m: hours.map((_, i) => [17, 18, 18, 18][i % 4]),
         weather_code: hours.map((_, i) => [3, 0, 3, 63][i % 4]), is_day: hours.map((_, i) => Number(i % 24 >= 8 && i % 24 <= 17)),
         precipitation: hours.map((_, i) => i % 24 > 14 && i % 24 < 20 ? .8 : .1),
         precipitation_probability: hours.map((_, i) => [10, 5, 60, 90][i % 4]) },
@@ -48,7 +48,8 @@ for (const status of ['location', 'loading', 'night', 'offline', 'rain']) {
 capture('stale', 'extremos');
 
 const left = viewport.x + cards[2].x - panel.position();
-const x = left + weatherForecast.x + 45, y = viewport.y + weatherForecast.y + 45;
+const x = left + weatherForecastTab.x + weatherForecastTab.w / 2;
+const y = viewport.y + weatherForecastTab.y + weatherForecastTab.h / 2;
 function tapForecast() {
     panel.touch('down', x, y);
     panel.touch('up', x, y);
@@ -69,4 +70,5 @@ verifyOutsideRow(daily);
 tapForecast();
 now += 300;
 assert.deepEqual(capture('ready', 'horas-restauradas'), initial);
+capture('ready', 'foco-mando', { ...panel.state, weatherForecastFocused: true });
 console.log('Capturas de Tiempo con horas, deslizamiento, días y regreso. Se verifican el mapa, el resumen y las horas solares.');

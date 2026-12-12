@@ -81,12 +81,16 @@ function parseWeather(data, name) {
             Number.isFinite(hourly.is_day[hour + 1 + i])) ||
         !forecastDays.every((entry, i) => entry.label && Number.isFinite(entry.high) && Number.isFinite(entry.low) &&
             Number.isFinite(daily.weather_code[i]))) throw new Error('Pronóstico incompleto');
-    const hourlyRain = {};
+    const hourlyRain = {}, dailyProbability = {};
     hourly.time.forEach((value, i) => {
         const date = value.slice(0, 10);
         if (!hourlyRain[date]) hourlyRain[date] = [];
         hourlyRain[date].push({ label: time(value).slice(0, 2), mm: hourly.precipitation[i] });
+        const probability = hourly.precipitation_probability[i];
+        if (Number.isFinite(probability) && probability >= 0 && probability <= 100)
+            dailyProbability[date] = Math.max(dailyProbability[date] || 0, probability);
     });
+    forecastDays.forEach((entry, i) => { entry.probability = dailyProbability[daily.time[i]]; });
     return {
         cockpitIcon: weatherIcon(current.weather_code, current.is_day),
         name, temp: current.temperature_2m, feels: current.apparent_temperature, rain: current.precipitation,

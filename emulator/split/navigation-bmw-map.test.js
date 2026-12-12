@@ -1314,10 +1314,12 @@ test('the current street pill sits below the vehicle and fits the street name', 
     cv.text = (label, ...args) => { if (label === active.currentRoad) street = args; return text(label, ...args); };
     cv.roundRect = (...args) => { cards.push(args); return rr(...args); };
     drawNavigation(cv, active, { location }, 1, 1000, ui);
-    assert.equal(street[0], carX);
+    assert(street[0] >= carX);
     assert(street[1] > carY);
     const expectedWidth = Math.ceil(cv.textWidth(active.currentRoad, street[2], street[4])) + 26;
-    assert(cards.some(([x, y, w, h]) => x + w / 2 === carX && y > carY && w === expectedWidth && h === 33));
+    const eta = require('../../native/javi-carlab/navigation-layout').eta();
+    assert(cards.some(([x, y, w, h]) => x + w / 2 === street[0] && y > carY && w === expectedWidth && h === 33 &&
+        (y + h <= eta.y || x >= eta.x + eta.w)));
 });
 
 test('a long street name stays visible under the car beside the floating traffic bubble in 2D', t => {
@@ -1334,9 +1336,13 @@ test('a long street name stays visible under the car beside the floating traffic
     let street;
     cv.text = (label, ...args) => { if (label.startsWith('Avenida de la Constitución')) street = args; return text(label, ...args); };
     drawNavigation(cv, active, { location }, 1, 1000, ui);
-    const badge = require('../../native/javi-carlab/navigation-layout').etaTraffic();
-    assert.equal(street[0], carX);
-    assert(street[1] - 23 > badge.y + badge.h + 12);
+    const layout = require('../../native/javi-carlab/navigation-layout');
+    const badge = layout.etaTrafficBounds(), eta = layout.eta();
+    const labelWidth = Math.ceil(cv.textWidth(active.currentRoad, street[2], street[4])) + 26;
+    assert(street[0] >= carX);
+    if (street[1] - 23 < eta.y + eta.h && street[1] + 10 > eta.y)
+        assert(street[0] - labelWidth / 2 >= eta.x + eta.w);
+    assert(street[1] - 23 >= badge.y + badge.h || street[0] - labelWidth / 2 >= badge.x + badge.w);
 });
 
 test('BMW traffic stays on ETA while the radar reserves its own space for drawing and touch', t => {

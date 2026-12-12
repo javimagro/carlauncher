@@ -21,7 +21,9 @@ function playStream(config, report, launch, output) {
     const show = (next) => {
         if (next !== status) { status = next; report(next); }
     };
-    const audio = output(pcm, (event) => {
+    // The local emulator can verify the decoder without opening an audio device.
+    if (config.audio.monitorOnly) pcm.resume();
+    const audio = !config.audio.monitorOnly && output(pcm, (event) => {
         if (/^audio-focus-(lost|read|error)$/.test(event)) {
             show('interrupted'); close();
         } else if (/^audio-(unavailable|open|alsa|format|write|pipe|stall|timeout)$/.test(event)) {
@@ -46,7 +48,7 @@ function playStream(config, report, launch, output) {
         if (closing) return closing;
         stopped = true;
         clearTimeout(retry);
-        closing = Promise.all([stopDecoder(), audio.close()]);
+        closing = Promise.all([stopDecoder(), audio && audio.close()]);
         return closing;
     }
     function attempt() {
@@ -72,12 +74,12 @@ function playStream(config, report, launch, output) {
             clearTimeout(watchdog);
             watchdog = setTimeout(failed, ms);
         }
-        let submitted = audio.stats().submittedBytes;
+        let submitted = audio ? audio.stats().submittedBytes : 0;
         let lastProgress = Date.now();
         peer.stdout.pipe(pcm, { end: false });
-        peer.stdout.on('data', () => {
+        peer.stdout.on('data', (chunk) => {
             if (decoder !== peer) return;
-            const bytes = audio.stats().submittedBytes;
+            const bytes = audio ? audio.stats().submittedBytes : submitted + chunk.length;
             if (bytes > submitted) {
                 submitted = bytes;
                 lastProgress = Date.now();

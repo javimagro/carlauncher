@@ -2,7 +2,7 @@
 
 const { map } = require('./drivehub-state');
 const { poiGroups } = require('./map-style');
-const searchWidth = 420;
+const searchWidth = 420, quickSearchWidth = 378;
 const searchHeight = 52, destinationsTop = 58, destinationRow = 57, destinationsPadding = 10, maneuverHeight = 88;
 const toolbarLeft = map.x + 12, toolbarTop = map.y + 8, toolbarInset = 5.1;
 // Carlinkit panel proportions, adapted to the 1038 x 468 logical map surface.
@@ -65,12 +65,13 @@ function keyboardBounds() {
     return { x, y: map.y + map.h - h - 12, w: map.x + map.w - x - 12, h };
 }
 function eta() {
-    const h = 150;
-    return { x: toolbarLeft + toolbarInset, y: map.y + map.h - 16 - h, w: 334, h };
+    const h = 62;
+    return { x: toolbarLeft + toolbarInset, y: map.y + map.h - 16 - h, w: 510, h };
 }
 function etaTraffic() {
     const card = eta();
-    return { x: card.x + card.w - 94, y: card.y - 46, w: 158, h: 81 };
+    const h = 81;
+    return { x: map.x + 78, y: card.y - h - 16, w: 158, h };
 }
 function etaTrafficBounds() {
     const badge = etaTraffic();
@@ -83,19 +84,14 @@ function recenter(state, nav) {
     const x = guiding && state.follow && nav.currentRoad ? right - 140 : (left + right) / 2 - 70;
     return { x, y: map.y + map.h - 62, w: 140, h: 44 };
 }
-function toolbar(guiding) {
-    const buttons = 6, room = eta().y - toolbarTop - 8;
-    const compact = guiding && buttons * 62 - 2 > room;
-    const step = compact ? Math.min(55, Math.floor(room / buttons)) : 62;
-    const align = compact ? 3 : 0;
-    return { x: toolbarLeft + align, y: toolbarTop, size: step - (compact ? 1 : 2),
-        step, inset: toolbarInset - align };
+function toolbar() {
+    return { x: toolbarLeft, y: toolbarTop, size: 60, step: 62, inset: toolbarInset };
 }
 function upperStack(state, nav) {
     const { x, y } = panel(state), count = nav.state !== 'active' ? (state.quickDestinations || []).length : 0;
-    const h = nav.state === 'active' && nav.instruction ? maneuverHeight :
-        count ? destinationsTop + count * destinationRow + destinationsPadding : searchHeight;
-    return { x, y, w: searchWidth, h };
+    const maneuver = nav.state === 'active' && nav.instruction;
+    const h = maneuver ? maneuverHeight : count ? destinationsTop + count * destinationRow + destinationsPadding : searchHeight;
+    return { x, y, w: maneuver ? searchWidth : quickSearchWidth, h };
 }
 function mapOverlays(state, nav = state.nav || {}) {
     const overlays = [];

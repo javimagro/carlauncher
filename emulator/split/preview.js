@@ -7,6 +7,7 @@ const layers = new Map();
 let sending = Promise.resolve();
 let pointer;
 let pressed = false;
+let hold;
 
 const reopen = document.getElementById('reopen');
 if (home) {
@@ -98,7 +99,11 @@ stage.addEventListener('keydown', (event) => {
         event.preventDefault();
         if (pressed) return;
         pressed = true;
-        send({ turn: 0, press: true });
+        send({ turn: 0, press: pressed });
+        if (home) hold = setTimeout(() => {
+            pressed = 2;
+            send({ turn: 0, press: pressed });
+        }, 650);
     } else if (home && Object.hasOwn(tilts, event.key)) {
         event.preventDefault();
         if (event.repeat) return;
@@ -111,6 +116,7 @@ stage.addEventListener('keydown', (event) => {
 });
 function release() {
     if (!pressed) return;
+    clearTimeout(hold);
     pressed = false;
     send({ turn: 0, press: false });
 }

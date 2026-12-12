@@ -8,7 +8,7 @@ const { EventEmitter } = require('node:events');
 const test = require('node:test');
 const { forecast, locality } = require('./weather-fixture');
 const { createDriveHub, width, height, cards, map, home, preconditioningButton, energyBar, viewport, dailyChart,
-    weatherForecast, forecastPosition } = require('../../native/javi-carlab/drivehub-state');
+    weatherForecast, weatherForecastTab, forecastPosition } = require('../../native/javi-carlab/drivehub-state');
 const { previewChannels, visibleChannels } = require('../../native/javi-carlab/tdtworld-data');
 const { createTdt } = require('../../native/javi-carlab/tdtworld');
 const { fitArea } = require('../../native/javi-carlab/layout');
@@ -98,8 +98,7 @@ test('FrontCCU wraps its counter and treats long press and repeated tilt as one 
     wheel(1);
     assert.equal(settle(), cards[1].x);
     wheel(1, 1);
-    assert.equal(drive.state.weatherPage, 'rain');
-    wheel(1, 2);
+    wheel(1, 0);
     assert.equal(drive.state.weatherPage, 'rain');
     wheel(1, 0, 7);
     wheel(1, 0, 8);
@@ -159,58 +158,35 @@ test('the notification centers each line across the full toast', () => {
     }
 });
 
-test('tapping only the visible forecast slides the days in from above and returns to the hours', () => {
+test('the forecast tab switches by touch and can be focused and pressed without changing the rain gesture', () => {
     let now = 0;
     const drive = createDriveHub(() => {}, () => now);
     drive.selectCard(2);
     now = 300;
-    const scroll = drive.position();
-    const weatherX = viewport.x + cards[2].x - scroll;
-    const x = weatherX + weatherForecast.x + 40, y = viewport.y + weatherForecast.y + 44;
+    const scroll = drive.position(), weatherX = viewport.x + cards[2].x - scroll;
+    const x = weatherX + weatherForecastTab.x + weatherForecastTab.w / 2;
+    const y = viewport.y + weatherForecastTab.y + weatherForecastTab.h / 2;
     const tap = (at, available = true) => {
         drive.touch('down', at, y, available);
         drive.touch('up', at, y, available);
     };
     const displayed = parseWeather(JSON.parse(forecast()), 'Madrid');
-    let columnText, solar;
     const rows = () => {
-        columnText = [];
-        solar = new Map();
         const cv = new Recorder(width, height), labels = {};
         const text = cv.text.bind(cv);
         cv.text = (value, x, y, ...style) => {
-            if (value === 'Próximas horas' || value === 'Próximos días') labels[value] = y;
-            if (displayed.hours.some(hour => hour.time === value) || /° · \d+%$/.test(value))
-                columnText.push({ x, align: style[2].align });
-            if (['Salida del sol', displayed.sunrise, 'Puesta de sol', displayed.sunset].includes(value))
-                solar.set(value, { x, y, size: style[0], opts: style[2] });
+            if (value === displayed.hours[0].time || value === 'Hoy') labels[value] = y;
             return text(value, x, y, ...style);
         };
         drawHome(cv, drive.state, scroll, { weather: displayed, weatherStatus: 'ready', energy: [] }, () => null, now);
         return labels;
     };
-
-    const top = viewport.y + weatherForecast.y + 25;
-    assert.deepEqual(rows(), { 'Próximas horas': top });
-    assert.equal(columnText.length, 6);
-    for (let index = 0; index < columnText.length; index += 2)
-        assert.deepEqual(columnText[index], { x: columnText[index + 1].x, align: 'center' });
-    assert.equal(weatherX + cards[2].w - columnText.at(-1).x, 74);
-    for (const [title, hour] of [['Salida del sol', displayed.sunrise], ['Puesta de sol', displayed.sunset]]) {
-        const label = solar.get(title), time = solar.get(hour);
-        assert.equal(time.x, label.x);
-        assert.equal(time.opts.align, 'center');
-        assert.equal(label.opts.align, 'center');
-        assert(time.y > label.y);
-    }
-    const sunset = solar.get('Puesta de sol');
-    const rightEdge = sunset.x + Math.max(...['Puesta de sol', displayed.sunset].map(value => {
-        const { size, opts } = solar.get(value);
-        return new Recorder(width, height).textWidth(value, size, opts);
-    })) / 2;
-    assert.equal(weatherX + cards[2].w - rightEdge, 16);
-    tap(weatherX + 8);
+    const hours = displayed.hours[0].time, top = viewport.y + weatherForecast.y;
+    assert.deepEqual(rows(), { [hours]: top + 23 });
+    tap(weatherX + 80);
     tap(x, false);
+    drive.touch('down', x, y);
+    drive.touch('cancel', x, y);
     assert.equal(drive.state.weatherForecastDays, false);
 
     tap(x);
@@ -218,25 +194,33 @@ test('tapping only the visible forecast slides the days in from above and return
     assert.equal(forecastPosition(drive.state, now), 0);
     now += 60;
     const during = rows();
-    assert.ok(during['Próximos días'] < top);
-    assert.ok(during['Próximas horas'] > top);
-    assert.equal(during['Próximas horas'] - during['Próximos días'], weatherForecast.h);
+    assert(during.Hoy < top && during[hours] > top + 23);
     now += 300;
     assert.equal(drive.animating(), true, 'the final frame is scheduled');
     assert.equal(drive.animating(), false);
-    assert.deepEqual(rows(), { 'Próximos días': top });
+    assert.deepEqual(rows(), { Hoy: top + 42 });
 
     tap(x);
     now += 60;
     const returning = forecastPosition(drive.state, now);
-    assert.ok(returning > 0 && returning < 1);
+    assert(returning > 0 && returning < 1);
     tap(x);
     assert.equal(forecastPosition(drive.state, now), returning, 'a repeated touch reverses from the current position');
     now += 300;
-    assert.deepEqual(rows(), { 'Próximos días': top });
-    tap(x);
+    assert.deepEqual(rows(), { Hoy: top + 42 });
+
+    const wheel = (press, tilt = 0) => drive.controller({ knob: 100, press, tilt });
+    wheel(0); wheel(1); wheel(2); wheel(0);
+    assert.equal(drive.state.weatherForecastFocused, true);
+    assert.equal(drive.state.weatherPage, 'summary');
+    wheel(1); wheel(0);
     now += 300;
-    assert.deepEqual(rows(), { 'Próximas horas': top });
+    assert.deepEqual(rows(), { [hours]: top + 23 });
+    drive.back();
+    assert.equal(drive.state.weatherForecastFocused, false);
+    wheel(1); wheel(0);
+    assert.equal(drive.state.weatherPage, 'rain');
+    wheel(0, 7);
     assert.equal(drive.state.weatherPage, 'summary');
 });
 
@@ -266,6 +250,7 @@ test('Open-Meteo groups hourly precipitation by its local calendar day', () => {
     assert.equal(weather.cockpitIcon, 'clear_night');
     assert.deepEqual(weather.hours.map(hour => hour.icon), ['partly_cloudy_night', 'rain', 'rain']);
     assert.deepEqual(weather.days.map(day => day.icon), ['rain', 'partly_cloudy_day', 'clear_day']);
+    assert.deepEqual(weather.days.map(day => day.probability), [60, 98, undefined]);
     assert.deepEqual(weather.dailyRain.map(day => day.hours.map(hour => hour.mm)), [[0, 0.8], [1, 1.1], []]);
 });
 

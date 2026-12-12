@@ -164,81 +164,91 @@ test('cached weather labels its status in the header without overlapping the tow
     assert.ok(labels.some(label => label.value === 'El tiempo no está disponible'));
 });
 
-test('weather separates the current readings and centres the forecast above the solar times', () => {
+test('weather uses one scale per chart and fits readings around the forecast tab', () => {
     const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
     const { drawHome } = require('../../native/javi-carlab/drivehub-view');
-    const { width, height, cards } = require('../../native/javi-carlab/drivehub-state');
-    const cv = new Recorder(width, height), images = [], labels = [];
-    const artwork = { imageId: 1, w: 64, h: 64 };
-    const image = cv.image.bind(cv), text = cv.text.bind(cv);
-    cv.image = (img, x, y, w, h, ...rest) => {
-        if (img === artwork) images.push({ x, y, w, h });
-        return image(img, x, y, w, h, ...rest);
-    };
+    const { width, height, cards, viewport, weatherForecastTab } = require('../../native/javi-carlab/drivehub-state');
+    const cv = new Recorder(width, height), labels = [], points = [], bars = [];
+    const text = cv.text.bind(cv), circle = cv.circle.bind(cv), roundRect = cv.roundRect.bind(cv);
     cv.text = (label, x, y, size, ink, opts) => {
         labels.push({ label, x, y, size, align: opts && opts.align });
         return text(label, x, y, size, ink, opts);
     };
+    cv.circle = (x, y, r, color) => {
+        if (r === 4 && color === '#36d5ca') points.push({ x, y });
+        return circle(x, y, r, color);
+    };
+    cv.roundRect = (x, y, w, h, radius, color) => {
+        if (h === 8 && color === '#36d5ca') bars.push({ x, y, w });
+        return roundRect(x, y, w, h, radius, color);
+    };
     const weather = { ...parseWeather(JSON.parse(forecast()), 'San Sebastián de los Reyes'),
         temp: -7, feels: -12, high: 6, low: -10, wind: 138, direction: 359, rain: 31.7, probability: 100 };
+    weather.hours.forEach((hour, i) => { hour.temp = [12, 12, 11][i]; });
+    weather.days = [
+        { low: 11, high: 13, probability: 100 },
+        { low: 8, high: 14, probability: 65 },
+        { low: 7, high: 16, probability: 20 }
+    ];
     const draw = daily => {
-        labels.length = 0; images.length = 0; cv.reset();
+        labels.length = 0; cv.reset();
         drawHome(cv, { selected: 2, weatherPage: 'summary', weatherForecastDays: daily }, cards[1].x,
-            { weather, weatherStatus: 'stale', energy: [] },
-            name => name.startsWith('cockpit-weather:') ? artwork : null, 0);
+            { weather, weatherStatus: 'stale', energy: [] }, () => null, 0);
     };
+    const find = value => labels.find(line => line.label === value);
     draw(false);
-    const main = images.find(img => img.w === 104);
-    assert(main);
-    const feels = labels.find(line => line.label === 'Sensación -12°');
-    const extremes = labels.find(line => line.label === 'Máx. 6° · Mín. -10°');
-    const temperature = labels.find(line => line.label === '-7°' && line.size === 64);
-    const hours = labels.find(line => line.label === 'Próximas horas');
-    for (const line of [feels, extremes]) {
-        assert.equal(line.align, 'center');
-        assert.equal(line.x, main.x + main.w / 2);
-        assert(line.y - line.size * .75 > main.y + main.h);
-    }
-    assert(feels.y < extremes.y);
-    assert(hours.y - hours.size - extremes.y >= 18, 'separate current details and forecast heading');
-    const wind = labels.find(line => line.label === '138 km/h · 359°');
-    const rain = labels.find(line => line.label === '100% · 31,7 mm');
-    const halfTemperature = cv.textWidth(temperature.label, temperature.size) / 2;
-    assert.equal(temperature.align, 'center');
-    assert(temperature.x - halfTemperature > main.x + main.w + 12);
-    assert.equal(wind.x, rain.x);
-    assert(rain.x > temperature.x + halfTemperature + 12);
-    const artworkTop = main.y + Math.round(main.h * 0.2);
-    const iconBlockCenter = (artworkTop + extremes.y) / 2;
-    const rainHeading = labels.find(line => line.label === 'Precipitación');
-    const detailsCenter = (rainHeading.y - rainHeading.size * .75 + wind.y) / 2;
-    assert(Math.abs(temperature.y - temperature.size * .35 - iconBlockCenter) <= 2);
-    assert(Math.abs(detailsCenter - iconBlockCenter) <= 2);
-    assert(Math.max(rain.size, wind.size) <= 20);
-    assert(wind.y - rain.y <= 52);
-    for (const name of ['Precipitación', 'Viento']) {
-        const heading = labels.find(line => line.label === name);
-        assert.equal(heading.size, 16);
-        assert.equal(heading.x, rain.x);
-    }
+    const temperature = find('-7°'), feels = find('Sensación -12°'), maxMin = find('Máx. 6° · Mín. -10°');
+    assert(temperature.y < feels.y && feels.y < maxMin.y);
+    assert([temperature, feels, maxMin].every(line => line.align === 'center' && line.x === temperature.x));
+    const rain = find('100 % · 31,7 mm'), wind = find('138 km/h · 359°');
+    assert(rain.y === wind.y && rain.y > maxMin.y);
+    assert(rain.x + cv.textWidth(rain.label, rain.size) < wind.x);
+    assert.equal(points.length, 3);
+    assert.equal(points[0].y, points[1].y);
+    assert(points[2].y > points[1].y);
+    const tabX = viewport.x + cards[2].x - cards[1].x + weatherForecastTab.x;
+    assert(points.every(point => point.x < tabX));
+    assert(find('Salida ' + weather.sunrise).y > points[2].y);
 
-    for (const daily of [false, true]) {
-        draw(daily);
-        const icons = images.filter(img => img.w === 68);
-        assert.equal(icons.length, 3);
-        const sunrise = labels.find(line => line.label === 'Salida del sol');
-        const heading = labels.find(line => line.label === (daily ? 'Próximos días' : 'Próximas horas'));
-        const gapAbove = heading.y - heading.size * .75 - extremes.y;
-        for (const icon of icons) {
-            const lines = labels.filter(line => line.x === icon.x + icon.w / 2 && line.align === 'center');
-            assert.equal(lines.length, 2);
-            assert(icon.y - lines[0].y >= 7, 'separate time or day from icon');
-            assert(lines[1].y - lines[1].size * .75 > icon.y + icon.h, 'separate icon and values');
-            const gapBelow = sunrise.y - sunrise.size * .75 - lines[1].y;
-            assert(Math.abs(gapAbove - gapBelow) <= 2, 'centre forecast vertically between readings and solar times');
-            assert(cv.textWidth(lines[1].label, lines[1].size) <= icons[1].x - icons[0].x - 16);
+    draw(true);
+    assert(find('Hoy') && find('Mañana') && find('Pasado') && find('mañana'));
+    assert(find('65 %') && find('20 %'));
+    assert.equal(bars.length, 3);
+    assert(bars[0].x > bars[1].x && bars[1].x > bars[2].x);
+    assert(Math.abs((bars[0].w - 4) / 2 - (bars[2].w - 4) / 9) < .001);
+    assert(bars.every(bar => bar.x + bar.w < tabX));
+});
+
+test('each available weather symbol has the same visible extent in the current illustration', () => {
+    const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
+    const { drawHome } = require('../../native/javi-carlab/drivehub-view');
+    const { loadArtwork } = require('../../native/javi-carlab/drivehub-data');
+    const { width, height, cards } = require('../../native/javi-carlab/drivehub-state');
+    const weather = parseWeather(JSON.parse(forecast()), 'Madrid');
+    const names = ['clear_day', 'partly_cloudy_day', 'cloudy', 'rain', 'storm', 'snow', 'fog', 'clear_night', 'partly_cloudy_night'];
+    const art = loadArtwork('cockpit-weather.rgba.gz');
+    try {
+        for (const name of names) {
+            const asset = art(name), cv = new Recorder(width, height);
+            assert(asset, name);
+            let visible = 0;
+            cv.image = (img, x, y, w, h) => {
+                if (img !== asset || visible) return;
+                let left = img.w, right = 0, top = img.h, bottom = 0;
+                for (let i = 3; i < img.data.length; i += 4) {
+                    if (img.data[i] < 32) continue;
+                    const pixel = (i - 3) / 4, col = pixel % img.w, row = Math.floor(pixel / img.w);
+                    left = Math.min(left, col); right = Math.max(right, col);
+                    top = Math.min(top, row); bottom = Math.max(bottom, row);
+                }
+                visible = Math.max((right - left + 1) * w / img.w, (bottom - top + 1) * h / img.h);
+            };
+            drawHome(cv, { selected: 2, weatherPage: 'summary' }, cards[1].x,
+                { weather: { ...weather, cockpitIcon: name }, weatherStatus: 'ready', energy: [] },
+                key => key === 'cockpit-weather:' + name ? asset : null, 0);
+            assert(Math.abs(visible - 147) < .01, name);
         }
-    }
+    } finally { art.close(); }
 });
 
 test('a failed replacement retains the previous forecast without expiry and retries without storms', async () => {

@@ -41,7 +41,7 @@ test('BMW radar shares the width and position of the top stack throughout map mo
     const panel = layout.panel(state);
     const overlaps = (a,b) => a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
     const free = bmwBox(ui, { state: 'inactive' });
-    assert.deepEqual(free, { x: panel.x, y: panel.y + 58 + 3 * 57 + 10 + 8, w: 420, h: 106 });
+    assert.deepEqual(free, { x: panel.x, y: panel.y + 58 + 3 * 57 + 10 + 8, w: 378, h: 106 });
     const nav = { state: 'active', instruction: {} };
     const active = bmwBox(ui, nav);
     assert.deepEqual(active, { x: panel.x, y: panel.y + 88 + 8, w: 420, h: 106 });
@@ -49,7 +49,7 @@ test('BMW radar shares the width and position of the top stack throughout map mo
     const trafficShadow = layout.etaTrafficBounds();
     assert.ok(!overlaps(radar, layout.eta()));
     assert.ok(!overlaps(radar, trafficShadow));
-    assert.ok(overlaps(layout.eta(), trafficShadow));
+    assert.ok(!overlaps(layout.eta(), trafficShadow));
     assert.ok(traffic.x + traffic.w + 6 <= map.x + map.w);
     assert.equal(bmwBox(ui, { state: 'active' }).y, panel.y + 52 + 8);
     state.buttons = [{ x: active.x, y: active.y + 4, w: active.w, h: 40 }];

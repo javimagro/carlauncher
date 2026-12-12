@@ -268,8 +268,8 @@ test('assistant, HV and exit share a centered multiline toast with severity colo
     assert(labels.some((line) => line.startsWith('Esperando el estado')));
     assert(toast('#8DC8FF').h > 84);
     const navigationLayout = require('../../native/javi-carlab/navigation-layout');
-    const search = navigationLayout.panel({ panel: 'none', keyboard: false });
-    tap(search.x + navigationLayout.searchWidth - 27, search.y + 26);
+    const search = navigationLayout.upperStack({ panel: 'none', keyboard: false }, {});
+    tap(search.x + search.w - 27, search.y + 26);
     assert(!labels.some((line) => line.startsWith('Esperando el estado')));
     assert(labels.some((line) => line.startsWith('El micrófono del coche')));
     assert(toast('#FFD166').h > 84);

@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.99 · Tiempo y navegación
+
+En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.99**. Tiempo alterna horas y días desde una pestaña derecha y usa los iconos meteorológicos del cockpit con el mismo tamaño visible. La navegación recupera el seguimiento al cerrar un panel. El buscador y los recientes son un 10 % más estrechos. La llegada ocupa 62 píxeles de alto y los botones verticales conservan su tamaño. Para volver atrás, instala la app y el motor 0.2.98. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.99)
+
 ## 0.2.98 · Coordinación de audio
 
 En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.98**. Radio IP y TDT comparten el control de volumen y foco para ceder ante llamadas, guiado, radares, Android Auto y el asistente. **MEDIA → Radio** selecciona Radio IP cuando BMWLauncher sigue visible. Para volver atrás, instala la app y el motor 0.2.97 como pareja. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.98)
@@ -419,6 +423,8 @@ node emulator/split/server.js --drivehub
 ```
 
 El simulador arranca con contenido reproducible. Añade `--tall` para probar la vista de 1960 × 572, `--telemetry` para ver la pantalla de diagnóstico con lecturas simuladas o `--live` para consultar Tiempo, Noticias y TDTWorld reales. Haz clic en la pantalla para darle foco. La rueda del ratón simula el giro, las flechas simulan las inclinaciones y Escape o Retroceso simula Back para volver a la lista de canales. Desliza en horizontal para cambiar de tarjeta o en vertical para alternar Tiempo y lluvia o recorrer Noticias. En lluvia, toca un día para ver su previsión por horas. Si pulsas la casita, vuelve con **Abrir BMWLauncher** o recarga la página.
+
+Para usar fuentes reales en el emulador sin activar el sonido, arranca con `node emulator/split/server.js --drivehub --tall --live --mute`. Radio abre y decodifica la emisora y mueve el vúmetro cuando recibe PCM. Noticias descarga los titulares y sus fotos. TDTWorld carga el catálogo, la guía y el vídeo del canal seleccionado. Para la radio y el vídeo, usa FFmpeg en la ruta o indica su ejecutable con `JAVI_TDT_FFMPEG`.
 
 Para escuchar la TV, arranca con `--drivehub --live`, entra en la tarjeta **TDTWorld**, toca un canal y pulsa ▶ en **Audio de TDTWorld**, bajo la pantalla. El sonido sigue al canal seleccionado. El FFmpeg del PC debe incluir el codificador `libmp3lame`. El navegador recibe el audio que decodifica TDTWorld. La selección de fuente BMW y la salida SmartX se comprueban en el i4.
 

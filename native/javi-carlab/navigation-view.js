@@ -40,8 +40,8 @@ function currentRoadLabel(cv, road, car, markerScale, traffic) {
     const [x, y] = car, height = 33, pad = 13, font = 19, eta = layout.eta();
     const bottom = map.y + map.h - height - 10;
     let top = Math.min(y + 21 * markerScale + 4, bottom);
-    const left = top < eta.y + eta.h && top + height > eta.y ? eta.x + eta.w + 8 : map.x + 10;
-    const limit = Math.min(390, 2 * Math.min(x - left, map.x + map.w - 12 - x));
+    const left = map.x + 10, right = map.x + map.w - 12;
+    const limit = Math.min(390, 2 * Math.min(x - left, right - x));
     if (limit < pad * 2 + 22) return;
     const textLimit = limit - pad * 2;
     let label = road;
@@ -53,7 +53,12 @@ function currentRoadLabel(cv, road, car, markerScale, traffic) {
         if (top < shadowBottom && top + height > bounds.y && x - width / 2 < bounds.x + bounds.w &&
             x + width / 2 > bounds.x) top = Math.min(bottom, shadowBottom + 6);
     }
-    return { x: x - width / 2, y: top, w: width, h: height, label, font };
+    // Keep the label below the marker and slide it beside the wider ETA when needed.
+    let labelX = x - width / 2;
+    if (top < eta.y + eta.h && top + height > eta.y && labelX < eta.x + eta.w && labelX + width > eta.x) {
+        labelX = Math.min(right - width, eta.x + eta.w + 8);
+    }
+    return { x: labelX, y: top, w: width, h: height, label, font };
 }
 function button(cv, box, label, colors) {
     cv.roundRect(box.x, box.y, box.w, box.h, 8, colors.surface);

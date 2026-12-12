@@ -287,6 +287,19 @@ test('an alternate stream is selected after decoder failure and confirms only on
     } finally { await player.close(); }
 });
 
+test('silent radio monitoring waits for decoded PCM with no audio device', async () => {
+    const states = [], child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.kill = () => setImmediate(() => child.emit('close'));
+    const player = playStream({ streams: ['https://radio.example/live'], ffmpeg: 'ffmpeg', audio: { monitorOnly: true } },
+        state => states.push(state), () => child, () => assert.fail('an audio device must not be opened'));
+    try {
+        assert.deepEqual(states, ['connecting']);
+        child.stdout.write(Buffer.alloc(1920));
+        assert.deepEqual(states, ['connecting', 'playing']);
+    } finally { await player.close(); }
+});
+
 test('radio IP is packaged and the OAP can only observe the native media source', async () => {
     const root = path.join(__dirname, '../..');
     const native = require('../../native/javi-carlab/component.json');

@@ -450,44 +450,39 @@ function controls(cv, ui, nav, now = Date.now(), part, clipPlaceBody) {
         const seconds = final && final.seconds, metres = final && final.metres;
         const soc = nav.energy && nav.energy.source === 'bmw' ? nav.energy.destinationSoc : null;
         const remaining = duration(seconds);
-        const remainingWidth = (nav.traffic ? layout.etaTrafficBounds().x - 12 : right) - left;
-        const remainingSize = Math.min(31, 31 * remainingWidth / cv.textWidth(remaining, 31));
-        text(remaining, left, top + 34, remainingSize, green);
         const arrival = Number.isFinite(seconds) ? new Date((nav.at || now) + seconds * 1000) : null;
         const clock = arrival ? ('0' + arrival.getHours()).slice(-2) + ':' + ('0' + arrival.getMinutes()).slice(-2) : '—:—';
         const hasSoc = Number.isFinite(soc);
         const fields = [
-            ['Llegada', clock],
-            ['Distancia', (Number.isFinite(metres) ? Math.round(metres / 1000) : '—') + ' km'],
-            ['Batería', hasSoc ? soc + ' %' : '—']
+            ['clock', clock],
+            ['destination', (Number.isFinite(metres) ? Math.round(metres / 1000) : '—') + ' km'],
+            ['battery', hasSoc ? soc + ' %' : '—']
         ];
-        const columnWidth = (right - left) / 3, valueY = top + 89, size = 23;
-        fields.forEach(([label, value], i) => {
-            const edge = left + i * columnWidth, xx = edge + (i ? 8 : 0);
-            if (i) cv.fillRect(edge, top + 52, 1, 39, divider);
-            text(label, xx, top + 64, 16, p.secondary);
-            const battery = i === 2 && hasSoc;
-            const iconSpace = battery ? 30 : 0;
-            const max = edge + columnWidth - xx - 6 - iconSpace;
-            const fontSize = Math.min(size, size * max / cv.textWidth(value, size));
-            if (battery) {
-                const by = valueY - 15;
-                cv.strokeRoundRect(xx, by, 23, 14, 3, 2, green);
-                cv.roundRect(xx + 23, by + 4, 3, 6, 1, green);
-                const fill = 17 * soc / 100;
-                if (fill > 0) cv.roundRect(xx + 3, by + 3, fill, 8, Math.min(1.5, fill / 2), day ? '#69B629' : green);
+        const columnWidth = 105, centerY = top + height / 2;
+        function reading(value, xx, yy, size, color) {
+            const max = columnWidth - 44;
+            text(value, xx, yy, Math.min(size, size * max / cv.textWidth(value, size)), color);
+        }
+        fields.forEach(([glyph, value], i) => {
+            const xx = left + i * columnWidth;
+            if (i) cv.fillRect(xx - 7, centerY - 16, 1, 32, divider);
+            icon(cv, glyph, xx + 10, centerY, glyph === 'battery' && hasSoc ? green : p.secondary, p.card, .78);
+            if (glyph === 'battery' && hasSoc && soc > 0) {
+                const fill = 15 * Math.min(soc, 100) / 100;
+                cv.roundRect(xx + 2, centerY - 3, fill, 6, Math.min(1.5, fill / 2), green);
             }
-            text(value, xx + iconSpace, valueY, fontSize, p.text);
+            reading(value, xx + 30, glyph === 'clock' ? centerY - 3 : centerY + 7, 23, p.text);
+            if (glyph === 'clock') reading(remaining, xx + 30, centerY + 15, 16, green);
         });
-        const dividerY = top + 100, actionCenterY = (dividerY + 1 + top + height) / 2;
-        cv.fillRect(left, dividerY, right - left, 1, divider);
-        const gap = 10, ww = (right - left - 2 * gap) / 3, yy = top + 96, hh = 46;
+        const actionsLeft = left + fields.length * columnWidth + 2;
+        cv.fillRect(actionsLeft - 7, centerY - 16, 1, 32, divider);
+        const ww = (right - actionsLeft) / 3, yy = top + 6, hh = height - 12;
         [['stop', 'close'], ['add-stop-search', 'circle-plus'], ['route-panel', 'info']].forEach(([id, glyph], i) => {
-            const xx = left + i * (ww + gap), disabled = id !== 'stop' && !!busy;
+            const xx = actionsLeft + i * ww, disabled = id !== 'stop' && !!busy;
             s.buttons.push({ id, x: xx, y: yy, w: ww, h: hh, disabled });
-            if (i) cv.fillRect(xx - gap / 2, actionCenterY - 12.5, 1, 25, divider);
-            if (!disabled && s.focus === id) cv.roundRect(xx, actionCenterY - 18, ww, 36, 9, p.selected);
-            icon(cv, glyph, xx + ww / 2, actionCenterY, disabled ? p.secondary : i ? p.text : p.danger, p.card, 38 / 36);
+            if (i) cv.fillRect(xx, centerY - 12.5, 1, 25, divider);
+            if (!disabled && s.focus === id) cv.roundRect(xx + 3, centerY - 18, ww - 6, 36, 9, p.selected);
+            icon(cv, glyph, xx + ww / 2, centerY, disabled ? p.secondary : i ? p.text : p.danger, p.card, 38 / 36);
         });
         trafficBadge(cv, nav.traffic);
     }
@@ -499,10 +494,10 @@ function controls(cv, ui, nav, now = Date.now(), part, clipPlaceBody) {
         const orientationIcon = { perspective: 'camera-triangle', heading: 'center', north: 'camera-north' }[s.orientation];
         const toolbar = [['settings', 'settings'], ['audio', voice === false ? 'audio-muted' : 'audio'],
             ['chargers', 'chargers'], ['recent', 'recent'], ['orientation', orientationIcon], ['assistant', 'assistant']];
-        const { x: toolbarX, y: toolbarY, size: buttonSize, step, inset } = layout.toolbar(nav.state === 'active');
+        const { x: toolbarX, y: toolbarY, size: buttonSize, step, inset } = layout.toolbar();
         toolbar.forEach((a, i) =>
             button(a[0], '', toolbarX, toolbarY + i * step, buttonSize, buttonSize,
-                { circle: true, circleInset: inset, icon: a[1], scale: .79 * Math.min(1, buttonSize / 54),
+                { circle: true, circleInset: inset, icon: a[1], scale: .79,
                 disabled: a[0] === 'audio' && (typeof voice !== 'boolean' || busy || typeof s.voiceGuidance === 'boolean') ||
                     a[0] === 'assistant' && !ui.assistant }));
     }
@@ -519,15 +514,15 @@ function controls(cv, ui, nav, now = Date.now(), part, clipPlaceBody) {
     if (s.panel === 'none') {
         if (ui.assistant) assistantPanel.drawIndicator(cv, ui.assistant.state, map.x + map.w - 116, map.y + map.h / 2 - 22, now, p);
         if (showSearch) {
-            const { searchWidth } = layout;
-            const voiceWidth = 54, micX = x + searchWidth - voiceWidth;
-            button('search', '', x, y, searchWidth, layout.searchHeight, { field: true });
+            const { w: width } = layout.upperStack(s, nav);
+            const voiceWidth = 54, micX = x + width - voiceWidth;
+            button('search', '', x, y, width, layout.searchHeight, { field: true });
             s.buttons[s.buttons.length - 1].w -= voiceWidth;
             icon(cv, 'search', x + 27, y + 26, p.secondary, p.surface, .86);
-            text('Buscar destino o lugar', x + 53, y + 33, 23, p.text);
+            text('Buscar destino o lugar', x + 53, y + 33, 23, p.text, width - voiceWidth - 57);
             s.buttons.push({ id: 'search-voice', x: micX, y, w: voiceWidth, h: layout.searchHeight, disabled: !ui.assistant });
             icon(cv, 'assistant', micX + voiceWidth / 2, y + 26, ui.assistant ? p.text : p.secondary, p.surface, .9);
-            if (nav.state !== 'active') destinationRows(s.quickDestinations, searchWidth, true);
+            if (nav.state !== 'active') destinationRows(s.quickDestinations, width, true);
         }
         if (ready && ui.canRecenter()) {
             const box = layout.recenter(s, nav);
