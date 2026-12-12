@@ -10,10 +10,13 @@ const homeContext = require('../../native/javi-carlab/home-context');
 
 async function exerciseService(homeResult) {
     const menu = 'ok 1 11 0 0 0', launcher = 'ok 200 1000 0 0 0', aa = 'ok 1 50 0 0 0';
-    const commands = [], exits = [], timers = new Map(), audioRoles = [], audioObservations = [], audioContexts = [];
+    const dashboard = 'ok 20000 4 0 0 0';
+    const commands = [], exits = [], timers = new Map(), homeStates = [];
+    const audioRoles = [], audioObservations = [], audioContexts = [];
     let closeMixer = 0, receiveAudio;
     const frame = { id: 7 }, leases = new Map(), controllerEvents = [], passiveSamples = [];
-    let context = menu, adapter, terminate, playerChanged, receive, disconnected, setAAList, dismissLayer, expireLayer;
+    let context = homeResult === 'cold' ? launcher : menu;
+    let adapter, terminate, playerChanged, receive, disconnected, setAAList, dismissLayer, expireLayer;
     let recovering = false, deferContext, resumeContext, setCamera, expireCamera, renderer;
     let shown = false, nativePageSuspended = false;
     let home, completeReturn, heartbeat;
@@ -99,7 +102,7 @@ async function exerciseService(homeResult) {
                     nativePageSuspended = !!nativePage;
                     options.onCaptureScreen(on);
                     if (!nativePage) options.aa.setVisible(on);
-                }, setHome: noop, setController: noop,
+                }, setHome: status => homeStates.push(status), setController: noop,
                 controller: event => controllerEvents.push(event),
                 trackController: event => passiveSamples.push(event),
                 audioInterruptions(value) {
@@ -122,8 +125,8 @@ async function exerciseService(homeResult) {
                 deferContext = false;
                 return new Promise(resolve => { resumeContext = resolve; });
             }
-            if (homeResult && command === 'open 1 11') return new Promise(resolve => {
-                completeReturn = () => { if (homeResult === 'ok') context = menu; resolve(homeResult); };
+            if (homeResult && command === 'open 20000 4') return new Promise(resolve => {
+                completeReturn = () => resolve(homeResult === 'error' ? 'error' : 'ok');
             });
             context = command === 'open 1 50' ? aa : launcher;
             return 'ok';
@@ -141,6 +144,17 @@ async function exerciseService(homeResult) {
     const signal = { state: 'interruptions', call: true, navigation: false, projectionSpeech: true };
     receiveAudio(signal);
     assert.deepEqual(audioObservations, [signal]);
+    if (homeResult === 'cold') {
+        assert.equal(homeStates.at(-1), 'ready');
+        home(); await tick(0);
+        assert.equal(commands.at(-1), 'open 20000 4');
+        completeReturn(); await turn();
+        context = dashboard;
+        await tick(60);
+        assert.equal(shown, false);
+        assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 20000 4']);
+        return;
+    }
     context = launcher;
     await tick(); await tick(); await tick();
     assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50']);
@@ -170,17 +184,32 @@ async function exerciseService(homeResult) {
         home();
         assert.equal(leases.get('frontccu.lease'), false, 'the home tap immediately gives the wheel back to iDrive');
         heartbeat(); assert.equal(leases.get('frontccu.lease'), false, 'between the tap and the context request');
-        await tick();
-        assert.equal(commands.at(-1), 'open 1 11', 'the original iDrive context is requested');
+        home();
+        await tick(0);
+        assert.equal(commands.at(-1), 'open 20000 4', 'the native iDrive dashboard is requested');
+        assert.equal(adapter.status().inputReady, false);
         heartbeat(); assert.equal(leases.get('frontccu.lease'), false, 'while awaiting HMI confirmation');
         receive({ knob: 11, press: 0, tilt: 0 });
         assert.equal(controllerEvents.length, 0);
         completeReturn(); await turn(); heartbeat();
-        assert.equal(shown, homeResult !== 'ok');
-        assert.equal(leases.get('frontccu.lease'), false, 'success and failure both leave the wheel with iDrive');
+        assert.equal(shown, true, 'the ACK alone cannot dismiss the launcher');
+        if (homeResult === 'ok') {
+            assert.equal(homeStates.at(-1), 'pending');
+            await tick(60);
+            assert.equal(shown, true, 'the previous AA context is still visible');
+            context = dashboard;
+            await tick(60);
+            assert.equal(shown, false);
+        } else if (homeResult === 'timeout') {
+            for (let i = 0; i < 30; i++) await tick(60);
+            assert.equal(shown, true);
+            assert.equal(homeStates.at(-1), 'error');
+        } else {
+            assert.equal(homeStates.at(-1), 'error');
+        }
         await tick(); heartbeat();
         assert.equal(leases.get('frontccu.lease'), false);
-        assert.equal(commands.filter(command => command === 'open 1 11').length, 1);
+        assert.deepEqual(commands.filter(command => command !== 'ctx'), ['open 1 50', 'open 20000 4']);
         return;
     }
     receive({ back: true });
@@ -317,3 +346,5 @@ async function exerciseService(homeResult) {
 test('service projects AA and restores BMWLauncher after touch timeout, camera, climate or shutdown', () => exerciseService());
 test('home releases the wheel before the service requests and confirms the return to iDrive', () => exerciseService('ok'));
 test('home keeps the wheel with iDrive when the service receives a return error', () => exerciseService('error'));
+test('home keeps the launcher visible when iDrive accepts the request but stays in AA', () => exerciseService('timeout'));
+test('home opens the native dashboard when the service starts directly in BMWLauncher', () => exerciseService('cold'));

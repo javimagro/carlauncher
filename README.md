@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.97 · Casita de iDrive
+
+En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.97**. Un toque en la casita abre la pantalla principal de iDrive con el mapa desde cualquier vista de BMWLauncher. Para volver atrás, instala la app y el motor 0.2.96. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.97).
+
 ## 0.2.96 · Toque y mando de Android Auto
 
 En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.96** y **Formato de Android Auto para BMWLauncher** a **1.0.11**. Reinicia iDrive con el coche aparcado para cargar el formato. El nuevo perfil mantiene el ancho de la barra vertical y ajusta la altura al área nativa de toque. El mando puede activarse para las tarjetas mientras Android Auto mantiene el toque. Para volver atrás, instala la app y el motor 0.2.95 y el formato 1.0.10, y reinicia iDrive. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.96).
@@ -387,7 +391,7 @@ Si no aparece la entrada o el centro se queda en blanco, mira la fila **Cockpit 
 
 Extrae el ZIP de prueba en la raíz del USB. MGU Store detecta la fuente en `mgu-repo/BMWLauncher`. Con el coche parado, abre la sección **USB** de MGU Store, actualiza **BMWLauncher** a **0.2.4** e instala **Captura del mando de BMWLauncher**. Reinicia iDrive para que cargue el filtro. La herramienta utiliza la protección de arranque de la Store y requiere `mgu-deploy` 0.3.2 o posterior. [Descargar el ZIP de prueba](https://github.com/javimagro/carlauncher/releases/tag/v0.2.4)
 
-Abre BMWLauncher desde la pantalla de iDrive a la que quieras volver. Gira la rueda, inclínala a izquierda y derecha para cambiar de tarjeta y prueba arriba en Noticias o TDTWorld. Comprueba que Atrás y Menú físicos no abren otra pantalla mientras la app tiene el mando. Toca la casita del panel izquierdo para volver. Si la casita aparece atenuada, sal con los controles normales de iDrive y vuelve a abrir BMWLauncher. Para quitar la captura, desinstala su herramienta desde la Store y reinicia iDrive.
+Abre BMWLauncher desde cualquier pantalla de iDrive. Gira la rueda, inclínala a izquierda y derecha para cambiar de tarjeta y prueba arriba en Noticias o TDTWorld. Comprueba que Atrás y Menú físicos no abren otra pantalla mientras la app tiene el mando. Toca la casita del panel izquierdo para ir a la pantalla principal de iDrive. Para quitar la captura, desinstala su herramienta desde la Store y reinicia iDrive.
 
 ### Plan y arquitectura
 

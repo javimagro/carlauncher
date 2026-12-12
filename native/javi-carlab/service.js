@@ -14,7 +14,7 @@ const { createAudioOrchestrator } = require('./audio-orchestrator');
 const { listen } = require('./controller-input.js');
 const { createLease, createGateProbe, captureReason, projectionBlocker } = require('./controller-lease.js');
 const { createInstallation } = require('./installation.js');
-const { parseContext, isLauncher, isPhoneOverlay, openContext } = require('./home-context.js');
+const { idriveHome, parseContext, isLauncher, isPhoneOverlay, isIDriveHome, openContext } = require('./home-context.js');
 const { consume: consumeTelemetry } = require('./telemetry-input.js');
 const { consume: consumeNavigation } = require('./navigation-model.js');
 const { appUid, authorizeApp } = require('./drivehub-uplink.js');
@@ -127,7 +127,7 @@ const underlay = createUnderlay({
     allowed: () => aaRequirement() === null,
     beforeOpen: renewController
 });
-const aaInput = createAAInput({ allowed: () => !contextPendingUntil && inspectGate.aaReady() &&
+const aaInput = createAAInput({ allowed: () => !contextPendingUntil && !homeRequest && !homeDeadline && inspectGate.aaReady() &&
     underlay.inputReady() && launcherVisible && screenConfirmed });
 aaInput.enable(true);
 const androidAuto = createAndroidAuto(gpu, {
@@ -183,16 +183,19 @@ const session = createSession(gpu, {
                 checkTouchContext = true;
                 if (!polling) schedulePoll(0);
             } else {
-                if (!stopping && !restoringUnderlay && !rendererCovered && !nativeReturnUntil && !nativePage) underlay.abandon();
+                if (!stopping && !homeRequest && !homeDeadline && !restoringUnderlay &&
+                    !rendererCovered && !nativeReturnUntil && !nativePage) underlay.abandon();
             }
             releaseVisibility();
         }
     },
     onExit() {
-        if (!launcherVisible || !returnContext || homeRequest || homeDeadline) return;
+        if (!launcherVisible || homeRequest || homeDeadline) return;
         homeRequest = true;
+        climateTouchUntil = 0;
         releaseController();
         session.setHome('pending');
+        if (!polling) schedulePoll(0);
     },
     cacheFile: path.join(dataDirectory, 'drivehub-cache.json'),
     tripHistoryFile: path.join(dataDirectory, 'trip-history.json'),
@@ -423,6 +426,11 @@ async function poll() {
         }
         const observedAt = Date.now();
         const sameProjection = underlay.owns(context);
+        const homeInProgress = homeRequest || homeDeadline;
+        if (!context && homeDeadline && observedAt < homeDeadline) {
+            settlingNativeContext = true;
+            return;
+        }
         const rechecking = !context || (!nativePage && underlay.holding() && isAAApplet(context) && !sameProjection);
         // A missing reply or another state of the AA applet can occur during
         // native transitions. Keep the existing video, but withdraw input
@@ -446,10 +454,12 @@ async function poll() {
             return;
         }
         contextAt = observedAt;
+        // A pending Home request takes precedence over opening or restoring MAIN.
+        if (homeInProgress && isIDriveHome(context)) underlay.abandon();
         androidAuto.context(context, id);
-        await underlay.poll(context, id);
+        if (!homeInProgress || !ownContext) await underlay.poll(context, id);
         if (stopping || checkTouchContext || generation !== coverGeneration) return;
-        if (restoringUnderlay) {
+        if (restoringUnderlay && !homeInProgress) {
             // The recovery deadline stopped AA. Keep its context owner until cleanup
             // returns MAIN or observes that iDrive selected another screen.
             if (underlay.holding()) {
@@ -458,7 +468,7 @@ async function poll() {
             }
             restoringUnderlay = false;
         }
-        let visible = isLauncher(context, id) || underlay.owns(context);
+        const visible = isLauncher(context, id) || underlay.owns(context);
         const callOverlay = launcherContextVisible && isPhoneOverlay(context);
         if (visible) {
             if (!launcherContextVisible) returnContext = lastContext && !isLauncher(lastContext, id) ? lastContext : null;
@@ -473,17 +483,21 @@ async function poll() {
             if (homeRequest) {
                 homeRequest = false;
                 homeDeadline = Date.now() + 1800;
-                const result = await request(openContext(returnContext));
-                if (stopping) return;
-                if (!/^ok(?:\s|$)/.test(result)) failExit();
-                else { underlay.abandon(); visible = false; }
+                const result = await request(openContext(idriveHome));
+                const accepted = /^ok(?:\s|$)/.test(result);
+                if (stopping) {
+                    if (accepted) underlay.abandon();
+                    return;
+                }
+                if (!accepted) failExit();
             } else if (homeDeadline && Date.now() >= homeDeadline) failExit();
-            session.setHome(exitFailed && !homeDeadline ? 'error' : homeDeadline ? 'pending' : returnContext ? 'ready' : 'unavailable');
+            session.setHome(homeDeadline ? 'pending' : exitFailed ? 'error' : 'ready');
         } else {
             if (!callOverlay) {
                 if (Number.isInteger(id) && !isPhoneOverlay(context)) lastContext = context;
                 returnContext = null;
                 exitFailed = false;
+                restoringUnderlay = false;
             }
             homeRequest = false;
             homeDeadline = 0;
@@ -514,7 +528,9 @@ async function poll() {
         session.show(false);
     } finally {
         polling = false;
-        if (!stopping || underlay.holding()) schedulePoll(checkTouchContext ? 0 : settlingNativeContext ? 60 : 400);
+        if (!stopping || underlay.holding()) {
+            schedulePoll(checkTouchContext || homeRequest ? 0 : settlingNativeContext || homeDeadline ? 60 : 400);
+        }
     }
 }
 
