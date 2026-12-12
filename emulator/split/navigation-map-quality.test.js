@@ -2155,6 +2155,53 @@ test('secondary names fade out along the map after a detail change and yield imm
     assert.equal(frame(4281, 0).alpha, 1);
 });
 
+test('a street keeps fading when new terrain and unrelated names arrive from BMW', t => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 0, longitude: 0, zoom: 15.59, viewport: box };
+    const projection = cameraProjection(camera), key = tileId(13, 0, 0), keys = [key];
+    const street = (id, y, x1 = 105, x2 = 495) => ['collector', ...[[x1, y], [x2, y]].flatMap(point => {
+        const { latitude, longitude } = geo(...projection.toWorld(point), camera.zoom);
+        return [Math.round(latitude * 1e6), Math.round(longitude * 1e6)];
+    }), [id, '']];
+    const child = new EventEmitter(), requests = [], options = { viewRoads: true, names: true };
+    child.send = request => requests.push(request);
+    child.kill = () => {};
+    const loader = createMapLoader({ start: () => child });
+    const engine = createMapLabels(), cv = new Recorder(600, 400);
+    t.after(() => { loader.close(); engine.clear(); });
+    const send = (payload, version = 'v1') => child.emit('message', { seq: requests.at(-1).seq, version, ...payload });
+    const streets = [street('member:1', 140, 105, 300), street('member:1', 140, 300, 495), street('member:2', 260)];
+    const name = 'Ronda del ensayo', land = [['urban', 1000, -18000, 1000, -10000, 6000, -18000]];
+    loader.update(keys, 0, options);
+    send({ tiles: [[key, streets, []]] });
+    send({ mapNames: [], roadNames: [['member:1', name]], labelJunctions: [streets[0].slice(1, 3)] });
+    let alpha = 1, seen;
+    cv.alpha = value => { alpha = value; };
+    cv.textWidth = text => text.length * 7;
+    cv.text = (text, x, y, size, color) => { if (text === name && color === day.label.muted) seen = alpha; };
+    function frame(now, detailReduction) {
+        seen = undefined;
+        engine.drawFrame(cv, { features: [], roads: [], box, projection, camera, markers: [], obstacles: [], dark: false,
+            streets: loader.namedRoads(keys, true), detailReduction, now });
+        return seen;
+    }
+    const original = loader.namedRoads(keys, true);
+    assert.equal(frame(1000, 0), 1);
+    assert.equal(frame(1040, 1), 1);
+    loader.update(keys, 400, { ...options, roadNameCentre: [0, 2000] });
+    send({ tiles: [[key, [], land]] });
+    assert.equal(frame(1120, 1), .5);
+    assert.strictEqual(loader.namedRoads(keys.slice(), true), original);
+    send({ mapNames: [], roadNames: [['member:2', 'Otra ronda']], labelJunctions: [streets[0].slice(1, 3), streets[2].slice(1, 3)] });
+    assert.ok(loader.namedRoads(keys, true).some(road => road.text === 'Otra ronda'));
+    assert.equal(frame(1120, 1), .5);
+
+    loader.update(keys, 800, { ...options, roadNameCentre: [0, 4000] });
+    send({ tiles: [[key, streets.slice(-1), land]] }, 'v2');
+    send({ mapNames: [], roadNames: [['member:2', 'Otra ronda']] }, 'v2');
+    assert.equal(frame(1150, 1), undefined, 'a label from an expired product cannot finish its fade');
+});
+
 test('a returning street resumes its fade only near the position it was leaving', () => {
     const box = { x: 0, y: 0, w: 600, h: 440 };
     const camera = { latitude: 40, longitude: -3, zoom: 15.59, viewport: box };

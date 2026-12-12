@@ -121,6 +121,35 @@ function namedWater(lines, names) {
     return Array.from(distinct.values());
 }
 
+function sameItems(first, next, equal) {
+    return first === next || first && next && first.length === next.length &&
+        first.every((item, i) => equal ? equal(item, next[i]) : item === next[i]);
+}
+
+function samePosition(a, b) {
+    return a.mercator[0] === b.mercator[0] && a.mercator[1] === b.mercator[1];
+}
+
+function retainRoadLabels(previous, labels) {
+    if (!previous || !previous.length || !labels.length) return labels;
+    // Keep an object only when its decoded vertices and visible metadata still match.
+    const anchors = new Map();
+    for (const label of previous) {
+        const anchor = label.points[0];
+        if (!anchors.has(anchor)) anchors.set(anchor, []);
+        anchors.get(anchor).push(label);
+    }
+    return labels.map(label => {
+        const candidates = anchors.get(label.points[0]);
+        const retained = candidates && candidates.find(old => old.id === label.id && old.text === label.text &&
+            old.kind === label.kind && old.structure === label.structure && old.numberKey === label.numberKey &&
+            old.shield === label.shield && sameItems(old.points, label.points) && sameItems(old.bounds, label.bounds) &&
+            sameItems(old.junctions, label.junctions, samePosition) && (old.aliases === label.aliases || old.aliases && label.aliases &&
+                old.aliases.size === label.aliases.size && Array.from(old.aliases).every(id => label.aliases.has(id))));
+        return retained || label;
+    });
+}
+
 function mergeMainTerrain(old, meshes, complete) {
     const terrain = old ? old.terrain : [];
     const verified = old && old.verifiedTerrainKinds || new Set();
@@ -153,7 +182,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let terrainFill, terrainFilledKey;
     let missingLineTiles = new Set();
     const views = new WeakMap();
-    const mainRoadSelections = new Map();
+    const mainLineSelections = new Map();
+    let mainNames, mainJunctionNames;
 
     function baseChanged() {
         baseRevision++;
@@ -331,7 +361,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             localPois = [];
             routing = [];
             routingCrossings = [];
-            mainRoadSelections.clear();
+            mainLineSelections.clear();
+            mainNames = mainJunctionNames = undefined;
             routingRevision = confirmedRoutingWindow = undefined;
             nameOwners.clear();
             namesSeq = 0;
@@ -380,7 +411,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         const changed = routing.length || message.routingRoads.length || routingCrossings.length || crossings.length;
                         routing = message.routingRoads.map(line => unpack(line, true));
                         routingCrossings = crossings;
-                        if (!routing.length) routingJunctions.clear();
+                        if (!routing.length && routingJunctions.size) routingJunctions = new Map();
                         if (changed) { revision++; onChange(); }
                     } else if (message.routingUnchanged === true) {
                         if (routingRevision !== undefined && message.routingRevision === routingRevision) {
@@ -404,10 +435,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const nextJunctions = updateJunctionPoints(routingJunctions, message.routingLabelJunctions);
                     const junctionsChanged = nextJunctions !== routingJunctions;
                     routingJunctions = nextJunctions;
-                    if (textsChanged || ownersChanged || junctionsChanged) {
-                        nameRevision++;
-                        onChange();
-                    }
+                    if (textsChanged || ownersChanged) nameRevision++;
+                    if (textsChanged || ownersChanged || junctionsChanged) onChange();
                 }
                 return;
             }
@@ -418,7 +447,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const streetsChanged = retainNames(roadNames, message.roadNames, maxRoadNames);
                     const waterChanged = retainNames(waterNames, message.waterNames, maxWaterNames);
                     const nextJunctions = updateJunctionPoints(junctionPoints, message.labelJunctions);
-                    if (streetsChanged || waterChanged || nextJunctions !== junctionPoints) nameRevision++;
+                    if (streetsChanged || waterChanged) nameRevision++;
                     junctionPoints = nextJunctions;
                     let points = Array.isArray(message.localPois) ? message.localPois : [];
                     const incomplete = message.incompletePoiKeys, poiKeys = details.poiKeys;
@@ -509,6 +538,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     localPois = [];
                     routing = [];
                     routingCrossings = [];
+                    mainLineSelections.clear();
+                    mainNames = mainJunctionNames = undefined;
                     routingRevision = confirmedRoutingWindow = undefined;
                     nameOwners.clear();
                     namesSeq = 0;
@@ -866,51 +897,41 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         return cached;
     }
 
+    function linesFor(ids, field, minimumLevel, includeAncestors = false) {
+        const cached = view(ids), key = includeAncestors ? 'ancestors' : field;
+        if (cached[key]) return cached[key];
+        const layers = selectLines(ids, field, minimumLevel, includeAncestors).map(tile => tile[field]);
+        if (field === 'roads' && routing.length && details.viewRoads && ids.some(id => tileOrigin(id).level >= 13))
+            layers.push(routing);
+        // A terrain or view update can retain the same line arrays in the same order.
+        const previous = details.viewRoads && mainLineSelections.get(key);
+        if (previous && sameItems(previous.layers, layers)) cached[key] = previous.lines;
+        else {
+            const lines = [].concat(...layers);
+            // Share the dash phase across unambiguous endpoints of the same ferry reference.
+            cached[key] = field === 'ferries' ? joinNamedRoads(lines, ferry => ferry.nameKey) : lines;
+            if (details.viewRoads) mainLineSelections.set(key, { layers, lines: cached[key] });
+        }
+        return cached[key];
+    }
+
     return {
         update,
         roads(ids, includeAncestors = false) {
-            const cached = view(ids), key = includeAncestors ? 'ancestors' : 'roads';
-            if (!cached[key]) {
-                const layers = selectLines(ids, 'roads', 11, includeAncestors).map(tile => tile.roads);
-                if (routing.length && details.viewRoads && ids.some(id => tileOrigin(id).level >= 13))
-                    layers.push(routing);
-                // Terrain and view updates can produce a new selection even
-                // when the same road arrays would be handed to the renderer.
-                const previous = details.viewRoads && mainRoadSelections.get(key);
-                if (previous && layers.length === previous.layers.length && layers.every((layer, i) => layer === previous.layers[i])) {
-                    cached[key] = previous.roads;
-                } else {
-                    cached[key] = [].concat(...layers);
-                    if (details.viewRoads) mainRoadSelections.set(key, { layers, roads: cached[key] });
-                }
-            }
-            return cached[key];
+            return linesFor(ids, 'roads', 11, includeAncestors);
         },
         crossings: () => routingCrossings,
         railways(ids) {
-            const cached = view(ids);
-            if (!cached.railways) cached.railways = [].concat(...selectLines(ids, 'railways', 11, false).map(tile => tile.railways));
-            return cached.railways;
+            return linesFor(ids, 'railways', 11);
         },
         ferries(ids) {
-            const cached = view(ids);
-            if (!cached.ferries) {
-                const pieces = [].concat(...selectLines(ids, 'ferries', 11, false).map(tile => tile.ferries));
-                // Share the dash phase only across unambiguous endpoints of the same BMW reference.
-                cached.ferries = joinNamedRoads(pieces, ferry => ferry.nameKey);
-            }
-            return cached.ferries;
+            return linesFor(ids, 'ferries', 11);
         },
         watercourses(ids) {
-            const cached = view(ids);
-            if (!cached.watercourses)
-                cached.watercourses = [].concat(...selectLines(ids, 'watercourses', 11, false).map(tile => tile.watercourses));
-            return cached.watercourses;
+            return linesFor(ids, 'watercourses', 11);
         },
         canals(ids) {
-            const cached = view(ids);
-            if (!cached.canals) cached.canals = [].concat(...selectLines(ids, 'canals', 9, false).map(tile => tile.canals));
-            return cached.canals;
+            return linesFor(ids, 'canals', 9);
         },
         terrain(ids) {
             const cached = view(ids);
@@ -920,31 +941,44 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         namedRoads(ids, clearJunctions) {
             if (!roadNames.size && !waterNames.size) return [];
             const cached = view(ids);
-            if (cached.nameRevision !== nameRevision) {
-                cached.nameRevision = nameRevision;
-                const named = [];
-                for (const road of this.roads(ids)) {
-                    const { kind, points, bounds, structure } = road;
-                    if (kind === 'ferry' || kind === 'watercourse' || kind === 'canalLine') continue;
-                    const owner = nameOwners.get(road.nameOwnerKey);
-                    const nameKey = road.nameKey || owner && owner[0], numberKey = road.numberKey || owner && owner[1];
-                    const name = roadNames.get(nameKey);
-                    const number = roadNames.get(numberKey);
-                    if (name) named.push({ id: nameKey, text: name, kind, points, bounds, structure, numberKey });
-                    if (number) named.push({ id: numberKey, text: number, kind, points, bounds, structure, shield: true });
+            if (!cached.names || cached.names.revision !== nameRevision) {
+                const roads = this.roads(ids), ferries = this.ferries(ids);
+                const watercourses = waterNames.size && this.watercourses(ids), canals = waterNames.size && this.canals(ids);
+                const previous = details.viewRoads && mainNames;
+                if (previous && previous.revision === nameRevision && previous.roads === roads && previous.ferries === ferries &&
+                    previous.watercourses === watercourses && previous.canals === canals) cached.names = previous;
+                else {
+                    const named = [];
+                    for (const road of roads) {
+                        const { kind, points, bounds, structure } = road;
+                        if (kind === 'ferry' || kind === 'watercourse' || kind === 'canalLine') continue;
+                        const owner = nameOwners.get(road.nameOwnerKey);
+                        const nameKey = road.nameKey || owner && owner[0], numberKey = road.numberKey || owner && owner[1];
+                        const name = roadNames.get(nameKey);
+                        const number = roadNames.get(numberKey);
+                        if (name) named.push({ id: nameKey, text: name, kind, points, bounds, structure, numberKey });
+                        if (number) named.push({ id: numberKey, text: number, kind, points, bounds, structure, shield: true });
+                    }
+                    for (const { kind, nameKey, points, bounds } of ferries) {
+                        const name = roadNames.get(nameKey);
+                        if (name) named.push({ id: nameKey, text: name, kind, points, bounds });
+                    }
+                    if (watercourses) named.push(...namedWater(watercourses.concat(canals), waterNames));
+                    const labels = retainRoadLabels(previous && previous.labels, joinNamedRoads(named));
+                    cached.names = { revision: nameRevision, roads, ferries, watercourses, canals, labels };
+                    if (details.viewRoads) mainNames = cached.names;
                 }
-                for (const { kind, nameKey, points, bounds } of this.ferries(ids)) {
-                    const name = roadNames.get(nameKey);
-                    if (name) named.push({ id: nameKey, text: name, kind, points, bounds });
-                }
-                if (waterNames.size) named.push(...namedWater(this.watercourses(ids).concat(this.canals(ids)), waterNames));
-                cached.namedRoads = joinNamedRoads(named);
-                cached.namedRoadsWithJunctions = undefined;
             }
-            if (!clearJunctions || !junctionPoints.size && !routingJunctions.size) return cached.namedRoads;
-            if (!cached.namedRoadsWithJunctions)
-                cached.namedRoadsWithJunctions = placeStreetJunctions(cached.namedRoads, junctionPoints, routingCrossings, endpointKey, routingJunctions);
-            return cached.namedRoadsWithJunctions;
+            const names = cached.names;
+            if (!clearJunctions || !junctionPoints.size && !routingJunctions.size) return names.labels;
+            const context = names.junctions;
+            if (!context || context.base !== junctionPoints || context.routing !== routingJunctions || context.crossings !== routingCrossings) {
+                const labels = placeStreetJunctions(names.labels, junctionPoints, routingCrossings, endpointKey, routingJunctions);
+                names.junctions = { base: junctionPoints, routing: routingJunctions, crossings: routingCrossings,
+                    labels: retainRoadLabels(details.viewRoads && mainJunctionNames, labels) };
+                if (details.viewRoads) mainJunctionNames = names.junctions.labels;
+            }
+            return names.junctions.labels;
         },
         mapNames: () => mapNames,
         localPois: () => localPois,

@@ -1,5 +1,43 @@
 # Calidad del mapa principal de BMWLauncher
 
+## Continuidad del fundido al renovar los datos BMW
+
+El fundido de salida termina inmediatamente si la geometría que lo
+sustenta deja de estar disponible. La revisión de teselas podía
+recrear todos los rótulos tras recibir terreno, aunque sus líneas
+siguieran siendo las mismas. También ocurría al incorporar nombres
+de otras vías. El cambio de objeto interrumpía el fundido incluso
+con el mismo texto y los mismos vértices de origen.
+
+El cargador del mapa principal conserva las selecciones de líneas
+con el mismo contenido y orden. Los nombres reutilizan su selección
+mientras se mantengan esas capas y su revisión de texto. Si cambia
+el catálogo de nombres, se conservan los objetos que siguen teniendo
+el mismo texto y vértices, referencias, alias y cruces pertinentes.
+Los cruces se recalculan si cambia su propia entrada y se comparan
+por posición. La retirada de un nombre o de su geometría y el cambio
+de producto invalidan su fundido anterior.
+
+La regresión une una calle de dos fragmentos e inicia su retirada.
+La llegada de terreno, otro nombre y otro cruce mantiene su opacidad
+del 50 % a los 80 ms. Un cambio de producto que retira la calle
+la oculta inmediatamente. La comparación local de la CV-31 muestra
+el escudo ausente en la referencia y aún a media opacidad con el
+ajuste a los 80 ms. Usa el fondo BMW leído por el auxiliar real y
+un cambio de nivel de detalle reproducido en el PC. La captura
+`comparacion-fundido-con-recambio-bmw.png` se guardó localmente.
+
+La referencia `734d3d5` y el candidato recibieron las mismas
+respuestas del auxiliar durante 877 cuadros en la V-30 y Dénia.
+Coincidieron las solicitudes, los valores entregados al colocador y
+las órdenes del fondo. La referencia reconstruyó 986 instancias de
+rótulos equivalentes, 958 en la V-30 y 28 en Dénia. El candidato
+conservó las 986. En una pasada intermedia quedaban 73 cambios
+porque los cruces podían venir en objetos nuevos con las mismas
+coordenadas. Comparar su posición eliminó esos cambios. Queda
+cotejar la cadencia y legibilidad del fundido en el i4.
+Pasaron 976 pruebas en serie y la sintaxis y carga en Node 8.16.2.
+
 ## Reutilización de la selección y de los trazos viales
 
 En la V-30, la traza con el auxiliar NDS real de `5fcc8e2` registró

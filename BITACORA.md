@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · continuidad de los fundidos al recibir cartografía
+
+- Una respuesta de terreno o de nombres podía sustituir un rótulo que seguía respaldado por la misma vía. El cargador conserva los rótulos válidos y mantiene el fundido, con comprobación del texto, la geometría y los cruces. La regresión incluye una calle unida desde dos fragmentos y la retirada del producto. [Reproducción y captura](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-fundido-al-renovar-los-datos-bmw).
+
 ## Mapa principal · reutilización del callejero y sus trazos
 
 - El recorrido local de la V-30 reconstruía 26 selecciones de carreteras con la misma geometría y orden. El mapa principal conserva la selección confirmada y aprovecha las órdenes de dibujo existentes si la nueva respuesta solo cambia el terreno. [Reproducción y medidas](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-la-selección-y-de-los-trazos-viales).
