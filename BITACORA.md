@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · rótulos bilingües y comparación de cartografía
+
+- Se eliminó el doble rótulo de Jávea con variantes y referencias del catálogo BMW. Se comprobaron 12 pares bilingües confirmados, 7.100 nombres primarios sin cambios y la captura nocturna antes y después. El ensayo repetible comparó diez vistas con la misma cámara, incluidas AP-7, V-30 y Ciutat Vella a zoom 19,2. Pasaron 939 pruebas y la carga en Node 8.16.2. Quedan la presentación en la MGU y las zonas sin cobertura en la muestra. [Evidencia comparativa](MAP_RENDERING_QUALITY_TRACKER.md#comparación-reproducible-del-mapa-principal).
+
 ## Mapa principal · áreas de servicio y de descanso
 
 - El catálogo BMW aporta el nombre y, en parte de las áreas de carretera, la relación con un servicio. La vista los usa para distinguir señal de servicio, descanso e información genérica. Se conservan ambos márgenes cuando BMW aporta dos puntos. El ensayo cubre 34 puntos BMW, capturas diurna y nocturna, toque en el simulador y lector ELF en QEMU. Pasaron 938 pruebas. Queda comprobar la presentación en la unidad. [Datos y verificación](MAP_RENDERING_QUALITY_TRACKER.md#áreas-de-descanso-y-de-servicio-en-el-mapa-principal).

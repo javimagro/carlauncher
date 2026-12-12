@@ -27,6 +27,18 @@ function placeOffset(blob) {
     return blob[at] === 3 && blob[at + 1] === 0 ? at + 3 : 0;
 }
 
+function placeAlias(blob, lengthAt, end, name) {
+    // The verified two-name layout stores the collection count before its first entry.
+    if (blob[lengthAt - 4] !== 5 || blob[lengthAt - 3] !== 3 || blob[lengthAt - 2] !== 0) return;
+    let languageAt;
+    if (blob[end] === 1 && blob[end + 1] === 0x80) languageAt = end + 2;
+    else if (blob[end] === 0xc1 && blob[end + 1] === 0 && blob[end + 2] === 0) languageAt = end + 3;
+    if (!languageAt || !blob[languageAt] || blob[languageAt] >= 64 ||
+        !blob[languageAt + 1] || languageAt + 2 + blob[languageAt + 1] !== blob.length - 1) return;
+    const alias = blob.toString('utf8', languageAt + 2, blob.length - 1).trim();
+    if (alias && alias !== name && alias.length <= 72 && !/[\u0000-\u001f\u007f\ufffd]/.test(alias)) return alias;
+}
+
 function decodeNames(buffer, landmarks) {
     const sectors = new Map();
     let at = 0, count = 0;
@@ -60,8 +72,11 @@ function decodeNames(buffer, landmarks) {
         let list = sectors.get(key);
         if (!list) sectors.set(key, list = []);
         const item = { name, latitude, longitude };
-        if (place) Object.assign(item, { kind: type === 9 ? 'municipality' : 'settlement', id, parent });
-        else if (landmarks) { item.id = id; landmarks.set(id, name); }
+        if (place) {
+            Object.assign(item, { kind: type === 9 ? 'municipality' : 'settlement', id, parent });
+            const alias = placeAlias(blob, lengthAt, end, name);
+            if (alias) item.alternateName = alias;
+        } else if (landmarks) { item.id = id; landmarks.set(id, name); }
         list.push(item);
     }
     return sectors;

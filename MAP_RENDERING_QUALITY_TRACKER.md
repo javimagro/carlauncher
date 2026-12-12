@@ -5506,3 +5506,101 @@ con GLIBC máxima 2.14. SHA-256
 Pasaron 938 pruebas del simulador, la comprobación de carga con Node
 8.16.2 y la regresión del solape con el surtidor. Queda la revisión de
 la presentación y el toque en la MGU.
+
+#### Nombres bilingües de una misma población
+
+La captura nocturna del casco de Jávea mostró juntos «Jávea» y «Xàbia».
+El miembro BMW NHE19EI9 tiene el municipio 237223 y el núcleo 432821.
+Cada registro contiene el nombre primario del otro como variante. El núcleo
+referencia al municipio. Cerca del núcleo hay un tercer registro de tipo
+0x000e, 160200, con «Jávea» a 23,26 m. Era el rótulo duplicado a escala
+17,4, cuando el municipio ya queda fuera de su intervalo de zoom.
+
+El lector interpreta dos formatos comprobados de la colección de dos nombres.
+Cuando es un municipio y su núcleo, ambos deben pertenecer al mismo miembro,
+el núcleo debe identificar al municipio y cada variante debe coincidir con
+el nombre primario del otro. El zoom sigue eligiendo el anclaje preferente
+y el de reserva puede dibujarse si el preferente queda cubierto. A escala
+de calle, un punto auxiliar del mismo miembro, con el nombre alternativo
+exacto y cerca de un único núcleo que lo anuncia, comparte su espacio de
+rótulo. El margen de 50 m es un criterio de asociación local de BMWLauncher.
+Las variantes de formato desconocido conservan el nombre primario.
+
+Se comprobaron los 7.100 registros del lector de producción. Todos
+conservaron el texto primario, las coordenadas y los identificadores.
+Se recuperaron 100 variantes de los formatos admitidos y 12 pares con
+referencia recíproca. En Jávea, Jalón, Useras y Mogente hay además un
+punto con el nombre alternativo a menos de 50 m del núcleo. La
+regresión cubre los dos formatos, los bytes truncados de la variante,
+la cobertura del anclaje, un barrio distinto y los homónimos distantes
+o de otro miembro. En la repetición nocturna de Jávea a zoom 17,4 se ve
+«Xàbia» una sola vez. Queda validar la lectura en la MGU.
+
+### Comparación reproducible del mapa principal
+
+**Capturar-MapaCentral.js** usa Node 24 en el PC, el auxiliar NDS de cada
+revisión y el mismo reproductor de órdenes para las capturas. Requiere un
+catálogo BMW local y un lector ejecutable para el PC. Genera un PNG por
+escena y **medicion.json** en la carpeta de salida. El archivo de escenas
+es JSON. Cada entrada requiere **id**, **latitude**, **longitude**,
+**zoom**, **pitch**, **bearing**, **theme** y **speed**. **route** admite
+una lista de puntos BMW ya verificados para reproducir el trazado; este
+ensayo no inicia guiado en la unidad. **missing** marca un control que
+debe acabar sin cobertura.
+
+```powershell
+node tools/map-runtime/Capturar-MapaCentral.js RUTA_CATALOGO_NDS RUTA_LECTOR_PC RUTA_ESCENAS_JSON RUTA_SALIDA [CHECKOUT]
+```
+
+En una revisión anterior al adaptador gráfico del PC se usa una copia de
+ese mismo adaptador en el árbol de ensayo. Se iguala la altura visible
+a 464 píxeles lógicos para fijar el anclaje del coche y la focal de ambas
+revisiones. Las calibraciones comprueban tres puntos por cámara.
+La herramienta mide generación de órdenes en PC en 60 cuadros con
+pequeños desplazamientos y giros. Excluye la rasterización del PNG, el
+transporte al renderer y la presentación. El recuento de caminos y mallas
+describe lo recibido del auxiliar y puede incluir geometría de respaldo
+y mensajes sucesivos. El tiempo del primer mapa incluye arranque del
+auxiliar y carga local.
+
+#### Resultado del lote comparativo
+
+Referencia histórica 3ab06c7 con su lector y candidato 0.2.85 con el
+lector de a11dcad. Ambos leyeron la misma muestra BMW E19 y usaron el
+mismo anclaje, orientación, zoom y focal del panel de prueba. Se
+comprobaron diez escenas con cobertura, entre 12,6 y 19,2 de zoom,
+en los dos temas y con velocidades de ensayo entre 0 y 118 km/h.
+El guiado de Ondara reproduce nueve vértices BMW del enlace. Los
+guiones de la tarjeta se conservan porque la prueba no inyecta ETA.
+
+| Escena | Qué se ve en las capturas | p95 generación PC antes → ahora (ms) | Mediana de palabras antes → ahora |
+| --- | --- | ---: | ---: |
+| Puerto de Dénia | Costa, tres trazos de ferri discontinuos, nombres y referencias de acceso | 8,20 → 7,69 | 77.228 → 56.580 |
+| Casco de Jávea | Jerarquía nocturna, calles, POI, un rótulo de la localidad | 5,11 → 8,19 | 9.572 → 19.181 |
+| Fuente del Jarro | Zona de actividad, nombre, cargador y referencias sobre vías principales | 4,94 → 2,57 | 4.840 → 9.688 |
+| Sierra Espuña | Contorno arbolado y nombre del parque. Las vías menores quedan pálidas en el tema diurno | 5,70 → 7,31 | 24.224 → 29.516 |
+| l'Albufera | Agua, costa, nombre del humedal y jerarquía regional legible con menos viales secundarios | 18,72 → 7,04 | 151.233 → 44.353 |
+| Orriols | Calles de detalle desde BMW donde la referencia entrega solo superficies para la ventana | 1,07 → 1,60 | 1.568 → 1.959 |
+| Ciutat Vella, zoom 19,2 | Calles, plantas de edificios y puntos de interés en una ventana antes vacía | 2,20 → 5,10 | 1.691 → 3.758 |
+| AP-7 en Ondara | Ambas calzadas, salidas, escudos, localidades y cursos de agua | 10,14 → 10,05 | 44.313 → 65.641 |
+| Enlace de Ondara con trazado | Línea azul sobre el ramal, contorno y cruce viario legibles en perspectiva | 5,38 → 4,61 | 4.033 → 9.058 |
+| Enlace V-30 | Ramales y entorno viario visibles frente a una vista con cobertura de vías parcial | 4,65 → 11,09 | 5.011 → 102.275 |
+
+Las cifras comparan revisiones con distinta cantidad de información
+visible. El primer mapa en el candidato llegó entre 0,74 y 1,10 s en
+este lote frente a 0,55–0,87 s en la referencia histórica. La V-30
+concentra el incremento mayor de palabras y queda como caso prioritario
+del ensayo de rendimiento MGU. Dénia y l'Albufera muestran el descenso
+de órdenes de una panorámica cuando se aplica la jerarquía del nivel.
+Las parejas **comparativa-central-*.png** y la lámina de seis casos se
+guardaron fuera del repositorio. La comparación aislada con a11dcad
+en Jávea cambia 466 píxeles dentro de un rectángulo de 44 × 15 del
+rótulo duplicado. El resto de esa captura coincide.
+
+Pedrezuela, Colmenar Viejo, Madrid y la A-1 se comprobaron como
+controles sin datos de la muestra. Ambas revisiones muestran
+«Mapa BMW no disponible en esta zona» y reciben cero geometrías. La
+muestra E19 carece de esas teselas y el índice del ZIP incompleto
+falla su CRC. Quedan por validar esas cuatro zonas con cobertura
+BMW íntegra, la comparación equivalente con AA y BMW, y la cadencia
+de presentación en la unidad.

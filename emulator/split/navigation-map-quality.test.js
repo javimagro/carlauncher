@@ -109,6 +109,47 @@ test('a BMW town uses the other anchor when its preferred label is covered and k
     engine.clear();
 });
 
+test('reciprocal BMW aliases share a label across place anchors and preserve distinct settlements', () => {
+    const municipality = namedPoint(38.79, .16, 'Jávea', { type: 9, id: 64, parent: 11, alternative: 'Xàbia' });
+    const settlement = namedPoint(38.79, .17, 'Xàbia', { type: 10, id: 65, parent: 64, alternative: 'Jávea' });
+    const neighborhood = namedPoint(38.79, .18, 'Bahía de Jávea', { type: 10, id: 66, parent: 64 });
+    // The alternate in the municipality uses the short language flag observed on the map record.
+    const short = Buffer.concat([municipality.subarray(0, -12), Buffer.from([1, 0x80]), municipality.subarray(-9)]);
+    short.writeUInt32LE(short.length - 8, 4);
+    const places = Buffer.concat([short, settlement, neighborhood]);
+    const features = [].concat(...decodeNames(places).values()).map((p, i) => ({
+        ...p, region: 'fixture', screen: [150 + i * 230, 160]
+    }));
+    assert.deepEqual(features.map(p => p.alternateName), ['Xàbia', 'Jávea', undefined]);
+    const damaged = Buffer.from(settlement);
+    damaged[damaged.length - 8] += 1;
+    assert.equal([].concat(...decodeNames(damaged).values())[0].alternateName, undefined);
+    const engine = createMapLabels(), cv = new Recorder(800, 360), seen = [];
+    const box = { x: 0, y: 0, w: 800, h: 360 }, projection = { screen: point => point.screen };
+    cv.text = (text, x, y, size, color) => { if (color === day.label.ink) seen.push(text); };
+    cv.textWidth = text => text.length * 7;
+    const covered = { x: 290, y: 85, w: 180, h: 150 };
+    function drawn(zoom, obstacles = [], list = features) {
+        seen.length = 0;
+        engine.draw(cv, list, [], box, projection, zoom, false, obstacles);
+        return seen.slice().sort();
+    }
+    assert.deepEqual(drawn(16.05), ['Bahía de Jávea', 'Xàbia']);
+    assert.deepEqual(drawn(16.05, [covered]), ['Bahía de Jávea', 'Jávea']);
+    assert.deepEqual(drawn(16.05), ['Bahía de Jávea', 'Xàbia']);
+    assert.deepEqual(drawn(16.05, [], [features[0], { ...features[1], alternateName: undefined }, features[2]]),
+        ['Bahía de Jávea', 'Jávea', 'Xàbia']);
+    const nearby = { name: 'Jávea', nameKey: 'fixture:100', screen: [190, 160],
+        latitude: features[1].latitude - .0002, longitude: features[1].longitude };
+    assert.deepEqual(drawn(17.4, [], [...features, nearby]), ['Bahía de Jávea', 'Xàbia']);
+    assert.deepEqual(drawn(17.4, [covered], [...features, nearby]), ['Bahía de Jávea', 'Jávea']);
+    assert.deepEqual(drawn(17.4, [], [...features, { ...nearby, latitude: nearby.latitude - .003 }]),
+        ['Bahía de Jávea', 'Jávea', 'Xàbia']);
+    assert.deepEqual(drawn(17.4, [], [...features, { ...nearby, nameKey: 'other:100' }]),
+        ['Bahía de Jávea', 'Jávea', 'Xàbia']);
+    engine.clear();
+});
+
 test('regional municipalities use the coarsest BMW reference and its optional population class', async () => {
     function tile(key, name, target = 9, point = 0, population) {
         const prefix = Buffer.from('06000000090000000f000100000000', 'hex');

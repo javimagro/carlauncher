@@ -610,7 +610,7 @@ function createMapLabels() {
         const pad = 7, right = box.x + box.w, bottom = box.y + box.h;
         const inside = (x, y, margin) => x >= box.x + margin && x <= right - margin &&
             y >= box.y + margin && y <= bottom - margin;
-        const municipalities = new Map(), placeNames = new Set();
+        const municipalities = new Map(), placeNames = new Set(), localAliases = new Map();
         const parks = [], harbors = [], activities = [];
         for (const { marker } of pois) {
             if ((marker.glyph === 'amusement-park' || marker.glyph === 'park') && marker.name)
@@ -648,19 +648,26 @@ function createMapLabels() {
             const p = projection.screen(feature);
             if (!feature.surface && (!p || !inside(p[0], p[1], 0))) continue;
             const distance = p ? Math.hypot(p[0] - box.x - box.w / 2, p[1] - box.y - box.h / 2) : box.h / 2;
-            const candidate = { id, text: feature.name, p, opacity, priority: style.priority - distance / 90,
+            const candidate = { id, text: feature.name, alternateName: feature.alternateName, p, opacity,
+                priority: style.priority - distance / 90,
                 size: style.size, kind: feature.kind, surface: feature.surface, water: feature.surface && feature.surface.kind === 'water',
                 parent: feature.kind === 'settlement' ? feature.region + ':' + feature.parent : undefined };
             if (!feature.kind || feature.kind === 'landmark') candidate.site = nearbySite(feature);
             if (feature.kind) placeNames.add(feature.name);
             if (feature.kind === 'municipality') municipalities.set(id, candidate);
-            if (feature.nameKey) landmarks.push([feature.nameKey, candidate]);
+            if (feature.kind === 'settlement' && feature.alternateName) {
+                const alias = feature.region + ':' + feature.alternateName;
+                if (!localAliases.has(alias)) localAliases.set(alias, []);
+                localAliases.get(alias).push({ feature, candidate });
+            }
+            if (feature.nameKey) landmarks.push([feature.nameKey, candidate, feature]);
             candidates.push(candidate);
         }
         const linkedPlaces = new Map(), stableBonus = id => previous.has(id) ? 5 : 0;
         for (const candidate of candidates) {
             const municipality = municipalities.get(candidate.parent);
-            if (municipality && municipality.text === candidate.text) {
+            if (municipality && (municipality.text === candidate.text ||
+                municipality.alternateName === candidate.text && candidate.alternateName === municipality.text)) {
                 if (!linkedPlaces.has(municipality.id)) linkedPlaces.set(municipality.id, []);
                 linkedPlaces.get(municipality.id).push(candidate);
             }
@@ -769,7 +776,19 @@ function createMapLabels() {
         }
         // The landmark is the original BMW fallback. Share one slot with the
         // line and let it place only if every suitable run loses its position.
-        for (const [key, landmark] of landmarks) {
+        for (const [key, landmark, feature] of landmarks) {
+            if (!feature.kind && !feature.surface && localAliases.size) {
+                const region = key.slice(0, key.lastIndexOf(':'));
+                const aliases = localAliases.get(region + ':' + landmark.text);
+                const matches = aliases && aliases.filter(alias => distance(alias.feature, feature) <= 50);
+                if (matches && matches.length === 1) {
+                    const town = matches[0].candidate;
+                    town.placeGroup = town.placeGroup || town.id;
+                    landmark.placeGroup = town.placeGroup;
+                    landmark.priority = Math.min(landmark.priority, town.priority + stableBonus(town.id) -
+                        stableBonus(landmark.id) - 1);
+                }
+            }
             const line = waterOwners.get(key);
             if (!line) continue;
             landmark.id = line.id;
