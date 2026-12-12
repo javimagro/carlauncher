@@ -2,9 +2,9 @@
 
 ## Panel izquierdo con barra inferior
 
-El puente 1.0.9 negocia un área útil de **1038 × 464** en el perfil normal y **1038 × 516** en el alto. Las dos dimensiones coinciden con el hueco que deja la barra inferior de BMWLauncher. El vídeo codificado sigue en 1920 × 1080 y el recorte tiene origen par para I420.
+El puente **1.0.10** anuncia **1340 × 660** en el perfil normal y **1312 × 712** en el alto. Recupera el área panorámica del puente 1.0.8. El vídeo codificado sigue en 1920 × 1080 y el recorte tiene origen par para I420.
 
-Si iDrive conserva un puente anterior compatible después de actualizar, BMWLauncher escala el fotograma completo en el decodificador al tamaño del panel. Así la operación VIDEO del renderizador, que conserva la proporción de su búfer, ocupa todo el ancho. Tras cargar el puente 1.0.9, el recorte nativo ya coincide con el panel y la imagen se muestra con escala uniforme.
+BMWLauncher escala el fotograma completo a **1038 × 464** o **1038 × 516** en el decodificador. Así la operación VIDEO del renderizador ocupa el panel completo conservando la proporción de su búfer. La compatibilidad con el puente 1.0.9 permite seguir usando los márgenes anteriores hasta que iDrive cargue el nuevo puente.
 
 La entrada parte del mismo rectángulo que se dibuja. El toque en una proyección negociada se mide desde el origen del contenido y se traduce a las coordenadas del relay MAIN. En el emulador se cotejan esquinas, centro, arrastre y regiones excluidas. La calibración con el teléfono conectado al i4 sigue pendiente.
 

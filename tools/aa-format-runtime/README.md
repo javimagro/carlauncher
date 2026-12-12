@@ -1,12 +1,12 @@
 # Puente de formato MAIN de Android Auto
 
-El puente `javi-aa-format/1.0.9` usa el protocolo 3. Interpone la fábrica original, conserva su resultado y observa exclusivamente el display MAIN que pide `aapd`. El cliente root puede solicitar dos perfiles de márgenes y restaurar los márgenes iniciales observados.
+El puente `javi-aa-format/1.0.10` usa el protocolo 3. Interpone la fábrica original, conserva su resultado y observa exclusivamente el display MAIN que pide `aapd`. El cliente root puede solicitar dos perfiles de márgenes y restaurar los márgenes iniciales observados.
 
 Otra adquisición en la misma sesión requiere restauración limpia, conexión nueva y REARM explícito de la observación exacta. La [reentrada por convergencia](REENTRY.md) está comprobada en modelo; la prueba física conjunta sigue pendiente.
 
 ## Compilación y procedencia
 
-La build empaquetada de 1.0.9 se obtuvo con Zig 0.14.1, destino `x86_64-linux-gnu.2.17`, `BM_ENABLE_WRITES=1` y avisos como errores. El enlace conserva `BIND_NOW`, `NODELETE`, `GNU_RELRO` y la pila no ejecutable. [Comprobación ELF](ELF-CHECK.txt).
+La build empaquetada de 1.0.10 se obtuvo con Zig 0.14.1, destino `x86_64-linux-gnu.2.17`, `BM_ENABLE_WRITES=1` y avisos como errores. El enlace conserva `BIND_NOW`, `NODELETE`, `GNU_RELRO` y la pila no ejecutable. [Comprobación ELF](ELF-CHECK.txt).
 
 Código propio MIT; [bridge-abi.h](bridge-abi.h) contiene únicamente declaraciones y offsets derivados para un perfil comprobado. No se incluyen SDK, firmware ni trazas privadas. SHA-256 reutiliza `../aa-runtime/aa-sha256.c`. Los encabezados del sysroot/NDK se usan al compilar y no se copian al paquete.
 
@@ -45,7 +45,7 @@ Entrada ASCII, una orden por línea, máximo127 bytes antes de LF. Sin JSON entr
 
 El cliente renueva cada250ms. La conexión tiene2s de inactividad máxima; solo una orden completa la renueva. EOF, sintaxis inválida, respuesta parcial/error o vencimiento cierran la conexión y solicitan restaurar si tenía propiedad. Las colas son acotadas:128 bytes de entrada y una respuesta de menos de768 bytes enviada sin bloqueo; no se conserva una cola de respuestas.
 
-Cada respuesta es una línea JSON con `v:3`, `marker:"javi-aa-format/1.0.9"`, `starttime` string, `pid`, `epoch`, `generation`, `updateSeq`, `setStartedNs` string, `rearm:1`, `leaseMs:1000`, `ackMs:2000`, `result`, `phase`, `writes`, `baseline`, `insets`, `dirty`, `uncertain`, contadores y metadatos escalares de configuración. Se envía `hello` al aceptar y `state` al cambiar fase/epoch. `insets` describe siempre los márgenes originales. El orden de los campos es arriba, abajo, izquierda y derecha.
+Cada respuesta es una línea JSON con `v:3`, `marker:"javi-aa-format/1.0.10"`, `starttime` string, `pid`, `epoch`, `generation`, `updateSeq`, `setStartedNs` string, `rearm:1`, `leaseMs:1000`, `ackMs:2000`, `result`, `phase`, `writes`, `baseline`, `insets`, `dirty`, `uncertain`, contadores y metadatos escalares de configuración. Se envía `hello` al aceptar y `state` al cambiar fase/epoch. `insets` describe siempre los márgenes originales. El orden de los campos es arriba, abajo, izquierda y derecha.
 
 Begin inicia generation1; updateSeq cuenta actualizaciones MAIN de márgenes no vacíos. El cliente fija generación hasta restaurar/cerrar y rechaza epoch, identidad o secuencia incoherentes. Después de REARM debe drenar respuestas anteriores y comprobar READY fresco antes de SET. Un rechazo no autoriza un reintento oculto. setStartedNs empieza en0, se toma en CLOCK_MONOTONIC al iniciar el setter y se conserva hasta DONE; REARM lo borra. Puede compararse con frame_id de AAF1 para retener el GOP iniciado durante la espera del update.
 
