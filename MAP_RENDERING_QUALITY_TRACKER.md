@@ -4446,6 +4446,32 @@ los dos giros provoca una nueva lectura de la ventana completa.
 Pasaron 839 pruebas y el contraste de las diez interfaces. Queda
 medir la llegada y la presentación en la MGU.
 
+### Contraste diurno de vías locales y de servicio
+
+En las capturas del mapa principal, el contorno de algunas vías
+locales se perdía sobre el fondo claro. El caso más próximo al fondo
+era el de las vías de servicio sobre zonas industriales. Se eligieron
+tres tonos de contorno diurno en `map-style.js`, según la clase.
+La colectora sigue por encima de las calles locales en contraste.
+Las medidas usan la razón de luminancia relativa del color del
+contorno sólido y el fondo. El grosor proyectado y la cobertura
+parcial afectan al contraste percibido en un fotograma.
+
+| Clase | Contorno diurno | Sobre suelo urbano, antes → después | Sobre suelo industrial, antes → después |
+| --- | --- | ---: | ---: |
+| Servicio | `#CFD6D1` | 1,12 → 1,23 | 1,03 → 1,13 |
+| Vía sin clase | `#C0CBC7` | 1,26 → 1,39 | 1,16 → 1,27 |
+| Local | `#B9C6C1` | 1,33 → 1,47 | 1,21 → 1,35 |
+| Colectora | `#B4C3C8` | 1,51 → 1,51 | 1,38 → 1,38 |
+
+El lector de producción suministró la misma respuesta BMD a ambas
+versiones. Se compararon Orriols, Dénia y Fuente del Jarro en planta
+y Orriols en perspectiva de 66°. Se inspeccionaron las capturas de la
+capa vial. El número de palabras de dibujo coincidió en los cuatro
+encuadres y todas las imágenes de noche coincidieron píxel a píxel.
+El ensayo se realizó en PC con Node 8.16.2. Pasaron 937 pruebas.
+Queda observar el contraste diurno en la pantalla del coche.
+
 ### Prioridad de las vías visibles en panorámica
 
 El auxiliar agotaba el límite de 40.000 vértices en las primeras

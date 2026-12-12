@@ -38,7 +38,7 @@ const day = {
     relief: { shade: [50, 64, 77], light: [255, 254, 240] },
     road: {
         minorAccess: ['#AEB8AC'],
-        service: ['#F8F9F6', '#DCDFD8'], road: ['#F7F9F8', '#CBD4D1'], local: ['#FFFFFF', '#C6CFCC'],
+        service: ['#F8F9F6', '#CFD6D1'], road: ['#F7F9F8', '#C0CBC7'], local: ['#FFFFFF', '#B9C6C1'],
         linked: ['#D6E1E9', '#A5B6C1'], collector: ['#F5F7F8', '#B4C3C8'],
         arterial: ['#D4DFE7', '#9EAFBB'], trunk: ['#C3D1DD', '#90A4B3'], highway: ['#AEBFCC', '#8298A7']
     },

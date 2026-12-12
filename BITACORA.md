@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · contraste de las calles en tema diurno
+
+- Se reforzaron los contornos diurnos de las calles locales, vías sin clase y vías de servicio. La relación de luminancia del contorno local sobre suelo urbano pasó de 1,33 a 1,47. Se comprobaron tres zonas BMW en planta y Orriols en perspectiva. Las 937 pruebas pasaron y el dibujo nocturno coincidió píxel a píxel. Queda la comprobación en la MGU. [Colores, medidas y capturas](MAP_RENDERING_QUALITY_TRACKER.md#contraste-diurno-de-vías-locales-y-de-servicio).
+
 ## Mapa principal · carga al cambiar de zona
 
 - Un salto fuera del área consultada esperaba el intervalo de lectura y podía mostrar «Mapa BMW no disponible» antes de enviar la consulta. La ventana se prepara ahora en el mismo cuadro si no se solapa con la anterior. Con cartografía BMW de Dénia y Palma se comprobó el aviso de carga, la imagen tras completar la lectura y el retorno inmediato a teselas en caché. Pasaron 937 pruebas. Queda medir la presentación en la MGU. [Ensayo](MAP_RENDERING_QUALITY_TRACKER.md#cambio-de-encuadre-fuera-de-la-cobertura-consultada).
