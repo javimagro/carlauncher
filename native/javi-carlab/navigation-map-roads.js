@@ -192,6 +192,44 @@ function viewportOutcode(area) {
     };
 }
 
+// Reject a road's world bounds only if it cannot reach the projected panel.
+// This complements the rectangular survey bounds on tilted or rotated maps.
+function roadBoundsInView(projection, area) {
+    const { overlaps, groundBounds, toWorld, scale, near } = projection;
+    if (!groundBounds || near === Infinity) return overlaps;
+    const extent = groundBounds(area);
+    if (!extent || extent.west <= extent.centre - 128 || extent.east >= extent.centre + 128) return overlaps;
+    const { centre } = extent;
+    const right = area.x + area.w, bottom = area.y + area.h;
+    const corners = [[area.x, area.y], [right, area.y], [right, bottom], [area.x, bottom]].map(position => {
+        const [x, y] = toWorld(position);
+        return [x / scale - centre, y / scale];
+    });
+    const edges = corners.map(([x, y], i) => {
+        const [nextX, nextY] = corners[(i + 1) % 4];
+        const nx = y - nextY, ny = nextX - x;
+        return { nx, ny, xOffset: nx >= 0 ? 2 : 0, yOffset: ny >= 0 ? 3 : 1,
+            limit: nx * x + ny * y - 1e-10 * (Math.abs(nx) + Math.abs(ny)) };
+    });
+    return bounds => {
+        if (!overlaps(bounds)) return false;
+        if (!bounds) return true;
+        const width = bounds[2] - bounds[0];
+        // A wide box or a box that straddles the wrapped view cannot be
+        // tested as one local interval. The screen-space clip still applies.
+        if (width >= 128) return true;
+        let origin = centre;
+        if (bounds[0] - origin < -128) origin -= 256;
+        if (bounds[0] - origin >= 128) origin += 256;
+        if (bounds[2] - origin >= 128) return true;
+        for (let i = 0; i < edges.length; i++) {
+            const { nx, ny, xOffset, yOffset, limit } = edges[i];
+            if (nx * (bounds[xOffset] - origin) + ny * bounds[yOffset] < limit) return false;
+        }
+        return true;
+    };
+}
+
 function casingFade(edge) {
     if (edge <= .35) return 0;
     if (edge >= .65) return 1;
@@ -205,8 +243,9 @@ function casingInk(ink, fade) {
     return withOpacity(ink, fade);
 }
 
-function drawMapStrokes(cv, area, projection, groups, styles, order, underground = false, casingScale = 1, caps) {
-    const { overlaps, groundWorld, groundInto, displayInto, near, segment, strokeScale } = projection;
+function drawMapStrokes(cv, area, projection, groups, styles, order, underground = false, casingScale = 1, caps,
+    overlaps = projection.overlaps) {
+    const { groundWorld, groundInto, displayInto, near, segment, strokeScale } = projection;
     const outcode = viewportOutcode(area), behind = 16;
     const vertex = groundWorld ? (point, ground, screen) => {
         const world = point.mercator;
@@ -444,12 +483,13 @@ function drawRoadDirections(cv, area, projection, roads, styles, ink) {
 
 function drawMapRoads(cv, area, projection, roads, styles, crossings, directionInk) {
     const { groups: [below, surface, above], directed, bridges, mouths, caps } = groupedRoads(roads);
-    const tunnel = below && drawMapStrokes(cv, area, projection, below, styles, roadOrder, true);
+    const visibleBounds = roadBoundsInView(projection, area);
+    const tunnel = below && drawMapStrokes(cv, area, projection, below, styles, roadOrder, true, 1, undefined, visibleBounds);
     if (tunnel) drawTunnelMouths(cv, area, projection, mouths, styles);
-    const ground = surface && drawMapStrokes(cv, area, projection, surface, styles, roadOrder, false, 1, caps);
+    const ground = surface && drawMapStrokes(cv, area, projection, surface, styles, roadOrder, false, 1, caps, visibleBounds);
     if (ground && directionInk) drawRoadDirections(cv, area, projection, directed, styles, directionInk);
     if (ground && crossings && crossings.length) drawLevelCrossings(cv, area, projection, roads, styles, crossings, surface);
-    const bridge = above && drawMapStrokes(cv, area, projection, above, styles, roadOrder, false, bridgeCasingScale);
+    const bridge = above && drawMapStrokes(cv, area, projection, above, styles, roadOrder, false, bridgeCasingScale, undefined, visibleBounds);
     if (bridge) {
         for (const { point, next, kind, approachKind } of bridges) {
             const style = styles[kind];

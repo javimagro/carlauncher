@@ -279,6 +279,45 @@ test('casings in a mixed-class crossing are all painted before the fills', () =>
     assert.ok(above > below && above - below < .01);
 });
 
+test('tilted road culling preserves crossing strokes and wrapped geometry before screen clipping', () => {
+    const area = { x: 82, y: 68, w: 940, h: 352 };
+    const styles = roadStyles(17.5, day);
+    for (const longitude of [0.12, 179.9999]) {
+        const projection = cameraProjection({ latitude: 38.8, longitude, zoom: 17.5,
+            pitch: 62, bearing: 49, perspective: true, streetView: true, viewport: area });
+        const extent = projection.groundBounds(area), { scale } = projection;
+        const make = (pixels, structure) => {
+            const points = pixels.map(p => {
+                const [x, y] = projection.toWorld(p).map(n => n / scale);
+                return { mercator: [(x + 256) % 256, y] };
+            });
+            const xs = points.map(p => p.mercator[0]), ys = points.map(p => p.mercator[1]);
+            return { kind: 'local', points, structure,
+                bounds: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+        };
+        const visible = make([[area.x - 3, 240], [area.x + area.w + 3, 290]], 'bridge');
+        if (longitude > 179) assert.ok(visible.bounds[2] - visible.bounds[0] >= 128);
+        // Both vertices stay inside the world AABB but beyond a slanted edge.
+        const outside = make([[area.x - 55, 250], [area.x - 35, 255]], 'tunnel');
+        const sameWorld = x => extent.centre + ((x - extent.centre + 384) % 256 - 128);
+        assert.ok(outside.points.every(({ mercator: [x, y] }) => sameWorld(x) >= extent.west &&
+            sameWorld(x) <= extent.east && y >= extent.north && y <= extent.south));
+        const draw = cull => {
+            let calls = 0;
+            const recording = new Recorder(1042, 468);
+            const bounded = Object.assign({}, projection, { overlaps: () => true,
+                groundBounds: cull ? projection.groundBounds : undefined,
+                groundWorld(...args) { calls++; return projection.groundWorld(...args); } });
+            assert.equal(drawMapRoads(recording, area, bounded, [visible, outside], styles), true);
+            return { calls, words: recording.words() };
+        };
+        const before = draw(false), after = draw(true);
+        assert.ok(before.words.length > 0);
+        assert.deepEqual(after.words, before.words);
+        assert.ok(after.calls < before.calls, 'the tunnel outside the perspective edge skips projection');
+    }
+});
+
 test('BMW lowest-ranked access lines fade in locally without changing the cockpit road class', () => {
     const fields = [[0, 8], [1, 8], [1, 8], [2, 16]];
     for (const attr of [0xc180, 0xf000]) fields.push([0, 1], [1, 1], [attr, 17],

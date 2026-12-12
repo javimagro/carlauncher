@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · descarte temprano de vías en perspectiva
+
+- La caja que envuelve la vista 3D dejaba pasar carreteras de las esquinas de terreno que quedan fuera del panel. El dibujante comprueba esas cajas contra el perímetro real antes de proyectar los vértices. Con la misma geometría BMW, las 1.600 poses comparadas emiten las mismas órdenes viarias. Se proyectaron entre un 31 % y un 35 % menos de vértices en las tres vistas 3D medidas. La captura completa de la V-30 coincide píxel a píxel. Pasaron 941 pruebas del emulador y cargaron ambos módulos con Node 8.16.2. Queda medir el efecto en la MGU. [Medición y límites](MAP_RENDERING_QUALITY_TRACKER.md#descarte-temprano-de-vías-en-perspectiva).
+
 ## Mapa principal · contraste de vías locales al entrar en la escala de barrio
 
 - En Sierra Espuña, las vías locales recién visibles se perdían sobre el terreno diurno porque conservaban una opacidad baja y el contorno aún era demasiado fino. La entrada de opacidad del trazo blanco es ahora más rápida y conserva los extremos del intervalo de zoom. En PC la mediana de contraste con el terreno pasó de 1,057 a 1,130 en perspectiva y de 1,072 a 1,171 en planta. Las muestras nocturna y cercana coincidieron píxel a píxel. Pasaron 940 pruebas y cargaron los módulos con Node 8.16.2. Queda la revisión en la MGU. [Mediciones y límites](MAP_RENDERING_QUALITY_TRACKER.md#contraste-de-vías-locales-al-entrar-en-la-escala-de-barrio).

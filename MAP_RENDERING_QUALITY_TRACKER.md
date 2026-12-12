@@ -4481,6 +4481,44 @@ El tamaño de las órdenes enviadas se conserva. Los tiempos varían
 según el encuadre y no acreditan una mejora general de latencia.
 Pasaron las 939 pruebas y la carga con Node 8.16.2. Queda medir el compositor y el uso de memoria del proceso en la MGU.
 
+#### Descarte temprano de vías en perspectiva
+
+La envolvente rectangular de la consulta abarca las esquinas del
+encuadre inclinado donde no se ve el mapa. El dibujante proyectaba
+vías enteras de esas esquinas antes de poder descartarlas. En 3D
+comprueba ahora la caja de cada vía contra el cuadrilátero real de
+suelo. Solo descarta si una arista del perímetro deja la caja entera
+fuera. Si la proyección cruza el horizonte o la caja no se puede
+situar entera en la misma vuelta del mundo, conserva el recorte
+anterior. El recorte fino queda activo. La planta conserva el cálculo
+anterior, igual que cauces, ferris, ferrocarril y mapa del cuadro.
+
+Se alternaron las dos versiones en el mismo Node 8.16.2 de Windows,
+con el mismo mensaje del lector BMW E19 y 320 poses por escena. Se
+compararon todas las palabras de las órdenes de carretera. La
+instrumentación contó proyecciones cada diez poses. Los tiempos se
+midieron sobre el dibujante vial, desde la pose 71, y no incluyen GPU.
+
+| Escena | Vértices proyectados en 32 poses, antes → después | Mediana de dibujo vial | Percentil 95 de dibujo vial |
+| --- | ---: | ---: | ---: |
+| Sierra Espuña, 3D | 209.248 → 136.745 | 3,365 → 3,109 ms | 6,514 → 6,552 ms |
+| AP-7 en Ondara, 3D | 283.808 → 196.498 | 4,883 → 4,685 ms | 5,977 → 6,058 ms |
+| V-30, 3D | 417.920 → 286.157 | 3,667 → 3,327 ms | 6,343 → 5,641 ms |
+| l’Albufera, planta | 96.800 → 96.800 | Control | Control |
+| Ciutat Vella a zoom 19,2, planta | 6.976 → 6.976 | Control | Control |
+
+Coincidieron las órdenes de las 1.600 poses. La captura completa
+coincidió también en Sierra Espuña, la AP-7, la V-30 y l’Albufera.
+Las capturas completas de Ciutat Vella se tomaron con distinto número
+de respuestas del auxiliar, por lo que allí la comparación se limita
+al par controlado de órdenes viarias. El tiempo total por cuadro fue
+variable. La reducción de vértices proyectados está medida y queda
+pendiente comprobar su efecto en CPU y cadencia en la MGU.
+
+La regresión cubre un túnel fuera del plano visible y un puente que
+lo atraviesa, incluido un encuadre que cruza el antimeridiano. Verifica
+que se descarta antes el túnel y que las órdenes visibles coinciden.
+
 ### Red vial al girar dentro de la misma ventana
 
 El conjunto de teselas solicitadas puede conservarse al girar
