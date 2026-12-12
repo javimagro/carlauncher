@@ -379,16 +379,19 @@ function forecastRow(cv, art, left, top, width, entries, daily) {
 }
 
 function weatherSummary(cv, x, y, w, h, data, art, state, now) {
-    const left = x + 34;
-    conditionIcon(cv, art, left + 51, y + 83, 87, data.cockpitIcon, data.kind);
-    cv.text(temperature(data.temp), left + 110, y + 106, 52, primary);
-    cv.text('Sensación ' + temperature(data.feels), left + 5, y + 132, 16, primary);
-    cv.text('Máx. ' + temperature(data.high) + ' · Mín. ' + temperature(data.low), left + 5, y + 153, 15, secondary);
-    const metrics = x + w * 0.65;
-    cv.text('Precipitación', metrics, y + 63, 14, secondary);
-    cv.text(number(data.probability) + '% · ' + number(data.rain, 1) + ' mm', metrics, y + 85, 19, primary);
-    cv.text('Viento', metrics, y + 122, 14, secondary);
-    cv.text(number(data.wind) + ' km/h · ' + number(data.direction) + '°', metrics, y + 144, 19, primary);
+    const iconCenter = x + 98, current = x + 183;
+    const metricWidth = 172, metrics = x + w - 18 - metricWidth;
+    function value(label, left, baseline, size, width, ink = primary, opts) {
+        cv.text(label, left, y + baseline, Math.min(size, size * width / cv.textWidth(label, size, opts)), ink, opts);
+    }
+    conditionIcon(cv, art, iconCenter, y + 108, 160, data.cockpitIcon, data.kind);
+    value(temperature(data.temp), current, 123, 46, metrics - current - 12);
+    value('Sensación ' + temperature(data.feels), iconCenter, 194, 16, 160, primary, centered);
+    value('Máx. ' + temperature(data.high) + ' · Mín. ' + temperature(data.low), iconCenter, 215, 15, 160, secondary, centered);
+    cv.text('Precipitación', metrics, y + 62, 19, secondary);
+    value(number(data.probability) + '% · ' + number(data.rain, 1) + ' mm', metrics, 91, 26, metricWidth);
+    cv.text('Viento', metrics, y + 127, 19, secondary);
+    value(number(data.wind) + ' km/h · ' + number(data.direction) + '°', metrics, 156, 26, metricWidth);
     const solarRight = x + weatherForecast.x + weatherForecast.w;
     sunTime(cv, solarRight - 174, y + h - 25, data.sunrise, true);
     sunTime(cv, solarRight, y + h - 25, data.sunset, false);

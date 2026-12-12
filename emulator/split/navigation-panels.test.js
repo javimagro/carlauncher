@@ -347,8 +347,29 @@ test('the main search shows three saved places and prepares the selected route w
     assert.equal(r.ui.state.panel, 'none');
     assert.deepEqual(r.ui.state.quickDestinations.map((s) => s.name), ['Destino conocido', 'Otro', 'Tercero']);
     assert.equal(r.ui.state.keyboard, false);
-    r.draw();
+    const cv = new Recorder(1960, 520), backgrounds = [], dots = [];
+    for (const op of ['roundRect', 'strokeRoundRect', 'card']) {
+        const draw = cv[op].bind(cv);
+        cv[op] = (x, y, w, h, ...rest) => {
+            backgrounds.push({ x, y, w, h });
+            draw(x, y, w, h, ...rest);
+        };
+    }
+    const circle = cv.circle.bind(cv);
+    cv.circle = (x, y, radius, ...rest) => {
+        if (radius === 3.5) dots.push([x, y]);
+        circle(x, y, radius, ...rest);
+    };
+    r.ui.state.focus = 'suggestion:0';
+    controls(cv, r.ui, r.nav);
     const byId = id => r.ui.state.buttons.find(button => button.id === id);
+    for (const id of ['suggestion:0', 'suggestion:1', 'suggestion:2']) {
+        const row = byId(id);
+        assert(!backgrounds.some(box => box.x >= row.x && box.y >= row.y &&
+            box.y < row.y + row.h && box.w === row.w && box.h === row.h));
+    }
+    const first = byId('suggestion:0');
+    assert(dots.some(([x, y]) => x === first.x + 5 && y === first.y + first.h / 2));
     assert.equal(byId('search').x + byId('search').w, byId('search-voice').x);
     assert.equal(byId('search').w + byId('search-voice').w, layout.searchWidth);
     assert(byId('suggestion:0').y > byId('search').y + byId('search').h);
