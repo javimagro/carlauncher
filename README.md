@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.98 · Coordinación de audio
+
+En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.98**. Radio IP y TDT comparten el control de volumen y foco para ceder ante llamadas, guiado, radares, Android Auto y el asistente. **MEDIA → Radio** selecciona Radio IP cuando BMWLauncher sigue visible. Para volver atrás, instala la app y el motor 0.2.97 como pareja. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.98)
+
 ## 0.2.97 · Casita de iDrive
 
 En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.97**. Un toque en la casita abre la pantalla principal de iDrive con el mapa desde cualquier vista de BMWLauncher. Para volver atrás, instala la app y el motor 0.2.96. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.97).
