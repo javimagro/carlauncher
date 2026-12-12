@@ -54,6 +54,33 @@ test('a marked interval separates ALSA throughput, stale reports, sink restarts 
     assert(!JSON.stringify(timeline).includes('private-string'));
 });
 
+test('a shared mixer trace distinguishes a slow PCM device from an empty programme queue', () => {
+    function row(ms, programme, accepted, produced, mixed, queued, padded, blocked) {
+        return JSON.stringify({ session: 8, stats: { at: ms, monoMs: ms, attempts: programme === 'radio' ? 1 : 2,
+            programme, producerFrames: produced, mixedFrames: mixed, mixerQueuedBytes: queued,
+            ticks: ms / 20, paddedFrames: padded, blockedTicks: blocked, output: true, navigation: false,
+            audio: { generation: programme === 'radio' ? 1 : 2,
+                alsa: { frames: accepted, nativeMs: ms, monoMs: ms, eagain: blocked, recoveries: 0 } } } });
+    }
+    const text = [row(1000, 'radio', 36000, 48000, 36000, 30000, 0, 10),
+        row(2000, 'radio', 72000, 96000, 72000, 30000, 0, 20),
+        row(3000, 'tv', 48000, 32000, 48000, 0, 16000, 20),
+        row(4000, 'tv', 96000, 64000, 96000, 0, 32000, 20)].join('\n');
+    const { timeline } = analyze(text);
+    const [, slow, changed, empty] = timeline;
+    assert.equal(slow.acceptedFramesPerSecond, 36000);
+    assert.equal(slow.mixer.producerFramesPerSecond, 48000);
+    assert.equal(slow.mixer.blockedTicks, 10);
+    assert.equal(slow.mixer.paddedFrames, 0);
+    assert(slow.mixer.queuedMs > 0);
+    assert.equal(changed.mixer.producerFramesPerSecond, null);
+    assert.equal(changed.acceptedFramesPerSecond, null);
+    assert.equal(empty.acceptedFramesPerSecond, 48000);
+    assert.equal(empty.mixer.producerFramesPerSecond, 32000);
+    assert.equal(empty.mixer.blockedTicks, 0);
+    assert.equal(empty.mixer.paddedFrames, 16000);
+});
+
 test('the service retains the most recent 120 complete observations across retunes', async t => {
     const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tdt-trace-'));

@@ -31,13 +31,28 @@ function startPlaybackClock(pump, clock, schedule = setTimeout, cancel = clearTi
     return () => cancel(timer);
 }
 
-function serve(socketPath, config, launch = spawn, report = () => {}) {
+function serve(socketPath, config, launch = spawn, report = () => {}, record) {
     const peers = new Map(), sockets = new Set(), mix = createMix();
     let clockInput;
     let policy = { output: false, media: 0, assistant: false, radar: false };
     let sink, previous, device, deviceClosed, idle = 0, failed = false, closed = false, stopClock;
     let recoveryAttempts = 0, retryAt = 0, readyAt, failedAt = 0, lastReportAt = -Infinity;
     let frames = 0, playbackRanges = [], lastCue;
+    let generation = 0, lastSampleAt = -Infinity, ticks = 0, blockedTicks = 0, paddedFrames = 0;
+    const received = { radio: 0, tv: 0 };
+    function sample() {
+        const now = clock();
+        ticks++;
+        if (sink && sink.isReady() && !sink.canWrite()) blockedTicks++;
+        if (now - lastSampleAt < 1000) return;
+        lastSampleAt = now;
+        const programme = policy.programme || null, stats = sink && sink.stats();
+        record({ at: Date.now(), monoMs: Math.round(now), attempts: generation, programme,
+            output: policy.output, navigation: !!policy.navigation, ticks, blockedTicks, paddedFrames,
+            mixedFrames: frames, producerFrames: programme ? received[programme] : null,
+            mixerQueuedBytes: programme ? mix.size(programme) : 0,
+            audio: stats ? Object.assign(stats, { generation }) : null });
+    }
     function resetClock() {
         playbackRanges = [];
         for (const name of cueSources) {
@@ -80,6 +95,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
     }
     function openDevice(command, args, options) {
         const child = launch(command, args, options);
+        generation++;
         device = child;
         deviceClosed = new Promise(resolve => child.once('close', () => {
             if (device === child) device = null;
@@ -146,6 +162,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                 // The native helper reports its playback position after writes.
                 if (sink.canWrite()) {
                     frames += block / 4;
+                    if (record) paddedFrames += block / 4;
                     sink.write(silentBlock, frames / 48);
                 }
             } else if (++idle > 25) retire();
@@ -167,6 +184,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                 const frame = mix.render();
                 if (frame) {
                     const { media, mediaFrames, foreground, voiceFrames } = mix.snapshot();
+                    if (record) paddedFrames += block / 4 - Math.max(mediaFrames, voiceFrames);
                     const clockSource = foreground === 'assistant' ? foreground : media === 'tv' ? media : null;
                     const clockFrames = clockSource === 'assistant' ? voiceFrames : mediaFrames;
                     const peer = peers.get(clockSource);
@@ -263,6 +281,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
                     failed = false;
                 }
                 peer.frames += length / 4;
+                if (record && !isCue(role)) received[role] += length / 4;
                 if ((!policy.navigation || sink) && !failed && clock() >= retryAt &&
                     !mix.push(role, frames.slice(at + 4, at + 4 + length))) { socket.destroy(); return; }
                 at += 4 + length;
@@ -299,7 +318,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
         start(ready) {
             server.listen(socketPath, () => {
                 if (process.platform !== 'win32') fs.chmodSync(socketPath, 0o600);
-                stopClock = startPlaybackClock(pump, clock);
+                stopClock = startPlaybackClock(record ? () => { sample(); pump(); } : pump, clock);
                 ready();
             });
         },
@@ -320,6 +339,8 @@ function serve(socketPath, config, launch = spawn, report = () => {}) {
 if (require.main === module) {
     const directory = process.argv[2];
     const address = path.join(directory, 'audio.sock');
+    const trace = process.env.JAVI_AUDIO_MIX_TRACE === '1' ? require('./tdt-trace')
+        .createTrace(path.join(path.dirname(directory), 'audio-mix.jsonl'), console, 'BMWLauncher: diagnóstico de audio') : null;
     let mixer, ending = false;
     function close() {
         if (ending) return;
@@ -333,7 +354,7 @@ if (require.main === module) {
         if (message.config && !mixer) {
             mixer = serve(address, message.config, spawn, status => {
                 if (process.connected) process.send({ status }, () => {});
-            });
+            }, trace ? stats => trace(process.pid, stats) : undefined);
             mixer.onError(close);
             mixer.start(() => { if (process.connected) process.send({ path: address }, () => {}); });
         } else if (mixer && message.policy) {

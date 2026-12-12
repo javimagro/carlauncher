@@ -34,6 +34,12 @@ La TV conserva el vídeo mientras el mezclador descarta su PCM durante el silenc
 
 ## Comprobar y revertir
 
+Con `JAVI_AUDIO_MIX_TRACE=1`, el Motor conserva en RAM las últimas 120 observaciones del mezclador en `/run/javi-carlab/audio-mix.jsonl`. El registro reúne tramas del productor, PCM mezclado, silencio de relleno, cola, contrapresión y aceptación de ALSA para Radio y TDT. Registra una muestra por segundo y separa las aperturas del dispositivo. Puede cotejarse la hora en la que se oye un corte con sus contadores. El archivo se crea con permisos `0600` y contiene solo estados y contadores del audio.
+
+```powershell
+node tools/tdt-runtime/Analizar-Audio-TDT.js --at 2026-12-12T08:35:10Z RUTA_LOCAL_DE_AUDIO_MIX.jsonl
+```
+
 La pasada completa de `993d0c4` en Windows registró 929 pruebas superadas y nueve omitidas de Linux. Una prueba de arranque de Android Auto agotó su plazo. Pasó al ejecutarla desde la misma carpeta temporal con la base y con la rama. El resultado completo permanece en la bitácora.
 
 Instala la app BMWLauncher y su Motor de la misma revisión para disponer de la confirmación de retirada de la prueba nativa.

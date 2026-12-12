@@ -834,6 +834,47 @@ function hasSamples(bytes, check) {
     return false;
 }
 
+test('an enabled mixer writes bounded audio counters through its normal child process',
+    { skip: process.platform !== 'linux' || !process.env.BMW_TEST_PACKAGED_PCM }, async t => {
+        const { fork } = require('node:child_process');
+        const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-mix-trace-'));
+        const file = path.join(folder, 'audio-mix.jsonl');
+        const output = { command: '/lib64/ld-linux-x86-64.so.2', handshake: true,
+            args: [path.resolve(__dirname, '../../native/javi-carlab/bin/tdt-pcm'), 'null'] };
+        const mixer = createAudioOrchestrator(folder, output, { warn() {} }, (script, args, options) =>
+            fork(script, args, { ...options, env: { ...process.env, JAVI_AUDIO_MIX_TRACE: '1' } }));
+        const radio = createOutlet(mixer.outlet('radio', output).mix);
+        let feed;
+        t.after(async () => {
+            clearInterval(feed);
+            radio.kill();
+            await mixer.close();
+            await fs.rm(folder, { recursive: true, force: true });
+        });
+        mixer.update({ visible: true, programme: 'radio' });
+        await once(radio.stdout, 'data');
+        feed = setInterval(() => radio.stdin.write(pcm(3210)), 15);
+        const until = Date.now() + 5500;
+        while (Date.now() < until) {
+            const text = await fs.readFile(file, 'utf8').catch(error => {
+                if (error.code !== 'ENOENT') throw error;
+                return '';
+            });
+            const rows = text.trim().split('\n').filter(Boolean).map(JSON.parse);
+            const row = rows.find(item => item.stats.programme === 'radio' && item.stats.audio && item.stats.audio.alsa);
+            if (row) {
+                assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
+                assert(row.stats.producerFrames >= row.stats.mixedFrames && row.stats.mixedFrames > 0);
+                assert(row.stats.audio.alsa.frames > 0);
+                assert.equal(row.stats.audio.generation, row.stats.attempts);
+                assert(!text.includes(output.command));
+                return;
+            }
+            await delay(20);
+        }
+        assert.fail('the child must sample radio PCM and ALSA activity without publishing its command');
+    });
+
 async function packagedAssistant(t, programme, capture) {
     const { createAssistant } = require('../../native/javi-carlab/assistant');
     const { createConfig } = require('../../native/javi-carlab/assistant-config');

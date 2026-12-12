@@ -14,6 +14,9 @@ function counters(source, names) {
 function difference(current, before) {
     return numeric(current) && numeric(before) && current >= before ? current - before : null;
 }
+function perSecond(count, duration) {
+    return duration > 0 && count !== null ? Math.round(count * 1000 / duration) : null;
+}
 function traceInterval(row, previous) {
     const s = row.stats, a = s.audio || {}, q = s.pcmQueue || {}, alsa = a.alsa || {};
     const p = previous && previous.session === row.session && previous.stats.attempts === s.attempts ? previous.stats : {};
@@ -23,7 +26,7 @@ function traceInterval(row, previous) {
     const age = difference(s.monoMs, alsa.monoMs);
     const lastFailure = typeof a.lastFailure === 'string' &&
         /^(?:alsa|unavailable|open|write|stall|pipe|format|timeout|(?:open|format|write|recover|stall|state|nonblock)=-?\d{1,6})$/.test(a.lastFailure) ? a.lastFailure : null;
-    return { at: new Date(s.at).toISOString(), session: row.session, attempt: s.attempts,
+    const interval = { at: new Date(s.at).toISOString(), session: row.session, attempt: s.attempts,
         phase: /^(?:sample|end|audio-(?:focus-(?:wait|lost|read|error)|connect(?:ing)?|ready|alsa|unavailable|open|write|stall|pipe|format|timeout))$/.test(s.phase) ? s.phase : null,
         backend: ['software', 'vaapi-start', 'vaapi'].includes(s.backend) ? s.backend : null,
         videoFormat: ['nv12', 'i420'].includes(s.format) ? s.format : null,
@@ -32,7 +35,7 @@ function traceInterval(row, previous) {
         focus: ['held', 'waiting', 'released', 'busy', 'lost', 'read', 'lease', 'error', 'unused'].includes(a.focus) ? a.focus : null,
         alsaState: numeric(alsa.state) && alsa.state <= 8 ? alsa.state : null, lastFailure,
         sinkGeneration: numeric(a.generation) ? a.generation : null, alsaReportAgeMs: age,
-        acceptedFramesPerSecond: dt > 0 && frames !== null ? Math.round(1000 * frames / dt) : null,
+        acceptedFramesPerSecond: perSecond(frames, dt),
         alsaDelayFrames: numeric(a.lastDeviceDelayFrames) ? a.lastDeviceDelayFrames : null,
         eagain: difference(alsa.eagain, earlier.eagain), recoveries: difference(alsa.recoveries, earlier.recoveries),
         pcmInputBytes: difference(q.receivedBytes, oldQueue.receivedBytes),
@@ -42,6 +45,19 @@ function traceInterval(row, previous) {
         sinkDroppedBytes: difference(a.droppedBytes, old.droppedBytes), notReadyBytes: difference(a.notReadyBytes, old.notReadyBytes),
         backpressure: difference(a.backpressure, old.backpressure), videoUnderruns: difference(s.underruns, p.underruns),
         pictures: difference(s.presented, p.presented), decoded: difference(s.decoded, p.decoded) };
+    if (numeric(s.mixedFrames)) {
+        const sameProgramme = s.programme === p.programme ? p : {};
+        const elapsed = difference(s.monoMs, sameProgramme.monoMs);
+        interval.mixer = { programme: ['radio', 'tv'].includes(s.programme) ? s.programme : null,
+            output: typeof s.output === 'boolean' ? s.output : null,
+            navigation: typeof s.navigation === 'boolean' ? s.navigation : null,
+            producerFramesPerSecond: perSecond(difference(s.producerFrames, sameProgramme.producerFrames), elapsed),
+            mixedFramesPerSecond: perSecond(difference(s.mixedFrames, sameProgramme.mixedFrames), elapsed),
+            queuedMs: numeric(s.mixerQueuedBytes) ? Math.round(s.mixerQueuedBytes / 192) : null,
+            ticks: difference(s.ticks, sameProgramme.ticks), blockedTicks: difference(s.blockedTicks, sameProgramme.blockedTicks),
+            paddedFrames: difference(s.paddedFrames, sameProgramme.paddedFrames) };
+    }
+    return interval;
 }
 function analyze(text, around) {
     if (Buffer.byteLength(text, 'utf8') > limit) throw new Error('TRACE_TOO_LARGE');
