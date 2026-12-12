@@ -5,6 +5,7 @@ const { degrees } = require('./navigation-nds-mesh');
 const { pack } = require('./vendor/kit_record');
 const earthCircumference = 40075017;
 const meshColors = new WeakMap();
+const meshRoofs = new WeakMap();
 
 function prepareMesh(points, indices, neighbours) {
     const origin = points[0];
@@ -65,6 +66,21 @@ function faceColor(face, palette, colors) {
     return color;
 }
 
+function roofGeometry(mesh) {
+    let roof = meshRoofs.get(mesh);
+    if (!roof) {
+        const faces = [], vertices = new Set();
+        for (const face of mesh.faces) {
+            if (!face.roof) continue;
+            faces.push(face);
+            vertices.add(face.a).add(face.b).add(face.c);
+        }
+        roof = { faces, vertices: Array.from(vertices) };
+        meshRoofs.set(mesh, roof);
+    }
+    return roof;
+}
+
 function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette, roofOnly = false, change) {
     const visible = [];
     let colors = meshColors.get(palette);
@@ -82,14 +98,17 @@ function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette, roofOn
     }
     for (const mesh of meshes) {
         const fading = change && change.meshes.has(mesh);
-        const screenPoints = mesh.points.map(point => projection.elevated(point, roofOnly ? 0 : point.elevation - baseHeight));
+        const roof = roofOnly && roofGeometry(mesh), faces = roof ? roof.faces : mesh.faces;
+        if (!faces.length) continue;
+        const screenPoints = roof ? new Array(mesh.points.length) :
+            mesh.points.map(point => projection.elevated(point, point.elevation - baseHeight));
+        if (roof) for (const index of roof.vertices) screenPoints[index] = projection.elevated(mesh.points[index], 0);
         let cameraPoints;
         const atDepth = index => {
             const point = mesh.points[index];
             return cameraPoints[index] || (cameraPoints[index] = projection.elevated(point, roofOnly ? 0 : point.elevation - baseHeight, true));
         };
-        for (const face of mesh.faces) {
-            if (roofOnly && !face.roof) continue;
+        for (const face of faces) {
             const a = screenPoints[face.a], b = screenPoints[face.b], c = screenPoints[face.c];
             if (a && b && c) append(a, b, c, face, fading);
             else if (a || b || c) {

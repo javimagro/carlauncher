@@ -124,6 +124,35 @@ test('map draws shaded elevated faces at their geographic position', () => {
     assert.equal(drawMapMeshes(cv, map, distant, [prepared], 0, palette), 0);
 });
 
+test('the map in plan view only projects the vertices used by roofs', () => {
+    const camera = { longitude: -.16, latitude: 38.53, zoom: 19.2, viewport: map };
+    const projection = cameraProjection(camera);
+    const points = [[210, 230], [270, 230], [210, 280], [270, 280], [212, 232], [272, 232]].map(([x, y], i) => ({
+        mercator: projection.toWorld([x, y]).map(value => value / projection.scale), elevation: i < 4 ? 12 : 0
+    }));
+    const faces = [
+        { a: 0, b: 1, c: 2, roof: true, light: .7 },
+        { a: 1, b: 2, c: 3, roof: true, light: .7 },
+        { a: 0, b: 4, c: 5, roof: false, light: .3 }
+    ];
+    const projected = [];
+    const view = { ...projection, elevated(point, ...args) {
+        projected.push(points.indexOf(point));
+        return projection.elevated(point, ...args);
+    } };
+    const { day } = require('../../native/javi-carlab/map-style');
+    const cv = new Recorder(1960, 520), reference = new Recorder(1960, 520);
+    const meshes = [{ points, faces }];
+    assert.equal(drawMapMeshes(cv, map, view, meshes, 0, day.buildings, true), 2);
+    assert.deepEqual(projected.sort(), [0, 1, 2, 3]);
+    drawMapMeshes(reference, map, projection, [{ points: points.slice(0, 4), faces: faces.slice(0, 2) }], 0, day.buildings, true);
+    assert.deepEqual(cv.words(), reference.words());
+
+    projected.length = 0;
+    drawMapMeshes(cv.reset(), map, view, meshes, 0, day.buildings);
+    assert.deepEqual(projected.sort(), [0, 1, 2, 3, 4, 5]);
+});
+
 test('a building face stays visible when it straddles the camera near plane', () => {
     const camera = { longitude: -.16, latitude: 38.53, zoom: 19.2, bearing: 0, pitch: streetPitch,
         perspective: true, streetView: true, viewport: map };

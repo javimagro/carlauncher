@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · proyección de las cubiertas
+
+- La vista en planta proyecta solo los vértices que usa para dibujar las cubiertas BMW. En Ciutat Vella pasó de 2.124 a 1.002 proyecciones en el mismo cuadro. Coincidieron 1.080 pares de órdenes en planta y perspectiva. [Mediciones y captura](MAP_RENDERING_QUALITY_TRACKER.md#proyección-de-cubiertas-en-la-vista-en-planta).
+
 ## Mapa principal · fundido de escudos repetidos
 
 - Cada copia de una referencia de carretera conserva su propio fundido. La prueba con cartografía BMW recorrió 600 fotogramas de cuatro zonas y verificó 19 entradas que antes aparecían de golpe y una salida mientras seguía visible otra copia. Pasaron 973 pruebas. [Cotejo y captura](MAP_RENDERING_QUALITY_TRACKER.md#fundido-independiente-de-escudos-repetidos).

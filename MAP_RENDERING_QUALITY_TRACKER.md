@@ -32,6 +32,36 @@ cámara, con la reducción de detalle alternada en el simulador.
 Pasaron las 972 pruebas en serie y la comprobación de sintaxis
 y carga en Node 8.16.2.
 
+## Proyección de cubiertas en la vista en planta
+
+El perfil de `fba93b8` en el PC atribuye a las vías y su proyección
+el mayor coste en la V-30. En 28 dibujos se examinó el recorte de
+tramos dentro de una vía que ya superaba el filtrado por extensión.
+Con bloques de ocho segmentos, podía descartar 3.586 de 190.500
+segmentos. Los bloques de 16 descartaban 1.100. Se conservó el
+recorte existente porque el nuevo índice solo ahorraría hasta el
+1,9 % en esa muestra y exigiría más comprobaciones por vía.
+
+En Ciutat Vella, la vista en planta proyectaba los vértices de las
+fachadas antes de saltarse esas caras. El mapa principal conserva
+por malla la selección de cubiertas y la lista de vértices que
+utilizan. Proyecta cada uno una vez por fotograma. La caché se
+libera junto a la malla. Se mantienen el recorte, los colores, la
+profundidad, la opacidad y el orden originales de las caras.
+
+El auxiliar de producción leyó seis modelos BMW en Ciutat Vella.
+Se compararon las órdenes de ambas revisiones en Node 8.16.2 con
+540 poses en planta y 540 en perspectiva, incluyendo día, noche y
+fundido de modelos. Los 1.080 pares de órdenes coincidieron palabra
+a palabra. En planta se pasó de 2.124 a 1.002 proyecciones en el
+mismo cuadro. El p50 de dibujo aislado pasó de 0,334 a 0,181 ms y
+el p95 de 0,734 a 0,490 ms en el PC. En perspectiva se mantuvieron
+2.174 proyecciones y el p50 fue 0,894 → 0,890 ms. La captura
+`validar-cubiertas-candidato/ciutat-vella-maximo.png` muestra la
+vista en planta del mapa principal con el catálogo combinado.
+Pasaron 974 pruebas en serie y la sintaxis y carga en Node 8.16.2.
+Queda medir el coste total y la presentación en la MGU.
+
 ## Condiciones de vehículos y clasificación de caminos
 
 El ELF BMW `libnav_ndslib.so`, SHA-256
