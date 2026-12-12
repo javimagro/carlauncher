@@ -365,6 +365,25 @@ test('AA maps negotiated video corners and centre into the relay from the box it
     }
 });
 
+test('an older confirmed format draws the full picture and maps touches in both former side bands', () => {
+    const f = fixture(), content = layout.content;
+    const profile = content.h === 464 ? { x: 290, y: 210, w: 1340, h: 660 } : { x: 304, y: 184, w: 1312, h: 712 };
+    const selected = resolveGeometry({ display: 'MAIN', confirmed: true, fillWidth: true, ...profile });
+    f.frame({ id: 8, geometry: selected }); f.ui.update(true, false, true);
+    const draws = [];
+    drawAA({ roundRect() {}, video(...args) { draws.push(args); } }, f.ui, false);
+    assert.deepEqual(draws, [[8, content.x, content.y, content.w, content.h]]);
+    f.ui.touch('down', content.x, content.y);
+    f.ui.touch('move', content.x + content.w / 2 + 0.1, content.y + content.h / 2 + 0.1);
+    f.ui.touch('up', content.x + content.w - 0.1, content.y + content.h - 0.1);
+    const input = f.calls.filter(call => call[0] === 'touch');
+    assert.deepEqual(input.map(call => call[1]), ['down', 'move', 'up']);
+    assert.deepEqual(input.map(call => call[2]), [
+        { x: 0, y: 248 }, { x: profile.w / 2, y: 540 }, { x: profile.w - 1, y: 831 }
+    ]);
+    f.ui.close();
+});
+
 test('AA cancels with the old point when its displayed frame changes mid-gesture', () => {
     const f = fixture(); f.ui.update(true, false, true);
     const b = layout.content; f.ui.touch('down', b.x + b.w / 2, b.y + b.h / 2);

@@ -365,10 +365,12 @@ function createFormat(options) {
                 if (profileRequest !== pending || closing || ended) return;
                 profileRequest = undefined;
                 if (state.phase === 'active' && state.epoch === epoch && state.generation === generation &&
-                    !state.uncertain && state.dirty === 1 && baseline(state) && state.setStartedNs === setStartedNs)
-                    pending.resolve(Object.freeze(Object.assign({}, profile,
-                        previousCrop[bridgeMarker] && previousCrop[bridgeMarker][selected], { setStartedNs })));
-                else { pending.reject(fault('geometry-not-active')); fail('bridge-format-lost'); }
+                    !state.uncertain && state.dirty === 1 && baseline(state) && state.setStartedNs === setStartedNs) {
+                    const previous = previousCrop[bridgeMarker];
+                    const confirmed = Object.assign({}, profile, { setStartedNs });
+                    if (previous) Object.assign(confirmed, previous[selected], { fillWidth: true });
+                    pending.resolve(Object.freeze(confirmed));
+                } else { pending.reject(fault('geometry-not-active')); fail('bridge-format-lost'); }
             })) throw fault('bridge-command-busy');
         } catch (error) {
             if (profileRequest === pending) profileRequest = undefined;
