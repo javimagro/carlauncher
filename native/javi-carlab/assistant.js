@@ -151,6 +151,10 @@ function createAssistant(options, execute, invalidate) {
     }
     function receive(event, epoch) {
         if (closed || !active || epoch !== generation) return;
+        if (event.type === 'input-activity') {
+            if (voiceSession && state.status === 'listening') speechAt = now();
+            return;
+        }
         if (event.type === 'error') { fail(event.code, event.retryAfter); return; }
         if (event.type === 'interrupt' && !voiceSession) { stop(); inform('Respuesta interrumpida. Puedes hacer otra petición.'); return; }
         if (voiceSession && (event.type === 'interrupt' || event.type === 'speech-start')) {

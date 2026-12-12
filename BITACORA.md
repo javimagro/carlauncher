@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Voz detectada entre la interrupción de Gemini y el evento de actividad
+
+- La secuencia simulada con `interrupted` y transcripción provisional, sin `ACTIVITY_START`, cerraba la escucha al cumplirse diez segundos a pesar de que Gemini seguía transcribiendo la voz del usuario.
+- El cliente transmite un evento local de actividad cuando Gemini emite texto provisional. El Motor lo usa para renovar el plazo de escucha. Las pruebas verifican 36 segundos de voz simulada tras interrumpir, un solo WebSocket, cierre a los diez segundos de silencio y descarte del audio de la respuesta anterior. Se usaron reloj y WebSocket locales. Queda probar la captura física y qué eventos entrega la sesión real. [Contrato de Gemini Live](https://aistudio.google.com/api-reference/live#BidiGenerateContentServerContent)
+
 ## 2026-12-12 · Gong de radar tras la pantalla del teléfono
 
 - Al cubrirse la capa de BMWLauncher, el detector de radar borraba el plazo del gong pendiente. Tras volver a la capa, el gong interrumpido podía perderse o adquirir una ventana nueva para el mismo radar.

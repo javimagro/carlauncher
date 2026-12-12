@@ -10,6 +10,8 @@ En la vista **BMW** de BMWLauncher, el micrófono inicia la voz junto al mapa in
 
 Una pulsación del micrófono del mapa abre una conversación por voz y otra la cierra. El indicador muestra conexión y procesamiento en violeta, escucha en naranja y respuesta de voz en azul. La captura permanece abierta mientras el asistente responde. OpenAI Realtime y Gemini Live detectan los turnos. Si el usuario vuelve a hablar, se descarta la voz pendiente de la respuesta en curso y se conserva la sesión. En Gemini Live se descartan los mensajes de la respuesta interrumpida hasta el fin de ese turno. En OpenAI Realtime se comprueba que la salida corresponde al identificador de la respuesta activa. Diez segundos sin voz detectada durante la escucha cierran el micrófono y el WebSocket. La actividad de voz que comunica el proveedor mantiene la escucha mientras sigues hablando. El cierre también se aplica al ocultar o perder la capa y al ceder el audio a una llamada o locución nativa. Si abres otra conversación de inmediato, la nueva espera a que el auxiliar anterior libere el micrófono.
 
+La transcripción provisional de Gemini Live también acredita voz durante la escucha. El Motor recibe solo la señal de actividad y conserva el plazo de diez segundos desde la última voz. Así la conversación puede seguir abierta si el aviso de interrupción llega antes que `ACTIVITY_START`. [Contrato de Gemini Live](https://aistudio.google.com/api-reference/live#BidiGenerateContentServerContent)
+
 El asistente usa `gpt-realtime-2.1` y `gemini-4-live`, con voces iniciales Marin/Kore. Gemini conserva la clave y la voz de su proveedor. La migración usa el modo de conversación predeterminado para mantener el ciclo de turnos y herramientas. Cambiar la configuración cierra la sesión anterior. La conexión requiere una petición del usuario y una clave configurada. [Guía de migración de Gemini 4 Live](https://aistudio.google.com/docs/models/gemini-4-live#migrating)
 
 | Capacidad | Implementación |
@@ -67,7 +69,7 @@ En el PC se comprobó una respuesta de texto autenticada con Gemini. En la MGU q
 
 ## Revisión local del 15-11-2026 · micrófono pendiente y salida de voz
 
-El aviso descrito por el usuario corresponde a una capacidad que todavía falta: `service.js` deja `assistantAudio.capture=null` sin dispositivo explícito y `arecord` disponible. No es un rechazo de OpenAI/Gemini ni se resuelve cambiando la API key. El aviso deja de atribuirse al proveedor e indica la alternativa «Escribir». No se abre una sesión de pago al pulsar voz sin entrada disponible.
+El aviso descrito por el usuario corresponde a la falta de una entrada local configurada. La versión actual usa `tdt-pcm` con el dispositivo explícito indicado en `JAVI_ASSISTANT_CAPTURE_DEVICE`. Con la captura indisponible, la aplicación ofrece la alternativa «Escribir» y la pulsación del micrófono se resuelve localmente.
 
 **Salida corregida.** La configuración del asistente omitía `bmwFocus:true`; además, `assistant-audio` trataba `audio-focus-wait` como fallo. Ahora solicita el mismo foco multimedia que TDT y espera antes de abrir PCM. Cierre, pérdida de foco y propiedad siguen en el gestor existente; no se añaden rutas de llamadas/avisos. La regresión reprodujo el rechazo de la espera antes de corregirlo. **Esto no integra la entrada de micrófono.**
 

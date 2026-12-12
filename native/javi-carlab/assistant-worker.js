@@ -73,6 +73,10 @@ function start(config, emit, dependencies) {
                 continue;
             }
             if (phase === 'idle') continue;
+            if (event.type === 'input-activity') {
+                if (config.live) emit(event);
+                continue;
+            }
             if (config.live) {
                 if (event.type === 'speech-start') {
                     if (openaiLive) openaiResponseId = null;

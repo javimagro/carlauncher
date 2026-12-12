@@ -119,6 +119,44 @@ for (const provider of ['openai', 'gemini']) {
     });
 }
 
+test('Gemini interim transcription keeps one interrupted conversation open until ten seconds of silence', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+    const config = createConfig();
+    await config.update({ provider: 'gemini', key: fakeKey });
+    let receive, microphone, shutdowns = 0, connections = 0;
+    const assistant = createAssistant({ config, assistantNow: Date.now, assistantAudio: { capture: {}, playback: {} },
+        assistantConnect(credentials, emit) {
+            connections++;
+            receive = emit;
+            return { send() {}, close() { shutdowns++; } };
+        }, assistantAudioFactory(options, emit) {
+            microphone = emit;
+            return { listen() { emit({ type: 'capture-ready' }); }, close() {} };
+        }
+    }, () => {});
+    t.after(() => assistant.close());
+    await assistant.ready;
+    assistant.setVisible(true);
+    assert(assistant.toggleVoice());
+    receive({ type: 'ready' });
+    receive({ type: 'interrupt' });
+    for (let part = 0; part < 9; part++) {
+        t.mock.timers.tick(4000);
+        microphone({ type: 'capture', data: 'AAAA' });
+        protocol.events('gemini', { serverContent: { interimInputTranscription: { text: 'fragmento ' + part } } }).forEach(receive);
+    }
+    assert.equal(connections, 1);
+    assert.equal(assistant.state.indicator, 'listening');
+    assert.equal(shutdowns, 0);
+    t.mock.timers.tick(9999);
+    protocol.events('gemini', { serverContent: { interimInputTranscription: { text: ' ' } } }).forEach(receive);
+    microphone({ type: 'capture', data: 'AAAA' });
+    assert.equal(assistant.state.indicator, 'listening');
+    t.mock.timers.tick(1);
+    assert.equal(shutdowns, 1);
+    assert.equal(assistant.state.status, 'idle');
+});
+
 test('a new conversation waits for microphone release and a call cancels the pending capture', async t => {
     const config = createConfig();
     await config.update({ key: fakeKey });
@@ -727,12 +765,15 @@ test('Gemini suppresses the interrupted turn until its final marker while input 
         session.audio(Buffer.alloc(480));
         await until(() => sent.length === 2);
         audio(interrupted);
+        send({ serverContent: { interimInputTranscription: { text: 'sigo hablando' } } });
         send({ voiceActivity: { type: 'ACTIVITY_END' } });
         send({ serverContent: { turnComplete: true } });
         audio(fresh);
         send({ serverContent: { turnComplete: true } });
         await until(() => received.some(event => event.data === fresh) && received.at(-1).type === 'turn');
-        assert.deepEqual(received.map(event => event.type), ['ready', 'audio', 'interrupt', 'speech-end', 'audio', 'turn']);
+        assert.deepEqual(received.map(event => event.type),
+            ['ready', 'audio', 'interrupt', 'input-activity', 'speech-end', 'audio', 'turn']);
+        assert.deepEqual(received.find(event => event.type === 'input-activity'), { type: 'input-activity' });
         assert.deepEqual(received.filter(event => event.type === 'audio').map(event => event.data), [original, fresh]);
 
         audio(original);
