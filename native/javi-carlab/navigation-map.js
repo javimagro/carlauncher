@@ -68,9 +68,10 @@ function cameraProjection(camera) {
     const vertical = Math.cos(tilt), sinTilt = Math.sin(tilt), depth = sinTilt / focalLength;
     const heightDepth = vertical / focalLength;
     const pixelsPerMetre = size / (40075017 * Math.cos(camera.latitude * Math.PI / 180));
+    const nearDepth = 0.9;
     // Clip the ground geometry before the perspective divide, including
     // coarse coastal meshes whose vertices can extend behind the camera.
-    const near = depth ? 0.9 / depth : Infinity;
+    const near = depth ? nearDepth / depth : Infinity;
     const heading = (camera.bearing || 0) * Math.PI / 180;
     const cos = Math.cos(heading), sin = Math.sin(heading);
     function groundWorld(px, py, result = [0, 0], screen) {
@@ -125,13 +126,34 @@ function cameraProjection(camera) {
         // The determinant of the screen projection on the ground plane.
         return scale * scale * vertical / (weight * weight * weight);
     }
-    function elevated(point, metres) {
+    function displayElevation(vertex) {
+        const [across, height, distance] = vertex, weight = 1 - distance;
+        return [x + across / weight, y + height / weight, distance];
+    }
+    function elevated(point, metres, cameraSpace = false) {
         const [across, down] = ground(point);
         const up = metres * pixelsPerMetre;
         const distance = down * depth + up * heightDepth;
-        if (distance > 0.9) return null;
+        if (cameraSpace) return [across, down * vertical - up * sinTilt, distance];
+        if (distance > nearDepth) return null;
         const weight = 1 - distance;
         return [x + across / weight, y + (down * vertical - up * sinTilt) / weight, distance];
+    }
+    function clipElevation(a, b, c) {
+        // Clip the homogeneous face before dividing by perspective depth.
+        const polygon = [];
+        let previous = c;
+        for (const point of [a, b, c]) {
+            const inside = point[2] <= nearDepth;
+            if ((previous[2] <= nearDepth) !== inside) {
+                const t = (nearDepth - previous[2]) / (point[2] - previous[2]);
+                polygon.push(displayElevation([previous[0] + (point[0] - previous[0]) * t,
+                    previous[1] + (point[1] - previous[1]) * t, nearDepth]));
+            }
+            if (inside) polygon.push(displayElevation(point));
+            previous = point;
+        }
+        return polygon;
     }
     function screen(point) {
         const g = ground(point);
@@ -157,7 +179,7 @@ function cameraProjection(camera) {
         return (polygon.length === 4 ? [polygon[0], polygon[1], polygon[3], polygon[2]] : polygon).map(projectVertex);
     }
     return { ground, groundInto, groundWorld, groundBounds, near, display, displayInto, toWorld,
-        screen, segment, clipTriangle, scale, strokeScale, areaScale, elevated };
+        screen, segment, clipTriangle, scale, strokeScale, areaScale, elevated, clipElevation };
 }
 function project(point, camera) {
     return cameraProjection(camera).screen(point);

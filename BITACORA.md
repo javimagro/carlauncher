@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · recorte de fachadas al acercar
+
+- Una cara de un edificio 3D desaparecía completa si uno de sus vértices cruzaba el plano de recorte cercano. Ahora se conserva su parte visible. Siete capturas con modelos BMW reprodujeron el cambio. Las órdenes de los 1.680 cuadros de control coincidieron. [Capturas, reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#fachadas-que-cruzan-el-plano-de-recorte-de-la-cámara).
+
 ## Mapa principal · aeropuertos, hospitales y sus accesos
 
 - El catálogo BMW vinculaba terminales y entradas de urgencias al recinto, pero la vista daba la misma prioridad a todos los pines. La panorámica usa el titular y recupera accesos con ficha propia al acercar. En Palma se pasó de tres pines a uno en la vista general. En Dénia el detalle conserva el acceso de urgencias. Se verificaron 99 vínculos con datos BMW y la ejecución del lector en QEMU. [Lectura, capturas y límites](MAP_RENDERING_QUALITY_TRACKER.md#aeropuertos-y-centros-sanitarios).

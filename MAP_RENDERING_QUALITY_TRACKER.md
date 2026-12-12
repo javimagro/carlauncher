@@ -5482,6 +5482,39 @@ en Palau 3D y 5,58 → 13,40 ms en la Estació 2D. Hubo dispersión
 entre pasadas. Queda medir el coste de composición y la cadencia en el
 i4. Las capturas locales se llaman `transicion-edificios-*`.
 
+#### Fachadas que cruzan el plano de recorte de la cámara
+
+En la vista inclinada, el dibujante descartaba toda cara del edificio
+si un vértice quedaba detrás del plano de recorte cercano. En la
+muestra `LME19EI9.NDS` se reprodujo al acercar hasta 19,2 y girar junto
+a edificios altos de Benidorm, Alicante, València y Palma. El lector
+entregaba el modelo completo y la cara faltaba aun con la cámara fija.
+
+El mapa recorta la cara que cruza el plano antes de dividir sus
+coordenadas por la profundidad. Dibuja la parte que queda dentro y
+conserva su color y su fundido. Las caras completas siguen usando la
+proyección anterior. Una cara que queda completamente detrás de la
+cámara no genera comandos. Los vértices en coordenadas de cámara solo
+se guardan si un modelo tiene caras que necesitan ese recorte.
+
+En siete capturas con el trabajador real, la calibración de cámara,
+las vías, las superficies y la cantidad de modelos coincidieron con
+la referencia `2d80b6c`. La comparación en cinco poses de día y dos de
+noche mostraba el fragmento recuperado. Las capturas se pueden repetir
+con `tools/map-runtime/Capturar-MapaCentral.js` y el catálogo E19 con su
+miembro LME. La regresión reproduce una cara que cruza el plano con uno
+o dos vértices, y una cara completamente fuera.
+
+Se compararon órdenes del dibujante con Node 8.16.2. En seis vistas de
+control de València, tres en planta y tres en perspectiva, coincidieron
+los 1.680 cuadros. En las siete vistas cercanas se recuperó geometría
+en los 1.960 cuadros. En la vista cercana de Alicante el p95 del
+dibujante de edificios pasó de 0,685 a 0,955 ms. En el control del
+Mercat Central en perspectiva pasó de 2,746 a 3,116 ms. El coste medido
+corresponde solo al PC y a la generación de órdenes. Pasaron 963 pruebas
+y la carga de los dos módulos con Node 8.16.2. Falta medir el coste y
+observar la continuidad visual al acercar y girar en la MGU.
+
 ### Nombres de polígonos y parques empresariales
 
 El lector devuelve 3.763 nombres de objeto simple de tipo 000e del miembro

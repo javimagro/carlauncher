@@ -73,17 +73,30 @@ function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette, roofOn
         meshColors.set(palette, colors);
     }
     const left = area.x, right = left + area.w, top = area.y, bottom = top + area.h;
+    function append(a, b, c, face, fading) {
+        if (Math.max(a[0], b[0], c[0]) < left || Math.min(a[0], b[0], c[0]) > right ||
+            Math.max(a[1], b[1], c[1]) < top || Math.min(a[1], b[1], c[1]) > bottom) return;
+        // Degenerate projected faces and subpixel triangles add no detail.
+        if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) < 0.5) return;
+        visible.push({ a, b, c, color: faceColor(face, palette, colors), distance: a[2] + b[2] + c[2], fading });
+    }
     for (const mesh of meshes) {
         const fading = change && change.meshes.has(mesh);
         const screenPoints = mesh.points.map(point => projection.elevated(point, roofOnly ? 0 : point.elevation - baseHeight));
+        let cameraPoints;
+        const atDepth = index => {
+            const point = mesh.points[index];
+            return cameraPoints[index] || (cameraPoints[index] = projection.elevated(point, roofOnly ? 0 : point.elevation - baseHeight, true));
+        };
         for (const face of mesh.faces) {
             if (roofOnly && !face.roof) continue;
             const a = screenPoints[face.a], b = screenPoints[face.b], c = screenPoints[face.c];
-            if (!a || !b || !c || Math.max(a[0], b[0], c[0]) < left || Math.min(a[0], b[0], c[0]) > right ||
-                Math.max(a[1], b[1], c[1]) < top || Math.min(a[1], b[1], c[1]) > bottom) continue;
-            // Degenerate projected faces and subpixel triangles add no detail.
-            if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) < 0.5) continue;
-            visible.push({ a, b, c, color: faceColor(face, palette, colors), distance: a[2] + b[2] + c[2], fading });
+            if (a && b && c) append(a, b, c, face, fading);
+            else if (a || b || c) {
+                if (!cameraPoints) cameraPoints = new Array(mesh.points.length);
+                const clipped = projection.clipElevation(atDepth(face.a), atDepth(face.b), atDepth(face.c));
+                for (let i = 2; i < clipped.length; i++) append(clipped[0], clipped[i - 1], clipped[i], face, fading);
+            }
         }
     }
     visible.sort((a, b) => a.distance - b.distance);

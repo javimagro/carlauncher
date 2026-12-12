@@ -6,7 +6,7 @@ const { decodeBody, decodeSpatialTree, degrees } = require('../../native/javi-ca
 const { prepareMesh, prepareRelief, drawMapMeshes, drawMapRelief } = require('../../native/javi-carlab/navigation-map-mesh');
 const { decodeRelief, reliefKeys } = require('../../native/javi-carlab/navigation-nds-relief');
 const { tileId } = require('../../native/javi-carlab/cockpit-nds-tiles');
-const { cameraProjection } = require('../../native/javi-carlab/navigation-map');
+const { cameraProjection, streetPitch, world } = require('../../native/javi-carlab/navigation-map');
 const { map } = require('../../native/javi-carlab/drivehub-state');
 const { Recorder, OP } = require('../../native/javi-carlab/vendor/kit_record');
 
@@ -122,6 +122,31 @@ test('map draws shaded elevated faces at their geographic position', () => {
     assert.notEqual(words[4], words[13], 'the two surfaces keep their individual shade');
     const distant = cameraProjection({ ...camera, longitude: camera.longitude + 1 });
     assert.equal(drawMapMeshes(cv, map, distant, [prepared], 0, palette), 0);
+});
+
+test('a building face stays visible when it straddles the camera near plane', () => {
+    const camera = { longitude: -.16, latitude: 38.53, zoom: 19.2, bearing: 0, pitch: streetPitch,
+        perspective: true, streetView: true, viewport: map };
+    const view = cameraProjection(camera), [x, y] = world(camera, 0), scale = 2 ** camera.zoom;
+    const angle = camera.pitch * Math.PI / 180, sin = Math.sin(angle), cos = Math.cos(angle);
+    const focal = map.h * 3.8, metresToPixels = 256 * scale / (40075017 * Math.cos(camera.latitude * Math.PI / 180));
+    const point = (screenX, screenY, depth) => {
+        const height = screenY * (1 - depth), distance = depth * focal;
+        return { mercator: [x + screenX * (1 - depth) / scale, y + (height * cos + distance * sin) / scale],
+            elevation: (distance * cos - height * sin) / metresToPixels };
+    };
+    const face = { a: 0, b: 1, c: 2, roof: false, light: .3 };
+    const nearLeft = point(-150, -30, .88), nearRight = point(140, -40, .88), beyond = point(0, -160, .94);
+    const farLeft = point(-150, -30, .94), farRight = point(140, -40, .94);
+    assert.equal(view.elevated(beyond, beyond.elevation), null);
+    assert.ok(view.elevated(nearLeft, nearLeft.elevation));
+    const { day } = require('../../native/javi-carlab/map-style');
+    const cv = new Recorder(1960, 520);
+    const draw = points => drawMapMeshes(cv.reset(), map, view, [{ points, faces: [face] }], 0, day.buildings);
+    assert.equal(draw([nearLeft, nearRight, beyond]), 2, 'one clipped corner leaves a quadrilateral');
+    assert.deepEqual(Array.from(cv.words().slice(0, 2)), [OP.TRIS, 2]);
+    assert.equal(draw([farLeft, nearRight, beyond]), 1, 'two clipped corners leave a triangle');
+    assert.equal(draw([farLeft, farRight, beyond]), 0, 'a completely hidden face contributes no geometry');
 });
 
 test('prepared BMW model packets reuse vertices and preserve the original face coordinates and colours', () => {
