@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · fundido de calles con el mismo nombre
+
+- Un rótulo podía desaparecer de golpe si quedaba otro con el mismo texto. La salida respeta ahora la identidad vial y las colisiones. En las capturas BMW de Dénia y Ciutat Vella cambia solo el fundido. Pasaron 960 pruebas y la carga con Node 8.16.2. [Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#fundido-de-rótulos-con-nombres-iguales).
+
 ## Mapa principal · cobertura disponible de Madrid
 
 - Se recuperaron 265 páginas adicionales del fragmento BMW E17 y se localizaron las hojas que deberían contener las teselas de los cuatro encuadres de Madrid. Esas hojas faltan en las copias disponibles. Los posibles miembros de respaldo tampoco aportaron geometría comprobable. [Páginas, método y control con E19](MAP_RENDERING_QUALITY_TRACKER.md#comprobación-de-los-fragmentos-de-madrid).

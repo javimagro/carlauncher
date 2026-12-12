@@ -6525,3 +6525,26 @@ también la retirada de las calles complementarias con cobertura vacía
 confirmada y el redibujado del fondo cuando cambia el tema. Pasaron
 957 pruebas. Queda medir el primer fotograma presentado tras una
 respuesta de Routing en la MGU.
+
+### Fundido de rótulos con nombres iguales
+
+El fundido de salida descartaba cualquier rótulo si su texto seguía
+visible en otra posición. Ese criterio incluía tramos con identidades
+distintas en el callejero BMW. El mapa principal conserva el fundido
+si la otra etiqueta pertenece a una vía distinta y la caja saliente
+sigue teniendo espacio. Mantiene el criterio anterior para un rótulo
+que ya tiene reemplazo en la misma vía, un escudo o un nombre sin
+geometría vial con la que cotejar la identidad.
+
+Se compararon 1.680 transiciones con Node 8.16.2, sobre cinco encuadres
+de BMW E19 y combinaciones de giro, escala y reducción de detalle.
+El fundido adicional se observó en siete transiciones de la calle
+Palau en Ciutat Vella y nueve de la calle Magallanes en Dénia.
+No apareció en las otras tres escenas de ese lote. A los 80 ms,
+las capturas comparadas cambiaron 438 y 703 píxeles, respectivamente.
+Ambas parejas volvieron a coincidir píxel a píxel al terminar.
+
+La regresión comprueba la salida de un rótulo cuando sigue visible
+otro con el mismo texto y el control con una referencia vial común.
+Pasaron 960 pruebas y la carga con Node 8.16.2. Las capturas son de
+la reproducción local. Queda valorar la transición en marcha en el i4.

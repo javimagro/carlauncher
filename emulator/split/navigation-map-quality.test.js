@@ -2044,6 +2044,40 @@ test('secondary names fade out along the map after a detail change and yield imm
     assert.equal(frame(4281, 0).alpha, 1);
 });
 
+test('a retiring street with an unrelated namesake still fades out along its own geometry', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const camera = { latitude: 39.48, longitude: -.37, zoom: 16.9, viewport: box };
+    const projection = cameraProjection(camera);
+    const line = y => [[95, y], [505, y]].map(point => geo(...projection.toWorld(point), camera.zoom));
+    const text = 'Calle Mayor';
+    const detail = { id: 'm:detail', kind: 'local', text, points: line(285) };
+    const principal = { id: 'm:principal', kind: 'collector', text, points: line(120) };
+    const engine = createMapLabels(), cv = new Recorder(600, 400);
+    let alpha = 1, seen;
+    cv.alpha = value => { alpha = value; };
+    cv.textWidth = value => value.length * 7;
+    cv.text = (value, x, y, size, color) => {
+        if (value === text && color === day.label.muted) seen.set(y < 200 ? 'principal' : 'detail', alpha);
+    };
+    function frame(now, detailReduction) {
+        seen = new Map();
+        engine.drawFrame(cv, { features: [], roads: [], box, projection, camera, markers: [], obstacles: [], dark: false,
+            streets: [detail, principal], detailReduction, now });
+        return seen;
+    }
+    assert.equal(frame(1000, 0).size, 2);
+    assert.equal(frame(1040, 1).get('detail'), 1);
+    const halfway = frame(1120, 1);
+    assert.equal(halfway.get('detail'), .5);
+    assert.equal(halfway.get('principal'), 1);
+    assert.deepEqual(frame(1201, 1), new Map([['principal', 1]]));
+
+    engine.clear();
+    detail.numberKey = principal.numberKey = 'm:shared-reference';
+    assert.equal(frame(2000, 0).size, 2);
+    assert.deepEqual(frame(2040, 1), new Map([['principal', 1]]), 'a name already placed on the same road is not faded twice');
+});
+
 test('place names from a later map response fade in while guidance stays readable', () => {
     const box = { x: 0, y: 0, w: 600, h: 400 };
     const camera = { latitude: 39.48, longitude: -.37, zoom: 15.3, viewport: box };

@@ -1012,7 +1012,11 @@ function createMapLabels() {
             let sources, added = 0;
             for (const old of lastFrame.positions) {
                 if (added === retiringStreetLimit) break;
-                if (!old.item.street || placed.has(old.item.id) || repeat.has(old.item.text)) continue;
+                if (!old.item.street || placed.has(old.item.id)) continue;
+                const namesakes = repeat.get(old.item.text), road = old.item.road;
+                // A replacement on the same road owns the name. A distinct
+                // street can keep fading at its own position if space allows.
+                if (namesakes && namesakes.some(label => !road || !label.road || sameNamedRoad(road, label.road))) continue;
                 if (!sources) sources = new Set(streets);
                 // A lost source or different map product cannot leave an old name visible.
                 if (!sources.has(old.item.source)) continue;
