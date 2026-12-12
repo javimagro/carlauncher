@@ -3,7 +3,7 @@
 ## 2026-12-12 · Radio IP, Noticias, Tiempo y lista de TV
 
 - Radio IP muestra hasta cinco emisoras. La flecha de cabecera devuelve al reproductor mediante toque o pulsación del mando. El foco de la fila y la emisora activa tienen resaltados distintos.
-- Noticias conserva la cabecera común. El contador sigue al artículo visible y el titular y el resumen comparten el ancho con la foto del medio. El simulador con datos de prueba carga una foto local de Nicolás Vigier, CC0, para el primer artículo. [Foto de referencia](https://commons.wikimedia.org/wiki/File:Madrid_(39198052734).jpg)
+- Noticias conserva la cabecera común. El contador sigue al artículo visible. La fuente, el titular y el resumen quedan alineados arriba con la foto del medio. El simulador con datos de prueba carga una foto local de Nicolas Vigier, CC0, para el primer artículo. [Foto de referencia](https://commons.wikimedia.org/wiki/File:Madrid_(39198052734).jpg)
 - Tiempo coloca el estado debajo de la ilustración y agrupa precipitación y viento debajo de las máximas y mínimas. Recupera la línea de cabecera y da más espacio al gráfico por horas de precipitación. TV muestra siete canales con filas, nombres y programación más grandes.
 - Se ejecutaron 63 pruebas de Tiempo, Radio IP y DriveHub y se cargaron los módulos con Node.js 8.16.2. Se revisó el simulador a 1960 × 572. El mando físico queda pendiente de comprobar en el coche.
 

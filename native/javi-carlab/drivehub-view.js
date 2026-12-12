@@ -540,23 +540,23 @@ function news(cv, x, y, w, h, data, index, now) {
     const photoWidth = Math.round((w - 2 * margin - gap) * .5);
     const photoHeight = Math.round(photoWidth * newsPhotoSize.height / newsPhotoSize.width);
     const photoX = x + w - margin - photoWidth;
-    const top = y + Math.round((h + 36 - photoHeight) / 2);
-    if (data.photo) cv.image(data.photo, photoX, top, photoWidth, photoHeight, 14);
-    else if (showPhoto) newsPhoto(cv, photoX, top, photoWidth, photoHeight, data.photoStatus === 'loading', now);
+    const bodyTop = y + 65;
+    if (data.photo) cv.image(data.photo, photoX, bodyTop, photoWidth, photoHeight, 14);
+    else if (showPhoto) newsPhoto(cv, photoX, bodyTop, photoWidth, photoHeight, data.photoStatus === 'loading', now);
 
     const column = showPhoto ? photoX - left - gap : Math.min(w - 2 * margin, 720);
     const date = item.date > 0 ? ' · ' + timeAgo(item.date, now) : '';
     const source = (item.source || '').toLocaleUpperCase('es-ES');
     const sourceMax = column - cv.textWidth(date, 17) - 6;
-    fit(cv, source, left, top + 18, 19, sourceMax, turquoise, bold);
-    if (date) cv.text(date, left + Math.min(sourceMax, cv.textWidth(source, 19, bold)), top + 18, 17, secondary);
+    fit(cv, source, left, bodyTop + 18, 19, sourceMax, turquoise, bold);
+    if (date) cv.text(date, left + Math.min(sourceMax, cv.textWidth(source, 19, bold)), bodyTop + 18, 17, secondary);
 
     const headings = wrap(cv, item.title, 32, () => column, bold);
     const headlineRows = Math.min(5, headings.length);
     headings.slice(0, headlineRows).forEach((line, row) => fit(cv,
         row === headlineRows - 1 && headings.length > headlineRows ? line + '…' : line,
-        left, top + 61 + row * 36, 32, column, primary, bold));
-    const summaryStart = top + 61 + (headlineRows - 1) * 36 + 34;
+        left, bodyTop + 61 + row * 36, 32, column, primary, bold));
+    const summaryStart = bodyTop + 61 + (headlineRows - 1) * 36 + 34;
     const lines = wrap(cv, item.summary || '', 20, () => column);
     const max = Math.min(lines.length, Math.floor((y + h - 33 - summaryStart) / 25) + 1);
     lines.slice(0, max).forEach((line, row) => fit(cv, row === max - 1 && max < lines.length ? line + '…' : line,
