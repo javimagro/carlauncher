@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Espacio entre las lecturas de Tiempo
+
+- Los rótulos del tiempo actual llegaban al inicio de la previsión en el perfil normal. Se reservan tres franjas para las lecturas actuales, la previsión y las horas solares. La temperatura, lluvia y viento se agrupan a la derecha y la sensación y las máximas y mínimas quedan debajo del icono principal.
+- El icono actual conserva 160 píxeles lógicos y los de la previsión pasan de 60 a 76. Se retiran los separadores entre columnas. El dibujo y el toque comparten los nuevos límites de la previsión deslizable.
+- Se revisaron las capturas a 1960 × 520 y 1960 × 572, con temperaturas negativas, viento de tres cifras, municipio largo y datos antiguos. Las pruebas dirigidas de Tiempo y DriveHub pasaron 49 casos. Los módulos cargaron en Node 8.16.2. Queda la comprobación en el i4.
+
 ## 2026-12-12 · Radio y ajuste final de Tiempo
 
 - Radio retira la fila inferior de reproducción. Emisoras y el corazón quedan arriba. El logo baja 36 píxeles y el vúmetro decorativo baja 42. Aumenta la tipografía del reproductor y de la lista. El toque del logo y el mando siguen controlando la reproducción.
