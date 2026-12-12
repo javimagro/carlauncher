@@ -1,5 +1,14 @@
 # Arquitectura de BMWLauncher para iDrive 8
 
+## Superficies del mapa principal
+
+El trabajador del mapa principal usa `nds-read map-tiles`. Si la fila
+BMD carece de datos directos, el lector resuelve su referencia a
+`bmdTilePatternTable` en la misma base regional. El bloque se sitúa con
+el identificador de la tesela que lo solicitó, incluso cuando varias
+teselas comparten un patrón. El cuadro utiliza su orden habitual
+`nds-read tiles` y conserva su caché separada por modo de lectura.
+
 ## POI del mapa principal
 
 El lector dedica doce registros por tesela a la categoría BMW 21010 de

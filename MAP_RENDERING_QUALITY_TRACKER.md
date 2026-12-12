@@ -5171,3 +5171,56 @@ Pedreguer en 2D diurno y de València en perspectiva nocturna. El nombre es
 visible en Dénia. En Pedreguer y València el icono permanece identificado y
 la ficha da el nombre completo al tocarlo. La prueba volvió al mapa y comprobó
 también el filtro de lugares de interés. Falta revisión física en la MGU.
+
+### Teselas BMD compartidas
+
+El ELF original `libnav_ndslib.so` contiene una consulta de `ndsData`,
+`versionId` y `tilePatternId` para la tesela y otra de `ndsData` y
+`versionId` por patrón. Estas cadenas se verificaron con `llvm-strings`.
+SHA-256 del ELF
+`37d89e92fc3747efac69fa8d39d913c341e2ce3dfe4114f3e25893a29c4ea0ce`.
+Las tres bases reconstruidas del ensayo comparten el esquema BMD.
+
+| Miembro BMW | Ámbito de la muestra | Filas BMD | Referencias a patrones |
+| --- | --- | ---: | ---: |
+| `NHE35BC5.NDS` | Islas del Canal | 167 | 0 |
+| `NHEAABC5.NDS` | Malta | 130 | 0 |
+| `NHE19EI9.NDS` | Levante y Baleares | 10.627 | 2.927 |
+
+Las dos muestras insulares tienen agua litoral BMD `0x99` desde el
+nivel 7. El cambio conserva la regla de dibujar el agua acreditada en la
+vista regional. En el Levante, las 2.927 teselas comparten 17 patrones de
+nivel 13. Todas contienen la clase terrestre `0x9f`, 58 incluyen zona
+protegida `0x52`, 41 agua litoral `0x99` y 12 bosque `0x82`. Ninguna
+tiene un BLOB directo o una referencia huérfana en esta muestra.
+
+`map-tiles` reúne cada tesela con su patrón solo si falta su BLOB
+directo. La cabecera transporta el ID solicitado y el decodificador
+conserva esa proyección, el orden de petición y sus límites existentes.
+El mecanismo `tiles` del cuadro conserva la consulta anterior.
+
+Las 2.927 respuestas del lector Windows coinciden byte a byte con los
+patrones de la base original. Se conservaron también 117 controles
+con BLOB directo en los tres miembros. El mismo comando devolvió los
+99 bytes del patrón litoral de Mallorca en Linux x86-64 bajo QEMU,
+usando una muestra SQLite ZV-zstd reducida. `Build-NdsReader.ps1`
+compiló con NDK 28.2.13676358 y avisos como errores. El ELF usa
+`/lib/ld-linux-x86-64.so.2`, libc, libm y símbolos hasta GLIBC 2.14.
+SHA-256 de la fuente
+`6893542366d7296a0aa356202e66fb6e3368c793539f7bdd4e4a17ba342c0008`.
+SHA-256 del binario
+`3591f7c3e59afd8706df4d2f1ab8de852600a2b47dd1392535400254e440fd54`.
+
+En PC se compararon cuatro escenas a zoom 14. Con cobertura normal del
+catálogo las imágenes de día y noche coinciden píxel a píxel, aunque el
+lector nuevo dibuja las superficies de nivel 13 antes omitidas. Con un
+catálogo de ensayo limitado a filas con patrón y a la misma escala, el
+lector anterior deja en blanco el encuadre del bosque de Mallorca y
+dos encuadres litorales. La lectura por patrón presenta las clases BMW
+de bosque y agua litoral en esos tres controles.
+
+Pasaron 932 pruebas con
+`node --test --test-concurrency=1 --test-timeout=30000 --test-force-exit emulator/split/*.test.js`,
+y la sintaxis y carga del módulo en Node 8.16.2. La regresión del
+lector comprueba que la ruta de carga del cuadro sigue separada. Queda
+medir el efecto de lectura y dibujo en el catálogo activo de la MGU.

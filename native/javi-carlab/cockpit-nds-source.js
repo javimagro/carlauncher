@@ -235,6 +235,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         }
         const { files, associated } = memberRequests(missing, catalog.rows, windowedRoads);
         const found = new Map(), incomplete = new Set(), incompleteLines = new Set();
+        const command = windowedRoads ? 'map-tiles' : 'tiles';
         function markUnfinished(batch, reply) {
             for (const key of batch) {
                 if (reply && reply.has(key)) continue;
@@ -247,7 +248,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             for (let at = 0; at < keys.length; at += maxTilesPerRead) {
                 const batch = keys.slice(at, at + maxTilesPerRead);
                 try {
-                    const response = await run(['tiles', member].concat(batch.map(String)), undefined, windowedRoads);
+                    const response = await run([command, member].concat(batch.map(String)), undefined, windowedRoads);
                     const packet = windowedRoads ? response : { buffer: response, interrupted: false };
                     const reply = readTileReply(packet.buffer, new Set(batch), landCover, windowedRoads, member, packet.interrupted);
                     // The native reader writes a separately framed blob for each key.

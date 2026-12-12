@@ -674,7 +674,7 @@ test('the main map keeps complete tiles from a stopped reader and retries only t
     }
     const read = createSource({ root, exec: (_, args, options, done) => {
         if (args[0] === 'index') return done(null, index);
-        assert.equal(args[0], 'tiles');
+        assert.equal(args[0], 'map-tiles');
         const tiles = args.slice(2).map(Number);
         requests.push(tiles);
         if (requests.length === 1) {
@@ -710,7 +710,7 @@ test('an unreadable BMD line group is retried instead of being cached as empty',
     let calls = 0;
     const read = createSource({ root, exec: (_, args, options, done) => {
         if (args[0] === 'index') return done(null, index);
-        assert.equal(args[0], 'tiles');
+        assert.equal(args[0], 'map-tiles');
         calls++;
         const body = calls === 1 ? valid.subarray(0, -1) : valid;
         const header = Buffer.alloc(8);
@@ -755,7 +755,8 @@ test('a malformed BMD terrain member remains retryable alongside usable terrain 
     let recover = false, calls = 0;
     const read = createSource({ root, exec: (_, args, options, done) => {
         if (args[0] === 'index') return done(null, index);
-        assert.equal(args[0], 'tiles');
+        if (args[0] === 'tiles') return done(null, Buffer.alloc(0));
+        assert.equal(args[0], 'map-tiles');
         calls++;
         const second = basename(args[1]) === 'NHE20EI9.NDS';
         done(null, frame(second && !recover ? body.subarray(0, -1) : body));
@@ -772,6 +773,9 @@ test('a malformed BMD terrain member remains retryable alongside usable terrain 
     assert.equal(complete.tiles.find(([key]) => key === id)[1].terrain.length, 2);
     await read([id], layers);
     assert.equal(calls, 4, 'successful combined terrain is cached');
+    const cockpit = await read([id], { landCover: true });
+    assert.deepEqual(cockpit.tiles.find(([key]) => key === id)[1].terrain, [],
+        'the cockpit keeps the direct reader and does not inherit the main map terrain cache');
 });
 
 test('building footprints received later augment retained base terrain', t => {

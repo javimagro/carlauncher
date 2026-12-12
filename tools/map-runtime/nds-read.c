@@ -491,6 +491,10 @@ int main(int argc, char **argv) {
         if (argc == 3 && !strcmp(argv[1], "index")) ok = read_index(db);
         else if (!strcmp(argv[1], "tiles")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT ndsData FROM bmdTileTable WHERE id=?1", 1);
+        else if (!strcmp(argv[1], "map-tiles")) ok = read_blobs(db, argc - 3, argv + 3,
+            "SELECT COALESCE(t.ndsData,p.ndsData) FROM bmdTileTable t "
+            "LEFT JOIN bmdTilePatternTable p ON t.ndsData IS NULL AND p.tilePatternId=t.tilePatternId "
+            "WHERE t.id=?1", 1);
         else if (!strcmp(argv[1], "routing")) ok = read_routing(db, argc - 3, argv + 3, 0);
         else if (!strcmp(argv[1], "routing-with-levels")) ok = read_routing(db, argc - 3, argv + 3, 1);
         else if (argc <= 7 && !strcmp(argv[1], "routing-name-refs")) ok = read_blobs(db, argc - 3, argv + 3,

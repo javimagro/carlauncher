@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · teselas BMD compartidas
+
+- El lector solo consultaba los datos directos de la tesela. En el miembro BMW del Levante, 2.927 teselas de nivel 13 guardan una referencia a 17 patrones BMD. El mapa principal los resuelve en la base regional y conserva las coordenadas de la tesela solicitada. El cuadro mantiene su lectura habitual.
+- Se cotejaron los 2.927 bloques byte a byte, se ejecutó el ELF en Linux bajo QEMU y se comparó el dibujo con y sin cobertura de nivel inferior en el compositor de PC. Pasaron 932 pruebas y la carga del módulo en Node 8.16.2. Queda validar la lectura del catálogo activo y las transiciones en el i4. [Evidencia de muestras y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#teselas-bmd-compartidas).
+
 ## Mapa principal · cotejo de intervalos de tráfico BMW
 
 - El análisis del ELF distingue el acceso de tráfico de DataProfile del exportador de geometría de Routing2. Se añadió un verificador local que contrasta los extremos BMW de una incidencia con la polilínea y las distancias al destino. Rechaza tomas con cambio de ruta o con una correspondencia geométrica insuficiente. Con un tramo BMW de València y un flujo de ensayo, el error de longitud fue 0,38 m. Queda la toma de un intervalo real en el i4. [Evidencia de firmware y formato de la toma](MAP_RENDERING_QUALITY_TRACKER.md#cotejo-de-extremos-de-un-flujo-con-el-trazado-exportado).
