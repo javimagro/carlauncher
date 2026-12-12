@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Inicio del asistente durante la recuperación de medios
+
+- Si una conversación empezaba mientras Radio IP o TDT esperaba un reintento de salida, el mezclador rechazaba el primer bloque de voz por el plazo heredado de los medios. La regresión reproduce la caída del dispositivo PCM y el inicio de otra conversación durante la espera.
+- El cambio a la prioridad del asistente reinicia el plazo de reapertura. Se conserva la espera de cierre del auxiliar y el arbitraje del foco. El banco simulado comprueba que la voz llega al nuevo dispositivo, que Radio permanece conectada sin sonar y que un fallo durante una respuesta conserva el plazo de recuperación de medios. Queda probar esta transición en el i4.
+
 ## 2026-12-12 · Radio IP desde el selector MEDIA
 
 - Al elegir Radio en el selector MEDIA del coche después de Android Auto sonaba el sintonizador BMW. El OAP de Radio IP no observaba la selección de medios. El observador recupera los permisos de lectura de `MediaSource` de 036.010.004 y reconoce el sintonizador por el tipo anunciado.

@@ -1310,7 +1310,7 @@ async function checkMediaRecovery(t, failDevice) {
 test('media resumes after native focus loss without replaying what arrived during backoff', t => checkMediaRecovery(t, false));
 test('media resumes after a stalled PCM helper without closing the producer or replaying old audio', t => checkMediaRecovery(t, true));
 
-test('a recoverable failure during assistant speech keeps the muted radio connected', async t => {
+test('media recovery preserves radio and yields the next attempt to a new assistant turn', async t => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-voice-outage-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-voice-outage-' + randomUUID() : path.join(folder, 'a.sock');
     const devices = [], played = [], failures = [];
@@ -1363,6 +1363,26 @@ test('a recoverable failure during assistant speech keeps the muted radio connec
     }
     assert.equal(devices.length, 2);
     assert(played.length >= 2 && played.every(value => value > 0), 'only new radio samples return');
+    assert.equal(radio.exitCode, null);
+
+    // Fail the media device again just before starting another voice turn.
+    // The live producer stays connected, but its retry delay must not reject
+    // the first voice block belonging to the new audio owner.
+    const restored = played.length;
+    devices[1].exitCode = 8;
+    devices[1].emit('close', 8);
+    policy.update({ assistant: true });
+    voice.kill();
+    voice = createOutlet({ path: address, source: 'assistant' });
+    await once(voice.stdout, 'data');
+    let response = '';
+    voice.stdout.on('data', bytes => { response += bytes; });
+    radio.stdin.write(pcm(32000));
+    voice.stdin.write(pcm(-9000));
+    for (let i = 0; i < 80 && played.length === restored && !response.includes('failed'); i++) await delay(15);
+    assert(!response.includes('failed'), 'media retry cannot reject a fresh assistant turn');
+    assert.equal(devices.length, 3);
+    assert.equal(played[restored], -11700, 'the new device receives the voice with radio muted');
     assert.equal(radio.exitCode, null);
 });
 

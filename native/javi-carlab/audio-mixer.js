@@ -292,9 +292,11 @@ function serve(socketPath, config, launch = spawn, report = () => {}, record) {
     });
     function update(value) {
         const programmeChanged = policy.programme !== value.programme;
-        const wake = programmeChanged || policy.output !== value.output ||
-            policy.navigation !== value.navigation || policy.assistant !== value.assistant;
         const cutMedia = policy.media > 0 && value.media === 0;
+        // A new conversation can acquire the output during a media retry.
+        const wake = programmeChanged || policy.output !== value.output ||
+            policy.navigation !== value.navigation || policy.assistant !== value.assistant ||
+            (cutMedia && value.assistant);
         const startsNavigation = !policy.navigation && value.navigation;
         policy = value;
         mix.update(value);
