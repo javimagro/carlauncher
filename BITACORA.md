@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Avance de ALSA durante los cortes
+
+- Al restar el retardo ALSA en la traza del i4 con 0.2.92, la posición estimada avanzó a 35.978 y 35.943 tramas/s durante los cortes de Radio IP y TDT, y a 48.002 tramas/s cuando Radio volvió a sonar limpia. Durante el primer tramo, el retardo reportado permaneció en 3.072 tramas mientras el productor entregaba 47.971 tramas/s.
+- El analizador local añade `playedFramesPerSecond` y distingue la aceptación del avance de la posición. Se verifican el llenado del búfer, el avance cero con informes nuevos, los informes repetidos y los cambios de dispositivo. El origen de la diferencia de ritmo dentro de SmartX sigue pendiente. [Mediciones](TDT-AUDIO-MGU21.md#secuencia-radio-ip-tdt-y-radio-ip-en-el-i4--12-12-2026)
+
 ## 2026-12-12 · Casita y selector MEDIA pendientes a la vez
 
 - En la base 0.2.97, iDrive puede aceptar la orden de la casita mientras conserva brevemente el contexto de Android Auto. En ese intervalo, el servicio confirmaba una petición pendiente del selector MEDIA y podía abrir Radio IP al salir.

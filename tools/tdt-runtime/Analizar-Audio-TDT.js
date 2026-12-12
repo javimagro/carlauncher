@@ -23,6 +23,13 @@ function traceInterval(row, previous) {
     const old = p.audio || {}, oldQueue = p.pcmQueue || {};
     const earlier = a.generation === old.generation && old.alsa || {};
     const dt = difference(alsa.nativeMs, earlier.nativeMs), frames = difference(alsa.frames, earlier.frames);
+    // The device reports an accepted position and its pending frames together.
+    // Use the elapsed sample time, since the two native reports can be separate.
+    const newPosition = numeric(a.generation) && numeric(alsa.frames) && numeric(earlier.frames) &&
+        difference(a.lastDeviceFrames, old.lastDeviceFrames) > 0;
+    const played = newPosition ? difference(
+        difference(a.lastDeviceFrames, a.lastDeviceDelayFrames),
+        difference(old.lastDeviceFrames, old.lastDeviceDelayFrames)) : null;
     const age = difference(s.monoMs, alsa.monoMs);
     const lastFailure = typeof a.lastFailure === 'string' &&
         /^(?:alsa|unavailable|open|write|stall|pipe|format|timeout|(?:open|format|write|recover|stall|state|nonblock)=-?\d{1,6})$/.test(a.lastFailure) ? a.lastFailure : null;
@@ -36,6 +43,7 @@ function traceInterval(row, previous) {
         alsaState: numeric(alsa.state) && alsa.state <= 8 ? alsa.state : null, lastFailure,
         sinkGeneration: numeric(a.generation) ? a.generation : null, alsaReportAgeMs: age,
         acceptedFramesPerSecond: perSecond(frames, dt),
+        playedFramesPerSecond: perSecond(played, difference(s.monoMs, p.monoMs)),
         alsaDelayFrames: numeric(a.lastDeviceDelayFrames) ? a.lastDeviceDelayFrames : null,
         eagain: difference(alsa.eagain, earlier.eagain), recoveries: difference(alsa.recoveries, earlier.recoveries),
         pcmInputBytes: difference(q.receivedBytes, oldQueue.receivedBytes),

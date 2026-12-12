@@ -14,8 +14,21 @@ node tools/tdt-runtime/Analizar-Audio-TDT.js --at "2026-12-05T18:42:10+01:00" ".
 | --- | --- |
 | `pcmInputBytes`, `pcmQueuedMs`, `pcmEmptyReads`, `videoUnderruns` | Si dejó de llegar PCM al worker, se agotó la cola o también se quedó sin cuadros el vídeo. La llegada de PCM puede darse en ráfagas. |
 | `acceptedFramesPerSecond`, `alsaReportAgeMs`, `alsaDelayFrames` | El auxiliar usa su propio reloj monotónico para medir las tramas estéreo aceptadas. La salida pide 48.000/s. Compara varios intervalos de la misma generación. Una tasa `null` indica que faltan dos informes utilizables, y la antigüedad permite detectar un informe estancado. |
+| `playedFramesPerSecond` | Avance estimado por el dispositivo. Para cada posición se resta el retardo ALSA de las tramas escritas y se mide la diferencia con el reloj de las muestras de la traza. La tasa es `null` ante informes repetidos, datos incompletos o cambios de generación. La escucha se comprueba en el coche. |
 | `eagain`, `recoveries`, `lastFailure`, `backpressure`, `sinkDroppedBytes` | Esperas de escritura, recuperación de ALSA, error del auxiliar y muestras descartadas. Un aumento de EAGAIN puede acompañar a una salida que sigue al ritmo solicitado. |
 | `focus`, `sinkGeneration`, `aaUnderlay`, `backend`, `videoFormat`, `gpuFallback` | Si coincidieron pérdida de foco, reapertura de ALSA, presencia de la sesión de proyección o cambio de decodificador. `aaUnderlay` refleja el estado del servicio. La anotación del ocupante indica qué estaba realmente en pantalla y cuándo dejó de oírse. |
+
+### Secuencia Radio IP, TDT y Radio IP en el i4 · 12-12-2026
+
+Se calcularon tasas medias por apertura a partir de la traza privada del ensayo 0.2.92. Cada tramo usa el primer y último informe válido. Las cifras están en tramas estéreo por segundo.
+
+| Tramo | Entregadas por el productor | Aceptadas por ALSA | Avance estimado por ALSA |
+| --- | ---: | ---: | ---: |
+| Radio IP con cortes, 11,1 s | 47.971 | 36.004 | 35.978 |
+| TDT con cortes, 13,2 s | 28.157 | 36.045 | 35.943 |
+| Radio IP limpia, 32,3 s | 48.002 | 47.999 | 48.002 |
+
+En la primera apertura Radio IP mantuvo la cola del mezclador entre 25,6 y 30,7 kB y ALSA informó 3.072 tramas pendientes en todas las muestras. El productor siguió entregando a su ritmo nominal. La aceptación y la posición estimada del dispositivo se mantuvieron cerca de 36.000 tramas/s con el retardo estable. Durante TDT, la traza de esa revisión registró una entrega al mezclador menor que el avance estimado del dispositivo. Queda identificar qué cambia en SmartX entre las aperturas y volver a medir con el Motor que completa los bloques parciales de TDT.
 
 ## TDT junto a Android Auto · 30-11-2026
 

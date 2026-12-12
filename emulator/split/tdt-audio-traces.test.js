@@ -54,6 +54,20 @@ test('a marked interval separates ALSA throughput, stale reports, sink restarts 
     assert(!JSON.stringify(timeline).includes('private-string'));
 });
 
+test('the device clock measures playback separately from acceptance and pending audio', () => {
+    function row(ms, generation, accepted, delay) {
+        return JSON.stringify({ session: 8, stats: { at: ms, monoMs: ms, attempts: 1,
+            audio: { generation, lastDeviceFrames: accepted, lastDeviceDelayFrames: delay,
+                alsa: { frames: accepted, nativeMs: ms, monoMs: ms, eagain: 0, recoveries: 0 } } } });
+    }
+    const text = [row(0, 1, 8000, 1000), row(1000, 1, 44000, 3000),
+        row(2000, 1, 80000, 3000), row(3000, 1, 80000, 3000), row(4000, 1, 116000, undefined),
+        row(5000, 2, 4000, 0), row(6000, 2, 4200, 200)].join('\n');
+    const { timeline } = analyze(text);
+    assert.deepEqual(timeline.map(s => s.playedFramesPerSecond), [null, 34000, 36000, null, null, null, 0]);
+    assert.equal(timeline[1].acceptedFramesPerSecond, 36000);
+});
+
 test('a shared mixer trace distinguishes a slow PCM device from an empty programme queue', () => {
     function row(ms, programme, accepted, produced, mixed, queued, padded, blocked) {
         return JSON.stringify({ session: 8, stats: { at: ms, monoMs: ms, attempts: programme === 'radio' ? 1 : 2,
