@@ -6360,7 +6360,7 @@ node tools/map-runtime/Comparar-CapturasMapaCentral.js RUTA_CAPTURAS_REFERENCIA 
 | Puerto de Dénia | Costa, accesos, ferris y nombres | 579 → 688 | 10,33 → 4,72 |
 | Casco de Xàbia | Calles y rótulos de noche en perspectiva | 475 → 375 | 4,53 → 5,74 |
 | Fuente del Jarro | Zona de actividad y puntos de interés | 488 → 490 | 2,02 → 1,62 |
-| Sierra Espuña | Zona protegida, relieve visual y vías de montaña | 485 → 381 | 6,67 → 4,12 |
+| Sierra Espuña | Zona protegida y vías de montaña en perspectiva | 485 → 381 | 6,67 → 4,12 |
 | L’Albufera | Agua, costa y encuadre regional de noche | 454 → 560 | 31,08 → 5,81 |
 | Orriols | Calles a escala de barrio | 517 → 344 | 0,72 → 0,86 |
 | Ciutat Vella | Calles y plantas de edificios en el zoom 19,2 | 348 → 420 | 0,80 → 6,57 |
@@ -6392,6 +6392,15 @@ reproducibles, el límite de zoom 19,2 y la escala próxima
 18,2 conservan sus valores. La comparación con el binario
 histórico 0.2.81 muestra el aspecto de esa revisión y usa
 un encuadre de ensayo común, con sus controles antiguos.
+
+Para la unidad, el manifiesto del complemento
+javi-render-climate 1.0.1 requiere Renderer 0.6.32. La
+activación exige el binario oficial compatible con su hash.
+El paquete 0.2.85 del candidato se comprobó en PC. La toma
+en el vehículo debe identificar el proceso Renderer y
+comprobar la protección activa antes de medir. Cluster
+renderer 0.8.13 con widget_focus:2 queda como referencia de
+la prueba anterior del cuadro, fuera de esta comparativa.
 
 Quedan por acreditar la comparación con BMW y Google Maps
 en Android Auto en una misma toma, la cobertura BMW del i4
