@@ -106,7 +106,7 @@ function drawMapMarker(cv, { marker: m, x, y, lifted, anchorX = x }, s, p, night
         drawMotorwayExit(cv, m, x, y, anchorX, p, tint);
         return;
     }
-    const pinScale = m.parkingAccess ? .78 : 1;
+    const pinScale = m.secondaryAccess ? .78 : 1;
     if (lifted) {
         cv.circle(anchorX, y, 4 * pinScale, tint || p.accent);
         cv.polyline([[anchorX, y - 2], [x, y - 22]], 2, tint || p.accent);

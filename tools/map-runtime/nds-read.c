@@ -342,8 +342,9 @@ static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 h
         } else if (category == 11020 && detail == 1) {
             // A type-0 child POI confirms a service. The record length stays the same.
             category |= UINT32_C(0x40000000);
-        } else if ((category == 11030 || category == 11040) && detail && detail <= UINT32_MAX) {
-            // Same-category type-0 relation from a parking access to its facility.
+        } else if ((category == 11030 || category == 11040 || category == 14010 || category == 16020) &&
+            detail && detail <= UINT32_MAX) {
+            // Same-category type-0 relation from an access to its facility.
             category |= UINT32_C(0x20000000);
             put32(payload + 12, (uint32_t)detail);
             bytes += 4;
@@ -373,13 +374,15 @@ static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 h
     "20020,20040,20050,20070,21060,21070,21090) ORDER BY mortonCode LIMIT 128"
 #define POI_GENERAL_FILTER ") visible WHERE catId NOT IN (11020,14050)"
 
-static int read_pois(sqlite3 *db, int count, char **args) {
-    // Resolve only selected parking entries. Keep the existing budget and ordering.
-    const char *parking_sql = "SELECT visible.*, CASE WHEN catId IN (11030,11040) THEN ("
-        "SELECT CASE WHEN COUNT(DISTINCT r.parentPoiId)=1 THEN MIN(r.parentPoiId) END FROM poiRelationTable r "
-        "JOIN poiTable parent ON parent.poiId=r.parentPoiId AND parent.catId=visible.catId "
-        "WHERE r.childPoiId=visible.poiId AND r.relationType=0 AND r.parentPoiId<>visible.poiId "
-        "AND r.parentPoiId BETWEEN 1 AND 4294967295) END FROM (" POI_GENERAL POI_GENERAL_FILTER;
+static int read_pois(sqlite3 *db, int count, char **args, int facilities) {
+    // Resolve relations only for points already selected within the cell budget.
+#define POI_PARENTS(categories) "SELECT visible.*, CASE WHEN catId IN (" categories ") THEN (" \
+        "SELECT CASE WHEN COUNT(DISTINCT r.parentPoiId)=1 THEN MIN(r.parentPoiId) END FROM poiRelationTable r " \
+        "JOIN poiTable parent ON parent.poiId=r.parentPoiId AND parent.catId=visible.catId " \
+        "WHERE r.childPoiId=visible.poiId AND r.relationType=0 AND r.parentPoiId<>visible.poiId " \
+        "AND r.parentPoiId BETWEEN 1 AND 4294967295) END FROM (" POI_GENERAL POI_GENERAL_FILTER
+    const char *parents_sql = facilities ? POI_PARENTS("11030,11040,14010,16020") : POI_PARENTS("11030,11040");
+#undef POI_PARENTS
     const char *areas_sql = POI_COLUMNS
         ", EXISTS(SELECT 1 FROM poiRelationTable r JOIN poiTable child ON child.poiId=r.childPoiId "
         "AND child.catId IN (12000,13000,19030) WHERE r.parentPoiId=p.poiId AND r.relationType=0 "
@@ -424,7 +427,7 @@ static int read_pois(sqlite3 *db, int count, char **args) {
         sqlite3_prepare_v2(db, exhibitions_sql, -1, &exhibitions, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, town_halls_sql, -1, &town_halls, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, activity_sql, -1, &activity, NULL) == SQLITE_OK;
-    if (ok && sqlite3_prepare_v2(db, parking_sql, -1, &rows, NULL) != SQLITE_OK) {
+    if (ok && sqlite3_prepare_v2(db, parents_sql, -1, &rows, NULL) != SQLITE_OK) {
         sqlite3_finalize(rows);
         rows = NULL;
         ok = sqlite3_prepare_v2(db, "SELECT * FROM (" POI_GENERAL POI_GENERAL_FILTER, -1, &rows, NULL) == SQLITE_OK;
@@ -560,7 +563,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[1], "road-names")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT ndsData FROM namedObjectTable WHERE namedObjectId=?1 "
             "AND substr(ndsData,1,2)=x'000b' AND length(ndsData) BETWEEN 24 AND 512", 0);
-        else if (!strcmp(argv[1], "map-pois")) ok = read_pois(db, argc - 3, argv + 3);
+        else if (!strcmp(argv[1], "map-pois")) ok = read_pois(db, argc - 3, argv + 3, 0);
+        else if (!strcmp(argv[1], "map-pois-with-facilities")) ok = read_pois(db, argc - 3, argv + 3, 1);
         else if (!strcmp(argv[1], "bodies")) ok = read_blobs(db, argc - 3, argv + 3,
             "SELECT bodyGeometryBlob FROM bodyGeometryBlobTable WHERE blobId=?1", 0);
         else if (argc == 3 && !strcmp(argv[1], "relief-metadata")) ok = read_relief_metadata(db);

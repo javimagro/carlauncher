@@ -152,7 +152,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         return new Promise((resolve, reject) => {
             exec(binary, args, { encoding: 'buffer', maxBuffer: maxBytes, timeout, windowsHide: true }, (error, output) => {
                 if (error && (!keepPartial || !Buffer.isBuffer(output) || !output.length))
-                    return reject(Error('NDS auxiliary read'));
+                    return reject(Object.assign(Error('NDS auxiliary read'), { code: error.code }));
                 resolve(keepPartial ? { buffer: output, interrupted: !!error } : output);
             });
         });

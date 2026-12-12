@@ -19,6 +19,15 @@ recinto de exposición de ese nombre a 70 metros o menos.
 
 Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
 
+Los aeropuertos y centros sanitarios del mapa principal se consultan con
+`nds-read map-pois-with-facilities`. El lector incorpora solo los vínculos
+de tipo 0 con un titular único de la misma categoría y del mismo miembro.
+La vista presenta el titular o, si no cabe en pantalla, el primer acceso
+visible. Los demás accesos vuelven al acercar el mapa y conservan su ficha
+BMW. `map-pois` mantiene su formato anterior para los procesos que todavía
+lo usan. El trabajador admite lectores instalados que solo tengan ese
+comando. [Comprobación de recintos y accesos](MAP_RENDERING_QUALITY_TRACKER.md#aeropuertos-y-centros-sanitarios).
+
 Para parques de ocio, la categoría de POI 20060 se lee con un cupo propio.
 El trabajador solo envía al mapa los puntos que caen dentro de una malla
 BMW 0x56 de la misma tesela de nivel 13. El mapa comparte el nombre con

@@ -776,18 +776,19 @@ function createMapLabels() {
         }
         while (placePreferences.size > placePreferenceLimit) placePreferences.delete(placePreferences.keys().next().value);
         for (const { marker, x, y, lifted } of pois) {
-            if (!marker.ambient || marker.parkingAccess || marker.glyph === 'motorway-exit' ||
+            if (!marker.ambient || marker.secondaryAccess && marker.kind === 'parking' || marker.glyph === 'motorway-exit' ||
                 typeof marker.name !== 'string' || !marker.name.trim()) continue;
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
             const park = marker.glyph === 'park';
             const industry = marker.glyph === 'industry';
-            const namedSite = marker.scenic || marker.maritime || park || industry ||
+            const facility = !marker.secondaryAccess && (marker.glyph === 'airport' || marker.glyph === 'hospital');
+            const namedSite = marker.scenic || marker.maritime || park || industry || facility ||
                 marker.glyph === 'castle' || marker.glyph === 'golf';
             const id = 'poi:' + marker.id;
             const opacity = labelOpacity(id, zoom, namedSite ? 15.65 : 16) * (marker.opacity === undefined ? 1 : marker.opacity);
             if (!priority || !opacity || !inside(x, y, 0)) continue;
             const site = marker.glyph === 'amusement-park' || marker.glyph === 'harbor';
-            const namePriority = marker.priority ? marker.priority * .54 + 14 : priority;
+            const namePriority = (marker.priority ? marker.priority * .54 + 14 : priority) - (marker.secondaryAccess ? 8 : 0);
             const titleGroup = site || park || industry ? marker.id :
                 marker.kind === 'parking' || marker.kind === 'poi' ? nearbySite(marker) : undefined;
             candidates.push({ id, text: marker.name, opacity, priority: site ? 74 : namePriority,

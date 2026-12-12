@@ -12,7 +12,8 @@ const noPoints = [];
 const siteOffsets = [-32, 32, -52, 52];
 const offsetSiteGlyphs = new Set(['shopping', 'amusement-park', 'harbor', 'library', 'culture', 'industry', 'service-area', 'rest-area']);
 const motorwayExitHeight = 32;
-const parkingAccessZoom = 17.8;
+const accessZoom = { parking: 17.8, airport: 17.5, hospital: 17.5 };
+const accessLabels = { parking: 'Acceso al aparcamiento', airport: 'Acceso al aeropuerto', hospital: 'Acceso al centro sanitario' };
 const poiMatchMetres = 20;
 const poiNames = new Map();
 const maxPoiNames = 256;
@@ -186,7 +187,7 @@ function markers(s, localPois = noPoints) {
 function localMarker(result, style = localPoiStyle(result)) {
     return Object.assign({ kind: poiKinds[style.type], glyph: style.glyph, categoryLabel: style.label,
         priority: style.priority, ambient: true, action: 'local-poi:' + result.id }, result,
-    result.parkingParent ? { categoryLabel: 'Acceso al aparcamiento' } : undefined);
+    result.facilityParent ? { categoryLabel: accessLabels[style.glyph] } : undefined);
 }
 function markerTop(marker, lifted) {
     return lifted ? 52 : marker.glyph === 'motorway-exit' ? motorwayExitHeight : 22;
@@ -197,16 +198,16 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
     const markerScale = navigationMarkerScale(s.orientation);
     let ambient = 0;
     const perGlyph = new Map();
-    const numberedExits = new Set(), visibleParking = new Set();
-    const candidates = markers(s, localPois), accesses = candidates.filter(marker => marker.parkingParent);
+    const numberedExits = new Set(), visibleFacilities = new Set();
+    const candidates = markers(s, localPois), accesses = candidates.filter(marker => marker.facilityParent);
     // Let each facility take its place first. If it is outside the viewport or
     // covered by a panel, the first usable entrance becomes its map marker.
-    const ordered = accesses.length ? candidates.filter(marker => !marker.parkingParent).concat(accesses) : candidates;
+    const ordered = accesses.length ? candidates.filter(marker => !marker.facilityParent).concat(accesses) : candidates;
     for (let marker of ordered) {
-        if (marker.parkingParent && visibleParking.has(marker.parkingParent)) {
-            const opacity = poiOpacity(s.camera.zoom, parkingAccessZoom, detailReduction(s));
+        if (marker.facilityParent && visibleFacilities.has(marker.facilityParent)) {
+            const opacity = poiOpacity(s.camera.zoom, accessZoom[marker.glyph], detailReduction(s));
             if (!opacity) continue;
-            marker = Object.assign({}, marker, { parkingAccess: true, opacity: Math.min(marker.opacity, opacity) });
+            marker = Object.assign({}, marker, { secondaryAccess: true, opacity: Math.min(marker.opacity, opacity) });
         }
         if (marker.kind === 'origin' && s.location && s.panel === 'none') continue;
         const point = screen(marker);
@@ -220,7 +221,7 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
         const top = markerTop(marker, lifted);
         const covered = x => overlays.some(o => x + 22 > o.x && x - 22 < o.x + o.w &&
             y + 22 > o.y && y - top < o.y + o.h);
-        const glyphKey = marker.parkingAccess ? 'parking-access' : marker.glyph;
+        const glyphKey = marker.secondaryAccess ? marker.glyph + '-access' : marker.glyph;
         const glyphCount = perGlyph.get(glyphKey) || 0;
         if (marker.ambient) {
             if (ambient >= 12 || marker.category && glyphCount >= 3 || y < box.y + 54) continue;
@@ -237,7 +238,8 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
         } else if (covered(x)) continue;
         if (lifted && raised.some(p => Math.abs(x - p[0]) < 40 && Math.abs(y - p[1]) < 42)) continue;
         if (marker.ambient) ambient++;
-        if (marker.ambient && marker.kind === 'parking') visibleParking.add(marker.parkingParent || marker.id);
+        if (marker.ambient && accessZoom[marker.glyph] !== undefined)
+            visibleFacilities.add(marker.facilityParent || marker.id);
         if (marker.category) perGlyph.set(glyphKey, glyphCount + 1);
         if (lifted) raised.push([x, y]);
         const placement = { marker, x, y, lifted };

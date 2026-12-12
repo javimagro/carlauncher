@@ -2742,11 +2742,11 @@ test('BMW castles get a distinct marker and a named duplicate yields to the near
     assert.deepEqual(markers({ ...state, preferences: { 'poi-landmark': false } }, visible), []);
 });
 
-test('BMW parking groups their linked accesses in overview and preserves independent entrances at street zoom', () => {
-    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+test('BMW facilities group linked accesses in overview and preserve independent entrances at street zoom', () => {
+    const { decodePois, nearestPois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { placedMarkers } = require('../../native/javi-carlab/navigation-scene');
     const packet = (id, parent, category = 11040) => {
-        const name = Buffer.from('La Via'), offset = parent ? 24 : 20;
+        const name = Buffer.from(parent ? 'Acceso de ensayo' : 'Recinto de ensayo'), offset = parent ? 24 : 20;
         const record = Buffer.alloc(offset + name.length);
         record.writeUInt32LE(id, 0);
         record.writeUInt32LE(record.length - 8, 4);
@@ -2759,9 +2759,9 @@ test('BMW parking groups their linked accesses in overview and preserves indepen
     const key = tileId(13, 0, 0), read = (...records) => decodePois(Buffer.concat(records), [key], 'parking.NDS').get(key);
     const points = read(packet(1, 3), packet(2, 3), packet(3), packet(4));
     const [west, south, main, unrelated] = points;
-    assert.equal(west.parkingParent, main.id);
-    assert.equal(unrelated.parkingParent, undefined);
-    assert.throws(() => read(packet(1, 1)), /parking parent/);
+    assert.equal(west.facilityParent, main.id);
+    assert.equal(unrelated.facilityParent, undefined);
+    assert.throws(() => read(packet(1, 1)), /facility parent/);
     assert.throws(() => read(packet(1, 3, 21060)), /POI record/);
     const positions = [undefined, [300, 235], [445, 330], [650, 235], [780, 330]];
     const screen = marker => positions[Number(marker.id.split(':')[1])];
@@ -2774,9 +2774,63 @@ test('BMW parking groups their linked accesses in overview and preserves indepen
     assert.deepEqual(place(16.7, [covered]).map(marker => marker.id), [unrelated.id, west.id]);
     const street = place(18.2);
     assert.deepEqual(street.map(marker => marker.id), [main.id, unrelated.id, west.id, south.id]);
-    assert.equal(street[2].parkingAccess, true);
+    assert.equal(street[2].secondaryAccess, true);
     assert.equal(street[2].categoryLabel, 'Acceso al aparcamiento');
     assert.ok(place(17.6).find(marker => marker.id === west.id).opacity < street[2].opacity);
+    for (const [category, label] of [[14010, 'Acceso al aeropuerto'], [16020, 'Acceso al centro sanitario']]) {
+        const facilities = read(packet(1, 3, category), packet(2, 3, category), packet(3, 0, category), packet(4, 0, category));
+        const [access, second, parent, other] = facilities;
+        assert.equal(access.facilityParent, parent.id);
+        assert.deepEqual(place(16.7, [], facilities).map(marker => marker.id), [parent.id, other.id]);
+        assert.deepEqual(place(16.7, [covered], facilities).map(marker => marker.id), [other.id, access.id]);
+        assert.deepEqual(place(16.7, [], [access, second]).map(marker => marker.id), [access.id]);
+        const close = place(17.5, [], facilities);
+        assert.deepEqual(close.map(marker => marker.id), [parent.id, other.id, access.id, second.id]);
+        assert.equal(close[2].action, 'local-poi:' + access.id);
+        assert.equal(close[2].secondaryAccess, true);
+        assert.equal(close[2].categoryLabel, label);
+        assert.ok(place(17.3, [], facilities).find(marker => marker.id === access.id).opacity < close[2].opacity);
+        const crowded = read(...Array.from({ length: 14 }, (_, i) => packet(i + 1, 16, category)), packet(16, 0, category));
+        const ranked = nearestPois(crowded, [0, 0]);
+        assert.equal(ranked.length, 13);
+        assert.ok(ranked.includes(crowded[14]), 'a large facility keeps its place beside its nearest accesses');
+    }
+});
+
+test('main map reads facilities without breaking an installed reader from the previous release', async () => {
+    const { createLocalPoiSource } = require('../../native/javi-carlab/navigation-nds-pois');
+    const keys = new Map([['member.NDS', [tileId(13, 0, 0)]]]);
+    const calls = [];
+    const read = createLocalPoiSource(async ([command, file, cell]) => {
+        calls.push([command, file, cell]);
+        if (command === 'map-pois-with-facilities') throw Object.assign(new Error('unsupported command'), { code: 1 });
+        return Buffer.alloc(0);
+    });
+    assert.deepEqual(await read(keys, 'product'), { points: [], incomplete: [] });
+    assert.deepEqual(await read(keys, 'product'), { points: [], incomplete: [] });
+    assert.deepEqual(calls, [['map-pois-with-facilities', 'member.NDS', '0:0'], ['map-pois', 'member.NDS', '0:0']]);
+    const timedOut = createLocalPoiSource(async ([command]) => {
+        assert.equal(command, 'map-pois-with-facilities');
+        throw new Error('timeout');
+    });
+    assert.deepEqual(await timedOut(keys, 'product'), { points: [], incomplete: [tileId(13, 0, 0)] });
+});
+
+test('facility labels keep useful entrance names at street zoom and can move beside the parent pin', t => {
+    const labels = createMapLabels();
+    t.after(() => labels.clear());
+    const drawn = new Map(), cv = new Recorder(800, 430);
+    cv.text = (text, x, y, size, color) => { if (color === day.label.muted) drawn.set(text, { x, y }); };
+    cv.textWidth = text => text.length * 7;
+    const site = { category: 16020, kind: 'poi', glyph: 'hospital', priority: 89, ambient: true };
+    const parent = { marker: { ...site, id: 'm:1', name: 'Hospital de Dénia' }, x: 290, y: 180 };
+    const entrance = { marker: { ...site, id: 'm:2', name: 'Hospital de Dénia-Urgències', secondaryAccess: true }, x: 602, y: 286 };
+    labels.draw(cv, [], [], { x: 0, y: 0, w: 800, h: 430 }, {}, 18.4, false,
+        [{ x: 230, y: 180, w: 120, h: 130 }], [parent, entrance]);
+    assert.ok(drawn.has(parent.marker.name));
+    const position = drawn.get(parent.marker.name);
+    assert.ok(position.y < 180 || position.x < 230 || position.x > 350);
+    assert.ok(drawn.has(entrance.marker.name));
 });
 
 test('BMW activity areas have their own markers and share the title with the corresponding surface', () => {

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · aeropuertos, hospitales y sus accesos
+
+- El catálogo BMW vinculaba terminales y entradas de urgencias al recinto, pero la vista daba la misma prioridad a todos los pines. La panorámica usa el titular y recupera accesos con ficha propia al acercar. En Palma se pasó de tres pines a uno en la vista general. En Dénia el detalle conserva el acceso de urgencias. Se verificaron 99 vínculos con datos BMW y la ejecución del lector en QEMU. [Lectura, capturas y límites](MAP_RENDERING_QUALITY_TRACKER.md#aeropuertos-y-centros-sanitarios).
+
 ## Mapa principal · obras cartografiadas en Routing
 
 - El desensamblado identifica el atributo de vía en obras. La muestra E19 contiene 77 bloques con ese atributo. En 20 se pudieron cotejar los índices con los enlaces locales. Quedan por validar el valor, sus condiciones y la vigencia antes de usarlo en el mapa. [Lectores, censo y alcance](MAP_RENDERING_QUALITY_TRACKER.md#obras-cartografiadas-y-restricciones-de-paso).

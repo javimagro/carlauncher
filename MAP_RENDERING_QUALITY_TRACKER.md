@@ -71,6 +71,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | POI almacenados en NDS | Registro local con categoría, posición y nombre del miembro regional | Pines del navegador principal y ficha local con categoría y coordenadas |
 | POI 17020 con relación principal de tipo 0 | Recintos de comercio con centros, parques comerciales y mercados cotejados | Bolsa, nombre BMW y ficha local a escala urbana |
 | POI 11030 y 11040, relación BMW de tipo 0 con otro punto de la misma categoría | Aparcamientos y accesos vinculados, contrastados en Dénia y Nueva Condomina | Un pin accesible a escala de barrio. Los accesos conservan coordenadas y ficha propia al acercar el mapa |
+| POI 14010 y 16020, relación BMW de tipo 0 con titular de la misma categoría | Aeropuertos y centros sanitarios con accesos del mismo miembro, incluidos terminales y urgencias | Pin principal para el recinto. A escala de calle se mantienen los accesos con nombre y ficha propios |
 | POI 11020 y relaciones BMW de tipo 0 | Área de carretera, de descanso o de servicio en cada punto del catálogo | Icono genérico, mesa o señal S según el nombre y el vínculo del área con un servicio |
 | POI 15020 con nombre explícito de recinto | Polígonos industriales y parques empresariales de la colección mixta de BMW | Símbolo de fábrica, ficha local y rótulo compartido con la superficie homónima cercana |
 | POI 20060 situado dentro de un recinto BMD 0x56 de nivel 13 | Parque de atracciones o acuático con nombre y posición del catálogo BMW | Noria, nombre compartido con sus referencias cercanas y ficha local |
@@ -5568,6 +5569,47 @@ arrancó con GLIBC 2.27 y recuperó 9 relaciones y 2 titulares de la
 muestra BMW. El SHA-256 del binario es
 `27f9232d91a0da478dc3d13f197b25d2e8c7ee7baffe21845150f11ee7148ad3`.
 Falta comprobar la selección y la legibilidad en la unidad.
+
+### Aeropuertos y centros sanitarios
+
+En E19, BMW enlaza las llegadas y salidas de Palma, Menorca, Alicante
+y València con sus aeropuertos `14010`. En `16020`, los accesos de
+urgencias de Dénia y Formentera están vinculados a sus hospitales.
+E35 y EAA ofrecen el mismo tipo de relación para ejemplos de Guernsey,
+Jersey, Malta y Gozo. El lector conserva un vínculo solo si el titular
+es único, de la misma categoría, y figura en ese miembro. La selección
+de la tesela sigue respetando su cupo anterior.
+
+En 86 celdas de esos tres miembros se cotejaron 3.081 POI entre el
+lector anterior y el nuevo. Coincidieron sus identificadores, nombres,
+coordenadas y orden. El nuevo comando añadió 99 vínculos, 91 en E19,
+tres en E35 y cinco en EAA. El comando anterior devolvió los mismos
+bytes con ambos ejecutables. En Linux bajo QEMU, con GLIBC 2.27, se
+recuperaron dos titulares y sus tres accesos BMW en las celdas de Palma
+y Dénia. El ELF x86-64 usa `/lib/ld-linux-x86-64.so.2`, necesita `libc`
+y `libm` y su requisito máximo de símbolos es GLIBC 2.14. Se compiló
+`tools/map-runtime/nds-read.c` con NDK 28.2, sysroot GLIBC 2.27 y
+`-Wall -Wextra -Werror`. El SHA-256 del binario es
+`af5e2ece8d7bfeb4eccf5182616d22bd5d36c4aa09f10154fe523c1dd9601675`.
+
+La vista prueba el titular primero. Si queda fuera, lo tapa un panel o
+colisiona con otro pin, un acceso visible representa al recinto. Los
+accesos tienen un cupo separado por categoría y entran gradualmente
+hasta zoom 17,5. El pin secundario es más pequeño. Su nombre compite
+por espacio después del nombre del titular y puede abrir su propia
+ficha. Un recinto homónimo sin vínculo BMW conserva su identidad.
+
+En `Capturar-MapaCentral.js`, con un índice de ensayo y los datos E19,
+Palma a zoom 16,7 pasó de tres pines del mismo aeropuerto a uno. En
+el acercamiento a 18,15, con el titular fuera de la vista, quedaron
+seleccionables Sortides y Arribades. En Dénia de noche a zoom 19 se
+conservaron el hospital y el acceso de urgencias, ambos con su nombre.
+Las vistas de control en Orriols y la vista general de Dénia coincidieron
+píxel a píxel.
+La calibración de cámara y el número de vías y mallas recibidas
+coincidieron. Pasaron 962 pruebas y la sintaxis y carga de los módulos
+instalados cambiados con Node 8.16.2. Queda comprobar la lectura y el
+toque en la MGU.
 
 ### Castillos en el mapa principal
 

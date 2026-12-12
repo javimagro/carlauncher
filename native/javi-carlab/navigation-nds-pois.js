@@ -10,6 +10,7 @@ const { containsSurface } = require('./navigation-surface-labels');
 const degrees = 360 / 0x100000000;
 const cellSize = 1 << 18;
 const maxCells = 12;
+const facilityCategories = new Set([11030, 11040, 14010, 16020]);
 
 function scenicKind(name) {
     const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -128,10 +129,10 @@ function decodePois(buffer, keys, member) {
         if (!id || size < 13 || size > 220 || at + size > buffer.length) throw Error('NDS POI record');
         const code = buffer.readUInt32LE(at), category = code & 0x1fffffff;
         const east = buffer.readInt32LE(at + 4), north = buffer.readInt32LE(at + 8);
-        const hasAccess = !!(code & 0x80000000), hasServices = !!(code & 0x40000000), hasParkingParent = !!(code & 0x20000000);
-        const nameOffset = hasAccess ? 20 : hasParkingParent ? 16 : 12;
+        const hasAccess = !!(code & 0x80000000), hasServices = !!(code & 0x40000000), hasFacility = !!(code & 0x20000000);
+        const nameOffset = hasAccess ? 20 : hasFacility ? 16 : 12;
         if (size <= nameOffset || size > nameOffset + 200 || hasAccess && category !== 219 ||
-            hasServices && category !== 11020 || hasParkingParent && category !== 11030 && category !== 11040)
+            hasServices && category !== 11020 || hasFacility && !facilityCategories.has(category))
             throw Error('NDS POI record');
         const key = tileId(13, Math.floor(east / cellSize), Math.floor(north / cellSize));
         const cell = cells.get(key);
@@ -144,11 +145,6 @@ function decodePois(buffer, keys, member) {
             if (hasAccess) {
                 const tile = buffer.readUInt32LE(at + 12), link = buffer.readUInt32LE(at + 16);
                 if (tile >= 0x20000000 && tile < 0x40000000 && link < 32768) point.exitAccess = { tile, id: link };
-            }
-            if (hasParkingParent) {
-                const parent = buffer.readUInt32LE(at + 12);
-                if (!parent || parent === id) throw Error('NDS POI parking parent');
-                point.parkingParent = member + ':' + parent + ':parking';
             }
             if ((category === 21060 || category === 21090) && isFortification(name)) point.fortification = true;
             const scenic = category === 21090 && scenicKind(name);
@@ -163,6 +159,11 @@ function decodePois(buffer, keys, member) {
             const style = localPoiStyle(point);
             if (style) {
                 point.id = member + ':' + id + ':' + style.type;
+                if (hasFacility) {
+                    const parent = buffer.readUInt32LE(at + 12);
+                    if (!parent || parent === id) throw Error('NDS POI facility parent');
+                    point.facilityParent = member + ':' + parent + ':' + style.type;
+                }
                 cell.push(point);
             }
         }
@@ -208,7 +209,8 @@ function nearestPois(points, centre) {
     const ranked = mergeCulturalAliases(points).map(point => ({ point, score: score(point) }))
         .sort((a, b) => a.score - b.score || (a.point.id < b.point.id ? -1 : 1));
     for (const { point } of ranked) {
-        const category = point.scenic ? localPoiStyle(point).glyph : point.category;
+        const linkedSiteAccess = point.facilityParent && (point.category === 14010 || point.category === 16020);
+        const category = point.scenic ? localPoiStyle(point).glyph : linkedSiteAccess ? -point.category : point.category;
         const count = byCategory.get(category) || 0;
         if (count >= 12) continue;
         byCategory.set(category, count + 1);
@@ -244,7 +246,15 @@ function createLocalPoiSource(run) {
                 return x + ':' + y;
             });
             let cells;
-            try { cells = decodePois(await run(['map-pois', file].concat(coordinates)), missing, member); }
+            try {
+                const args = [file].concat(coordinates);
+                const buffer = await run(['map-pois-with-facilities'].concat(args)).catch(error => {
+                    // A previous reader returns exit status 1 for an unknown command.
+                    if (error.code !== 1) throw error;
+                    return run(['map-pois'].concat(args));
+                });
+                cells = decodePois(buffer, missing, member);
+            }
             catch (_) { /* A read failure leaves these cells eligible for retry. */ }
             if (product !== version) return { points: [], incomplete: [] };
             if (!cells) {
