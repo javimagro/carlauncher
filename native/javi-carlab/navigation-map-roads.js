@@ -407,7 +407,9 @@ function drawLevelCrossings(cv, area, projection, roads, styles, hints, surface)
         const [a, b] = upper, [c, d] = lower;
         const ux = b[0] - a[0], uy = b[1] - a[1], vx = d[0] - c[0], vy = d[1] - c[1];
         const sine = Math.abs(ux * vy - uy * vx) / (Math.hypot(ux, uy) * Math.hypot(vx, vy));
-        if (!(sine >= .26)) continue;
+        // The grade is already verified in map coordinates. Perspective
+        // changes the overlay length, even when it flattens the angle.
+        if (!(sine > 0)) continue;
         const scale = projection.strokeScale(screen[1], top.minScale);
         const rawEdge = Math.min(2, Math.max(.55, top.edge) * bridgeCasingScale) * scale;
         const fade = casingFade(rawEdge);

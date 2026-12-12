@@ -3128,6 +3128,45 @@ test('BMW orders visible flyovers when either road has a vertex behind the persp
     }
 });
 
+test('a verified grade crossing stays visible when perspective flattens the angle', () => {
+    const { levelCrossings } = require('../../native/javi-carlab/navigation-road-crossings');
+    const { drawMapRoads } = require('../../native/javi-carlab/navigation-map-roads');
+    const { world, cameraProjection } = require('../../native/javi-carlab/navigation-map');
+    const { roadStyles, day } = require('../../native/javi-carlab/map-style');
+    const { Canvas } = require('../../native/javi-carlab/vendor/kit_canvas');
+    const box = { x: 0, y: 0, w: 1038, h: 464 }, site = { longitude: -.4, latitude: 39.5 };
+    const at = (x, y) => ({ longitude: site.longitude + x / 86100, latitude: site.latitude + y / 111320 });
+    const across = (kind, x, y, level) => ({ kind, points: [at(-x, -y), site, at(x, y)], levelPoints: [[1, level]] });
+    const upper = across('collector', 110, 0, 8), lower = across('arterial', 75, 55, 0);
+    const hints = levelCrossings(new Map([[629101683, [lower, upper]]]));
+    assert.equal(hints.length, 1, 'BMW confirms different levels at an interior vertex');
+    const roads = [upper, lower].map(road => {
+        const points = [road.points[0], road.points[2]].map(p => ({ mercator: world(p, 0) }));
+        const [a, b] = points.map(point => point.mercator);
+        return { kind: road.kind, points, bounds: [Math.min(a[0], b[0]), Math.min(a[1], b[1]),
+            Math.max(a[0], b[0]), Math.max(a[1], b[1])] };
+    });
+    const zoom = 19.2;
+    const projection = { ...cameraProjection({ ...at(0, -260), zoom, perspective: true, pitch: 68,
+        streetView: true, viewport: box, bearing: 0 }), overlaps: () => true };
+    const [[a, b], [c, d]] = roads.map(road => road.points.map(projection.screen));
+    const dx = d[0] - c[0], dy = d[1] - c[1];
+    const sine = Math.abs((b[0] - a[0]) * dy - (b[1] - a[1]) * dx) /
+        (Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(dx, dy));
+    assert.ok(sine > 0 && sine < .26, 'the projected angle is below the old cutoff');
+    const styles = roadStyles(zoom, day);
+    const draw = marks => {
+        const canvas = new Canvas(box.w, box.h);
+        drawMapRoads(canvas, box, projection, roads, styles, marks);
+        const [x, y] = projection.screen(site).map(Math.round);
+        const at = (y * canvas.w + x) * 4;
+        return Array.from(canvas.d.subarray(at, at + 4));
+    };
+    const upperInk = styles.collector.ink.slice(1).match(/../g).map(value => parseInt(value, 16)).concat(255);
+    assert.deepEqual(draw(hints), upperInk);
+    assert.notDeepEqual(draw([]), upperInk);
+});
+
 test('BMW orders crossings inside recorded intervals and rejects an unverified or conflicting level', () => {
     const { levelCrossings } = require('../../native/javi-carlab/navigation-road-crossings');
     const p = (longitude, latitude) => ({ longitude, latitude });

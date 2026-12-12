@@ -6233,3 +6233,31 @@ todos los píxeles coincidieron en seis capturas. La V‑30 mantuvo
 2.096 tramos y ocho cruces. Se verificaron los módulos con Node 8.16.2
 y pasaron 954 pruebas del emulador. La cadencia, la carga del auxiliar
 y el uso de memoria en la MGU siguen pendientes de medición física.
+
+### Cruces a distinta altura con la cámara inclinada
+
+Los cruces siguen exigiendo niveles BMW distintos y una coincidencia
+espacial de las dos vías dibujadas. El contorno de la vía superior
+se repinta en un tramo local. La revisión 42f100e descartaba ese
+repintado cuando el seno del ángulo proyectado bajaba de 0,26.
+La inclinación podía aplanar un cruce válido hasta dejarlo sin su
+orden de altura durante parte del giro.
+
+La perspectiva determina el alcance local del repintado. Se conserva
+su límite de 26 píxeles por lado para el contorno. Los casos de
+proyección degenerada, fuera de plano y sin niveles verificados
+conservan sus comprobaciones.
+
+Se revisaron las capturas en los dos temas con geometría BMW de
+la A-7 y València. En la ventana solapada de la V‑30, con seno
+proyectado de 0,208, el cambio ocupó 253 píxeles de día y 250 de
+noche, dentro de un rectángulo de 68 × 27 píxeles. La reproducción
+tuvo 81 poses con el cruce en pantalla. El repintado aparecía en
+30 poses con la referencia y en las 81 con el ajuste. Las órdenes
+de las vistas sin marcas coincidieron en todo el recorrido.
+
+Pasaron 955 pruebas del emulador. La regresión reproduce la vía
+inferior pintada sobre la superior al aplanar un cruce confirmado.
+Se comprobó sintaxis y carga con Node 8.16.2. Los recortes
+detalle-cruce-v30-inclinado-* se guardaron fuera del repositorio.
+La presentación en la unidad sigue pendiente.

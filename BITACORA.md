@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · orden de vías en los cruces en perspectiva
+
+- El ángulo proyectado podía ocultar la separación de un cruce ya confirmado por BMW. La vista usa la perspectiva para ajustar la longitud del contorno local y conserva el orden topológico. En la reproducción de la V‑30 quedó visible en 81 de 81 orientaciones, frente a 30 en la referencia. Pasaron 955 pruebas y la carga con Node 8.16.2. [Reproducción y capturas](MAP_RENDERING_QUALITY_TRACKER.md#cruces-a-distinta-altura-con-la-cámara-inclinada).
+
 ## Mapa principal · coste de preparar el callejero
 
 - El cotejo de las vías BMD con Routing indexaba todo el mapa de fondo. Ahora indexa solo la zona donde el detalle puede coincidir con una vía base. En la V‑30 pasó de 46.974 a 10.055 celdas y el p95 de preparación en el PC pasó de 148,95 a 90,39 ms con Node 8.16.2. Se conservaron los 2.096 tramos, los ocho cruces y los fotogramas de las tres escenas. Pasaron 954 pruebas. [Muestras y tiempos](MAP_RENDERING_QUALITY_TRACKER.md#índice-espacial-del-mapa-base-para-routing).
