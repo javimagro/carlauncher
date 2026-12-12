@@ -1,5 +1,13 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.92
+
+- En Tiempo, el icono principal baja de 128 a 104 píxeles lógicos y la temperatura sube de 52 a 64. La precipitación y el viento tienen rótulos y valores más pequeños. Su bloque y la temperatura se centran en vertical respecto al conjunto del icono, la sensación y las máximas y mínimas.
+- La previsión se centra en vertical en el espacio que deja la cabecera compacta. Los rótulos de horas y días quedan a la altura de su flecha.
+- Radio centra la lista entre los filtros y Volver, retira el contador y muestra un logo de 176 píxeles en el reproductor. El nombre de la emisora y la pulsación corta del mando abren la lista.
+- Radio sigue sonando al entrar en la lista de TDT. Al sintonizar un canal, la tele conserva su reproducción al pasar por Noticias y vuelve a mostrar el vídeo del mismo canal. Elegir otra fuente cierra la anterior.
+- Se revisaron ambas tarjetas en el emulador a 1960 × 520 y 1960 × 572 y se comprobaron los cambios de fuente con reproductores simulados. Queda pendiente verlas y oírlas en el i4.
+
 ## Versión de prueba 0.2.91
 
 - La cabecera de Tiempo usa un icono principal de 128 píxeles lógicos, la temperatura ampliada a su derecha y una columna de precipitación y viento ligeramente más baja en el extremo derecho. La sensación y las máximas y mínimas quedan centradas bajo el icono.

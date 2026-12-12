@@ -188,11 +188,11 @@ test('weather separates the current readings and centres the forecast above the 
             name => name.startsWith('cockpit-weather:') ? artwork : null, 0);
     };
     draw(false);
-    const main = images.find(img => img.w === 128);
+    const main = images.find(img => img.w === 104);
     assert(main);
     const feels = labels.find(line => line.label === 'Sensación -12°');
     const extremes = labels.find(line => line.label === 'Máx. 6° · Mín. -10°');
-    const temperature = labels.find(line => line.label === '-7°' && line.size === 52);
+    const temperature = labels.find(line => line.label === '-7°' && line.size === 64);
     const hours = labels.find(line => line.label === 'Próximas horas');
     for (const line of [feels, extremes]) {
         assert.equal(line.align, 'center');
@@ -208,8 +208,19 @@ test('weather separates the current readings and centres the forecast above the 
     assert(temperature.x - halfTemperature > main.x + main.w + 12);
     assert.equal(wind.x, rain.x);
     assert(rain.x > temperature.x + halfTemperature + 12);
-    assert(Math.abs(temperature.y - temperature.size * .35 - (main.y + main.h / 2)) <= 2);
-    assert(rain.y > main.y + 60 && wind.y < feels.y && Math.max(rain.size, wind.size) <= 23);
+    const artworkTop = main.y + Math.round(main.h * 0.2);
+    const iconBlockCenter = (artworkTop + extremes.y) / 2;
+    const rainHeading = labels.find(line => line.label === 'Precipitación');
+    const detailsCenter = (rainHeading.y - rainHeading.size * .75 + wind.y) / 2;
+    assert(Math.abs(temperature.y - temperature.size * .35 - iconBlockCenter) <= 2);
+    assert(Math.abs(detailsCenter - iconBlockCenter) <= 2);
+    assert(Math.max(rain.size, wind.size) <= 20);
+    assert(wind.y - rain.y <= 52);
+    for (const name of ['Precipitación', 'Viento']) {
+        const heading = labels.find(line => line.label === name);
+        assert.equal(heading.size, 16);
+        assert.equal(heading.x, rain.x);
+    }
 
     for (const daily of [false, true]) {
         draw(daily);
