@@ -1,6 +1,7 @@
 'use strict';
 
 const { providers, validKey } = require('./assistant-config');
+const voicesPerPage = 5;
 function action(ui, id, show, invalidate) {
     const s = ui.state, assistant = ui.assistant;
     if (!assistant || id.indexOf('assistant:') !== 0) return false;
@@ -13,8 +14,11 @@ function action(ui, id, show, invalidate) {
     }
     else if (name === 'voice') { s.assistantVoiceOffset = 0; show('assistant-voices'); }
     else if (name.indexOf('voice:') === 0) { assistant.configure({ voice: name.slice(6) }); s.stack.pop(); s.panel = 'assistant-settings'; s.focus = -1; }
-    else if (name === 'voices-up') s.assistantVoiceOffset = Math.max(0, (s.assistantVoiceOffset || 0) - 4);
-    else if (name === 'voices-down') s.assistantVoiceOffset = Math.min(providers[a.config.provider].voices.length - 4, (s.assistantVoiceOffset || 0) + 4);
+    else if (name === 'voices-up') s.assistantVoiceOffset = Math.max(0, (s.assistantVoiceOffset || 0) - voicesPerPage);
+    else if (name === 'voices-down') {
+        const last = Math.max(0, providers[a.config.provider].voices.length - voicesPerPage);
+        s.assistantVoiceOffset = Math.min(last, (s.assistantVoiceOffset || 0) + voicesPerPage);
+    }
     else if (name === 'preview') assistant.previewVoice();
     else if (name === 'key') {
         s.assistantEditor = { draft: '', numbers: false, caps: true };
@@ -51,7 +55,7 @@ function action(ui, id, show, invalidate) {
     return true;
 }
 function draw(surface) {
-    const { ui, x, y, w, p, text, wrap, button, tabs, keyboardSurface, cv } = surface, s = ui.state, a = ui.assistant.state;
+    const { ui, x, y, w, h, p, text, wrap, button, tabs, keyboardSurface, cv } = surface, s = ui.state, a = ui.assistant.state;
     const busy = a.loading || a.saving, provider = providers[a.config.provider];
     if (s.panel === 'assistant-settings') {
         const configured = a.config.configured[a.config.provider], left = x + 28;
@@ -70,21 +74,23 @@ function draw(surface) {
         const feedback = a.config.error || (a.busy ? 'Preparando la muestra de voz…' : '');
         if (feedback) wrap(feedback, left, y + 341, w - 56, 18, a.config.error ? p.danger : p.secondary, 2);
     } else if (s.panel === 'assistant-voices') {
-        const offset = s.assistantVoiceOffset || 0, page = provider.voices.slice(offset, offset + 4);
-        const listTop = y + 63, rowStep = 57, rowLeft = x + 20, rowWidth = w - 40;
-        const listHeight = page.length * rowStep + 13, actionsY = listTop + listHeight + 20;
+        const offset = s.assistantVoiceOffset || 0, page = provider.voices.slice(offset, offset + voicesPerPage);
+        const actionsHeight = 48, actionsY = y + h - actionsHeight - 18;
+        const listTop = y + 63, listHeight = actionsY - listTop - 16;
+        const rowLeft = x + 20, rowWidth = w - 40, rowGap = 9;
+        const rowHeight = Math.floor((listHeight - 22 - (voicesPerPage - 1) * rowGap) / voicesPerPage);
         cv.strokeRoundRect(x + 11, listTop, w - 22, listHeight, 11, 1, p.line);
         page.forEach((voice, i) => {
             const selected = voice === a.config.voices[a.config.provider];
-            const rowTop = listTop + 11 + i * rowStep;
-            if (selected) cv.strokeRoundRect(rowLeft, rowTop, rowWidth, 48, 9, 3, p.accent);
-            button('assistant:voice:' + voice, voice, rowLeft, rowTop, rowWidth, 48,
+            const rowTop = listTop + 11 + i * (rowHeight + rowGap);
+            if (selected) cv.strokeRoundRect(rowLeft, rowTop, rowWidth, rowHeight, 9, 3, p.accent);
+            button('assistant:voice:' + voice, voice, rowLeft, rowTop, rowWidth, rowHeight,
                 { option: 'start', primary: selected, disabled: busy });
         });
-        button('assistant:voices-up', 'Anterior', rowLeft, actionsY, 150, 48,
+        button('assistant:voices-up', 'Anterior', rowLeft, actionsY, 150, actionsHeight,
             { size: 18, disabled: !offset });
-        button('assistant:voices-down', 'Siguiente', x + w - 170, actionsY, 150, 48,
-            { size: 18, disabled: offset + 4 >= provider.voices.length });
+        button('assistant:voices-down', 'Siguiente', x + w - 170, actionsY, 150, actionsHeight,
+            { size: 18, disabled: offset + voicesPerPage >= provider.voices.length });
     } else if (s.panel === 'assistant-edit') {
         const edit = s.assistantEditor;
         if (!edit) return;

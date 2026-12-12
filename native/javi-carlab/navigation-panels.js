@@ -566,7 +566,7 @@ function controls(cv, ui, nav, now = Date.now(), part, clipPlaceBody) {
         else if (s.panel === 'route') route();
         else if (s.panel === 'settings') settings();
         else if (s.panel.indexOf('assistant') === 0 && ui.assistant)
-            assistantPanel.draw({ ui, x, y, w, p, text, wrap, button, tabs, keyboardSurface, cv });
+            assistantPanel.draw({ ui, x, y, w, h, p, text, wrap, button, tabs, keyboardSurface, cv });
         else if (s.panel === 'recent') savedDestinations();
         else if (s.panel === 'stop') {
             wrap('¿Finalizar el guiado de BMW Maps?', x + 24, y + 132, w - 48, 25, p.text);

@@ -4,6 +4,8 @@
 
 - Los ajustes omiten el identificador de modelo y el editor de clave omite el proveedor. Borrar y Oír voz usan el control de botón común con sus estados de foco y disponibilidad.
 - La lista de voces usa un borde interior y enmarca toda la fila de la voz activa. El foco conserva su punto y Anterior y Siguiente usan el control de botón común.
+- La lista aprovecha la altura del panel para mostrar cinco voces por página. Los botones se sitúan en la parte inferior. La prueba recorre ambas páginas y comprueba su altura y límites.
+- El simulador con datos de prueba precarga tres visitas y una posición simulada en Madrid. Los destinos y sus distancias aparecen debajo del buscador del mapa. El historial de prueba se guarda en un archivo propio.
 - Gasolineras, Cargadores y Servicios de carretera tienen interruptores propios. Se conservan las preferencias guardadas por categoría. La prueba conmuta los tres controles y comprueba los marcadores visibles tras cada pulsación.
 - Pasaron 66 pruebas de navegación y asistente. Los módulos cargan en Node.js 8.16.2. Se revisaron las capturas a 1960 × 572.
 

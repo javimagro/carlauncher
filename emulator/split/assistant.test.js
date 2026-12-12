@@ -427,6 +427,26 @@ test('assistant settings keep voice and API controls while voice searches preser
     controls(new Recorder(1960, 520), ui, nav);
     assert(!ui.state.buttons.some(b => b.id === 'assistant:open-text' || b.id === 'assistant:write'));
     for (const id of ['assistant:key', 'assistant:voice', 'assistant:preview']) assert(ui.state.buttons.some(b => b.id === id));
+    ui.activate('assistant:voice');
+    const drawVoices = () => {
+        controls(new Recorder(1960, 520), ui, nav);
+        return ui.state.buttons.filter(b => b.id.startsWith('assistant:voice:'));
+    };
+    const first = drawVoices();
+    assert.equal(first.length, 5);
+    const next = ui.state.buttons.find(b => b.id === 'assistant:voices-down');
+    const bounds = settings.panel(ui.state);
+    assert.equal(bounds.y + bounds.h - (next.y + next.h), 18);
+    assert(first[first.length - 1].y + first[first.length - 1].h < next.y);
+    for (const phase of ['down', 'up']) ui.touch(phase, next.x + next.w / 2, next.y + next.h / 2);
+    const second = drawVoices();
+    assert.equal(second.length, 5);
+    assert(second.every(row => !first.some(previous => previous.id === row.id)));
+    assert(ui.state.buttons.find(b => b.id === 'assistant:voices-down').disabled);
+    const previous = ui.state.buttons.find(b => b.id === 'assistant:voices-up');
+    for (const phase of ['down', 'up']) ui.touch(phase, previous.x + previous.w / 2, previous.y + previous.h / 2);
+    assert.deepEqual(drawVoices().map(row => row.id), first.map(row => row.id));
+    ui.activate('back');
     assert.equal((await commands('navigate_to', { destination: 'Avenida de la Paz' }, () => true)).status, 'unavailable');
     assert.equal(ui.state.panel, 'assistant-settings');
     assert.deepEqual(ui.state.recent, []);

@@ -23,6 +23,23 @@ const download = require(native + 'drivehub-network');
 const tdtDirectory = path.join(profile, live ? 'BMWLauncher-TDT' : 'BMWLauncher-TDT-Demo');
 fs.mkdirSync(tdtDirectory, { recursive: true });
 
+const navigationFile = path.join(profile, live ? 'BMWLauncher-Navigation.json' : 'BMWLauncher-Navigation-Demo.json');
+const demoOrigin = { latitude: 40.435, longitude: -3.7009 };
+if (!live) {
+    const destinations = [
+        ['Estación de Atocha', 40.4066, -3.6896],
+        ['Parque de El Retiro', 40.4143, -3.6838],
+        ['Plaza Mayor', 40.4154, -3.7074]
+    ];
+    const now = Date.now(), day = 86400000;
+    const destinationHistory = destinations.map(([name, latitude, longitude], index) => ({
+        name, address: { optionLocation: { latitude, longitude, coordinatesValid: true } },
+        uses: [{ at: now - (index + 1) * day, navigated: true, origin: demoOrigin }]
+    }));
+    try { fs.writeFileSync(navigationFile, JSON.stringify({ destinationHistory }), { flag: 'wx' }); }
+    catch (error) { if (error.code !== 'EEXIST') throw error; }
+}
+
 const fixturePhotoUrl = 'https://news-fixture.invalid/lluvia-madrid.jpg';
 const fixture = {
     // Nicolas Vigier (CC0), https://commons.wikimedia.org/wiki/File:Madrid_(39198052734).jpg
@@ -86,7 +103,7 @@ const session = createSession(gpu, {
     diagnostics: telemetry === 'telemetry',
     fixture: live ? undefined : fixture,
     assistantDirectory: path.join(profile, 'BMWLauncher-Assistant'),
-    navigationFile: path.join(profile, 'BMWLauncher-Navigation.json'),
+    navigationFile,
     tdtDirectory,
     radioFile: path.join(profile, live ? 'BMWLauncher-Radio-IP.json' : 'BMWLauncher-Radio-IP-Demo.json'),
     autoStartRadio: live,
@@ -116,6 +133,8 @@ session.show(true);
 reportNavigation();
 const navigationTimer = setInterval(reportNavigation, 1000);
 navigationTimer.unref();
+const demoPosition = { 'position.coordinatesValid': true, 'position.latitude': demoOrigin.latitude,
+    'position.longitude': demoOrigin.longitude };
 if (telemetry === 'telemetry') {
     const samples = {
         statusChargeOfBatteryHybrid: { displayChargingConditionHighVoltageStorage: 182 },
@@ -139,7 +158,8 @@ if (telemetry === 'telemetry') {
             'individual.counterDistance': 4567, 'individual.consumptionElectricAverageDigit': 65741,
             'factory.counterDistance': 450340, 'factory.consumptionElectricAverageDigit': 65718
         },
-        rawPositionData: { 'position.heightValid': true, 'position.height.rawLengthMeter': 635 },
+        rawPositionData: Object.assign({ 'position.heightValid': true, 'position.height.rawLengthMeter': 635 },
+            live ? {} : demoPosition),
         statusHighVoltageBattery: { thermalStatusHighVoltageBatteryForFastCharging: 2 },
         statusPredictiveThermalManagement: { preconditioningActive: true, statusVWM: 1 },
         isVideoStreaming: { value: false },
@@ -147,6 +167,8 @@ if (telemetry === 'telemetry') {
     };
     const sampledAt = Date.now();
     session.telemetry(Object.entries(samples).map(([signal, fields]) => ({ signal, status: 'sample', sampledAt, fields })));
+} else if (!live) {
+    session.telemetry([{ signal: 'rawPositionData', status: 'sample', fields: demoPosition }]);
 }
 process.on('message', (message) => {
     if (message === 'open') session.show(true);
