@@ -16,6 +16,7 @@ const pointOffsets = nearbyPointOffsets.concat([[0, -66], [0, 62]]);
 const angleStep = Math.PI / 12, maxLabelDrift = 3;
 const streetLabelOffset = 13;
 const relocationDistance = 25, labelFadeDuration = 160, finalFrameGrace = 100;
+const streetEdgeFade = 18;
 const placePreferenceLimit = 64;
 const streetLabelOffsets = [streetLabelOffset, -streetLabelOffset];
 const worldCircumference = 40075017;
@@ -479,6 +480,10 @@ function closerThan(x, y, point, square) {
     return dx * dx + dy * dy < square;
 }
 
+function smoothFade(progress) {
+    return progress * progress * (3 - 2 * progress);
+}
+
 function sameNamedRoad(a, b) {
     if (a.id === b.id || a.numberKey && a.numberKey === b.numberKey) return true;
     const start = endpointKey(a.points[0]), end = endpointKey(a.points[a.points.length - 1]);
@@ -837,8 +842,11 @@ function createMapLabels() {
                 if (repeats && repeats.some(p => closerThan(x, y, p, distanceSquare) &&
                     (!road || !p.road || sameNamedRoad(road, p.road)))) continue;
                 const shape = rectangle(x, y, width + (shield ? 22 : 14), size + 8, rotation);
-                if (!inside(x, y, pad) || x - shape.ex < box.x + pad || x + shape.ex > right - pad ||
-                    y - shape.ey < box.y + pad || y + shape.ey > bottom - pad) continue;
+                const edgeDistance = Math.min(x - shape.ex - box.x, right - x - shape.ex,
+                    y - shape.ey - box.y, bottom - y - shape.ey) - pad;
+                if (!(edgeDistance >= 0)) continue;
+                const edgeOpacity = item.street && edgeDistance < streetEdgeFade ? smoothFade(edgeDistance / streetEdgeFade) : 1;
+                if (!edgeOpacity) continue;
                 // Keep point and surface labels away from the ferry across
                 // dash gaps. Line labels already follow their own feature.
                 if (!item.line && ferryStroke && ferryStroke.occupied(shape)) continue;
@@ -881,7 +889,8 @@ function createMapLabels() {
                     }
                     placed.set(id, { offset: i, anchor, label, fadeAt, rotation });
                 } else fadeAt = placed.get(id).fadeAt;
-                placements.push({ item, x, y, width, rotation, fadeAt });
+                const { opacity = 1 } = item;
+                placements.push({ item, x, y, width, rotation, fadeAt, opacity: opacity * edgeOpacity });
                 if (item.nameIds) for (const nameId of item.nameIds) guidedStreetLabels.set(nameId, { x, y });
                 if (item.site) placedSites.add(item.site);
                 if (item.placeGroup) placedPlaces.add(item.placeGroup);
@@ -895,14 +904,14 @@ function createMapLabels() {
     function paint(cv, placements, dark, now) {
         fadingUntil = undefined;
         const labels = (dark ? night : day).label;
-        for (const { item, x, y, width, rotation, fadeAt } of placements) {
+        for (const { item, x, y, width, rotation, fadeAt, opacity: placedOpacity } of placements) {
             const { text, size, shield } = item;
             const ink = item.water ? labels.water : item.street || item.poi ? labels.muted : item.line ? labels.route : labels.ink;
             const elapsed = now - fadeAt;
             const progress = elapsed >= 0 && elapsed < labelFadeDuration ? elapsed / labelFadeDuration : 1;
             if (progress < 1) fadingUntil = Math.max(fadingUntil || 0, fadeAt + labelFadeDuration + finalFrameGrace);
             if (!progress) continue;
-            const opacity = item.opacity * progress * progress * (3 - 2 * progress);
+            const opacity = placedOpacity * smoothFade(progress);
             if (opacity < 1) cv.alpha(opacity);
             if (shield) {
                 const hue = /^E-/.test(text) ? roadShieldColors.european : /^N-/.test(text) ? roadShieldColors.national :

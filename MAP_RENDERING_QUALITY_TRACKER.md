@@ -4291,6 +4291,26 @@ nombres iniciales y el fundido de los cuatro nuevos. A los 170 ms
 ambas imágenes siguen coincidiendo píxel a píxel en día y noche.
 Esta comprobación corresponde al compositor de PC.
 
+#### Atenuación de los nombres de vías en los bordes
+
+Al mover la cámara, la caja de lectura de un nombre podía pasar de
+estar totalmente visible a quedar excluida por el borde. El mapa
+principal atenúa los nombres de vías y sus escudos a lo largo de los
+últimos 18 píxeles lógicos de espacio disponible. La distancia usa
+la caja de lectura completa y su rotación. El fundido se aplica junto
+con la opacidad de zoom y entrada. La selección de la maniobra
+conserva su contraste hasta el límite de recorte.
+
+En PC se reprodujeron 161 poses sobre el callejero BMW de Orriols
+con el viewport de etiquetas de la pantalla principal. En el
+encuadre de cotejo se mantuvieron las cinco posiciones de lectura.
+Tres conservaron su opacidad y las dos próximas al borde pasaron a
+aproximadamente el 63 % y el 15 %. Las capturas locales
+`rotulos-borde-orriols-*.png` comparan el mismo encuadre en día y
+noche. Pasaron 936 pruebas. La regresión mide nombre, escudo,
+salida completa del campo y contraste de la maniobra. Sigue
+pendiente el paso en movimiento en la MGU.
+
 ### Coste del dibujo en panorámicas densas
 
 El perfil de V8 de Node 8.16.2 toma 5.578 muestras al generar

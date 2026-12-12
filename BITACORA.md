@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · salida de rótulos en los bordes
+
+- Los nombres de vías y los escudos se atenúan en los últimos 18 píxeles lógicos antes del margen del mapa. La opacidad usa la caja completa del rótulo, incluso si está girado. Se comprobó el desplazamiento sobre cartografía BMW en Orriols y pasaron 936 pruebas. Queda validar la lectura en la MGU. [Ensayo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#atenuación-de-los-nombres-de-vías-en-los-bordes).
+
 ## Mapa principal · corrección de las capturas de Orriols
 
 - Las aristas del parque venían de reproducir cada triángulo con cobertura parcial en el PC. Se regeneraron las capturas con la regla de cobertura del Renderer y se corrigió el adaptador para conservar el dibujo entre recortes consecutivos y al terminar el cuadro. Las 935 pruebas pasan. [Comparación y alcance](MAP_RENDERING_QUALITY_TRACKER.md#cobertura-y-recorte-de-las-capturas-del-mapa-principal).

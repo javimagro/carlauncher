@@ -1799,6 +1799,34 @@ test('street labels and shields arriving later fade without delaying guidance or
     engine.clear();
 });
 
+test('street labels and shields fade as their full reading box nears the map edge', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const projection = { ground: point => point, segment: (a, b) => [a, b] };
+    const cv = new Recorder(600, 400), engine = createMapLabels();
+    const line = y => [[110, y], [490, y]];
+    let alpha = 1, seen;
+    cv.textWidth = text => text.length * 7;
+    cv.alpha = value => { alpha = value; };
+    cv.text = (text, x, y, size, color) => {
+        if ([day.label.muted, day.label.shieldInk, day.label.route].includes(color)) seen.push(alpha);
+    };
+    function frame(y, shield, guided = false) {
+        const road = { id: 'm:edge', kind: shield ? 'arterial' : 'local', text: shield ? 'N-332' : 'Calle del ensayo',
+            shield, points: line(y) };
+        seen = [];
+        engine.draw(cv, [], guided ? [road] : [], box, projection, 17.5, false, [], [], guided ? [] : [road]);
+        return seen;
+    }
+    assert.deepEqual(frame(340, false), [1]);
+    assert.deepEqual(frame(386, false), [.5]);
+    assert.deepEqual(frame(394, false).map(value => Math.round(value * 255)), [2]);
+    assert.deepEqual(frame(396, false), []);
+    assert.deepEqual(frame(373, true), [.5]);
+    assert.deepEqual(frame(383, true), []);
+    assert.deepEqual(frame(386, false, true), [1], 'a maneuver label still retains full opacity');
+    engine.clear();
+});
+
 test('BMW street labels prefer a clear position beside a shared junction and retain a short street name', t => {
     const child = new EventEmitter();
     let request;
