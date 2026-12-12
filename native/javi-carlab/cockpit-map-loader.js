@@ -764,6 +764,28 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         for (const [id, count] of partial) if (count === 16) covered.delete(id);
     }
 
+    function holdLocalRoads(ids, selected, minimumLevel) {
+        const held = new Map();
+        for (const id of ids) {
+            const ancestry = tileParents(id, minimumLevel);
+            for (let index = 1; index < ancestry.length; index++) {
+                const parent = tiles.get(ancestry[index]);
+                if (!parent || !parent.completeRoads || !parent.hasRoadNetwork) continue;
+                if (missingPart(ancestry.slice(0, index), parent, 'roads')) {
+                    held.set(parent.id, parent);
+                    break;
+                }
+            }
+        }
+        if (!held.size) return selected;
+        const network = new Map(selected.map(tile => [tile.id, tile]));
+        for (const [id, tile] of held) network.set(id, tile);
+        // Keep roads through the affected cell in one representation until
+        // the detailed read finishes, without touching neighboring parents.
+        return Array.from(network.values()).filter(tile =>
+            !tileParents(tile.id, minimumLevel).slice(1).some(id => held.has(id)));
+    }
+
     function selectLines(ids, field, minimumLevel, includeAncestors = false) {
         const overview = ids.some(id => tileOrigin(id).level === 7);
         const regionalLevel = overview ? 7 : 9;
@@ -778,8 +800,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             const parents = tileParents(id, regionalLevel);
             return parents.length > 1 && !covered.has(parents[parents.length - 1]);
         }) : ids;
-        const selected = Array.from(covered, id => tiles.get(id))
-            .concat(selectTiles(detail, field, minimumLevel, includeAncestors));
+        let selected = selectTiles(detail, field, minimumLevel, includeAncestors);
+        if (details.viewRoads && field === 'roads' && missingLineTiles.size)
+            selected = holdLocalRoads(detail, selected, minimumLevel);
+        selected = Array.from(covered, id => tiles.get(id)).concat(selected);
         if (overview || !details.viewRoads) return selected;
         const backing = new Set(cachedRegionalLines(ids, field, 7));
         if (!backing.size) return selected;

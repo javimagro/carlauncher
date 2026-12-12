@@ -932,6 +932,39 @@ test('an unfinished line read never creates a gap in the regional ferry', t => {
     assert.deepEqual(ferry(), ['offshore', 'port'], 'an already complete cached port tile still closes the gap');
 });
 
+test('the main map keeps a complete local network until an intersecting detailed read finishes', t => {
+    const peer = new EventEmitter(), requests = [];
+    peer.send = request => requests.push(request);
+    peer.kill = () => {};
+    const loader = createMapLoader({ start: () => peer });
+    t.after(() => loader.close());
+    const parent = tileId(11, 0, 441), neighbor = tileId(11, 1, 441);
+    const west = tileId(13, 2, 1765), east = tileId(13, 3, 1765), outside = tileId(13, 4, 1765);
+    const unrelated = tileId(13, 7, 1767);
+    const window = [west, east, outside, unrelated];
+    const main = { viewRoads: true };
+    const street = (from, to, key, latitude = 38791000) => ['local', latitude, from, latitude, to, [key]];
+    const local = [parent, [street(50000, 85800, 'continuous')], []];
+    const otherParent = [neighbor, [street(90000, 104000, 'neighbor-parent')], []];
+    const westRoad = [west, [street(50000, 65918, 'west-detail')], []];
+    const eastPartial = [east, [street(71000, 79900, 'east-partial', 38792000)], []];
+    const eastRoad = [east, [street(65918, 85800, 'east-detail')], []];
+    const outsideRoad = [outside, [street(90000, 104000, 'outside-detail')], []];
+    // This cell is incomplete but the cached parent never reaches it.
+    const unrelatedRoad = [unrelated, [street(155000, 170000, 'unrelated-detail', 38839000)], []];
+    function receive(keys, now, rows, incompleteLineTiles) {
+        loader.update(keys, now, main);
+        peer.emit('message', { seq: requests.at(-1).seq, version: 'test', tiles: rows,
+            incomplete: !!incompleteLineTiles, incompleteTiles: incompleteLineTiles, incompleteLineTiles });
+    }
+    const names = () => loader.roads(window).map(road => road.nameKey).sort();
+    receive([parent, neighbor], 1000, [local, otherParent]);
+    receive(window, 1300, [westRoad, eastPartial, outsideRoad, unrelatedRoad], [east, unrelated]);
+    assert.deepEqual(names(), ['continuous', 'outside-detail', 'unrelated-detail']);
+    receive(window, 6600, [westRoad, eastRoad, outsideRoad, unrelatedRoad], [unrelated]);
+    assert.deepEqual(names(), ['east-detail', 'outside-detail', 'unrelated-detail', 'west-detail']);
+});
+
 test('verified detail can replace a partial regional road network without mixing scales', t => {
     const worker = new EventEmitter(), requests = [];
     worker.send = request => requests.push(request);

@@ -298,6 +298,12 @@ Los nombres se actualizan por su propio camino. El grabador solo cambia
 la revisión de geometría cuando se modifica su contenido.
 [Evidencia](MAP_RENDERING_QUALITY_TRACKER.md#renovaciones-de-la-misma-geometría).
 
+Si una lectura indica que faltan líneas de una celda local, el mapa
+principal conserva la red completa del padre más próximo que atraviese
+esa celda. Dentro de ese padre usa una única representación de las vías
+hasta confirmar el detalle. Las celdas vecinas conservan su propio nivel.
+La selección tiene efecto solo en las vías BMD del mapa principal.
+
 La traza opcional del mapa central mide el dibujo del panel BMW, el
 cuadro completo y la llamada al cliente del Renderer. La recepción,
 el dibujo nativo, el commit y el callback se miden con la traza de

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · continuidad de calles durante lecturas parciales
+
+- Una tesela local de detalle podía sustituir la red completa de su tesela padre aun con un miembro de cartografía pendiente. El mapa principal conserva la red padre donde atraviesa la celda pendiente y devuelve el detalle al verificarse. La regresión reproduce la vía cortada, verifica el relevo y comprueba que las celdas vecinas conserven sus calles. Pasaron 952 pruebas y la carga con Node 8.16.2. [Reproducción y alcance](MAP_RENDERING_QUALITY_TRACKER.md#relevo-de-la-red-local-durante-una-lectura-parcial).
+
 ## Mapa principal · proyección compartida de los rótulos
 
 - El cálculo de rótulos proyectaba de nuevo cada extremo compartido y probaba el recorte de todos los tramos. El mapa principal conserva el vértice proyectado hasta el siguiente segmento y calcula el recorte completo en los cruces de borde o del plano cercano. En dos replays de València coincidieron las seis capturas. Pasaron 951 pruebas y la carga con Node 8.16.2. [Contadores y tiempos](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-vértices-al-colocar-rótulos).

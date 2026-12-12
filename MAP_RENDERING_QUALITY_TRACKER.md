@@ -6103,3 +6103,21 @@ La reducción de llamadas es exacta para las poses instrumentadas.
 Las 951 pruebas del emulador y la carga con Node 8.16.2 pasaron.
 Falta comprobar la cadencia y el coste de la MGU. El cuadro
 mantiene su camino de dibujo.
+
+### Relevo de la red local durante una lectura parcial
+
+`cockpit-map-loader.js` elegía la primera tesela local con vías, aunque
+el trabajador la hubiera marcado en `incompleteLineTiles`. La regresión
+reproduce una calle que cruza dos celdas de nivel 13. Una conserva un
+fragmento y la otra tiene una lectura incompleta con una calle distinta.
+La selección anterior omitía la calle continua disponible en nivel 11.
+
+El mapa principal mantiene el padre completo más próximo cuando una vía
+de ese padre cruza la celda incompleta. Usa una representación por cada
+padre retenido. El segundo envío con geometría confirmada vuelve a elegir
+las dos celdas detalladas. La regresión incluye una celda vecina con red
+completa y una pendiente sin ninguna vía del padre que la atraviese.
+
+La prueba controla las respuestas del trabajador. Pasaron las 952 pruebas
+del emulador y la comprobación de sintaxis y carga con Node 8.16.2. Falta
+observar el relevo durante cambios de cobertura en la MGU.
