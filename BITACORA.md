@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Bandas laterales de Android Auto con un puente anterior
+
+- La foto del i4 muestra bandas de aproximadamente el 9 % del ancho entre las dos. En el emulador, el puente 1.0.8 en un panel de 1038 × 464 o 1038 × 516 reproduce bandas del 9,2 % y 8,4 % en total. El perfil 1.0.9 ocupa ambas áreas con escala uniforme. La foto no identifica el puente que estaba cargado.
+- El cliente marca los perfiles anteriores confirmados y el dibujo amplía el ancho cuando las bandas laterales ocupan como máximo un 10 % del panel. Conserva todo el fotograma y calcula el toque desde el mismo rectángulo.
+- Se reprodujeron las bandas en las pruebas antes del cambio. Las comprobaciones posteriores cubren los perfiles 1.0.2 a 1.0.8, las esquinas, el centro, el arrastre y la coherencia del dato entre procesos. Queda repetir la prueba con un teléfono en el i4.
+
 ## 2026-12-12 · Distribución de Tiempo y Radio y continuidad de medios
 
 - El icono principal pasa de 128 a 104 píxeles y la temperatura de 52 a 64. Se compactan los textos y la separación de precipitación y viento. Se ajusta la posición vertical de la fila de previsión al espacio entre la cabecera y las horas solares, con el rótulo y su flecha a la misma altura.
