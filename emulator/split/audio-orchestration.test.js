@@ -1314,10 +1314,11 @@ test('media resumes after native focus loss without replaying what arrived durin
 test('media resumes after a stalled PCM helper without closing the producer or replaying old audio', t => checkMediaRecovery(t, true));
 
 test('a persistently slow and full PCM device renews its lease once without stopping the stream', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'bmw-slow-device-'));
     const address = process.platform === 'win32' ? '\\\\.\\pipe\\bmw-slow-device-' + randomUUID() : path.join(folder, 'a.sock');
     const devices = [], reports = [];
-    let activeLeases = 0, rate = 48000, radio;
+    let activeLeases = 0, rate = 48000, radio, wall = 0;
     const mixer = serve(address, { bmwFocus: true, handshake: true, createFocus() {
         return {
             start() { assert.equal(++activeLeases, 1); return Promise.resolve(); },
@@ -1342,7 +1343,7 @@ test('a persistently slow and full PCM device renews its lease once without stop
         devices.push(device);
         setImmediate(() => device.stdout.write('ready\n'));
         return device;
-    }, status => reports.push(status));
+    }, status => reports.push(status), undefined, () => wall);
     t.after(async () => {
         if (radio) radio.kill();
         await mixer.close();
@@ -1356,12 +1357,14 @@ test('a persistently slow and full PCM device renews its lease once without stop
     await once(radio.stdout, 'data');
     createAudioPolicy(value => mixer.update(value)).update({ visible: true, navigation: false });
     async function feedUntil(predicate) {
-        const deadline = Date.now() + 7000;
-        while (!predicate() && Date.now() < deadline) {
+        for (let turn = 0; turn < 300 && !predicate(); turn++) {
             radio.stdin.write(pcm(8000));
-            await delay(20);
+            await new Promise(resolve => setImmediate(resolve));
+            wall += 20;
+            t.mock.timers.tick(20);
+            await new Promise(resolve => setImmediate(resolve));
         }
-        assert(predicate());
+        assert(predicate(), JSON.stringify({ frames: devices.map(device => device.frames), reports }));
     }
     await feedUntil(() => devices[0] && devices[0].frames >= 48000 * 4.2);
     assert.deepEqual(reports, [], 'write contention at the expected rate must not renew the device');

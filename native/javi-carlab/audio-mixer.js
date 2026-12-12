@@ -32,7 +32,12 @@ function startPlaybackClock(pump, clock, schedule = setTimeout, cancel = clearTi
     return () => cancel(timer);
 }
 
-function serve(socketPath, config, launch = spawn, report = () => {}, record) {
+function monotonicMs() {
+    const value = process.hrtime();
+    return value[0] * 1000 + value[1] / 1e6;
+}
+
+function serve(socketPath, config, launch = spawn, report = () => {}, record, clock = monotonicMs) {
     const peers = new Map(), sockets = new Set(), mix = createMix();
     let clockInput;
     let policy = { output: false, media: 0, assistant: false, radar: false };
@@ -70,10 +75,6 @@ function serve(socketPath, config, launch = spawn, report = () => {}, record) {
             tv.played = tv.reported = 0;
             if (!tv.socket.bufferSize) tv.socket.write('reset\n');
         }
-    }
-    function clock() {
-        const value = process.hrtime();
-        return value[0] * 1000 + value[1] / 1e6;
     }
     function updateProgress(range, played) {
         const peer = range.peer;
