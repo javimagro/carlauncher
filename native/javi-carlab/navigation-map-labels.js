@@ -694,7 +694,8 @@ function createMapLabels() {
         }
         while (placePreferences.size > placePreferenceLimit) placePreferences.delete(placePreferences.keys().next().value);
         for (const { marker, x, y, lifted } of pois) {
-            if (!marker.ambient || marker.glyph === 'motorway-exit' || typeof marker.name !== 'string' || !marker.name.trim()) continue;
+            if (!marker.ambient || marker.parkingAccess || marker.glyph === 'motorway-exit' ||
+                typeof marker.name !== 'string' || !marker.name.trim()) continue;
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];
             const park = marker.glyph === 'park';
             const industry = marker.glyph === 'industry';

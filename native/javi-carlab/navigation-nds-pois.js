@@ -126,15 +126,17 @@ function decodePois(buffer, keys, member) {
         const id = buffer.readUInt32LE(at), size = buffer.readUInt32LE(at + 4);
         at += 8;
         if (!id || size < 13 || size > 220 || at + size > buffer.length) throw Error('NDS POI record');
-        const code = buffer.readUInt32LE(at), category = code & 0x3fffffff;
+        const code = buffer.readUInt32LE(at), category = code & 0x1fffffff;
         const east = buffer.readInt32LE(at + 4), north = buffer.readInt32LE(at + 8);
-        const hasAccess = !!(code & 0x80000000), hasServices = !!(code & 0x40000000);
-        if (hasAccess && (category !== 219 || size < 21) || !hasAccess && size > 212 ||
-            hasServices && category !== 11020) throw Error('NDS POI record');
+        const hasAccess = !!(code & 0x80000000), hasServices = !!(code & 0x40000000), hasParkingParent = !!(code & 0x20000000);
+        const nameOffset = hasAccess ? 20 : hasParkingParent ? 16 : 12;
+        if (size <= nameOffset || size > nameOffset + 200 || hasAccess && category !== 219 ||
+            hasServices && category !== 11020 || hasParkingParent && category !== 11030 && category !== 11040)
+            throw Error('NDS POI record');
         const key = tileId(13, Math.floor(east / cellSize), Math.floor(north / cellSize));
         const cell = cells.get(key);
         if (!cell || Math.abs(north) >= 0x40000000) throw Error('NDS POI coordinates');
-        const name = buffer.toString('utf8', at + (hasAccess ? 20 : 12), at + size).trim();
+        const name = buffer.toString('utf8', at + nameOffset, at + size).trim();
         if (name && name.length <= 120 && !/[\x00-\x1f\x7f\ufffd]/.test(name)) {
             const point = { category, name, latitude: north * degrees, longitude: east * degrees };
             if (category === 219) Object.assign(point, motorwayExit(name));
@@ -142,6 +144,11 @@ function decodePois(buffer, keys, member) {
             if (hasAccess) {
                 const tile = buffer.readUInt32LE(at + 12), link = buffer.readUInt32LE(at + 16);
                 if (tile >= 0x20000000 && tile < 0x40000000 && link < 32768) point.exitAccess = { tile, id: link };
+            }
+            if (hasParkingParent) {
+                const parent = buffer.readUInt32LE(at + 12);
+                if (!parent || parent === id) throw Error('NDS POI parking parent');
+                point.parkingParent = member + ':' + parent + ':parking';
             }
             if ((category === 21060 || category === 21090) && isFortification(name)) point.fortification = true;
             const scenic = category === 21090 && scenicKind(name);

@@ -69,6 +69,7 @@ miembros propios. La cartografía sigue siendo cien por cien BMW.
 | POI BMW existentes | Punto, categoría, nombre y disponibilidad descriptiva cuando llegan del puente | Pines y ficha de detalle |
 | POI almacenados en NDS | Registro local con categoría, posición y nombre del miembro regional | Pines del navegador principal y ficha local con categoría y coordenadas |
 | POI 17020 con relación principal de tipo 0 | Recintos de comercio con centros, parques comerciales y mercados cotejados | Bolsa, nombre BMW y ficha local a escala urbana |
+| POI 11030 y 11040, relación BMW de tipo 0 con otro punto de la misma categoría | Aparcamientos y accesos vinculados, contrastados en Dénia y Nueva Condomina | Un pin accesible a escala de barrio. Los accesos conservan coordenadas y ficha propia al acercar el mapa |
 | POI 11020 y relaciones BMW de tipo 0 | Área de carretera, de descanso o de servicio en cada punto del catálogo | Icono genérico, mesa o señal S según el nombre y el vínculo del área con un servicio |
 | POI 15020 con nombre explícito de recinto | Polígonos industriales y parques empresariales de la colección mixta de BMW | Símbolo de fábrica, ficha local y rótulo compartido con la superficie homónima cercana |
 | POI 20060 situado dentro de un recinto BMD 0x56 de nivel 13 | Parque de atracciones o acuático con nombre y posición del catálogo BMW | Noria, nombre compartido con sus referencias cercanas y ficha local |
@@ -5416,6 +5417,58 @@ corresponden a generación de órdenes en el PC. Queda medir el impacto sobre
 la CPU y la presentación en la MGU. Capturas locales de las familias
 `industrial-cabezo-beaza-dia-*`, `industrial-son-oms-noche-*` e
 `industrial-marratxi-dia-*`.
+
+### Agrupación de aparcamientos y accesos
+
+«La Via» aparecía dos veces en Dénia. El catálogo BMW asigna
+`1207960674` como hijo de `1207960816` mediante `poiRelationTable`
+tipo 0. Los dos registros `11040` distan 317 m y enlazan con dos
+tramos distintos. El operador confirma que el recinto tiene varias
+entradas. Nueva Condomina comparte `1375758707` con ocho puntos de
+aparcamiento relacionados. Los operadores se usaron para contrastar
+la interpretación, y las posiciones y relaciones vienen de BMW.
+[Parking La Vía](https://parkingdenialavia.es/tarifas/) ·
+[Aparcamientos de Nueva Condomina](https://nueva-condomina.klepierre.es/servicios/aparcamiento-para-coches).
+
+La muestra E19 tiene 49 relaciones de tipo 0 entre registros de una
+misma categoría de aparcamiento. Se emite la relación solo cuando el
+titular es único. `map-pois` añade el identificador de 32 bits antes
+del nombre y lo indica con `0x20000000`. Se mantienen la selección,
+el límite y las coordenadas del paquete anterior. En 23 celdas
+coincidieron identificadores, categorías, coordenadas, nombres y
+orden de los 1.770 resultados. Se recuperaron los 44 vínculos que
+entraban en esa selección. Los cinco restantes tampoco estaban en
+la lista anterior. Una muestra sin `poiRelationTable` produjo las
+mismas tramas antes y después.
+
+La vista da prioridad al titular. Si este está fuera del encuadre,
+tapado o colisiona, el primer acceso visible representa al grupo.
+Al acercar el mapa, los accesos adicionales aparecen gradualmente
+hasta zoom 17,8, con un pin más pequeño y ficha propia. Se evita
+repetir el nombre junto a esos pines secundarios. Los aparcamientos
+homónimos que BMW no enlaza siguen siendo puntos independientes.
+La búsqueda, las categorías y el dibujo del cuadro mantienen sus
+rutas existentes.
+
+En PC se compararon cuatro escenas con el mismo encuadre y tema.
+A escala de barrio el recuento bajó de dos a un pin del mismo
+aparcamiento tanto en Dénia como en Nueva Condomina. En Murcia se
+vio el acceso que quedaba disponible en el encuadre. En el acercamiento
+diurno y nocturno de Dénia se vieron el titular y su acceso secundario.
+Se abrió por toque la ficha «Acceso al aparcamiento» de `1207960674`
+y se volvió al mapa. Las capturas son `comparativa-denia-aparcamiento.png`,
+`comparativa-denia-aparcamiento-detalle.png`,
+`comparativa-denia-aparcamiento-noche.png` y
+`comparativa-murcia-aparcamiento.png`.
+
+El lector se compiló con MSVC `/W4 /WX` y `Build-NdsReader.ps1` con
+Clang 19 de NDK 28.2, sysroot GLIBC 2.27 y `-Wall -Wextra -Werror`.
+El ELF x86-64 usa `/lib/ld-linux-x86-64.so.2`, depende de libc y libm
+y requiere como máximo el símbolo versionado GLIBC 2.14. En QEMU
+arrancó con GLIBC 2.27 y recuperó 9 relaciones y 2 titulares de la
+muestra BMW. El SHA-256 del binario es
+`27f9232d91a0da478dc3d13f197b25d2e8c7ee7baffe21845150f11ee7148ad3`.
+Falta comprobar la selección y la legibilidad en la unidad.
 
 ### Castillos en el mapa principal
 

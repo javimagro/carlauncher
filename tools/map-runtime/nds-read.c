@@ -319,6 +319,11 @@ static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 h
         } else if (category == 11020 && detail == 1) {
             // A type-0 child POI confirms a service. The record length stays the same.
             category |= UINT32_C(0x40000000);
+        } else if ((category == 11030 || category == 11040) && detail && detail <= UINT32_MAX) {
+            // Same-category type-0 relation from a parking access to its facility.
+            category |= UINT32_C(0x20000000);
+            put32(payload + 12, (uint32_t)detail);
+            bytes += 4;
         }
         put32(payload, category);
         put32(payload + 4, morton_axis(coordinate));
@@ -340,12 +345,18 @@ static int write_poi_cell(sqlite3_stmt *rows, sqlite3_int64 low, sqlite3_int64 h
 #define POI_REST_AREAS "AND catId=11020 ORDER BY mortonCode,poiId LIMIT 8"
 #define POI_LOCAL_RAIL "AND catId=14050 "
 #define POI_RAIL_BUDGET "ORDER BY mortonCode,poiId LIMIT 32"
+#define POI_GENERAL POI_BY_CELL \
+    "AND catId IN (11020,11030,11040,12000,13000,14010,14030,14050,14060,14080,15030,16020," \
+    "20020,20040,20050,20070,21060,21070,21090) ORDER BY mortonCode LIMIT 128"
+#define POI_GENERAL_FILTER ") visible WHERE catId NOT IN (11020,14050)"
 
 static int read_pois(sqlite3 *db, int count, char **args) {
-    // Keep the existing selection order for the other categories.
-    const char *sql = "SELECT * FROM (" POI_BY_CELL
-        "AND catId IN (11020,11030,11040,12000,13000,14010,14030,14050,14060,14080,15030,16020,"
-        "20020,20040,20050,20070,21060,21070,21090) ORDER BY mortonCode LIMIT 128) WHERE catId NOT IN (11020,14050)";
+    // Resolve only selected parking entries. Keep the existing budget and ordering.
+    const char *parking_sql = "SELECT visible.*, CASE WHEN catId IN (11030,11040) THEN ("
+        "SELECT CASE WHEN COUNT(DISTINCT r.parentPoiId)=1 THEN MIN(r.parentPoiId) END FROM poiRelationTable r "
+        "JOIN poiTable parent ON parent.poiId=r.parentPoiId AND parent.catId=visible.catId "
+        "WHERE r.childPoiId=visible.poiId AND r.relationType=0 AND r.parentPoiId<>visible.poiId "
+        "AND r.parentPoiId BETWEEN 1 AND 4294967295) END FROM (" POI_GENERAL POI_GENERAL_FILTER;
     const char *areas_sql = POI_COLUMNS
         ", EXISTS(SELECT 1 FROM poiRelationTable r JOIN poiTable child ON child.poiId=r.childPoiId "
         "AND child.catId IN (12000,13000,19030) WHERE r.parentPoiId=p.poiId AND r.relationType=0 "
@@ -384,13 +395,17 @@ static int read_pois(sqlite3 *db, int count, char **args) {
         POI_CELL POI_EXITS;
     sqlite3_stmt *rows = NULL, *commercial = NULL, *leisure = NULL, *outdoors = NULL;
     sqlite3_stmt *culture = NULL, *exhibitions = NULL, *town_halls = NULL, *activity = NULL, *rail = NULL, *exits = NULL, *areas = NULL;
-    int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, sql, -1, &rows, NULL) == SQLITE_OK &&
-        sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK &&
+    int ok = count > 0 && count <= 12 && sqlite3_prepare_v2(db, leisure_sql, -1, &leisure, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, outdoors_sql, -1, &outdoors, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, culture_sql, -1, &culture, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, exhibitions_sql, -1, &exhibitions, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, town_halls_sql, -1, &town_halls, NULL) == SQLITE_OK &&
         sqlite3_prepare_v2(db, activity_sql, -1, &activity, NULL) == SQLITE_OK;
+    if (ok && sqlite3_prepare_v2(db, parking_sql, -1, &rows, NULL) != SQLITE_OK) {
+        sqlite3_finalize(rows);
+        rows = NULL;
+        ok = sqlite3_prepare_v2(db, "SELECT * FROM (" POI_GENERAL POI_GENERAL_FILTER, -1, &rows, NULL) == SQLITE_OK;
+    }
     if (ok && sqlite3_prepare_v2(db, areas_sql, -1, &areas, NULL) != SQLITE_OK) {
         sqlite3_finalize(areas);
         areas = NULL;

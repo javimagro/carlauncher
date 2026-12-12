@@ -77,12 +77,13 @@ function drawMapMarker(cv, { marker: m, x, y, lifted, anchorX = x }, s, p, night
         drawMotorwayExit(cv, m, x, y, anchorX, p, tint);
         return;
     }
+    const pinScale = m.parkingAccess ? .78 : 1;
     if (lifted) {
-        cv.circle(anchorX, y, 4, tint || p.accent);
+        cv.circle(anchorX, y, 4 * pinScale, tint || p.accent);
         cv.polyline([[anchorX, y - 2], [x, y - 22]], 2, tint || p.accent);
-        cv.circle(x, y - 30, 18, p.surface);
-        if (m.ambient) cv.arc(x, y - 30, 17, 18.5, 0, 360, tint || p.accent);
-        icon(cv, glyph, x, y - 30, tint || p.text, p.surface, .76);
+        cv.circle(x, y - 30, 18 * pinScale, p.surface);
+        if (m.ambient) cv.arc(x, y - 30, 17 * pinScale, 18.5 * pinScale, 0, 360, tint || p.accent);
+        icon(cv, glyph, x, y - 30, tint || p.text, p.surface, .76 * pinScale);
         return;
     }
     if (anchorX !== x) {
@@ -90,11 +91,11 @@ function drawMapMarker(cv, { marker: m, x, y, lifted, anchorX = x }, s, p, night
         cv.circle(anchorX, y, 2.5, tint);
     }
     if (m.action && s.routeFocus === m.action) cv.circle(x, y, 24, p.accent);
-    cv.circle(x, y, m.action && s.focus === m.action ? 22 : 19, p.surface);
+    cv.circle(x, y, (m.action && s.focus === m.action ? 22 : 19) * pinScale, p.surface);
     const ink = tint || (m.kind === 'destination' ? p.danger : p.primaryText);
     if (m.kind === 'number') { cv.circle(x, y, 15, p.selected); cv.text(m.label, x, y + 6, 19, ink, center); }
     else if (m.kind === 'origin') { cv.circle(x, y, 9, p.accent); cv.circle(x, y, 4, p.surface); }
-    else icon(cv, glyph, x, y, ink, p.surface, .8);
+    else icon(cv, glyph, x, y, ink, p.surface, .8 * pinScale);
 }
 function projection(points, zoom) {
     const anchor = points[0].longitude;

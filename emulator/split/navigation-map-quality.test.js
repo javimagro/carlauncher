@@ -2541,6 +2541,43 @@ test('BMW castles get a distinct marker and a named duplicate yields to the near
     assert.deepEqual(markers({ ...state, preferences: { 'poi-landmark': false } }, visible), []);
 });
 
+test('BMW parking groups their linked accesses in overview and preserves independent entrances at street zoom', () => {
+    const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { placedMarkers } = require('../../native/javi-carlab/navigation-scene');
+    const packet = (id, parent, category = 11040) => {
+        const name = Buffer.from('La Via'), offset = parent ? 24 : 20;
+        const record = Buffer.alloc(offset + name.length);
+        record.writeUInt32LE(id, 0);
+        record.writeUInt32LE(record.length - 8, 4);
+        record.writeUInt32LE(parent ? 0x20000000 | category : category, 8);
+        record.writeInt32LE(id * 5000, 12);
+        if (parent) record.writeUInt32LE(parent, 20);
+        name.copy(record, offset);
+        return record;
+    };
+    const key = tileId(13, 0, 0), read = (...records) => decodePois(Buffer.concat(records), [key], 'parking.NDS').get(key);
+    const points = read(packet(1, 3), packet(2, 3), packet(3), packet(4));
+    const [west, south, main, unrelated] = points;
+    assert.equal(west.parkingParent, main.id);
+    assert.equal(unrelated.parkingParent, undefined);
+    assert.throws(() => read(packet(1, 1)), /parking parent/);
+    assert.throws(() => read(packet(1, 3, 21060)), /POI record/);
+    const positions = [undefined, [300, 235], [445, 330], [650, 235], [780, 330]];
+    const screen = marker => positions[Number(marker.id.split(':')[1])];
+    const place = (zoom, overlays = [], visible = points) => placedMarkers({ panel: 'none', camera: { zoom } }, screen, visible, overlays)
+        .map(row => row.marker);
+    const overview = place(16.7);
+    assert.deepEqual(overview.map(marker => marker.id), [main.id, unrelated.id]);
+    assert.deepEqual(place(16.7, [], [west, south, unrelated]).map(marker => marker.id), [unrelated.id, west.id]);
+    const covered = { x: 590, y: 170, w: 115, h: 110 };
+    assert.deepEqual(place(16.7, [covered]).map(marker => marker.id), [unrelated.id, west.id]);
+    const street = place(18.2);
+    assert.deepEqual(street.map(marker => marker.id), [main.id, unrelated.id, west.id, south.id]);
+    assert.equal(street[2].parkingAccess, true);
+    assert.equal(street[2].categoryLabel, 'Acceso al aparcamiento');
+    assert.ok(place(17.6).find(marker => marker.id === west.id).opacity < street[2].opacity);
+});
+
 test('BMW activity areas have their own markers and share the title with the corresponding surface', () => {
     const { decodePois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { markers, placedMarkers } = require('../../native/javi-carlab/navigation-scene');

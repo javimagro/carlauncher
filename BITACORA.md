@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · aparcamientos y accesos BMW
+
+- El mapa usa las relaciones que BMW publica entre un aparcamiento y sus puntos de acceso. A escala de barrio se muestra un pin y se conserva un acceso visible si el titular está fuera de cuadro o tapado. En detalle reaparecen los accesos con pines más pequeños y sus fichas. Se comprobó con «La Via» en Dénia y Nueva Condomina en Murcia, ficha por toque y lector Linux en QEMU. Pasaron 943 pruebas y la carga con Node 8.16.2. Queda la presentación en la MGU. [Datos, formato y validación](MAP_RENDERING_QUALITY_TRACKER.md#agrupación-de-aparcamientos-y-accesos).
+
 ## Mapa principal · castillos del catálogo BMW
 
 - El mapa identifica los castillos con nombre explícito en las categorías BMW de monumentos y lugares de interés. Los distingue con un icono de almenas y conserva el filtro de lugares de interés. En la muestra de Peñíscola, la selección conserva el registro de monumento entre dos puntos del mismo castillo. Se compararon Dénia, Sagunt, Peñíscola y Forna en el simulador con el lector BMW. Pasaron 942 pruebas y la carga con Node 8.16.2. Queda comprobar la presentación en la MGU. [Datos y capturas](MAP_RENDERING_QUALITY_TRACKER.md#castillos-en-el-mapa-principal).
