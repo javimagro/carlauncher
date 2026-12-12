@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · capturas con capas completas
+
+- El capturador admite capas requeridas por escena y el informe exige sus recuentos en las dos revisiones. En Dénia, al retener los POI del auxiliar real, la herramienta anterior guardaba el mapa sin ellos. El nuevo ensayo espera la capa y distingue su ausencia de un fallo de cobertura. [Escenas, comandos y límites](MAP_RENDERING_QUALITY_TRACKER.md#espera-de-capas-por-escena).
+
 ## Mapa principal · embarque de ferris a escala costera
 
 - Las terminales BMW de categoría 14060 alcanzan su opacidad completa a zoom 14,25. En Dénia el icono de barco aparece junto al muelle a zoom 14,1 y puede abrir su ficha; en Eivissa, a 14,3, la colocación mantiene un solo icono legible. [Cotejo y alcance](MAP_RENDERING_QUALITY_TRACKER.md#terminales-de-ferris-en-el-encuadre-costero).

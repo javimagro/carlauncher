@@ -4,12 +4,13 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 
 const [referenceDir, candidateDir, sceneFile, reportFile, referenceLabel = 'Referencia',
     candidateLabel = 'Candidato'] = process.argv.slice(2);
 if (!reportFile) throw Error('Uso: node Comparar-CapturasMapaCentral.js REFERENCIA CANDIDATO ESCENAS_JSON INFORME_HTML [ETIQUETA_REFERENCIA] [ETIQUETA_CANDIDATO]');
 
-const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\\uFEFF/, ''));
+const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
 const scenes = readJson(sceneFile);
 const reference = readJson(path.join(referenceDir, 'medicion.json'));
 const candidate = readJson(path.join(candidateDir, 'medicion.json'));
@@ -31,11 +32,13 @@ function html(value) {
 const pngHeader = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const imageWidth = reference.box.w + reference.box.x;
 const imageHeight = reference.box.h + reference.box.y;
-function image(directory, id, label) {
+function image(directory, id, label, sha256) {
     const png = fs.readFileSync(path.join(directory, id + '.png'));
     assert(png.length >= 24 && png.subarray(0, 8).equals(pngHeader), id + ' no es un PNG');
     assert.equal(png.readUInt32BE(16), imageWidth, id + ' tiene otro ancho');
     assert.equal(png.readUInt32BE(20), imageHeight, id + ' tiene otro alto');
+    if (sha256 !== undefined) assert.equal(createHash('sha256').update(png).digest('hex'), sha256,
+        id + ' no corresponde al PNG de la medición');
     return '<figure><img alt="' + html(id + ' · ' + label) + '" width="' + imageWidth + '" height="' + imageHeight +
         '" loading="lazy" src="data:image/png;base64,' + png.toString('base64') + '"><figcaption>' + html(label) + '</figcaption></figure>';
 }
@@ -44,13 +47,21 @@ const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 const measurement = (value, units = '') => Number.isFinite(value) ? number.format(value) + units : '—';
 const pair = (label, a, b, units) =>
     '<div><dt>' + label + '</dt><dd>' + measurement(a, units) + ' → ' + measurement(b, units) + '</dd></div>';
+const layerTitles = { routing: 'Vías de Routing', models: 'Registros de edificios', relief: 'Registros de relieve',
+    placeNames: 'Nombres de lugares', streetNames: 'Vías con nombre o referencia', pois: 'Puntos de interés' };
 const panels = [];
 let covered = 0;
 for (const [index, scene] of scenes.entries()) {
-    const { id, title = id, zoom, pitch, bearing, speed, theme, missing, route } = scene;
+    const { id, title = id, zoom, pitch, bearing, speed, theme, missing, route, requiredLayers = [] } = scene;
     const before = reference.scenes[index], after = candidate.scenes[index];
     const expected = !missing, routePoints = route ? route.length : 0;
+    assert(Array.isArray(requiredLayers) && requiredLayers.every(layer => Object.hasOwn(layerTitles, layer)),
+        id + ' capas requeridas inválidas');
     for (const row of [before, after]) {
+        for (const layer of requiredLayers) {
+            assert(Number.isSafeInteger(row.layers?.[layer]) && row.layers[layer] > 0,
+                id + ' falta acreditar la capa: ' + layer);
+        }
         assert.equal(row.ready, expected, id + ' no coincide con la cobertura del ensayo');
         assert.equal(row.routePoints, routePoints, id + ' no usó el trazado de ensayo previsto');
         assert(row.calibration.length === 3 && row.calibration.every(point =>
@@ -69,10 +80,12 @@ for (const [index, scene] of scenes.entries()) {
     const metrics = expected ? '<dl>' +
         pair('Primer mapa en PC', before.firstMapMs, after.firstMapMs, ' ms') +
         pair('p95 de preparación en PC', before.cpuFrameMs?.p95, after.cpuFrameMs?.p95, ' ms') +
-        pair('Mediana de órdenes', before.words?.p50, after.words?.p50) + '</dl>' :
+        pair('Mediana de órdenes', before.words?.p50, after.words?.p50) +
+        requiredLayers.map(layer => pair(layerTitles[layer], before.layers[layer], after.layers[layer])).join('') + '</dl>' :
         '<p>Control sin cobertura de la muestra local en ambas revisiones.</p>';
     panels.push('<section><h2>' + html(title) + '</h2><p>' + html(subtitle) + '</p><div class="pair">' +
-        image(referenceDir, id, referenceLabel) + image(candidateDir, id, candidateLabel) + '</div>' + metrics + '</section>');
+        image(referenceDir, id, referenceLabel, before.imageSha256) +
+        image(candidateDir, id, candidateLabel, after.imageSha256) + '</div>' + metrics + '</section>');
 }
 
 const summary = covered + ' escenas con cartografía BMW y ' + (scenes.length - covered) + ' controles sin cobertura local.';

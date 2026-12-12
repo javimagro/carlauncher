@@ -6628,6 +6628,55 @@ que confirma la primera ventana detallada, los primeros modelos, los
 primeros nombres y los primeros POI. Estos hitos son de recepción en el
 PC. `firstMapMs` marca el primer dibujo que declara listo el mapa.
 
+#### Espera de capas por escena
+
+Una vista puede estar dibujando suelo y carreteras aunque falte
+una entrega opcional. Para comparar la misma riqueza cartográfica,
+usar `requiredLayers` además del encuadre. Por ejemplo, añadir a
+la escena del puerto de Dénia los siguientes campos:
+
+```json
+{
+  "requiredLayers": ["routing", "placeNames", "pois"],
+  "timeoutMs": 22000
+}
+```
+
+`requiredLayers` admite `routing`, `models`, `relief`, `placeNames`,
+`streetNames` y `pois`. El capturador toma los nombres y los POI
+de la selección que tiene la vista y cuenta los registros de
+Routing, edificios y relieve en los paquetes completos de la revisión
+del mapa. Una capa exigida debe aportar al menos un registro. El
+recuento acredita disponibilidad para dibujar. El resultado visible
+se comprueba en el PNG, donde siguen aplicándose zoom y colisiones.
+El plazo por defecto es de 14 s y se admite un valor entre 5 y 60 s.
+Al vencer, el error identifica cobertura y capas que falten.
+Las escenas antiguas siguen pudiendo indicar solo `minimumReplies`.
+
+El archivo `medicion.json` incluye los recuentos de la captura en
+`layers`. `Comparar-CapturasMapaCentral.js` exige evidencia positiva
+de cada capa solicitada en las dos revisiones y muestra los recuentos
+junto a las imágenes. Se pueden comparar revisiones que contienen
+cantidades diferentes, por ejemplo para comprobar una mejora de
+cobertura. El SHA-256 liga cada PNG a su fila de medición. El informe
+rechaza un PNG de otra toma aunque coincidan su nombre y dimensiones.
+Un JSON de escenas con BOM de Windows se puede usar con ambas
+herramientas.
+
+En la escena de Dénia se retuvo 5,5 s la respuesta de POI del auxiliar
+de producción, con el catálogo BMW E19 y el mismo lector de PC.
+La herramienta anterior guardó el mapa sin la entrega de POI.
+La nueva observó los 64 puntos a los 7,77 s en la primera pasada y
+guardó la captura cuando se estabilizó la escena. El comparador
+rechazó la captura anterior por falta de evidencia de capas. En
+otra pasada se descartó la respuesta de POI y la herramienta agotó
+el plazo indicando `faltan capas: pois`, sin guardar un PNG de
+esa escena. Con un encuadre que deja visible el icono del ferri,
+las pasadas normal y retrasada dieron el mismo PNG de 1.042 × 468.
+El comparador rechazó la mezcla de la medición con un PNG de otro
+encuadre del mismo tamaño. Son pruebas en el PC sobre el proceso
+auxiliar real, con la espera provocada por el arnés.
+
 #### Resultado del lote comparativo
 
 Referencia histórica 3ab06c7 con su lector y candidato 0.2.85 con el

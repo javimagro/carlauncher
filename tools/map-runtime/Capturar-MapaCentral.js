@@ -5,6 +5,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { fork } = require('node:child_process');
 const { Session } = require('node:inspector/promises');
 const { performance } = require('node:perf_hooks');
@@ -24,13 +25,19 @@ const { Recorder, play } = require(path.join(root, 'emulator/split/software-rend
 const scenes = JSON.parse(fs.readFileSync(input, 'utf8').replace(/^\uFEFF/, ''));
 assert(Array.isArray(scenes) && scenes.length > 0 && scenes.length <= 40, 'Se esperan entre 1 y 40 escenas');
 const ids = new Set();
+const layerNames = ['routing', 'models', 'relief', 'placeNames', 'streetNames', 'pois'];
 for (const scene of scenes) {
-    const { id, latitude, longitude, zoom, pitch, bearing, speed, theme, route, minimumReplies = 1 } = scene;
+    const { id, latitude, longitude, zoom, pitch, bearing, speed, theme, route, missing,
+        minimumReplies = 1, requiredLayers = [], timeoutMs = 14000 } = scene;
     assert(typeof id === 'string' && /^[a-z0-9-]+$/.test(id) && !ids.has(id), 'ID de escena inválido o repetido');
     assert([latitude, longitude, zoom, pitch, bearing, speed].every(Number.isFinite) &&
         Math.abs(latitude) <= 85 && Math.abs(longitude) <= 180 && zoom >= 7 && zoom <= 19.2 &&
         pitch >= 0 && pitch <= 71 && speed >= 0 && speed <= 250 && ['day', 'night'].includes(theme), id);
     assert(Number.isInteger(minimumReplies) && minimumReplies >= 1 && minimumReplies <= 64, id + ' mínimo de respuestas inválido');
+    assert(Number.isInteger(timeoutMs) && timeoutMs >= 5000 && timeoutMs <= 60000, id + ' plazo inválido');
+    assert(Array.isArray(requiredLayers) && requiredLayers.every(layer => layerNames.includes(layer)) &&
+        new Set(requiredLayers).size === requiredLayers.length && (!missing || !requiredLayers.length),
+        id + ' capas requeridas inválidas');
     if (route !== undefined) assert(Array.isArray(route) && route.length >= 2 && route.length <= 12000 &&
         route.every(point => point && Number.isFinite(point.latitude) && Math.abs(point.latitude) <= 85 &&
             Number.isFinite(point.longitude) && Math.abs(point.longitude) <= 180), id + ' trazado inválido');
@@ -57,7 +64,8 @@ function distribution(values) {
 }
 
 async function capture(scene) {
-    const { id, latitude, longitude, zoom, pitch, bearing, speed, theme, missing, route, minimumReplies = 1 } = scene;
+    const { id, latitude, longitude, zoom, pitch, bearing, speed, theme, route, missing = false,
+        minimumReplies = 1, requiredLayers = [], timeoutMs = 14000 } = scene;
     const location = { latitude, longitude }, vehicle = { location, speed, bearing };
     const camera = { ...location, zoom, pitch, bearing, perspective: pitch > 0, streetView: pitch > 0, viewport };
     const nav = { state: route ? 'active' : 'inactive', theme, points: route || [], destinations: [], segments: [] };
@@ -65,11 +73,17 @@ async function capture(scene) {
     const start = performance.now();
     let lastResponse = start, replies = 0, poiReplies = 0, receivedRoads = 0, receivedMeshes = 0, firstMap, tiles;
     const stages = {}, detailRequests = new Set();
+    const packets = { routing: 0, models: 0, relief: 0 };
+    const resetPackets = () => { packets.routing = packets.models = packets.relief = 0; };
+    let version;
     const observe = (name, value) => {
         if (value && stages[name] === undefined) stages[name] = +(lastResponse - start).toFixed(1);
     };
     const ui = createNavigationUI({ createNavigationMap: onChange => {
         tiles = createBmwMap(onChange, () => {
+            resetPackets();
+            version = undefined;
+            detailRequests.clear();
             const child = fork(path.join(runtime, 'cockpit-nds-worker.js'), [path.resolve(catalog), path.resolve(binary)],
                 { execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
             const send = child.send;
@@ -86,6 +100,19 @@ async function capture(scene) {
                 observe('firstGeometryMs', geometry);
                 observe('firstDetailReplyMs', !message.terrainOnly && Array.isArray(message.tiles) && detailRequests.has(message.seq));
                 observe('firstModelsMs', message.models && message.models.length);
+                if (Array.isArray(message.tiles) && !message.terrainOnly && !message.basePreview &&
+                    message.version !== version) {
+                    version = message.version;
+                    resetPackets();
+                }
+                if (message.version === version && !message.basePreview) {
+                    if (Array.isArray(message.routingRoads) && !message.routingIncomplete)
+                        packets.routing = message.routingRoads.length;
+                    if (Array.isArray(message.models) && !message.modelsIncomplete) packets.models = message.models.length;
+                    if (Array.isArray(message.relief) && !message.reliefIncomplete) packets.relief = message.relief.length;
+                    observe('firstRoutingMs', packets.routing);
+                    observe('firstReliefMs', packets.relief);
+                }
                 observe('firstPlaceNamesMs', message.mapNames && message.mapNames.length);
                 observe('firstStreetNamesMs', message.roadNames && message.roadNames.length);
                 observe('firstPoisMs', message.localPois && message.localPois.length);
@@ -107,15 +134,28 @@ async function capture(scene) {
         recorder.reset();
         drawNavigation(recorder, nav, vehicle, 1, at, ui);
     };
+    let layers;
     try {
         for (;;) {
             ui.update(nav, vehicle, true);
             frame(camera);
             const now = performance.now(), { ready, loading } = ui.tiles.status();
             if (ready && firstMap === undefined) firstMap = now - start;
-            if (replies - poiReplies >= minimumReplies && now - start >= (missing ? 1800 : 3900) &&
-                now - lastResponse >= 800 && (ready || !loading)) break;
-            if (now - start > 14000) throw Error(`${id} no se estabiliza (${replies}/${minimumReplies} respuestas mínimas)`);
+            const settled = ready === !missing && (ready || !loading);
+            const withinWindow = settled && replies - poiReplies >= minimumReplies &&
+                now - start >= (missing ? 1800 : 3900) && now - lastResponse >= 800;
+            const expired = now - start > timeoutMs;
+            if (withinWindow || expired) {
+                layers = { ...packets, placeNames: tiles.names?.()?.length || 0,
+                    streetNames: tiles.streetNames?.()?.length || 0, pois: tiles.localPois?.()?.length || 0 };
+                const pending = requiredLayers.filter(layer => !layers[layer]);
+                if (withinWindow && !pending.length) break;
+                if (expired) {
+                    const awaited = pending.length ? '; faltan capas: ' + pending.join(', ') : '';
+                    const coverage = settled ? '' : '; cobertura pendiente';
+                    throw Error(`${id} no se estabiliza (${replies - poiReplies}/${minimumReplies} respuestas mínimas${coverage}${awaited})`);
+                }
+            }
             await sleep(45);
         }
         const status = ui.tiles.status();
@@ -127,7 +167,9 @@ async function capture(scene) {
             const row = y * image.w * 4;
             crop.d.set(image.d.subarray(row, row + crop.w * 4), y * crop.w * 4);
         }
-        fs.writeFileSync(path.join(output, id + '.png'), crop.png(4));
+        const png = crop.png(4);
+        const imageSha256 = createHash('sha256').update(png).digest('hex');
+        fs.writeFileSync(path.join(output, id + '.png'), png);
         const elapsed = [], words = [];
         let processCpuMs;
         if (!missing) {
@@ -162,7 +204,7 @@ async function capture(scene) {
         const calibration = [measure.screen(location), measure.screen({ latitude: latitude + .0002, longitude }),
             measure.screen({ latitude, longitude: longitude + .0002 })];
         return { id, ready: status.ready, issue: status.issue, firstMapMs: firstMap && +firstMap.toFixed(1), replies,
-            receivedRoads, receivedMeshes, stages, calibration, routePoints: nav.points.length, processCpuMs,
+            receivedRoads, receivedMeshes, stages, layers, calibration, imageSha256, routePoints: nav.points.length, processCpuMs,
             cpuFrameMs: elapsed.length ? distribution(elapsed) : undefined,
             words: words.length ? distribution(words) : undefined };
     } finally { ui.close(); }
