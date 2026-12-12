@@ -507,7 +507,8 @@ async function poll() {
         launcherContextVisible = visible || callOverlay;
         launcherVisible = visible;
         session.show(visible, enteringLauncher, callOverlay);
-        if (visible && screenConfirmed) session.confirmNativeRadio(contextRequestedAt);
+        if (visible && screenConfirmed && !homeInProgress && !homeRequest && !homeDeadline)
+            session.confirmNativeRadio(contextRequestedAt);
         nativeReturnUntil = 0;
         if (!visible) climateTouchUntil = 0;
         renewController();

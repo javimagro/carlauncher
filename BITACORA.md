@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Casita y selector MEDIA pendientes a la vez
+
+- En la base 0.2.97, iDrive puede aceptar la orden de la casita mientras conserva brevemente el contexto de Android Auto. En ese intervalo, el servicio confirmaba una petición pendiente del selector MEDIA y podía abrir Radio IP al salir.
+- Se espera a que se resuelva la salida antes de confirmar una selección de radio. La regresión simula un cambio de fuente durante la petición de la casita y vuelve a leer un contexto AA anterior al definitivo. Queda verificar la transición con el paquete de prueba en el i4.
+
 ## 2026-12-12 · Gong durante la recuperación de medios
 
 - Si un radar vigente llegaba mientras Radio IP o TDT esperaba reabrir el dispositivo, el mezclador devolvía un fallo al gong y consumía una de sus oportunidades de aviso. La regresión reproduce la caída del dispositivo y el aviso durante el plazo de espera de la radio.

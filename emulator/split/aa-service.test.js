@@ -181,6 +181,7 @@ async function exerciseService(homeResult) {
     assert.equal(leases.get('frontccu.lease'), 'all');
     inList = true; setAAList(true);
     if (homeResult) {
+        const radioConfirmations = audioContexts.length;
         home();
         assert.equal(leases.get('frontccu.lease'), false, 'the home tap immediately gives the wheel back to iDrive');
         heartbeat(); assert.equal(leases.get('frontccu.lease'), false, 'between the tap and the context request');
@@ -191,12 +192,15 @@ async function exerciseService(homeResult) {
         heartbeat(); assert.equal(leases.get('frontccu.lease'), false, 'while awaiting HMI confirmation');
         receive({ knob: 11, press: 0, tilt: 0 });
         assert.equal(controllerEvents.length, 0);
+        if (homeResult === 'ok') receiveAudio({ state: 'interruptions', builtinRadio: true, builtinRadioAt: clock });
         completeReturn(); await turn(); heartbeat();
         assert.equal(shown, true, 'the ACK alone cannot dismiss the launcher');
         if (homeResult === 'ok') {
             assert.equal(homeStates.at(-1), 'pending');
+            assert.equal(audioContexts.length, radioConfirmations, 'the Home ACK cannot confirm a native radio selection');
             await tick(60);
             assert.equal(shown, true, 'the previous AA context is still visible');
+            assert.equal(audioContexts.length, radioConfirmations, 'the old AA context cannot retake audio while leaving');
             context = dashboard;
             await tick(60);
             assert.equal(shown, false);
