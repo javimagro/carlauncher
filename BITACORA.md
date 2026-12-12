@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · estabilidad del anclaje de poblaciones
+
+- Si un núcleo faltaba de la respuesta, el mapa olvidaba su preferencia de zoom respecto al municipio homónimo. Ahora recuerda el último anclaje preferido durante la ausencia y respeta los cruces de la banda de zoom. En PC se reprodujo el retorno con los puntos BMW de Silla, San Javier y Alhama de Murcia. Las tres etiquetas recuperaron su posición inicial sin duplicarse. Queda la comprobación en la MGU. [Ensayo y capturas](MAP_RENDERING_QUALITY_TRACKER.md#retorno-del-anclaje-de-población-tras-una-lectura-incompleta).
+
 ## Mapa principal · relevo de una red regional incompleta
 
 - Si el primer resultado regional llega incompleto, el mapa principal puede utilizar sus 16 teselas hijas cuando la red de todas esté confirmada. En la reproducción con cartografía BMW E19 y un fallo inducido se recuperaron 157 tramos principales. El control con lectura íntegra conserva la geometría anterior. Pasaron 933 pruebas y la carga en Node 8.16.2. Queda validar el relevo en el i4. [Método y capturas](MAP_RENDERING_QUALITY_TRACKER.md#relevo-de-una-red-regional-incompleta).

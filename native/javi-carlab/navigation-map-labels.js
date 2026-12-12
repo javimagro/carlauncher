@@ -16,6 +16,7 @@ const pointOffsets = nearbyPointOffsets.concat([[0, -66], [0, 62]]);
 const angleStep = Math.PI / 12, maxLabelDrift = 3;
 const streetLabelOffset = 13;
 const relocationDistance = 25, relocationDuration = 160, finalFrameGrace = 100;
+const placePreferenceLimit = 64;
 const streetLabelOffsets = [streetLabelOffset, -streetLabelOffset];
 const worldCircumference = 40075017;
 const centre = { align: 'center' };
@@ -515,7 +516,7 @@ function* namedSurfacePositions(item, projection, box, width, retained) {
 
 function createMapLabels() {
     let previous = new Map(), routeKey, previousRoute, previousStreets, parts = [];
-    let placePreferences = new Map();
+    const placePreferences = new Map();
     const images = new Map(), bitmaps = new Map();
     let cached, indexedRoute, routeStroke, indexedFerries, ferryStroke, streetMetrics = new WeakMap(), fadingUntil;
     function clear() {
@@ -657,13 +658,17 @@ function createMapLabels() {
                 linkedPlaces.get(municipality.id).push(candidate);
             }
         }
-        const nextPlacePreferences = new Map();
+        // A missing anchor may be outside the panel or still in a tile response.
+        // Remember the group's choice while the zoom stays in its transition band.
+        const zoomPreference = zoom < 15.35 ? false : zoom >= 15.65 ? true : undefined;
+        if (zoomPreference !== undefined)
+            for (const id of placePreferences.keys()) placePreferences.set(id, zoomPreference);
         for (const [id, settlements] of linkedPlaces) {
             const municipality = municipalities.get(id);
             const prior = placePreferences.get(id);
-            const threshold = prior === undefined ? 15.5 : prior ? 15.35 : 15.65;
-            const preferSettlements = zoom >= threshold;
-            nextPlacePreferences.set(id, preferSettlements);
+            const preferSettlements = prior === undefined ? zoom >= 15.5 : prior;
+            placePreferences.delete(id);
+            placePreferences.set(id, preferSettlements);
             const group = [municipality].concat(settlements);
             for (const member of group) member.placeGroup = id;
             // Give the preferred anchors their normal priority. Reserve the
@@ -673,7 +678,7 @@ function createMapLabels() {
             for (const member of preferSettlements ? [municipality] : settlements)
                 member.priority = Math.min(member.priority, highestFallback - stableBonus(member.id));
         }
-        placePreferences = nextPlacePreferences;
+        while (placePreferences.size > placePreferenceLimit) placePreferences.delete(placePreferences.keys().next().value);
         for (const { marker, x, y, lifted } of pois) {
             if (!marker.ambient || marker.glyph === 'motorway-exit' || typeof marker.name !== 'string' || !marker.name.trim()) continue;
             const priority = { charge: 57, parking: 53, fuel: 49, poi: 44 }[marker.kind];

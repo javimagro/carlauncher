@@ -91,16 +91,20 @@ test('a BMW town uses the other anchor when its preferred label is covered and k
     const leftPanel = { x: 100, y: 85, w: 180, h: 150 }, rightPanel = { x: 320, y: 85, w: 180, h: 150 };
     cv.text = (text, x, y, size, color) => { if (text === municipality.name && color === day.label.ink) seen.push(x); };
     cv.textWidth = () => 85;
-    function drawn(zoom, obstacles = []) {
+    function drawn(zoom, obstacles = [], features = [municipality, settlement, homonym]) {
         seen.length = 0;
-        engine.draw(cv, [municipality, settlement, homonym], [], box, projection, zoom, false, obstacles);
+        engine.draw(cv, features, [], box, projection, zoom, false, obstacles);
         return seen.slice().sort((a, b) => a - b);
     }
     assert.deepEqual(drawn(15.7), [410, 680]);
     assert.deepEqual(drawn(15.56, [rightPanel]), [190, 680]);
     assert.deepEqual(drawn(15.56), [410, 680]);
+    assert.deepEqual(drawn(15.45, [], [municipality, homonym]), [190, 680]);
+    assert.deepEqual(drawn(15.45), [410, 680], 'a delayed settlement keeps its preferred anchor within the zoom band');
     assert.deepEqual(drawn(15.2, [leftPanel]), [410, 680]);
     assert.deepEqual(drawn(15.55), [190, 680]);
+    assert.deepEqual(drawn(15.8, [], [homonym]), [680]);
+    assert.deepEqual(drawn(15.45), [410, 680], 'the zoom crossed the upper edge while both anchors were absent');
     assert.deepEqual(drawn(15.55, [leftPanel, rightPanel]), [680]);
     engine.clear();
 });

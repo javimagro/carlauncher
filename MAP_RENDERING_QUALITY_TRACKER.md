@@ -4215,6 +4215,29 @@ Ensayo alternado en Node 8.16.2. Una repetición de Silla devolvió un p95 de
 comparación del coste en PC. Queda validar la presentación en la MGU al abrir y
 cerrar paneles reales.
 
+#### Retorno del anclaje de población tras una lectura incompleta
+
+Si un anclaje quedaba fuera del encuadre o faltaba en una respuesta
+de teselas, el grupo dejaba de estar entre los candidatos y perdía su
+preferencia de zoom. Al recibir los dos puntos otra vez, el mapa
+podía dejar el rótulo en el punto alternativo pese a seguir en la
+misma banda. El navegador conserva la preferencia de hasta 64 grupos
+recientes. Si el zoom atraviesa un extremo durante la ausencia,
+actualiza también esos grupos. El otro anclaje sigue disponible
+durante la ausencia del preferido.
+
+Con los puntos BMW de Silla, San Javier y Alhama de Murcia, se entró
+desde zoom 15,72, se mantuvo el encuadre a 15,45 y se retiró y repuso el
+núcleo de la respuesta en cada escena. La referencia mantuvo el anclaje
+alternativo, a 270, 148 y 133 píxeles lógicos, respectivamente. El
+candidato volvió exactamente a la posición elegida al principio. En
+las tres escenas se dibujó un nombre durante la ausencia. Las capturas
+`anclaje-al-recuperar-silla-*.png` usan fondo BMW y comparan ambas
+posiciones con la misma cámara en día y noche. La regresión incluye
+un cambio de zoom mientras faltan ambos puntos, un homónimo independiente
+y el caso de los paneles. Pasaron 933 pruebas y la carga en Node 8.16.2.
+Queda comprobar un cambio de cobertura en la MGU.
+
 ### Coste del dibujo en panorámicas densas
 
 El perfil de V8 de Node 8.16.2 toma 5.578 muestras al generar
