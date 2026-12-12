@@ -51,6 +51,7 @@ function serve(socketPath, config, launch = spawn, report = () => {}, record) {
             output: policy.output, navigation: !!policy.navigation, ticks, blockedTicks, paddedFrames,
             mixedFrames: frames, producerFrames: programme ? received[programme] : null,
             mixerQueuedBytes: programme ? mix.size(programme) : 0,
+            mixerOverflowFrames: programme ? mix.overflowFrames(programme) : null,
             audio: stats ? Object.assign(stats, { generation }) : null });
     }
     function resetClock() {

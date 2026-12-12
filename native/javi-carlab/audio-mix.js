@@ -13,7 +13,7 @@ const peakSlope = (peak - knee) / (peak * outputGain - knee);
 const limit = { radio: 8 * block, tv: 8 * block, assistant: 45 * block, radar: 12 * block };
 
 function createQueue(name) {
-    let chunks = [], bytes = 0, offset = 0;
+    let chunks = [], bytes = 0, offset = 0, overflowFrames = 0;
     function clear() { chunks = []; bytes = offset = 0; }
     function skip(length, output) {
         let written = 0;
@@ -31,13 +31,14 @@ function createQueue(name) {
     return {
         clear,
         size: () => bytes,
+        overflowFrames: () => overflowFrames,
         push(chunk) {
             if (chunk.length > limit[name] * 2) return false;
             chunks.push(chunk); bytes += chunk.length;
             if (bytes <= limit[name]) return true;
             if (name === 'assistant' || name === 'radar') return false;
             // Keep the most recent complete stereo frames of live media.
-            skip(Math.ceil((bytes - limit[name]) / frameBytes) * frameBytes);
+            overflowFrames += skip(Math.ceil((bytes - limit[name]) / frameBytes) * frameBytes) / frameBytes;
             return true;
         },
         take(output) {
@@ -107,6 +108,7 @@ function createMix() {
         push(name, chunk) { return !allowed(name) || queues.get(name).push(chunk); },
         remove(name) { queues.get(name).clear(); if (name === 'tv') partialTvAt = undefined; },
         size(name) { return queues.get(name).size(); },
+        overflowFrames(name) { return queues.get(name).overflowFrames(); },
         render,
         snapshot: () => snapshot
     };

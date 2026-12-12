@@ -135,6 +135,7 @@ test('only the selected programme plays while the other decoder is still sending
     policy.update({ visible: true, navigation: false, programme: 'radio' });
     for (let i = 0; i < 20; i++) mix.push('radio', pcm(16000));
     assert.equal(mix.size('radio'), 8 * block);
+    assert.equal(mix.overflowFrames('radio'), 12 * block / 4);
     assert(mix.render().readInt16LE(block - 2) > 4000);
 
     policy.update({ programme: 'tv' });
@@ -143,6 +144,8 @@ test('only the selected programme plays while the other decoder is still sending
     mix.push('tv', pcm(1000));
     assert(mix.render().readInt16LE(block - 2) < 1000);
     assert.equal(mix.size('radio'), 0);
+    assert.equal(mix.overflowFrames('radio'), 12 * block / 4, 'switching and discarding late radio do not count as overflow');
+    assert.equal(mix.overflowFrames('tv'), 0);
 
     mix.push('tv', pcm(1000));
     policy.update({ programme: 'radio' });

@@ -62,6 +62,7 @@ function traceInterval(row, previous) {
             producerFramesPerSecond: perSecond(difference(s.producerFrames, sameProgramme.producerFrames), elapsed),
             mixedFramesPerSecond: perSecond(difference(s.mixedFrames, sameProgramme.mixedFrames), elapsed),
             queuedMs: numeric(s.mixerQueuedBytes) ? Math.round(s.mixerQueuedBytes / 192) : null,
+            overflowFrames: difference(s.mixerOverflowFrames, sameProgramme.mixerOverflowFrames),
             ticks: difference(s.ticks, sameProgramme.ticks), blockedTicks: difference(s.blockedTicks, sameProgramme.blockedTicks),
             paddedFrames: difference(s.paddedFrames, sameProgramme.paddedFrames) };
     }

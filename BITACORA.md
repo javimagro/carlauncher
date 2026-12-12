@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Desbordamientos en la cola compartida
+
+- En 11,1 s de Radio IP con cortes, la traza 0.2.92 registró 532.480 tramas de entrada, 418.560 tramas en los bloques del mezclador y el mismo número de tramas en cola al inicio y al final. La diferencia deja un mínimo de 113.920 tramas de entrada descartadas. Esa revisión carecía de un contador del motivo del descarte.
+- El Motor registra las tramas descartadas al desbordar la cola de la fuente en reproducción. Las pruebas separan ese contador de los descartes al cambiar de fuente y del relleno añadido por falta de muestras. El analizador conserva el valor desconocido para trazas antiguas. Queda cotejar el contador con el reloj del dispositivo y la audición del i4.
+
 ## 2026-12-12 · Avance de ALSA durante los cortes
 
 - Al restar el retardo ALSA en la traza del i4 con 0.2.92, la posición estimada avanzó a 35.978 y 35.943 tramas/s durante los cortes de Radio IP y TDT, y a 48.002 tramas/s cuando Radio volvió a sonar limpia. Durante el primer tramo, el retardo reportado permaneció en 3.072 tramas mientras el productor entregaba 47.971 tramas/s.
