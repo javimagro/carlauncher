@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · El renderizador de iDrive volvía a encajar Android Auto
+
+- El i4 seguía mostrando bandas y los toques cerca de la barra de aplicaciones quedaban desplazados. Una consulta autorizada de solo lectura por Tailscale verificó motor 0.2.93 activo, puente 1.0.8 cargado y búfer de 984 × 534 en el perfil alto. Solo se recuperaron dimensiones y estadísticas de bordes del vídeo.
+- El renderizador conserva la proporción del búfer al componer la operación VIDEO. Ajustar solo el rectángulo lógico dejaba la imagen centrada con bandas del 8,4 % en total y el mapeo táctil usaba el ancho completo. La corrección usa la salida de FFmpeg a 1038 × 464 o 1038 × 516 con el recorte original. La vista y el toque encajan según el búfer presentado.
+- Las pruebas reproducen el encaje del renderizador, comprueban el tamaño del búfer y cotejan los toques de borde, centro y arrastre. Queda validar la instalación y las pulsaciones con el teléfono conectado al i4.
+
 ## 2026-12-12 · Bandas laterales de Android Auto con un puente anterior
 
 - La foto del i4 muestra bandas de aproximadamente el 9 % del ancho entre las dos. En el emulador, el puente 1.0.8 en un panel de 1038 × 464 o 1038 × 516 reproduce bandas del 9,2 % y 8,4 % en total. El perfil 1.0.9 ocupa ambas áreas con escala uniforme. La foto no identifica el puente que estaba cargado.
