@@ -7678,7 +7678,63 @@ pertenencia a un mismo componente conectado requiere otra comprobación.
 `poiRelationTable` asocia mediante `relationType=0` un POI `20040` a
 uno `20050` con el mismo nombre en Mestalla y en el Polideportivo El
 Saler. La relación permite distinguir esos pares de instalaciones
-distintas y cercanas. Queda por añadir y probar una lectura acotada de
-ambas categorías y por comprobar la selección de un solo pin cuando
-las dos fichas relacionadas sean visibles. Esta comprobación se hizo
-en PC con cartografía BMW local. La presentación en el i4 sigue pendiente.
+distintas y cercanas.
+
+El lector aporta hasta 32 registros de ambas categorías por tesela,
+excluyendo los IDs de `POI_GENERAL`. Ordena primero por rango dentro
+de cada categoría y subcelda de Morton. La selección final mantiene
+los cupos del trabajador y de la pantalla. Las fichas relacionadas
+necesitan un único titular de categoría `20050` con el nombre
+principal exacto. Los miembros sin tabla de relaciones pueden entregar
+los registros del nuevo cupo sin agruparlos. El comando anterior se
+mantiene y la aplicación lo solicita si el lector desconoce el nuevo.
+
+El mapa mantiene el anclaje BMW del nombre del recinto. Cuando el
+nombre y el pin coinciden, distan como máximo 120 m y ambos están
+en el mismo componente de la malla recreativa, el compositor comparte
+el cupo de etiqueta. Al seleccionar el pin, la ficha tiene preferencia.
+Dos polígonos próximos con el mismo título se evalúan por separado.
+
+En las teselas de Turia, Mestalla y El Saler, el comando anterior
+del lector nuevo devolvió los mismos 22.783 bytes que su predecesor.
+El nuevo conserva los 548 registros anteriores y añade 64 deportivos,
+con un total de 25.176 bytes. Una serie intercalada de 24 lecturas
+por variante en Windows, con caché del sistema caliente y contando
+el arranque del auxiliar, dio P50/P95 de 40,00/48,21 ms antes y
+45,81/53,07 ms después. La ejecución tiene lugar al leer la ventana
+cartográfica en el auxiliar, fuera del hilo de interacción. También
+se comprobó que la lectura completa de 12 teselas terminaba en dos
+ventanas del catálogo de València y Murcia. Son medidas del PC.
+
+El ELF de Linux se compiló con `-Wall -Wextra -Werror`. Es x86-64,
+usa `/lib/ld-linux-x86-64.so.2` y su huella SHA-256 es
+`9b7dd3d98ff9cd21ed5b349787905ab3547633f846b3b2e0f2929d98c07926c1`.
+El lector Linux en QEMU recuperó el punto del Turia y la pareja de
+Mestalla con su relación correcta en dos teselas del catálogo BMW.
+Una tesela sintética sin tabla de relaciones devolvió los seis POI
+deportivos fuera del cupo general. Con la tabla, solo se agrupó la
+pareja de nombre exacto y titular único. Un nombre distinto y dos
+posibles titulares quedaron como puntos independientes.
+
+El simulador confirmó el anclaje común del rótulo y el pin del Turia
+sobre la misma malla recreativa. Con zoom 17,7, el pin del Turia abrió
+su ficha en día y noche. En Mestalla, a la misma escala, el catálogo
+entregó ambas fichas relacionadas y la vista mostró un solo pin, que
+abrió la ficha del titular. El test automatizado comprueba que al
+tapar el titular se puede usar el otro punto, y que un homónimo sobre
+una superficie vecina conserva su etiqueta independiente.
+
+Dos pasadas intercaladas por variante en el Turia diurno, con 144
+fotogramas por pasada, dieron P95 de dibujo de 4,10 a 16,67 ms en
+la referencia y de 8,75 a 10,37 ms con la corrección. La dispersión
+entre pasadas impide atribuir una diferencia en el tiempo de dibujo.
+La mediana de órdenes de dibujo pasó de 17.275 a 17.700 palabras con
+los pines nuevos. El primer mapa en PC pasó de 519–527 ms a
+852–890 ms en esas pasadas. Esta prueba no aísla el tiempo de arranque
+del trabajador ni acredita que la diferencia se reproduzca en la MGU.
+
+Pasaron las 985 pruebas de `node --test --test-concurrency=1
+emulator/split/*.test.js` y la comprobación de sintaxis y carga de los
+cuatro módulos instalados modificados con Node 8.16.2. El ELF usa
+`libc.so.6` y `libm.so.6` y requiere como máximo `GLIBC_2.14`.
+Queda probar la presentación y latencia en el i4.

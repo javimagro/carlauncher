@@ -1309,6 +1309,40 @@ test('industrial names enter at district scale only with their BMW industrial me
     engine.clear();
 });
 
+test('a sports pin shares its label only with the same BMW recreational component', () => {
+    const { matchSurfaceNames } = require('../../native/javi-carlab/navigation-surface-labels');
+    const { distance } = require('../../native/javi-carlab/navigation-model');
+    const box = { x: 0, y: 0, w: 800, h: 420 };
+    const camera = { latitude: 39.49, longitude: -.36, zoom: 18.4, viewport: box };
+    const projection = cameraProjection(camera);
+    const ground = point => projection.toWorld(point).map(value => value / projection.scale);
+    const coordinates = (x, y) => geo(...ground([x, y]), 0);
+    const strip = (left, right, kind = 'recreation') => ({ kind, points: [[left, 90], [right, 90], [left, 315], [right, 315]]
+        .map(point => ({ mercator: ground(point) })) });
+    const title = 'Estadi de prova';
+    const name = { name: title, ...coordinates(300, 180) };
+    const tile = { level: 13, terrain: [strip(100, 400), strip(400, 535), strip(546, 716)] };
+    const [feature] = matchSurfaceNames([name], [tile]);
+    assert.equal(feature.sportGround.length, 2);
+    assert.equal(matchSurfaceNames([name], [{ level: 13, terrain: [strip(100, 535, 'park')] }])[0].sportGround, undefined);
+    const cv = new Recorder(800, 420), labels = createMapLabels(), drawn = [];
+    cv.text = (text, x, y, size, color) => { if (text === title && color !== day.label.halo) drawn.push([x, y, color]); };
+    cv.textWidth = text => text.length * 7;
+    const pin = (x, selectedPlace) => ({ x, y: 246, marker: { name: title, ...coordinates(x, 246),
+        id: 'm:' + x, glyph: 'sport', kind: 'poi', ambient: true, category: 20050, priority: 55, selectedPlace } });
+    const render = markers => {
+        drawn.length = 0;
+        labels.draw(cv, [feature], [], box, projection, camera.zoom, false, [], markers);
+        return drawn.slice();
+    };
+    assert.equal(render([pin(505)]).length, 1, 'linked strips share their named marker');
+    assert.equal(render([pin(505, true)])[0][2], day.label.ink, 'selection takes precedence over the surface label');
+    const other = pin(574);
+    assert.ok(distance(name, other.marker) < 120, 'distance alone would merge the separate ground');
+    assert.equal(render([other]).length, 2);
+    labels.clear();
+});
+
 test('a narrow BMW reservoir keeps its name close to a verified visible anchor', () => {
     const { matchSurfaceNames, surfacePositions } = require('../../native/javi-carlab/navigation-surface-labels');
     const box = { x: 0, y: 0, w: 360, h: 250 };
@@ -3226,7 +3260,7 @@ test('bilingual cultural pins merge only when BMW confirms one common access lin
     const requests = [];
     let supported = true, malformed = false;
     const source = createLocalPoiSource(async ([command, file, ...args]) => {
-        if (command === 'map-pois-with-protected-sites') return payload;
+        if (command === 'map-pois-with-sports-sites') return payload;
         assert.equal(command, 'poi-cultural-sites');
         assert.equal(file, member);
         requests.push(args.map(Number).sort((a, b) => a - b));
@@ -3255,8 +3289,8 @@ test('bilingual cultural pins merge only when BMW confirms one common access lin
 test('BMW facilities group linked accesses in overview and preserve independent entrances at street zoom', () => {
     const { decodePois, nearestPois } = require('../../native/javi-carlab/navigation-nds-pois');
     const { placedMarkers } = require('../../native/javi-carlab/navigation-scene');
-    const packet = (id, parent, category = 11040) => {
-        const title = parent && category === 17020 ? 'Recinto de ensayo-Puerta Norte' : parent ? 'Acceso de ensayo' : 'Recinto de ensayo';
+    const packet = (id, parent, category = 11040, title =
+        parent && category === 17020 ? 'Recinto de ensayo-Puerta Norte' : parent ? 'Acceso de ensayo' : 'Recinto de ensayo') => {
         const name = Buffer.from(title), offset = parent ? 24 : 20;
         const record = Buffer.alloc(offset + name.length);
         record.writeUInt32LE(id, 0);
@@ -3319,6 +3353,18 @@ test('BMW facilities group linked accesses in overview and preserve independent 
     assert.equal(close[1].mapLabel, 'Puerta Norte');
     assert.deepEqual(placedMarkers({ panel: 'none', camera: { zoom: 18 }, preferences: { 'poi-shopping': false } },
         screen, commercial), []);
+    const sportTitle = 'Estadio de ensayo';
+    const sports = read(packet(1, 3, 20040, sportTitle), packet(2, 3, 20040, sportTitle),
+        packet(3, 0, 20050, sportTitle), packet(4, 0, 20040, sportTitle));
+    const [sportsAlternative, , stadium, homonym] = sports;
+    assert.equal(sportsAlternative.facilityParent, stadium.id);
+    assert.equal(homonym.facilityParent, undefined);
+    assert.deepEqual(place(19.2, [], sports).map(marker => marker.id), [stadium.id, homonym.id]);
+    const visibleSports = place(19.2, [covered], sports);
+    assert.deepEqual(visibleSports.map(marker => marker.id), [homonym.id, sportsAlternative.id]);
+    assert.equal(visibleSports[1].categoryLabel, 'Instalación deportiva');
+    assert.equal(visibleSports[1].action, 'local-poi:' + sportsAlternative.id);
+    assert.deepEqual(place(19.2, [], sports.slice(0, 2)).map(marker => marker.id), [sportsAlternative.id]);
 });
 
 test('main map reads site relations without breaking readers from previous releases', async () => {
@@ -3332,7 +3378,8 @@ test('main map reads site relations without breaking readers from previous relea
     });
     assert.deepEqual(await read(keys, 'product'), { points: [], incomplete: [] });
     assert.deepEqual(await read(keys, 'product'), { points: [], incomplete: [] });
-    assert.deepEqual(calls, [['map-pois-with-protected-sites', 'member.NDS', '0:0'], ['map-pois-with-site-relations', 'member.NDS', '0:0'],
+    assert.deepEqual(calls, [['map-pois-with-sports-sites', 'member.NDS', '0:0'],
+        ['map-pois-with-protected-sites', 'member.NDS', '0:0'], ['map-pois-with-site-relations', 'member.NDS', '0:0'],
         ['map-pois-with-commercial-accesses', 'member.NDS', '0:0'],
         ['map-pois-with-facilities', 'member.NDS', '0:0'], ['map-pois', 'member.NDS', '0:0']]);
     const withFacilities = createLocalPoiSource(async ([command]) => {
@@ -3342,7 +3389,7 @@ test('main map reads site relations without breaking readers from previous relea
     });
     assert.deepEqual(await withFacilities(keys, 'product'), { points: [], incomplete: [] });
     const timedOut = createLocalPoiSource(async ([command]) => {
-        assert.equal(command, 'map-pois-with-protected-sites');
+        assert.equal(command, 'map-pois-with-sports-sites');
         throw new Error('timeout');
     });
     assert.deepEqual(await timedOut(keys, 'product'), { points: [], incomplete: [tileId(13, 0, 0)] });

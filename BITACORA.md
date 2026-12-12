@@ -2,7 +2,7 @@
 
 ## Mapa principal · cobertura de instalaciones deportivas
 
-- El estadio del Turia tiene un rótulo y un POI distintos en BMW. El lector devuelve el rótulo, pero el POI queda en el puesto 364 de los 391 candidatos de su tesela y la consulta general corta en 128. También se confirmaron dos pares de fichas deportivas relacionadas en BMW, en Mestalla y El Saler. Queda ampliar la lectura y verificar los pines en el simulador y el i4. [Reproducción y datos](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-instalaciones-deportivas-en-teselas-densas).
+- El lector del mapa principal recupera puntos deportivos que quedaban fuera del cupo general. El estadio del Turia tiene un pin que abre su ficha. En Mestalla, la relación BMW permite presentar una sola ficha en el mapa y usar el punto alternativo si el principal queda tapado. El nombre del recinto conserva el anclaje cartográfico y comparte un hueco con la etiqueta del pin cuando ambos están dentro de la misma malla. Se verificaron los registros de BMW en PC y el lector nativo en Linux/QEMU. Queda verificar la presentación en el i4. [Reproducción y datos](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-instalaciones-deportivas-en-teselas-densas).
 
 ## Mapa principal · contraste del punto consultado
 

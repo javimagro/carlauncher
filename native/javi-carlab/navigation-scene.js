@@ -190,9 +190,10 @@ function markers(s, localPois = noPoints) {
     return list;
 }
 function localMarker(result, style = localPoiStyle(result)) {
+    const accessLabel = result.facilityParent && accessLabels[style.glyph];
     return Object.assign({ kind: poiKinds[style.type], glyph: style.glyph, categoryLabel: style.label,
         priority: style.priority, ambient: true, action: 'local-poi:' + result.id }, result,
-    result.facilityParent ? { categoryLabel: accessLabels[style.glyph] } : undefined);
+    accessLabel ? { categoryLabel: accessLabel } : undefined);
 }
 function markerTop(marker, lifted) {
     return lifted ? liftedPinTop : marker.glyph === 'motorway-exit' ? motorwayExitHeight : pinHalfWidth;
@@ -262,7 +263,9 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s), m
         let marker = firstPass ? ordered[i] : additionalLandmarks[i - ordered.length];
         if (marker.outdoorSite && visibleSites.has(marker.outdoorSite)) continue;
         if (marker.facilityParent && visibleSites.has(marker.facilityParent)) {
-            const opacity = poiOpacity(s.camera.zoom, accessZoom[marker.glyph], detailReduction(s));
+            const min = accessZoom[marker.glyph];
+            if (min === undefined) continue;
+            const opacity = poiOpacity(s.camera.zoom, min, detailReduction(s));
             if (!opacity) continue;
             marker = Object.assign({}, marker, { secondaryAccess: true, opacity: Math.min(marker.opacity, opacity) });
         }
@@ -313,7 +316,7 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s), m
         } else if (covered(x)) continue;
         if (lifted && raised.some(p => Math.abs(x - p[0]) < 40 && Math.abs(y - p[1]) < 42)) continue;
         if (marker.ambient) ambient++;
-        if (marker.ambient && (marker.outdoor || accessZoom[marker.glyph] !== undefined))
+        if (marker.ambient && (marker.outdoor || marker.glyph === 'sport' || accessZoom[marker.glyph] !== undefined))
             visibleSites.add(alternate(marker) || marker.id);
         if (marker.category) perGlyph.set(glyphKey, glyphCount + 1);
         if (lifted) raised.push([x, y]);

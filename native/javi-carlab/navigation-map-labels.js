@@ -6,7 +6,7 @@ const { day, night, labelZoomBand, poiLabelStyle, placeLabelStyle, surfaceLabels
 const { distance } = require('./navigation-model');
 const { world, clipSegment, cameraKey } = require('./navigation-map');
 const { endpointKey } = require('./navigation-map-roads');
-const { surfacePositions } = require('./navigation-surface-labels');
+const { containsSurface, surfacePositions } = require('./navigation-surface-labels');
 const { amusementParkName, activityAreaName } = require('./navigation-nds-pois');
 const { routeProgress, between, routeSection, metresToJunction, metresToRoundaboutExit } = require('./navigation-route-position');
 
@@ -21,6 +21,7 @@ const placePreferenceLimit = 64;
 const streetLabelOffsets = [streetLabelOffset, -streetLabelOffset];
 const worldCircumference = 40075017;
 const centre = { align: 'center' };
+const sportTitle = text => text.normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
 
 function rectangle(x, y, w, h, angle = 0) {
     const cos = Math.cos(angle), sin = Math.sin(angle), a = w / 2, b = h / 2;
@@ -707,12 +708,17 @@ function createMapLabels() {
         const inside = (x, y, margin) => x >= box.x + margin && x <= right - margin &&
             y >= box.y + margin && y <= bottom - margin;
         const municipalities = new Map(), placeNames = new Set(), localAliases = new Map();
-        const parks = [], harbors = [], activities = [];
+        const parks = [], harbors = [], activities = [], sports = new Map(), sportGroups = new Map();
         for (const { marker } of pois) {
             if ((marker.glyph === 'amusement-park' || marker.glyph === 'park') && marker.name)
                 parks.push({ id: marker.outdoorSite || marker.id, name: amusementParkName(marker.name), marker });
             if (marker.glyph === 'harbor' && marker.name)
                 harbors.push({ id: marker.id, name: harborName(marker.name), marker });
+            if (marker.glyph === 'sport' && marker.name) {
+                const key = sportTitle(marker.name);
+                if (!sports.has(key)) sports.set(key, []);
+                sports.get(key).push({ marker, position: world(marker, 0) });
+            }
             if (marker.glyph === 'industry' && marker.name) {
                 const area = activityAreaName(marker.name);
                 if (area) activities.push({ id: marker.id, area, marker });
@@ -743,12 +749,23 @@ function createMapLabels() {
             if (!opacity) continue;
             const p = projection.screen(feature);
             if (!feature.surface && (!p || !inside(p[0], p[1], 0))) continue;
-            const distance = p ? Math.hypot(p[0] - box.x - box.w / 2, p[1] - box.y - box.h / 2) : box.h / 2;
+            const centreDistance = p ? Math.hypot(p[0] - box.x - box.w / 2, p[1] - box.y - box.h / 2) : box.h / 2;
             const candidate = { id, text: feature.name, alternateName: feature.alternateName, p, opacity,
-                priority: style.priority - distance / 90,
+                priority: style.priority - centreDistance / 90,
                 size: style.size, kind: feature.kind, surface: feature.surface, water: feature.surface && feature.surface.kind === 'water',
                 parent: feature.kind === 'settlement' ? feature.region + ':' + feature.parent : undefined };
-            if (!feature.kind || feature.kind === 'landmark') candidate.site = nearbySite(feature);
+            if (feature.sportGround) {
+                const sameTitle = sports.get(sportTitle(feature.name));
+                // A similar name nearby is insufficient. Both anchors must
+                // belong to the same connected BMW recreational surface.
+                const matches = sameTitle && sameTitle.filter(({ marker, position }) =>
+                    distance(marker, feature) <= 120 && feature.sportGround.some(mesh => containsSurface(mesh, position)));
+                if (matches && matches.length === 1) {
+                    const id = matches[0].marker.id;
+                    if (!sportGroups.has(id)) sportGroups.set(id, []);
+                    sportGroups.get(id).push(candidate);
+                }
+            } else if (!feature.kind || feature.kind === 'landmark') candidate.site = nearbySite(feature);
             if (feature.kind && feature.kind !== 'neighbourhood') placeNames.add(feature.name);
             if (feature.kind === 'municipality') municipalities.set(id, candidate);
             if (feature.kind === 'settlement' && feature.alternateName) {
@@ -789,6 +806,7 @@ function createMapLabels() {
                 member.priority = Math.min(member.priority, highestFallback - stableBonus(member.id));
         }
         while (placePreferences.size > placePreferenceLimit) placePreferences.delete(placePreferences.keys().next().value);
+        for (const [id, group] of sportGroups) if (group.length === 1) group[0].site = id;
         for (const { marker, x, y, lifted } of pois) {
             const selectedPlace = marker.selectedPlace;
             if (!marker.ambient || !selectedPlace && marker.secondaryAccess && marker.kind === 'parking' ||
@@ -807,7 +825,7 @@ function createMapLabels() {
             if (!priority || !opacity || !inside(x, y, 0)) continue;
             const site = marker.glyph === 'amusement-park' || marker.glyph === 'harbor';
             const namePriority = (marker.priority ? marker.priority * .54 + 14 : priority) - (marker.secondaryAccess ? 8 : 0);
-            const titleGroup = site || park || industry ? siteId :
+            const titleGroup = site || park || industry || marker.glyph === 'sport' ? siteId :
                 marker.kind === 'parking' || marker.kind === 'poi' ? nearbySite(marker) : undefined;
             const text = marker.mapLabel || marker.name;
             candidates.push({ id, text, opacity, priority: selectedPlace ? poiLabelStyle.selectedPriority : site ? 74 : namePriority,

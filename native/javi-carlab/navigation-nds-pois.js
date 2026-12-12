@@ -12,9 +12,9 @@ const cellSize = 1 << 18;
 const maxCells = 12;
 const maxCulturalCandidates = 24, culturalSiteCacheLimit = 96;
 const culturalTerms = new Map([['banys', 'banos'], ['almirall', 'almirante'], ['roques', 'rocas']]);
-const siteRelationCategories = new Set([11030, 11040, 14010, 16020, 17020, 20030]);
-const poiCommands = ['map-pois-with-protected-sites', 'map-pois-with-site-relations', 'map-pois-with-commercial-accesses',
-    'map-pois-with-facilities', 'map-pois'];
+const siteRelationCategories = new Set([11030, 11040, 14010, 16020, 17020, 20030, 20040]);
+const poiCommands = ['map-pois-with-sports-sites', 'map-pois-with-protected-sites', 'map-pois-with-site-relations',
+    'map-pois-with-commercial-accesses', 'map-pois-with-facilities', 'map-pois'];
 
 function scenicKind(name) {
     const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()

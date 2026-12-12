@@ -9,6 +9,7 @@ const coastalName = /^(?:badia|bah[ií]a|golfo)\s/i;
 const reservoirName = /^(?:embalse|embassament|pantano|pantà)\s+(?:del?\s+|d['’])(.+)$/i;
 const greenName = /^(?:(?:antiguos?\s+)?jard(?:[ií]n(?:es|s)?|[ií])|parc|parque)\s/i;
 const industrialName = /^(?:(?:pol[ií]gono?|parque|parc)\s+(?:industrial|empresarial|tecnol[oòó]gic[oa]?)\b|p\.\s*i\.\s)/i;
+const sportName = /^(?:estadi(?:o)?|polideportiv[ou]|camp(?:o)? de f[uú]tbol|pabell[oó]n|pavell[oó])\s/i;
 const protectedName = /^(?:sierra|serra)\s+(?:del?\s+|d['’])/i;
 const maxSurfaceVertices = 4096;
 const coastalAnchorRadius = 70;
@@ -41,7 +42,7 @@ function vertexKey(point) {
     return (point.mercator[0] % 256) + ':' + point.mercator[1];
 }
 
-function connectedPoints(seed, meshes, indices, components) {
+function connectedSurface(seed, meshes, indices, components) {
     if (components.has(seed)) return components.get(seed);
     const key = seed.kind + ':' + seed.level;
     let index = indices.get(key);
@@ -74,8 +75,9 @@ function connectedPoints(seed, meshes, indices, components) {
             } else hits.add(adjacent);
         }
     }
-    for (const mesh of joined) components.set(mesh, points);
-    return points;
+    const component = { points, meshes: queue };
+    for (const mesh of joined) components.set(mesh, component);
+    return component;
 }
 
 function mergeReservoirNames(features) {
@@ -111,21 +113,24 @@ function matchSurfaceNames(features, tiles) {
     const matched = features.map(feature => {
         if (feature.kind) return feature;
         const protectedArea = protectedName.test(feature.name), coastal = coastalName.test(feature.name);
+        const sports = sportName.test(feature.name);
         const meshes = coastal || waterName.test(feature.name) ? water :
-            industrialName.test(feature.name) ? industrial : protectedArea || greenName.test(feature.name) ? green : null;
+            industrialName.test(feature.name) ? industrial : protectedArea || sports || greenName.test(feature.name) ? green : null;
         if (!meshes || !meshes.length) return feature;
         const point = world(feature, 0);
         // Prefer the finest covering mesh. Terrain arrives ordered by level.
         for (let i = meshes.length - 1; i >= 0; i--) {
             const mesh = meshes[i];
-            if (protectedArea && mesh.kind !== 'protected' || coastal && mesh.kind !== 'coastalWater') continue;
+            if (protectedArea && mesh.kind !== 'protected' || coastal && mesh.kind !== 'coastalWater' ||
+                sports && mesh.kind !== 'recreation') continue;
             if (!containsSurface(mesh, point)) continue;
             if (meshes === industrial) return Object.assign({}, feature, { surface: { kind: 'industrial' } });
             const reservoir = meshes === water && reservoirName.exec(feature.name);
+            const component = connectedSurface(mesh, meshes, indices, components);
+            if (sports) return Object.assign({}, feature, { sportGround: component.meshes });
             return Object.assign({}, feature, {
                 surface: { kind: meshes === water ? 'water' : mesh.kind === 'protected' ? 'protected' : 'green',
-                    points: connectedPoints(mesh, meshes, indices, components), coastal,
-                    reservoir: reservoir ? reservoir[1].normalize('NFC').toLowerCase() : undefined }
+                    points: component.points, coastal, reservoir: reservoir ? reservoir[1].normalize('NFC').toLowerCase() : undefined }
             });
         }
         return feature;

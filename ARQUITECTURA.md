@@ -89,7 +89,17 @@ consulta es acotada y reutiliza su caché por versión de cartografía.
 
 Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
 
-El mapa principal solicita `nds-read map-pois-with-protected-sites`.
+El mapa principal solicita `nds-read map-pois-with-sports-sites`.
+La consulta suplementaria añade hasta 32 POI `20040` y `20050` por
+tesela, distribuidos por categoría y subcelda. Excluye los IDs de la
+consulta general. Una relación BMW de tipo 0 con un titular `20050` y
+el mismo nombre principal identifica una ficha alternativa `20040`.
+Se dibuja el titular o, si no cabe, una alternativa visible. El nombre
+de un pin comparte el hueco del rótulo cartográfico cuando coinciden
+el título, la malla recreativa conectada y la proximidad de los dos
+anclajes. [Cotejo de instalaciones deportivas](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-instalaciones-deportivas-en-teselas-densas).
+
+El trabajador conserva el acceso a las versiones anteriores del lector.
 Para aeropuertos y centros sanitarios, el lector incorpora los vínculos
 de tipo 0 con un titular único de la misma categoría y del mismo miembro.
 La vista presenta el titular o, si no cabe en pantalla, el primer acceso
