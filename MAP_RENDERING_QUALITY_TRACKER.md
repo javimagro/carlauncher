@@ -414,7 +414,7 @@ comprobar.
 | Colisiones y estabilidad del texto | Validado en PC con muestra regional | Se reutiliza la colocación si la cámara no se mueve y las medidas tipográficas durante el movimiento. La caja orientada, la retención y el fundido se aplican al cambiar de pose. Pendiente observación física. |
 | Densidad en movimiento | Validada visualmente en PC con cartografía BMW y velocidad simulada | Comparaciones a escala fija para rótulos, pines y contraste de vías menores. En parado coinciden píxel a píxel. En marcha pierden protagonismo los elementos secundarios. Falta validación en el i4. |
 | Continuidad de nombres entre ventanas | Reproducida y corregida en PC | La consulta parcial del mismo producto conserva nombres y escudos de vías que siguen en pantalla. El límite de caché y el cambio de producto se comprobaron por separado. Pendiente presentación en la MGU. |
-| Continuidad de las calles de Routing | Verificada en PC con cartografía BMW y fallo inyectado | Se conservan los miembros válidos, se distingue la ausencia confirmada y se reintenta la lectura incompleta. Pendiente presentación en la MGU. |
+| Continuidad de las calles de Routing | Validada visualmente en PC con cartografía BMW y fallo inyectado | Se conservan los miembros válidos y la red confirmada de la misma ventana. En Ciutat Vella coincide píxel a píxel incluso si temporalmente falta una tesela. Pendiente presentación en la MGU. |
 | Continuidad de las vías durante la carga | Reproducida y corregida en PC | La caché conserva una tesela completa cuando llega otra recortada del mismo producto BMW. Validado con ventanas de València. Pendiente la presentación en la MGU. |
 | Continuidad del terreno al acercar el mapa | Reproducida y corregida en PC | La caché conserva la cobertura válida al estrechar la ventana y al pasar del itinerario al seguimiento. Pendiente la cadencia en la MGU. |
 | Tráfico real y alternativa | Resumen validado en simulador y catálogo, pendiente en el i4 | La tarjeta distingue retención y atasco cuando `Routing2` los comunica para el tramo activo. La asociación de los intervalos al trazado y las geometrías alternativas siguen pendientes. |
@@ -6121,3 +6121,37 @@ completa y una pendiente sin ninguna vía del padre que la atraviese.
 La prueba controla las respuestas del trabajador. Pasaron las 952 pruebas
 del emulador y la comprobación de sintaxis y carga con Node 8.16.2. Falta
 observar el relevo durante cambios de cobertura en la MGU.
+
+### Conservación del callejero al renovar Routing
+
+El censo de E19 resolvió también los patrones compartidos de
+bmdTilePatternTable. El grupo lineal BMD de nivel 11 aporta vías de
+tipo 1 en 794 teselas. Ninguna de las 9.389 teselas de nivel 13 ni de
+las 314 de nivel 15 aporta vías de ese tipo. La regresión anterior
+del relevo entre niveles sigue siendo una prueba de transporte.
+En este producto, la geometría complementaria a esas escalas se
+verificó a través de routingTileTable y routingAuxTileTable.
+
+El cliente ya conservaba el callejero ante un fallo sin geometría.
+Si llegaban calles de algunas teselas, el auxiliar enviaba un
+suplemento parcial y el cliente sustituía el mapa detallado de la
+ventana entera. Se mantiene la última red confirmada, incluidos los
+cruces, mientras la selección ordenada de teselas y el producto
+coincidan. Se respetan los cinco segundos del reintento. El cliente
+admite una selección nueva provisional, y un mensaje sin cambios
+puede confirmar una geometría que llegó incompleta. La regresión
+de navigation-bmw-map.test.js reproduce los tres casos.
+
+Se reprodujo Ciutat Vella a zoom 17,4 en planta. El lector Windows
+extrajo las geometrías BMW de E19 y se usó el empaquetador de Routing.
+Se omitió temporalmente la tesela 629101684 al formar el segundo
+paquete para la misma ventana. Permanecieron 381 de los 1.159 tramos
+del suplemento original. En la revisión 1d7e327 cambiaron 33.721
+píxeles de día y 34.077 de noche. La corrección conservó las órdenes
+y los píxeles de los dos fotogramas completos, incluso durante la
+petición de recuperación. Las capturas routing-ventana-parcial-*
+se guardaron fuera del repositorio. La simulación omite datos;
+el fallo del almacenamiento y la presentación en la MGU siguen
+pendientes de comprobar en el i4.
+
+Pasaron 953 pruebas del emulador, sintaxis y carga con Node 8.16.2.

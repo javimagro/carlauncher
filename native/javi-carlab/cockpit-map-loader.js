@@ -136,7 +136,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let modelRevision = 0, nextModelAt = 0;
     const roadNames = new Map(), waterNames = new Map(), nameOwners = new Map();
     let localPois = [], namesOwner, nameRevision = 0, junctionPoints = new Map();
-    let routingOwner, routingNameOwner, routingRevision, routing = [], routingCrossings = [];
+    let routingOwner, routingNameOwner, routingRevision, confirmedRoutingWindow, routing = [], routingCrossings = [];
     let budgetedRoads = new Set(), roadCoverage = new Map(), nextRoadAt = 0;
     let terrainFill, terrainFilledKey;
     let missingLineTiles = new Set();
@@ -312,7 +312,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             localPois = [];
             routing = [];
             routingCrossings = [];
-            routingRevision = undefined;
+            routingRevision = confirmedRoutingWindow = undefined;
             nameOwners.clear();
             namesSeq = 0;
             version = undefined;
@@ -350,7 +350,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                 if (routingOwner && routingOwner.key === wanted && routingOwner.seq === message.seq &&
                     message.version === version) {
                     if (message.routingIncomplete) loadedUntil = Math.min(loadedUntil, routingOwner.now + 5000);
-                    if (routingRoads) {
+                    // The ordered keys determine both the clipped window and the detail cells the worker reads.
+                    const keepConfirmed = message.routingIncomplete && confirmedRoutingWindow === routingOwner.roadWindow;
+                    if (routingRoads && !keepConfirmed) {
+                        confirmedRoutingWindow = message.routingIncomplete ? undefined : routingOwner.roadWindow;
                         routingNameOwner = routingOwner;
                         routingRevision = Number.isSafeInteger(message.routingRevision) ? message.routingRevision : undefined;
                         const crossings = Array.isArray(message.crossings) ? message.crossings : [];
@@ -359,8 +362,10 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                         routingCrossings = crossings;
                         if (changed) { revision++; onChange(); }
                     } else if (message.routingUnchanged === true) {
-                        if (routingRevision !== undefined && message.routingRevision === routingRevision) routingNameOwner = routingOwner;
-                        else {
+                        if (routingRevision !== undefined && message.routingRevision === routingRevision) {
+                            if (!message.routingIncomplete) confirmedRoutingWindow = routingOwner.roadWindow;
+                            routingNameOwner = routingOwner;
+                        } else {
                             routingRevision = undefined;
                             loadedUntil = Math.min(loadedUntil, routingOwner.now + 5000);
                         }
@@ -482,7 +487,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     localPois = [];
                     routing = [];
                     routingCrossings = [];
-                    routingRevision = undefined;
+                    routingRevision = confirmedRoutingWindow = undefined;
                     nameOwners.clear();
                     namesSeq = 0;
                     version = message.version;
@@ -568,7 +573,8 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         terrainFill = undefined;
         const seq = ++sequence;
         pending = { seq, key: wanted, now, terrainOnly: !!fill, models: details.models, modelView: details.modelView, relief: details.relief,
-            viewRoads: details.viewRoads, names: details.names, viewPriority: details.viewPriority,
+            viewRoads: details.viewRoads, roadWindow: details.viewRoads ? ids.join(',') : undefined,
+            names: details.names, viewPriority: details.viewPriority,
             progressiveTerrain: details.progressiveTerrain,
             lineKinds: details.viewPriority && visibleLineKinds(details.viewZoom), timeout: setTimeout(() => {
             if (fill) { pending = undefined; return; }

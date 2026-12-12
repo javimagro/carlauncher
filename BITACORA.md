@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · continuidad del callejero de Routing
+
+- Una respuesta de Routing con algunas teselas válidas sustituía todo el callejero de la ventana y borraba los tramos de las teselas pendientes. Se conservan las vías y cruces ya confirmados para la misma selección y se reintenta a los cinco segundos. En Ciutat Vella, al omitir una tesela E19, la versión anterior cambió 33.721 píxeles de día y 34.077 de noche. Con la corrección ambos cuadros coincidieron con la red completa. Pasaron 953 pruebas y la carga con Node 8.16.2. [Reproducción y alcance](MAP_RENDERING_QUALITY_TRACKER.md#conservación-del-callejero-al-renovar-routing).
+
 ## Mapa principal · continuidad de calles durante lecturas parciales
 
 - Una tesela local de detalle podía sustituir la red completa de su tesela padre aun con un miembro de cartografía pendiente. El mapa principal conserva la red padre donde atraviesa la celda pendiente y devuelve el detalle al verificarse. La regresión reproduce la vía cortada, verifica el relevo y comprueba que las celdas vecinas conserven sus calles. Pasaron 952 pruebas y la carga con Node 8.16.2. [Reproducción y alcance](MAP_RENDERING_QUALITY_TRACKER.md#relevo-de-la-red-local-durante-una-lectura-parcial).

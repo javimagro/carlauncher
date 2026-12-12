@@ -416,6 +416,53 @@ test('the same map window retries incomplete Routing and accepts confirmed empty
     assert.deepEqual(loader.roads(ids).map(road => road.kind), ['arterial']);
 });
 
+test('a partial Routing packet cannot erase a complete network for the same ordered window', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const ids = [629101684, 629101685];
+    const tiles = [[ids[0], [['arterial', 39474000, -379600, 39475000, -379200]], []]];
+    const roads = [
+        ['local', 39474300, -379400, 39474600, -379330, ['member:135']],
+        ['local', 39474600, -379330, 39474900, -379260, ['member:136']]
+    ];
+    const crossing = [{ point: [39474600, -379330], levels: [0, 1] }];
+    const send = (data, version = 'v1') => child.emit('message', { seq: child.requests.at(-1).seq, version, ...data });
+    const load = (now, settings, keys = ids, version = 'v1') => {
+        loader.update(keys, now, { viewRoads: true, ...settings });
+        send({ tiles }, version);
+    };
+
+    load(0, {});
+    send({ routingRoads: roads.slice(0, 1), routingIncomplete: true, routingRevision: 1 });
+    assert.equal(loader.roads(ids).length, 2, 'an initial partial packet contributes its verified streets');
+    load(5000, {});
+    send({ routingRoads: roads, crossings: crossing, routingRevision: 2, routingIncomplete: true });
+    load(10000, {});
+    send({ routingUnchanged: true, routingRevision: 2 });
+    const confirmed = loader.roads(ids);
+    assert.equal(confirmed.length, 3);
+
+    load(11000, { names: true });
+    send({ routingRoads: roads.slice(0, 1), routingIncomplete: true, routingRevision: 4 });
+    assert.strictEqual(loader.roads(ids), confirmed);
+    assert.strictEqual(loader.crossings(), crossing);
+    loader.update(ids, 15999, { viewRoads: true, names: true });
+    assert.equal(child.requests.length, 4);
+    load(16000, { names: true });
+    assert.equal(child.requests.at(-1).knownRouting, 2);
+    send({ routingRoads: roads, crossings: crossing, routingRevision: 5 });
+
+    const moved = [ids[1], 629101686];
+    load(18000, { names: true }, moved);
+    send({ routingRoads: [], routingIncomplete: true, routingRevision: 6 });
+    assert.deepEqual(loader.roads(moved), [], 'a different selection receives its own provisional coverage');
+
+    load(22000, { names: true }, ids, 'v2');
+    send({ routingRoads: [], routingIncomplete: true, routingRevision: 7 }, 'v2');
+    assert.equal(loader.roads(ids).length, 1, 'a new product cannot keep old supplementary streets');
+});
+
 test('a same-product name refresh reuses the recorded ground and the confirmed Routing snapshot', t => {
     const child = worker(), bmw = createBmwMap(() => {}, () => child);
     t.after(() => bmw.close());
