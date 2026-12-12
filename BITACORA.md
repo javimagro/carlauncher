@@ -177,6 +177,12 @@
 - El mezclador asocia las muestras de voz a la posición del dispositivo y descuenta el retardo ALSA. Al interrumpir, el asistente comunica 30 ms y cierra su salida para descartar el búfer. La prueba recorre el asistente, el socket y el mezclador con un dispositivo ALSA simulado. Falta cotejar la latencia perceptible y el eco en el i4.
 - En `a1ab5ea` pasaron 884 pruebas en Windows y se omitieron las tres reservadas a Linux, que se ejecutaron con el auxiliar ALSA empaquetado. Node 8.16.2 cargó los tres módulos modificados y se cotejaron seis ficheros del paquete Motor. [Pruebas de Linux](https://github.com/javimagro/carlauncher/actions/runs/48826615102)
 
+## 2026-12-12 · Bandas laterales de Android Auto con un puente anterior
+
+- La foto del i4 muestra bandas de aproximadamente el 9 % del ancho entre las dos. En el emulador, el puente 1.0.8 en un panel de 1038 × 464 o 1038 × 516 reproduce bandas del 9,2 % y 8,4 % en total. El perfil 1.0.9 ocupa ambas áreas con escala uniforme. La foto no identifica el puente que estaba cargado.
+- El cliente marca los perfiles anteriores confirmados y el dibujo amplía el ancho cuando las bandas laterales ocupan como máximo un 10 % del panel. Conserva todo el fotograma y calcula el toque desde el mismo rectángulo.
+- Se reprodujeron las bandas en las pruebas antes del cambio. Las comprobaciones posteriores cubren los perfiles 1.0.2 a 1.0.8, las esquinas, el centro, el arrastre y la coherencia del dato entre procesos. Queda repetir la prueba con un teléfono en el i4.
+
 ## 2026-12-12 · Distribución de Tiempo y Radio y continuidad de medios
 
 - El icono principal pasa de 128 a 104 píxeles y la temperatura de 52 a 64. Se compactan los textos y la separación de precipitación y viento. Se ajusta la posición vertical de la fila de previsión al espacio entre la cabecera y las horas solares, con el rótulo y su flecha a la misma altura.

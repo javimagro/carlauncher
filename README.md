@@ -1,5 +1,9 @@
 # BMWLauncher para iDrive 8
 
+## 0.2.93 · Android Auto sin bandas laterales
+
+En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.93**. Android Auto rellena el ancho del panel cuando iDrive aún tiene cargado un puente anterior compatible. Dibujo y toque comparten el encuadre. El puente 1.0.9 llena el panel con escala uniforme. Para volver atrás, instala la app y el motor 0.2.92. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.93).
+
 ## 0.2.92 · Tiempo y Radio
 
 En **MGU Store → javimagro/carlauncher → Tags → Comprobar ahora**, actualiza **BMWLauncher** y **Motor gráfico de BMWLauncher** a **0.2.92**. La tarjeta Tiempo da más protagonismo a la temperatura, reduce el icono principal y compacta la precipitación y el viento. La fila de previsión se centra entre las lecturas y las horas solares. Radio amplía y centra el logo del reproductor y coloca la lista entre los filtros y Volver. Cambiar de tarjeta conserva la emisora o canal en directo. Para volver atrás, instala la app y el motor 0.2.91. [Versión y ZIP de instalación](https://github.com/javimagro/carlauncher/releases/tag/v0.2.92).

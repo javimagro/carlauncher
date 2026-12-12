@@ -211,19 +211,23 @@ test('the normal panel requests normal margins and reports its exact crop withou
     assert.throws(() => fixture({ displayHeight: 560 }), /format-display-height/);
 });
 
-test('each previous bridge retains its own crop before the next iDrive restart', async () => {
-    for (const [marker, crop] of [
-        ['javi-aa-format/1.0.2', [94, 70, 1730, 940]],
-        ['javi-aa-format/1.0.3', [162, 106, 1596, 868]],
-        ['javi-aa-format/1.0.4', [224, 140, 1472, 800]],
-        ['javi-aa-format/1.0.5', [276, 168, 1368, 744]],
-        ['javi-aa-format/1.0.8', [304, 184, 1312, 712]]
+test('supported older bridges keep their crop and fill the panel before the next iDrive restart', async () => {
+    for (const [version, normal, tall] of [
+        ['1.0.2', [96, 114, 1728, 852], [94, 70, 1730, 940]],
+        ['1.0.3', [156, 144, 1608, 792], [162, 106, 1596, 868]],
+        ['1.0.4', [230, 180, 1460, 720], [224, 140, 1472, 800]],
+        ['1.0.5', [270, 200, 1380, 680], [276, 168, 1368, 744]],
+        ['1.0.6', [328, 228, 1264, 624], [330, 198, 1260, 684]],
+        ['1.0.7', [328, 228, 1264, 624], [330, 198, 1260, 684]],
+        ['1.0.8', [290, 210, 1340, 660], [304, 184, 1312, 712]]
     ]) {
-        const f = fixture({ marker }), identity = await f.active();
-        const geometry = await f.client.geometryProfile(identity);
-        assert.deepEqual([geometry.x, geometry.y, geometry.w, geometry.h], crop);
-        assert.doesNotThrow(() => resolveGeometry(geometry));
-        const closing = f.client.close(); await turn(); await f.clock.advance(100); await closing;
+        for (const [displayHeight, crop] of [[520, normal], [572, tall]]) {
+            const f = fixture({ marker: 'javi-aa-format/' + version, displayHeight }), identity = await f.active();
+            const geometry = await f.client.geometryProfile(identity);
+            assert.deepEqual([geometry.x, geometry.y, geometry.w, geometry.h], crop);
+            assertFullPanel(geometry, displayHeight);
+            const closing = f.client.close(); await turn(); await f.clock.advance(100); await closing;
+        }
     }
 });
 

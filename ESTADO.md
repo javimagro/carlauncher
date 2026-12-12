@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.93
+
+- Android Auto ocupa el panel izquierdo también cuando sigue cargado un puente compatible anterior a 1.0.9. El ajuste horizontal conserva el fotograma entero y usa las coordenadas del rectángulo visible para el toque.
+- Se comprobaron los perfiles normal y alto con los puentes compatibles simulados. Falta confirmar el puente activo en el i4 y comprobar el encuadre y los toques con el teléfono.
+
 ## Versión de prueba 0.2.92
 
 - En Tiempo, el icono principal baja de 128 a 104 píxeles lógicos y la temperatura sube de 52 a 64. La precipitación y el viento tienen rótulos y valores más pequeños. Su bloque y la temperatura se centran en vertical respecto al conjunto del icono, la sensación y las máximas y mínimas.

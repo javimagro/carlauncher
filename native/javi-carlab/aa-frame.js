@@ -9,14 +9,16 @@ Object.freeze(geometry);
 
 const geometryFields = ['x', 'y', 'w', 'h', 'videoWidth', 'videoHeight', 'width', 'height'];
 function validGeometry(value) {
-    return !!value && geometryFields.every(key => Number.isInteger(value[key]) && value[key] >= 0 && value[key] % 2 === 0) &&
+    return !!value && (value.fillWidth === undefined || value.fillWidth === true) &&
+        geometryFields.every(key => Number.isInteger(value[key]) && value[key] >= 0 && value[key] % 2 === 0) &&
         value.videoWidth === 1920 && value.videoHeight === 1080 && value.w >= 2 && value.h >= 2 &&
         value.x + value.w <= 1920 && value.y + value.h <= 1080 &&
         value.width >= 2 && value.height >= 2 && value.width <= value.w && value.height <= value.h &&
         value.width * value.h === value.height * value.w;
 }
 function sameGeometry(a, b) {
-    return validGeometry(a) && validGeometry(b) && geometryFields.every(key => a[key] === b[key]);
+    return validGeometry(a) && validGeometry(b) && a.fillWidth === b.fillWidth &&
+        geometryFields.every(key => a[key] === b[key]);
 }
 // confirmed is an internal adapter attestation, never a user/config-file option.
 // A future bridge must observe and confirm MAIN geometry in the same session
@@ -30,6 +32,7 @@ function resolveGeometry(profile, nativeCrop) {
         width: profile.width === undefined ? profile.w : profile.width,
         height: profile.height === undefined ? profile.h : profile.height,
         decodedWidth: 1920, decodedHeight: 1080 };
+    if (profile.fillWidth === true) value.fillWidth = true;
     if (!validGeometry(value)) throw new Error('video-geometry');
     if (sameGeometry(value, geometry)) return geometry;
     if (nativeCrop === false) throw new Error('geometry-native-crop-required');
@@ -38,8 +41,10 @@ function resolveGeometry(profile, nativeCrop) {
 function fitGeometry(rect, value) {
     if (!rect || ![rect.x, rect.y, rect.w, rect.h].every(Number.isFinite) || rect.w <= 0 || rect.h <= 0 || !validGeometry(value)) return null;
     const scale = Math.min(rect.w / value.w, rect.h / value.h), w = value.w * scale, h = value.h * scale;
-    // Chroma-aligned MAIN margins can leave less than a physical pixel at an edge.
-    if (rect.w - w < 1 && rect.h - h < 1) return { x: rect.x, y: rect.y, w: rect.w, h: rect.h, scale };
+    // Older loaded bridges use the previous panel ratio. Expand that picture
+    // across the small side gaps without trimming the phone's bar or controls.
+    const fillsWidth = rect.w - w < 1 || (value.fillWidth && w >= rect.w * 0.9);
+    if (fillsWidth && rect.h - h < 1) return { x: rect.x, y: rect.y, w: rect.w, h: rect.h, scale };
     return { x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h, scale };
 }
 function mapInputPoint(rect, x, y, clamp, value) {
