@@ -7433,13 +7433,23 @@ catálogo y el mapa selecciona un solo monumento. Las capturas diurna
 y nocturna de Ciutat Vella también muestran la Catedral y otros
 monumentos que faltaban en los mismos encuadres.
 
-Los Baños del Almirante siguen con la categoría 15060 e icono 36 que
-les asigna BMW. En el miembro examinado carecen de otra categoría
-y de un vínculo a una ficha de monumento. Las fichas de Palacio y
-Baños del Almirante de título compuesto se sitúan a unos 650 m y no
-justifican mover o reclasificar el punto. El inventario municipal
-corrobora que son unos baños históricos. La aplicación solo usa el
-catálogo BMW. [Inventario de Cultural València](https://cultural.valencia.es/es/monument/banys-de-lalmirall/).
+La reproducción del panel completo confirmó dos límites de la
+selección. En la primera cámara, el Palacio quedaba fuera del
+presupuesto de doce candidatos de monumentos con el centro de consulta
+redondeado. En la segunda, el trabajador ya lo incluía y el presupuesto
+de pantalla y las colisiones podían ocultar el pin. El cotejo de las
+dos fichas prueba la lectura y deduplicación, no que aparezca en
+cualquier encuadre.
+
+El suplemento recupera también \`Banys de l'Almirall\` (21060, icono 80).
+BMW tiene otra ficha, \`Baños del Almirante\` (15060, icono 36), a 2,4 m
+y sobre el mismo enlace, sin relación explícita entre ambas fichas.
+La coincidencia de nombre normalizado no cubre nombres traducidos.
+La vista de ensayo muestra ambos anclajes y el toque sobre el
+monumento abre la ficha BMW en valenciano. Se conserva la categoría
+original de la ficha castellana hasta tener una regla que diferencie
+alias de instalaciones distintas de un mismo edificio. Las fichas
+de título compuesto están a unos 650 m del punto. [Inventario de Cultural València](https://cultural.valencia.es/es/monument/banys-de-lalmirall/).
 
 En 24 pares de lecturas con 12 teselas de València, tras ocho pares
 de calentamiento y con orden alterno, la mediana de la llamada al
