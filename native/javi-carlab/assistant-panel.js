@@ -70,18 +70,21 @@ function draw(surface) {
         const feedback = a.config.error || (a.busy ? 'Preparando la muestra de voz…' : '');
         if (feedback) wrap(feedback, left, y + 341, w - 56, 18, a.config.error ? p.danger : p.secondary, 2);
     } else if (s.panel === 'assistant-voices') {
-        const offset = s.assistantVoiceOffset || 0;
-        text(provider.label, x + 28, y + 95, 17, p.secondary);
-        provider.voices.slice(offset, offset + 4).forEach((voice, i) => {
+        const offset = s.assistantVoiceOffset || 0, page = provider.voices.slice(offset, offset + 4);
+        const listTop = y + 63, rowStep = 57, rowLeft = x + 20, rowWidth = w - 40;
+        const listHeight = page.length * rowStep + 13, actionsY = listTop + listHeight + 20;
+        cv.strokeRoundRect(x + 11, listTop, w - 22, listHeight, 11, 1, p.line);
+        page.forEach((voice, i) => {
             const selected = voice === a.config.voices[a.config.provider];
-            button('assistant:voice:' + voice, voice, x + 11, y + 106 + i * 57, w - 39, 48,
+            const rowTop = listTop + 11 + i * rowStep;
+            if (selected) cv.strokeRoundRect(rowLeft, rowTop, rowWidth, 48, 9, 3, p.accent);
+            button('assistant:voice:' + voice, voice, rowLeft, rowTop, rowWidth, 48,
                 { option: 'start', primary: selected, disabled: busy });
-            if (selected) text('Seleccionada', x + w - 144, y + 136 + i * 57, 16, p.secondary);
         });
-        button('assistant:voices-up', 'Anterior', x + 20, y + 354, 150, 48,
-            { option: true, size: 18, disabled: !offset });
-        button('assistant:voices-down', 'Siguiente', x + w - 170, y + 354, 150, 48,
-            { option: true, size: 18, disabled: offset + 4 >= provider.voices.length });
+        button('assistant:voices-up', 'Anterior', rowLeft, actionsY, 150, 48,
+            { size: 18, disabled: !offset });
+        button('assistant:voices-down', 'Siguiente', x + w - 170, actionsY, 150, 48,
+            { size: 18, disabled: offset + 4 >= provider.voices.length });
     } else if (s.panel === 'assistant-edit') {
         const edit = s.assistantEditor;
         if (!edit) return;
