@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · cotejo de intervalos de tráfico BMW
+
+- El análisis del ELF distingue el acceso de tráfico de DataProfile del exportador de geometría de Routing2. Se añadió un verificador local que contrasta los extremos BMW de una incidencia con la polilínea y las distancias al destino. Rechaza tomas con cambio de ruta o con una correspondencia geométrica insuficiente. Con un tramo BMW de València y un flujo de ensayo, el error de longitud fue 0,38 m. Queda la toma de un intervalo real en el i4. [Evidencia de firmware y formato de la toma](MAP_RENDERING_QUALITY_TRACKER.md#cotejo-de-extremos-de-un-flujo-con-el-trazado-exportado).
+
 ## Mapa principal · polígonos y parques empresariales
 
 - El lector recupera la categoría BMW 15020 con cupo propio. De 899 registros, 711 tienen nombres explícitos de recinto industrial o empresarial. Los puntos abren una ficha local. Cuando existe un rótulo de superficie homónimo y cercano, se reserva una sola etiqueta. Las capturas de Fuente del Jarro comprueban que el icono se aparta de la gasolinera sin mover su anclaje BMW.

@@ -545,6 +545,31 @@ geometría de itinerario. [Ensayo de la vista regional](MAP_RENDERING_QUALITY_TR
 
 ## Qué falta para usar el mapa original
 
+### Cotejo local de tráfico con la ruta
+
+`node tools/Verificar-TraficoRuta.js RUTA_CAPTURA_JSON` compara una toma
+privada del guiado con la geometría que utiliza el mapa principal. El JSON
+contiene `before` y `after` con `routeIdentifier`, `generation`,
+`encodedRoute`, `finalDestination` y la respuesta `query` de
+`GuidanceEventList.queryContent`. `generation` es un contador del registro
+de la toma que cambia al recibir `activeRouteChanged`, aunque BMW conserve
+el mismo identificador. Se conservan ambas exportaciones y consultas. Cada
+entrada de `anchors` aporta el `uid` del intervalo y los objetos
+`MapElementActiveRoute` de sus extremos visuales `start` y `end`, recogidos
+en orden de circulación en el mapa original. Los `uid` de 64 bits se
+guardan como texto decimal si exceden el entero seguro de JavaScript.
+
+La respuesta contiene diferencias en metros y las interpretaciones
+compatibles con todos los intervalos de la toma. El umbral inicial de
+12 m es de la comprobación, no una unidad o tolerancia del protocolo
+BMW. Se puede pasar otro valor como segundo argumento. Si coinciden
+distancia a la siguiente parada y distancia al destino final, la salida
+conserva ambas hipótesis y el comando devuelve código 1. Para distinguirlas
+hace falta un flujo con una parada intermedia por delante. El contraste
+se repite tras recalcular y con una incidencia BMW visible. La toma se
+guarda fuera del repositorio. Falta realizarla en el i4 antes de conectar
+una capa de tráfico al dibujante.
+
 ### Muestras íntegras del i4 · 03-12-2026
 
 Por ENET y SSH de solo lectura se identificó la base activa `AMD_ECE_101072139_3_00`. Se copiaron localmente los dos miembros NHE más pequeños. Su SHA-256 coincide con el calculado en el i4. Las copias y el pseudocódigo de análisis se conservan fuera del repositorio.

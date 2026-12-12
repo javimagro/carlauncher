@@ -136,6 +136,30 @@ assert.deepStrictEqual([branch.HIGHWAY_OUT_LEFT, branch.HIGHWAY_OUT_RIGHT, branc
 assert.strictEqual(member(gt + 'RoadLinks', 'entryLink'), gt + 'LinkInfo');
 assert.strictEqual(member(gt + 'RoadLinks', 'exitLink'), gt + 'LinkInfo');
 assert.strictEqual(member(gt + 'RoadLinks', 'turningPoint'), ns + 'NavigationDataTypes.Wgs84Coordinate3D');
+const eventList = catalog.interfaces[ns + 'guiding.GuidanceEventList'].methods.queryContent;
+assert.strictEqual(eventList.methodId, 4);
+assert.deepStrictEqual(eventList.outputs.map(p => p.dataRef),
+    [gt + 'GuidanceEventListError', gt + 'ViewContent', gt + 'GuidingDistances']);
+assert.strictEqual(member(gt + 'ViewContent', 'eventsInView'), gt + 'GuidanceEventUnion');
+assert.strictEqual(member(gt + 'GuidanceEventUnion', 'trafficFlowItem'), gt + 'TrafficFlowItem');
+assert.strictEqual(types[gt + 'TrafficFlowItem'].extends, gt + 'GuidanceRangedEvent');
+assert.strictEqual(types[gt + 'GuidanceRangedEvent'].extends, gt + 'GuidanceEvent');
+assert.strictEqual(member(gt + 'GuidanceRangedEvent', 'length'), 'Double');
+assert.strictEqual(member(gt + 'GuidanceEvent', 'distanceToDestination'), 'Double');
+assert.strictEqual(member(gt + 'GuidanceEvent', 'unreliable'), 'Bool');
+assert.strictEqual(member(gt + 'GuidanceEvent', 'sourceId'), gt + 'SourceId');
+assert.strictEqual(types[gt + 'SourceId'].type, 'union');
+assert.deepStrictEqual(types[gt + 'TrafficFlow'].items, { GRAY: 1, GREEN: 2, INVISIBLE: 0, ORANGE: 4, RED: 5, YELLOW: 3 });
+const anchor = ns + 'MapControlTypes.MapElementActiveRoute', distanceType = ns + 'NaviCommonTypes.Distance';
+assert.strictEqual(member(anchor, 'coordinate'), ns + 'NavigationDataTypes.Wgs84Coordinate3D');
+assert.strictEqual(member(anchor, 'routeIdentifier'), ns + 'NaviCommonTypes.RouteIdentifier');
+assert.strictEqual(member(anchor, 'tripSegmentId'), ns + 'NavigationDataTypes.TripSegmentID');
+assert.strictEqual(member(anchor, 'distanceToFinalDestination'), distanceType);
+assert.strictEqual(member(anchor, 'distanceToNextDestination'), distanceType);
+assert.strictEqual(member(distanceType, 'rawLengthMeter'), 'Double');
+const export2 = catalog.interfaces[services.trips.name].methods.exportActiveRoute;
+assert.deepStrictEqual(export2.inputs.map(p => [p.name, p.dataRef]),
+    [['referencingMethod', ns + 'RoutingTypes.ReferencingMethod'], ['encodingDistance', distanceType]]);
 assert.strictEqual(member(gt + 'LinkInfo', 'linkDescriptor'), ns + 'NDSTypes.LinkDescriptor');
 assert.strictEqual(member(gt + 'LinkInfo', 'startPointCoordinate'), ns + 'NavigationDataTypes.Wgs84Coordinate3D');
 assert.strictEqual(member(gt + 'LinkInfo', 'endPointCoordinate'), ns + 'NavigationDataTypes.Wgs84Coordinate3D');

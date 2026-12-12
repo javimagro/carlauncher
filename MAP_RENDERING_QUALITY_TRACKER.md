@@ -3265,6 +3265,43 @@ visible en el navegador BMW. La ubicación de la retención sigue pendiente.
 La tarjeta y las pruebas trabajan con los datos del tramo, sin colorear
 la ruta por la severidad agregada.
 
+#### Cotejo de extremos de un flujo con el trazado exportado
+
+En el `NavController` original de SHA-256
+`f504557e86b7dbe49527008cf23ca4e7e834afb0027f2689cc22515299f7f400`,
+la tabla virtual de `DataProfileController` lleva la consulta a `0x2ac06d0`.
+El desensamblado y el pseudocódigo de Ghidra muestran que el parámetro
+de la consulta limita un campo de distancia del registro interno en
+`+0x18`. `0x2abf6c0` copia ese campo a `+0x24` en la respuesta y multiplica
+la velocidad por el factor `0,27777779` de `0x3514590`. Esa vía no devuelve
+enlaces ni coordenadas con las que anclar de forma independiente el flujo.
+Además, `Routing2.exportActiveRoute` añade `encodingDistance` a la firma
+de exportación. El adaptador en `0x95dbe0` rechaza valores negativos y el
+controlador en `0x9afd00` rechaza la petición si carece de ruta guiada o
+de identificador válido. No resuelve la exportación de alternativas ni
+la vista previa sin guiado.
+
+El catálogo privado confirma que `GuidanceEventList.queryContent` devuelve
+`TrafficFlowItem.distanceToDestination` y `length`, sin identificador de
+ruta. Los puntos `MapElementActiveRoute` de BMW sí llevan el identificador,
+el tramo, la posición y ambas distancias como `rawLengthMeter`. El verificador
+usa estos puntos de contraste para probar si la distancia de cada intervalo
+se refiere a su inicio o a su fin, hacia el destino final o hacia la próxima
+parada. Rechaza cambios de generación, flujos que cambian durante la toma
+y anclajes ambiguos en la polilínea. Comprueba el error de longitud local y
+el de distancia restante para detectar una exportación simplificada o
+recortada que parezca válida solo por su longitud local.
+
+Se ejecutó `node tools/Verificar-Navegacion-MGU.js RUTA_CATALOGO_PRIVADO`
+contra el catálogo MGU21 del hash documentado. La prueba de
+`tools/Verificar-TraficoRuta.js` usó 10 vértices BMW de València y un flujo
+de ensayo de 394,52 m. El error local fue 0,38 m y el máximo de distancia
+restante fue 0,56 m. Se reconoció la referencia al fin respecto al destino
+final, que era la impuesta por el ensayo. La misma captura con un recálculo
+simulado se rechazó. Pasaron 932 pruebas y se repitieron los cuatro casos
+del verificador con `sourceId` estructurado. Esta reproducción valida el cotejo, sin determinar
+la convención real de los intervalos de BMW. [Formato de la comprobación en el i4](NAVEGACION-MGU21.md#cotejo-local-de-tráfico-con-la-ruta).
+
 ### Recálculo con el mismo identificador de ruta
 
 El catálogo MGU21 de SHA-256
