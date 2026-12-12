@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · separación de rótulos junto al borde
+
+- En Dénia, el borde inferior recortaba las posiciones que despejaban un cruce de la calle Marqués de Campo. Cuando un nombre cubre el margen del cruce, se prueba una separación adicional de seis píxeles en el mismo lado de la vía. En la trayectoria de 180 poses quedaron libres los 21 márgenes que antes cubría el texto. Pasaron 957 pruebas. [Reproducción y coste](MAP_RENDERING_QUALITY_TRACKER.md#separación-lateral-de-rótulos-en-un-cruce).
+
 ## Mapa principal · rótulos junto a cruces de Routing
 
 - El auxiliar incorpora los cruces del callejero complementario a la colocación de rótulos, incluidos los nombres que BMW enlaza desde otra tesela. En Ciutat Vella aportó 121 cruces adicionales y, en un recorrido controlado, las cajas de texto dejaron de cubrir esos márgenes. En Dénia se conservó el resultado anterior. Pasaron 956 pruebas. [Capturas, recuento y prueba con Node 8.16.2](MAP_RENDERING_QUALITY_TRACKER.md#espacio-de-lectura-en-cruces-del-callejero-complementario).

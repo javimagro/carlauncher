@@ -148,24 +148,34 @@ function lineCandidates(a, b, labelWidth, retained, side, offsets = [streetLabel
     return positions;
 }
 
-function streetPositionOrder(positions, junctions, width, size) {
-    if (!junctions || !positions.length) return positions.map((_, i) => i);
+function streetPositionOrder(positions, junctions, width, size, allowOutward) {
+    if (!junctions || !junctions.length || !positions.length) return positions.map((_, i) => i);
     const angle = positions[0][2], cos = Math.cos(angle), sin = Math.sin(angle);
     const halfWidth = width / 2 + 9, halfHeight = size / 2 + 8;
+    const covers = (x, y) => junctions.some(([jx, jy]) => {
+        const dx = jx - x, dy = jy - y;
+        return Math.abs(dx * cos + dy * sin) < halfWidth && Math.abs(dx * sin - dy * cos) < halfHeight;
+    });
     const order = [], middle = positions.length / 2;
-    // Preserve the choice of side. A clear candidate on that side comes
-    // before one over the exact junction, with the original order as fallback.
+    // Try the usual clear positions first, then a short move away from the
+    // road on the same side, then keep the readable default if needed.
     for (const [from, to] of [[0, middle], [middle, positions.length]]) {
-        const near = [];
+        const outward = [], near = [];
         for (let i = from; i < to; i++) {
-            const [x, y] = positions[i];
-            const covers = junctions.some(([jx, jy]) => {
-                const dx = jx - x, dy = jy - y;
-                return Math.abs(dx * cos + dy * sin) < halfWidth && Math.abs(dx * sin - dy * cos) < halfHeight;
-            });
-            (covers ? near : order).push(i);
+            const [x, y, , lateral, axis] = positions[i];
+            if (!covers(x, y)) {
+                order.push(i);
+                continue;
+            }
+            near.push(i);
+            if (!allowOutward) continue;
+            const offset = Math.sign(lateral) * 6;
+            const nextX = x + Math.sin(axis) * offset, nextY = y - Math.cos(axis) * offset;
+            if (covers(nextX, nextY)) continue;
+            outward.push(positions.length);
+            positions.push([nextX, nextY, angle, lateral + offset, axis]);
         }
-        order.push(...near);
+        order.push(...outward, ...near);
     }
     return order;
 }
@@ -908,12 +918,12 @@ function createMapLabels() {
                 positions.push(...lineAlternatives(item, width, clearance, previousRotation));
                 clearance = 0;
             }
-            const order = streetPositionOrder(positions, item.junctions, width, size);
+            const twoSides = item.street && !shield && !item.water;
+            const order = streetPositionOrder(positions, item.junctions, width, size, twoSides);
             if (offset > 0 && positions[offset]) order.unshift(order.splice(offset, 1)[0]);
             // A second side bypasses the vehicle, panels and clips. It must not
             // turn an otherwise legible group into two packed rows of names.
-            const twoSides = item.street && !shield && !item.water;
-            const middle = positions.length / 2, initialCount = positions.length;
+            const initialCount = positions.length;
             let preferredSideHasSpace = false;
             for (let cursor = 0; surface || cursor < order.length || clearance; cursor++) {
                 if (!surface && cursor === order.length) {
@@ -928,8 +938,9 @@ function createMapLabels() {
                 const next = surface && surface.next();
                 if (next && next.done) break;
                 const i = surface ? cursor : order[cursor];
-                if (twoSides && preferredSideHasSpace && i >= middle && i < initialCount) continue;
-                const preferred = twoSides && i < middle;
+                const sideCandidate = twoSides && i < initialCount;
+                const preferred = sideCandidate && positions[i][3] * positions[0][3] > 0;
+                if (sideCandidate && preferredSideHasSpace && !preferred) continue;
                 const [x, y, angle, lateral = 0, axis = angle] = next ? next.value : positions[i], rotation = shield ? 0 : angle;
                 if (guidedStreet && closerThan(x, y, guidedStreet, 280 * 280)) continue;
                 if (repeats && repeats.some(p => closerThan(x, y, p, distanceSquare) &&

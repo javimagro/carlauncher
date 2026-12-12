@@ -2101,6 +2101,26 @@ test('street labels and shields fade as their full reading box nears the map edg
     engine.clear();
 });
 
+test('a street label can move slightly outwards when the other side of a junction is clipped', () => {
+    const box = { x: 0, y: 0, w: 600, h: 400 };
+    const projection = { ground: point => point, screen: point => point, segment: (a, b) => [a, b] };
+    const cv = new Recorder(600, 400), engine = createMapLabels();
+    const road = { id: 'm:street', text: 'Calle del ensayo', kind: 'local',
+        points: [[220, 380], [380, 380]], junctions: [[300, 380]] };
+    const positions = [];
+    cv.textWidth = () => 140;
+    cv.text = (text, x, y, size, color) => {
+        if (color === day.label.muted) positions.push([x, Math.round(y - size * .29)]);
+    };
+
+    engine.draw(cv, [], [], box, projection, 17.5, false, [], [], [road]);
+    assert.deepEqual(positions, [[300, 361]]);
+    positions.length = 0;
+    engine.draw(cv, [], [], box, projection, 17.5, false, [], [], [{ ...road, junctions: [] }]);
+    assert.deepEqual(positions, [[300, 367]], 'keep the ordinary side clearance when there is no junction');
+    engine.clear();
+});
+
 test('BMW street labels prefer a clear position beside a shared junction and retain a short street name', t => {
     const child = new EventEmitter();
     let request;

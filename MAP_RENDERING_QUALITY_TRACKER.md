@@ -6297,3 +6297,38 @@ En el PC con Node 24, el p95 de incorporación de cruces en el
 auxiliar estuvo entre 2,02 y 3,19 ms por paquete en estos casos.
 Las 956 pruebas pasaron y se verificó sintaxis y carga con
 Node 8.16.2. Falta medir la presentación y la legibilidad en el i4.
+
+### Separación lateral de rótulos en un cruce
+
+Las 21 apariciones restantes de Dénia en la revisión c82e59d
+correspondían al nombre Calle Marqués de Campo. Las posiciones
+normales que evitaban el cruce quedaban recortadas por el borde
+inferior. El nombre cabía en el lado habitual, pero su caja de
+lectura ocupaba el margen de la unión con la calle Diana.
+
+Cuando una posición habitual cubre un cruce, se propone una
+separación de seis píxeles adicionales respecto a la vía. Se
+conservan el lado, la altura tipográfica y el ángulo. Esa
+posición pasa por las mismas comprobaciones de bordes,
+obstáculos, ruta y densidad que las demás. Si falla, queda
+disponible la posición anterior. También se conserva la
+separación habitual cuando la calle carece de ese obstáculo.
+
+Se compararon las mismas 180 poses en cada escena con ambas
+revisiones y cartografía BMW E19. El p95 registra colocación y
+generación de órdenes en el PC con Node 8.16.2. Excluye la
+transferencia, la composición y la presentación en la unidad.
+
+| Escena | Apariciones en los márgenes de los cruces añadidos | Apariciones totales | p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Dénia | 21 → 0 | 2.043 → 2.100 | 7,63 → 8,34 |
+| Ciutat Vella | 0 → 0 | 306 → 303 | 9,52 → 9,01 |
+| Orriols | 0 → 0 | 360 → 360 | 6,25 → 7,05 |
+| Lorca | 0 → 0 | 394 → 394 | 6,94 → 6,37 |
+
+Las capturas separacion-rotulos-cruces-denia-* muestran la
+posición antes y después en el fotograma 177, reproducido con
+sus posiciones anteriores. Pasaron 957 pruebas, incluida la
+regresión para un cruce cerca del borde, y la carga con
+Node 8.16.2. La legibilidad y el coste en el i4 siguen
+pendientes de comprobar.
