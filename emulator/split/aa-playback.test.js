@@ -248,7 +248,7 @@ test('negotiated geometry crops in FFmpeg and publishes only complete matching I
 });
 
 test('a legacy MAIN crop is scaled to the current panel before the renderer receives it', t => {
-    const profile = { display: 'MAIN', confirmed: true, fillWidth: true,
+    const profile = { display: 'MAIN', confirmed: true, fitPanel: true,
         x: 304, y: 184, w: 1312, h: 712, width: 1038, height: 516 };
     const f = fixture(t, { geometryProfile: profile });
     assert.equal(f.decoder.args[f.decoder.args.indexOf('-vf') + 1], 'fps=20,crop=1312:712:304:184,scale=1038:516');
@@ -261,13 +261,13 @@ test('worker geometry must match the acquired profile and cannot change after th
     const c = child(), states = [], videos = [], p = createAAPlayer({ video: (id, file) => videos.push(file) }, { forkProcess: () => c });
     t.after(() => { p.stop(); c.kill(); });
     p.ready({ video: true });
-    const profile = Object.assign(tallProfile(), { fillWidth: true }), expected = resolveGeometry(profile);
+    const profile = Object.assign(tallProfile(), { fitPanel: true }), expected = resolveGeometry(profile);
     p.start({ pid: 77 }, (state, detail) => states.push([state, detail]), profile);
     profile.x = 0;
     assert.equal(c.messages[0].type, 'arm');
     assert.equal(c.messages[1].type, 'configure');
     assert.equal(c.messages[1].profile.x, 376);
-    assert.equal(c.messages[1].profile.fillWidth, true);
+    assert.equal(c.messages[1].profile.fitPanel, true);
     const file = '/dev/shm/mgu-video-bmwlauncher-0123456789abcdef';
     c.emit('message', { type: 'video', file, geometry: expected });
     c.emit('message', { type: 'status', status: 'playing' });
