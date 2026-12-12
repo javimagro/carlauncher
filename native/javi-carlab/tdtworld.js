@@ -84,6 +84,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     let artTimer;
     let tuning = 0;
     let sourceLookup;
+    let channelBeforeCall;
     let startup = true;
     let overlayWasVisible = false;
     const logos = createLogos(change);
@@ -362,6 +363,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     }
 
     async function play(keepChannels = false) {
+        channelBeforeCall = undefined;
         const item = selected();
         if (!item) return;
         const channelsOpen = keepChannels && state.playerChoice !== undefined;
@@ -467,6 +469,7 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     }
 
     function back() {
+        channelBeforeCall = undefined;
         if (state.mode !== 'browse') setMode('browse');
     }
 
@@ -501,6 +504,21 @@ function createTdt({ fixture, tdtDirectory, get = download, tdtPlayer, tdtMedias
     if (fixture) { readCountry(); countryLoaded = true; }
     return {
         state, selected, program, playerStart, overlayVisible, back,
+        pauseForCall() {
+            if (state.mode !== 'player') return;
+            const channel = selected();
+            const resume = channel && prefs.audioMode === 'live' &&
+                (state.playback === 'playing' || waitingForVideo(state.playback));
+            back();
+            if (resume) channelBeforeCall = channel.id;
+        },
+        resumeAfterCall() {
+            if (channelBeforeCall === undefined) return;
+            const channel = selected();
+            const resume = state.mode === 'browse' && prefs.audioMode === 'live' && channel && channel.id === channelBeforeCall;
+            channelBeforeCall = undefined;
+            if (resume) play();
+        },
         nativeSamplePlaying: () => state.mode === 'player' && prefs.audioMode === 'bmw-sample' &&
             !['idle', 'unavailable', 'error', 'native-ended', 'no-source'].includes(state.playback),
         prepareChannels(alive) {

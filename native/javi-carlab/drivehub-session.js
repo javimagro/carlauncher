@@ -80,7 +80,7 @@ module.exports = function createSession(gpu, options) {
     const tdt = createTdt(Object.assign({}, options, {
         tdtPlayer: player, deferPanelOpening: deferCardPanel,
         requestTdtPlayback: () => selectProgramme('tv'),
-        mayResumeTdt: () => !radio.wantsPlayback()
+        mayResumeTdt: () => !cockpitInCall && !nativeCall && !radio.wantsPlayback()
     }), () => { dirty = true; });
     const radio = createRadioUI(Object.assign({}, options, {
         deferPanelOpening: deferCardPanel, requestRadioPlayback: () => selectProgramme('radio'),
@@ -417,6 +417,8 @@ module.exports = function createSession(gpu, options) {
         reportScreen(reason);
         panel.resetInput();
         radio.update(Date.now(), false);
+        if (cockpitInCall || (shown && nativeCall)) tdt.pauseForCall();
+        else tdt.back();
         tdt.update(Date.now(), false);
         photos.prune();
     }
@@ -525,6 +527,7 @@ module.exports = function createSession(gpu, options) {
         const radioCard = cards[1], radioX = viewport.x + radioCard.x - panel.position();
         const tdtSelected = cards[panel.state.selected].id === 'tdtworld';
         radio.update(now, radioX < viewport.x + viewport.w && radioX + radioCard.w > viewport.x, confirmedOnScreen);
+        if (confirmedOnScreen && !nativeCall && programme === 'tv') tdt.resumeAfterCall();
         tdt.update(now, confirmedOnScreen && tdtSelected, confirmedOnScreen && programme === 'tv');
         if (tdtSelected && waitingForVideo(tdt.state.playback) && now - lastFrame >= 66) dirty = true;
         const newsLoading = onScreen && cards[panel.state.selected].id === 'news' && data.photoStatus === 'loading';
@@ -652,6 +655,7 @@ module.exports = function createSession(gpu, options) {
                     else present();
                 }
                 if (wasInCall && !cockpitInCall) {
+                    tdt.back();
                     releaseCockpitFocus();
                     cockpitFocusUntil = 0;
                 }

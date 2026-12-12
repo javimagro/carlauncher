@@ -1544,7 +1544,7 @@ test('a native call cuts the packaged voice and microphone until radio returns w
         assert.deepEqual(ui.events, ['connected', 'session closed']);
     });
 
-test('the playing source survives card swipes and yields only when the other source starts', async (t) => {
+test('live media survives card swipes and TDT resumes after a telephone overlay', async (t) => {
     const createSession = require('../../native/javi-carlab/drivehub-session');
     const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
     const { cards, viewport } = require('../../native/javi-carlab/drivehub-state');
@@ -1598,11 +1598,12 @@ test('the playing source survives card swipes and yields only when the other sou
     assert.equal(audioPolicy.snapshot().programme, 'radio');
     assert.equal(radioStops, 0, 'browsing TDT keeps radio');
 
-    session.controller({ knob: 20, press: 0, tilt: 0 });
-    session.controller({ knob: 20, press: 1, tilt: 0 });
-    session.controller({ knob: 20, press: 0, tilt: 0 });
-    await new Promise(resolve => setImmediate(resolve));
-    tick();
+    const tuneTdt = async () => {
+        for (const press of [0, 1, 0]) session.controller({ knob: 20, press, tilt: 0 });
+        await new Promise(resolve => setImmediate(resolve));
+        tick();
+    };
+    await tuneTdt();
     assert.equal(audioPolicy.snapshot().programme, 'tv');
     assert.equal(tvStarts, 1);
     assert.equal(radioStops, 1);
@@ -1615,6 +1616,38 @@ test('the playing source survives card swipes and yields only when the other sou
     assert(pictureDraws > framesInNews, 'returning draws the same video source');
     assert.equal(tvStarts, 1, 'there is no retune on return');
 
+    session.audioInterruptions({ call: true, navigation: false });
+    assert.equal(audioPolicy.snapshot().output, false);
+    assert.equal(tvStops, 0, 'a call with the layer visible keeps video');
+    session.show(false, false, true);
+    assert.equal(tvStops, 1, 'the hidden layer releases its decoder');
+    tick();
+    assert.equal(tvStarts, 1);
+    session.show(true);
+    tick();
+    assert.equal(tvStarts, 1, 'show alone cannot restore video');
+    gpu.emit('state', { onScreen: true });
+    tick();
+    assert.equal(tvStarts, 1, 'the decoder stays closed while the call is active');
+    session.audioInterruptions({ call: false, navigation: false });
+    tick();
+    await new Promise(resolve => setImmediate(resolve));
+    tick();
+    assert.equal(tvStarts, 2, 'the same channel resumes after the confirmed hangup');
+    assert.equal(audioPolicy.snapshot().programme, 'tv');
+    assert.equal(audioPolicy.snapshot().media, 1);
+
+    session.show(false, false, true);
+    assert.equal(tvStops, 2);
+    session.show(false);
+    session.show(true);
+    gpu.emit('state', { onScreen: true });
+    tick();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(tvStarts, 2, 'leaving the launcher from the call cancels the retune');
+    await tuneTdt();
+    assert.equal(tvStarts, 3);
+
     swipe(-1);
     swipe(-1);
     const logo = playerLayout(cards[1].w, viewport.h).logo;
@@ -1624,7 +1657,7 @@ test('the playing source survives card swipes and yields only when the other sou
     tick();
     assert.equal(audioPolicy.snapshot().programme, 'radio');
     assert.equal(radioStarts, 2);
-    assert.equal(tvStops, 1);
+    assert.equal(tvStops, 3);
     session.show(false);
     assert.equal(radioStops, 2, 'leaving the launcher releases audio');
 });

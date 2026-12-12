@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · TDT tras la pantalla del teléfono
+
+- Si la pantalla del teléfono retiraba la capa, la sesión cerraba el vídeo igual que al salir del launcher. El reproductor de Radio IP conservaba su petición de reproducción, pero TDT perdía el canal en directo que debía reabrir. La regresión simula la llamada con la capa visible, la retirada de la capa y su retorno antes de colgar. El canal no volvía.
+- TDT libera el decodificador al ocultarse y conserva el identificador de su directo. Retoma ese canal al confirmar la capa y el fin de llamada. Una salida del launcher o una selección de Radio anulan la espera. La prueba comprueba el retorno y la cancelación al salir durante la pantalla del teléfono.
+- La regresión dirigida pasó y los dos módulos cargaron en Node 8.16.2. Queda validar la recuperación de vídeo y sonido en el i4 cuando iDrive abre la pantalla del teléfono.
+
 ## 2026-12-12 · Bloques parciales de TDT con la salida PCM lenta
 
 - En el i4, con el canal TDT decodificado por delante, el consumidor aceptaba unas 36.000 tramas/s y el productor entregaba unas 28.000 tramas/s al mezclador. Se reprodujo una pérdida adicional en local usando el reloj de TDT, el mezclador y un consumidor simulado a 36.000 tramas/s. En uno de los escenarios entregaba 28.320 tramas útiles/s y 7.648 de relleno.
