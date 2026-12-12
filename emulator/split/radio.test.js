@@ -10,7 +10,7 @@ const { EventEmitter, once } = require('node:events');
 const { PassThrough } = require('node:stream');
 const { gzipSync } = require('node:zlib');
 const { setTimeout: delay } = require('node:timers/promises');
-const { createRadioUI, controls, listLayout } = require('../../native/javi-carlab/radio-ui');
+const { createRadioUI, playerLayout, listLayout } = require('../../native/javi-carlab/radio-ui');
 const { loadCatalog } = require('../../native/javi-carlab/radio-catalog');
 const { guideParser, createRadioGuide } = require('../../native/javi-carlab/radio-guide');
 const { createRadioPlayer } = require('../../native/javi-carlab/radio-player');
@@ -65,7 +65,7 @@ test('filter groups combine, favorites are exclusive and the last station and fi
     try {
         await until(() => !radio.state.loading);
         radio.update(100, true);
-        hit(controls(w, h).list);
+        hit(playerLayout(w, h).list);
         radio.filter(2); radio.filter(3);
         assert.deepEqual(radio.rows().map(s => s.id), ['two', 'three']);
         radio.toggleFavorite(stations[2]);
@@ -86,6 +86,36 @@ test('filter groups combine, favorites are exclusive and the last station and fi
             assert.equal(restored.state.station.id, 'three');
         } finally { await restored.close(); }
     } finally { await radio.close(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('radio keeps logo playback and relocated actions while the former controls cannot skip', async t => {
+    const { radio, plays } = setup({ autoStartRadio: true });
+    t.after(() => radio.close());
+    await until(() => !radio.state.loading);
+    const w = 386, h = 512, layout = playerLayout(w, h);
+    const tap = box => radio.touch(box.x + box.w / 2, box.y + box.h / 2, w, h);
+    radio.update(100, true);
+    plays[0].changed('playing');
+    const station = radio.state.station;
+
+    tap(layout.logo);
+    assert.equal(radio.state.status, 'paused');
+    tap(layout.logo);
+    plays[1].changed('playing');
+    assert.equal(radio.state.status, 'playing');
+    tap(layout.favorite);
+    assert.equal(radio.favorite(station), true);
+    tap(layout.list);
+    assert.equal(radio.state.mode, 'list');
+    radio.back();
+
+    radio.touch(40, h - 32, w, h);
+    assert.equal(radio.state.station, station);
+    assert.equal(plays.length, 2);
+    radio.back();
+    radio.skip(1);
+    assert.notEqual(radio.state.station, station);
+    assert.equal(plays.length, 3);
 });
 
 test('radio starts only when eligible, plays across cards, and ignores cancelled generations', async () => {

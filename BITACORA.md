@@ -154,6 +154,18 @@
 - El mezclador asocia las muestras de voz a la posición del dispositivo y descuenta el retardo ALSA. Al interrumpir, el asistente comunica 30 ms y cierra su salida para descartar el búfer. La prueba recorre el asistente, el socket y el mezclador con un dispositivo ALSA simulado. Falta cotejar la latencia perceptible y el eco en el i4.
 - En `a1ab5ea` pasaron 884 pruebas en Windows y se omitieron las tres reservadas a Linux, que se ejecutaron con el auxiliar ALSA empaquetado. Node 8.16.2 cargó los tres módulos modificados y se cotejaron seis ficheros del paquete Motor. [Pruebas de Linux](https://github.com/javimagro/carlauncher/actions/runs/48826615102)
 
+## 2026-12-12 · Radio y ajuste final de Tiempo
+
+- Radio retira la fila inferior de reproducción. Emisoras y el corazón quedan arriba. El logo baja 36 píxeles y el vúmetro decorativo baja 42. Aumenta la tipografía del reproductor y de la lista. El toque del logo y el mando siguen controlando la reproducción.
+- Se añadió una comprobación de la alineación de la sensación térmica y las máximas y mínimas con el centro del icono de Tiempo. La prueba comprueba también el hueco vertical y que el valor del viento se vea completo.
+- El comprobador visual de Radio compara la zona izquierda en todas las filas de la pantalla. Antes comparaba también parte del carrusel cuando llegaba a la altura de la barra inferior del mapa. Pasaron 26 pruebas dirigidas y se revisaron las capturas en ambos tamaños de pantalla. Queda la comprobación en el i4.
+
+## 2026-12-12 · Recientes del mapa y cabecera de Tiempo
+
+- Los destinos bajo el buscador del mapa principal pierden el recuadro y el relieve individual. Conservan el icono, el texto, la distancia y el área táctil. El foco usa el punto de los controles planos.
+- En Tiempo, el icono actual pasa de 87 a 160 píxeles lógicos. La sensación, la máxima y la mínima se centran debajo. La temperatura se desplaza a la derecha y se dibuja a 46 píxeles. Crecen las lecturas de precipitación y viento. El texto se ajusta al ancho disponible para conservar las unidades y la dirección.
+- Capturas revisadas a 1960 × 520 y 1960 × 572. El deslizamiento de la previsión se comprobó con `node tools/Previsualizar-Tiempo.js`. La suite del emulador dio 919 aprobadas y 3 omitidas para Linux. Los módulos cargaron en Node 8.16.2. Queda la comprobación en el i4.
+
 ## 2026-12-11 · Avisos de radar solo en el mapa BMW
 
 - El detector y su gong se suspenden al cambiar a Android Auto. La proyección conserva todo su rectángulo y el mezclador descarta el PCM de radar pendiente. Al volver al mapa BMW, el detector espera muestras nuevas de GPS antes de confirmar otro aviso.

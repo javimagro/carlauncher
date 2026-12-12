@@ -119,6 +119,10 @@ function controls(cv, ui, nav, now = Date.now(), part, clipPlaceBody) {
     function button(id, label, xx, yy, ww, hh, opts) {
         opts = opts || {};
         s.buttons.push({ id, x: xx, y: yy, w: ww, h: hh, disabled: !!opts.disabled });
+        if (opts.plainRow) {
+            if (!opts.disabled && s.focus === id) focusDot(xx + 5, yy + hh / 2);
+            return;
+        }
         if (opts.option) {
             const start = opts.option === 'start';
             const size = opts.size || 20, center = yy + hh / 2;
@@ -177,13 +181,13 @@ function controls(cv, ui, nav, now = Date.now(), part, clipPlaceBody) {
         text(title, x + 68, y + 39, 22, p.text, right - x - 130, true);
         headerButton('close', 'close', right - 56, y + 8, 46);
     }
-    function destinationRows(suggestions, width) {
+    function destinationRows(suggestions, width, plain = false) {
         if (!suggestions.length) return;
         raised(x, y + layout.destinationsTop, width, suggestions.length * layout.destinationRow + layout.destinationsPadding, 12, p.surface);
         suggestions.forEach((suggestion, i) => {
             const yy = y + layout.destinationsTop + 5 + i * layout.destinationRow, hasDistance = Number.isFinite(suggestion.metres);
-            button('suggestion:' + i, '', x + 5, yy, width - 10, 53, { card: true, disabled: busy });
-            icon(cv, 'destination', x + 30, yy + 26, p.secondary, p.card, .8);
+            button('suggestion:' + i, '', x + 5, yy, width - 10, 53, { plainRow: plain, card: !plain, disabled: busy });
+            icon(cv, 'destination', x + 30, yy + 26, p.secondary, plain ? p.surface : p.card, .8);
             text(suggestion.name, x + 54, yy + 33, 20, p.text, width - (hasDistance ? 163 : 71), true);
             if (hasDistance) cv.text(distance(suggestion.metres), x + width - 17, yy + 33, 16, p.secondary, { align: 'right' });
         });
@@ -523,7 +527,7 @@ function controls(cv, ui, nav, now = Date.now(), part, clipPlaceBody) {
             text('Buscar destino o lugar', x + 53, y + 33, 23, p.text);
             s.buttons.push({ id: 'search-voice', x: micX, y, w: voiceWidth, h: layout.searchHeight, disabled: !ui.assistant });
             icon(cv, 'assistant', micX + voiceWidth / 2, y + 26, ui.assistant ? p.text : p.secondary, p.surface, .9);
-            if (nav.state !== 'active') destinationRows(s.quickDestinations, searchWidth);
+            if (nav.state !== 'active') destinationRows(s.quickDestinations, searchWidth, true);
         }
         if (ready && ui.canRecenter()) {
             const box = layout.recenter(s, nav);
