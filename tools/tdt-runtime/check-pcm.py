@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import select
 import subprocess
 import sys
 import tempfile
@@ -45,11 +46,38 @@ def check(command, directory):
         assert received.read_bytes() == (b"" if stalled else sample), scenario
         counts = re.search(rb"fixture: writes=(\d+) recoveries=(\d+)", result.stderr)
         assert counts, (scenario, result.stderr)
+        assert b"fixture: drop" not in result.stderr, scenario
         writes, recoveries = map(int, counts.groups())
         assert recoveries == int(scenario in ("xrun", "avail-xrun")), scenario
         if stalled:
             assert 100 <= writes <= 200 and b"stall=" in result.stderr, (scenario, writes)
         print(scenario, "OK", flush=True)
+
+    for scenario in ("cancel-idle", "cancel-blocked"):
+        library = directory / "normal"
+        received = directory / (scenario + ".pcm")
+        env = dict(os.environ, LD_LIBRARY_PATH=str(library), PCM_TEST_OUTPUT=str(received))
+        process = subprocess.Popen([*command, scenario], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, env=env, cwd=library)
+        try:
+            assert select.select([process.stdout], [], [], 5)[0], scenario
+            assert process.stdout.readline() == b"ready\n", scenario
+            if scenario == "cancel-blocked":
+                process.stdin.write(sample[:3840])
+                process.stdin.flush()
+                assert select.select([process.stderr], [], [], 5)[0], scenario
+                assert process.stderr.readline() == b"fixture: waiting\n", scenario
+            # Keep stdin open until the child exits, so EOF cannot pass this by closing normally.
+            process.terminate()
+            assert process.wait(timeout=0.5) == 0, scenario
+            stderr = process.stderr.read()
+            assert re.search(rb"fixture: drop\nfixture: writes=\d+ recoveries=0\n", stderr), (scenario, stderr)
+            assert received.read_bytes() == b"", scenario
+            print(scenario, "OK", flush=True)
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.communicate()
 
 
 if __name__ == "__main__":

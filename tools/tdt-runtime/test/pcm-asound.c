@@ -34,7 +34,7 @@ static long room(void) { return (long)slots[transfers % (sizeof(slots) / sizeof(
 long snd_pcm_avail_update(void *pcm)
 {
     (void)pcm;
-    if (!strcmp(scenario, "full")) return 0;
+    if (!strcmp(scenario, "full") || !strcmp(scenario, "cancel-blocked")) return 0;
     if (!strcmp(scenario, "avail-xrun") && !recovered) return -EPIPE;
     return room();
 }
@@ -52,6 +52,10 @@ long snd_pcm_writei(void *pcm, const void *data, unsigned long frames)
 {
     (void)pcm;
     ++writes;
+    if (!strcmp(scenario, "cancel-blocked")) {
+        if (writes == 1) fputs("fixture: waiting\n", stderr);
+        return -EAGAIN;
+    }
     if (!strcmp(scenario, "full") || !strcmp(scenario, "stale")) return -EAGAIN;
     if (!strcmp(scenario, "xrun") && !recovered) return -EPIPE;
     if (!strcmp(scenario, "avail-xrun") && !recovered) return -EAGAIN;
@@ -77,4 +81,11 @@ int snd_pcm_close(void *pcm)
     (void)pcm;
     fprintf(stderr, "fixture: writes=%u recoveries=%d\n", writes, recovered);
     return fclose(received);
+}
+
+int snd_pcm_drop(void *pcm)
+{
+    if (!pcm) return -EINVAL;
+    fputs("fixture: drop\n", stderr);
+    return 0;
 }
