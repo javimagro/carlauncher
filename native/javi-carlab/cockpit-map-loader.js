@@ -153,6 +153,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
     let terrainFill, terrainFilledKey;
     let missingLineTiles = new Set();
     const views = new WeakMap();
+    const mainRoadSelections = new Map();
 
     function baseChanged() {
         baseRevision++;
@@ -330,6 +331,7 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
             localPois = [];
             routing = [];
             routingCrossings = [];
+            mainRoadSelections.clear();
             routingRevision = confirmedRoutingWindow = undefined;
             nameOwners.clear();
             namesSeq = 0;
@@ -869,9 +871,18 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
         roads(ids, includeAncestors = false) {
             const cached = view(ids), key = includeAncestors ? 'ancestors' : 'roads';
             if (!cached[key]) {
-                cached[key] = [].concat(...selectLines(ids, 'roads', 11, includeAncestors).map(tile => tile.roads));
+                const layers = selectLines(ids, 'roads', 11, includeAncestors).map(tile => tile.roads);
                 if (routing.length && details.viewRoads && ids.some(id => tileOrigin(id).level >= 13))
-                    cached[key] = cached[key].concat(routing);
+                    layers.push(routing);
+                // Terrain and view updates can produce a new selection even
+                // when the same road arrays would be handed to the renderer.
+                const previous = details.viewRoads && mainRoadSelections.get(key);
+                if (previous && layers.length === previous.layers.length && layers.every((layer, i) => layer === previous.layers[i])) {
+                    cached[key] = previous.roads;
+                } else {
+                    cached[key] = [].concat(...layers);
+                    if (details.viewRoads) mainRoadSelections.set(key, { layers, roads: cached[key] });
+                }
             }
             return cached[key];
         },

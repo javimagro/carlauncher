@@ -504,6 +504,39 @@ test('a partial Routing packet cannot erase a complete network for the same orde
     assert.equal(loader.roads(ids).length, 1, 'a new product cannot keep old supplementary streets');
 });
 
+test('the main map reuses the road selection across equivalent windows and terrain updates', t => {
+    const { createMapLoader } = require('../../native/javi-carlab/cockpit-map-loader');
+    const child = worker(), loader = createMapLoader({ start: () => child });
+    t.after(() => loader.close());
+    const key = tileId(13, 0, 0), other = tileId(13, 1, 0), keys = [key, other];
+    const bmd = [['trunk', 1000, 2000, 1000, 7000]], sibling = [['trunk', 1000, 25000, 1000, 29000]];
+    const land = [['urban', 800, 2000, 800, 7000, 1400, 2000]];
+    const routing = [['local', 1400, 2000, 1400, 7000]];
+    const options = { viewRoads: true, names: true };
+    const send = (data, version = 'v1') => child.emit('message', { seq: child.requests.at(-1).seq, version, ...data });
+    loader.update(keys, 0, options);
+    send({ tiles: [[key, bmd, []], [other, sibling, []]] });
+    const first = loader.roads(keys), reversed = [other, key];
+    assert.deepEqual(first.map(road => road.kind), ['trunk', 'trunk']);
+    assert.strictEqual(loader.roads(keys.slice()), first);
+    assert.deepEqual(loader.roads(reversed), [first[1], first[0]], 'the selection follows the requested paint order');
+    const selected = loader.roads(keys.slice());
+
+    loader.update(keys, 200, { ...options, roadNameCentre: [0, 2000] });
+    send({ tiles: [[key, [], land], [other, [], []]] });
+    assert.ok(loader.terrain(keys).some(tile => tile.terrain.length));
+    assert.strictEqual(loader.roads(keys), selected, 'a terrain update must keep the prepared roads');
+
+    send({ routingRoads: routing, routingRevision: 1 });
+    const supplemented = loader.roads(keys);
+    assert.deepEqual(supplemented.map(road => road.kind), ['trunk', 'trunk', 'local']);
+    assert.strictEqual(loader.roads(keys.slice()), supplemented);
+    loader.update(keys, 500, { ...options, roadNameCentre: [0, 4000] });
+    send({ tiles: [[key, bmd, land]] }, 'v2');
+    assert.deepEqual(loader.roads(keys).map(road => road.kind), ['trunk']);
+    assert.notStrictEqual(loader.roads(keys)[0], first[0]);
+});
+
 test('a same-product Routing update redraws roads and reuses the recorded ground', t => {
     const child = worker(), bmw = createBmwMap(() => {}, () => child);
     t.after(() => bmw.close());
@@ -890,12 +923,13 @@ test('coastal polygons and the marine background join without a color seam in bo
 test('the main map keeps deferred inland woodland visible until the fine terrain arrives', async t => {
     const child = worker(), engine = createBmwMap(() => {}, () => child);
     t.after(() => engine.close());
+    const strokes = t.mock.method(Recorder.prototype, 'line');
     const pose = { ...location, zoom: 17.4, bearing: 0, viewport: map, perspective: false };
     const step = 180 / (2 ** 15), detail = tileId(15, Math.floor(location.longitude / step), Math.floor(location.latitude / step));
     const [, parent] = tileParents(detail);
     const terrain = (kind, corners) => [kind, ...corners.flatMap(point => [Math.round(point.latitude * 1e6), Math.round(point.longitude * 1e6)])];
     const land = id => terrain('land', tileCorners(id));
-    const leaf = [detail, [], [land(detail)]];
+    const leaf = [detail, [['arterial', 40410100, -3700200, 40410100, -3699800]], [land(detail)]];
     leaf[6] = [parent, 'woodland'];
     engine.update(pose, true, 1000);
     const first = child.requests.at(-1);
@@ -913,6 +947,8 @@ test('the main map keeps deferred inland woodland visible until the fine terrain
     };
     const rgb = color => color.slice(1).match(/../g).map(value => parseInt(value, 16));
     assert.deepEqual(pixel(), rgb(styles.day.terrain.woodland));
+    const roadStrokes = strokes.mock.calls.length;
+    assert.ok(roadStrokes > 0);
     await new Promise(setImmediate);
     const fill = child.requests.at(-1);
     assert.equal(fill.terrainOnly, first.seq);
@@ -920,6 +956,7 @@ test('the main map keeps deferred inland woodland visible until the fine terrain
     const fine = [upperLeft, upperRight, { ...upperLeft, latitude: upperLeft.latitude - step / 20 }];
     child.emit('message', { seq: fill.seq, version: 'v1', terrainOnly: true, tiles: [[detail, [], [terrain('woodland', fine)]]] });
     assert.deepEqual(pixel(), rgb(styles.day.terrain.land));
+    assert.equal(strokes.mock.calls.length, roadStrokes, 'the detailed terrain reuses the already recorded roads');
 });
 
 test('reused terrain buffers preserve short strips and triangles crossing the near plane', t => {

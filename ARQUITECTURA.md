@@ -348,6 +348,10 @@ Los nombres se actualizan por su propio camino. El lector separa la
 revisión de las teselas base de la revisión general de geometría. Si
 solo cambia Routing, el mapa principal reutiliza las órdenes de terreno,
 relieve y líneas de fondo con la misma cámara y el mismo tema.
+Una selección vial conserva sus grupos y uniones si el origen y orden
+de todas sus capas siguen siendo los mismos. Si cambia el terreno pero
+siguen siendo válidas la proyección y la composición de las vías, el
+mapa también reutiliza la grabación de carreteras y túneles.
 [Evidencia](MAP_RENDERING_QUALITY_TRACKER.md#renovaciones-de-la-misma-geometría).
 
 Si una lectura indica que faltan líneas de una celda local, el mapa

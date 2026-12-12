@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · reutilización del callejero y sus trazos
+
+- El recorrido local de la V-30 reconstruía 26 selecciones de carreteras con la misma geometría y orden. El mapa principal conserva la selección confirmada y aprovecha las órdenes de dibujo existentes si la nueva respuesta solo cambia el terreno. [Reproducción y medidas](MAP_RENDERING_QUALITY_TRACKER.md#reutilización-de-la-selección-y-de-los-trazos-viales).
+
 ## Mapa principal · proyección de las cubiertas
 
 - La vista en planta proyecta solo los vértices que usa para dibujar las cubiertas BMW. En Ciutat Vella pasó de 2.124 a 1.002 proyecciones en el mismo cuadro. Coincidieron 1.080 pares de órdenes en planta y perspectiva. [Mediciones y captura](MAP_RENDERING_QUALITY_TRACKER.md#proyección-de-cubiertas-en-la-vista-en-planta).

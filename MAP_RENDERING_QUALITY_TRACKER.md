@@ -1,5 +1,46 @@
 # Calidad del mapa principal de BMWLauncher
 
+## Reutilización de la selección y de los trazos viales
+
+En la V-30, la traza con el auxiliar NDS real de `5fcc8e2` registró
+28 listas de carreteras durante 382 dibujos. En 26 ocasiones cambió
+la lista pero coincidían todos los objetos de vía y su orden. Al
+cambiar la referencia, el dibujante volvía a agrupar las vías y a
+comprobar las uniones de puentes y túneles. La selección principal y
+su respaldo conservan ahora la última lista cuando las capas de las
+teselas y de Routing coinciden en contenido y orden. Cambiar una capa
+o su orden vuelve a preparar la selección.
+
+El mapa distingue la grabación vial de la del fondo. Una respuesta
+de terreno tardía puede completar el fondo reutilizando los trazos
+ya grabados. La validez de esos trazos exige la misma proyección,
+tema, reducción de detalle, red visible, cruces y modo de composición
+con edificios. Si se está usando el respaldo, comprueba también su
+selección. La regresión reproduce la llegada de terreno fino con el
+mismo callejero y comprueba que cambia el color del terreno sin
+volver a grabar los trazos. Otra regresión cubre el cambio de orden,
+el suplemento Routing y el cambio de producto.
+
+Con el cambio de selección activo, el auxiliar real devolvió las
+mismas 2.661 líneas BMD de la escena. El dibujante recibió solo dos
+listas en 393 dibujos, al llegar el mapa base y al incorporar Routing.
+En Node 8.16.2 se repitieron 382 poses con las 4.838 líneas del estado
+completo. Se simularon las 26 renovaciones sin cambios observadas.
+Coincidieron todas las órdenes viales palabra a palabra. En esos 26
+cuadros, la mediana de la preparación y el dibujo vial en el PC pasó
+de 27,66 a 7,12 ms. Sobre la secuencia completa pasó de 7,66 a 7,30 ms.
+Son resultados de un ensayo local con la misma geometría. Queda medir
+el tiempo de presentación y las latencias de la MGU.
+
+Una segunda comparación entregó los mismos mensajes del auxiliar a
+ambas revisiones, con las mismas poses y el mismo reloj por cuadro.
+Coincidieron todas las órdenes del mapa en 283 cuadros de la V-30 y
+el puerto de Dénia, incluidos 269 con imagen. Las dos ejecuciones
+solicitaron los mismos datos. La comparación aisló el mapa de los
+fundidos de rótulos y pines que pueden variar entre capturas separadas.
+Las capturas de la pasada se guardaron en `contraste-mismos-paquetes-viales`.
+Pasaron 975 pruebas en serie y la sintaxis y carga en Node 8.16.2.
+
 ## Reaparición de un rótulo en otro tramo de la calle
 
 Al recuperar espacio durante su fundido de salida, un rótulo

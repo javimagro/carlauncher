@@ -301,7 +301,7 @@ function createBmwMap(invalidate, start) {
     const terrainScratch = { ground: [0, 0], vertices: [], screen: [], clipGround: [[0, 0], [0, 0], [0, 0]] };
     let vegetation = createVegetation();
     let groundRecording, roadRecording, buildingRecording, tunnelRecording, hasVolumes;
-    let groundReady, groundRenderKey, roadRenderKey, recordedReduction, ferryPixels;
+    let groundReady, groundRenderKey, roadRenderKey, roadFrame, ferryPixels;
     let rawModels, acceptedModels, recordedBuildings, recordedFade, referenceModelCamera, setModelAlpha, setReplacementAlpha;
     let buildings = [], modelView = 0, presentation = createModelPresentation();
     let rawNames, namesTerrain, surfaceNames, labelTiles, labelCoverage;
@@ -321,7 +321,7 @@ function createBmwMap(invalidate, start) {
         windowKey = tileKey = tiles = viewPriority = priorityKey = window = projection = undefined;
         surveyedBounds = undefined;
         nextReadAt = 0;
-        groundRecording = roadRecording = groundReady = groundRenderKey = roadRenderKey = recordedReduction = ferryPixels = undefined;
+        groundRecording = roadRecording = groundReady = groundRenderKey = roadRenderKey = roadFrame = ferryPixels = undefined;
         buildingRecording = tunnelRecording = hasVolumes = undefined;
         rawModels = acceptedModels = recordedBuildings = recordedFade = referenceModelCamera = setModelAlpha = setReplacementAlpha = undefined;
         buildings = [];
@@ -441,12 +441,13 @@ function createBmwMap(invalidate, start) {
                 if (setReplacementAlpha) setReplacementAlpha(1);
                 recordedFade = setReplacementAlpha = undefined;
             }
-            const viewKey = windowKey + ':' + labelCoverage + ':' + night;
+            const projectionKey = windowKey + ':' + night;
+            const viewKey = projectionKey + ':' + labelCoverage;
             const groundKey = viewKey + ':' + source.baseRevision();
             const roadKey = viewKey + ':' + source.revision();
             // Routing adds or removes road strokes without changing the BMD background.
             const groundChanged = groundKey !== groundRenderKey || modelFrame.meshes !== recordedBuildings || modelFrame.fading !== recordedFade;
-            if (groundChanged || roadKey !== roadRenderKey || reduction !== recordedReduction) {
+            if (groundChanged || roadKey !== roadRenderKey || !roadFrame || reduction !== roadFrame.reduction) {
                 const colors = night ? dark : day, showModels = modelFrame.meshes.length && zoom > buildingZoom;
                 const boundedProjection = Object.assign({ overlaps: boundsIntersection(projection, window) }, projection);
                 if (groundChanged) {
@@ -488,29 +489,37 @@ function createBmwMap(invalidate, start) {
                     groundReady = terrain || !!ferryPixels || !!railways || !!watercourses || !!canals;
                     groundRenderKey = groundKey;
                 }
-                if (roadRecording) roadRecording.reset();
-                else roadRecording = new Recorder(map.x + map.w, map.y + map.h);
-                if (hasVolumes) {
-                    if (tunnelRecording) tunnelRecording.reset();
-                    else tunnelRecording = new Recorder(roadRecording.w, roadRecording.h, { initialWords: 1024 });
+                const roads = source.roads(tiles), crossings = source.crossings();
+                const sameRoadFrame = roadFrame && roadFrame.projectionKey === projectionKey && roadFrame.reduction === reduction &&
+                    roadFrame.roads === roads && roadFrame.crossings === crossings && roadFrame.hasVolumes === hasVolumes &&
+                    (roadFrame.visible || roadFrame.groundReady === groundReady) &&
+                    (!roadFrame.ancestors || roadFrame.ancestors === source.roads(tiles, true));
+                if (!sameRoadFrame) {
+                    if (roadRecording) roadRecording.reset();
+                    else roadRecording = new Recorder(map.x + map.w, map.y + map.h);
+                    if (hasVolumes) {
+                        if (tunnelRecording) tunnelRecording.reset();
+                        else tunnelRecording = new Recorder(roadRecording.w, roadRecording.h, { initialWords: 1024 });
+                    }
+                    const styles = roadStyles(zoom, colors, reduction), directionInk = roadDirectionStyle(zoom, colors);
+                    const underground = hasVolumes ? tunnelRecording : roadRecording;
+                    let ancestors, visible = drawMapRoads(roadRecording, area, boundedProjection, roads, styles, crossings, directionInk, underground);
+                    if (!visible) {
+                        ancestors = source.roads(tiles, true);
+                        visible = drawMapRoads(roadRecording, area, boundedProjection, ancestors, styles, crossings, directionInk, underground);
+                    }
+                    if ((groundReady || visible) && camera.perspective) {
+                        // The far ground gets a soft atmospheric tint. The route,
+                        // vehicle and controls are drawn afterwards at full contrast.
+                        const tint = colors.distance.slice();
+                        if (camera.pitch !== undefined) tint[3] = Math.round(tint[3] * camera.pitch / (camera.streetView ? streetPitch : 66));
+                        roadRecording.fillUnder([[area.x, area.y], [area.x + area.w, area.y]], area.y + area.h * 0.72, tint, area.y);
+                    }
+                    roadRecording.noclip();
+                    roadFrame = { projectionKey, reduction, roads, crossings, hasVolumes, ancestors, visible, groundReady };
                 }
-                const styles = roadStyles(zoom, colors, reduction);
-                const crossings = source.crossings();
-                const directionInk = roadDirectionStyle(zoom, colors);
-                const underground = hasVolumes ? tunnelRecording : roadRecording;
-                const roads = drawMapRoads(roadRecording, area, boundedProjection, source.roads(tiles), styles, crossings, directionInk, underground) ||
-                    drawMapRoads(roadRecording, area, boundedProjection, source.roads(tiles, true), styles, crossings, directionInk, underground);
-                ready = groundReady || roads;
-                if (ready && camera.perspective) {
-                    // The far ground gets a soft atmospheric tint. The route,
-                    // vehicle and controls are drawn afterwards at full contrast.
-                    const tint = colors.distance.slice();
-                    if (camera.pitch !== undefined) tint[3] = Math.round(tint[3] * camera.pitch / (camera.streetView ? streetPitch : 66));
-                    roadRecording.fillUnder([[area.x, area.y], [area.x + area.w, area.y]], area.y + area.h * 0.72, tint, area.y);
-                }
-                roadRecording.noclip();
+                ready = groundReady || roadFrame.visible;
                 roadRenderKey = roadKey;
-                recordedReduction = reduction;
                 recordedBuildings = modelFrame.meshes;
                 recordedFade = modelFrame.fading;
             }
