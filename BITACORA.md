@@ -1,5 +1,11 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Cierre del dispositivo PCM al cambiar de prioridad
+
+- La rama terminaba el auxiliar con `SIGTERM`. Hasta ese momento, solo el EOF o un error pasaban por `snd_pcm_close`. En el conector SmartX de referencia, el cierre ALSA libera la conexión y el cierre del fichero de exclusividad. [Conector Intel](https://github.com/intel/AVB-AudioModules/blob/master/private/src/alsa_smartx_plugin/IasAlsaSmartXConnector.cpp)
+- El auxiliar atiende `SIGTERM` tanto al esperar PCM como al esperar espacio en ALSA. Llama a `snd_pcm_drop` para descartar el búfer y a `snd_pcm_close`. El Motor mantiene el límite de 500 ms antes de forzar la salida de un auxiliar bloqueado. El EOF conserva el recorrido habitual.
+- En `274083b` pasaron las dos regresiones de cancelación, las ocho pruebas previas del auxiliar y las 41 del mezclador en Linux. El empaquetador de Store comprobó los cinco componentes y enlazó 22 módulos OAP con un donante sintético. Se verificaron ELF x86-64, intérprete `/lib/ld-linux-x86-64.so.2` y GLIBC hasta 2.17. Queda medir el cierre y las reaperturas en SmartX y comprobar si este cambio afecta a la caída a 36.000 tramas/s. [Banco de audio Linux](https://github.com/javimagro/carlauncher/actions/runs/48953969755)
+
 ## 2026-12-12 · Ensayo de audio en el i4 por ENET
 
 - El i4 llevaba el Motor 0.2.86 y Node 8.16.2. Se probaron once archivos JavaScript de `7df4df2` sobre una copia de ese Motor. Se cotejaron los hashes antes y después y la sintaxis en la MGU. La app OAP siguió en su revisión instalada.
