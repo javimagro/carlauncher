@@ -8101,3 +8101,25 @@ La vista nocturna cercana y la vista en planta de control coincidieron
 píxel a píxel y conservaron el mismo recuento de palabras. La
 regresión cubre los tres tamaños de huella, la vista cercana y la
 planta. Las capturas tienen 1.042 × 468 píxeles lógicos.
+
+### Glorietas superpuestas al mezclar BMD y Routing
+
+En Campanar, a zoom 19,2, la cartografía BMW contiene dos arcos BMD
+generalizados que cierran el anillo y cinco arcos Routing que cierran
+el trazado de mayor detalle. El filtro por cobertura selecciona los
+tramos de Routing uno a uno. En la captura se ven partes de ambas
+representaciones, con pequeños huecos triangulares entre sus trazos.
+
+El ensayo que también comprueba los extremos de cada tramo recuperó
+nueve enlaces en 123 anillos examinados. El defecto de Campanar
+persistió y en el encuadre del sur de València aparecieron trazos
+adicionales en calzadas próximas. Se descarta ese cambio general del
+filtro. La selección de un anillo completo entre ambas capas queda
+en análisis. El valor 2 del campo de forma de Routing también aparece
+en vías ordinarias, por lo que requiere confirmación geométrica.
+
+Las capturas locales `glorietas-extremos-antes` y
+`glorietas-extremos-despues` se generaron con
+`tools/map-runtime/Capturar-MapaCentral.js`, la misma lectura BMW
+y `replay-glorietas-extremos.json`. Los datos originales y las
+capturas permanecen fuera del repositorio.

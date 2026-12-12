@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · diagnóstico de glorietas superpuestas
+
+- En Campanar se dibujan a la vez fragmentos de dos anillos de BMW. Comprobar los extremos de los tramos recuperó geometría, pero dejó los huecos entre ambos trazados. [Evidencia de la reproducción y ensayo descartado](MAP_RENDERING_QUALITY_TRACKER.md#glorietas-superpuestas-al-mezclar-bmd-y-routing).
+
 ## Mapa principal · detalle de edificios en perspectiva
 
 - El mapa suaviza las huellas BMW que se proyectan muy pequeñas al inclinar la cámara. En la vista media de València bajaron un 8,9 % las palabras de dibujo. En vista cercana nocturna y en planta se obtuvo la misma imagen antes y después. [Capturas, medición y límites](MAP_RENDERING_QUALITY_TRACKER.md#huellas-pequeñas-en-perspectiva).
