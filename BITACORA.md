@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · legibilidad de vías locales de noche
+
+- La entrada nocturna de las calles locales gana contraste en la transición de zoom. Se revisaron cinco comparaciones con datos BMW y dos controles. En Sierra Espuña en perspectiva, la mediana de contraste pasó de 1,153 a 1,279. Pasaron 960 pruebas. [Capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#contraste-nocturno-de-las-vías-locales).
+
 ## Mapa principal · proyección del relieve
 
 - El dibujante reutiliza los vértices y colores que comparten las caras del relieve. Conservó todas las órdenes en 1.800 comparaciones con DTM BMW. La captura con el lector real confirmó el relieve de Sierra Espuña, el Montgó y Benidorm y los modelos junto a l’Estació del Nord. Pasaron 960 pruebas. [Mediciones y capturas](MAP_RENDERING_QUALITY_TRACKER.md#dibujo-del-relieve-y-comprobación-con-el-catálogo-combinado).

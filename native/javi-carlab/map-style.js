@@ -36,6 +36,7 @@ const day = {
     distance: [238, 245, 248, 28],
     buildings: { roof: [215, 220, 222], wall: [171, 183, 190], contrast: 23 },
     relief: { shade: [50, 64, 77], light: [255, 254, 240] },
+    localRoadFadePower: 3,
     road: {
         minorAccess: ['#AEB8AC'],
         service: ['#F8F9F6', '#CFD6D1'], road: ['#F7F9F8', '#C0CBC7'], local: ['#FFFFFF', '#B9C6C1'],
@@ -59,6 +60,7 @@ const night = {
     distance: [32, 49, 66, 34],
     buildings: { roof: [65, 81, 95], wall: [48, 63, 76], contrast: 18 },
     relief: { shade: [9, 20, 32], light: [104, 123, 140] },
+    localRoadFadePower: 2,
     road: {
         minorAccess: ['#536758'],
         service: ['#415262', '#293641'], road: ['#506271', '#2D3C49'], local: ['#4C5F70', '#31414F'],
@@ -281,10 +283,10 @@ function roadStyles(zoom, profile, detailReduction = 0) {
         const visibility = roadOpacity(rule, zoom);
         if (!visibility) continue;
         const reduction = 1 - unit(detailReduction * (rule.drivingFade || 0));
-        const unpainted = 1 - visibility;
-        // In daylight a very translucent white street is hard to distinguish
-        // from the light terrain before its casing becomes visible.
-        const opacity = (profile === day && kind === 'local' ? 1 - unpainted ** 3 : visibility) * reduction;
+        // Help narrow local streets separate from the terrain before their
+        // casing becomes visible, with a gentler entry in the night palette.
+        const fadePower = kind === 'local' && profile.localRoadFadePower;
+        const opacity = (fadePower ? 1 - (1 - visibility) ** fadePower : visibility) * reduction;
         if (!opacity) continue;
         const width = mainWidth(rule.width, zoom);
         const edge = colors[1] && Math.min(rule.edge, Math.max(0, (width - 1.3) * .27));

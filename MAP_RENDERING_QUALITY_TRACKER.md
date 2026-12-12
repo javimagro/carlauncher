@@ -6386,6 +6386,37 @@ regresión para un cruce cerca del borde, y la carga con
 Node 8.16.2. La legibilidad y el coste en el i4 siguen
 pendientes de comprobar.
 
+### Contraste nocturno de las vías locales
+
+En la vista nocturna de Sierra Espuña, la entrada lineal de opacidad
+dejaba un trazo local tenue sobre el terreno protegido cuando la
+perspectiva todavía eliminaba su contorno. Se ensayaron dos curvas con
+la misma geometría BMW. La elegida, `1 - (1 - t)^2`, refuerza el tramo
+medio de la entrada nocturna. La curva cúbica hacía más visible la red
+menor en la misma vista. Se eligió la cuadrática para mantener mayor
+separación visual entre la red menor y las vías principales.
+
+Se compararon capturas con el mismo lector, el mismo encuadre y una
+referencia del suelo sin la capa vial. La tabla resume el contraste
+de luminancia de los píxeles que cambiaron en el PC.
+
+| Escena nocturna | Píxeles | Mediana antes → después | Percentil 90 antes → después |
+| --- | ---: | ---: | ---: |
+| Sierra Espuña, perspectiva | 25.903 | 1,153 → 1,279 | 1,335 → 1,550 |
+| Sierra Espuña, planta | 15.401 | 1,255 → 1,415 | 1,466 → 1,646 |
+| Montgó | 64.969 | 1,268 → 1,458 | 1,550 → 1,754 |
+| Orriols | 67.935 | 1,483 → 1,656 | 1,813 → 2,001 |
+| Enlace de la V-30 | 83.099 | 1,185 → 1,327 | 1,466 → 1,702 |
+
+Las órdenes de la red vial solo cambiaron en el alfa de las vías
+locales. En la V-30 también se observó un desplazamiento de un glifo
+de 0,000015 px en el cotejo del fotograma completo. Los controles
+diurno y nocturno a zoom 15,35 coincidieron píxel a píxel. La regresión
+comprueba el tono en planta y con reducción en perspectiva, el umbral
+de entrada, la progresión y el fundido de los túneles. Pasaron 960
+pruebas y la carga con Node 8.16.2. Queda valorar la iluminación real
+del panel de la MGU.
+
 ### Repetición integrada de la validación visual
 
 Se repitieron 14 escenas con la referencia histórica 3ab06c7
