@@ -1,5 +1,10 @@
 # Bitácora técnica de BMWLauncher
 
+## 2026-12-12 · Registro compartido de Radio y TDT
+
+- Para medir el corte sin reemplazar el ejecutable durante la prueba, `JAVI_AUDIO_MIX_TRACE=1` activa la captura acotada del propio mezclador. Quedan registrados productor, cola, tramas mezcladas, silencio de relleno, contrapresión y aceptación real de ALSA por apertura. `Analizar-Audio-TDT.js` permite cotejar las medidas alrededor de la hora de un corte.
+- La regresión reproduce la diferencia entre un dispositivo que acepta 36.000 tramas/s con cola y un productor lento que deja huecos en una salida que acepta 48.000. En `52fc87d` pasaron 37 pruebas dirigidas en Windows y 42 en el banco Linux, incluida la escritura del registro desde el proceso real con el auxiliar ALSA empaquetado. Carga verificada en Node 8.16.2 y empaquetado Store de los cinco componentes 0.2.91 correcto. Queda recoger una traza en el i4 con este Motor. [Banco de audio Linux](https://github.com/javimagro/carlauncher/actions/runs/48954671096)
+
 ## 2026-12-12 · Cierre del dispositivo PCM al cambiar de prioridad
 
 - La rama terminaba el auxiliar con `SIGTERM`. Hasta ese momento, solo el EOF o un error pasaban por `snd_pcm_close`. En el conector SmartX de referencia, el cierre ALSA libera la conexión y el cierre del fichero de exclusividad. [Conector Intel](https://github.com/intel/AVB-AudioModules/blob/master/private/src/alsa_smartx_plugin/IasAlsaSmartXConnector.cpp)
