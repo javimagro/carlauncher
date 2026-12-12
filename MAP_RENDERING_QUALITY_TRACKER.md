@@ -2827,6 +2827,34 @@ cotejo son esos miembros y los grupos cuyo directorio se entiende.
 Sigue faltando una clasificación de carril bici o firme validada
 para dibujarla como tal.
 
+#### Obras cartografiadas y restricciones de paso
+
+En el mismo `libnav_ndslib.so`, el constructor en `0x195f82` asocia
+`CUnderConstructionHandler` a `0x3c`. Los getters de las dos variantes
+reconocen el tipo en `0x235a6f` y `0x229b39`. El lector `0x2428a6`
+consume ocho bits. `CPedestrianCrossingHandler` usa `0x91`, que
+identifica un paso peatonal. Los constructores de restricciones de
+paso asocian sus variantes a `0x2a` y `0xb3`. Estos tipos no bastan
+para clasificar una vía como peatonal o privada.
+
+Se censaron los directorios reconocidos de Routing de E19, E35 y EAA
+con los controles de señalización `0x44` y de nivel `0x51`. En 146.179
+bloques de guiado E19 aparecieron 77 con `0x3c`, 52 de ámbito 1 y 25
+de ámbito 3. También declaran `0x20` y `0x47` o `0x48`. Los lectores
+`0x242af0` y `0x242b1a` consumen 16 y 14 bits para esos dos últimos
+tipos. En las capas reconocidas de los tres miembros no aparecieron
+`0x2a`, `0xb3` ni `0x91`.
+
+La lectura experimental del modo 2 con presencia por índice y
+alineación por byte consumió por completo 35 de los 77 bloques. En
+los 20 de ámbito 1, el tamaño del índice coincide con el identificador
+local máximo más uno y todas las posiciones con valor corresponden a
+enlaces de la tesela. En los 15 de ámbito 3 el tamaño no coincide. Los
+42 restantes necesitan resolver el empaquetado. Sigue pendiente
+interpretar el valor y las condiciones asociadas, acreditar el ámbito
+3 y establecer si la marca está vigente. El mapa no usa ese byte para
+dibujar obras o cierres activos.
+
 ### Forma de vía en Routing y en BMD
 
 En `libnav_ndslib.so` de la extracción MGU21 del 13/11/2026, SHA-256

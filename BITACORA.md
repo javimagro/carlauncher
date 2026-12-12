@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · obras cartografiadas en Routing
+
+- El desensamblado identifica el atributo de vía en obras. La muestra E19 contiene 77 bloques con ese atributo. En 20 se pudieron cotejar los índices con los enlaces locales. Quedan por validar el valor, sus condiciones y la vigencia antes de usarlo en el mapa. [Lectores, censo y alcance](MAP_RENDERING_QUALITY_TRACKER.md#obras-cartografiadas-y-restricciones-de-paso).
+
 ## Mapa principal · legibilidad de vías locales de noche
 
 - La entrada nocturna de las calles locales gana contraste en la transición de zoom. Se revisaron cinco comparaciones con datos BMW y dos controles. En Sierra Espuña en perspectiva, la mediana de contraste pasó de 1,153 a 1,279. Pasaron 960 pruebas. [Capturas y mediciones](MAP_RENDERING_QUALITY_TRACKER.md#contraste-nocturno-de-las-vías-locales).
