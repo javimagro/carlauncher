@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('path');
-const { tileId, tileOrigin } = require('./cockpit-nds-tiles');
+const { tileId, tileOrigin, tileParents } = require('./cockpit-nds-tiles');
 const { localPoiStyle } = require('./map-style');
 const { distance } = require('./navigation-model');
 const { world } = require('./navigation-map');
@@ -11,7 +11,8 @@ const degrees = 360 / 0x100000000;
 const cellSize = 1 << 18;
 const maxCells = 12;
 const siteRelationCategories = new Set([11030, 11040, 14010, 16020, 17020, 20030]);
-const poiCommands = ['map-pois-with-site-relations', 'map-pois-with-commercial-accesses', 'map-pois-with-facilities', 'map-pois'];
+const poiCommands = ['map-pois-with-protected-sites', 'map-pois-with-site-relations', 'map-pois-with-commercial-accesses',
+    'map-pois-with-facilities', 'map-pois'];
 
 function scenicKind(name) {
     const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -35,9 +36,10 @@ function isFortification(name) {
 function outdoorKind(name) {
     const place = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     if (/^(?:(?:parque|parc|p\.) (?:natural|regional|nacional|reg\.|nac\.)|reserva natural)(?:\s|$)/.test(place)) return 'reserve';
-    if (/^(?:parque|parc) (?:industrial|empresarial|comercial|tematic[oa]?|acuatic[oa]?|de atracciones|de bomberos)\b/.test(place)) return;
+    if (/^(?:parque|parc) (?:industrial|empresarial|comercial|tematic[oa]?|acuatic[oa]?|de atracciones|de bomberos)\b/.test(place)) return false;
     if (/^(?:parque|parc)(?:\s|$)/.test(place)) return 'park';
     if (/^(?:(?:antiguos|antics) )?(?:jardin(?:es)?|jardins?) (?:(?:de|del|botanic[oa]?|museo)\b|[ds]['’])/.test(place)) return 'garden';
+    if (/^(?:jardin(?:es)?|jardins?)\b/.test(place)) return false;
 }
 
 function activityAreaName(name) {
@@ -67,7 +69,7 @@ function motorwayExit(name) {
 function mergeCommercialAliases(points) {
     const commerce = new Map(), result = [];
     for (const point of points) {
-        if (localPoiStyle(point).glyph !== 'shopping') {
+        if (point.category !== 17020) {
             result.push(point);
             continue;
         }
@@ -158,14 +160,18 @@ function decodePois(buffer, keys, member) {
                 if (area) point.activity = area.kind;
             }
             const style = localPoiStyle(point);
-            if (style) {
-                point.id = member + ':' + id + ':' + style.type;
+            const protectedCandidate = !style && hasSite && category === 20030 && point.outdoor !== false && !scenicKind(name);
+            if (style || protectedCandidate) {
+                const type = style ? style.type : 'poi';
+                point.id = member + ':' + id + ':' + type;
+                if (protectedCandidate) point.protectedCandidate = true;
                 if (hasSite) {
                     const parent = buffer.readUInt32LE(at + 12);
-                    if (!parent || parent === id) throw Error('NDS POI facility parent');
-                    const site = member + ':' + parent + ':' + style.type;
-                    if (category === 20030) point.outdoorSite = site;
-                    else point.facilityParent = site;
+                    if (!parent || parent === id && category !== 20030) throw Error('NDS POI facility parent');
+                    const site = member + ':' + parent + ':' + type;
+                    if (category === 20030) {
+                        if (parent !== id) point.outdoorSite = site;
+                    } else point.facilityParent = site;
                     if (category === 17020) point.mapLabel = name.replace(/^.*-(?=(?:entrada|puerta|acceso) )/i, '');
                 }
                 cell.push(point);
@@ -179,6 +185,40 @@ function decodePois(buffer, keys, member) {
 function poiCell(point) {
     return tileId(13, Math.floor(point.longitude / (degrees * cellSize)),
         Math.floor(point.latitude / (degrees * cellSize)));
+}
+
+function confirmProtectedSites(points, tiles) {
+    if (!points.some(point => point.protectedCandidate)) return points;
+    const loaded = new Map(tiles), projected = new Map();
+    const confirmed = [];
+    for (const point of points) {
+        if (!point.protectedCandidate) {
+            confirmed.push(point);
+            continue;
+        }
+        const at = world(point, 0);
+        for (const key of tileParents(poiCell(point), 11)) {
+            if (!projected.has(key)) {
+                const tile = loaded.get(key);
+                const terrain = tile && !tile.terrainIncomplete && tile.terrain;
+                const coversLand = terrain && terrain.some(mesh => mesh.kind === 'land' || mesh.kind === 'protected');
+                projected.set(key, coversLand ? terrain.filter(mesh => mesh.kind === 'protected').map(mesh => ({
+                    points: mesh.points.map(vertex => ({ mercator: world(vertex, 0) }))
+                })) : undefined);
+            }
+            const areas = projected.get(key);
+            if (!areas) continue;
+            // Use the nearest available BMD level that carries land coverage.
+            // A coarser polygon must not override its more precise boundary.
+            if (areas.some(area => containsSurface(area, at))) {
+                const site = Object.assign({}, point, { outdoor: 'reserve' });
+                delete site.protectedCandidate;
+                confirmed.push(site);
+            }
+            break;
+        }
+    }
+    return confirmed;
 }
 
 function mergeCulturalAliases(points) {
@@ -276,8 +316,12 @@ function createLocalPoiSource(run) {
             for (const key of keys) {
                 for (const item of cache.get(member + ':' + key) || []) {
                     const old = selected.get(item.id);
-                    if (!old || localPoiStyle(item).priority > localPoiStyle(old).priority)
+                    if (!old) {
                         selected.set(item.id, item);
+                        continue;
+                    }
+                    const previousStyle = localPoiStyle(old), nextStyle = localPoiStyle(item);
+                    if (nextStyle && (!previousStyle || nextStyle.priority > previousStyle.priority)) selected.set(item.id, item);
                 }
             }
         }
@@ -286,4 +330,4 @@ function createLocalPoiSource(run) {
 }
 
 module.exports = { createLocalPoiSource, decodePois, amusementParkSurfaces, amusementParkName, activityAreaName,
-    confirmAmusementParks, maxCells, poiCell, nearestPois };
+    confirmAmusementParks, confirmProtectedSites, maxCells, poiCell, nearestPois };

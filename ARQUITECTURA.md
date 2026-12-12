@@ -35,7 +35,7 @@ recinto de exposición de ese nombre a 70 metros o menos.
 
 Para recintos comerciales, el lector NDS toma registros principales de la categoría 17020 con relaciones de tipo 0. Se aplica un límite independiente por tesela y se conserva la consulta habitual en miembros sin esa tabla. El mapa principal agrupa alias próximos y resuelve las colisiones del icono y el nombre conservando el anclaje BMW. [Evidencia de datos y dibujo](MAP_RENDERING_QUALITY_TRACKER.md#puntos-de-interés-de-recintos-comerciales).
 
-El mapa principal solicita `nds-read map-pois-with-site-relations`.
+El mapa principal solicita `nds-read map-pois-with-protected-sites`.
 Para aeropuertos y centros sanitarios, el lector incorpora los vínculos
 de tipo 0 con un titular único de la misma categoría y del mismo miembro.
 La vista presenta el titular o, si no cabe en pantalla, el primer acceso
@@ -50,6 +50,13 @@ exacto. Se presenta un solo pin por vínculo confirmado, con un punto
 alternativo cuando el titular queda fuera o cubierto. El rótulo comparte
 identidad entre anclajes y el toque identifica el punto visible.
 [Cotejo de parques](MAP_RENDERING_QUALITY_TRACKER.md#agrupación-de-puntos-del-mismo-parque).
+
+Para un lugar `20030` con nombre ambiguo y vínculo BMW confirmado, el
+auxiliar comprueba que su anclaje cae dentro de una malla protegida
+`0x52`. Usa las teselas ya leídas. La cobertura de nivel 13 tiene
+prioridad sobre la de nivel 11. El resultado pasa al mapa como
+espacio natural protegido con el nombre y el anclaje del catálogo.
+[Cotejo de áreas protegidas](MAP_RENDERING_QUALITY_TRACKER.md#espacios-protegidos-identificados-por-su-malla-bmw).
 
 Para parques de ocio, la categoría de POI 20060 se lee con un cupo propio.
 El trabajador solo envía al mapa los puntos que caen dentro de una malla

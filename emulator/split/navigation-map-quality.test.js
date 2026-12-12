@@ -2891,18 +2891,17 @@ test('main map reads site relations without breaking readers from previous relea
     });
     assert.deepEqual(await read(keys, 'product'), { points: [], incomplete: [] });
     assert.deepEqual(await read(keys, 'product'), { points: [], incomplete: [] });
-    assert.deepEqual(calls, [['map-pois-with-site-relations', 'member.NDS', '0:0'],
+    assert.deepEqual(calls, [['map-pois-with-protected-sites', 'member.NDS', '0:0'], ['map-pois-with-site-relations', 'member.NDS', '0:0'],
         ['map-pois-with-commercial-accesses', 'member.NDS', '0:0'],
         ['map-pois-with-facilities', 'member.NDS', '0:0'], ['map-pois', 'member.NDS', '0:0']]);
     const withFacilities = createLocalPoiSource(async ([command]) => {
-        if (command === 'map-pois-with-commercial-accesses' || command === 'map-pois-with-site-relations')
-            throw Object.assign(new Error('unsupported command'), { code: 1 });
-        assert.equal(command, 'map-pois-with-facilities');
+        assert.notEqual(command, 'map-pois');
+        if (command !== 'map-pois-with-facilities') throw Object.assign(new Error('unsupported command'), { code: 1 });
         return Buffer.alloc(0);
     });
     assert.deepEqual(await withFacilities(keys, 'product'), { points: [], incomplete: [] });
     const timedOut = createLocalPoiSource(async ([command]) => {
-        assert.equal(command, 'map-pois-with-site-relations');
+        assert.equal(command, 'map-pois-with-protected-sites');
         throw new Error('timeout');
     });
     assert.deepEqual(await timedOut(keys, 'product'), { points: [], incomplete: [tileId(13, 0, 0)] });
@@ -3476,6 +3475,48 @@ test('BMW outdoor links show a single selectable anchor even when the primary po
     assert.deepEqual(covered.map(marker => marker.id), [homonym.id, closer.id]);
     assert.equal(covered[1].action, 'local-poi:' + closer.id);
     assert.equal(covered[1].secondaryAccess, undefined);
+});
+
+test('a linked BMW outdoor name needs land protection at its actual point before it can become a reserve pin', () => {
+    const { decodePois, confirmProtectedSites } = require('../../native/javi-carlab/navigation-nds-pois');
+    const { markers } = require('../../native/javi-carlab/navigation-scene');
+    const token = (id, name, coord, relation) => {
+        const title = Buffer.from(name), offset = relation ? 24 : 20;
+        const entry = Buffer.alloc(offset + title.length);
+        entry.writeUInt32LE(id, 0);
+        entry.writeUInt32LE(entry.length - 8, 4);
+        entry.writeUInt32LE(20030 | (relation ? 0x20000000 : 0), 8);
+        entry.writeInt32LE(coord, 12);
+        entry.writeInt32LE(coord, 16);
+        if (relation) entry.writeUInt32LE(relation, 20);
+        title.copy(entry, offset);
+        return entry;
+    };
+    const cell = tileId(13, 0, 0), parent = tileId(11, 0, 0), name = 'Marjal de ensayo';
+    const payload = Buffer.concat([token(1, name, 40000, 1), token(2, name, 160000, 1),
+        token(3, 'Playa de ensayo', 40000, 3), token(4, 'Parque Industrial de ensayo', 40000, 4),
+        token(5, 'Lugar no relacionado', 40000), token(6, 'Parque conocido', 40000)]);
+    const points = decodePois(payload, [cell], 'local.NDS').get(cell);
+    const [main, alternate, park] = points;
+    assert.equal(points.length, 3);
+    assert.ok(main.protectedCandidate && alternate.protectedCandidate);
+    assert.equal(main.outdoorSite, undefined);
+    assert.equal(alternate.outdoorSite, main.id);
+    const surface = (kind, end) => ({ kind, points: [[0, 0], [end, 0], [0, end], [end, end]]
+        .map(([latitude, longitude]) => ({ latitude, longitude })) });
+    const fine = { terrain: [surface('land', .022), surface('protected', .008)] };
+    const coarse = { terrain: [surface('protected', .022)] };
+    assert.deepEqual(confirmProtectedSites(points, []), [park]);
+    const confirmed = confirmProtectedSites(points, [[cell, fine], [parent, coarse]]);
+    assert.deepEqual(confirmed.map(({ id, outdoor }) => [id, outdoor]), [[main.id, 'reserve'], [park.id, 'park']]);
+    assert.equal(main.outdoor, undefined, 'the cached point is classified again against the next terrain window');
+    assert.deepEqual(confirmProtectedSites(points, [[cell, { terrain: [surface('land', .022)] }], [parent, coarse]]), [park]);
+    const fallback = confirmProtectedSites(points, [[cell, { ...fine, terrainIncomplete: true }], [parent, coarse]]);
+    assert.deepEqual(fallback.map(({ id, outdoor }) => [id, outdoor]),
+        [[main.id, 'reserve'], [alternate.id, 'reserve'], [park.id, 'park']]);
+    const state = { panel: 'none', camera: { zoom: 15.4 } };
+    assert.equal(markers(state, fallback)[0].categoryLabel, 'Espacio natural protegido');
+    assert.deepEqual(markers({ ...state, preferences: { 'poi-park': false } }, fallback), []);
 });
 
 test('each mapped BMW POI group has its own switch and hidden POIs cannot return as duplicate generic pins', () => {

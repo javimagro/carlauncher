@@ -4,7 +4,7 @@ const { createHash } = require('crypto');
 
 const { createSource } = require('./cockpit-nds-source');
 const { tileOrigin, tileParents, tileCorners, buildingTerrainKinds, detailedTerrainKinds, terrainPacketBudget } = require('./cockpit-nds-tiles');
-const { amusementParkSurfaces, confirmAmusementParks, maxCells, nearestPois } = require('./navigation-nds-pois');
+const { amusementParkSurfaces, confirmAmusementParks, confirmProtectedSites, maxCells, nearestPois } = require('./navigation-nds-pois');
 const { visibleLineKinds } = require('./map-style');
 const { uncoveredRoads } = require('./navigation-nds-routing');
 const { levelCrossings, labelJunctions } = require('./navigation-road-crossings');
@@ -489,7 +489,7 @@ if (require.main === module && typeof process.send === 'function') {
     async function sendNames() {
         if (writingNames || !nextNames && !nextRoutingNames) return;
         writingNames = true;
-        const { seq, keys, version, roadKeys, waterKeys, poiKeys, centre, routing, owners, numbersOnly, parks,
+        const { seq, keys, version, roadKeys, waterKeys, poiKeys, centre, routing, owners, numbersOnly, parks, poiTerrain,
             regionalPlaces, roadTiles } = nextNames || nextRoutingNames;
         if (routing) nextRoutingNames = undefined; else nextNames = undefined;
         const current = () => process.connected && seq === latest;
@@ -517,9 +517,11 @@ if (require.main === module && typeof process.send === 'function') {
             ]);
             if (current() && !nextNames) {
                 const waterNames = read.landmarkNames(waterKeys, version);
+                const confirmedSites = confirmProtectedSites(localPois.points, poiTerrain);
+                const visiblePois = confirmAmusementParks(confirmedSites, parks);
                 process.send({ seq, version, mapNames, roadNames, waterNames,
                     labelJunctions: roadTiles ? labelJunctions(roadTiles, roadKeys, centre) : [],
-                    localPois: nearestPois(confirmAmusementParks(localPois.points, parks), centre),
+                    localPois: nearestPois(visiblePois, centre),
                     incompletePoiKeys: localPois.incomplete.length ? localPois.incomplete : undefined });
             }
         } catch (_) { /* Optional labels never invalidate geometry. */ }
@@ -618,7 +620,7 @@ if (require.main === module && typeof process.send === 'function') {
                 nextNames = { seq: request.seq, keys: request.keys, version: result.version, roadKeys, waterKeys, poiKeys, centre,
                     regionalPlaces: viewRoads && request.regionalPlaces === true,
                     roadTiles,
-                    parks: amusementParkSurfaces(result.tiles, poiKeys) };
+                    parks: amusementParkSurfaces(result.tiles, poiKeys), poiTerrain: poiKeys.length ? result.tiles : undefined };
                 sendNames();
             }
         } catch (_) {

@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · nombres de espacios protegidos
+
+- Los puntos BMW con nombre ambiguo ya pueden presentarse como espacios protegidos si tienen un vínculo de lugar confirmado y su anclaje queda dentro de la malla BMD. Se confirmaron 17 anclajes de seis espacios. El simulador mostró l'Albufera con el punto principal y con uno alternativo. El ELF comprobó ambos registros en QEMU Linux. [Cotejo, capturas y medición](MAP_RENDERING_QUALITY_TRACKER.md#espacios-protegidos-identificados-por-su-malla-bmw).
+
 ## Mapa principal · puntos repetidos de un mismo parque
 
 - El mapa conserva un solo pin por parque cuando BMW vincula los puntos con el mismo nombre. En el Parc Kristian Krekovic pasa de tres pines a uno y conserva un anclaje alternativo en el acercamiento. Se cotejaron 36 vínculos y 6.985 registros de 493 celdas. La lectura del binario instalado se verificó en QEMU Linux. [Datos, capturas y límites](MAP_RENDERING_QUALITY_TRACKER.md#agrupación-de-puntos-del-mismo-parque).

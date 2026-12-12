@@ -5198,6 +5198,48 @@ donde ya se mostraba un único resultado coincidieron píxel a píxel.
 Pasaron 967 pruebas y la carga de los módulos cambiados en Node 8.16.2.
 Queda medir la presentación y la cadencia en el i4.
 
+#### Espacios protegidos identificados por su malla BMW
+
+El nombre principal de seis espacios de E19 carece de un prefijo
+inequívoco. Se cotejaron 18 anclajes con la malla BMD `0x52`.
+Encajaron 17 de ellos, correspondientes a Tinença de Benifassá,
+Albufera de Valencia, Sierra Mariola, Marjal Pego-Oliva, El Hondo y
+Ses Salines d'Eivissa i Formentera. Un anclaje alternativo de
+Tinença quedó fuera. Se conserva el nombre literal del catálogo.
+[Espacios Natura 2000 de la Comunitat Valenciana](https://www.miteco.gob.es/es/biodiversidad/temas/espacios-protegidos/red-natura-2000/lic_cvalenciana.html) ·
+[Parc Natural de ses Salines](https://www.caib.es/sites/espaisnaturalsprotegits/ca/parc_natural_de_ses_salines_deivissa_i_formentera/).
+
+`map-pois-with-protected-sites` incluye también la identidad de los
+titulares. Un punto puede confirmarse cuando la ventana contiene
+únicamente su celda. La igualdad del nombre y la relación `20030`
+acotan la búsqueda. La prueba espacial descarta puntos fuera y el
+texto mantiene las exclusiones explícitas de playas y recintos
+comerciales o industriales. Una cobertura de nivel 13 que excluye
+el punto prevalece sobre la aproximación de nivel 11. Las mallas ya
+están en el auxiliar. La confirmación no añade lecturas BMD ni se
+repite por fotograma. El mapa conserva un representante por grupo.
+
+En 493 celdas, el lector conservó los 6.985 registros existentes y
+los 36 vínculos anteriores. La operación nueva añadió 16 marcas de
+titular. El comando anterior devolvió los mismos registros y
+relaciones. El ELF x86-64
+SHA-256 `1019d9fd7dc980bc551996b5d53b6710b952d0e16142f767e77f610db462e849`
+se compiló con `-Wall -Wextra -Werror` contra GLIBC 2.27 y requiere
+símbolos hasta GLIBC 2.14. En QEMU Linux se leyeron los dos puntos
+de l'Albufera en celdas distintas con el mismo identificador canónico.
+
+El mapa simulado mostró el punto principal al sur de l'Albufera y
+su alternativa en el encuadre nocturno del norte. También mostró
+Marjal de Pego-Oliva, El Hondo y Ses Salines. Se tocaron los dos
+puntos de l'Albufera y se verificó la categoría y el retorno desde
+la ficha. El control de Krekovic coincidió píxel a píxel.
+
+En el cotejo aislado en Node 8.16.2, con 180 pasadas por cada uno
+de los seis grupos BMW y sus teselas 11/13 en memoria, el p95 de
+confirmación varió entre 0,060 y 0,538 ms. Pasaron 968 pruebas y la
+comprobación de sintaxis y carga en Node 8.16.2. El coste del lector
+y la presentación física quedan fuera de esa medida.
+
 ### Estaciones de metro y Cercanías
 
 En `NHE19EI9` de Europe JOY 2026-4, la categoría BMW 14050 tiene
