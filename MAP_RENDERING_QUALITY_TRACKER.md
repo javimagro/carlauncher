@@ -6548,3 +6548,35 @@ La regresión comprueba la salida de un rótulo cuando sigue visible
 otro con el mismo texto y el control con una referencia vial común.
 Pasaron 960 pruebas y la carga con Node 8.16.2. Las capturas son de
 la reproducción local. Queda valorar la transición en marcha en el i4.
+
+### Dibujo del relieve y comprobación con el catálogo combinado
+
+El relieve proyectaba y calculaba el color de un vértice tantas veces
+como se usaba en caras contiguas. Ahora reutiliza ambos resultados
+durante el fotograma y recorta solo las caras que cruzan el plano
+cercano. Conserva la interpolación de color en los puntos de corte.
+
+Se compararon 1.800 parejas de órdenes en Node 8.16.2, con diez
+selecciones DTM BMW de Guadarrama, Sierra Espuña, el Teide, Benidorm y
+València. En todas coincidieron las órdenes. En los 150 cuadros
+instrumentados, las proyecciones bajaron de 402.125 a 105.824 y las
+llamadas al recortador de 173.460 a 4.586. En Sierra Espuña a nivel 10,
+el p95 local pasó de 3,24 a 1,89 ms. En Guadarrama a nivel 11 subió de
+6,09 a 7,77 ms en esa pasada. La reducción demostrada es de operaciones
+en el dibujante. La medición excluye la transferencia y la GPU.
+
+Se reunió en el PC un catálogo de ensayo con la cobertura BMD de E19,
+los miembros de elevación `0TE__EI9.NDS` y `NDE__BC4.NDS`, y el miembro
+de modelos `LME19EI9.NDS`. El auxiliar real entregó cuatro teselas de
+relieve en Sierra Espuña en ambos temas, seis en el Montgó, cuatro en
+Benidorm y dos junto a l’Estació del Nord. En la última vista entregó
+también cinco modelos. Las capturas completas del Montgó, Benidorm y
+l’Estació del Nord coincidieron píxel a píxel al comparar el dibujante.
+En Sierra Espuña las dos pasadas recibieron distinto número de
+respuestas. Las diferencias se concentraron en la misma caja de
+rótulo en día y noche. El cotejo aislado de órdenes sí cubre su relieve.
+
+Pasaron 960 pruebas, la regresión de vértices compartidos y la carga
+con Node 8.16.2. La vista mide el sombreado que se calcula a partir de
+las altitudes BMW. La cadencia y el resultado visual de la MGU siguen
+pendientes de comprobar.

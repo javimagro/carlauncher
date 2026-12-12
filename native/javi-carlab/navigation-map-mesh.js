@@ -94,6 +94,7 @@ function drawMapMeshes(cv, area, projection, meshes, baseHeight, palette, roofOn
 
 function drawMapRelief(cv, area, projection, meshes, colors) {
     const right = area.x + area.w, bottom = area.y + area.h;
+    const near = projection.near;
     function screen(point) {
         const [x, y] = projection.display(point), contrast = point[2];
         const color = contrast < 0 ? colors.shade : colors.light;
@@ -105,10 +106,17 @@ function drawMapRelief(cv, area, projection, meshes, colors) {
             const [x, y] = projection.ground(point);
             return [x, y, point.contrast || 0];
         });
+        const projected = new Array(ground.length);
+        const vertex = index => projected[index] || (projected[index] = screen(ground[index]));
         for (const face of mesh.faces) {
             const a = ground[face.a], b = ground[face.b], c = ground[face.c];
             if (Math.max(Math.abs(a[2]), Math.abs(b[2]), Math.abs(c[2])) < 0.02) continue;
-            const shape = projection.clipTriangle([a, b, c], screen);
+            const behindA = a[1] > near, behindB = b[1] > near, behindC = c[1] > near;
+            if (behindA && behindB && behindC) continue;
+            // Adjacent faces reuse the same screen vertex and colour. Faces
+            // crossing the near plane still interpolate their clipped vertices.
+            const shape = behindA || behindB || behindC ?
+                projection.clipTriangle([a, b, c], screen) : [vertex(face.a), vertex(face.b), vertex(face.c)];
             if (!shape.length || shape.every(p => p[0] < area.x) || shape.every(p => p[0] > right) ||
                 shape.every(p => p[1] < area.y) || shape.every(p => p[1] > bottom)) continue;
             cv.triangle(shape, shape[0][2], shape[1][2], shape[2][2]);

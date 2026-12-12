@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · proyección del relieve
+
+- El dibujante reutiliza los vértices y colores que comparten las caras del relieve. Conservó todas las órdenes en 1.800 comparaciones con DTM BMW. La captura con el lector real confirmó el relieve de Sierra Espuña, el Montgó y Benidorm y los modelos junto a l’Estació del Nord. Pasaron 960 pruebas. [Mediciones y capturas](MAP_RENDERING_QUALITY_TRACKER.md#dibujo-del-relieve-y-comprobación-con-el-catálogo-combinado).
+
 ## Mapa principal · fundido de calles con el mismo nombre
 
 - Un rótulo podía desaparecer de golpe si quedaba otro con el mismo texto. La salida respeta ahora la identidad vial y las colisiones. En las capturas BMW de Dénia y Ciutat Vella cambia solo el fundido. Pasaron 960 pruebas y la carga con Node 8.16.2. [Reproducción](MAP_RENDERING_QUALITY_TRACKER.md#fundido-de-rótulos-con-nombres-iguales).

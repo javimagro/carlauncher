@@ -187,8 +187,11 @@ test('BMW relief uses the two surface strips and shades the actual altitude chan
     const drawn = [];
     const cv = { triangle: (_vertices, ...colors) => drawn.push(colors) };
     const steeper = terrain.points.map(([x, y, z], i) => [x, y, z + [0, 0, 60000, 185000][i]]);
-    drawMapRelief(cv, map, terrainView, prepareRelief([{ points: steeper, indices: terrain.indices }]), palette);
+    let projections = 0;
+    const observed = { ...terrainView, display(point) { projections++; return terrainView.display(point); } };
+    drawMapRelief(cv, map, observed, prepareRelief([{ points: steeper, indices: terrain.indices }]), palette);
     assert.equal(drawn.length, 2);
+    assert.equal(projections, 4, 'the two faces share their projected and shaded vertices');
     assert.ok(new Set(drawn.flat().map(color => color.join(','))).size > 1);
 });
 
