@@ -18,8 +18,10 @@ module.exports = function run() {
     const audio = reportAudio(someipBuilders);
     let controller;
     let entry;
+    let runtimeReady = false;
     let ready = false;
     let visible = false;
+    let controllerVisible = false;
     let hmiVisible = false;
     let externallyVisible = false;
     let cockpitVisible = false;
@@ -59,10 +61,15 @@ module.exports = function run() {
         const effective = hmiVisible || externallyVisible;
         const changed = effective !== visible;
         visible = effective;
+        // MAIN can already be visible through the renderer's lease while RHMI
+        // resources and registrations are still pending in the OAP app.
+        if (runtimeReady && effective !== controllerVisible) {
+            controllerVisible = effective;
+            if (effective && !controller) controller = observe(someipBuilders);
+            if (controller) controller.show(effective);
+        }
         if (!ready) return;
         if (changed || force) {
-            if (visible && !controller) controller = observe(someipBuilders);
-            if (controller) controller.show(visible);
             telemetry.setInteractive(visible);
             navigation.setInteractive(visible);
             updatePower();
@@ -115,6 +122,8 @@ module.exports = function run() {
             // resources, tiles or the foreground registration of the RHMI page.
             telemetry.show(true);
             navigation.show(true);
+            runtimeReady = true;
+            publish();
             const rhmi = app.rhmiApplication;
             if (!rhmi) { await app.initialized(); return; }
             const state = rhmi.getByName('ST_CarLab');

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createInput, mapFramePoint, touchPdu } = require('../../native/javi-carlab/aa-input');
+const { createInput, contentPoint, mapFramePoint, touchPdu } = require('../../native/javi-carlab/aa-input');
 
 function fixture(automatic) {
     let time = 0, next = 1, permitted = true, created = 0, closes = 0;
@@ -43,6 +43,21 @@ test('AA maps full-frame pixels through the measured MAIN rectangle, excluding b
     assert.deepEqual(mapFramePoint({ x: 0, y: 260 }), { x: 120, y: 17 });
     [null, { x: NaN, y: 500 }, { x: 1920, y: 500 }, { x: 0, y: 247 },
         { x: 0, y: 832 }, { x: -1, y: 500 }].forEach(p => assert.equal(mapFramePoint(p), null));
+});
+
+test('the wide touch crop maps the whole panel without compressing the native vertical axis', () => {
+    const { resolveGeometry, mapInputPoint } = require('../../native/javi-carlab/aa-frame');
+    const { mapForHeight } = require('../../native/javi-carlab/drivehub-state');
+    for (const [height, x, w] of [[520, 290, 1340], [572, 304, 1312]]) {
+        const box = mapForHeight(height);
+        const geometry = resolveGeometry({ display: 'MAIN', confirmed: true, x, y: 248, w, h: 584,
+            width: box.w, height: box.h, fitPanel: true });
+        for (const [fraction, expected] of [[0, 0], [.25, 210], [.5, 420], [.75, 630], [.9999, 838]]) {
+            const point = mapInputPoint(box, box.x, box.y + box.h * fraction, false, geometry);
+            assert.equal(contentPoint(point, geometry).y, point.y);
+            assert.equal(mapFramePoint(contentPoint(point, geometry)).y, expected);
+        }
+    }
 });
 
 test('AA builds the observed 112-byte Hmi PDU with one finger and no other payload', () => {

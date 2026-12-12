@@ -12,11 +12,11 @@ function supportedAspect(value) {
     const bufferAspect = value.width * value.h;
     const sourceAspect = value.height * value.w;
     // Confirmed wide profiles can adjust the buffer to fit the left panel.
-    return bufferAspect === sourceAspect ||
-        (value.fillWidth === true && sourceAspect < bufferAspect && sourceAspect >= bufferAspect * 0.9);
+    return bufferAspect === sourceAspect || (value.fitPanel === true &&
+        Math.min(bufferAspect, sourceAspect) * 1.12 >= Math.max(bufferAspect, sourceAspect));
 }
 function validGeometry(value) {
-    return !!value && (value.fillWidth === undefined || value.fillWidth === true) &&
+    return !!value && (value.fitPanel === undefined || value.fitPanel === true) &&
         geometryFields.every(key => Number.isInteger(value[key]) && value[key] >= 0 && value[key] % 2 === 0) &&
         value.videoWidth === 1920 && value.videoHeight === 1080 && value.w >= 2 && value.h >= 2 &&
         value.x + value.w <= 1920 && value.y + value.h <= 1080 &&
@@ -24,7 +24,7 @@ function validGeometry(value) {
         supportedAspect(value);
 }
 function sameGeometry(a, b) {
-    return validGeometry(a) && validGeometry(b) && a.fillWidth === b.fillWidth &&
+    return validGeometry(a) && validGeometry(b) && a.fitPanel === b.fitPanel &&
         geometryFields.every(key => a[key] === b[key]);
 }
 // confirmed is an internal adapter attestation, never a user/config-file option.
@@ -39,7 +39,7 @@ function resolveGeometry(profile, nativeCrop) {
         width: profile.width === undefined ? profile.w : profile.width,
         height: profile.height === undefined ? profile.h : profile.height,
         decodedWidth: 1920, decodedHeight: 1080 };
-    if (profile.fillWidth === true) value.fillWidth = true;
+    if (profile.fitPanel === true) value.fitPanel = true;
     if (!validGeometry(value)) throw new Error('video-geometry');
     if (sameGeometry(value, geometry)) return geometry;
     if (nativeCrop === false) throw new Error('geometry-native-crop-required');

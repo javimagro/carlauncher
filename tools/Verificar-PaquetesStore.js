@@ -12,7 +12,7 @@ const donor = require(path.join(store, 'tools/test/synthetic_donor'));
 const { build } = require(path.join(store, 'tools/oap_link'));
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const expected = { javi_carlauncher: version, 'javi-carlab': version, 'javi-ccu-gate': '1.1.0',
-    'javi-aa-format': '1.0.10', 'javi-render-climate': '1.0.1' };
+    'javi-aa-format': '1.0.11', 'javi-render-climate': '1.0.1' };
 async function run() {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'bmw-store-check-'));
     try {
