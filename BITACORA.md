@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · selección de pines durante la carga
+
+- El toque selecciona el pin que se dibujó en el último cuadro del mapa principal. Antes de abrir la ficha se vuelve a comprobar que corresponda al mismo punto BMW. La reproducción de Ciutat Vella corrigió el cruce entre la ficha de la Real Academia de Cultura y la de la Fonoteca Municipal. [Prueba y captura](MAP_RENDERING_QUALITY_TRACKER.md#selección-del-punto-dibujado-en-el-mapa-principal).
+
 ## Mapa principal · continuidad de los fundidos al recibir cartografía
 
 - Una respuesta de terreno o de nombres podía sustituir un rótulo que seguía respaldado por la misma vía. El cargador conserva los rótulos válidos y mantiene el fundido, con comprobación del texto, la geometría y los cruces. La regresión incluye una calle unida desde dos fragmentos y la retirada del producto. [Reproducción y captura](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-del-fundido-al-renovar-los-datos-bmw).

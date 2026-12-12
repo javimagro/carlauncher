@@ -252,13 +252,17 @@ function placedMarkers(s, screen, localPois, overlays = layout.mapOverlays(s)) {
     }
     return placed;
 }
-function hits(s, localPois, overlays) {
-    if (!s.camera) return [];
-    return placedMarkers(s, cameraProjection(s.camera).screen, localPois, overlays)
+function markerHits(s, placements) {
+    return placements
         .filter(p => p.marker.action && (p.marker.opacity === undefined || p.marker.opacity >= .35))
         .map(({ marker, x, y, lifted }) => {
             const top = markerTop(marker, lifted);
-            return { id: s.panel === 'route' ? 'marker:' + marker.action : marker.action, x: x - 22, y: y - top, w: 44, h: top + 22 };
+            return { id: s.panel === 'route' ? 'marker:' + marker.action : marker.action, marker,
+                x: x - 22, y: y - top, w: 44, h: top + 22 };
         });
 }
-module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, localMarker, markers, placedMarkers, hits, switching, poiTypes, motorwayExitHeight, detailReduction };
+
+function hits(s, localPois, overlays) {
+    return s.camera ? markerHits(s, placedMarkers(s, cameraProjection(s.camera).screen, localPois, overlays)) : [];
+}
+module.exports = { targets, frame, routePoints, stops, itinerary, selectedStop, localMarker, markers, placedMarkers, markerHits, hits, switching, poiTypes, motorwayExitHeight, detailReduction };

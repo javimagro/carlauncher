@@ -33,6 +33,12 @@ admite con lectores que aún carezcan del comando ampliado. [Cotejo y escala](MA
 
 ## POI del mapa principal
 
+La vista conserva las zonas táctiles de los pines del último cuadro
+compuesto. La selección usa esas zonas y vuelve a comprobar la identidad
+y la posición BMW del punto antes de solicitar su ficha. Los datos que
+llegan entre cuadros se pueden seleccionar después de dibujarlos.
+[Prueba de selección](MAP_RENDERING_QUALITY_TRACKER.md#selección-del-punto-dibujado-en-el-mapa-principal).
+
 El lector dedica doce registros por tesela a la categoría BMW 21010 de
 museos y salas de exposiciones. Presenta esa categoría en el filtro
 de museos. Antes de ordenar por distancia, el trabajador reúne las

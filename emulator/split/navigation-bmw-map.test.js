@@ -1324,6 +1324,10 @@ test('local BMW POIs appear without OAP, open a local card and restore the map',
     assert.equal(hit.id, 'local-poi:member.NDS:72');
     ui.touch('down', screen[0], screen[1]);
     ui.touch('up', screen[0], screen[1]);
+    assert.equal(ui.state.panel, 'none', 'a point received between frames is not selectable yet');
+    drawNavigation(new Recorder(1960, 520), nav, vehicle, 1, 1500, ui);
+    ui.touch('down', screen[0], screen[1]);
+    ui.touch('up', screen[0], screen[1]);
     assert.equal(ui.state.panel, 'map-place');
     assert.equal(ui.state.pointCard.point.name, candidate.name);
     assert.deepEqual(sent, []);
@@ -1343,6 +1347,37 @@ test('local BMW POIs appear without OAP, open a local card and restore the map',
     ui.update(nav, vehicle, false, 1800);
     assert.equal(ui.state.panel, 'none');
     assert.equal(ui.state.pointCard, undefined);
+});
+
+test('a map tap opens the point that was drawn when another point takes its slot', t => {
+    let points = [];
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, draw() {}, close() {},
+        status: () => ({ ready: true }), localPois: () => points }) }, () => {});
+    t.after(() => ui.close());
+    const vehicle = { location, speed: 0 };
+    const render = now => drawNavigation(new Recorder(1960, 520), nav, vehicle, 1, now, ui);
+    ui.update(nav, vehicle, true, 1000);
+    const camera = ui.state.camera, screen = [map.x + 820, map.y + 224];
+    const position = geo(...cameraProjection(camera).toWorld(screen), camera.zoom);
+    const previous = { ...position, id: 'm:clinic', category: 16020, name: 'Clínica visible' };
+    const replacement = { ...position, id: 'm:hospital', category: 16020, name: 'Hospital entrante' };
+    const tap = () => { ui.touch('down', ...screen); ui.touch('up', ...screen); };
+    points = [previous];
+    render(1020);
+    points = [replacement, previous];
+    tap();
+    assert.equal(ui.state.pointCard.point.id, previous.id);
+    ui.activate('point-back');
+    render(1040);
+    tap();
+    assert.equal(ui.state.pointCard.point.id, replacement.id);
+
+    ui.activate('point-back');
+    render(1060);
+    ui.touch('down', ...screen);
+    points = [{ ...replacement, longitude: replacement.longitude + .0002 }];
+    ui.touch('up', ...screen);
+    assert.equal(ui.state.panel, 'none', 'a reused ID cannot select a different point at release');
 });
 
 test('a live BMW POI keeps its local symbol and selects the live detail', t => {
@@ -1373,6 +1408,7 @@ test('a live BMW POI keeps its local symbol and selects the live detail', t => {
     delete live.category;
     const frame = { ...nav, controls: { request: 0, status: 'idle', results: [],
         mapPois: { origin: location, at: 1550, items: [live] } } };
+    drawNavigation(new Recorder(1960, 520), nav, vehicle, 1, 1500, ui);
     ui.touch('down', ...screen);
     ui.update(frame, vehicle, true, 1550);
     const [after] = placed();

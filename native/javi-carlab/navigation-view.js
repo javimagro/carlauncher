@@ -196,7 +196,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
         const overlays = layout.mapOverlays(s, nav);
         if (radarBox) overlays.push(radarBox);
         if (s.panel === 'none' && status.ready && ui.canRecenter()) overlays.push(layout.recenter(s, nav));
-        let routePixels, currentRoad;
+        let routePixels, currentRoad, markers;
         if (view) {
             const box = layout.viewport(s);
             if (guiding && s.follow && nav.currentRoad && car) {
@@ -214,7 +214,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                 cv.noclip();
             }
             cv.clip(box.x, box.y, box.w, box.h);
-            const markers = scene.placedMarkers(s, view.screen, ui.tiles.localPois && ui.tiles.localPois(), overlays);
+            markers = scene.placedMarkers(s, view.screen, ui.tiles.localPois && ui.tiles.localPois(), overlays);
             if (status.ready && ui.mapLabels) {
                 const obstacles = markers.map(({ marker, x, y, lifted }) => {
                     const top = lifted ? 54 : marker.glyph === 'motorway-exit' ? scene.motorwayExitHeight : 24;
@@ -241,10 +241,10 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                     markerScale, s.positionEstimated);
             cv.noclip();
         }
-        if (ui.setMapOverlays) ui.setMapOverlays(overlays);
         const lostGps = status.ready && !position && s.follow && s.panel === 'none';
         const waiting = ui.mapWaitElapsed(now, status);
         const showingRoute = routePixels && routePixels.hasCentreline;
+        if (ui.setDrawnMap) ui.setDrawnMap(overlays, waiting !== undefined && !showingRoute ? undefined : markers);
         if (waiting !== undefined && !showingRoute) {
             cv.roundRect(map.x, map.y, map.w, map.h, 10, '#000000');
             drawMapWait(cv, loadingBounds, waiting, status.issue || 'Cargando mapa BMW…');

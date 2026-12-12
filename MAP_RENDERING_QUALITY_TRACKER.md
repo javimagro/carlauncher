@@ -1,5 +1,32 @@
 # Calidad del mapa principal de BMWLauncher
 
+## Selección del punto dibujado en el mapa principal
+
+Al tocar un punto, la interfaz volvía a calcular los pines con los
+datos y la cámara del momento del toque. Entre dos cuadros podía
+recibir otros puntos y abrir una ficha distinta de la que se veía.
+También se podía seleccionar un punto que aún no se había dibujado.
+
+La vista principal entrega las zonas táctiles de los marcadores del
+último cuadro compuesto. Se conserva el umbral de opacidad y la
+prioridad de los controles dibujados encima. Al levantar el dedo se
+comprueba que el mismo punto sigue bajo el toque. Antes de abrirlo,
+también se valida su identidad, posición, categoría y tipo contra
+los datos vigentes. Un pin local puede seguir aprovechando la ficha
+BMW que llega mientras el dedo está sobre él. Si el mismo ID se usa
+para un punto distinto, el toque se descarta.
+
+Con cartografía BMW de Ciutat Vella se reprodujo el cambio de orden
+entre la Real Academia de Cultura y la Fonoteca Municipal durante
+un intervalo sin redibujado. La revisión `4096f1d` seleccionó la
+Fonoteca al tocar la Academia. La corrección abrió la Academia y
+permitió seleccionar la Fonoteca después de dibujar su pin. El
+cambio de orden se reprodujo en el PC sobre dos puntos del lector
+NDS real. La comparación `comparativa-toque-poi-bmw.png` se guardó
+localmente. Pasaron 977 pruebas en serie y la sintaxis y carga en
+Node 8.16.2. Queda verificar la entrega y los tiempos del toque en
+la unidad iDrive.
+
 ## Continuidad del fundido al renovar los datos BMW
 
 El fundido de salida termina inmediatamente si la geometría que lo

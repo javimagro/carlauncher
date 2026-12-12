@@ -34,6 +34,12 @@ function approach(value, target, elapsed, milliseconds, precision) {
     const delta = target - value;
     return Math.abs(delta) <= precision ? target : value - delta * Math.expm1(-elapsed / milliseconds);
 }
+
+function sameMapPoint(expected, point) {
+    return !!point && point.id === expected.id && point.latitude === expected.latitude && point.longitude === expected.longitude &&
+        point.category === expected.category && point.type === expected.type;
+}
+
 function createNavigationUI(options, invalidate) {
     const notify = options.notify || (() => {});
     const releaseIcons = require('./navigation-icons').preload(() => { if (!closed) invalidate(); });
@@ -53,7 +59,7 @@ function createNavigationUI(options, invalidate) {
     let closeWrite, finishClose;
     const savedPreferences = {};
     let presentRequest = 0, cameraSignature = '', cameraRoute, manualPanelCamera = false;
-    let zoomMotion, centerMotion, mapWaitSince, drawnOverlays;
+    let zoomMotion, centerMotion, mapWaitSince, drawnMap;
     let pictureKey, pictureOwner, pictureIndex = 0;
     const drawerMotion = panelMotion(280), retiredPictures = new Set();
     let viewHeading = 0, manualHeading = 0, viewPitch = streetPitch, viewAt, movingView = false, autoScale = true, acceptedSpeed;
@@ -161,6 +167,7 @@ function createNavigationUI(options, invalidate) {
         if (panel !== state.panel && panel !== 'detail') releaseDetail();
         if (state.panel !== panel) {
             zoomMotion = centerMotion = undefined;
+            drawnMap = undefined;
             manualPanelCamera = false;
             state.stack.push({ panel: state.panel, keyboard: state.keyboard, searchKind: state.searchKind,
                 offset: state.offset, focus: state.focus, camera: state.camera, follow: state.follow, routePage: state.routePage, routeFocus: state.routeFocus, addingStop: state.addingStop });
@@ -397,15 +404,18 @@ function createNavigationUI(options, invalidate) {
         invalidate();
         return submitted ? { status: 'requested', enabled } : { status: 'unavailable' };
     }
-    function activate(id, afterToast) {
+    function activate(id, afterToast, drawnPoint) {
         if (closed) return;
         if (!afterToast && options.deferPanelOpening &&
             (panelActions.has(id) || panelActionPrefixes.some(prefix => id.indexOf(prefix) === 0))) {
             const origin = state.panel, point = state.pointCard;
             if (options.deferPanelOpening(() => {
-                if (on && state.panel === origin && state.pointCard === point) activate(id, true);
+                if (on && state.panel === origin && state.pointCard === point) activate(id, true, drawnPoint);
             })) return;
         }
+        const livePoint = drawnPoint && state.panel === 'none' && tiles.status().ready &&
+            scene.markers(state, tiles.localPois && tiles.localPois()).find(point => point.action === id && sameMapPoint(drawnPoint, point));
+        if (drawnPoint && !livePoint) return;
         if (id === 'point-card') return;
         if (id === 'point-back' || id === 'back' && state.pointCard) {
             const card = state.pointCard;
@@ -429,7 +439,7 @@ function createNavigationUI(options, invalidate) {
         }
         if (id === 'place-photo') { pictureIndex++; updatePicture(); invalidate(); return; }
         if (state.panel === 'none' && id.indexOf('local-poi:') === 0 && tiles.localPois) {
-            const point = scene.markers(state, tiles.localPois()).find(marker => marker.action === id);
+            const point = livePoint || scene.markers(state, tiles.localPois()).find(marker => marker.action === id);
             if (!point) return;
             if (point.mapPoiId) { send('select-map-poi', { id: point.mapPoiId }); return; }
             show('map-place');
@@ -618,14 +628,14 @@ function createNavigationUI(options, invalidate) {
             lastReplan = now; replanSince = undefined;
         }
     }
-    function actionAt(x, y) {
+    function targetAt(x, y) {
         const button = state.buttons.find(item => !item.disabled && contains(item, x, y));
-        if (button) return button.id;
+        if (button) return button;
         if (!tiles.status().ready && state.panel !== 'route') return;
-        const overlays = drawnOverlays && drawnOverlays.panel === state.panel && drawnOverlays.keyboard === state.keyboard ?
-            drawnOverlays.bounds : undefined;
-        const point = scene.hits(state, tiles.localPois && tiles.localPois(), overlays).find(item => contains(item, x, y));
-        return point && point.id;
+        const frame = drawnMap && drawnMap.panel === state.panel && drawnMap.keyboard === state.keyboard && drawnMap;
+        if (state.panel === 'none') return frame ? frame.points.find(item => contains(item, x, y)) : undefined;
+        const overlays = frame ? frame.overlays : undefined;
+        return scene.hits(state, tiles.localPois && tiles.localPois(), overlays).find(item => contains(item, x, y));
     }
     function controller(event) {
         if (state.panel === 'none' || event.knob === 65535 || event.press === 15 && event.tilt === 15) return;
@@ -673,7 +683,10 @@ function createNavigationUI(options, invalidate) {
     const mapLabels = require('./navigation-map-labels').createMapLabels();
     const api = {
         state, tiles, routeLayer, mapLabels, activate, controller, syncCamera, setGuidanceSetting,
-        setMapOverlays(bounds) { drawnOverlays = { bounds, panel: state.panel, keyboard: state.keyboard }; },
+        setDrawnMap(overlays, placements) {
+            drawnMap = { overlays, panel: state.panel, keyboard: state.keyboard,
+                points: state.panel === 'none' && placements ? scene.markerHits(state, placements) : [] };
+        },
         commandReceipt(receipt) {
             if (receipt.status === 'accepted') {
                 if (receipt.request === pending && receipt.request !== acceptedRequest) {
@@ -744,7 +757,7 @@ function createNavigationUI(options, invalidate) {
             }
             if (!visible || !nav.points.length && !nav.preview) routeLayer.clear();
             if (!visible) {
-                drawnOverlays = undefined;
+                drawnMap = undefined;
                 mapLabels.clear(); zoomMotion = centerMotion = mapWaitSince = acceptedSpeed = undefined;
                 drawerMotion.reset(); prunePictures(); positionMotion.reset(); deadReckoning.reset(); state.drivingDetailReduction = 0;
             }
@@ -859,9 +872,10 @@ function createNavigationUI(options, invalidate) {
             if (contains(home, x, y) && !gesture) return false;
             if (phase === 'down') {
                 if (!contains(map, x, y)) return false;
-                const action = actionAt(x, y);
-                const toggle = action && state.buttons.some(b => b.id === action && b.toggle);
-                gesture = { x, y, action, toggle, camera: state.camera && Object.assign({}, state.camera), valid: true,
+                const target = targetAt(x, y);
+                gesture = { x, y, action: target && target.id, toggle: target && target.toggle,
+                    marker: state.panel === 'none' && target && target.marker,
+                    camera: state.camera && Object.assign({}, state.camera), valid: true,
                     keyboard: state.keyboard && contains(layout.keyboardBounds(), x, y),
                     settings: state.panel === 'settings' && contains(layout.settingsBounds(state), x, y),
                     offset: state.settingsOffset,
@@ -897,11 +911,14 @@ function createNavigationUI(options, invalidate) {
             }
             if (phase === 'up' || phase === 'cancel') {
                 state.preferenceDrag = undefined;
+                const target = phase === 'up' && gesture.valid && targetAt(x, y);
                 if (phase === 'up' && swiping) {
                     state.focus = gesture.action;
                     setToggle(gesture.action, x > gesture.x);
                     invalidate();
-                } else if (phase === 'up' && gesture.valid && gesture.action === actionAt(x, y) && gesture.action) activate(gesture.action);
+                } else if (target && target.id === gesture.action && (!gesture.marker || sameMapPoint(gesture.marker, target.marker))) {
+                    activate(gesture.action, false, gesture.marker);
+                }
                 else if (phase === 'up' && gesture.list && Math.abs(y - gesture.y) > 40) activate(y < gesture.y ? 'page-down' : 'page-up');
                 gesture = null;
             }
@@ -912,7 +929,7 @@ function createNavigationUI(options, invalidate) {
             releaseDetail(); releasePoint(); clearPicture();
             routeLayer.clear(); mapLabels.clear();
             zoomMotion = centerMotion = mapWaitSince = undefined;
-            drawnOverlays = undefined;
+            drawnMap = undefined;
             movingView = false; viewAt = acceptedSpeed = undefined; state.drivingDetailReduction = 0;
             positionMotion.reset(); manualPanelCamera = false;
             gesture = null; knob = undefined; press = false; tilt = undefined; state.assistantEditor = null;
@@ -929,6 +946,7 @@ function createNavigationUI(options, invalidate) {
         },
         close() {
             if (!closed) {
+                drawnMap = undefined;
                 releaseDetail(); releasePoint(); clearPicture(); closed = true; drawerMotion.reset(); prunePictures(); routeLayer.clear(); mapLabels.clear(); releaseIcons(); tiles.close();
                 if (saving || saveAgain) closeWrite = new Promise(resolve => { finishClose = resolve; });
             }
