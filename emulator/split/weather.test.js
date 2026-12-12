@@ -164,7 +164,7 @@ test('cached weather labels its status in the header without overlapping the tow
     assert.ok(labels.some(label => label.value === 'El tiempo no está disponible'));
 });
 
-test('weather separates the current readings, enlarged forecast icons and solar times', () => {
+test('weather separates the current readings and centres the forecast above the solar times', () => {
     const { Recorder } = require('../../native/javi-carlab/vendor/kit_record');
     const { drawHome } = require('../../native/javi-carlab/drivehub-view');
     const { width, height, cards } = require('../../native/javi-carlab/drivehub-state');
@@ -188,11 +188,11 @@ test('weather separates the current readings, enlarged forecast icons and solar 
             name => name.startsWith('cockpit-weather:') ? artwork : null, 0);
     };
     draw(false);
-    const main = images.find(img => img.w === 160);
+    const main = images.find(img => img.w === 128);
     assert(main);
     const feels = labels.find(line => line.label === 'Sensación -12°');
     const extremes = labels.find(line => line.label === 'Máx. 6° · Mín. -10°');
-    const temperature = labels.find(line => line.label === '-7°' && line.size === 46);
+    const temperature = labels.find(line => line.label === '-7°' && line.size === 52);
     const hours = labels.find(line => line.label === 'Próximas horas');
     for (const line of [feels, extremes]) {
         assert.equal(line.align, 'center');
@@ -201,21 +201,31 @@ test('weather separates the current readings, enlarged forecast icons and solar 
     }
     assert(feels.y < extremes.y);
     assert(hours.y - hours.size - extremes.y >= 18, 'separate current details and forecast heading');
-    assert(temperature.x > main.x + main.w);
-    assert(labels.some(line => line.label === '138 km/h · 359°'));
-    assert(labels.some(line => line.label === '100% · 31,7 mm'));
+    const wind = labels.find(line => line.label === '138 km/h · 359°');
+    const rain = labels.find(line => line.label === '100% · 31,7 mm');
+    const halfTemperature = cv.textWidth(temperature.label, temperature.size) / 2;
+    assert.equal(temperature.align, 'center');
+    assert(temperature.x - halfTemperature > main.x + main.w + 12);
+    assert.equal(wind.x, rain.x);
+    assert(rain.x > temperature.x + halfTemperature + 12);
+    assert(Math.abs(temperature.y - temperature.size * .35 - (main.y + main.h / 2)) <= 2);
+    assert(rain.y > main.y + 60 && wind.y < feels.y && Math.max(rain.size, wind.size) <= 23);
 
     for (const daily of [false, true]) {
         draw(daily);
-        const icons = images.filter(img => img.w === 76);
+        const icons = images.filter(img => img.w === 68);
         assert.equal(icons.length, 3);
         const sunrise = labels.find(line => line.label === 'Salida del sol');
+        const heading = labels.find(line => line.label === (daily ? 'Próximos días' : 'Próximas horas'));
+        const gapAbove = heading.y - heading.size * .75 - extremes.y;
         for (const icon of icons) {
             const lines = labels.filter(line => line.x === icon.x + icon.w / 2 && line.align === 'center');
             assert.equal(lines.length, 2);
             assert(icon.y - lines[0].y >= 7, 'separate time or day from icon');
             assert(lines[1].y - lines[1].size * .75 > icon.y + icon.h, 'separate icon and values');
-            assert(sunrise.y - sunrise.size - lines[1].y >= 28, 'separate forecast and solar times');
+            const gapBelow = sunrise.y - sunrise.size * .75 - lines[1].y;
+            assert(Math.abs(gapAbove - gapBelow) <= 2, 'centre forecast vertically between readings and solar times');
+            assert(cv.textWidth(lines[1].label, lines[1].size) <= icons[1].x - icons[0].x - 16);
         }
     }
 });

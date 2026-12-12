@@ -38,7 +38,7 @@ const knobRange = 0xffff; // This value itself means invalid.
 const halfKnobRange = Math.floor(knobRange / 2);
 const dailyChart = { x: 36, y: 281, w: wide - 57, h: viewport.h - 315 };
 const weatherForecastWidth = 348;
-const weatherForecast = { x: wide - weatherForecastWidth - 16, y: 252 + Math.round((height - 520) * 0.45),
+const weatherForecast = { x: wide - weatherForecastWidth - 16, y: 252 + (height - 520) / 2,
     w: weatherForecastWidth, h: 180 };
 const forecastDuration = 260;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));

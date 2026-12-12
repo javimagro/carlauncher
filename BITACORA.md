@@ -164,6 +164,11 @@
 - El mezclador asocia las muestras de voz a la posición del dispositivo y descuenta el retardo ALSA. Al interrumpir, el asistente comunica 30 ms y cierra su salida para descartar el búfer. La prueba recorre el asistente, el socket y el mezclador con un dispositivo ALSA simulado. Falta cotejar la latencia perceptible y el eco en el i4.
 - En `a1ab5ea` pasaron 884 pruebas en Windows y se omitieron las tres reservadas a Linux, que se ejecutaron con el auxiliar ALSA empaquetado. Node 8.16.2 cargó los tres módulos modificados y se cotejaron seis ficheros del paquete Motor. [Pruebas de Linux](https://github.com/javimagro/carlauncher/actions/runs/48826615102)
 
+## 2026-12-12 · Tres columnas en la cabecera de Tiempo
+
+- El icono de 160 píxeles ocupaba demasiado espacio en el resumen actual. Pasa a 128 píxeles lógicos. La temperatura aumenta de 46 a 52 píxeles y los datos de precipitación y viento bajan y se dibujan en una columna a la derecha. Los iconos de previsión pasan de 76 a 68 píxeles con textos más pequeños. El bloque de previsión queda centrado entre las condiciones actuales y las horas solares.
+- Las pruebas dirigidas de Tiempo y DriveHub pasaron 49 casos. Se comprobó la carga en Node 8.16.2. Las capturas a 1960 × 520 y 1960 × 572 confirman que caben temperaturas negativas y valores largos de precipitación y viento. Queda pendiente verlo en el i4.
+
 ## 2026-12-12 · Espacio entre las lecturas de Tiempo
 
 - Los rótulos del tiempo actual llegaban al inicio de la previsión en el perfil normal. Se reservan tres franjas para las lecturas actuales, la previsión y las horas solares. La temperatura, lluvia y viento se agrupan a la derecha y la sensación y las máximas y mínimas quedan debajo del icono principal.

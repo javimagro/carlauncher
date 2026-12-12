@@ -1,5 +1,10 @@
 # Estado de BMWLauncher · 06-12-2026
 
+## Versión de prueba 0.2.91
+
+- La cabecera de Tiempo usa un icono principal de 128 píxeles lógicos, la temperatura ampliada a su derecha y una columna de precipitación y viento ligeramente más baja en el extremo derecho. La sensación y las máximas y mínimas quedan centradas bajo el icono.
+- Las previsiones por horas y días usan iconos de 68 píxeles y textos con más separación. El bloque queda centrado en vertical entre las lecturas actuales y las horas solares. Se revisó en el emulador a 1960 × 520 y 1960 × 572. Queda pendiente verlo en el i4.
+
 ## Versión de prueba 0.2.90
 
 - Tiempo separa el resumen actual, las horas o días previstos y las horas solares. Los iconos de previsión crecen de 60 a 76 píxeles lógicos. La sensación y las máximas y mínimas siguen centradas bajo el icono principal de 160 píxeles.
