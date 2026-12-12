@@ -422,11 +422,18 @@ function createMapLoader({ start = () => fork(path.join(__dirname, 'cockpit-nds-
                     const incomplete = message.incompletePoiKeys, poiKeys = details.poiKeys;
                     const unread = poiKeys && Array.isArray(incomplete) && incomplete.length <= poiKeys.length ?
                         new Set(incomplete.filter(key => poiKeys.includes(key))) : undefined;
-                    if (unread && unread.size) {
+                    const protectedSites = poiKeys && Array.isArray(message.pendingProtectedSites) &&
+                        message.pendingProtectedSites.length ? new Set(message.pendingProtectedSites) : undefined;
+                    if (unread && unread.size || protectedSites) {
                         loadedUntil = Math.min(loadedUntil, namesOwner.now + 5000);
                         const { poiCell, nearestPois } = require('./navigation-nds-pois');
                         const received = new Set(points.map(point => point.id));
-                        const retained = localPois.filter(point => !received.has(point.id) && unread.has(poiCell(point)));
+                        const retained = localPois.filter(point => {
+                            if (received.has(point.id)) return false;
+                            const cell = poiCell(point);
+                            return unread && unread.has(cell) ||
+                                protectedSites && point.outdoor === 'reserve' && protectedSites.has(point.id) && poiKeys.includes(cell);
+                        });
                         if (retained.length) points = nearestPois(points.concat(retained), details.roadNameCentre);
                     }
                     localPois = points;

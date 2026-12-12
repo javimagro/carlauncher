@@ -187,10 +187,10 @@ function poiCell(point) {
         Math.floor(point.latitude / (degrees * cellSize)));
 }
 
-function confirmProtectedSites(points, tiles) {
-    if (!points.some(point => point.protectedCandidate)) return points;
-    const loaded = new Map(tiles), projected = new Map();
-    const confirmed = [];
+function confirmProtectedSites(points, tiles, incompleteTerrain) {
+    if (!points.some(point => point.protectedCandidate)) return { points, pending: [] };
+    const loaded = new Map(tiles), projected = new Map(), incomplete = new Set(incompleteTerrain);
+    const confirmed = [], pending = [];
     for (const point of points) {
         if (!point.protectedCandidate) {
             confirmed.push(point);
@@ -198,9 +198,15 @@ function confirmProtectedSites(points, tiles) {
         }
         const at = world(point, 0);
         for (const key of tileParents(poiCell(point), 11)) {
+            // A partial detailed tile cannot settle whether the point
+            // belongs to the protected area or let its parent override it.
+            if (incomplete.has(key)) {
+                pending.push(point.id);
+                break;
+            }
             if (!projected.has(key)) {
                 const tile = loaded.get(key);
-                const terrain = tile && !tile.terrainIncomplete && tile.terrain;
+                const terrain = tile && tile.terrain;
                 const coversLand = terrain && terrain.some(mesh => mesh.kind === 'land' || mesh.kind === 'protected');
                 projected.set(key, coversLand ? terrain.filter(mesh => mesh.kind === 'protected').map(mesh => ({
                     points: mesh.points.map(vertex => ({ mercator: world(vertex, 0) }))
@@ -218,7 +224,7 @@ function confirmProtectedSites(points, tiles) {
             break;
         }
     }
-    return confirmed;
+    return { points: confirmed, pending };
 }
 
 function mergeCulturalAliases(points) {

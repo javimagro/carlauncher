@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · continuidad de los puntos de espacios protegidos
+
+- Una lectura parcial de varios miembros podía dar por confirmada o descartar una reserva con información de terreno incompleta. El auxiliar aplaza esa decisión y la interfaz conserva solo los pines confirmados de los mismos puntos. El ensayo con l'Albufera reprodujo el fallo y la recuperación con el auxiliar real. Coincidieron seis capturas y pasaron 969 pruebas. [Cotejo y prueba pendiente](MAP_RENDERING_QUALITY_TRACKER.md#continuidad-de-los-espacios-protegidos-al-leer-una-tesela).
+
 ## Mapa principal · fronteras y clases lineales
 
 - El motor original tiene clases de dibujo para fronteras. El cotejo de tres miembros BMW y las piezas locales de E16 todavía no aporta su geometría comprobada. El lector principal ya omite los tipos lineales desconocidos y conserva el ordinal de las líneas identificadas. La regresión reproduce la calle falsa en la referencia y conserva el nombre del río con la corrección. [Formatos, censo y alcance](MAP_RENDERING_QUALITY_TRACKER.md#fronteras-y-tipos-lineales-sin-clasificar).

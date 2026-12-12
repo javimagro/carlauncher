@@ -1,5 +1,39 @@
 # Calidad del mapa principal de BMWLauncher
 
+## Continuidad de los espacios protegidos al leer una tesela
+
+Al combinar los archivos regionales de una tesela, el lector indicaba
+si faltaban partes, pero el clasificador de puntos solo consultaba la
+geometría que había llegado. Una malla de tierra válida podía hacer que
+se diese por definitiva una parte de la tesela. En el caso inverso, se
+podía clasificar un punto con la malla de nivel 11 mientras faltaba una
+parte del nivel 13.
+
+El auxiliar conserva el estado de lectura del terreno por separado del
+estado de las vías. Cuando queda terreno por leer en el nivel que debe
+decidir sobre un punto, indica su identificador como pendiente. La vista
+mantiene el pin ya confirmado si ese identificador sigue en una celda
+solicitada del mismo producto BMW. Un punto nuevo espera la
+confirmación. Si una respuesta completa descarta el punto, se retira de
+la vista. La petición y el reintento de la tesela se reutilizan.
+
+Con Node 8.16.2 se repitió la lectura de la tesela de l'Albufera
+`629014441` con el auxiliar real. Se introdujo un segundo miembro en el
+índice de ensayo y se interrumpió su primera lectura. Llegaron 184
+mallas BMW del miembro legible. La referencia `8c6247d` dio el pin por
+confirmado con la lectura parcial. El candidato marcó el identificador
+como pendiente y lo confirmó cuando el segundo miembro terminó. La
+regresión del simulador verifica además que se mantiene un pin previo
+mientras falta terreno y que se retiran los puntos de fuera de la
+ventana y los descartados por una respuesta completa.
+
+Seis capturas a 1042 × 468 con lecturas completas coincidieron píxel a
+píxel y en las distribuciones de palabras de órdenes. Cubren l'Albufera
+de día y de noche, Marjal Pego-Oliva, Ses Salines, El Hondo y el control
+del Parc Krekovic. Pasaron 969 pruebas y los cuatro módulos instalados
+pasaron sintaxis y carga en Node 8.16.2. Queda verificar la presentación
+durante una lectura parcial en el i4.
+
 ## Fronteras y tipos lineales sin clasificar
 
 En `NavigationBasic` original de SHA-256

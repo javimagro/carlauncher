@@ -490,7 +490,7 @@ if (require.main === module && typeof process.send === 'function') {
         if (writingNames || !nextNames && !nextRoutingNames) return;
         writingNames = true;
         const { seq, keys, version, roadKeys, waterKeys, poiKeys, centre, routing, owners, numbersOnly, parks, poiTerrain,
-            regionalPlaces, roadTiles } = nextNames || nextRoutingNames;
+            regionalPlaces, roadTiles, incompleteTerrain } = nextNames || nextRoutingNames;
         if (routing) nextRoutingNames = undefined; else nextNames = undefined;
         const current = () => process.connected && seq === latest;
         try {
@@ -517,12 +517,13 @@ if (require.main === module && typeof process.send === 'function') {
             ]);
             if (current() && !nextNames) {
                 const waterNames = read.landmarkNames(waterKeys, version);
-                const confirmedSites = confirmProtectedSites(localPois.points, poiTerrain);
-                const visiblePois = confirmAmusementParks(confirmedSites, parks);
+                const protectedSites = confirmProtectedSites(localPois.points, poiTerrain, incompleteTerrain);
+                const visiblePois = confirmAmusementParks(protectedSites.points, parks);
                 process.send({ seq, version, mapNames, roadNames, waterNames,
                     labelJunctions: roadTiles ? labelJunctions(roadTiles, roadKeys, centre) : [],
                     localPois: nearestPois(visiblePois, centre),
-                    incompletePoiKeys: localPois.incomplete.length ? localPois.incomplete : undefined });
+                    incompletePoiKeys: localPois.incomplete.length ? localPois.incomplete : undefined,
+                    pendingProtectedSites: protectedSites.pending.length ? protectedSites.pending : undefined });
             }
         } catch (_) { /* Optional labels never invalidate geometry. */ }
         finally { writingNames = false; if (process.connected) sendNames(); }
@@ -620,7 +621,8 @@ if (require.main === module && typeof process.send === 'function') {
                 nextNames = { seq: request.seq, keys: request.keys, version: result.version, roadKeys, waterKeys, poiKeys, centre,
                     regionalPlaces: viewRoads && request.regionalPlaces === true,
                     roadTiles,
-                    parks: amusementParkSurfaces(result.tiles, poiKeys), poiTerrain: poiKeys.length ? result.tiles : undefined };
+                    parks: amusementParkSurfaces(result.tiles, poiKeys), poiTerrain: poiKeys.length ? result.tiles : undefined,
+                    incompleteTerrain: result.incompleteTerrainTiles };
                 sendNames();
             }
         } catch (_) {

@@ -261,6 +261,31 @@ test('the main map keeps POIs from an unread cell until its retry confirms the r
     assert.deepEqual(loader.localPois(), [], 'a different map product has its own points');
 });
 
+test('a reserve survives incomplete terrain only while the same BMW point is awaiting confirmation', t => {
+    const worker = new EventEmitter(), requests = [];
+    worker.send = value => requests.push(value);
+    worker.kill = () => {};
+    const loader = createMapLoader({ start: () => worker });
+    t.after(() => loader.close());
+    const centre = [1000, 1000], tile = tileId(13, 0, 0), east = tileId(13, 1, 0);
+    const reserve = { id: 'm:1:poi', category: 20030, outdoor: 'reserve',
+        latitude: .001, longitude: .001, name: 'Marjal de ensayo' };
+    const other = { ...reserve, id: 'm:2:poi', longitude: .002 };
+    const park = { ...reserve, id: 'm:3:poi', longitude: .003, outdoor: 'park' };
+    const remote = { ...reserve, id: 'm:4:poi', longitude: .024 };
+    function receive(keys, now, localPois, pendingProtectedSites) {
+        loader.update(keys, now, { viewRoads: true, names: true, poiKeys: keys, roadNameCentre: centre });
+        const { seq } = requests.at(-1), version = 'v1';
+        worker.emit('message', { seq, version, tiles: keys.map(key => [key, [], []]) });
+        worker.emit('message', { seq, version, mapNames: [], localPois, pendingProtectedSites });
+    }
+    receive([tile, east], 1000, [reserve, other, park, remote]);
+    receive([tile], 5000, [], [reserve.id, park.id, remote.id, 'm:5:poi']);
+    assert.deepEqual(loader.localPois(), [reserve]);
+    receive([tile, east], 10000, []);
+    assert.deepEqual(loader.localPois(), [], 'confirmed terrain can remove the point');
+});
+
 test('a budgeted main-map window cannot replace a full road tile already on screen', t => {
     const worker = new EventEmitter(), requests = [];
     worker.send = value => requests.push(value);
@@ -721,6 +746,7 @@ test('the main map keeps complete tiles from a stopped reader and retries only t
     const details = { viewRoads: true };
     const first = await read(keys, details);
     assert.deepEqual(first.incompleteLineTiles, [keys[1]]);
+    assert.deepEqual(first.incompleteTerrainTiles, [keys[1]]);
     const retained = first.tiles.find(([id]) => id === keys[0])[1];
     assert.equal(first.tiles.some(([id]) => id === keys[1]), false);
     const second = await read(keys, details);
@@ -801,6 +827,8 @@ test('a malformed BMD terrain member remains retryable alongside usable terrain 
     const partial = await read([id], layers);
     assert.equal(partial.incomplete, true);
     assert.deepEqual(partial.incompleteTiles, [id]);
+    assert.deepEqual(partial.incompleteTerrainTiles, [id]);
+    assert.equal(partial.incompleteLineTiles.length, 0);
     assert.equal(partial.tiles.find(([key]) => key === id)[1].terrain.length, 1);
     recover = true;
     const complete = await read([id], layers);

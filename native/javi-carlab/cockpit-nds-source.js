@@ -313,7 +313,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             missing.add(key);
         }
         const { files, associated } = memberRequests(missing, catalog.rows, windowedRoads);
-        const found = new Map(), incomplete = new Set(), incompleteLines = new Set();
+        const found = new Map(), incomplete = new Set(), incompleteLines = new Set(), incompleteTerrain = new Set();
         const command = windowedRoads ? 'map-tiles' : 'tiles';
         function addTile(id, tile) {
             if (tile) found.set(id, mergeTiles(found.get(id), tile));
@@ -326,7 +326,10 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
             for (const key of batch) {
                 if (reply && reply.has(key)) continue;
                 incomplete.add(key);
-                if (windowedRoads) incompleteLines.add(key);
+                if (windowedRoads) {
+                    incompleteLines.add(key);
+                    incompleteTerrain.add(key);
+                }
             }
         }
         for (const [member, ids] of files) {
@@ -351,6 +354,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
                         if (tile && (tile.terrainIncomplete || tile.linesIncomplete)) {
                             incomplete.add(id);
                             if (tile.linesIncomplete) incompleteLines.add(id);
+                            if (tile.terrainIncomplete) incompleteTerrain.add(id);
                         } else if (windowedRoads && associated.get(id) > 1 && (tile || !packet.interrupted)) {
                             // A clean EOF also confirms that this member has no such tile.
                             rememberMember(id, member, tile);
@@ -382,6 +386,7 @@ function createSource({ root = carMaps, binary = path.join(__dirname, 'bin/nds-r
         if (windowedRoads && incomplete.size) {
             status.incompleteTiles = Array.from(incomplete);
             status.incompleteLineTiles = Array.from(incompleteLines);
+            status.incompleteTerrainTiles = Array.from(incompleteTerrain);
         }
         return Object.assign(status, modelSelection, relief);
     }

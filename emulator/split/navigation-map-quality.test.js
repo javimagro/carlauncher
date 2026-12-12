@@ -3511,12 +3511,20 @@ test('a linked BMW outdoor name needs land protection at its actual point before
         .map(([latitude, longitude]) => ({ latitude, longitude })) });
     const fine = { terrain: [surface('land', .022), surface('protected', .008)] };
     const coarse = { terrain: [surface('protected', .022)] };
-    assert.deepEqual(confirmProtectedSites(points, []), [park]);
-    const confirmed = confirmProtectedSites(points, [[cell, fine], [parent, coarse]]);
-    assert.deepEqual(confirmed.map(({ id, outdoor }) => [id, outdoor]), [[main.id, 'reserve'], [park.id, 'park']]);
+    assert.deepEqual(confirmProtectedSites(points, []), { points: [park], pending: [] });
+    const terrain = [[cell, fine], [parent, coarse]];
+    const confirmed = confirmProtectedSites(points, terrain);
+    assert.deepEqual(confirmed.points.map(({ id, outdoor }) => [id, outdoor]), [[main.id, 'reserve'], [park.id, 'park']]);
+    assert.deepEqual(confirmed.pending, []);
     assert.equal(main.outdoor, undefined, 'the cached point is classified again against the next terrain window');
-    assert.deepEqual(confirmProtectedSites(points, [[cell, { terrain: [surface('land', .022)] }], [parent, coarse]]), [park]);
-    const fallback = confirmProtectedSites(points, [[cell, { ...fine, terrainIncomplete: true }], [parent, coarse]]);
+    assert.deepEqual(confirmProtectedSites(points, [[cell, { terrain: [surface('land', .022)] }], [parent, coarse]]),
+        { points: [park], pending: [] });
+    const partial = confirmProtectedSites(points, [[cell, { terrain: [surface('land', .022)] }], [parent, coarse]], [cell]);
+    assert.deepEqual(partial, { points: [park], pending: [main.id, alternate.id] },
+        'a readable member is not enough to prove the whole tile at that detail');
+    assert.deepEqual(confirmProtectedSites(points, [[parent, coarse]], [cell]), partial,
+        'an interrupted tile without any bytes is also pending');
+    const fallback = confirmProtectedSites(points, [[parent, coarse]]).points;
     assert.deepEqual(fallback.map(({ id, outdoor }) => [id, outdoor]),
         [[main.id, 'reserve'], [alternate.id, 'reserve'], [park.id, 'park']]);
     const state = { panel: 'none', camera: { zoom: 15.4 } };

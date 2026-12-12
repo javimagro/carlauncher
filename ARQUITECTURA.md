@@ -56,6 +56,11 @@ exacto. Se presenta un solo pin por vínculo confirmado, con un punto
 alternativo cuando el titular queda fuera o cubierto. El rótulo comparte
 identidad entre anclajes y el toque identifica el punto visible.
 [Cotejo de parques](MAP_RENDERING_QUALITY_TRACKER.md#agrupación-de-puntos-del-mismo-parque).
+Si queda por leer un miembro de terreno del nivel que debe decidir, el
+auxiliar aplaza la clasificación de ese punto. El mapa principal
+mantiene únicamente un pin de espacio protegido ya confirmado con el
+mismo ID y aún en la ventana del producto BMW. La siguiente lectura
+completa confirma o retira ese pin.
 
 Para un lugar `20030` con nombre ambiguo y vínculo BMW confirmado, el
 auxiliar comprueba que su anclaje cae dentro de una malla protegida
