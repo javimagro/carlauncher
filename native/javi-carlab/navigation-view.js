@@ -188,6 +188,7 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
         const overview = s.panel === 'route' && route.length > 0;
         const guiding = nav.state === 'active' && s.panel === 'none';
         const position = s.mapLocation || vehicle.location;
+        const lostGps = status.ready && !position && s.follow && s.panel === 'none';
         const view = s.camera && (status.ready || s.panel === 'route' || guiding && route.length) &&
             mapDrawing.cameraProjection(s.camera);
         const car = view && s.panel === 'none' && position && view.screen(s.visualLocation || position);
@@ -213,7 +214,6 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                 if (guiding && s.follow) ui.routeLayer.drawExit(cv, route, position, nav.instruction, s.camera, view, night);
                 cv.noclip();
             }
-            cv.clip(box.x, box.y, box.w, box.h);
             const localPois = ui.tiles.localPois && ui.tiles.localPois();
             markers = ui.placeMapMarkers ? ui.placeMapMarkers(view.screen, localPois, overlays, now) :
                 scene.placedMarkers(s, view.screen, localPois, overlays);
@@ -228,9 +228,16 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                 const streets = ui.tiles.streetNames ? ui.tiles.streetNames() : [];
                 const roads = following ? ui.mapLabels.guidance(route, position, nav, streets) : [];
                 const ferryPixels = ui.tiles.ferryPixels && ui.tiles.ferryPixels();
-                ui.mapLabels.drawFrame(cv, { features: ui.tiles.names ? ui.tiles.names() : [], roads, box, projection: view,
+                // Camera padding leaves room for controls. A street can still be
+                // named in the visible strip below it, subject to the label obstacles.
+                const labelBox = s.panel === 'none' && !s.keyboard && !lostGps ?
+                    { x: box.x, y: box.y, w: box.w, h: map.y + map.h - box.y } : box;
+                cv.clip(labelBox.x, labelBox.y, labelBox.w, labelBox.h);
+                ui.mapLabels.drawFrame(cv, { features: ui.tiles.names ? ui.tiles.names() : [], roads, box: labelBox, projection: view,
                     camera: s.camera, dark: night, obstacles, markers, streets, routePixels, ferryPixels, detailReduction: reduction, now });
+                cv.noclip();
             }
+            cv.clip(box.x, box.y, box.w, box.h);
             for (const placement of markers) {
                 const opacity = placement.marker.opacity;
                 if (opacity < 1) cv.alpha(opacity);
@@ -243,7 +250,6 @@ function drawNavigation(cv, nav, vehicle, zoom, now, ui, radarBox) {
                     markerScale, s.positionEstimated);
             cv.noclip();
         }
-        const lostGps = status.ready && !position && s.follow && s.panel === 'none';
         const waiting = ui.mapWaitElapsed(now, status);
         const showingRoute = routePixels && routePixels.hasCentreline;
         if (ui.setDrawnMap) ui.setDrawnMap(overlays, waiting !== undefined && !showingRoute ? undefined : markers);

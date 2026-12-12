@@ -1939,6 +1939,46 @@ test('BMW traffic stays on ETA while the radar reserves its own space for drawin
     assert.equal(ui.state.pointCard.point.id, 'radar');
 });
 
+test('free-map labels can use the visible bottom edge without covering the ETA card', t => {
+    const { viewport } = require('../../native/javi-carlab/navigation-layout');
+    let streets;
+    const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
+        status: () => ({ ready: true }), streetNames: () => streets }) }, () => {});
+    t.after(() => ui.close());
+    const vehicle = { location, speed: 0 };
+    const screen = viewport({ panel: 'none' });
+    const camera = { ...location, bearing: 0, pitch: 0, perspective: false, zoom: 17.35, viewport: screen };
+    const projection = cameraProjection(camera);
+    const y = map.y + map.h - 32;
+    const road = (name, left, right) => ({
+        id: name, text: name, kind: 'local', points: [left, right].map(x =>
+            geo(...projection.toWorld([x, y]), camera.zoom))
+    });
+    streets = [road('Calle del Olmo', 106, 325), road('Camino del Pinar', 610, 900)];
+
+    function labels(nav, panel, now) {
+        ui.update(nav, vehicle, true, now);
+        Object.assign(ui.state, { camera, panel });
+        const cv = new Recorder(1960, 572), write = cv.text.bind(cv);
+        const painted = new Set();
+        cv.text = (value, x, baseline, size, ...args) => {
+            if (streets.some(street => street.text === value)) {
+                assert.ok(baseline > screen.y + screen.h, 'the label uses space beyond the camera inset');
+                assert.ok(baseline < map.y + map.h, 'the label stays above the bottom bar');
+                painted.add(value);
+            }
+            return write(value, x, baseline, size, ...args);
+        };
+        drawNavigation(cv, nav, vehicle, 1, now, ui);
+        drawNavigation(cv.reset(), nav, vehicle, 1, now + 250, ui);
+        return Array.from(painted).sort();
+    }
+
+    assert.deepEqual(labels(nav, 'none', 1000), ['Calle del Olmo', 'Camino del Pinar']);
+    assert.deepEqual(labels({ ...nav, state: 'active' }, 'none', 1400), ['Camino del Pinar']);
+    assert.deepEqual(labels(nav, 'settings', 1800), []);
+});
+
 test('the main map uses BMW heading at rest, tracks without GNSS in gray and blends into the returning fix', t => {
     const ui = createNavigationUI({ createNavigationMap: () => ({ update() {}, close() {}, draw() {},
         status: () => ({ ready: true }) }) }, () => {});

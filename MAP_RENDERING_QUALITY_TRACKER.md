@@ -7933,3 +7933,38 @@ por separado, tanto en `216004a` como en el candidato. Unas pasadas
 adicionales del arranque excedieron el plazo del simulador. Se conserva
 la captura válida de Dénia y queda pendiente una comparación repetible
 de los tiempos completos del arranque en el i4.
+
+### Rótulos en el borde inferior del mapa principal
+
+En el encuadre de Orriols a zoom 17,35, la sonda del auxiliar de
+producción entregó 73 vías adicionales de Routing y 25 nombres de
+vías en la respuesta de nombres del mapa base. Seis tramos con nombre alcanzaban la ventana
+de dibujo. El tramo visible de Camino de Alqueria de Albors admite
+el rótulo de 197 píxeles cuando se cuenta la franja inferior en la
+que el mapa ya se pinta. El recorte de cámara terminaba en la fila
+420, aunque el terreno y las vías llegaban a la fila 468 del ensayo.
+Por eso el tramo no alcanzaba el largo mínimo exigido. En el encuadre
+de control junto al parque de Orriols sí había tramos largos en la
+zona común y sus nombres se dibujaban.
+
+En la vista sin un panel abierto se amplía solo el recorte inferior
+de los rótulos. Las colisiones con el cuadro de llegada, el radar, los
+pines y el vehículo siguen usando sus rectángulos. La cámara y el
+dibujo de ruta conservan sus recortes. Se mantiene la zona anterior
+con un panel abierto, con el teclado o si se muestra el aviso de GPS.
+Continúa el fundido junto al borde físico del mapa.
+
+Se guardaron dos capturas de 1.042 × 468 con la misma cartografía BMW,
+posición, proyección y escala. En la referencia fbf322e no figura
+el nombre del camino. En el candidato se dibuja cerca del borde, con
+la atenuación prevista. Los 1.132 píxeles que cambian quedan en el
+rectángulo del rótulo, de (218, 311) a (367, 446). En el replay de
+60 fotogramas, las órdenes de composición pasan de 1.984 a 2.001
+palabras por cuadro de media. Las diferencias de tiempo entre pasadas
+del PC no permiten medir el coste adicional en la unidad.
+
+La regresión falla con la vista de fbf322e y pasa con el candidato
+en los tamaños estándar y alto. Comprueba el dibujo en la franja
+inferior, el espacio de la tarjeta de llegada y la vuelta a la zona
+reducida al abrir Ajustes. Queda comprobar la lectura y las
+transiciones en marcha en el i4.

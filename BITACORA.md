@@ -1,5 +1,9 @@
 # Bitácora técnica de BMWLauncher
 
+## Mapa principal · rótulos en el borde inferior
+
+- El nombre de un camino en Orriols estaba disponible en los datos BMW, pero el mapa lo descartaba al medir el tramo dentro del encuadre de cámara. En la vista libre y durante el guiado, los rótulos pueden usar el espacio visible hasta el borde inferior del mapa. La tarjeta de llegada y el resto de avisos siguen teniendo prioridad. [Capturas, reproducción y límites](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-en-el-borde-inferior-del-mapa-principal).
+
 ## Mapa principal · inicio con un miembro regional pendiente
 
 - El mapa puede mostrar calles y suelo BMW ya leídos si se prolonga la consulta del siguiente miembro. Se verificó en Dénia que las calles de Routing del miembro disponible se dibujan durante esa espera. Si solo hay un fondo de suelo, la pantalla mantiene la carga. El auxiliar completa la vista con la misma solicitud. [Reproducción y límites](MAP_RENDERING_QUALITY_TRACKER.md#primer-mapa-con-un-miembro-regional-pendiente).

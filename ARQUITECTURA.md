@@ -22,6 +22,11 @@ orden topológico dentro del dibujo de carreteras. Una actualización de
 Routing vuelve a componer los trazos viales con la grabación de los
 edificios ya disponible. [Orden y verificación](MAP_RENDERING_QUALITY_TRACKER.md#carreteras-visibles-junto-a-edificios-con-volumen).
 
+El mapa sin panel abierto extiende el recorte de los rótulos hasta su
+borde inferior. La colocación sigue evitando la tarjeta de llegada, el
+radar y los demás obstáculos. El recorte de cámara, ruta y marcadores
+se calcula por separado. [Cotejo en Orriols](MAP_RENDERING_QUALITY_TRACKER.md#rótulos-en-el-borde-inferior-del-mapa-principal).
+
 ## Nombres de barrios del mapa principal
 
 El trabajador lee los objetos de nombres `0x0015` del catálogo BMW. Al
