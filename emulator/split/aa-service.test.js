@@ -10,7 +10,7 @@ const homeContext = require('../../native/javi-carlab/home-context');
 
 async function exerciseService(homeResult) {
     const menu = 'ok 1 11 0 0 0', launcher = 'ok 200 1000 0 0 0', aa = 'ok 1 50 0 0 0';
-    const commands = [], exits = [], timers = new Map(), audioRoles = [], audioObservations = [];
+    const commands = [], exits = [], timers = new Map(), audioRoles = [], audioObservations = [], audioContexts = [];
     let closeMixer = 0, receiveAudio;
     const frame = { id: 7 }, leases = new Map(), controllerEvents = [], passiveSamples = [];
     let context = menu, adapter, terminate, playerChanged, receive, disconnected, setAAList, dismissLayer, expireLayer;
@@ -102,7 +102,11 @@ async function exerciseService(homeResult) {
                 }, setHome: noop, setController: noop,
                 controller: event => controllerEvents.push(event),
                 trackController: event => passiveSamples.push(event),
-                audioInterruptions: value => audioObservations.push(value),
+                audioInterruptions(value) {
+                    audioObservations.push(value);
+                    return value.builtinRadio === true;
+                },
+                confirmNativeRadio: at => audioContexts.push(at),
                 close() { options.onCaptureScreen(false); return options.aa.close(); }
             };
         },
@@ -143,6 +147,11 @@ async function exerciseService(homeResult) {
     playerChanged('playing');
     assert.deepEqual(adapter.status(), { state: 'playing', detail: undefined, inputReady: true });
     assert.equal(adapter.frame(), frame);
+    const lastAudioContext = audioContexts.at(-1);
+    receiveAudio({ state: 'interruptions', builtinRadio: true, builtinRadioAt: clock });
+    await tick(0);
+    assert(audioContexts.at(-1) >= lastAudioContext);
+    assert.equal(audioContexts.at(-1), clock, 'a native radio selection requests a new Hmi8 context');
     receive({ back: true });
     assert.deepEqual(controllerEvents, []);
     assert.equal(leases.get('frontccu.lease'), false);
